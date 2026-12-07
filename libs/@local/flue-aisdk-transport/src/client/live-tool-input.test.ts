@@ -78,20 +78,56 @@ test("expires a call's input once the record holds it, and ignores its later inp
   expect(inputTexts(accept([delta(2, "call-1", "}")], admitted))).toEqual({});
 });
 
-test("drops a finished turn's unheld input, so a superseded attempt's call goes", () => {
-  const inputs = accept([
+const turnFinished = (sequence: number, turnId = "turn-1"): LiveToolEvent => ({
+  ...correlation,
+  kind: "turn-finished",
+  sequence,
+  submissionId: "submission-1",
+  turnId,
+});
+
+const holding = (...toolCallIds: string[]) => ({
+  toolCallIds: new Set(toolCallIds),
+  settledSubmissionIds: new Set<string>(),
+});
+
+test("keeps a finished turn's input until the record holds its call", () => {
+  const finished = admitLiveToolInputs(
+    accept([start(0, "call-1"), delta(1, "call-1", "{}"), turnFinished(2)]),
+    holding(),
+  );
+  expect(inputTexts(finished)).toEqual({ "call-1": "{}" });
+  expect(inputTexts(admitLiveToolInputs(finished, holding("call-1")))).toEqual(
+    {},
+  );
+});
+
+test("drops a superseded attempt's input once the record holds a call started after its turn finished", () => {
+  const retried = accept([
     start(0, "superseded"),
     delta(1, "superseded", "{"),
-    {
-      ...correlation,
-      kind: "turn-finished",
-      sequence: 2,
-      submissionId: "submission-1",
-      turnId: "turn-1",
-    },
+    turnFinished(2),
     start(3, "replacement", "turn-2"),
   ]);
-  expect(inputTexts(inputs)).toEqual({ replacement: "" });
+  expect(inputTexts(admitLiveToolInputs(retried, holding()))).toEqual({
+    superseded: "{",
+    replacement: "",
+  });
+  expect(
+    inputTexts(admitLiveToolInputs(retried, holding("replacement"))),
+  ).toEqual({});
+});
+
+test("keeps a finished turn's input when the record holds only a call started before the turn finished", () => {
+  const finished = accept([
+    start(0, "call-a"),
+    start(1, "call-b"),
+    delta(2, "call-b", "{"),
+    turnFinished(3),
+  ]);
+  expect(inputTexts(admitLiveToolInputs(finished, holding("call-a")))).toEqual({
+    "call-b": "{",
+  });
 });
 
 test("drops a submission's input once it settles, by the record or the live stream", () => {

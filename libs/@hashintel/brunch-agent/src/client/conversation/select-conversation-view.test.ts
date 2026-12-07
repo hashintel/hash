@@ -1,12 +1,16 @@
 import { expect, test } from "vitest";
 
-import { brunchSignals } from "@hashintel/brunch-agent";
+import {
+  ledgerCommentsMessage,
+  petrinautContextualUserMessageBody,
+} from "@hashintel/brunch-agent";
 
 import { selectConversationView } from "./select-conversation-view";
 
 import type {
   ConversationRecord,
   ConversationRecordMessage,
+  ConversationRecordSettlement,
   ObservedConversation,
 } from "./conversation-record";
 
@@ -112,88 +116,132 @@ test("a settlement gives the submission's last assistant message its ending", ()
   expect(view.isRunning).toBe(false);
 });
 
-test("a stopped submission also stops the response it carried on", () => {
-  const view = selectConversationView(
-    observed({
-      messages: [user("u1", "s1"), assistant("a1", "s1")],
-      settlements: [
-        { submissionId: "s1", outcome: "completed" },
-        {
-          submissionId: "s2",
-          outcome: "aborted",
-          answeredBySubmissionId: "s1",
-        },
-      ],
-    }),
-  );
-  expect(statuses(view)).toEqual([
-    ["u1"],
-    ["a1", { type: "incomplete", reason: "cancelled" }],
-  ]);
-});
-
-test("shows visible user and assistant messages, a comment signal as the user's, and the human's text", () => {
+// As the bridge reopens history: transcript.ts keeps only visible user and
+// assistant messages (transcript.ts:163-165), and brunch-flue-adapter.ts shows a
+// user turn's human text (brunch-flue-adapter.ts:43-54, its test "reopens
+// contextual user turns as human text, never as host framing").
+test("shows visible user and assistant messages with the human's text, as the bridge reopens them", () => {
+  const body = petrinautContextualUserMessageBody({
+    userText: "Add a place.",
+    diagnosticsContext: "",
+    submissionContext: { hostKey: { asked: 1 }, words: ["RelayDesk"] },
+  });
   const view = selectConversationView(
     observed({
       messages: [
-        {
-          ...user("hidden", "s1"),
-          display: "hidden",
-        },
+        { ...user("hidden", "s1"), display: "hidden" },
         {
           id: "dispatch",
           role: "user",
           purpose: "dispatch",
           display: "visible",
-          parts: [],
+          parts: [{ type: "text", text: "Dispatched.", state: "done" }],
         },
         {
-          id: "comments",
+          id: "other-signal",
           role: "system",
-          purpose: "user",
-          display: "hidden",
-          signal: { tagName: brunchSignals.ledgerComments },
-          parts: [{ type: "text", text: "<comments/>", state: "done" }],
+          purpose: "dispatch",
+          display: "diagnostic",
+          signal: { tagName: "host.stale" },
+          parts: [{ type: "text", text: "Stale.", state: "done" }],
         },
-        user("u1", "s1", "Add a place."),
-        assistant("empty-done", "s1", []),
+        user("u1", "s1", body),
+        assistant("a1", "s1"),
       ],
       settlements: [{ submissionId: "s1", outcome: "completed" }],
     }),
   );
   expect(view.messages).toEqual([
     {
-      id: "comments",
-      role: "user",
-      parts: [{ type: "text", text: "<comments/>", state: "done" }],
-      metadata: { ledgerComments: true },
-    },
-    {
       id: "u1",
       role: "user",
       parts: [{ type: "text", text: "Add a place.", state: "done" }],
     },
+    {
+      id: "a1",
+      role: "assistant",
+      parts: [{ type: "text", text: "Hi.", state: "done" }],
+      status: { type: "complete" },
+    },
   ]);
 });
 
-test("keeps an empty assistant message while it runs or once it was stopped", () => {
+// As the bridge reopens a comment turn: transcript.ts shows a signal of a
+// user tag as the user's turn (transcript.ts:149-162) and the adapter marks it
+// as comments (brunch-flue-adapter.ts:73-92, its test "a reopened turn of
+// Ledger comments reads as the user's message, marked as comments as it was
+// sent"); the host's display then shows the comments.
+test("shows a Ledger comments signal as the person's turn, marked as comments, as the bridge reopens it", () => {
+  const { body, tagName } = ledgerCommentsMessage([
+    { id: "n1", records: ["e1"], text: "There are two crews." },
+  ]);
   expect(
-    statuses(
-      selectConversationView(
-        observed({ messages: [user("u1", "s1"), assistant("a1", "s1", [])] }),
-      ),
+    selectConversationView(
+      observed({
+        messages: [
+          {
+            id: "comments-1",
+            role: "system",
+            purpose: "dispatch",
+            display: "diagnostic",
+            ...(tagName === undefined ? {} : { signal: { tagName } }),
+            parts: [{ type: "text", text: body, state: "done" }],
+          },
+        ],
+      }),
+    ).messages,
+  ).toEqual([
+    {
+      id: "comments-1",
+      role: "user",
+      metadata: { ledgerComments: true },
+      parts: [{ type: "text", text: body, state: "done" }],
+    },
+  ]);
+});
+
+const emptyEnding = (
+  outcome: ConversationRecordSettlement["outcome"] | undefined,
+) =>
+  statuses(
+    selectConversationView(
+      observed({
+        messages: [user("u1", "s1"), assistant("a1", "s1", [])],
+        settlements:
+          outcome === undefined ? [] : [{ submissionId: "s1", outcome }],
+      }),
     ),
-  ).toEqual([["u1"], ["a1", { type: "running" }]]);
-  expect(
-    statuses(
-      selectConversationView(
-        observed({
-          messages: [user("u1", "s1"), assistant("a1", "s1", [])],
-          settlements: [{ submissionId: "s1", outcome: "aborted" }],
-        }),
-      ),
-    ),
-  ).toEqual([["u1"], ["a1", { type: "incomplete", reason: "cancelled" }]]);
+  );
+
+// The bridge's live view runs its last message while a reply runs
+// (conversation-source.ts:93).
+test("keeps an empty assistant message while it runs, as the bridge's live view does", () => {
+  expect(emptyEnding(undefined)).toEqual([["u1"], ["a1", { type: "running" }]]);
+});
+
+// transcript.ts:171-174 keeps an empty response its submission stopped, and
+// the live view marks it stopped (conversation-source.ts:87).
+test("keeps an empty stopped assistant message, so its stop shows, as the bridge does", () => {
+  expect(emptyEnding("aborted")).toEqual([
+    ["u1"],
+    ["a1", { type: "incomplete", reason: "cancelled" }],
+  ]);
+});
+
+// The bridge's live view keeps the empty message a failed response started
+// and marks it failed (brunch-flue-adapter.test.ts "a failed response is
+// failed, live and after reopen"; conversation-source.ts:90).
+test("keeps an empty failed assistant message, so its failure shows from the settlement, as the bridge's live view does", () => {
+  expect(emptyEnding("failed")).toEqual([
+    ["u1"],
+    ["a1", { type: "incomplete", reason: "error" }],
+  ]);
+});
+
+// transcript.ts:171-174 and its test "keeps an empty assistant response only
+// when its submission was aborted".
+test("leaves out an empty completed assistant message, as the bridge reopens it", () => {
+  expect(emptyEnding("completed")).toEqual([["u1"]]);
 });
 
 test("is out of date while reconnecting, and empty before any record", () => {

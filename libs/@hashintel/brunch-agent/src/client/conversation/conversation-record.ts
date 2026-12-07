@@ -26,7 +26,7 @@ export type ConversationRecordMessage = {
 export type ConversationRecordSettlement = {
   readonly submissionId: string;
   readonly outcome: "completed" | "failed" | "aborted";
-  /** A submission whose response this one carried on: when this one is aborted, that response reads as stopped too. */
+  /** The submission whose response answered this one, when another's reply carried it. */
   readonly answeredBySubmissionId?: string;
 };
 
