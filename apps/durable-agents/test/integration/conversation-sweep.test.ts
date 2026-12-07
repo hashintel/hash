@@ -1,0 +1,491 @@
+/**
+ * Resuming conversations no request opens, on the compose Postgres: each
+ * conversation's recorded wake follows its Harness's `wake()`; a sweep resumes
+ * a conversation whose sleep came due while nothing had it open, passes over
+ * one whose owner's heartbeat is fresh until it goes stale, and, on the real
+ * wiring, finishes a turn whose server process was killed, with no client
+ * connected.
+ *
+ * Every test sweeps only its own conversations (a key prefix of its own), so
+ * none opens another test's.
+ */
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { createRegistry, type Wake } from "@earendil-works/pi-durable";
+import { DefaultChatTransport, type UIMessage } from "ai";
+import { Pool } from "pg";
+import { afterAll, expect, test } from "vitest";
+
+import {
+  browserCallExtension,
+  browserToolName,
+  callTtlMs,
+} from "../../src/browser-call/browser-call";
+import {
+  conversationsSchema,
+  type OpenConversationStorage,
+  postgresConversationExists,
+  postgresConversationStorage,
+  postgresConversationWakes,
+} from "../../src/server/conversation-storage";
+import { createDurableAgentsServer } from "../../src/server/durable-agents-server";
+import { startConversationSweep } from "../../src/server/durable-agents-server/conversation-sweep";
+import { startDurableAgentsServer } from "../../src/server/start-durable-agents-server";
+import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import { deleteStorage, quoteIdentifier } from "../postgres-storages";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+  scriptedModel,
+} from "../scripted-model";
+
+import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+
+const context = BACKGROUND_CONTEXT;
+const poolConfig = postgresConfigFromEnvironment();
+const admin = new Pool({ ...poolConfig, max: 1 });
+const origin = "http://durable.test";
+const schema = quoteIdentifier(conversationsSchema);
+
+afterAll(() => admin.end());
+
+/** A key prefix of the test's own, so its sweeps see only its conversations. */
+const prefix = () => `sweep-${randomUUID()}-`;
+
+/** A model answer that waits for `release`, and a promise settled once the model was asked. */
+const heldAnswer = (answer: FauxResponseStep) => {
+  let asked: () => void = () => {};
+  let release: () => void = () => {};
+  const wasAsked = new Promise<void>((resolve) => {
+    asked = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const step: FauxResponseStep = async (...args) => {
+    asked();
+    await released;
+    return typeof answer === "function" ? answer(...args) : answer;
+  };
+  return { step, wasAsked, release };
+};
+
+/** One server process without its HTTP listener: its own pool, model and process ID, opens counted. */
+const startInstance = (options: {
+  readonly responses: FauxResponseStep[];
+  readonly now: () => number;
+  readonly processId?: string;
+}) => {
+  const pool = new Pool(poolConfig);
+  const processId = options.processId ?? randomUUID();
+  const opens = new Map<string, number>();
+  const postgres = postgresConversationStorage(pool, undefined, processId);
+  const openStorage: OpenConversationStorage = (conversationId) => {
+    opens.set(conversationId, (opens.get(conversationId) ?? 0) + 1);
+    return postgres(conversationId);
+  };
+  const reports: unknown[] = [];
+  const { models, model, state } = scriptedModel(options.responses);
+  const server = createDurableAgentsServer({
+    now: options.now,
+    openStorage,
+    storageExists: postgresConversationExists(pool),
+    createRegistry: () => {
+      const registry = createRegistry();
+      registry.install(browserCallExtension);
+      return registry;
+    },
+    models,
+    agent: { model },
+    clientToolNames: new Set([browserToolName]),
+    onReport: (_conversationId, report) => reports.push(report),
+    context,
+  });
+  const transport = new DefaultChatTransport<UIMessage>({
+    api: `${origin}/chat`,
+    fetch: async (input, init) =>
+      server.app.request(
+        input instanceof Request ? input : String(input),
+        init,
+      ),
+  });
+  return {
+    pool,
+    processId,
+    opens,
+    reports,
+    server,
+    modelRequests: () => state.callCount,
+    /** Start a turn in `chatId` and follow it in the background, as a browser would. */
+    send: async (chatId: string, text: string) => {
+      const stream = await transport.sendMessages({
+        trigger: "submit-message",
+        chatId,
+        messageId: undefined,
+        messages: [
+          { id: randomUUID(), role: "user", parts: [{ type: "text", text }] },
+        ],
+        abortSignal: undefined,
+      });
+      const reader = stream.getReader();
+      void (async () => {
+        for (;;) {
+          // Each read depends on the one before.
+          // eslint-disable-next-line no-await-in-loop
+          const { done } = await reader.read().catch(() => ({ done: true }));
+          if (done) return;
+        }
+      })();
+      return { stop: () => reader.cancel().catch(() => {}) };
+    },
+    close: async () => {
+      await server.close();
+      await pool.end();
+    },
+  };
+};
+
+/** The wake a storage's row records. */
+const recordedWake = async (chatId: string): Promise<Wake | undefined> => {
+  const row = (
+    await admin.query<{ wake_active: boolean; wake_at: string | null }>(
+      `SELECT wake_active, wake_at FROM ${schema}.durable_storages WHERE storage_key = $1`,
+      [chatId],
+    )
+  ).rows[0];
+  if (row === undefined) return undefined;
+  return row.wake_at === null
+    ? { active: row.wake_active }
+    : { active: row.wake_active, at: Number(row.wake_at) };
+};
+
+/** Tasks of a storage that a process would run now. */
+const runnableTasks = async (chatId: string) =>
+  Number(
+    (
+      await admin.query<{ count: string }>(
+        `SELECT count(*) FROM ${schema}.tasks
+          WHERE status IN ('pending', 'running')
+            AND storage_id = (SELECT storage_id FROM ${schema}.durable_storages WHERE storage_key = $1)`,
+        [chatId],
+      )
+    ).rows[0]?.count,
+  );
+
+/** Wait until `check` returns something other than `undefined`, or fail after `timeoutMs`. */
+const eventually = async <T>(
+  description: string,
+  check: () => Promise<T | undefined>,
+  timeoutMs = 15_000,
+): Promise<T> => {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    // Each check follows the one before.
+    // eslint-disable-next-line no-await-in-loop
+    const value = await check();
+    if (value !== undefined) return value;
+    if (Date.now() > deadline)
+      throw new Error(`Timed out waiting until ${description}.`);
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(25);
+  }
+};
+
+const historyText = async (
+  app: { request: (path: string) => Response | Promise<Response> },
+  chatId: string,
+) => {
+  const history = (await (
+    await app.request(`/chat/${chatId}/messages`)
+  ).json()) as UIMessage[];
+  return history
+    .filter(({ role }) => role === "assistant")
+    .flatMap(({ parts }) => parts)
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("");
+};
+
+const deleteProcesses = (processIds: readonly string[]) =>
+  admin.query(
+    `DELETE FROM ${schema}.durable_processes WHERE process_id = ANY($1::text[])`,
+    [processIds],
+  );
+
+test("the recorded wake follows the Harness's, and a sweep resumes a sleep that came due while nothing had it open", async () => {
+  const keyPrefix = prefix();
+  const chatId = `${keyPrefix}chat`;
+  let time = Date.now();
+  const now = () => time;
+  const held = heldAnswer(
+    fauxAssistantMessage(
+      fauxToolCall(browserToolName, { title: "Dryer" }, { id: "call-1" }),
+      { stopReason: "toolUse" },
+    ),
+  );
+  const first = startInstance({ responses: [held.step], now });
+  const second = startInstance({
+    responses: [fauxAssistantMessage("The browser never answered.")],
+    now,
+  });
+  const wakes = postgresConversationWakes(second.pool, {
+    processId: second.processId,
+    keyPrefix,
+  });
+  try {
+    const turn = await first.send(chatId, "Rename the net.");
+    await held.wasAsked;
+    const open = await first.server.conversations.ifOwned(chatId);
+    if (open === undefined) throw new Error("The conversation is not open.");
+    const { harness } = open;
+
+    // A turn waiting on the model: active, nothing sleeping.
+    expect(harness.wake()).toEqual({ active: true });
+    await eventually("the running turn is recorded", async () =>
+      (await recordedWake(chatId))?.active === true ? true : undefined,
+    );
+    expect(await recordedWake(chatId)).toEqual(harness.wake());
+
+    // The browser call parks until its expiry: inactive, with the expiry to wake at.
+    held.release();
+    const parked = await eventually("the call parks", async () => {
+      const wake = harness.wake();
+      return !wake.active && wake.at !== undefined ? wake : undefined;
+    });
+    expect(parked.at).toBe(time + callTtlMs);
+    await eventually("the parked call is recorded", async () => {
+      const recorded = await recordedWake(chatId);
+      return recorded !== undefined &&
+        !recorded.active &&
+        recorded.at === parked.at
+        ? true
+        : undefined;
+    });
+    expect(await recordedWake(chatId)).toEqual(harness.wake());
+
+    // Nothing has it open while the call expires.
+    await turn.stop();
+    await first.close();
+    time = parked.at! + 1;
+
+    const sweepErrors: unknown[] = [];
+    const sweep = await startConversationSweep({
+      wakes,
+      conversations: second.server.conversations,
+      now,
+      onError: (error) => sweepErrors.push(error),
+    });
+    try {
+      await sweep.sweep();
+      expect(Object.fromEntries(second.opens)).toEqual({ [chatId]: 1 });
+      // The expired call ends the tool; the model answers, and the turn ends idle.
+      await eventually("the resumed turn ends", async () => {
+        const recorded = await recordedWake(chatId);
+        return second.modelRequests() === 1 &&
+          recorded?.active === false &&
+          recorded.at === undefined
+          ? true
+          : undefined;
+      });
+      expect(await runnableTasks(chatId)).toBe(0);
+      expect(await historyText(second.server.app, chatId)).toBe(
+        "The browser never answered.",
+      );
+      expect(second.reports).toEqual([]);
+      expect(sweepErrors).toEqual([]);
+    } finally {
+      await sweep.close();
+    }
+  } finally {
+    held.release();
+    await Promise.allSettled([first.close(), second.close()]);
+    await deleteProcesses([first.processId, second.processId]);
+    await deleteStorage(admin, chatId);
+  }
+});
+
+test("a sweep passes over a conversation whose owner's heartbeat is fresh, and resumes it once the heartbeat is stale", async () => {
+  const keyPrefix = prefix();
+  const chatId = `${keyPrefix}chat`;
+  const staleMs = 1_000;
+  const held = heldAnswer(fauxAssistantMessage("The old owner answered."));
+  const owner = startInstance({ responses: [held.step], now: Date.now });
+  const ownerWakes = postgresConversationWakes(owner.pool, {
+    processId: owner.processId,
+    keyPrefix,
+  });
+  const successor = startInstance({
+    responses: [fauxAssistantMessage("The successor answered.")],
+    now: Date.now,
+  });
+  const successorWakes = postgresConversationWakes(successor.pool, {
+    processId: successor.processId,
+    keyPrefix,
+  });
+  try {
+    await ownerWakes.heartbeat();
+    await owner.send(chatId, "Hello.");
+    await held.wasAsked;
+    await eventually("the running turn is recorded", async () =>
+      (await recordedWake(chatId))?.active === true ? true : undefined,
+    );
+
+    const sweepErrors: unknown[] = [];
+    const sweep = await startConversationSweep({
+      wakes: successorWakes,
+      conversations: successor.server.conversations,
+      now: Date.now,
+      intervals: { staleMs, sweepMs: 60_000 },
+      onError: (error) => sweepErrors.push(error),
+    });
+    try {
+      // The owner's heartbeat is fresh: the conversation needs running, but the sweep leaves it to its owner.
+      await sweep.sweep();
+      expect(successor.opens.size).toBe(0);
+
+      // The owner stops heartbeating; once its last heartbeat is older than `staleMs`, the sweep takes over.
+      await admin.query(
+        `UPDATE ${schema}.durable_processes SET heartbeat_at = now() - make_interval(secs => $2::double precision / 1000)
+          WHERE process_id = $1`,
+        [owner.processId, staleMs + 100],
+      );
+      await sweep.sweep();
+      expect(Object.fromEntries(successor.opens)).toEqual({ [chatId]: 1 });
+      await eventually("the resumed turn ends", async () => {
+        const recorded = await recordedWake(chatId);
+        return successor.modelRequests() === 1 && recorded?.active === false
+          ? true
+          : undefined;
+      });
+      expect(await runnableTasks(chatId)).toBe(0);
+      expect(await historyText(successor.server.app, chatId)).toBe(
+        "The successor answered.",
+      );
+      expect(sweepErrors).toEqual([]);
+    } finally {
+      await sweep.close();
+    }
+  } finally {
+    held.release();
+    await Promise.allSettled([owner.close(), successor.close()]);
+    await deleteProcesses([owner.processId, successor.processId]);
+    await deleteStorage(admin, chatId);
+  }
+});
+
+const here = dirname(fileURLToPath(import.meta.url));
+/** The app's directory, from which `--import tsx` resolves. */
+const appDirectory = join(here, "../..");
+
+/** Spawn `server-child.ts`, await its `parked` report, and SIGKILL it. */
+const runChildServerToKill = async (chatId: string, keyPrefix: string) => {
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      join(here, "conversation-sweep/server-child.ts"),
+      chatId,
+      keyPrefix,
+    ],
+    { cwd: appDirectory, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const output: string[] = [];
+  const exited = new Promise<string | null>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("exit", (_code, signal) => resolve(signal));
+  });
+  createInterface({ input: child.stderr }).on("line", (line) =>
+    output.push(line),
+  );
+  const parked = new Promise<{ processId: string }>((resolve, reject) => {
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      if (!line.startsWith("@@")) {
+        output.push(line);
+        return;
+      }
+      const { event, data } = JSON.parse(line.slice(2)) as {
+        event: string;
+        data: { processId: string };
+      };
+      if (event === "parked") resolve(data);
+    });
+    void exited.then((signal) =>
+      reject(
+        new Error(
+          `The child exited (${signal ?? "no signal"}) before parking:\n${output.join("\n")}`,
+        ),
+      ),
+    );
+  });
+  try {
+    const report = await parked;
+    child.kill("SIGKILL");
+    return { ...report, signal: await exited };
+  } finally {
+    if (child.exitCode === null && child.signalCode === null)
+      child.kill("SIGKILL");
+  }
+};
+
+test("after its server process is killed mid-turn, a new server process with no client connected finishes the turn", async () => {
+  const keyPrefix = prefix();
+  const chatId = `${keyPrefix}chat`;
+  let childProcessId: string | undefined;
+  const pool = new Pool(poolConfig);
+  const { models, model, state } = scriptedModel([
+    fauxAssistantMessage("Answered after the restart."),
+  ]);
+  try {
+    const killed = await runChildServerToKill(chatId, keyPrefix);
+    childProcessId = killed.processId;
+    expect(killed.signal).toBe("SIGKILL");
+    // The killed process left its turn running, and a heartbeat that is still fresh.
+    expect(await runnableTasks(chatId)).toBeGreaterThan(0);
+    expect((await recordedWake(chatId))?.active).toBe(true);
+
+    const server = await startDurableAgentsServer({
+      port: 0,
+      hostname: "127.0.0.1",
+      hashEntry: null,
+      sweep: {
+        keyPrefix,
+        intervals: { heartbeatMs: 100, staleMs: 1_000, sweepMs: 100 },
+      },
+      pool,
+      models,
+      model,
+    });
+    try {
+      // No client: the sweep finds the turn once the killed process's heartbeat is stale, and finishes it.
+      await eventually("the interrupted turn ends", async () => {
+        const recorded = await recordedWake(chatId);
+        return state.callCount === 1 &&
+          recorded?.active === false &&
+          (await runnableTasks(chatId)) === 0
+          ? true
+          : undefined;
+      });
+      const history = (await (
+        await fetch(`http://127.0.0.1:${server.port}/chat/${chatId}/messages`)
+      ).json()) as UIMessage[];
+      expect(
+        history
+          .filter(({ role }) => role === "assistant")
+          .flatMap(({ parts }) => parts)
+          .flatMap((part) => (part.type === "text" ? [part.text] : [])),
+      ).toEqual(["Answered after the restart."]);
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await pool.end();
+    if (childProcessId !== undefined) await deleteProcesses([childProcessId]);
+    await deleteStorage(admin, chatId);
+  }
+});

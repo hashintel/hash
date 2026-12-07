@@ -124,6 +124,7 @@ export const serve = async (role: string) => {
     port: 0,
     hostname: "127.0.0.1",
     hashEntry: null,
+    sweep: null,
     pool,
     models,
     model,
