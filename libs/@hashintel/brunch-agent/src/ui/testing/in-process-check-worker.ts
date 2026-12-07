@@ -1,15 +1,15 @@
-import { checkExperimentCode } from "../run-checked-experiment/check-experiment-code";
+import { answerCheckRequest } from "../run-checked-experiment/answer-check-request";
 
 import type {
   CheckWorker,
-  CheckWorkerReply,
   CheckWorkerRequest,
 } from "../run-checked-experiment/check-worker-protocol";
 
 /**
  * The pre-run check's worker, answered in-process: a test environment has no
- * `Worker` that runs the real script. Like a worker, it copies the request,
- * answers on a later task, and never answers once terminated.
+ * `Worker` that runs the real script. Like a worker, it posts `ready` on a
+ * later task, copies the request, answers on a later task, and never posts
+ * once terminated.
  */
 export class InProcessCheckWorker implements CheckWorker {
   onmessage: CheckWorker["onmessage"] = null;
@@ -17,20 +17,17 @@ export class InProcessCheckWorker implements CheckWorker {
   onerror: CheckWorker["onerror"] = null;
   private terminated = false;
 
+  constructor() {
+    setTimeout(() => {
+      if (!this.terminated) this.onmessage?.({ data: { kind: "ready" } });
+    }, 0);
+  }
+
   postMessage(request: CheckWorkerRequest) {
     const copy = structuredClone(request);
     setTimeout(() => {
-      if (this.terminated) return;
-      let data: CheckWorkerReply;
-      try {
-        data = { ok: true, check: checkExperimentCode(copy) };
-      } catch (error) {
-        data = {
-          ok: false,
-          message: error instanceof Error ? error.message : String(error),
-        };
-      }
-      this.onmessage?.({ data });
+      if (!this.terminated)
+        this.onmessage?.({ data: answerCheckRequest(copy) });
     }, 0);
   }
 

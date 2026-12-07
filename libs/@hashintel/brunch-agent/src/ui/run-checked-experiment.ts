@@ -29,11 +29,19 @@ export const experimentCodeErrorMessage = (
   ].join("\n");
 
 /**
- * How long the check may take, its worker's start included. A request's own
+ * How long the check may take once its worker has loaded. A request's own
  * code compiles in well under a second; one that takes longer than this is
  * too large or repeats itself.
  */
 export const experimentCodeCheckTimeLimitMs = 10_000;
+
+/**
+ * How long the check's worker may take to load, before the check's own limit
+ * starts. Loading fetches and parses a chunk of several megabytes, the
+ * TypeScript compiler among it, which a slow connection or device stretches;
+ * it says nothing about the request's code.
+ */
+export const experimentCodeCheckerStartTimeLimitMs = 30_000;
 
 /**
  * Runs `request` once its scenario and metric code compiles. Otherwise
@@ -41,9 +49,12 @@ export const experimentCodeCheckTimeLimitMs = 10_000;
  *
  * The check runs in a worker, which loads on first use: it brings Petrinaut's
  * TypeScript lowering, and with it the TypeScript compiler, which stays out
- * of the main bundle and off the page's main thread. A check that takes
- * longer than `experimentCodeCheckTimeLimitMs`, or that `options.signal`
- * aborts, is stopped, and nothing starts.
+ * of the main bundle and off the page's main thread. A worker that takes
+ * longer than `experimentCodeCheckerStartTimeLimitMs` to load, a check that
+ * then takes longer than `experimentCodeCheckTimeLimitMs`, or one that
+ * `options.signal` aborts, is stopped, and nothing starts. Nor does anything
+ * start when the net or its imports changed while the check ran: the run
+ * would compile code the check never saw.
  */
 export const runCheckedExperiment = async (
   {
@@ -65,6 +76,7 @@ export const runCheckedExperiment = async (
       extensions: document.extensions,
       request,
     }),
+    startTimeLimitMs: experimentCodeCheckerStartTimeLimitMs,
     timeLimitMs: experimentCodeCheckTimeLimitMs,
     signal: options?.signal,
   });
@@ -76,6 +88,18 @@ export const runCheckedExperiment = async (
   };
   switch (outcome.kind) {
     case "checked":
+      // The run reads the net when it starts, so it would compile an edit
+      // made during the check. Each edit gives a new net or imports object.
+      if (
+        document.net.get() !== outcome.request.net ||
+        document.imports.get() !== outcome.request.imports
+      )
+        return {
+          ...unstarted,
+          status: "error",
+          message:
+            "The experiment did not start because the net changed while its code was being checked. Ask for the experiment again to check and run it on the net as it is now.",
+        };
       return outcome.check.ok
         ? experiments.run(request, options)
         : {
@@ -89,6 +113,12 @@ export const runCheckedExperiment = async (
         ...unstarted,
         status: "cancelled",
         message: "Experiment cancelled",
+      };
+    case "startTimedOut":
+      return {
+        ...unstarted,
+        status: "error",
+        message: `The experiment did not start because the checker for its code could not start within ${experimentCodeCheckerStartTimeLimitMs / 1000} seconds. This says nothing about the code: try again.`,
       };
     case "timedOut":
       return {
