@@ -84,6 +84,12 @@ export type FlowDefinitionValidationResult =
   /** The input did not match the flow definition schema, so no semantic checks ran. */
   | { flowDefinition: null; diagnostics: FlowDefinitionDiagnostic[] };
 
+/**
+ * The most schema problems listed for a definition that doesn't have the shape of one. Every value of a map or list
+ * can have one, so a small request could otherwise be refused with a very large list.
+ */
+const maxSchemaDiagnostics = 20;
+
 type StepEntry = {
   step: StepDefinition<string>;
   path: (string | number)[];
@@ -148,16 +154,33 @@ export const validateFlowDefinition = (
   const parsed = flowDefinitionSchema.safeParse(input);
 
   if (!parsed.success) {
+    const { issues } = parsed.error;
+    const omitted = issues.length - maxSchemaDiagnostics;
+
     return {
       flowDefinition: null,
-      diagnostics: parsed.error.issues.map((issue) => ({
-        severity: "error",
-        code: "schema",
-        message: issue.message,
-        path: issue.path.map((segment) =>
-          typeof segment === "symbol" ? segment.toString() : segment,
-        ),
-      })),
+      diagnostics: [
+        ...issues
+          .slice(0, maxSchemaDiagnostics)
+          .map((issue): FlowDefinitionDiagnostic => ({
+            severity: "error",
+            code: "schema",
+            message: issue.message,
+            path: issue.path.map((segment) =>
+              typeof segment === "symbol" ? segment.toString() : segment,
+            ),
+          })),
+        ...(omitted > 0
+          ? [
+              {
+                severity: "error",
+                code: "schema",
+                message: `Not listed: ${omitted} more ${omitted === 1 ? "problem" : "problems"} with the definition's shape`,
+                path: [],
+              } satisfies FlowDefinitionDiagnostic,
+            ]
+          : []),
+      ],
     };
   }
 
@@ -923,7 +946,10 @@ export const formatFlowDefinitionDiagnostics = (
   diagnostics: FlowDefinitionDiagnostic[],
 ) =>
   diagnostics
-    .map(({ path, message }) => `- ${path.join(".")}: ${message}`)
+    .map(
+      ({ path, message }) =>
+        `- ${path.length > 0 ? `${path.join(".")}: ` : ""}${message}`,
+    )
     .join("\n");
 
 /**
