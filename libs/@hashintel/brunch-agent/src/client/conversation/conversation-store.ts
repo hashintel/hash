@@ -3,6 +3,7 @@ import {
   initialConversationState,
   reduceConversation,
 } from "./reduce-conversation";
+import { sendRefusalReasonOf } from "./send-refusal";
 
 import type { ExecuteBrowserCall } from "./browser-call-runner";
 import type { ConversationBackend } from "./conversation-backend";
@@ -13,25 +14,32 @@ import type {
   ConversationTools,
 } from "./reduce-conversation";
 
-export type ConversationStoreOptions = {
-  readonly backend: ConversationBackend;
+export type ConversationStoreOptions<Context> = {
+  readonly backend: ConversationBackend<Context>;
   readonly tools: ConversationTools;
   /** Runs a browser call this page started, once the backend has claimed it. */
   readonly execute: ExecuteBrowserCall;
-  /** A failure no event carries: a send the backend could not submit, a call that failed. */
+  /** Puts a refused send's text back where the person writes. */
+  readonly restoreDraft: (text: string) => void;
+  /** A failure to pass on to the host: a refused or unconfirmed send, a call that failed. */
   readonly report: (error: unknown) => void;
   /** Sees each event and the commands its transition emitted. */
   readonly onStep?: (
-    event: ConversationEvent,
-    commands: readonly ConversationCommand[],
+    event: ConversationEvent<Context>,
+    commands: readonly ConversationCommand<Context>[],
   ) => void;
 };
 
-export type ConversationStore = {
+export type ConversationStore<Context = unknown> = {
   /** Returns the same object until something changes. */
-  readonly getState: () => ConversationState;
+  readonly getState: () => ConversationState<Context>;
   readonly subscribe: (listener: () => void) => () => void;
-  readonly dispatch: (event: ConversationEvent) => void;
+  readonly dispatch: (event: ConversationEvent<Context>) => void;
+  /**
+   * Stops observing and dispatching. Browser calls already running are not
+   * aborted here: ending this page's calls and its submission when the page
+   * is left is a separate step.
+   */
   readonly close: () => void;
 };
 
@@ -40,16 +48,17 @@ export type ConversationStore = {
  * through the backend: nothing is sent and no call starts but from a
  * transition. Events dispatched while one is handled wait their turn.
  */
-export const createConversationStore = ({
+export const createConversationStore = <Context>({
   backend,
   tools,
   execute,
+  restoreDraft,
   report,
   onStep,
-}: ConversationStoreOptions): ConversationStore => {
-  let state = initialConversationState;
+}: ConversationStoreOptions<Context>): ConversationStore<Context> => {
+  let state: ConversationState<Context> = initialConversationState;
   const listeners = new Set<() => void>();
-  const queue: ConversationEvent[] = [];
+  const queue: ConversationEvent<Context>[] = [];
   let dispatching = false;
   let closed = false;
 
@@ -61,28 +70,38 @@ export const createConversationStore = ({
     onError: report,
   });
 
-  const run = (command: ConversationCommand) => {
+  const run = (command: ConversationCommand<Context>) => {
     switch (command.type) {
-      case "submit":
+      case "submit": {
+        const { messageId } = command.send;
         backend.submit(command.send).then(
           ({ submissionId }) =>
+            dispatch({ type: "sendAdmitted", messageId, submissionId }),
+          (error: unknown) =>
             dispatch({
-              type: "sendAdmitted",
-              messageId: command.send.messageId,
-              submissionId,
+              type: "sendRefused",
+              messageId,
+              reason: sendRefusalReasonOf(error),
+              error,
             }),
-          report,
         );
         return;
+      }
       case "startCall":
         runner.start(command.call);
         return;
       case "abortCall":
         runner.abort(command.toolCallId);
+        return;
+      case "restoreDraft":
+        restoreDraft(command.text);
+        return;
+      case "report":
+        report(command.error);
     }
   };
 
-  const dispatch = (event: ConversationEvent) => {
+  const dispatch = (event: ConversationEvent<Context>) => {
     if (closed) return;
     queue.push(event);
     if (dispatching) return;

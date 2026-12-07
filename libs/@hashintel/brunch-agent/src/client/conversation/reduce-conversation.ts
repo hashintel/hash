@@ -4,21 +4,29 @@ import type {
   ObservedConversation,
 } from "./conversation-record";
 import type { CallStatus } from "./conversation-view";
-import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
+import type { SendRefusalReason } from "./send-refusal";
 
 /** Which tools this page's browser runs on its own when the server issues a call. */
 export type ConversationTools = {
   readonly runsInBrowser: (toolName: string) => boolean;
 };
 
-/** A message this page has sent that the record does not show yet. */
-export type ConversationSend = {
+/**
+ * A message this page has sent that the record does not show yet: `sending`
+ * until the server answers, `confirming` while it is sent once more after an
+ * answer was lost, `admitted` once the server admitted it, and `unconfirmed`
+ * when the repeat's answer was lost too, until the person retries it.
+ */
+export type ConversationSend<Context = unknown> = {
   /** The page's id, kept as the message's display id until the record shows it. */
   readonly messageId: string;
   readonly text: string;
-  /** The host context framed into the message, read once at the send. */
-  readonly context: PetrinautSubmissionContext;
-  readonly state: "sending" | "admitted";
+  /**
+   * The host context the backend frames into the message, read once at the
+   * send so a repeat carries the same payload. Opaque to the model.
+   */
+  readonly context: Context | undefined;
+  readonly state: "sending" | "confirming" | "admitted" | "unconfirmed";
   /** Set by the admission; the record ties its message to the send only by it. */
   readonly submissionId?: string;
 };
@@ -37,23 +45,30 @@ export type StartedCall = {
   readonly status: StartedCallStatus;
 };
 
-export type ConversationState = {
+/** An operational failure shown to the person until dismissed or superseded. */
+export type ConversationNotice = {
+  readonly source: string;
+  readonly message: string;
+};
+
+export type ConversationState<Context = unknown> = {
   readonly observation: ObservedConversation;
   /** This page's messages the record does not show yet, in order. */
-  readonly sends: readonly ConversationSend[];
+  readonly sends: readonly ConversationSend<Context>[];
   /** Submissions admitted from this page, whose browser calls this page runs. */
   readonly submissionsStartedHere: ReadonlySet<string>;
   /** Browser calls this page has started, by `toolCallId`. */
   readonly calls: ReadonlyMap<string, StartedCall>;
+  readonly notice: ConversationNotice | undefined;
 };
 
-export type ConversationEvent =
+export type ConversationEvent<Context = unknown> =
   | { readonly type: "observed"; readonly observation: ObservedConversation }
   | {
       readonly type: "sendRequested";
       readonly messageId: string;
       readonly text: string;
-      readonly context?: PetrinautSubmissionContext;
+      readonly context?: Context;
     }
   | {
       readonly type: "sendAdmitted";
@@ -61,10 +76,19 @@ export type ConversationEvent =
       readonly submissionId: string;
     }
   | {
+      readonly type: "sendRefused";
+      readonly messageId: string;
+      readonly reason: SendRefusalReason;
+      /** What the backend rejected with, for the report. */
+      readonly error?: unknown;
+    }
+  | { readonly type: "sendRetried"; readonly messageId: string }
+  | {
       readonly type: "callStatusChanged";
       readonly toolCallId: string;
       readonly status: StartedCallStatus;
-    };
+    }
+  | { readonly type: "noticeDismissed" };
 
 /** A call the server issued to this page, as the record shows it. */
 export type IssuedBrowserCall = {
@@ -74,22 +98,38 @@ export type IssuedBrowserCall = {
   readonly input: unknown;
 };
 
-export type ConversationCommand =
-  | { readonly type: "submit"; readonly send: ConversationSend }
+export type ConversationCommand<Context = unknown> =
+  | { readonly type: "submit"; readonly send: ConversationSend<Context> }
   | { readonly type: "startCall"; readonly call: IssuedBrowserCall }
-  | { readonly type: "abortCall"; readonly toolCallId: string };
+  | { readonly type: "abortCall"; readonly toolCallId: string }
+  /** Puts a refused send's text back where the person writes. */
+  | { readonly type: "restoreDraft"; readonly text: string }
+  | { readonly type: "report"; readonly error: unknown };
 
-export type ConversationStep = {
-  readonly state: ConversationState;
-  readonly commands: readonly ConversationCommand[];
+export type ConversationStep<Context = unknown> = {
+  readonly state: ConversationState<Context>;
+  readonly commands: readonly ConversationCommand<Context>[];
 };
 
-export const initialConversationState: ConversationState = {
+export const initialConversationState: ConversationState<never> = {
   observation: { phase: "loading", record: undefined, error: undefined },
   sends: [],
   submissionsStartedHere: new Set(),
   calls: new Map(),
+  notice: undefined,
 };
+
+/** What the page tells the person when a send does not go out. */
+export const sendNotices = {
+  notAdmitted: {
+    source: "send",
+    message: "The message was not sent. Its text is back in the composer.",
+  },
+  replyRunning: {
+    source: "send",
+    message: "A reply is still running. Send the message once it has finished.",
+  },
+} as const satisfies Record<string, ConversationNotice>;
 
 const finished: ReadonlySet<StartedCallStatus> = new Set([
   "done",
@@ -127,29 +167,31 @@ const recordedCallsOf = (record: ConversationRecord | undefined) =>
 /**
  * Starts each call the record shows waiting on a browser, of a submission
  * this page started, once, in the record's order; ends each started call not
- * yet finished whose part has left the record, has an output, or whose
- * submission has settled.
+ * yet finished whose part has left the record or whose submission has
+ * settled, and each call still waiting whose part has an output. A running
+ * call's output is this page's own answer, so its runner reports it done.
  */
-const reconcileCalls = (
-  state: ConversationState,
+const reconcileCalls = <Context>(
+  state: ConversationState<Context>,
   tools: ConversationTools,
-): ConversationStep => {
+): ConversationStep<Context> => {
   const record = state.observation.record;
   const recorded = recordedCallsOf(record);
   const settled = new Set(
     (record?.settlements ?? []).map(({ submissionId }) => submissionId),
   );
-  const commands: ConversationCommand[] = [];
+  const commands: ConversationCommand<Context>[] = [];
   const calls = new Map(state.calls);
 
   const byId = new Map(recorded.map((call) => [call.toolCallId, call]));
   for (const call of state.calls.values()) {
     if (finished.has(call.status)) continue;
     const part = byId.get(call.toolCallId);
+    const answered =
+      part?.state === "output-available" || part?.state === "output-error";
     if (
       part === undefined ||
-      part.state === "output-available" ||
-      part.state === "output-error" ||
+      (answered && call.status === "waiting") ||
       settled.has(call.submissionId)
     ) {
       calls.set(call.toolCallId, { ...call, status: "ended" });
@@ -192,7 +234,9 @@ const reconcileCalls = (
 };
 
 /** Drops each send the record shows, matched by the page's id or by its submission, never by text. */
-const dropRecordedSends = (state: ConversationState): ConversationState => {
+const dropRecordedSends = <Context>(
+  state: ConversationState<Context>,
+): ConversationState<Context> => {
   const messages = state.observation.record?.messages ?? [];
   const ids = new Set(messages.map(({ id }) => id));
   const submissions = new Set(
@@ -209,14 +253,47 @@ const dropRecordedSends = (state: ConversationState): ConversationState => {
 };
 
 /**
+ * Whether a new send must wait: a submission the record shows has not
+ * settled, whichever page started it, or a send of this page is still on its
+ * way. An unconfirmed send does not hold others back; if the server did admit
+ * it, the record shows its submission running.
+ */
+const replyRunning = (state: ConversationState<unknown>) => {
+  const messages = state.observation.record?.messages ?? [];
+  const settled = new Set(
+    (state.observation.record?.settlements ?? []).map(
+      ({ submissionId }) => submissionId,
+    ),
+  );
+  return (
+    messages.some(
+      ({ submissionId }) =>
+        submissionId !== undefined && !settled.has(submissionId),
+    ) || state.sends.some((send) => send.state !== "unconfirmed")
+  );
+};
+
+/** Replaces the send `messageId` names; the state unchanged when there is none. */
+const withSend = <Context>(
+  state: ConversationState<Context>,
+  messageId: string,
+  change: (send: ConversationSend<Context>) => ConversationSend<Context>,
+): ConversationState<Context> => ({
+  ...state,
+  sends: state.sends.map((send) =>
+    send.messageId === messageId ? change(send) : send,
+  ),
+});
+
+/**
  * What this page does next: the state after `event` and the commands it
  * emits. Pure: every send and every browser call starts from a command here.
  */
-export const reduceConversation = (
-  state: ConversationState,
-  event: ConversationEvent,
+export const reduceConversation = <Context>(
+  state: ConversationState<Context>,
+  event: ConversationEvent<Context>,
   tools: ConversationTools,
-): ConversationStep => {
+): ConversationStep<Context> => {
   switch (event.type) {
     case "observed":
       return reconcileCalls(
@@ -224,10 +301,16 @@ export const reduceConversation = (
         tools,
       );
     case "sendRequested": {
-      const send: ConversationSend = {
+      if (replyRunning(state)) {
+        return {
+          state: { ...state, notice: sendNotices.replyRunning },
+          commands: [{ type: "restoreDraft", text: event.text }],
+        };
+      }
+      const send: ConversationSend<Context> = {
         messageId: event.messageId,
         text: event.text,
-        context: event.context ?? {},
+        context: event.context,
         state: "sending",
       };
       return {
@@ -236,23 +319,75 @@ export const reduceConversation = (
       };
     }
     case "sendAdmitted": {
-      const sends = state.sends.map((send) =>
-        send.messageId === event.messageId
-          ? {
-              ...send,
-              state: "admitted" as const,
-              submissionId: event.submissionId,
-            }
-          : send,
-      );
       const submissionsStartedHere = new Set(state.submissionsStartedHere);
       submissionsStartedHere.add(event.submissionId);
+      const admitted = withSend(state, event.messageId, (send) => ({
+        ...send,
+        state: "admitted",
+        submissionId: event.submissionId,
+      }));
       // The record can show the submission, and its calls, before the admission arrives.
       return reconcileCalls(
-        dropRecordedSends({ ...state, sends, submissionsStartedHere }),
+        dropRecordedSends({ ...admitted, submissionsStartedHere }),
         tools,
       );
     }
+    case "sendRefused": {
+      const send = state.sends.find(
+        ({ messageId }) => messageId === event.messageId,
+      );
+      if (
+        send === undefined ||
+        send.state === "admitted" ||
+        send.state === "unconfirmed"
+      ) {
+        return { state, commands: [] };
+      }
+      if (event.reason === "not-admitted") {
+        return {
+          state: {
+            ...state,
+            sends: state.sends.filter((entry) => entry !== send),
+            notice: sendNotices.notAdmitted,
+          },
+          commands: [
+            { type: "restoreDraft", text: send.text },
+            { type: "report", error: event.error },
+          ],
+        };
+      }
+      if (send.state === "sending") {
+        // Sent once more under the same delivery key: a server that admitted
+        // it answers with the original submission.
+        const confirming = { ...send, state: "confirming" as const };
+        return {
+          state: withSend(state, send.messageId, () => confirming),
+          commands: [{ type: "submit", send: confirming }],
+        };
+      }
+      return {
+        state: withSend(state, send.messageId, (entry) => ({
+          ...entry,
+          state: "unconfirmed",
+        })),
+        commands: [{ type: "report", error: event.error }],
+      };
+    }
+    case "sendRetried": {
+      const send = state.sends.find(
+        ({ messageId }) => messageId === event.messageId,
+      );
+      if (send?.state !== "unconfirmed") return { state, commands: [] };
+      const sending = { ...send, state: "sending" as const };
+      return {
+        state: withSend(state, send.messageId, () => sending),
+        commands: [{ type: "submit", send: sending }],
+      };
+    }
+    case "noticeDismissed":
+      return state.notice === undefined
+        ? { state, commands: [] }
+        : { state: { ...state, notice: undefined }, commands: [] };
     case "callStatusChanged": {
       const call = state.calls.get(event.toolCallId);
       if (call === undefined || finished.has(call.status)) {

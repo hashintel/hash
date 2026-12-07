@@ -6,10 +6,11 @@ import type { ConversationState } from "./reduce-conversation";
 /**
  * The view of a conversation store's state: the observed record's view, with
  * each send the record does not show yet as a user message under the page's
- * own id, and the status of each browser call this page started.
+ * own id, the status of each browser call this page started, and the notice.
+ * A send still on its way counts as running; an unconfirmed one does not.
  */
 export const selectConversationStateView = (
-  state: ConversationState,
+  state: ConversationState<unknown>,
 ): ConversationView => {
   const view = selectConversationView(state.observation);
   const calls: Record<string, ConversationCall> = {};
@@ -24,10 +25,16 @@ export const selectConversationStateView = (
         id: send.messageId,
         role: "user" as const,
         parts: [{ type: "text" as const, text: send.text }],
-        sendState: "sending" as const,
+        sendState:
+          send.state === "unconfirmed"
+            ? ("unconfirmed" as const)
+            : ("sending" as const),
       })),
     ],
-    isRunning: view.isRunning || state.sends.length > 0,
+    isRunning:
+      view.isRunning ||
+      state.sends.some((send) => send.state !== "unconfirmed"),
     calls,
+    notice: state.notice,
   };
 };

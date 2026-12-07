@@ -1,4 +1,5 @@
 export {
+  admissionError,
   admissionOutcome,
   finalUserMessage,
   FlueChatAdmissionError,

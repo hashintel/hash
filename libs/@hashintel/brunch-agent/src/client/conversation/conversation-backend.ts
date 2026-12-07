@@ -10,15 +10,23 @@ export type RunnableBrowserCall = {
   readonly signal: AbortSignal;
 };
 
-/** The seam between a conversation store and a server. */
-export type ConversationBackend = {
+/**
+ * The seam between a conversation store and a server. `Context` is the host
+ * context a send carries, which only the backend reads.
+ */
+export type ConversationBackend<Context = unknown> = {
   /** Calls `listener` now and whenever the observed conversation changes. */
   readonly observe: (
     listener: (observation: ObservedConversation) => void,
   ) => () => void;
-  /** Resolves once the server has admitted the message. */
+  /**
+   * Resolves once the server has admitted the message, with its submission.
+   * Rejects with a `ConversationSendRefusal` when the server did not confirm
+   * it; a repeat under the same delivery key resolves with the original
+   * submission if the first was admitted.
+   */
   readonly submit: (
-    send: ConversationSend,
+    send: ConversationSend<Context>,
   ) => Promise<{ readonly submissionId: string }>;
   readonly browserCalls: {
     /** Claims one issued call, runs it through `execute`, and posts what happened. */
