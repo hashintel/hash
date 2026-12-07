@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 
-import { brunchTools } from "@hashintel/brunch-agent";
 import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
@@ -24,6 +23,7 @@ import {
 import { ChatTabMark } from "./ai-assistant-contents/chat-tab-mark";
 import { ComposerSelection } from "./ai-assistant-contents/composer-selection";
 import { aiFooterMinHeight } from "./ai-assistant-contents/footer-height";
+import { isHiddenTranscriptTool } from "./ai-assistant-contents/get-message-render-items";
 import { HorizontalTabsHeader } from "./ai-assistant-contents/horizontal-tabs-container";
 import {
   PromptChips,
@@ -221,7 +221,7 @@ const toolStatusLabelOf =
     hiddenToolNames: AiAssistantContentsProps["hiddenToolNames"],
   ) =>
   (toolName: string) =>
-    toolName === brunchTools.offerAnswers || hiddenToolNames?.has(toolName)
+    isHiddenTranscriptTool(toolName, hiddenToolNames)
       ? undefined
       : resolveToolPresentation?.({
           toolName,
