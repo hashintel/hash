@@ -4,6 +4,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 
+import { markdownVisuallyHiddenStyle } from "./markdown-style";
 import { ModelMarkdown, modelMarkdownUrlTransform } from "./model-markdown";
 
 afterEach(cleanup);
@@ -40,16 +41,16 @@ describe("ModelMarkdown", () => {
     ).toBe("mailto:help@hash.ai");
   });
 
-  test("drops a javascript link URL but keeps the link text", () => {
+  test("draws a link with a dropped URL as its text, with no link element", () => {
     const { container } = render(
       <ModelMarkdown>{"[click](javascript:alert(1))"}</ModelMarkdown>,
     );
 
     expect(container.textContent).toBe("click");
-    expect(container.querySelector("[href^='javascript']")).toBeNull();
-    expect(container.querySelector("a")?.getAttribute("href")).toBe("");
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("[href]")).toBeNull();
     expect(container.querySelector("[title]")).toBeNull();
-    expect(container.querySelector("a")?.getAttribute("class")).toBeNull();
+    expect(container.textContent).not.toContain("[blocked]");
   });
 
   test("links bare web addresses and emails, and leaves other schemes as text", () => {
@@ -115,6 +116,19 @@ describe("ModelMarkdown", () => {
     expect(container.querySelector("ol > li")?.textContent).toBe("first");
   });
 
+  test("renders a task list as disabled checkboxes", () => {
+    const { container } = render(
+      <ModelMarkdown>{"- [ ] todo\n- [x] done"}</ModelMarkdown>,
+    );
+
+    expect(container.querySelector("ul.contains-task-list")).not.toBeNull();
+    expect(
+      [...container.querySelectorAll("li.task-list-item input")].map(
+        (input) => (input as HTMLInputElement).checked,
+      ),
+    ).toEqual([false, true]);
+  });
+
   test("draws no element with a Tailwind class or a Streamdown control", () => {
     const { container } = render(
       <ModelMarkdown>
@@ -130,6 +144,47 @@ describe("ModelMarkdown", () => {
       expect(element.hasAttribute("node")).toBe(false);
     }
     expect(container.querySelector("button")).toBeNull();
+  });
+
+  describe("unfinished Markdown", () => {
+    test.each([
+      ["an unclosed bold", "**bold"],
+      ["a half-written link", "see [half link"],
+      ["a half-written image", "see ![a](https://evil.example/a.pn"],
+    ])(
+      "renders %s in a settled reply as its literal text",
+      (_label, markdown) => {
+        const { container } = render(<ModelMarkdown>{markdown}</ModelMarkdown>);
+
+        expect(container.querySelector("strong, img")).toBeNull();
+        expect(container.querySelector("a[href='']")).toBeNull();
+        expect(container.textContent).toBe(markdown);
+      },
+    );
+
+    test("completes an unclosed bold only while streaming", () => {
+      const { container } = render(
+        <ModelMarkdown isStreaming>{"**bold"}</ModelMarkdown>,
+      );
+
+      expect(container.querySelector("strong")?.textContent).toBe("bold");
+      expect(container.textContent).toBe("bold");
+    });
+  });
+
+  test("renders footnotes with a visually hidden label and plain-text links", () => {
+    const { container } = render(
+      <ModelMarkdown>{"Claim[^1] here.\n\n[^1]: Source text."}</ModelMarkdown>,
+    );
+
+    const section = container.querySelector("section[data-footnotes]");
+    expect(section?.textContent).toContain("Source text.");
+    const label = container.querySelector("#footnote-label");
+    expect(label?.textContent).toBe("Footnotes");
+    expect(label?.getAttribute("class")).toBe(markdownVisuallyHiddenStyle);
+    expect(container.querySelector(".sr-only")).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("sup")?.textContent).toBe("1");
   });
 
   describe("raw HTML in model text", () => {
@@ -201,32 +256,42 @@ describe("ModelMarkdown", () => {
       );
     });
 
-    test("draws a half-written row as a row while streaming", () => {
-      const { container } = render(
-        <ModelMarkdown isStreaming>
-          {"| Step | Owner |\n| --- | --- |\n| Intake | Clerk |\n| Rev"}
-        </ModelMarkdown>,
-      );
+    // GFM itself reads a one-cell row as a row, so this holds without the
+    // streaming repair too.
+    test.each([false, true])(
+      "draws a half-written row as a row (streaming: %s)",
+      (isStreaming) => {
+        const { container } = render(
+          <ModelMarkdown isStreaming={isStreaming}>
+            {"| Step | Owner |\n| --- | --- |\n| Intake | Clerk |\n| Rev"}
+          </ModelMarkdown>,
+        );
 
-      const rows = container.querySelectorAll("tbody tr");
-      expect(rows).toHaveLength(2);
-      expect(rows[1]?.querySelector("td")?.textContent).toBe("Rev");
-      expect(container.textContent).not.toContain("|");
-    });
+        const rows = container.querySelectorAll("tbody tr");
+        expect(rows).toHaveLength(2);
+        expect(rows[1]?.querySelector("td")?.textContent).toBe("Rev");
+        expect(container.textContent).not.toContain("|");
+      },
+    );
   });
 
   describe("code blocks", () => {
-    test("draws an unclosed fence as a code block while streaming", () => {
-      const { container } = render(
-        <ModelMarkdown isStreaming>
-          {"Here:\n\n```ts\nconst a = 1;\nconst b = 2;"}
-        </ModelMarkdown>,
-      );
+    // CommonMark runs an unclosed fence to the end of the text, so this
+    // holds without the streaming repair too.
+    test.each([false, true])(
+      "draws an unclosed fence as a code block (streaming: %s)",
+      (isStreaming) => {
+        const { container } = render(
+          <ModelMarkdown isStreaming={isStreaming}>
+            {"Here:\n\n```ts\nconst a = 1;\nconst b = 2;"}
+          </ModelMarkdown>,
+        );
 
-      const code = container.querySelector("pre > code");
-      expect(code?.textContent).toBe("const a = 1;\nconst b = 2;\n");
-      expect(container.textContent).not.toContain("`");
-    });
+        const code = container.querySelector("pre > code");
+        expect(code?.textContent).toBe("const a = 1;\nconst b = 2;\n");
+        expect(container.textContent).not.toContain("`");
+      },
+    );
 
     test("draws a mermaid block as plain code", () => {
       const { container } = render(

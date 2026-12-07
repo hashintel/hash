@@ -55,6 +55,9 @@ export const markdownStyle = css({
   "& em": {
     fontStyle: "italic",
   },
+  "& ul.contains-task-list": {
+    listStyleType: "none",
+  },
   "& a": {
     color: "blue.s90",
     textDecorationLine: "underline",
@@ -126,6 +129,18 @@ export const markdownStyle = css({
   "& tbody tr:last-child > td": {
     borderBottomWidth: "[0]",
   },
+  "& section[data-footnotes]": {
+    marginTop: "3",
+    borderTopWidth: "thin",
+    borderTopStyle: "solid",
+    borderTopColor: "neutral.a30",
+    paddingTop: "1",
+    fontSize: "xs",
+    color: "neutral.s90",
+  },
+  "& section[data-footnotes] ol": {
+    marginY: "1",
+  },
   "& hr": {
     marginY: "3",
     borderWidth: "[0]",
@@ -158,4 +173,12 @@ export const markdownTableWrapperStyle = css({
   borderStyle: "solid",
   borderColor: "neutral.a30",
   borderRadius: "md",
+});
+
+/**
+ * Hidden from sight but read by screen readers, like the "Footnotes" label
+ * GFM puts above a reply's footnotes.
+ */
+export const markdownVisuallyHiddenStyle = css({
+  srOnly: true,
 });

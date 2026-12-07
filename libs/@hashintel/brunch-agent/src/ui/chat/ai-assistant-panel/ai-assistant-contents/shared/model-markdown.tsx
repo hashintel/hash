@@ -1,6 +1,10 @@
 import { Streamdown, type StreamdownProps } from "streamdown";
 
-import { markdownRootStyle, markdownTableWrapperStyle } from "./markdown-style";
+import {
+  markdownRootStyle,
+  markdownTableWrapperStyle,
+  markdownVisuallyHiddenStyle,
+} from "./markdown-style";
 
 const linkProtocols = new Set(["https:", "http:", "mailto:"]);
 
@@ -26,8 +30,6 @@ const disallowedElements = ["img"];
  */
 const rehypePlugins: NonNullable<StreamdownProps["rehypePlugins"]> = [];
 
-const linkSafety = { enabled: false };
-
 const ModelMarkdownTable = ({
   node: _node,
   ...props
@@ -35,6 +37,44 @@ const ModelMarkdownTable = ({
   <div className={markdownTableWrapperStyle}>
     <table {...props} />
   </div>
+);
+
+/**
+ * A link whose URL was dropped draws as its text alone: an `<a>` with an
+ * empty `href` would still look like a link and point at the current page.
+ */
+const ModelMarkdownLink = ({
+  node: _node,
+  href,
+  children,
+  ...props
+}: StreamdownComponentProps<"a">) =>
+  href ? (
+    <a {...props} href={href}>
+      {children}
+    </a>
+  ) : (
+    <>{children}</>
+  );
+
+/**
+ * GFM marks the "Footnotes" label above a reply's footnotes `sr-only`, a
+ * Tailwind class the hosts don't ship; it is hidden here instead.
+ */
+const ModelMarkdownHeading2 = ({
+  node: _node,
+  className,
+  children,
+  ...props
+}: StreamdownComponentProps<"h2">) => (
+  <h2
+    {...props}
+    className={
+      className === "sr-only" ? markdownVisuallyHiddenStyle : className
+    }
+  >
+    {children}
+  </h2>
 );
 
 type StreamdownComponentProps<Tag extends keyof React.JSX.IntrinsicElements> =
@@ -47,11 +87,11 @@ type StreamdownComponentProps<Tag extends keyof React.JSX.IntrinsicElements> =
  * can't fit, so the panel never does. Code blocks are plain `pre > code`.
  */
 const components: NonNullable<StreamdownProps["components"]> = {
-  a: "a",
+  a: ModelMarkdownLink,
   blockquote: "blockquote",
   code: "code",
   h1: "h1",
-  h2: "h2",
+  h2: ModelMarkdownHeading2,
   h3: "h3",
   h4: "h4",
   h5: "h5",
@@ -77,10 +117,11 @@ const components: NonNullable<StreamdownProps["components"]> = {
 /**
  * Markdown written by the model. Images are dropped (nothing renders, not
  * even the alt text) because loading one fetches from its host without a
- * click; links keep only `https:`, `http:` and `mailto:` URLs; raw HTML
- * renders as its literal text. While `isStreaming`, unfinished syntax (a
- * half-written table row, an unclosed code fence) draws as what it will
- * become.
+ * click; links keep only `https:`, `http:` and `mailto:` URLs, and a link
+ * without one draws as its text; raw HTML renders as its literal text. Only
+ * while `isStreaming` does unfinished syntax (a half-written table row, an
+ * unclosed code fence, an unclosed `**`) draw as what it will become; a
+ * settled reply renders exactly the text it ends with.
  */
 export const ModelMarkdown = ({
   children,
@@ -94,7 +135,7 @@ export const ModelMarkdown = ({
     components={components}
     disallowedElements={disallowedElements}
     isAnimating={isStreaming}
-    linkSafety={linkSafety}
+    parseIncompleteMarkdown={isStreaming}
     rehypePlugins={rehypePlugins}
     urlTransform={modelMarkdownUrlTransform}
   >
