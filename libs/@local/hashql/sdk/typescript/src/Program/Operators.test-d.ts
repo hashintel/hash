@@ -4,23 +4,25 @@ import { describe, expectTypeOf, test } from "vitest";
 
 import * as Expression from "./Expression.js";
 import * as Operators from "./Operators.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
 import type * as Inputs from "./Inputs.js";
 
-const integerType = Result.getOrThrow(Structural.type(BigInt));
-const booleanType = Result.getOrThrow(Structural.type(Boolean));
+const integerType = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
+const booleanType = Result.getOrThrow(TypeExpression.Structural.type(Boolean));
+
+const either = <A, B>(first: A, _second: B): A | B => first;
 
 describe("operator_types", () => {
   test("operator_domains", () => {
     const count = Expression.input(
       "count",
-      Result.getOrThrow(Structural.type(BigInt)),
+      Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
     );
     const other = Expression.input(
       "other",
-      Result.getOrThrow(Structural.type(BigInt)),
+      Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
       0n,
     );
     const first = Operators.eq(count, other);
@@ -103,6 +105,13 @@ describe("operator_types", () => {
     pipe({ count: 1n, extra: true }, Operators.eq({ count }));
     // @ts-expect-error Field descriptors must match exactly.
     Operators.eq({ count }, { count: 1 });
+    const plain = { count: 1n };
+    const wider = either(plain, { count: 1n, extra: true });
+    // @ts-expect-error One alternative of the operand carries an extra field.
+    Operators.eq({ count }, wider);
+    // @ts-expect-error The same holds one level down.
+    Operators.eq({ row: { count } }, { row: wider });
+    Operators.eq({ count }, either(plain, plain));
     const labels: readonly string[] = ["a"];
     // @ts-expect-error An array operand needs a statically known length.
     Operators.eq(labels, labels);

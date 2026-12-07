@@ -6,7 +6,7 @@ import * as Relocation from "../internal/relocation.js";
 import * as JExpr from "../JExpr/index.js";
 import * as Expression from "./Expression.js";
 import * as Operators from "./Operators.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
 import type * as Inputs from "./Inputs.js";
@@ -23,18 +23,18 @@ const syntax = (expression: Expression.Expression.Any): JExpr.Expression =>
 const compile = (value: Expression.Value.Any): string =>
   JExpr.compile(Result.getOrThrow(Expression.toJExpr(value)));
 
-const numberType = Result.getOrThrow(Structural.type(Number));
+const numberType = Result.getOrThrow(TypeExpression.Structural.type(Number));
 
 describe("operators", () => {
   test("composition_forms", () => {
     expect.hasAssertions();
     const count = Expression.input(
       "count",
-      Result.getOrThrow(Structural.type(BigInt)),
+      Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
     );
     const enabled = Expression.input(
       "enabled",
-      Result.getOrThrow(Structural.type(Boolean)),
+      Result.getOrThrow(TypeExpression.Structural.type(Boolean)),
       true,
     );
     const chained = Operators.eq(count, 1n).and(enabled).or(false).not();
@@ -89,11 +89,11 @@ describe("operators", () => {
     expect.hasAssertions();
     const count = Expression.input(
       "count",
-      Result.getOrThrow(Structural.type(BigInt)),
+      Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
     );
     const position = Expression.input(
       "position",
-      Result.getOrThrow(Structural.type(BigInt)),
+      Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
     );
     const predicate = Operators.eq(count, 1n);
     expect(predicate.pipe((value) => value)).toBe(predicate);

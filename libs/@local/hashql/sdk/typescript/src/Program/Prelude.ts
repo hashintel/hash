@@ -13,13 +13,12 @@ import { Result } from "effect";
 
 import * as Module from "./Module.js";
 import * as Scope from "./Scope.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
 import type * as Expression from "./Expression.js";
 import type * as Inputs from "./Inputs.js";
 import type * as Semantic from "./PreludeTypes.js";
-import type * as TypeExpression from "./TypeExpression.js";
 
 export type * from "./PreludeTypes.js";
 
@@ -121,8 +120,8 @@ export interface Builtin extends Scope.Scope<{
     readonly math: typeof math;
   };
   readonly types: Omit<typeof primitives.types, "List" | "Dict"> & {
-    readonly List: Structural.Constructor<Semantic.List>;
-    readonly Dict: Structural.Constructor<Semantic.Dict>;
+    readonly List: TypeExpression.Structural.Constructor<Semantic.List>;
+    readonly Dict: TypeExpression.Structural.Constructor<Semantic.Dict>;
   } & typeof uuid.types &
     typeof entity.types;
   readonly values: typeof uuid.values &
@@ -186,8 +185,8 @@ export const builtin: Builtin = Scope.merge(Scope.empty, {
   modules: { entity, uuid, cmp, math },
   types: {
     ...primitives.types,
-    List: Structural.constructor(primitives.types.List),
-    Dict: Structural.constructor(primitives.types.Dict),
+    List: TypeExpression.Structural.constructor(primitives.types.List),
+    Dict: TypeExpression.Structural.constructor(primitives.types.Dict),
     ...uuid.types,
     ...entity.types,
   },

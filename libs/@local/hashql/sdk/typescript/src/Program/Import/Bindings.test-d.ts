@@ -11,12 +11,13 @@ import * as Bindings from "./Bindings.js";
 
 import type * as Type from "../../Type.js";
 
-const { Expression, Import, Module, Namespace, Prelude, Structural } = Program;
+const { Expression, Import, Module, Namespace, Prelude, TypeExpression } =
+  Program;
 const identity = Symbol("Item");
 type Item = Type.Opaque<typeof identity, Type.PrimitiveInteger>;
 const input = Expression.input(
   "count",
-  Result.getOrThrow(Structural.type(BigInt)),
+  Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
 );
 const source = Result.getOrThrow(
   Module.define("::source", {
@@ -195,9 +196,9 @@ describe("bindings", () => {
           Program.Inputs.Empty
         >
       >();
-      expectTypeOf(Result.getOrThrow(Structural.type(item))).toEqualTypeOf<
-        Program.TypeExpression.TypeExpression<Item>
-      >();
+      expectTypeOf(
+        Result.getOrThrow(TypeExpression.Structural.type(item)),
+      ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     });
 
     test("correlated_aliases", () => {
@@ -216,7 +217,7 @@ describe("bindings", () => {
         Program.Expression.Expression<Item, Program.Inputs.Empty>
       >();
       expectTypeOf(
-        Result.getOrThrow(Structural.type(flat.local)),
+        Result.getOrThrow(TypeExpression.Structural.type(flat.local)),
       ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     });
 

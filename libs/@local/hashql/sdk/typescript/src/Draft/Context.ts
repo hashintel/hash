@@ -29,10 +29,14 @@ import type * as Type from "../Type.js";
  * @since 0.1.0
  */
 export type NominalCall<N extends string, T extends Type.Any> = <
-  const V extends Structural.Value<T> & Structural.Value.Any,
+  const V extends Expression.Structural.Value<T> &
+    Expression.Structural.Value.Any,
 >(
-  value: Structural.Value.Exact<T, V>,
-) => Expression.Expression<Type.Opaque<N, T>, Structural.Value.Requirements<V>>;
+  value: Expression.Structural.Value.Exact<T, V>,
+) => Expression.Expression<
+  Type.Opaque<N, T>,
+  Expression.Structural.Value.Requirements<V>
+>;
 
 /**
  * A Draft nominal constructor: an expression of function type that also accepts structural shorthand.
@@ -88,15 +92,18 @@ export type Option<T extends Type.Any> = Type.Union<
  */
 export type Conditional<
   C extends Expression.Value<Type.PrimitiveBoolean>,
-  T extends Structural.Value.Any,
-  E extends Structural.Value.Any,
+  T extends Expression.Structural.Value.Any,
+  E extends Expression.Structural.Value.Any,
 > = Expression.Expression<
-  Expression.Conditional<Structural.Value.Type<T>, Structural.Value.Type<E>>,
+  Expression.Conditional<
+    Expression.Structural.Value.Type<T>,
+    Expression.Structural.Value.Type<E>
+  >,
   Inputs.Merge<
     Expression.Value.Inputs<C>,
     Inputs.Merge<
-      Structural.Value.Requirements<T>,
-      Structural.Value.Requirements<E>
+      Expression.Structural.Value.Requirements<T>,
+      Expression.Structural.Value.Requirements<E>
     >
   >
 >;
@@ -109,10 +116,13 @@ export type Conditional<
  */
 export type Optional<
   C extends Expression.Value<Type.PrimitiveBoolean>,
-  T extends Structural.Value.Any,
+  T extends Expression.Structural.Value.Any,
 > = Expression.Expression<
-  Option<Structural.Value.Type<T>>,
-  Inputs.Merge<Expression.Value.Inputs<C>, Structural.Value.Requirements<T>>
+  Option<Expression.Structural.Value.Type<T>>,
+  Inputs.Merge<
+    Expression.Value.Inputs<C>,
+    Expression.Structural.Value.Requirements<T>
+  >
 >;
 
 /**
@@ -220,17 +230,17 @@ export interface Context<S extends Scope.Scope.Any>
   /** Asserts that an expression has a type, which the HashQL compiler checks. This is {@link Expression.as}. */
   readonly as: typeof Expression.as;
 
-  /** Constructs a struct from a record of values, where each field is an expression or structural shorthand. This is {@link Structural.struct}. */
-  readonly struct: typeof Structural.struct;
+  /** Constructs a struct from a record of values, where each field is an expression or structural shorthand. This is {@link Expression.Structural.struct}. */
+  readonly struct: typeof Expression.Structural.struct;
 
-  /** Constructs a tuple from an array of values, where each element is an expression or structural shorthand. This is {@link Structural.tuple}. */
-  readonly tuple: typeof Structural.tuple;
+  /** Constructs a tuple from an array of values, where each element is an expression or structural shorthand. This is {@link Expression.Structural.tuple}. */
+  readonly tuple: typeof Expression.Structural.tuple;
 
-  /** Constructs a list from its elements. This is {@link Structural.list}. */
-  readonly list: typeof Structural.list;
+  /** Constructs a list from its elements. This is {@link Expression.Structural.list}. */
+  readonly list: typeof Expression.Structural.list;
 
-  /** Constructs a dictionary from its entries. This is {@link Structural.dict}. */
-  readonly dict: typeof Structural.dict;
+  /** Constructs a dictionary from its entries. This is {@link Expression.Structural.dict}. */
+  readonly dict: typeof Expression.Structural.dict;
 
   /**
    * Binds a value to a HashQL name and returns a reference to the binding.
@@ -238,23 +248,23 @@ export interface Context<S extends Scope.Scope.Any>
    * `value` is an expression or structural shorthand, such as a host primitive or a record of values, and the reference keeps its semantic type and input requirements. Pass `type`, a type expression or structural shorthand as {@link "type" | `$.type`} takes it, to annotate the binding as in `let name: type = value`. The reference then has the annotation's type, which widens the value's. Draft does not check the value against the annotation, as with {@link assume}, and the HashQL compiler does.
    */
   readonly let: {
-    <const E extends Structural.Value.Any>(
+    <const E extends Expression.Structural.Value.Any>(
       name: string,
-      value: E & Structural.Value.FixedLength<E>,
+      value: E & Expression.Structural.Value.FixedLength<E>,
     ): Expression.Expression<
-      Structural.Value.Type<E>,
-      Structural.Value.Requirements<E>
+      Expression.Structural.Value.Type<E>,
+      Expression.Structural.Value.Requirements<E>
     >;
     <
-      const E extends Structural.Value.Any,
+      const E extends Expression.Structural.Value.Any,
       const D extends Structural.Definition,
     >(
       name: string,
-      value: E & Structural.Value.FixedLength<E>,
-      type: D,
+      value: E & Expression.Structural.Value.FixedLength<E>,
+      type: Structural.Definition.Checked<D>,
     ): Expression.Expression<
       Structural.Definition.Type<D>,
-      Structural.Value.Requirements<E>
+      Expression.Structural.Value.Requirements<E>
     >;
   };
 
@@ -265,7 +275,7 @@ export interface Context<S extends Scope.Scope.Any>
    */
   readonly type: <const D extends Structural.Definition>(
     name: string,
-    definition: D,
+    definition: Structural.Definition.Checked<D>,
   ) => TypeExpression.TypeExpression<Structural.Definition.Type<D>>;
 
   /**
@@ -278,7 +288,7 @@ export interface Context<S extends Scope.Scope.Any>
     const D extends Structural.Definition,
   >(
     name: string extends N ? never : N,
-    definition: D,
+    definition: Structural.Definition.Checked<D>,
   ) => Nominal<N, Structural.Definition.Type<D>>;
 
   /**
@@ -289,22 +299,28 @@ export interface Context<S extends Scope.Scope.Any>
   readonly if: {
     <
       const C extends Expression.Value<Type.PrimitiveBoolean>,
-      const T extends Structural.Value.Any,
-      const E extends Structural.Value.Any,
+      const T extends Expression.Structural.Value.Any,
+      const E extends Expression.Structural.Value.Any,
     >(
       condition: C,
       branches: {
-        readonly then: ($: Context<S>) => T & Structural.Value.FixedLength<T>;
-        readonly else: ($: Context<S>) => E & Structural.Value.FixedLength<E>;
+        readonly then: (
+          $: Context<S>,
+        ) => T & Expression.Structural.Value.FixedLength<T>;
+        readonly else: (
+          $: Context<S>,
+        ) => E & Expression.Structural.Value.FixedLength<E>;
       },
     ): Conditional<C, T, E>;
     <
       const C extends Expression.Value<Type.PrimitiveBoolean>,
-      const T extends Structural.Value.Any,
+      const T extends Expression.Structural.Value.Any,
     >(
       condition: C,
       branches: {
-        readonly then: ($: Context<S>) => T & Structural.Value.FixedLength<T>;
+        readonly then: (
+          $: Context<S>,
+        ) => T & Expression.Structural.Value.FixedLength<T>;
       },
     ): Optional<C, T>;
   };

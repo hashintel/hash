@@ -3,7 +3,9 @@ title: Using the SDK
 description: Build HashQL programs from reusable TypeScript expressions, helpers and configuration.
 ---
 
-How do we author HashQL programs in TypeScript? The HashQL SDK provides three layers of abstraction, each building on the previous one. The higher-level APIs help us catch errors before our programs reach the server.
+## Authoring HashQL programs in TypeScript
+
+The HashQL SDK provides three layers of abstraction, each building on the previous one. The higher-level APIs help us catch errors before our programs reach the server.
 
 <Mermaid
   chart="
@@ -176,10 +178,10 @@ The helper takes the same kind of expression as `revision` and constructs an add
 
 For our task summary program, we need to express structured values rather than just a single integer. To facilitate this, we use [structs], which are similar to records in TypeScript. Our tasks should have a title, a revision and two flags: `blocked` and `done`.
 
-We can construct this struct type with [`Program.Structural.type`] or, inside [`Draft.program`], with [`$.type`]:
+We can construct this struct type with [`Program.TypeExpression.Structural.type`] or, inside [`Draft.program`], with [`$.type`]:
 
 ```ts
-const taskType = Program.Structural.type({
+const taskType = Program.TypeExpression.Structural.type({
   title: String,
   revision: BigInt,
   blocked: Boolean,
@@ -219,7 +221,7 @@ console.log(compile(summarizeTask));
 
 </details>
 
-A record of field expressions creates a struct value, as [`$.struct`] does explicitly. HashQL operates in three "universes": modules, types and values. Whereas [`Program.Structural.type`] constructs a struct type, a record of values constructs a struct value. On the handle that `$.let` or [`$.struct`] returns, or on an input handle such as `task`, standard JavaScript property access reads a field and returns an expression handle.
+A record of field expressions creates a struct value, as [`$.struct`] does explicitly. HashQL operates in three "universes": modules, types and values. Whereas [`Program.TypeExpression.Structural.type`] constructs a struct type, a record of values constructs a struct value. On the handle that `$.let` or [`$.struct`] returns, or on an input handle such as `task`, standard JavaScript property access reads a field and returns an expression handle.
 
 <Callout>
 
@@ -404,8 +406,7 @@ const missingLabel = Draft.program({}, ($) =>
 HashQL has a sophisticated type system with subtyping and inference rules, so the generated program would type-check correctly in HashQL. However, the deliberately conservative TypeScript SDK rejects the `null` argument:
 
 ```text
-error TS2345: Argument of type 'null' is not assignable to parameter of type 'Any & Pick<Handle<Union<readonly [PrimitiveString, PrimitiveNull]>, never>, "~hashql/Expression" | unique symbol>'.
-  Type 'null' is not assignable to type 'Any'.
+error TS2345: Argument of type 'null' is not assignable to parameter of type 'never'.
 ```
 
 This is because `$index` returns `T | Null` --- in this case, `String | Null`. We compare that result against `Null`, but the TypeScript SDK requires the operands to have the same type. `String | Null` is not the same type as `Null`, even though `Null` is a subtype of `String | Null`. HashQL's type system accepts this comparison, but the SDK does not.
@@ -528,7 +529,7 @@ You now know how the Draft API works and how to use it, but we haven't yet cover
 
 The reference guide covers features we haven't explored in detail here:
 
-- [`Program.Structural`]: constructing algebraic data types, such as tuples, lists, dictionaries and structs, using shorthand syntax where possible.
+- [`Program.Structural`]: the shorthand for algebraic data types, such as tuples, lists, dictionaries and structs, which `Program.Expression.Structural` and `Program.TypeExpression.Structural` construct.
 - [`Program.Expression`]: typed field projection and indexing. Use [`$project`][`Expression`] when a field name collides with an existing name.
 - [`Draft.withPrelude`]: overriding the default prelude declarations with your own.
 - [`Draft.Context`]: additional operators, along with `$.type` and `$.newtype` for constructing custom types. These follow the same scope rules as `let`.
@@ -553,7 +554,7 @@ For construction issues and common mistakes, see the [troubleshooting guide][tro
 [`Result.flatMap`]: https://effect.website/docs/v4/api/effect/Result#flatMap
 [`Result.getOrThrow`]: https://effect.website/docs/v4/api/effect/Result#getOrThrow
 [`Effect.fromResult`]: https://effect.website/docs/v4/api/effect/Effect#fromResult
-[`Program.Structural.type`]: /docs/hashql/sdk/typescript/reference/hashql/Program/Structural#type
+[`Program.TypeExpression.Structural.type`]: /docs/hashql/sdk/typescript/reference/hashql/Program/TypeExpression#Structural.type
 [structural-definitions]: /docs/hashql/sdk/typescript/reference/hashql/Program/Structural#Definition
 [`$.struct`]: /docs/hashql/sdk/typescript/reference/hashql/Draft/Context#Context.struct
 [`Program.Structural`]: /docs/hashql/sdk/typescript/reference/hashql/Program/Structural

@@ -348,6 +348,27 @@ layer(TypeScript.Api.layer, { excludeTestServices: true })(
     );
 
     it.effect.each([
+      ["property_named_constructor", "readonly constructor: Ref;"],
+      ["method_named_constructor", "constructor(input: Ref): Ref;"],
+    ] as const)(
+      "%s",
+      Effect.fnUntraced(function* ([, member]: readonly [string, string]) {
+        expect.hasAssertions();
+        const input = yield* fixture(
+          `export interface Ref {} export interface Box { ${member} }`,
+          "Box",
+        );
+        const { parts } = Array.head(
+          Parts.members(input.parts, { ast: input.ast, entry: input.exported }),
+        ).pipe(Option.getOrThrow);
+        const printed = yield* Effect.forEach(parts, (part) =>
+          Signature.print(Syntax.project(part, { exported: Option.none() })),
+        );
+        expect(Array.map(printed, ({ text }) => text)).toStrictEqual([member]);
+      }),
+    );
+
+    it.effect.each([
       [
         "identifier_mismatch",
         "export const changed: string;",

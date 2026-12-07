@@ -8,8 +8,15 @@ import * as Program from "../index.js";
 
 import type * as Type from "../../Type.js";
 
-const { Expression, Import, Module, Namespace, Prelude, Scope, Structural } =
-  Program;
+const {
+  Expression,
+  Import,
+  Module,
+  Namespace,
+  Prelude,
+  Scope,
+  TypeExpression,
+} = Program;
 const child = Result.getOrThrow(
   Module.define("::child", {
     values: { count: Module.value<Type.PrimitiveInteger>() },
@@ -88,7 +95,10 @@ describe("import_selection", () => {
     expect(
       JExpr.Type.compile(
         Result.getOrThrow(
-          Result.flatMap(Structural.type(Local), Program.TypeExpression.toType),
+          Result.flatMap(
+            TypeExpression.Structural.type(Local),
+            Program.TypeExpression.toType,
+          ),
         ),
       ),
     ).toBe("Local");
@@ -303,7 +313,7 @@ const scalars = Result.getOrThrow(
     values: {
       count: Expression.input(
         "count",
-        Result.getOrThrow(Structural.type(BigInt)),
+        Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
       ),
       text: Module.value<Type.PrimitiveString>(),
     },

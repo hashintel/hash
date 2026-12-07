@@ -7,12 +7,13 @@ import * as Program from "../index.js";
 
 import type * as Type from "../../Type.js";
 
-const { Expression, Import, Module, Namespace, Prelude, Structural } = Program;
+const { Expression, Import, Module, Namespace, Prelude, TypeExpression } =
+  Program;
 const identity = Symbol("Item");
 type Item = Type.Opaque<typeof identity, Type.PrimitiveInteger>;
 const input = Expression.input(
   "count",
-  Result.getOrThrow(Structural.type(BigInt)),
+  Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
 );
 const source = Result.getOrThrow(
   Module.define("::source", {
@@ -67,9 +68,9 @@ describe("import_types", () => {
     expectTypeOf(flat.Local(1n)).toEqualTypeOf<
       Program.Expression.Expression<Item, Program.Inputs.Empty>
     >();
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.Local))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.Local)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     const stringified = Result.getOrThrow(
       Import.bind(prototypeNames, { toString: "Sequence" }),
     );
@@ -148,9 +149,9 @@ describe("import_types", () => {
     expectTypeOf(flat.Local(1n)).toEqualTypeOf<
       Program.Expression.Expression<Item, Program.Inputs.Empty>
     >();
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.Local))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.Local)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     expectTypeOf(flat.Local.add(1n, 2n)).toEqualTypeOf<
       Program.Expression.Expression<Type.PrimitiveInteger, Program.Inputs.Empty>
     >();
@@ -365,9 +366,9 @@ describe("import_presence", () => {
       Program.Expression.Expression<Type.PrimitiveBoolean, Program.Inputs.Empty>
     >();
     assert.isDefined(flat.Item);
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.Item))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.Item)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     assert.isDefined(flat.create);
     expectTypeOf(flat.create(1n)).toEqualTypeOf<
       Program.Expression.Expression<Item, Program.Inputs.Empty>

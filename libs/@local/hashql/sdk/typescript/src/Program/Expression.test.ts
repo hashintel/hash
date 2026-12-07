@@ -10,7 +10,6 @@ import { relocate } from "../internal/relocation.js";
 import * as JExpr from "../JExpr/index.js";
 import * as Expression from "./Expression.js";
 import * as Module from "./Module.js";
-import * as Structural from "./Structural.js";
 import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
@@ -28,7 +27,7 @@ const inheritedMembers = [
   (name) =>
     !Object.hasOwn(plain, name) && name !== "arguments" && name !== "caller",
 );
-const numberType = Result.getOrThrow(Structural.type(Number));
+const numberType = Result.getOrThrow(TypeExpression.Structural.type(Number));
 
 describe("expression", () => {
   test("generic_filter_call", () => {
@@ -356,7 +355,9 @@ describe("expression", () => {
     expect(
       Result.getOrThrow(Result.flip(Expression.toJExpr(invalid))),
     ).toStrictEqual(
-      Result.getOrThrow(Result.flip(Structural.type({ "": String }))),
+      Result.getOrThrow(
+        Result.flip(TypeExpression.Structural.type({ "": String })),
+      ),
     );
   });
 

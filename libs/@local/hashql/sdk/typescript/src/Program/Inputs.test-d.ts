@@ -5,15 +5,14 @@ import * as JExpr from "../JExpr/index.js";
 import * as Expression from "./Expression.js";
 import * as Program from "./index.js";
 import * as Operators from "./Operators.js";
-import * as Structural from "./Structural.js";
 import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
 import type * as Inputs from "./Inputs.js";
 
-const integer = Result.getOrThrow(Structural.type(BigInt));
-const boolean = Result.getOrThrow(Structural.type(Boolean));
-const string = Result.getOrThrow(Structural.type(String));
+const integer = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
+const boolean = Result.getOrThrow(TypeExpression.Structural.type(Boolean));
+const string = Result.getOrThrow(TypeExpression.Structural.type(String));
 
 type UserId = Type.Opaque<"example::UserId", Type.PrimitiveInteger>;
 

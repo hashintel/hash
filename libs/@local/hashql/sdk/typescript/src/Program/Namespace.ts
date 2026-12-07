@@ -10,7 +10,6 @@
  */
 
 // oxlint-disable max-lines -- namespace cannot be further subdivided
-// oxlint-disable import/max-dependencies -- namespace cannot be further subdivided
 import { Equal, Function, Hash, Result } from "effect";
 
 import { emptyTable } from "../internal/record.js";
@@ -18,7 +17,6 @@ import * as Relocation from "../internal/relocation.js";
 import * as Expression from "./Expression.js";
 import * as Module from "./Module.js";
 import * as Scope from "./Scope.js";
-import * as Structural from "./Structural.js";
 import * as TypeExpression from "./TypeExpression.js";
 
 import type { StringKeyed } from "../internal/record.js";
@@ -302,8 +300,8 @@ export const combine: {
         return forward(type, args);
       }
 
-      const typeCall = args.every(Structural.isDefinition);
-      const valueCall = args.every(Structural.isValue);
+      const typeCall = args.every(TypeExpression.Structural.isValue);
+      const valueCall = args.every(Expression.Structural.isValue);
 
       if (typeCall !== valueCall) {
         return forward(typeCall ? type : value, args);

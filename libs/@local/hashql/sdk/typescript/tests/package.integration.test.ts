@@ -155,7 +155,7 @@ describe("emitted_structural_operators", () => {
   test("structural_operators", () => {
     expect.hasAssertions();
     const descriptor = Result.getOrThrow(
-      Program.Structural.type({
+      Program.TypeExpression.Structural.type({
         count: BigInt,
         selected: Boolean,
       }),
@@ -169,17 +169,17 @@ describe("emitted_structural_operators", () => {
     >();
     const count = Expression.input(
       "count",
-      Result.getOrThrow(Program.Structural.type(BigInt)),
+      Result.getOrThrow(Program.TypeExpression.Structural.type(BigInt)),
     );
     const enabled = Expression.input(
       "enabled",
-      Result.getOrThrow(Program.Structural.type(Boolean)),
+      Result.getOrThrow(Program.TypeExpression.Structural.type(Boolean)),
       true,
     );
     const zero = 0n;
     const selected = Program.Operators.eq(count, zero).and(enabled);
     expectTypeOf<
-      Program.Structural.Value.Requirements<{
+      Program.Expression.Structural.Value.Requirements<{
         readonly count: typeof count;
         readonly selected: typeof selected;
       }>
@@ -187,7 +187,10 @@ describe("emitted_structural_operators", () => {
       readonly count: Type.PrimitiveInteger;
       readonly enabled?: Type.PrimitiveBoolean;
     }>();
-    const root = Program.Structural.value<Row>()({ count, selected });
+    const root = Program.Expression.Structural.value<Row>()({
+      count,
+      selected,
+    });
     const query = Program.program(root);
     expectTypeOf<Program.Program.Inputs<typeof query>>().toEqualTypeOf<{
       readonly count: Type.PrimitiveInteger;
@@ -196,10 +199,11 @@ describe("emitted_structural_operators", () => {
     expectTypeOf<
       Program.Expression.Value.Type<typeof root>
     >().toEqualTypeOf<Row>();
-    const structural: Program.Structural.Value.Any = { count, selected };
-    expect(Program.Structural.toJExpr(structural)).toStrictEqual(
-      Expression.toJExpr(root),
-    );
+    expect(
+      Expression.toJExpr(
+        Program.Expression.Structural.struct({ count, selected }),
+      ),
+    ).toStrictEqual(Expression.toJExpr(root));
     expect(Result.getOrThrow(Program.compile(query))).toBe(
       '{"#struct":{"count":["::kernel::special_form::input","count","::kernel::type::Integer"],"selected":["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":0}],["::kernel::special_form::input","enabled","::kernel::type::Boolean",{"#literal":true}]]}}',
     );
@@ -233,10 +237,12 @@ describe("emitted_structural_constructors", () => {
     expect.hasAssertions();
     const one = 1n;
     const count = Program.Expression.input("count", BigInt);
-    const numbers = Program.Structural.list(BigInt, [count, one]);
-    const named = Program.Structural.dict(String, BigInt, [["count", count]]);
-    const pair = Program.Structural.tuple(["x", count]);
-    const root = Program.Structural.struct({ numbers, named, pair });
+    const numbers = Program.Expression.Structural.list(BigInt, [count, one]);
+    const named = Program.Expression.Structural.dict(String, BigInt, [
+      ["count", count],
+    ]);
+    const pair = Program.Expression.Structural.tuple(["x", count]);
+    const root = Program.Expression.Structural.struct({ numbers, named, pair });
     const query = Program.program(root);
     expectTypeOf<Program.Program.Inputs<typeof query>>().toEqualTypeOf<{
       readonly count: Type.PrimitiveInteger;
@@ -290,7 +296,7 @@ describe("emitted_modules", () => {
       Program.Expression.Expression<Program.Prelude.Uuid, Program.Inputs.Empty>
     >();
     expectTypeOf(
-      Result.getOrThrow(Program.Structural.type(joined)),
+      Result.getOrThrow(Program.TypeExpression.Structural.type(joined)),
     ).toEqualTypeOf<
       Program.TypeExpression.TypeExpression<Program.Prelude.Uuid>
     >();
@@ -359,7 +365,9 @@ describe("emitted_module_imports", () => {
     expectTypeOf(Id("id")).toEqualTypeOf<
       Program.Expression.Expression<Program.Prelude.Uuid, Program.Inputs.Empty>
     >();
-    expectTypeOf(Result.getOrThrow(Program.Structural.type(Id))).toEqualTypeOf<
+    expectTypeOf(
+      Result.getOrThrow(Program.TypeExpression.Structural.type(Id)),
+    ).toEqualTypeOf<
       Program.TypeExpression.TypeExpression<Program.Prelude.Uuid>
     >();
     const root = Result.map(Expression.toNode(Id("id")), declaration.wrap);
