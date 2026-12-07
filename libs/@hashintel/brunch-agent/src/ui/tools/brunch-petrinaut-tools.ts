@@ -24,6 +24,8 @@ import { executePetrinautAiMutation } from "../chat/ai-assistant-panel";
 import {
   type DocumentRevision,
   documentRevisionOf,
+  type PositionedRevision,
+  positionedRevisionOf,
 } from "./shared/document-revision";
 
 import type { PetrinautAiAutomaticTool } from "../chat/ai-automatic-tool";
@@ -94,6 +96,15 @@ const currentRevision = (
   return definition === undefined ? undefined : documentRevisionOf(definition);
 };
 
+const currentPositionedRevision = (
+  handle: PetrinautDocHandle,
+): PositionedRevision | undefined => {
+  const definition = handle.doc();
+  return definition === undefined
+    ? undefined
+    : positionedRevisionOf(definition);
+};
+
 /**
  * The net as a read shows it: its title, its definition at `detail` (the
  * readers' projections, or all of it), the document's enabled extensions,
@@ -129,11 +140,21 @@ export const createCanonicalPetrinautHostTools = (
   input: CanonicalPetrinautHostToolsInput,
 ) => {
   const before = new Map<string, DocumentRevision>();
+  const positionedBefore = new Map<string, PositionedRevision>();
   const stampBefore = (toolCallId: string, handle: PetrinautDocHandle) => {
     const revision = currentRevision(handle);
     if (revision === undefined) before.delete(toolCallId);
     else before.set(toolCallId, revision);
+    const positioned = currentPositionedRevision(handle);
+    if (positioned === undefined) positionedBefore.delete(toolCallId);
+    else positionedBefore.set(toolCallId, positioned);
   };
+  /**
+   * The net, positions included, as the model's last applied change in this
+   * page session left it. Unset until the model changes the net here; replay
+   * seeds nothing, since history records no positions.
+   */
+  let modelLeftNet: PositionedRevision | undefined;
   const toolNames = new Map<string, string>();
   const prepared = new Set<string>();
   const replay =
@@ -301,6 +322,14 @@ export const createCanonicalPetrinautHostTools = (
       }
       return false;
     },
+    /**
+     * Whether the net, node positions included, is exactly as the model's
+     * last applied change in this page session left it. False before the
+     * model has changed it here, and after anyone else has.
+     */
+    netIsAsModelLeftIt: (): boolean =>
+      modelLeftNet !== undefined &&
+      currentPositionedRevision(input.handle) === modelLeftNet,
     mapClientToolInput: ({
       input: rawInput,
       toolCallId,
@@ -353,6 +382,16 @@ export const createCanonicalPetrinautHostTools = (
         revisionBefore !== revisionAfter &&
         recorded === "change";
       if (changed) producedFrom.set(revisionAfter, revisionBefore);
+      // An auto layout moves only positions, which the revision leaves out.
+      const positionedAfter = currentPositionedRevision(input.handle);
+      const positionedFrom = positionedBefore.get(toolCallId);
+      if (
+        recorded === "change" &&
+        positionedFrom !== undefined &&
+        positionedAfter !== undefined &&
+        positionedFrom !== positionedAfter
+      )
+        modelLeftNet = positionedAfter;
       const definition = changed ? input.handle.doc() : undefined;
       const result: ClientToolResultMetadata = {
         documentRevision: {

@@ -727,11 +727,13 @@ export const useBrunchAssistant = ({
             prepareInput: (call) => {
               canonicalHostTools?.mapClientToolInput(call);
             },
-            admit: createBrunchMutationAdmission(
-              mutationApproval.coordinator,
-              () => editor?.handle.doc(),
+            admit: createBrunchMutationAdmission({
+              approval: mutationApproval.coordinator,
+              readDefinition: () => editor?.handle.doc(),
+              netIsAsModelLeftIt: () =>
+                canonicalHostTools?.netIsAsModelLeftIt() ?? false,
               hostSave,
-            ),
+            }),
             acceptsRevision: (expected) =>
               canonicalHostTools?.acceptsRevision(expected) ?? false,
           })

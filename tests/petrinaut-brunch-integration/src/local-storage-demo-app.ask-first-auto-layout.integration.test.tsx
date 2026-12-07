@@ -156,7 +156,10 @@ const declinedOutput = {
   reason: "The user declined the auto layout; nothing changed.",
 };
 
-const runAskFirstLayout = async (decision: "Allow" | "Deny") => {
+const runAskFirstLayout = async (
+  decision: "Allow" | "Deny",
+  askUserFirst = true,
+) => {
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
   process.env.BRUNCH_CHAT_THINKING = "medium";
   process.env.BRUNCH_DEV_DB_PATH = ":memory:";
@@ -172,13 +175,7 @@ const runAskFirstLayout = async (decision: "Allow" | "Deny") => {
       { stopReason: "toolUse" },
     ),
     fauxAssistantMessage(
-      [
-        fauxToolCall(
-          "applyAutoLayout",
-          { askUserFirst: true },
-          { id: layoutCallId },
-        ),
-      ],
+      [fauxToolCall("applyAutoLayout", { askUserFirst }, { id: layoutCallId })],
       { stopReason: "toolUse" },
     ),
     (context) => {
@@ -313,6 +310,21 @@ test("an ask-first auto layout the person allows runs through Brunch's held call
   ]);
   expect(run.changeCount).toBeGreaterThan(0);
   expect(run.finalPositions).not.toEqual(run.initialPositions);
+}, 30_000);
+
+test("an auto layout the agent doesn't ask about still asks on a net the agent hasn't changed, and Deny tells it nothing changed", async () => {
+  // The seeded net is the person's: the agent has made no change to it.
+  const run = await runAskFirstLayout("Deny", false);
+  expect(run.layoutCallPaths.length).toBeGreaterThan(0);
+  expect(run.failurePaths).toEqual([]);
+  expect(run.layoutParts).toMatchObject([{ state: "output-available" }]);
+  expect(run.layoutResults).toMatchObject([
+    { toolCallId: layoutCallId, toolName: "applyAutoLayout" },
+  ]);
+  expect(run.layoutResults[0]?.output).toEqual(declinedOutput);
+  expect(run.changeCount).toBe(0);
+  expect(run.finalPositions).toEqual(run.initialPositions);
+  expect(run.contextAfterLayout).toContain(declinedOutput.reason);
 }, 30_000);
 
 test("an ask-first auto layout the person denies tells the agent nothing changed", async () => {

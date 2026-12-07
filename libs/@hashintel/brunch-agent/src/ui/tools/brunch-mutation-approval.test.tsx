@@ -440,10 +440,11 @@ describe("Brunch destructive edit approval", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const request = vi.spyOn(coordinator, "request");
     await expect(
-      createBrunchMutationAdmission(
-        coordinator,
-        () => undefined,
-      )({
+      createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => undefined,
+        netIsAsModelLeftIt: () => false,
+      })({
         toolCallId: "remove-1",
         toolName: "removePlace",
         input: {},
@@ -557,9 +558,14 @@ describe("Brunch save approval card", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const request = vi.spyOn(coordinator, "request");
     await expect(
-      createBrunchMutationAdmission(coordinator, () => undefined, {
-        read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
-        save: vi.fn<BrunchHostSave["save"]>(),
+      createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => undefined,
+        netIsAsModelLeftIt: () => false,
+        hostSave: {
+          read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
+          save: vi.fn<BrunchHostSave["save"]>(),
+        },
       })({
         toolCallId: "save-1",
         toolName: brunchTools.appSaveNet,
@@ -591,24 +597,48 @@ describe("Brunch auto layout approval", () => {
   const admitLayout = (
     coordinator: ReturnType<typeof createBrunchMutationApprovalCoordinator>,
     askUserFirst: boolean,
+    netIsAsModelLeftIt = true,
   ) =>
-    createBrunchMutationAdmission(
-      coordinator,
-      () => undefined,
-    )({
+    createBrunchMutationAdmission({
+      approval: coordinator,
+      readDefinition: () => undefined,
+      netIsAsModelLeftIt: () => netIsAsModelLeftIt,
+    })({
       toolCallId: "layout-1",
       toolName: "applyAutoLayout",
       input: { askUserFirst },
       signal: new AbortController().signal,
     });
 
-  test("admits an auto layout the agent doesn't ask about without asking", async () => {
+  test("admits an auto layout the agent doesn't ask about without asking, on a net as the agent left it", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const request = vi.spyOn(coordinator, "request");
-    await expect(admitLayout(coordinator, false)).resolves.toEqual({
+    await expect(admitLayout(coordinator, false, true)).resolves.toEqual({
       admitted: true,
     });
     expect(request).not.toHaveBeenCalled();
+  });
+
+  test("asks before an auto layout the agent doesn't ask about when the net has changed since the agent's last change", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, false, false);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    coordinator.resolve("layout-1", "deny");
+    await expect(admission).resolves.toEqual({
+      admitted: false,
+      output: {
+        applied: false,
+        reason: "The user declined the auto layout; nothing changed.",
+      },
+    });
+  });
+
+  test("asks before an ask-first auto layout even on a net as the agent left it", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, true, true);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    coordinator.resolve("layout-1", "allow");
+    await expect(admission).resolves.toEqual({ admitted: true });
   });
 
   test("asks before an ask-first auto layout, and Allow admits it", async () => {
@@ -742,11 +772,12 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       binding,
       metadataFor: () => undefined,
       prepareInput,
-      admit: createBrunchMutationAdmission(
-        coordinator,
-        () => definition,
+      admit: createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => definition,
+        netIsAsModelLeftIt: () => false,
         hostSave,
-      ),
+      }),
       acceptsRevision: () => true,
     });
     return { calls, coordinator, posted, prepareInput };

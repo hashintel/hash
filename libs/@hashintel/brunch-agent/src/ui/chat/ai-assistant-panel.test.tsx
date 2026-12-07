@@ -4528,7 +4528,11 @@ describe("AiAssistantPanel composer submissions", () => {
       binding,
       metadataFor: () => undefined,
       prepareInput: () => {},
-      admit: createBrunchMutationAdmission(coordinator, () => readDefinition()),
+      admit: createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => readDefinition(),
+        netIsAsModelLeftIt: () => false,
+      }),
       acceptsRevision: () => true,
     });
     // Only the first request streams the call, and the server holds the turn

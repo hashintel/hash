@@ -275,19 +275,22 @@ const asksBeforeLayout = (input: unknown): boolean =>
 
 /**
  * Whether the user approves a call first: every call of a tool that removes
- * what the user built, an auto layout the agent asks about first, and a call
- * of an update that would take arcs or fusion memberships off `definition`,
- * the open document. With none open there is nothing to take.
+ * what the user built; an auto layout the agent asks about first, or one on
+ * a net that isn't, positions included, as the agent's last change left it;
+ * and a call of an update that would take arcs or fusion memberships off
+ * `definition`, the open document. With none open there is nothing to take.
  */
 const requiresBrunchMutationApproval = (
   toolName: string,
   input: unknown,
   definition: SDCPN | undefined,
+  netIsAsModelLeftIt: () => boolean,
 ): boolean => {
   const { destructive, prunes } = browserToolFacts(toolName);
   return (
     destructive ||
-    (toolName === layoutToolName && asksBeforeLayout(input)) ||
+    (toolName === layoutToolName &&
+      (asksBeforeLayout(input) || !netIsAsModelLeftIt())) ||
     (prunes &&
       definition !== undefined &&
       canonicalCallsOf(toolName, input).some((call) =>
@@ -506,14 +509,21 @@ const saveNotStarted = (reason: string): HashSaveOutcome => ({
  * applied. A save asks every time, after the host's own refusals, which
  * settle the same way without a card. `readDefinition` reads the open
  * document as the call's turn finds it, which says what an update would take
- * with it.
+ * with it; `netIsAsModelLeftIt` says whether anything, positions included,
+ * has changed the net since the agent's last change to it.
  */
 export const createBrunchMutationAdmission =
-  (
-    approval: BrunchMutationApprovalCoordinator,
-    readDefinition: () => SDCPN | undefined,
-    hostSave?: BrunchHostSave,
-  ): InBandBrowserCallAdmission =>
+  ({
+    approval,
+    readDefinition,
+    netIsAsModelLeftIt,
+    hostSave,
+  }: {
+    readonly approval: BrunchMutationApprovalCoordinator;
+    readonly readDefinition: () => SDCPN | undefined;
+    readonly netIsAsModelLeftIt: () => boolean;
+    readonly hostSave?: BrunchHostSave;
+  }): InBandBrowserCallAdmission =>
   async ({ toolCallId, toolName, input, signal }) => {
     if (toolName === saveToolName) {
       if (hostSave === undefined)
@@ -528,7 +538,14 @@ export const createBrunchMutationAdmission =
         ? { admitted: true }
         : { admitted: false, output: saveNotStarted(decision.reason) };
     }
-    if (!requiresBrunchMutationApproval(toolName, input, readDefinition()))
+    if (
+      !requiresBrunchMutationApproval(
+        toolName,
+        input,
+        readDefinition(),
+        netIsAsModelLeftIt,
+      )
+    )
       return { admitted: true };
     // An approval row renders only for inputs its schema accepts.
     parseIssuedInput(toolName, input);
