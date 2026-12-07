@@ -32,16 +32,18 @@ The chat's accessible names and data attributes are set by Brunch's own componen
 | Selector                                                    | Set by                                                                                             | Selected by                                       |
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | textbox "Message AI assistant"                              | `src/ui/chat/composer/text-field.tsx`                                                              | panel suites, integration, website, Brunch agent  |
-| button "Send message"                                       | `src/ui/chat/composer.tsx`                                                                         | panel suites, integration, website                |
-| button "Stop AI response", with `data-stop`                 | `src/ui/chat/composer.tsx`                                                                         | panel suites, integration, website, Brunch agent  |
+| button "Send message"                                       | `src/ui/chat/composer.tsx`                                                                         | panel suites, integration                         |
+| button "Stop AI response", with `data-stop`                 | `src/ui/chat/composer.tsx`                                                                         | panel suites, integration, Brunch agent           |
 | button "Copy answer", then "Answer copied"                  | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites                                      |
 | button "Retry answer"                                       | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites                                      |
 | img "Sent using voice"                                      | `src/ui/chat/thread/sent-using-voice-mark.tsx`                                                     | panel suites                                      |
-| `[data-role="user"]`, `[data-role="assistant"]`             | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites, integration, website                |
+| `[data-role="user"]`, `[data-role="assistant"]`             | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites, integration                         |
+| text "Response stopped"                                     | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites, integration                         |
+| text "No reply received"                                    | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites, integration, Brunch agent           |
 | `[data-user-bubble]`                                        | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites                                      |
 | `[data-answer="brunch"]`                                    | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites                                      |
 | `[data-work-status="pending"]`; `[data-answer-tail]` holding a `status` | `src/ui/chat/thread/work-status.tsx` (the work fold's other states: `ai-assistant-contents/brunch-transcript/brunch-work-fold.tsx`) | panel suites |
-| `[data-tool-status]`                                        | `src/ui/chat/ai-assistant-panel/ai-assistant-contents/tool-list/brunch-tool-list.tsx`              | panel suites, integration, website, Brunch agent  |
+| `[data-tool-status]`                                        | `src/ui/chat/ai-assistant-panel/ai-assistant-contents/tool-list/brunch-tool-list.tsx`              | panel suites, integration, Brunch agent           |
 
 ## The contracts
 
