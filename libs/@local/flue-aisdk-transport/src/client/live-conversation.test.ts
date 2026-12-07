@@ -225,3 +225,96 @@ test("leaves out live input for a call the record already holds", () => {
     },
   ]);
 });
+
+const response = (
+  parts: FlueConversationState["messages"][number]["parts"],
+): FlueConversationState["messages"][number] => ({
+  id: "assistant-1",
+  role: "assistant",
+  purpose: "assistant",
+  display: "visible",
+  submissionId: "submission-1",
+  turnId: "turn-1",
+  parts,
+});
+
+test("an unchanged message keeps its projected object from one projection to the next", () => {
+  const reply = response([{ type: "text", text: "Done.", state: "done" }]);
+  const first = projectLiveConversation(state([user, reply]), [], options);
+  const changedReply = response([
+    { type: "text", text: "Done. And more.", state: "streaming" },
+  ]);
+  const second = projectLiveConversation(
+    state([user, changedReply]),
+    [],
+    options,
+  );
+  expect(second.messages[0]).toBe(first.messages[0]);
+  expect(second.messages[1]).not.toBe(first.messages[1]);
+  const third = projectLiveConversation(
+    state([user, changedReply]),
+    [],
+    options,
+  );
+  expect(third.messages).toEqual(second.messages);
+  expect(third.messages[1]).toBe(second.messages[1]);
+});
+
+test("a message receiving live input gets a new object, and keeps it while the input is unchanged", () => {
+  const reply = response([
+    { type: "text", text: "Let me read it.", state: "streaming" },
+  ]);
+  const input = { title: "Que" };
+  const before = projectLiveConversation(state([user, reply]), [], options);
+  const started = projectLiveConversation(
+    state([user, reply]),
+    [liveInput({ input })],
+    options,
+  );
+  expect(started.messages[0]).toBe(before.messages[0]);
+  expect(started.messages[1]).not.toBe(before.messages[1]);
+
+  // The same input again, in a new entry as each snapshot builds one.
+  const again = projectLiveConversation(
+    state([user, reply]),
+    [liveInput({ input })],
+    options,
+  );
+  expect(again.messages[1]).toBe(started.messages[1]);
+
+  const grown = projectLiveConversation(
+    state([user, reply]),
+    [liveInput({ inputText: '{"title":"Queue', input: { title: "Queue" } })],
+    options,
+  );
+  expect(grown.messages[1]).not.toBe(started.messages[1]);
+  expect(grown.messages[1]?.parts.at(-1)).toMatchObject({
+    state: "input-streaming",
+    input: { title: "Queue" },
+  });
+
+  const ended = projectLiveConversation(state([user, reply]), [], options);
+  expect(ended.messages[1]).toBe(before.messages[1]);
+});
+
+test("a live input's own message keeps its object while its input is unchanged", () => {
+  const input = { title: "Que" };
+  const first = projectLiveConversation(
+    state([user]),
+    [liveInput({ input })],
+    options,
+  );
+  const second = projectLiveConversation(
+    state([user]),
+    [liveInput({ input })],
+    options,
+  );
+  expect(second.messages[1]?.id).toBe(liveResponseMessageId("submission-1"));
+  expect(second.messages[1]).toBe(first.messages[1]);
+  const grown = projectLiveConversation(
+    state([user]),
+    [liveInput({ input: { title: "Queue" } })],
+    options,
+  );
+  expect(grown.messages[1]).not.toBe(first.messages[1]);
+});

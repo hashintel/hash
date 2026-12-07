@@ -3,8 +3,13 @@ import { mayStop } from "./reduce-conversation";
 import { selectConversationView } from "./select-conversation-view";
 
 import type { ConversationApprovalsView } from "./conversation-approvals";
-import type { ConversationCall, ConversationView } from "./conversation-view";
 import type {
+  ConversationCall,
+  ConversationMessage,
+  ConversationView,
+} from "./conversation-view";
+import type {
+  ConversationSend,
   ConversationState,
   ConversationTools,
   StartedCall,
@@ -67,6 +72,22 @@ const callsHeldElsewhereOf = (
   );
 };
 
+/** Each send's message, kept while the send keeps its object. */
+const sendMessages = new WeakMap<ConversationSend, ConversationMessage>();
+
+const sendMessageOf = (send: ConversationSend): ConversationMessage => {
+  const cached = sendMessages.get(send);
+  if (cached !== undefined) return cached;
+  const message: ConversationMessage = {
+    id: send.messageId,
+    role: "user",
+    parts: [{ type: "text", text: send.text }],
+    sendState: send.state === "unconfirmed" ? "unconfirmed" : "sending",
+  };
+  sendMessages.set(send, message);
+  return message;
+};
+
 /**
  * The view of a conversation store's state: the observed record's view, with
  * each send the record does not show yet as a user message under the page's
@@ -76,7 +97,9 @@ const callsHeldElsewhereOf = (
  * waits for the record; "stopped" shows only once the record settles the
  * submission as aborted. With `approvals`, a call the approval gate holds
  * shows as awaiting consent, and one it refused or stopped as ended. With
- * `tools`, a browser call another page holds shows as held elsewhere.
+ * `tools`, a browser call another page holds shows as held elsewhere. A
+ * message keeps its object from one selection to the next while its record
+ * message, or its send, keeps its object.
  */
 export const selectConversationStateView = (
   state: ConversationState<unknown>,
@@ -96,18 +119,7 @@ export const selectConversationStateView = (
   }
   return {
     ...view,
-    messages: [
-      ...view.messages,
-      ...state.sends.map((send) => ({
-        id: send.messageId,
-        role: "user" as const,
-        parts: [{ type: "text" as const, text: send.text }],
-        sendState:
-          send.state === "unconfirmed"
-            ? ("unconfirmed" as const)
-            : ("sending" as const),
-      })),
-    ],
+    messages: [...view.messages, ...state.sends.map(sendMessageOf)],
     isRunning:
       view.isRunning ||
       state.sends.some((send) => send.state !== "unconfirmed"),

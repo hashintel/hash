@@ -38,20 +38,24 @@ const replyMessage = (
     parts,
   }) satisfies ConversationRecordMessage;
 
-/** A live observation holding `messages`, built afresh as each observation is. */
+/**
+ * A live observation holding `messages`, a new observation and record each
+ * time; each message keeps its object, as the live projection keeps a
+ * message that did not change.
+ */
 const observed = (
   messages: readonly ConversationRecordMessage[],
   settled: readonly string[] = [],
 ): ObservedConversation => ({
   phase: "live",
-  record: structuredClone({
+  record: {
     conversationId: "conversation-1",
-    messages,
+    messages: [...messages],
     settlements: settled.map((submissionId) => ({
       submissionId,
       outcome: "completed" as const,
     })),
-  }),
+  },
   error: undefined,
 });
 
@@ -140,16 +144,17 @@ test("the view is the same object until something it shows changes", () => {
   const view = source.getView();
   expect(source.getView()).toBe(view);
 
-  // A new observation of the same record, every message rebuilt.
+  // A new observation of the same record.
   observe(observed(firstTurn, ["submission-0"]));
   expect(source.getView()).toBe(view);
 });
 
 test("a change to one message keeps every other message's object", () => {
   const { source, observe } = sourceWith();
+  const secondQuestion = userMessage("user-2", "submission-2", "Again.");
   const running = (text: string) => [
     ...firstTurn,
-    userMessage("user-2", "submission-2", "Again."),
+    secondQuestion,
     replyMessage("reply-2", "submission-2", [
       { type: "text", text, state: "streaming" },
     ]),
@@ -228,6 +233,7 @@ test("a change at the approval gate alone gives a new view and tells subscribers
   const stopping = source.getView();
   expect(stopping).not.toBe(awaiting);
   expect(stopping.stopPending).toBe(true);
+  expect(stopping.calls["call-remove"]).toBe(awaiting.calls["call-remove"]);
   unsubscribe();
 });
 
