@@ -4,6 +4,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import {
   adHocStateFromScenario,
   type Scenario,
+  scenarioLabel,
 } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
@@ -36,7 +37,8 @@ const perPlaceMigrationNote =
  * seeded through `adHocStateFromScenario`. A scenario stored per place
  * opens converted and is rewritten in the form's format only when the user
  * saves; a scenario that defines its initial state as code keeps that code
- * verbatim and edits its ID, description, Variables and Parameters here.
+ * verbatim and edits its ID, name, description, Variables and Parameters
+ * here.
  * A change to the ID renames the scenario on save, before the rest is
  * stored under the new id. Remounts through `key` when the scenario changes.
  */
@@ -62,6 +64,7 @@ const ViewScenarioContent = ({
   const authoring = useAdHocScenarioAuthoring({
     initial: {
       id: scenario.id,
+      name: scenario.name ?? "",
       description: scenario.description ?? "",
       state: source.state,
     },
@@ -94,6 +97,7 @@ const ViewScenarioContent = ({
     updateScenario({
       scenarioId: updated.id,
       update: {
+        name: updated.name,
         description: updated.description,
         scenarioParameters: updated.scenarioParameters,
         parameterOverrides: updated.parameterOverrides,
@@ -134,7 +138,7 @@ export const ViewScenarioDrawer = ({
   return (
     <SimulationPanelPresence>
       {scenario ? (
-        <SimulationPanel title={scenario.id} onClose={onClose}>
+        <SimulationPanel title={scenarioLabel(scenario)} onClose={onClose}>
           <SimulationPanel.Header />
           <ViewScenarioContent
             key={scenario.id}

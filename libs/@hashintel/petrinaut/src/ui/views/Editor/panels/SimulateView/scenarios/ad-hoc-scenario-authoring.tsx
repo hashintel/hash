@@ -1,6 +1,6 @@
 /**
- * The authoring surface of the scenario drawers: ID + description above
- * the Initial State + Parameters form in expose mode — each top-level
+ * The authoring surface of the scenario drawers: ID, name and description
+ * above the Initial State + Parameters form in expose mode — each top-level
  * Variable offers a "Scenario Parameter" toggle, and the exposed Variables
  * become the saved scenario's tunable parameters. The same body edits a
  * scenario stored in any format: a scenario that defines its initial state
@@ -58,8 +58,8 @@ const codeScenarioNotice =
   "This scenario defines its initial state as code, shown here read-only. Only Variables marked Scenario Parameter are kept with it, each as its computed default. Edit the code from the AI assistant or the net file, or recreate the scenario from the form (a Dynamic row builds many tokens from one count).";
 
 /**
- * The drawer body: ID, description, an optional note beneath them, and
- * the expose-mode form. A draft carrying code lays the form out itself:
+ * The drawer body: ID, name, description, an optional note beneath them,
+ * and the expose-mode form. A draft carrying code lays the form out itself:
  * Variables and Parameters as sections, the code read-only where the
  * Initial state blocks would sit.
  */
@@ -89,6 +89,17 @@ export const AdHocScenarioAuthoringBody: React.FC<{
               value={authoring.id}
               onChange={authoring.setId}
               invalid={idError !== undefined}
+            />
+          </Form.Field>
+          <Form.Field
+            label="Name"
+            size="sm"
+            description="Optional. Shown in place of the ID where scenarios are listed."
+          >
+            <TextInput
+              size="sm"
+              value={authoring.name}
+              onChange={authoring.setName}
             />
           </Form.Field>
           <Form.Field label="Description" size="sm">

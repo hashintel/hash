@@ -1881,6 +1881,7 @@ describe("ExperimentsProvider", () => {
         scenarios: [
           {
             id: "Baseline",
+            name: "No campaign",
             scenarioParameters: [{ type: "real", id: "beta", default: 0.5 }],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -1914,6 +1915,8 @@ describe("ExperimentsProvider", () => {
         status: "initializing",
         sweep: { computing: false, selectionKey: "beta=25" },
         scenario: { id: "Baseline" },
+        // What the experiment lists its scenario as: the name it has.
+        scenarioName: "No campaign",
       });
       // The session took the move: a batch reached the worker, and the
       // navigation waits for its runs rather than failing.

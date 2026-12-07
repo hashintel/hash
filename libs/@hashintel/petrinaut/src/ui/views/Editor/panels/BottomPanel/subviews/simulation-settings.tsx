@@ -7,6 +7,7 @@ import {
   classicRunVariables,
   EMPTY_AD_HOC_STATE,
   initialMarkingToAdHocPlaces,
+  scenarioLabel,
 } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
@@ -369,7 +370,10 @@ export const SimulationSettingsContent: React.FC = () => {
       : null;
 
   const scenarioOptions = [
-    ...(scenarios ?? []).map((s) => ({ value: s.id, text: s.id })),
+    ...(scenarios ?? []).map((s) => ({
+      value: s.id,
+      text: scenarioLabel(s),
+    })),
     { value: NO_SCENARIO, text: "No scenario" },
   ];
 

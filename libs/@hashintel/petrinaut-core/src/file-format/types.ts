@@ -173,7 +173,6 @@ const scenarioParameterSchema = z
 const scenarioSchema = z.object({
   ...currentScenarioSchema.shape,
   id: z.string(),
-  name: legacyNameSchema,
   scenarioParameters: z.array(scenarioParameterSchema).default([]),
   parameterOverrides: z.record(z.string(), z.string()).default({}),
   initialState: currentScenarioSchema.shape.initialState.default({

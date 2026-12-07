@@ -88,7 +88,7 @@ A saved scenario shown through the form in the experiment panel offers the same 
 
 ## Saving a scenario from the form
 
-[Creating a scenario](scenarios.md#creating-a-scenario) opens the same form -- ID and description above it -- as the one authoring surface. Each top-level Variable's row carries a **Scenario Parameter** toggle: an exposed Variable becomes one of the saved scenario's tunable parameters, named after the Variable in snake_case (`baseLoad` becomes `base_load`), defaulting to its expression's value -- which must therefore be a [constant](#constant-values), and between 0 and 1 for a ratio Variable, which becomes a ratio parameter. Everyone running the scenario can then adjust it wherever scenario parameters appear, without editing the scenario.
+[Creating a scenario](scenarios.md#creating-a-scenario) opens the same form -- ID, name and description above it -- as the one authoring surface. Each top-level Variable's row carries a **Scenario Parameter** toggle: an exposed Variable becomes one of the saved scenario's tunable parameters, named after the Variable in snake_case (`baseLoad` becomes `base_load`), defaulting to its expression's value -- which must therefore be a [constant](#constant-values), and between 0 and 1 for a ratio Variable, which becomes a ratio parameter. Everyone running the scenario can then adjust it wherever scenario parameters appear, without editing the scenario.
 
 Saving keeps your form entries as the scenario's definition, so editing the scenario reopens exactly the form you left.
 

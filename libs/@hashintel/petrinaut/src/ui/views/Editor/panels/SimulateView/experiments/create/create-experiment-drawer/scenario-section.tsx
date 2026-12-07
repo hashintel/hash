@@ -1,6 +1,6 @@
 import { Icon, Select } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { EMPTY_AD_HOC_STATE } from "@hashintel/petrinaut-core";
+import { EMPTY_AD_HOC_STATE, scenarioLabel } from "@hashintel/petrinaut-core";
 
 import { AdHocScenarioForm } from "../../../../../../../ad-hoc-scenario-form/ad-hoc-scenario-form";
 import { Section } from "../../../../../../../shared/section";
@@ -56,7 +56,10 @@ export const ScenarioSection = ({
   sweepSummary: SweepSummary | null;
 }) => {
   const options = [
-    ...scenarios.map(({ id }) => ({ value: id, text: id })),
+    ...scenarios.map((candidate) => ({
+      value: candidate.id,
+      text: scenarioLabel(candidate),
+    })),
     { value: NO_SCENARIO_VALUE, text: "No scenario" },
   ];
 

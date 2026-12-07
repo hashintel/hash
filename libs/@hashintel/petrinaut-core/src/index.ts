@@ -360,6 +360,7 @@ export {
   type ScenarioCompilationError,
   type ScenarioParameterValues,
 } from "./scenario/compile-scenario";
+export { scenarioLabel } from "./scenario/scenario-label";
 
 // --- Ad-hoc scenarios: core.scenario.ad-hoc ---
 export {

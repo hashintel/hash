@@ -8,6 +8,7 @@ import { v4 as generateUuid } from "uuid";
 
 import {
   runClockOf,
+  scenarioLabel,
   type MonteCarloExperiment,
 } from "@hashintel/petrinaut-core";
 import {
@@ -479,8 +480,11 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
       id: experimentId,
       input: samplePeriod === input.dt ? input : { ...input, dt: samplePeriod },
       clock,
-      scenarioName:
-        scenario?.id ?? (input.adHocScenario ? "Ad-hoc scenario" : null),
+      scenarioName: scenario
+        ? scenarioLabel(scenario)
+        : input.adHocScenario
+          ? "Ad-hoc scenario"
+          : null,
       axes: compiled.axes,
       fixedScenarioValues: compiled.fixedScenarioValues,
       scenario: compiled.scenario,

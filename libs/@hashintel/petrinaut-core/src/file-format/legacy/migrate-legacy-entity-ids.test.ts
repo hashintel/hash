@@ -134,7 +134,49 @@ describe("migrateLegacyEntityIds", () => {
     expect(document.transitions[0]).not.toHaveProperty("name");
     expect(document.types[0]).not.toHaveProperty("name");
     expect(document.metrics[0]).not.toHaveProperty("name");
+  });
+
+  it("keeps the name of a scenario beside the id made from it", () => {
+    const { document } = migrateLegacyEntityIds(legacyDocument());
+
+    expect(document.scenarios[0]).toMatchObject({
+      id: "SeasonalFlu",
+      name: "Seasonal Flu",
+    });
+  });
+
+  it("drops the name of a scenario that only repeats its id", () => {
+    const { document, migration } = migrateLegacyEntityIds({
+      places: [],
+      transitions: [],
+      scenarios: [
+        {
+          id: "scenario__outbreak",
+          name: "Outbreak",
+          scenarioParameters: [],
+          parameterOverrides: {},
+          initialState: { type: "per_place" as const, content: {} },
+        },
+      ],
+    });
+
+    expect(document.scenarios[0]!.id).toBe("Outbreak");
     expect(document.scenarios[0]).not.toHaveProperty("name");
+    expect(migration!.adjusted).toEqual([]);
+  });
+
+  it("leaves a scenario that has a readable id and a name as it is", () => {
+    const current = {
+      places: [{ id: "Queue", colorId: null, dynamicsEnabled: false }],
+      transitions: [],
+      scenarios: [
+        { id: "BusyDay", name: "A busy day", scenarioParameters: [] },
+      ],
+    };
+    const { document, migration } = migrateLegacyEntityIds(current);
+
+    expect(document).toBe(current);
+    expect(migration).toBeNull();
   });
 
   it("gives a parameter its variable name as its id, and keeps its name", () => {

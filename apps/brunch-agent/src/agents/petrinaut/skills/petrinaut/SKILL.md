@@ -39,7 +39,7 @@ On a failure, a no-op or an unknown outcome, inspect the result and the current 
 
 ### IDs
 
-Every entity has one `id`, readable and written in the case of its kind. It is the one name the entity has: what the USER sees on the canvas, what arcs and other references hold, and what code reads. No entity has a `name`, except a parameter, whose `name` is a label for the USER that no code reads.
+Every entity has one `id`, readable and written in the case of its kind. It is the one name the entity has: what the USER sees on the canvas, what arcs and other references hold, and what code reads. No entity has a `name`, except a parameter and a scenario. A parameter's `name` is a label for the USER that no code reads. A scenario's `name` is optional: where it has one, the USER sees it in place of the ID in the scenario pickers, and every tool still names the scenario by its `id`.
 
 - A place, transition, component instance, token type, differential equation, component, metric and scenario takes a PascalCase ID: a capital letter, then letters and digits (`Queue`, `ServeCustomer`, `Stage1`; never `Tank_Level` or `Last reading`).
 - A parameter, token attribute and scenario parameter takes a snake_case ID: a lowercase letter, then lowercase letters and digits with single underscores between words (`arrival_rate`, `wait_time`; never `arrivalRate`).

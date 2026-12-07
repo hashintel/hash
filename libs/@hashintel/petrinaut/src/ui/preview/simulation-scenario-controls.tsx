@@ -9,6 +9,7 @@ import {
   Toggle,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { scenarioLabel } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../react/document/sdcpn-context";
 import { usePetrinautDefinitionSelector } from "../../react/document/use-document";
@@ -235,7 +236,7 @@ export const SimulationScenarioControls: React.FC<{
       }));
   const scenarioOptions = (scenarios ?? []).map((scenario) => ({
     value: scenario.id,
-    text: scenario.id,
+    text: scenarioLabel(scenario),
   }));
 
   return (

@@ -1217,7 +1217,7 @@ describe("Petrinaut core actions", () => {
     ).toThrow();
   });
 
-  test("no update takes an id or a name, except the label of a parameter", () => {
+  test("no update takes an id or a name, except the label of a parameter and of a scenario", () => {
     const refuses = (
       action: keyof typeof mutationActionInputSchemas,
       input: Record<string, unknown>,
@@ -1239,7 +1239,7 @@ describe("Petrinaut core actions", () => {
       ],
       ["updateDifferentialEquation", { equationId: "Motion" }, ["id", "name"]],
       ["updateParameter", { parameterId: "rate" }, ["id", "variableName"]],
-      ["updateScenario", { scenarioId: "Baseline" }, ["id", "name"]],
+      ["updateScenario", { scenarioId: "Baseline" }, ["id"]],
       ["updateMetric", { metricId: "Throughput" }, ["id", "name"]],
       ["updateComponent", { componentId: "Stage" }, ["id", "name"]],
       ["updateComponentInstance", { instanceId: "Stage1" }, ["id", "name"]],
@@ -1261,6 +1261,80 @@ describe("Petrinaut core actions", () => {
         update: { name: "Arrival rate" },
       }),
     ).toBe(false);
+    expect(
+      refuses("updateScenario", {
+        scenarioId: "Baseline",
+        update: { name: "Before the campaign" },
+      }),
+    ).toBe(false);
+  });
+
+  test("gives a scenario a name, changes it and takes it away", () => {
+    const instance = createInstance();
+    const nameOf = () => instance.definition.get().scenarios?.[0]?.name;
+
+    instance.mutations.addScenario({
+      id: "Baseline",
+      name: "Before the campaign",
+      scenarioParameters: [],
+      parameterOverrides: {},
+      initialState: { type: "per_place", content: {} },
+    });
+    expect(nameOf()).toBe("Before the campaign");
+
+    instance.mutations.updateScenario({
+      scenarioId: "Baseline",
+      update: { name: "No campaign" },
+    });
+    expect(nameOf()).toBe("No campaign");
+
+    // An update that leaves the name out keeps it.
+    instance.mutations.updateScenario({
+      scenarioId: "Baseline",
+      update: { description: "Nobody is vaccinated." },
+    });
+    expect(nameOf()).toBe("No campaign");
+
+    instance.mutations.updateScenario({
+      scenarioId: "Baseline",
+      update: { name: undefined },
+    });
+    expect(nameOf()).toBeUndefined();
+    expect(instance.definition.get().scenarios?.[0]?.id).toBe("Baseline");
+  });
+
+  test("lets two scenarios share a name, and a scenario take the name of a place", () => {
+    const instance = createInstance();
+    instance.mutations.addPlace({
+      id: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    const scenario = {
+      scenarioParameters: [],
+      parameterOverrides: {},
+      initialState: { type: "per_place" as const, content: {} },
+    };
+
+    instance.mutations.addScenario({
+      id: "Morning",
+      name: "Queue",
+      ...scenario,
+    });
+    instance.mutations.addScenario({
+      id: "Evening",
+      name: "Queue",
+      ...scenario,
+    });
+
+    expect(
+      instance.definition.get().scenarios?.map(({ id, name }) => [id, name]),
+    ).toEqual([
+      ["Morning", "Queue"],
+      ["Evening", "Queue"],
+    ]);
   });
 
   test("validates granular arc and type element action inputs", () => {

@@ -33,6 +33,12 @@ const scenarioColumns = [
     render: (scenario) => scenario.id,
   },
   {
+    id: "name",
+    header: "Name",
+    flex: "1 1 200px",
+    render: (scenario) => scenario.name ?? "",
+  },
+  {
     id: "description",
     header: "Description",
     flex: "1 1 320px",

@@ -8,7 +8,7 @@ Scenarios live under the **Simulate** [global mode](drawing-a-net.md#global-mode
 
 A scenario has four parts:
 
-1. **ID** and optional description. The ID is PascalCase, such as `SeasonalFlu`, and follows the [rules of every ID](drawing-a-net.md#ids).
+1. **ID**, and an optional name and description. The ID is PascalCase, such as `SeasonalFlu`, and follows the [rules of every ID](drawing-a-net.md#ids). The **Name** is a label in any words, such as `Seasonal flu, winter peak`. Where a scenario has one, the scenario pickers, the panel header and the experiments list show it in place of the ID, and the Scenarios list shows both. Experiments and the AI assistant still refer to the scenario by its ID, and two scenarios can share a name.
 2. **Scenario parameters** -- numeric variables scoped to this scenario. Referenced in expressions as `scenario.<id>`. Their IDs are unique within the scenario: a scenario parameter may take an ID the net already uses.
 3. **Parameter overrides** -- expressions that override the default value of net-level parameters, for this scenario only (the form's **Parameters** section).
 4. **Initial state** -- the starting marking of each place, authored in the scenario form: one block per place, every value an expression.
@@ -29,7 +29,7 @@ You will need scenarios when you want to:
 
 1. Switch to **Simulate** mode and open the **Scenarios** tab.
 2. Click **Create**. The Create Scenario panel opens.
-3. Fill in **ID** (required, PascalCase, unique in the net) and an optional description.
+3. Fill in **ID** (required, PascalCase, unique in the net), and an optional **Name** and description.
 4. Add **Variables** -- one per value you want to drive from a single number, written `scenario.<name>` in every expression below. Turn **Scenario Parameter** on to expose a Variable as a tunable parameter of the saved scenario: it needs a snake_case name, a [constant expression](ad-hoc-scenarios.md#constant-values) as its default, and a value between 0 and 1 for a ratio.
 5. Fill in **Parameters** -- an expression per net-level parameter whose default you want to override; the `default` tag marks the untouched ones.
 6. Configure **Initial state** -- a count expression per untyped place, rows of cells per typed place (a Dynamic row builds many tokens from one count). See [Ad-hoc Scenarios](ad-hoc-scenarios.md#the-form) for the form itself.
@@ -57,7 +57,7 @@ The subset is strict about booleans and equality: conditions and `&&`/`||` take 
 
 ## Scenarios stored as code
 
-Net files, the AI assistant and earlier versions of Petrinaut may store a scenario's initial state per place (one expression or one token spreadsheet per place) or as a single code block. Both run unchanged, and both preview as computed rows in Simulation Settings and the experiment panel. Editing opens each in the form: a per-place scenario opens converted -- its parameters as exposed Variables, its expressions and rows as the form's blocks -- and saving stores it in the form's format; a code scenario opens with its ID, description, Variables and Parameters editable and its code shown read-only in the Initial state slot -- edit its values here, change the code from the AI assistant or the net file, or recreate the scenario from the form (a Dynamic row builds many tokens from one count). A code scenario stores no form entries, only its scenario parameters: every Variable must be marked **Scenario Parameter** (the form refuses to save one that is not), and each is kept as its computed default. The code is a function body that returns an object keyed by **place ID** -- a number for an untyped place (rounded, clamped to `>= 0`), an array of token objects for a typed one -- with `parameters`, `scenario` and `range` in scope; a key that is not a place ID is a compile error, so a typo'd ID fails the scenario instead of being silently ignored:
+Net files, the AI assistant and earlier versions of Petrinaut may store a scenario's initial state per place (one expression or one token spreadsheet per place) or as a single code block. Both run unchanged, and both preview as computed rows in Simulation Settings and the experiment panel. Editing opens each in the form: a per-place scenario opens converted -- its parameters as exposed Variables, its expressions and rows as the form's blocks -- and saving stores it in the form's format; a code scenario opens with its ID, name, description, Variables and Parameters editable and its code shown read-only in the Initial state slot -- edit its values here, change the code from the AI assistant or the net file, or recreate the scenario from the form (a Dynamic row builds many tokens from one count). A code scenario stores no form entries, only its scenario parameters: every Variable must be marked **Scenario Parameter** (the form refuses to save one that is not), and each is kept as its computed default. The code is a function body that returns an object keyed by **place ID** -- a number for an untyped place (rounded, clamped to `>= 0`), an array of token objects for a typed one -- with `parameters`, `scenario` and `range` in scope; a key that is not a place ID is a compile error, so a typo'd ID fails the scenario instead of being silently ignored:
 
 ```ts
 return {

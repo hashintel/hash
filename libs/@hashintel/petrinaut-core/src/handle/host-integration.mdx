@@ -125,7 +125,9 @@ proper.
   token attribute is unique within its token type, a scenario parameter
   within its scenario, and a component among the components. Code reads an
   entity by its id (`input.Queue`, `parameters.arrival_rate`), and no entity
-  has a `name` beside it except a parameter, whose `name` is a label.
+  has a `name` beside it except a parameter, whose `name` is a label, and a
+  scenario, whose optional `name` is what a user sees in place of its id
+  (`scenarioLabel` gives the one to show).
   No handle, mutation, command or assistant tool converts these ids.
   `checkEntityIds` lists the ids of a document that break the rule, and a
   document with one does not run.

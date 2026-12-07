@@ -1,5 +1,7 @@
 import { use, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { type Scenario, scenarioLabel } from "@hashintel/petrinaut-core";
+
 import {
   computeBackendOf,
   type CreateExperimentInput,
@@ -30,14 +32,17 @@ import {
   syntheticVisitedCell,
 } from "./experiments-story-fixtures";
 
-import type { Scenario } from "@hashintel/petrinaut-core";
-
 const getScenario = (scenarioId: string | null): Scenario | null =>
   scenarioId
     ? (sirSdcpnContextValue.petriNetDefinition.scenarios?.find(
         (scenario) => scenario.id === scenarioId,
       ) ?? null)
     : null;
+
+const scenarioNameOf = (scenarioId: string | null): string | null => {
+  const scenario = getScenario(scenarioId);
+  return scenario ? scenarioLabel(scenario) : null;
+};
 
 const createFakeExperiment = (
   input: CreateExperimentInput,
@@ -51,7 +56,7 @@ const createFakeExperiment = (
   name: input.name,
   createdAt: Date.now(),
   scenarioId: input.scenarioId,
-  scenarioName: getScenario(input.scenarioId)?.id ?? null,
+  scenarioName: scenarioNameOf(input.scenarioId),
   runCount: input.runCount,
   seed: input.seed,
   clock: "time",

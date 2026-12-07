@@ -2,6 +2,7 @@ import { use } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { scenarioLabel } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
 import {
@@ -44,24 +45,24 @@ export const StochasticRunStatus: React.FC<{ run: StochasticRun }> = ({
 
   const completedRuns = progress?.completedRuns ?? 0;
   // The scenario of the run, or none once the net no longer holds it.
-  const scenarioId =
+  const scenario =
     petriNetDefinition.scenarios?.find(
-      (scenario) => scenario.id === selectedScenarioId,
-    )?.id ?? null;
+      (candidate) => candidate.id === selectedScenarioId,
+    ) ?? null;
 
   const keep = () => {
     const handle = keepStochasticRun();
     if (!handle) {
       return;
     }
-    const name = `${scenarioId ?? "No scenario"}, ${run.runCount} runs`;
+    const label = scenario ? scenarioLabel(scenario) : null;
+    const name = `${label ?? "No scenario"}, ${run.runCount} runs`;
     adoptExperiment({
       name,
       handle,
       definition: petriNetDefinition,
-      scenarioId,
-      // A scenario has no name but its id.
-      scenarioName: scenarioId,
+      scenarioId: scenario?.id ?? null,
+      scenarioName: label,
       runCount: run.runCount,
       seed: run.seed,
       clock: run.clock,

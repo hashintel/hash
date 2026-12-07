@@ -3,8 +3,9 @@
  * every entity an opaque id and a `name`, a parameter a `variableName`, a
  * token attribute an `elementId` and a scenario parameter an `identifier`.
  * Here the name becomes the id, in the case of its kind, and every arc,
- * reference and piece of code follows. Nothing writes these keys: this
- * module is the one place that knows them.
+ * reference and piece of code follows. A parameter and a scenario keep the
+ * name beside the id. Nothing else writes these keys: this module is the one
+ * place that knows them.
  */
 
 import {
@@ -103,6 +104,13 @@ export type EntityIdMigration = {
 const isNamed = (entity: LegacyEntity): boolean =>
   typeof entity.name === "string";
 
+/**
+ * A scenario keeps its name, so a name alone does not date it: one saved
+ * before ids were readable has a name and an id that is not one.
+ */
+const isLegacyScenario = (scenario: LegacyScenario): boolean =>
+  isNamed(scenario) && !isEntityId("scenario", scenario.id);
+
 const isLegacyNet = (net: LegacyNet): boolean =>
   [
     net.places,
@@ -130,7 +138,7 @@ const isLegacyDocument = (document: LegacyEntityIdDocument): boolean =>
   (document.metrics ?? []).some(isNamed) ||
   (document.scenarios ?? []).some(
     (scenario) =>
-      isNamed(scenario) ||
+      isLegacyScenario(scenario) ||
       (scenario.scenarioParameters ?? []).some(
         (parameter) => parameter.identifier !== undefined,
       ),
@@ -211,13 +219,13 @@ const reshapeDocument = <Document extends LegacyEntityIdDocument>(
   ...(document.scenarios === undefined
     ? {}
     : {
+        // A scenario keeps its name, which nothing reads it by.
         scenarios: document.scenarios.map((scenario) => {
-          const reshaped = withoutName(scenario);
-          return reshaped.scenarioParameters === undefined
-            ? reshaped
+          return scenario.scenarioParameters === undefined
+            ? scenario
             : {
-                ...reshaped,
-                scenarioParameters: reshaped.scenarioParameters.map(
+                ...scenario,
+                scenarioParameters: scenario.scenarioParameters.map(
                   (parameter) =>
                     Object.fromEntries(
                       Object.entries({
@@ -308,6 +316,21 @@ const sourcesOf = (
     text: textOf(entity),
   }));
 
+/**
+ * A scenario that has an id already keeps it, whatever its name: a scenario
+ * saved since ids were readable can carry both.
+ */
+const scenarioSourcesOf = (
+  scenarios: readonly LegacyScenario[] | undefined,
+): Source[] =>
+  (scenarios ?? []).map((scenario) => ({
+    kind: "scenario",
+    key: scenario.id,
+    text: isLegacyScenario(scenario)
+      ? scenario.name
+      : textOf({ id: scenario.id }),
+  }));
+
 /** The names code read the entities of one kind by, where they had one. */
 const namesOf = (
   entities: readonly LegacyEntity[] | undefined,
@@ -345,9 +368,25 @@ const allocateNet = (
       ...sourcesOf("type", net.types),
       ...sourcesOf("differentialEquation", net.differentialEquations),
       ...sourcesOf("transition", net.transitions),
-      ...sourcesOf("scenario", document?.scenarios),
+      ...scenarioSourcesOf(document?.scenarios),
     ],
   ]);
+
+/** A scenario whose name is its id, as written, has no use for the name. */
+const withoutRedundantScenarioNames = <Migrated extends IdBearingDocument>(
+  document: Migrated,
+): Migrated => {
+  const scenarios = (document as { scenarios?: LegacyScenario[] }).scenarios;
+  if (scenarios === undefined) {
+    return document;
+  }
+  return {
+    ...document,
+    scenarios: scenarios.map((scenario) =>
+      scenario.name === scenario.id ? withoutName(scenario) : scenario,
+    ),
+  };
+};
 
 const netKinds = [
   "place",
@@ -502,7 +541,9 @@ export const migrateLegacyEntityIds = <Document extends LegacyEntityIdDocument>(
       componentId: null,
       from: toPetrinautId(scenario.id),
       to: scenarioId,
-      ...(scenario.name === undefined ? {} : { formerName: scenario.name }),
+      ...(isLegacyScenario(scenario) && scenario.name !== undefined
+        ? { formerName: scenario.name }
+        : {}),
     });
     const own =
       allocate([
@@ -541,7 +582,7 @@ export const migrateLegacyEntityIds = <Document extends LegacyEntityIdDocument>(
   );
 
   return {
-    document: migrated as unknown as Document,
+    document: withoutRedundantScenarioNames(migrated) as unknown as Document,
     migration: {
       ids,
       adjusted: ids.filter((entry) =>

@@ -7,8 +7,9 @@
  * An entity id: a readable name in the case of its kind, snake_case for a
  * parameter, a token attribute and a scenario parameter and PascalCase for
  * every other kind (see `validation/entity-id.ts`). It is the one name an entity has: arcs and
- * other references name it, and so does code. An id is unique within its
- * net. Documents saved with UUIDs and separate names are converted when they
+ * other references name it, and so does code. A parameter and a scenario
+ * carry a `name` beside it, a label nothing reads them by. An id is unique
+ * within its net. Documents saved with UUIDs and separate names are converted when they
  * load (see `file-format/legacy/migrate-legacy-entity-ids.ts`).
  */
 export type ID = string;
@@ -347,6 +348,11 @@ export type ScenarioParameter = {
  */
 export type Scenario = {
   id: ID;
+  /**
+   * A label for readers, shown in place of the id where scenarios are listed.
+   * Nothing reads a scenario by it, and it need not be unique.
+   */
+  name?: string;
   description?: string;
   /** Parameters that only exist within this scenario. */
   scenarioParameters: ScenarioParameter[];

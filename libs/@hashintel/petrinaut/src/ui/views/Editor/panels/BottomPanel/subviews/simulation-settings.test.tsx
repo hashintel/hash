@@ -90,6 +90,14 @@ const perPlaceScenario: Scenario = {
   },
 };
 
+const namedScenario: Scenario = {
+  id: "EveningLull",
+  name: "Evening lull, after six",
+  scenarioParameters: [],
+  parameterOverrides: {},
+  initialState: { type: "per_place", content: {} },
+};
+
 const sdcpn: SDCPN = {
   places: [
     {
@@ -111,7 +119,7 @@ const sdcpn: SDCPN = {
     },
   ],
   differentialEquations: [],
-  scenarios: [perPlaceScenario],
+  scenarios: [perPlaceScenario, namedScenario],
 };
 
 const sdcpnContextValue: SDCPNContextValue = {
@@ -255,6 +263,20 @@ describe("SimulationSettings", () => {
     // host registers, so it brings no field either.
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
     expect(screen.queryByRole("slider")).toBe(null);
+  });
+
+  it("lists a scenario by its name, and by its id where it has none", () => {
+    render(
+      <Providers simulation={{}}>
+        <SimulationSettings />
+      </Providers>,
+    );
+
+    expect(
+      screen.getByRole("option", { name: "Evening lull, after six" }),
+    ).toHaveProperty("value", namedScenario.id);
+    expect(screen.getByRole("option", { name: "MorningRush" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "EveningLull" })).toBeNull();
   });
 
   it("shows a selected scenario through the run form in the same render", () => {

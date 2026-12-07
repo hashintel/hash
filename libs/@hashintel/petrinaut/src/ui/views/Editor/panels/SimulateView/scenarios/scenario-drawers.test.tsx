@@ -219,6 +219,7 @@ const savedUpdate = () => {
     scenarioId: string;
     update: Pick<
       Scenario,
+      | "name"
       | "description"
       | "scenarioParameters"
       | "parameterOverrides"
@@ -234,11 +235,12 @@ const editValue = async (name: string, expression: string) => {
 };
 
 describe("CreateScenarioDrawer", () => {
-  it("shows the scenario form under the ID and description", () => {
+  it("shows the scenario form under the ID, name and description", () => {
     renderCreateDrawer();
 
     expect(screen.getByText("Create a scenario")).toBeTruthy();
     expect(screen.getByLabelText("ID")).toBeTruthy();
+    expect(screen.getByLabelText("Name")).toBeTruthy();
     expect(screen.getByLabelText("Description")).toBeTruthy();
     expect(screen.getByText("Variables")).toBeTruthy();
     expect(screen.getByText("Parameters")).toBeTruthy();
@@ -294,12 +296,68 @@ describe("CreateScenarioDrawer", () => {
     expect(mutations.addScenario).toHaveBeenCalledTimes(1);
     const saved = mutations.addScenario.mock.calls[0]?.[0] as Scenario;
     expect(saved.id).toBe("EveningLull");
+    // A name left blank is no name.
+    expect(saved.name).toBeUndefined();
     expect(saved.initialState.type).toBe("adhoc");
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the name typed beside the ID, without the spaces around it", () => {
+    renderCreateDrawer();
+
+    fireEvent.change(screen.getByLabelText("ID"), {
+      target: { value: "EveningLull" },
+    });
+    // A name is any words: it is held to none of the rules of an id.
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "  Evening lull, after six  " },
+    });
+    expect(createButton().disabled).toBe(false);
+
+    fireEvent.click(createButton());
+
+    const saved = mutations.addScenario.mock.calls[0]?.[0] as Scenario;
+    expect(saved.id).toBe("EveningLull");
+    expect(saved.name).toBe("Evening lull, after six");
   });
 });
 
 describe("ViewScenarioDrawer", () => {
+  it("is titled by the name of a scenario that has one, and by its id otherwise", () => {
+    const named = renderDrawer({ ...adHocScenario, name: "Morning rush hour" });
+    expect(screen.getByText("Morning rush hour")).toBeTruthy();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
+      "Morning rush hour",
+    );
+    named.unmount();
+
+    renderDrawer(adHocScenario);
+    expect(screen.getByText(adHocScenario.id)).toBeTruthy();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
+  });
+
+  it("saves a changed name, and takes away one that is emptied", () => {
+    const first = renderDrawer(adHocScenario);
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Morning rush hour" },
+    });
+    fireEvent.click(saveButton());
+    expect(savedUpdate().update.name).toBe("Morning rush hour");
+    first.unmount();
+    mutations.updateScenario.mockClear();
+
+    renderDrawer({ ...adHocScenario, name: "Morning rush hour" });
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "   " },
+    });
+    fireEvent.click(saveButton());
+    const { scenarioId, update } = savedUpdate();
+    expect(scenarioId).toBe(adHocScenario.id);
+    // The key is sent, so the update clears the name the scenario had.
+    expect(Object.hasOwn(update, "name")).toBe(true);
+    expect(update.name).toBeUndefined();
+  });
+
   it("seeds a scenario saved from the form with its stored definition", () => {
     renderDrawer(adHocScenario);
 

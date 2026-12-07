@@ -213,6 +213,7 @@ const clinic = {
   scenarios: [
     {
       id: "BusyDay",
+      name: "Busy day",
       scenarioParameters: [{ type: "integer", id: "arrivals", default: 20 }],
       parameterOverrides: { treatment_rate: "scenario.arrivals / 40" },
       initialState: {

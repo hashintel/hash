@@ -371,7 +371,7 @@ describe("serializeSDCPN", () => {
     }
     const { title, ...petriNetDefinition } = migrated.sdcpn;
 
-    const { parameters, ...written } = JSON.parse(
+    const { parameters, scenarios, ...written } = JSON.parse(
       serializeSDCPN({ petriNetDefinition, title, format: "json" }),
     ) as Record<string, unknown>;
 
@@ -426,16 +426,8 @@ describe("serializeSDCPN", () => {
       metrics: [
         { id: "QueueLength", code: "return state.places.Place1.count;" },
       ],
-      scenarios: [
-        {
-          id: "BusyDay",
-          scenarioParameters: [{ type: "integer", id: "arrivals" }],
-          parameterOverrides: { service_rate: "scenario.arrivals / 10" },
-          initialState: { type: "per_place", content: { Place1: [[0]] } },
-        },
-      ],
     });
-    // A parameter is the one entity that keeps a name: it is its label.
+    // A parameter and a scenario keep a name: it is their label.
     expect(parameters).toEqual([
       {
         id: "service_rate",
@@ -444,6 +436,16 @@ describe("serializeSDCPN", () => {
         defaultValue: "2",
       },
     ]);
+    expect(scenarios).toMatchObject([
+      {
+        id: "BusyDay",
+        name: "Busy day",
+        scenarioParameters: [{ type: "integer", id: "arrivals" }],
+        parameterOverrides: { service_rate: "scenario.arrivals / 10" },
+        initialState: { type: "per_place", content: { Place1: [[0]] } },
+      },
+    ]);
+    expect(keysWithin(scenarios)).not.toContain("identifier");
     const keys = keysWithin(written);
     for (const olderKey of [
       "name",
