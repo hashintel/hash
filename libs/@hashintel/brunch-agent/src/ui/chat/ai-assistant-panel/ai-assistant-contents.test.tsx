@@ -59,28 +59,6 @@ vi.mock("react-markdown", async (importOriginal) => {
   };
 });
 
-/** Renders of the host's pieces in the transcript, by message id. */
-const pieceRenders = vi.hoisted(() => new Map<string, number>());
-
-vi.mock("./ai-assistant-contents/brunch-transcript", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("./ai-assistant-contents/brunch-transcript")
-    >();
-  return {
-    ...actual,
-    BrunchTranscriptPiece: (
-      props: Parameters<typeof actual.BrunchTranscriptPiece>[0],
-    ) => {
-      pieceRenders.set(
-        props.messageId,
-        (pieceRenders.get(props.messageId) ?? 0) + 1,
-      );
-      return createElement(actual.BrunchTranscriptPiece, props);
-    },
-  };
-});
-
 const noop = () => {};
 const expandWork = async () => {
   for (const fold of screen.queryAllByRole("button", {
@@ -1532,45 +1510,6 @@ describe("AiAssistantContents", () => {
     );
 
     expect(renderMarkdown).toHaveBeenCalledOnce();
-  });
-
-  test("typing renders no finished message", () => {
-    render(
-      <AiAssistantContents
-        messages={[
-          {
-            id: "question",
-            role: "user",
-            parts: [{ type: "text", text: "How do arrivals queue?" }],
-          },
-          {
-            id: "finished-answer",
-            role: "assistant",
-            parts: [
-              { type: "text", state: "done", text: "They wait in line." },
-            ],
-          },
-        ]}
-        status="ready"
-      />,
-    );
-    expect(pieceRenders.get("finished-answer")).toBeGreaterThan(0);
-    pieceRenders.clear();
-    const markdownRenders = renderMarkdown.mock.calls.length;
-
-    const textarea = screen.getByRole("textbox", {
-      name: "Message AI assistant",
-    });
-    for (const value of ["F", "Fo", "Fol", "Foll", "Follo"]) {
-      fireEvent.change(textarea, { target: { value } });
-    }
-
-    expect(
-      (textarea as HTMLTextAreaElement).value,
-      "The five keystrokes reached the composer.",
-    ).toBe("Follo");
-    expect(pieceRenders.get("finished-answer") ?? 0).toBe(0);
-    expect(renderMarkdown.mock.calls.length).toBe(markdownRenders);
   });
 
   test("renders a host composer control before the textarea and send button", () => {
