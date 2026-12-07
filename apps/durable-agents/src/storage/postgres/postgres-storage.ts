@@ -362,16 +362,14 @@ const migrate = async (pool: Pool, tables: PostgresTables) => {
       `pi-durable-migrations:${tables.schema}`,
     ]);
     await client.query(`CREATE SCHEMA IF NOT EXISTS "${tables.schema}"`);
-    await applyMigrations(
-      client,
-      tables.durableSchema,
-      durableMigrations(tables),
-    );
-    await applyMigrations(
-      client,
-      tables.durableHostSchema,
-      hostMigrations(tables),
-    );
+    await applyMigrations(client, {
+      versionTable: tables.durableSchema,
+      migrations: durableMigrations(tables),
+    });
+    await applyMigrations(client, {
+      versionTable: tables.durableHostSchema,
+      migrations: hostMigrations(tables),
+    });
   });
 };
 
@@ -382,17 +380,20 @@ const migrate = async (pool: Pool, tables: PostgresTables) => {
  */
 const applyMigrations = async (
   client: PoolClient,
-  versionTable: string,
-  migrations: readonly PostgresMigration[],
+  {
+    versionTable,
+    migrations,
+  }: {
+    readonly versionTable: string;
+    readonly migrations: readonly PostgresMigration[];
+  },
 ) => {
-  // nosemgrep: javascript.express.db.pg-express.pg-express
   await client.query(
     `CREATE TABLE IF NOT EXISTS ${versionTable} (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
       version INTEGER NOT NULL CHECK (version >= 0)
     )`,
   );
-  // nosemgrep: javascript.express.db.pg-express.pg-express
   await client.query(
     `INSERT INTO ${versionTable} (singleton, version) VALUES (1, 0) ON CONFLICT (singleton) DO NOTHING`,
   );
@@ -414,10 +415,8 @@ const applyMigrations = async (
       continue;
     }
     for (const statement of migration.statements) {
-      // nosemgrep: javascript.express.db.pg-express.pg-express
       await client.query(statement);
     }
-    // nosemgrep: javascript.express.db.pg-express.pg-express
     await client.query(
       `UPDATE ${versionTable} SET version = $1 WHERE singleton = 1`,
       [migration.version],
