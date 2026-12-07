@@ -25,6 +25,24 @@ Brunch's shared contracts, and its browser client. Each entry point serves one r
 
 Tests are exempt. `src/shared/` holds the voice code that browser and server share. The root entry exports only part of it (`voice-settings`); the rest is internal, so `./client` and `./server` reach it by relative path, and `./server` re-exports the voice diagnostics and mediation contracts from it. `./client` and `./ui` reach the other contracts by the package's own name, `@hashintel/brunch-agent`, which the build keeps external so every entry shares the root entry's output. `./server` cannot, because the website type-checks it under `nodenext` and the root entry's relative imports carry no extensions, so it reaches the interview-budget levels by relative path; that file reads the allowance through `@hashintel/brunch-agent/interview-budget`, which is safe under `nodenext`.
 
+## Names the chat's tests select by
+
+The chat's accessible names and data attributes are set by Brunch's own components (assistant-ui's primitives set none), and suites in three packages find the chat by them. Renaming one breaks those suites, so change it here and in every suite listed together. "Panel suites" are the tests under `src/ui/` outside the component's own test file; the others are `tests/petrinaut-brunch-integration` ("integration"), `apps/petrinaut-website` ("website") and `apps/brunch-agent/test` ("Brunch agent").
+
+| Selector                                                    | Set by                                                                                             | Selected by                                       |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| textbox "Message AI assistant"                              | `src/ui/chat/composer/text-field.tsx`                                                              | panel suites, integration, website, Brunch agent  |
+| button "Send message"                                       | `src/ui/chat/composer.tsx`                                                                         | panel suites, integration, website                |
+| button "Stop AI response", with `data-stop`                 | `src/ui/chat/composer.tsx`                                                                         | panel suites, integration, website, Brunch agent  |
+| button "Copy answer", then "Answer copied"                  | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites                                      |
+| button "Retry answer"                                       | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites                                      |
+| img "Sent using voice"                                      | `src/ui/chat/thread/sent-using-voice-mark.tsx`                                                     | panel suites                                      |
+| `[data-role="user"]`, `[data-role="assistant"]`             | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites, integration, website                |
+| `[data-user-bubble]`                                        | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites                                      |
+| `[data-answer="brunch"]`                                    | `src/ui/chat/thread/thread-messages.tsx`                                                           | panel suites                                      |
+| `[data-work-status="pending"]`; `[data-answer-tail]` holding a `status` | `src/ui/chat/thread/work-status.tsx` (the work fold's other states: `ai-assistant-contents/brunch-transcript/brunch-work-fold.tsx`) | panel suites |
+| `[data-tool-status]`                                        | `src/ui/chat/ai-assistant-panel/ai-assistant-contents/tool-list/brunch-tool-list.tsx`              | panel suites, integration, website, Brunch agent  |
+
 ## The contracts
 
 What the Brunch agent app (`apps/brunch-agent`) and the Petrinaut website (`apps/petrinaut-website`) must agree on: Brunch's named constants, conversation identity, the browser-tool envelope, the browser-call protocol and the tools the browser executes, message metadata, the Petrinaut tool contracts, net element identity, contextual user messages with their submission context, the interview allowance and custom-word spellings, and the Ledger with its projection. They never import the Flue runtime.
