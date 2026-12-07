@@ -1,0 +1,44 @@
+{
+  "source_commit": "022def1801db2638748d69a7758e0109a3bcc36e",
+  "generation": "f0a92b8c8d6a235eee7c676939a06b88eb479afcf83dc2ddf42e6d58bda10416",
+  "counts": {
+    "entities": 5169,
+    "editions": 5197,
+    "embeddings": 1627,
+    "sap_editions": 5120
+  },
+  "atlas_nodes": 1627,
+  "atlas_edges": 3493,
+  "embedding_model": "text-embedding-3-large",
+  "embedding_dimensions": 3072,
+  "files": {
+    "atlas.tar.gz": {
+      "sha256": "102e081f12e9c6899ac1ee3c111bca9c4951a552923818d24749b2322864ed07",
+      "bytes": 4095212
+    },
+    "graph-data.sql.gz": {
+      "sha256": "e1a42686c21c01cb93314b47f4c857f75947259c6c17ba110146840720333995",
+      "bytes": 22318197
+    },
+    "graph-post-data.sql.gz": {
+      "sha256": "7bf872867399d5eb52cbb963c74834aec647640e72404aa188d61b9b9cf89ea4",
+      "bytes": 4021
+    },
+    "graph-pre-data.sql.gz": {
+      "sha256": "4eca0ccee0afd5bd9e1ba325d0fd2dfb9cc40989201c184784cc9fd260b23caa",
+      "bytes": 3598
+    },
+    "kratos-data.sql.gz": {
+      "sha256": "b1f3ed359173772d72edba19db38757e525d422d16a362dc4359f47413004d32",
+      "bytes": 2182
+    },
+    "kratos-post-data.sql.gz": {
+      "sha256": "a909fdd5e0b9df64aeefc60afac6893d3cbaa1b6893d675dce78995345d67251",
+      "bytes": 2979
+    },
+    "kratos-pre-data.sql.gz": {
+      "sha256": "854e6fbe8145e7489f0c95a763162baf09cc6576a2b1ceafd9b8d0977bc1f052",
+      "bytes": 2454
+    }
+  }
+}

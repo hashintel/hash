@@ -1,0 +1,17 @@
+{
+  "snapshot_files": 7,
+  "scanned_contents": 37,
+  "configured_secret_matches": 0,
+  "credential_pattern_matches": 0,
+  "included_login_sessions": 0,
+  "included_api_tokens": 0,
+  "synthetic_identity": "alice@example.com",
+  "compressed_bytes": 26428643,
+  "fresh_volume_restore": "passed",
+  "repeat_startup": "passed",
+  "fresh_login": "passed",
+  "atlas_manifest": "passed",
+  "atlas_root_tile_bytes": 6641,
+  "tested_platform": "linux/arm64 on Apple Silicon Docker",
+  "source_demo_modified": false
+}
