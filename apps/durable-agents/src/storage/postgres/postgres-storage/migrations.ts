@@ -1,6 +1,6 @@
 /**
- * Postgres rendering of Pi Durable's SQLite schema (`dist/storage/sqlite/migrations.js` in 1.6.1), version for version,
- * in one Postgres schema shared by many storages.
+ * Postgres rendering of Pi Durable's SQLite schema (`dist/storage/sqlite/migrations.js` in 1.6.1), rendered by hand
+ * version for version, in one Postgres schema shared by many storages.
  *
  * - **Pi Durable's track** (`durableMigrations`, versioned in `durable_schema` as SQLite versions it): the same nine
  *   tables, columns, `CHECK`s and indexes, plus one partition column, `storage_id`, which leads every primary key and
@@ -16,7 +16,8 @@
  * `json_valid` checks. Records stay JSON text rather than `jsonb`: `jsonb` rejects the `\u0000` and lone-surrogate
  * escapes that `JSON.stringify` writes, and the conformance suite stores lone surrogates. These differences are the only
  * ones `test/integration/postgres-schema-drift.test.ts` allows, so a new Pi Durable migration fails it until it is
- * rendered here.
+ * rendered here. That test pins the fully migrated shape and the list of version numbers, not each intermediate
+ * version's shape: that a version here renders the same upstream version is kept by hand.
  *
  * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
