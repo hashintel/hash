@@ -1,3 +1,4 @@
+import { fromThreadMessageLike } from "@assistant-ui/react";
 import { describe, expect, test } from "vitest";
 
 import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
@@ -175,6 +176,58 @@ describe("message statuses", () => {
     expect(message.metadata?.custom).toEqual({
       ledgerComments: true,
       sendState: "unconfirmed",
+    });
+  });
+
+  test("a system note is one text part with no status, as assistant-ui requires", () => {
+    const [message] = toThreadMessages(
+      viewOf([
+        {
+          id: "note",
+          role: "system",
+          metadata: { source: "voice" },
+          parts: [
+            { type: "text", text: "Short interview" },
+            { type: "text", text: "Ask less" },
+          ],
+        },
+      ]),
+    );
+    expect(message).toEqual({
+      id: "note",
+      role: "system",
+      content: [{ type: "text", text: "Short interview\nAsk less" }],
+      metadata: { custom: { source: "voice" } },
+    });
+    // assistant-ui throws for a system message without exactly one text part.
+    expect(
+      fromThreadMessageLike(message!, "fallback", {
+        type: "complete",
+        reason: "stop",
+      }),
+    ).toMatchObject({
+      role: "system",
+      content: [{ text: "Short interview\nAsk less" }],
+    });
+  });
+
+  test("a system note without text is one empty text part", () => {
+    const [message] = toThreadMessages(
+      viewOf([{ id: "note", role: "system", parts: [] }]),
+    );
+    expect(message?.content).toEqual([{ type: "text", text: "" }]);
+  });
+
+  test("an assistant message with no parts keeps its explicit status", () => {
+    const [message] = toThreadMessages(
+      viewOf([assistant({ type: "incomplete", reason: "cancelled" }, [])]),
+    );
+    expect(
+      fromThreadMessageLike(message!, "fallback", { type: "running" }),
+    ).toMatchObject({
+      role: "assistant",
+      content: [],
+      status: { type: "incomplete", reason: "cancelled" },
     });
   });
 });

@@ -7,6 +7,7 @@ import type {
   ConversationCall,
   ConversationMessage,
   ConversationMessagePart,
+  ConversationSystemMessage,
   ConversationUserMessagePart,
   ConversationView,
 } from "../../client/conversation/conversation-view";
@@ -262,6 +263,16 @@ const toAssistantThreadParts = (
   return content;
 };
 
+/** assistant-ui takes a system message only as exactly one text part. */
+const systemContentOf = (message: ConversationSystemMessage): ThreadPart[] => [
+  {
+    type: "text",
+    text: message.parts
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n"),
+  },
+];
+
 const toThreadMessage = (
   message: ConversationMessage,
   calls: ConversationView["calls"],
@@ -275,6 +286,14 @@ const toThreadMessage = (
       id: message.id,
       role: message.role,
       content: message.parts.map(toUserThreadPart),
+      metadata: { custom },
+    };
+  }
+  if (message.role === "system") {
+    return {
+      id: message.id,
+      role: message.role,
+      content: systemContentOf(message),
       metadata: { custom },
     };
   }

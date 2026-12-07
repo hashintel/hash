@@ -96,7 +96,7 @@ const errorStatus: ConversationMessageStatus = {
 
 const assistantStatusOf = (
   message: PetrinautAiMessage,
-  isLast: boolean,
+  isResponse: boolean,
   inputs: BridgeViewInputs,
 ): ConversationMessageStatus => {
   if (message.metadata?.stopped || message.id === inputs.stoppedMessageId) {
@@ -105,7 +105,7 @@ const assistantStatusOf = (
   if (message.metadata?.failed || message.id === inputs.failedMessageId) {
     return errorStatus;
   }
-  if (isLast && inputs.isRunning) {
+  if (isResponse && inputs.isRunning) {
     return runningStatus;
   }
   return message.id === inputs.noReplyMessageId
@@ -155,12 +155,12 @@ const envelopeCache = new WeakMap<PetrinautAiMessage, EnvelopeCacheEntry>();
 
 const envelopeOf = (
   message: PetrinautAiMessage,
-  isLast: boolean,
+  isResponse: boolean,
   inputs: BridgeViewInputs,
 ): ConversationMessage => {
   const status =
     message.role === "assistant"
-      ? assistantStatusOf(message, isLast, inputs)
+      ? assistantStatusOf(message, isResponse, inputs)
       : undefined;
   const sendState =
     message.role === "user" ? sendStateOf(message, inputs) : undefined;
@@ -175,31 +175,97 @@ const envelopeOf = (
     ...(metadata === undefined ? {} : { metadata }),
   };
   const envelope: ConversationMessage =
-    status === undefined
-      ? {
-          ...base,
-          role: "user",
-          parts: message.parts.filter(isUserMessagePart),
-          ...(sendState === undefined ? {} : { sendState }),
-        }
-      : { ...base, role: "assistant", parts: message.parts, status };
+    message.role === "system"
+      ? { ...base, role: "system", parts: message.parts }
+      : status === undefined
+        ? {
+            ...base,
+            role: "user",
+            parts: message.parts.filter(isUserMessagePart),
+            ...(sendState === undefined ? {} : { sendState }),
+          }
+        : { ...base, role: "assistant", parts: message.parts, status };
   envelopeCache.set(message, { derived, envelope });
   return envelope;
 };
 
+const spokenLinePartTypes = new Set([
+  "data-voiceAgentReply",
+  "data-voiceAgentWrapUp",
+]);
+
 /**
- * The display messages in the view's envelope. System messages have no place
- * in the contract and are left out.
+ * A host may project Live's spoken reply or wrap-up as its own assistant
+ * message. It is never Brunch's response, so it must not take over the
+ * running reply, its ending or the waiting row.
  */
+export const isSpokenLine = (message: PetrinautAiMessage) =>
+  message.role === "assistant" &&
+  message.parts.length > 0 &&
+  message.parts.every((part) => spokenLinePartTypes.has(part.type));
+
+/**
+ * The index of the turn's response: the last message that is neither a
+ * system note nor a spoken line, since either can trail the reply they
+ * annotate while it streams. -1 for none.
+ */
+export const responseIndexOf = (messages: readonly PetrinautAiMessage[]) =>
+  messages.findLastIndex(
+    (message) => message.role !== "system" && !isSpokenLine(message),
+  );
+
+/**
+ * Keyed by the user message a Stop ended before any reply, so the reply that
+ * stands for that Stop keeps its identity while the Stop holds.
+ */
+const stoppedBeforeReplyCache = new WeakMap<
+  PetrinautAiMessage,
+  ConversationMessage
+>();
+
+/**
+ * A Stop that landed before any reply is anchored to the user's message. It
+ * ends in an empty cancelled reply after the rest of the transcript, the shape
+ * the record gives an aborted turn.
+ */
+const stoppedBeforeReplyOf = (
+  response: PetrinautAiMessage | undefined,
+  inputs: BridgeViewInputs,
+): ConversationMessage | undefined => {
+  if (
+    response === undefined ||
+    response.role !== "user" ||
+    response.id !== inputs.stoppedMessageId
+  ) {
+    return undefined;
+  }
+  const cached = stoppedBeforeReplyCache.get(response);
+  if (cached !== undefined) return cached;
+  const reply: ConversationMessage = {
+    id: `${response.id}:stopped`,
+    role: "assistant",
+    parts: [],
+    status: cancelledStatus,
+  };
+  stoppedBeforeReplyCache.set(response, reply);
+  return reply;
+};
+
+/** The display messages in the view's envelope. */
 const conversationMessagesOf = (
   inputs: BridgeViewInputs,
 ): ConversationMessage[] => {
-  const lastIndex = inputs.messages.length - 1;
-  return inputs.messages.flatMap((message, index) =>
-    message.role === "system"
-      ? []
-      : [envelopeOf(message, index === lastIndex, inputs)],
+  const responseIndex = responseIndexOf(inputs.messages);
+  const envelopes = inputs.messages.map((message, index) =>
+    envelopeOf(message, index === responseIndex, inputs),
   );
+  const stoppedBeforeReply = stoppedBeforeReplyOf(
+    inputs.messages[responseIndex],
+    inputs,
+  );
+  return stoppedBeforeReply === undefined
+    ? envelopes
+    : [...envelopes, stoppedBeforeReply];
 };
 
 const callEntries = {
