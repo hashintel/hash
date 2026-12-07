@@ -245,7 +245,7 @@ const movedEntityTypeBaseUrls = scrapPercentageEntityTypeKeys.map(
   (key) => systemEntityTypes[key].entityTypeBaseUrl,
 );
 
-/** The state after 035 has seeded its units, with the moved types at the given version. */
+/** The state after 036 has seeded its units, with the moved types at the given version. */
 const stateWithMovedTypesAt = (
   entityTypeVersion: OntologyTypeVersion,
 ): MigrationState => ({

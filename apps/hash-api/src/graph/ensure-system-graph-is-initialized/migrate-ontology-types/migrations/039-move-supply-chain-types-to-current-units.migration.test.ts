@@ -29,7 +29,7 @@ import flowDefinitionMigration from "./032-update-flow-definition-type.migration
 import openInputRequestsMigration from "./033-add-open-input-requests-to-flow-run.migration";
 import siUnitMigration from "./034-add-si-unit-data-types.migration";
 import { ensureUnitDataType } from "./034-add-si-unit-data-types/ensure-unit-data-type";
-import { moveScrapPercentage } from "./035-add-common-unit-data-types/move-scrap-percentage";
+import { moveScrapPercentage } from "./036-add-common-unit-data-types/move-scrap-percentage";
 import migrate, {
   archivedLengthGroupBaseUrls,
   upgradedEntityTypeKeys,
@@ -138,11 +138,11 @@ const typeMigrations = [
   openInputRequestsMigration,
 ];
 
-/** Every version of the property and entity types those migrations, then 035 and 039, create. */
+/** Every version of the property and entity types those migrations, then 036 and 039, create. */
 type OntologyTypes = {
   propertyTypes: Map<VersionedUrl, PropertyType>;
   entityTypes: Map<VersionedUrl, EntityType>;
-  /** The version of each of them before 039, which 035 runs before on a new instance. */
+  /** The version of each of them before 039, which 036 runs before on a new instance. */
   propertyTypeVersions: Record<BaseUrl, OntologyTypeVersion>;
   entityTypeVersions: Record<BaseUrl, OntologyTypeVersion>;
 };
@@ -189,7 +189,7 @@ const recordTypeChanges = ({ propertyTypes, entityTypes }: OntologyTypes) => {
 };
 
 /**
- * Runs the migrations from 024 to 033, then 035's move of `Scrap Percentage`, with type creation mocked, to read the
+ * Runs the migrations from 024 to 033, then 036's move of `Scrap Percentage`, with type creation mocked, to read the
  * types they create or change.
  */
 const readTypes = async (): Promise<OntologyTypes> => {
@@ -301,7 +301,7 @@ const readTypes = async (): Promise<OntologyTypes> => {
     });
   }
 
-  /** 035 gives `Percentage` the version in the registry, then moves `Scrap Percentage` and its entity types onto it. */
+  /** 036 gives `Percentage` the version in the registry, then moves `Scrap Percentage` and its entity types onto it. */
   const { baseUrl: percentageBaseUrl, version: percentageVersion } =
     componentsFromVersionedUrl(systemDataTypes.percentage.dataTypeId);
   dataTypeVersions[percentageBaseUrl] = percentageVersion;

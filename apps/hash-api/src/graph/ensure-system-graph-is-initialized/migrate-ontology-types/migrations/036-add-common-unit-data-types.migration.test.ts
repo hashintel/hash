@@ -9,8 +9,8 @@ import { slugifyTypeTitle } from "@local/hash-isomorphic-utils/slugify-type-titl
 
 import { ensureUnitDataType } from "./034-add-si-unit-data-types/ensure-unit-data-type";
 import { siUnitGroups } from "./034-add-si-unit-data-types/si-unit-groups";
-import migrate from "./035-add-common-unit-data-types.migration";
-import { commonUnitGroups } from "./035-add-common-unit-data-types/common-unit-groups";
+import migrate from "./036-add-common-unit-data-types.migration";
+import { commonUnitGroups } from "./036-add-common-unit-data-types/common-unit-groups";
 
 import type { MigrationFunction } from "../types";
 import type {
@@ -25,7 +25,7 @@ vi.mock("./034-add-si-unit-data-types/ensure-unit-data-type", () => ({
   ensureUnitDataType: vi.fn(),
 }));
 // The supply chain types it moves are covered in `move-scrap-percentage.test.ts`.
-vi.mock("./035-add-common-unit-data-types/move-scrap-percentage", () => ({
+vi.mock("./036-add-common-unit-data-types/move-scrap-percentage", () => ({
   moveScrapPercentage: vi.fn(),
 }));
 

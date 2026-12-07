@@ -1,6 +1,6 @@
 import { seedUnitGroups } from "./034-add-si-unit-data-types/seed-unit-groups";
-import { commonUnitGroups } from "./035-add-common-unit-data-types/common-unit-groups";
-import { moveScrapPercentage } from "./035-add-common-unit-data-types/move-scrap-percentage";
+import { commonUnitGroups } from "./036-add-common-unit-data-types/common-unit-groups";
+import { moveScrapPercentage } from "./036-add-common-unit-data-types/move-scrap-percentage";
 
 import type { MigrationFunction } from "../types";
 

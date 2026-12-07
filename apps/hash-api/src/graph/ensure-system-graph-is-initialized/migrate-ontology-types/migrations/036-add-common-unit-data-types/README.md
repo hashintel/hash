@@ -1,6 +1,6 @@
 # Common measurement units
 
-Migration 035 adds common units to the catalogue from migration 034, reusing
+Migration 036 adds common units to the catalogue from migration 034, reusing
 existing units and their conversion references. It uses the same native SemType
 conversion expressions and the same version-aware migration helper.
 
