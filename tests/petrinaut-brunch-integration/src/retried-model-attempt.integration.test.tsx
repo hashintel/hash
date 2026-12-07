@@ -180,9 +180,9 @@ const scenarioWithId = (id: string) => ({
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
 });
-const supersededScenario = scenarioWithId("superseded_scenario");
-const replacementScenario = scenarioWithId("replacement_scenario");
-const laterMetric = { id: "later_metric", code: "return 1;" };
+const supersededScenario = scenarioWithId("SupersededScenario");
+const replacementScenario = scenarioWithId("ReplacementScenario");
+const laterMetric = { id: "LaterMetric", code: "return 1;" };
 const finalText = "Recorded the scenario and metric after the retry.";
 
 const chunkIndex = (predicate: (chunk: UIMessageChunk) => boolean): number =>
@@ -348,8 +348,8 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
       fixture.claims.get("superseded-call")?.every((status) => status === 404),
     ).toBe(true);
     expect(changes).toEqual([
-      { scenarios: ["replacement_scenario"], metrics: [] },
-      { scenarios: ["replacement_scenario"], metrics: ["later_metric"] },
+      { scenarios: ["ReplacementScenario"], metrics: [] },
+      { scenarios: ["ReplacementScenario"], metrics: ["LaterMetric"] },
     ]);
     const history = await fixture.client?.history();
     if (!history)
@@ -375,9 +375,9 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
       { timeout: 10_000 },
     );
     expect(document.body.textContent).toContain(
-      "Added scenario replacement_scenario",
+      "Added scenario ReplacementScenario",
     );
-    expect(document.body.textContent).toContain("Added metric later_metric");
+    expect(document.body.textContent).toContain("Added metric LaterMetric");
     expect(document.body.textContent).toContain(finalText);
     unsubscribe();
   } finally {

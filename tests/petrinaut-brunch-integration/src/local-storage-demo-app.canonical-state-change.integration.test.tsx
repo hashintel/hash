@@ -118,12 +118,12 @@ const initialDefinition: SDCPN = {
   parameters: [],
 };
 const scenario = {
-  id: "baseline",
+  id: "Baseline",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
 };
-const metric = { id: "throughput", code: "return 1;" };
+const metric = { id: "Throughput", code: "return 1;" };
 // What each update sets changes what the net simulates, so it makes a revision.
 const demandParameter = { id: "demand", type: "real" as const, default: 2 };
 const updatedMetricCode = "return 2;";

@@ -656,7 +656,7 @@ test("a local Stop stays with its turn when another tab's turn follows", async (
 
 test("a call left unanswered by a failed response reads as no result, live and reopened, beside the results it did get", async () => {
   const scenario = {
-    id: "baseline",
+    id: "Baseline",
     scenarioParameters: [],
     parameterOverrides: {},
     initialState: { type: "per_place" as const, content: {} },
@@ -692,7 +692,7 @@ test("a call left unanswered by a failed response reads as no result, live and r
       expect(removal?.text).toContain(noResultLabel);
       expect(rowContaining("Removed scenario")).toBeUndefined();
       expect(removal?.busy).toBeNull();
-      expect(rowContaining("Added scenario baseline")?.status).toBe("ok");
+      expect(rowContaining("Added scenario Baseline")?.status).toBe("ok");
       await waitFor(expectNotWaiting);
     };
     await expectRemovalWithoutResult();
