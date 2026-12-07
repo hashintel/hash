@@ -113,7 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     <div className={topBarStyle}>
       <div className={leftSectionStyle}>
         <Button
-          size="sm"
+          size="md"
           variant="ghost"
           onClick={() => {
             setLeftSidebarOpen(!isLeftSidebarOpen);
@@ -146,7 +146,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             readonly={!setTitle}
             placeholder="Process"
             className={cx(titleStyles, !setTitle && readonlyTitleStyles)}
-            size="sm"
+            size="md"
           />
         )}
       </div>
@@ -154,7 +154,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Center section - mode switcher. An editor that only composes has one mode. */}
       {composesOnly ? null : (
         <SegmentedControl
-          size="sm"
+          size="md"
           value={globalMode}
           items={modeItems(actualMode.available)}
           onChange={setGlobalMode}

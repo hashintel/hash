@@ -59,7 +59,7 @@ export const ExperimentDetails = ({
       <Button
         ref={triggerRef}
         variant="ghost"
-        size="xs"
+        size="sm"
         aria-label="Experiment details"
         aria-haspopup="dialog"
         aria-expanded={open}

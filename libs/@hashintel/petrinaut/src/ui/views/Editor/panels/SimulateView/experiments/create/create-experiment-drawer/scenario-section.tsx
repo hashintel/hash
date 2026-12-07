@@ -70,7 +70,7 @@ export const ScenarioSection = ({
             value={scenario?.id ?? NO_SCENARIO_VALUE}
             onChange={onScenarioChange}
             items={options}
-            size="sm"
+            size="md"
             renderItem={(value) => (
               <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 {value === NO_SCENARIO_VALUE && (

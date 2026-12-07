@@ -1,4 +1,4 @@
-import { css, cx } from "@hashintel/ds-helpers/css";
+import { css, cva, cx } from "@hashintel/ds-helpers/css";
 
 import { useFocusStops } from "../worksheet/use-focus-stops";
 import { useStopTargets } from "../worksheet/use-stop-targets";
@@ -26,6 +26,8 @@ type TableProps<Row> = {
   /** Omit for inert rows. */
   onRowSelect?: (row: Row) => void;
   selectedRowId?: string | null;
+  /** Shorter rows, for a table inside a card rather than one that fills a view. */
+  compact?: boolean;
 };
 
 const tableStyle = css({
@@ -68,19 +70,26 @@ const tableHeaderCellStyle = css({
   whiteSpace: "nowrap",
 });
 
-const tableRowStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "[24px]",
-  minHeight: "[56px]",
-  paddingX: "[20px]",
-  paddingY: "[12px]",
-  borderBottomWidth: "[1px]",
-  borderBottomStyle: "solid",
-  borderBottomColor: "neutral.bd.subtle",
-  transition: "[background-color 0.1s ease]",
-  _hover: {
-    backgroundColor: "neutral.s20",
+const tableRowStyle = cva({
+  base: {
+    display: "flex",
+    alignItems: "center",
+    gap: "[24px]",
+    minHeight: "[56px]",
+    paddingX: "[20px]",
+    paddingY: "[12px]",
+    borderBottomWidth: "[1px]",
+    borderBottomStyle: "solid",
+    borderBottomColor: "neutral.bd.subtle",
+    transition: "[background-color 0.1s ease]",
+    _hover: {
+      backgroundColor: "neutral.s20",
+    },
+  },
+  variants: {
+    compact: {
+      true: { minHeight: "[48px]", paddingY: "[8px]" },
+    },
   },
 });
 
@@ -175,6 +184,7 @@ export function Table<Row>({
   rows,
   onRowSelect,
   selectedRowId,
+  compact = false,
 }: TableProps<Row>) {
   const { register, focus } = useStopTargets();
 
@@ -267,7 +277,7 @@ export function Table<Row>({
               key={rowId}
               aria-rowindex={rowIndex + 2}
               className={cx(
-                tableRowStyle,
+                tableRowStyle({ compact }),
                 onRowSelect ? selectableTableRowStyle : undefined,
                 isSelected ? selectedRowStyle : undefined,
               )}
