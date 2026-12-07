@@ -46,6 +46,8 @@ export class VoiceMediationHistory {
    * a line Voice adds by its kind and id.
    */
   #voiced = new WeakMap<PetrinautAiMessage, PetrinautAiMessage>();
+  // Correct only while every change to the turns that a projection reads goes
+  // through `#publish`, which empties these caches.
   #lines = new Map<string, PetrinautAiMessage>();
 
   public constructor(

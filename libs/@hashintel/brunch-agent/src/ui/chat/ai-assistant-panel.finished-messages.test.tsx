@@ -85,6 +85,10 @@ const hostPieces = [
 ];
 const markdown = ["ModelMarkdown"];
 const shell = "AiAssistantContents";
+/** The part of the shell that reads the composer's text, so renders on a keystroke. */
+const composerSide = "DockedComposer";
+/** The reply that streams after the finished conversation. */
+const lateReplyId = "late-reply";
 
 const readCall = (toolCallId: string) => ({
   type: "dynamic-tool" as const,
@@ -246,8 +250,8 @@ const textbox = () =>
 
 test("typing and a streamed reply leave finished messages untouched", async () => {
   renders.watch(
-    [...threadRows, ...hostPieces, ...markdown, shell],
-    finishedIds,
+    [...threadRows, ...hostPieces, ...markdown, shell, composerSide],
+    [...finishedIds, lateReplyId],
   );
   const voice = voiceHistoryWithOneTurn();
   const reply = controlledTransport();
@@ -283,6 +287,11 @@ test("typing and a streamed reply leave finished messages untouched", async () =
     .soft(finishedRenders(), "Typing rendered finished messages.")
     .toEqual({});
   expect.soft(renders.rendersOf(shell), "Typing rendered the shell.").toBe(0);
+  // The counter sees a keystroke's work, so the zeros above are real.
+  expect(
+    renders.rendersOf(composerSide),
+    "The counter saw the composer render on a keystroke.",
+  ).toBeGreaterThan(0);
 
   fireEvent.change(textbox(), { target: { value: "Go on" } });
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
@@ -296,7 +305,7 @@ test("typing and a streamed reply leave finished messages untouched", async () =
     );
   };
   act(() => {
-    reply.push({ type: "start" });
+    reply.push({ type: "start", messageId: lateReplyId });
     reply.push({ type: "start-step" });
     reply.push({ type: "text-start", id: "late-text" });
   });
@@ -309,6 +318,11 @@ test("typing and a streamed reply leave finished messages untouched", async () =
   expect
     .soft(finishedRenders(), "Streaming rendered finished messages.")
     .toEqual({});
+  // The counter sees a chunk's work, so the zeros above are real.
+  expect(
+    renders.rendersOf("ModelMarkdown", lateReplyId),
+    "The counter saw the streaming reply's Markdown render.",
+  ).toBeGreaterThan(0);
 });
 
 test("a change of the tools the transcript hides draws finished messages again", async () => {
