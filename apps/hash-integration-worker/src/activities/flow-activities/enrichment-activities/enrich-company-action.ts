@@ -53,12 +53,11 @@ export const createEnrichCompanyAction =
       };
     }
 
-    const { userAuthentication } = await getFlowContext();
-
     return runEnrichment({
       lookup: createCompanyEnrichment({
         ...services,
-        userAccountId: userAuthentication.actorId,
+        getUserAccountId: async () =>
+          (await getFlowContext()).userAuthentication.actorId,
       }),
       input: companyIdentifier,
       toOutputs: (found): Output[] => [

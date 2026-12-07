@@ -85,19 +85,16 @@ type DisplayedIntegration = Pick<
 };
 
 /**
- * Integrations that the published catalog doesn't list yet, each shown only to users with its feature flag.
+ * Integrations that the published catalog doesn't list yet, each shown only to the users who can connect it.
  *
- * @todo FE-2438: add Clay to `@hashintel/integrations-catalog`, with its icon, and remove it from here
+ * @todo add Clay to `@hashintel/integrations-catalog`, with its icon, and remove it from here
  */
-const uncataloguedIntegrations: (DisplayedIntegration & {
-  featureFlag: FeatureFlag;
-})[] = [
+const uncataloguedIntegrations: DisplayedIntegration[] = [
   {
     name: "Clay",
     summaryHtml:
       "Company data for the enrichment steps of your flows, from your own Clay account",
     availability: "Available",
-    featureFlag: "flowIntegrations",
   },
 ];
 
@@ -156,9 +153,7 @@ const AddNewIntegrations: FunctionComponent<{
 
     const displayedIntegrations: DisplayedIntegration[] = [
       ...allIntegrations,
-      ...uncataloguedIntegrations.filter(
-        ({ featureFlag }) => enabledFeatureFlags[featureFlag],
-      ),
+      ...uncataloguedIntegrations.filter(isConnectable),
     ];
 
     const sortedIntegrations = displayedIntegrations.sort((a, b) => {

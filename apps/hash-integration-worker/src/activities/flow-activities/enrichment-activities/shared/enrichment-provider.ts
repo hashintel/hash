@@ -27,7 +27,11 @@ export type EnrichmentProviderServices = {
 
 /** Whose lookup it is: the user the flow runs as, whose connection to the provider pays for it. */
 type LookupOwner = EnrichmentProviderServices & {
-  userAccountId: ActorEntityUuid;
+  /**
+   * Called when the lookup first needs the user's connection, so that a failure to tell who the user is fails the
+   * lookup as an unreadable connection does, and not the attempt, which couldn't then be retried.
+   */
+  getUserAccountId: () => Promise<ActorEntityUuid>;
 };
 
 /** What is known about a company. Each field is absent if the provider didn't return it. */
@@ -70,7 +74,7 @@ const readEnv = (name: string, purpose: string) => {
  */
 const connect = async ({
   graphApiClient,
-  userAccountId,
+  getUserAccountId,
   vaultClient,
 }: LookupOwner) => {
   if (!vaultClient) {
@@ -85,7 +89,7 @@ const connect = async ({
   try {
     apiKey = await getClayApiKey({
       graphApiClient,
-      userAccountId,
+      userAccountId: await getUserAccountId(),
       vaultClient,
     });
   } catch (error) {

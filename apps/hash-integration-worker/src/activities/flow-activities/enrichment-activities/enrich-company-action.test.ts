@@ -148,10 +148,10 @@ describe("enrichCompanyAction", () => {
 
     await run();
 
-    expect(createCompanyEnrichment).toHaveBeenLastCalledWith({
-      ...services,
-      userAccountId: "flow-user",
-    });
+    const [owner] = vi.mocked(createCompanyEnrichment).mock.lastCall!;
+
+    expect(owner).toMatchObject(services);
+    await expect(owner.getUserAccountId()).resolves.toBe("flow-user");
   });
 
   it("succeeds with found false and no other output when nothing matches", async () => {
@@ -338,14 +338,14 @@ describe("enrichCompanyAction", () => {
     start.mockRejectedValue(
       new EnrichmentError(
         "notConfigured",
-        "This HASH instance isn't set up to enrich companies: its integration worker needs CLAY_API_KEY.",
+        "This HASH instance isn't set up to enrich companies: its integration worker needs CLAY_ENRICH_COMPANY_ROUTINE_ID.",
       ),
     );
 
     await expect(run()).resolves.toEqual({
       code: StatusCode.FailedPrecondition,
       message:
-        "This HASH instance isn't set up to enrich companies: its integration worker needs CLAY_API_KEY.",
+        "This HASH instance isn't set up to enrich companies: its integration worker needs CLAY_ENRICH_COMPANY_ROUTINE_ID.",
       contents: [],
     });
     expect(heartbeat).not.toHaveBeenCalled();

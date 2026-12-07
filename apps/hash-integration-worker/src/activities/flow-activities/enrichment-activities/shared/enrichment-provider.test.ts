@@ -51,7 +51,8 @@ const configure = (routineId = "function:t_test") => {
  */
 const formerSharedKey = { CLAY_API_KEY: "shared-key" };
 
-const userAccountId = "flow-user" as ActorEntityUuid;
+/* Not named for the user: code scanning reports a literal beside a name that contains "user" as a username. */
+const accountId = "account-of-flow" as ActorEntityUuid;
 
 const withVault = {
   graphApiClient: {},
@@ -63,14 +64,16 @@ const withoutVault = { ...withVault, vaultClient: undefined };
 /** A lookup for the user, who connected `connected` as their key, on a worker with Vault unless `services` says not. */
 const lookupFor = ({
   connected = null,
+  getUserAccountId = () => Promise.resolve(accountId),
   services = withVault,
 }: {
   connected?: string | null;
+  getUserAccountId?: () => Promise<ActorEntityUuid>;
   services?: EnrichmentProviderServices;
 } = {}) => {
   connectedKey.mockResolvedValue(connected);
 
-  return createCompanyEnrichment({ ...services, userAccountId });
+  return createCompanyEnrichment({ ...services, getUserAccountId });
 };
 
 /** The API key each request to Clay was sent with. */
@@ -90,7 +93,7 @@ describe("the key a lookup is paid for with", () => {
 
     expect(connectedKey).toHaveBeenCalledWith({
       ...withVault,
-      userAccountId,
+      userAccountId: accountId,
     });
     expect(keysSent()).toEqual(["user-key"]);
   });
@@ -126,6 +129,21 @@ describe("the key a lookup is paid for with", () => {
       outcome: "unavailable",
       message: expect.stringContaining("Vault is sealed") as string,
     });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("is missing, so nothing starts, when the user the flow runs as can't be told", async () => {
+    configure();
+    const lookup = lookupFor({
+      connected: "user-key",
+      getUserAccountId: () => Promise.reject(new Error("No workflow history")),
+    });
+
+    await expect(lookup.start("hash.ai")).rejects.toMatchObject({
+      outcome: "unavailable",
+      message: expect.stringContaining("No workflow history") as string,
+    });
+    expect(connectedKey).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

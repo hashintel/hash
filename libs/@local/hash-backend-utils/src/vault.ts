@@ -221,6 +221,23 @@ const parseUserSecretPath = (
 
 const invalidUserSecretPathMessage = `User secret path must have the form '${userSecretPathPrefix}/<accountId>/<service>/...' with service one of ${userSecretServices.map((service) => `'${service}'`).join(", ")}, and segments other than '.' or '..' containing only alphanumeric characters, underscores, hyphens, and periods`;
 
+/** @throws if `path` isn't the path of a secret that belongs to `userAccountId` */
+const assertOwnUserSecretPath = (
+  path: string,
+  userAccountId: ActorEntityUuid,
+) => {
+  const parsedPath = parseUserSecretPath(path);
+  if (!parsedPath) {
+    throw new Error(invalidUserSecretPathMessage);
+  }
+
+  if (parsedPath.accountId !== userAccountId) {
+    throw new Error(
+      `User accountId '${parsedPath.accountId}' in secret path does not match provided accountId '${userAccountId}'`,
+    );
+  }
+};
+
 type RenewableToken = {
   clientToken: string;
   leaseDurationMs: number;
@@ -388,16 +405,7 @@ export class VaultClient {
   }): Promise<VaultSecret<D>> {
     const { path } = params;
 
-    const parsedPath = parseUserSecretPath(path);
-    if (!parsedPath) {
-      throw new Error(invalidUserSecretPathMessage);
-    }
-
-    if (parsedPath.accountId !== params.userAccountId) {
-      throw new Error(
-        `User accountId '${parsedPath.accountId}' in secret path does not match provided accountId '${params.userAccountId}'`,
-      );
-    }
+    assertOwnUserSecretPath(path, params.userAccountId);
 
     const response = await this.#client.get<{ data: VaultSecret<D> }>(
       `/${this.#secretMountPath}/data/${path}`,
@@ -416,16 +424,7 @@ export class VaultClient {
   }): Promise<void> {
     const { path } = params;
 
-    const parsedPath = parseUserSecretPath(path);
-    if (!parsedPath) {
-      throw new Error(invalidUserSecretPathMessage);
-    }
-
-    if (parsedPath.accountId !== params.userAccountId) {
-      throw new Error(
-        `User accountId '${parsedPath.accountId}' in secret path does not match provided accountId '${params.userAccountId}'`,
-      );
-    }
+    assertOwnUserSecretPath(path, params.userAccountId);
 
     await this.#client.delete(`/${this.#secretMountPath}/metadata/${path}`);
   }

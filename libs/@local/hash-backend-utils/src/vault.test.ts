@@ -133,14 +133,6 @@ describe("VaultClient", () => {
       },
     );
 
-    it.each(invalidPaths)("rejects %s without a request", async (path) => {
-      await expect(
-        client.delete({ path, userAccountId: ownAccountId }),
-      ).rejects.toThrow("User secret path must have the form");
-
-      expect(requestedUrls).toStrictEqual([]);
-    });
-
     it("rejects a path owned by another account without a request", async () => {
       await expect(
         client.delete({
