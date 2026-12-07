@@ -5,6 +5,7 @@ import type {
 import type {
   MessageStatus,
   ThreadAssistantMessage,
+  ThreadSystemMessage,
   ThreadUserMessage,
   ThreadUserMessagePart,
   ToolApprovalOptionKind,
@@ -76,9 +77,19 @@ export type ConversationAssistantMessage = ConversationMessageBase & {
   readonly status: ConversationMessageStatus;
 };
 
+/**
+ * A note the host adds to the transcript, as the AI SDK's `UIMessage` with
+ * `role: "system"`: no status and no send state.
+ */
+export type ConversationSystemMessage = ConversationMessageBase & {
+  readonly role: ThreadSystemMessage["role"];
+  readonly parts: readonly ConversationMessagePart[];
+};
+
 export type ConversationMessage =
   | ConversationUserMessage
-  | ConversationAssistantMessage;
+  | ConversationAssistantMessage
+  | ConversationSystemMessage;
 
 /** The answers Brunch offers: assistant-ui's kinds without a standing refusal. */
 export type ApprovalOptionKind = Exclude<
