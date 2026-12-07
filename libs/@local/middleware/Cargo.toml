@@ -24,6 +24,9 @@ serde_core    = { workspace = true, public = true }
 tower-layer   = { workspace = true, public = true }
 tower-service = { workspace = true, public = true }
 
+# Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
+
 # Private third-party dependencies (optional)
 clap = { workspace = true, optional = true, features = ["derive"] }
 
@@ -34,7 +37,6 @@ governor                           = { workspace = true }
 opentelemetry-semantic-conventions = { workspace = true, features = ["semconv_experimental"] }
 serde                              = { workspace = true, features = ["derive"] }
 serde_json                         = { workspace = true }
-simple-mermaid                     = { workspace = true }
 tokio                              = { workspace = true, features = ["rt", "time"] }
 tower                              = { workspace = true }
 tracing                            = { workspace = true }

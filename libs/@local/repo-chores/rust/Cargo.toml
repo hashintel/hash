@@ -12,7 +12,8 @@ version.workspace = true
 # Public third-party dependencies
 
 # Private workspace dependencies
-error-stack = { workspace = true, public = false, features = ["unstable"] }
+error-stack      = { workspace = true, public = false, features = ["unstable"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 aws-config        = { workspace = true }
@@ -31,7 +32,6 @@ inferno           = { workspace = true }
 lcov              = { workspace = true }
 serde             = { workspace = true, features = ["derive", "std"] }
 serde_json        = { workspace = true }
-simple-mermaid    = { workspace = true }
 sort-package-json = { workspace = true }
 thiserror         = { workspace = true }
 tokio             = { workspace = true, features = ["rt-multi-thread", "macros", "fs"] }

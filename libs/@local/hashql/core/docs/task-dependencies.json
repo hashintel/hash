@@ -3,6 +3,7 @@
   "dependencies": [
     "darwin-kperf-criterion",
     "hash-codec",
+    "hash-doc-mermaid",
     "hashql-diagnostics",
     "hashql-macros"
   ],

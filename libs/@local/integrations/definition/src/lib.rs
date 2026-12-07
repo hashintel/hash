@@ -9,7 +9,7 @@
 //! [`DefinitionIssue`].
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     ascii_char,
     ascii_char_variants,

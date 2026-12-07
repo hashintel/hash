@@ -1,7 +1,7 @@
 //! # HASH Graph Temporal Versioning
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 
 mod axis;
 mod bounds;

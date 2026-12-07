@@ -5,6 +5,7 @@
     "darwin-kperf-events",
     "error-stack",
     "hash-crypto",
+    "hash-doc-mermaid",
     "hash-graph-authorization",
     "hash-graph-embeddings",
     "hash-graph-postgres-store",

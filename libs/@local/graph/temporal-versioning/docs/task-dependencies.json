@@ -1,7 +1,8 @@
 {
   "package": "hash-graph-temporal-versioning",
   "dependencies": [
-    "hash-codec"
+    "hash-codec",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "doc:dependency-diagram": {
