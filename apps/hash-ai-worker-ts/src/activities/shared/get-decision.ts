@@ -3,6 +3,7 @@ import {
   getOpenAiDecision,
   openAiDecisionModel,
 } from "./get-decision/openai-decision.js";
+import { DecisionCallError } from "./get-decision/types.js";
 
 import type { ChoiceAnswer, ChoiceQuestion } from "./get-decision/types.js";
 
@@ -22,6 +23,8 @@ const confidenceOf = (
   return Math.min(1, Math.max(0, Math.round(gap * 100) / 100));
 };
 
+const unreachableMessage = "Couldn't reach OpenAI's Decisions API.";
+
 /**
  * Asks a decision model which of a question's options fits the input. OpenAI's Decisions API is the only vendor so
  * far; its request and response shapes stay in its adapter.
@@ -29,6 +32,8 @@ const confidenceOf = (
  * Logs the model, latency and tokens of each call, but not the input, which may be private.
  *
  * Throws when the call might succeed if repeated, e.g. when rate limited, so that the activity calling it is retried.
+ * An error the adapter didn't word itself, such as a network failure, is thrown as `unreachableMessage` instead, as
+ * its own message can quote the request or the API key.
  */
 export const getDecision = async ({
   input,
@@ -41,13 +46,19 @@ export const getDecision = async ({
 
   const decision = await getOpenAiDecision({ input, question }).catch(
     (error: unknown) => {
+      const failure =
+        error instanceof DecisionCallError
+          ? error
+          : new Error(unreachableMessage);
+
       logger.warn("Decision model call failed", {
         model: openAiDecisionModel,
         latencyMs: Date.now() - startedAt,
-        error: error instanceof Error ? error.message : String(error),
+        error: failure.message,
+        errorName: error instanceof Error ? error.name : typeof error,
       });
 
-      throw error;
+      throw failure;
     },
   );
 

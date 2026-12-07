@@ -27,6 +27,12 @@ export type ChoiceAnswer =
   /** The request or the answer was wrong in a way that repeating it wouldn't fix. */
   | { status: "error"; message: string };
 
+/**
+ * A failed call that a vendor's adapter describes in its own words, so its message holds nothing of the request or the
+ * API key. Any other error an adapter throws may, and its message isn't logged or passed on.
+ */
+export class DecisionCallError extends Error {}
+
 /** What a vendor's adapter returns, before it's checked against the question. */
 export type VendorDecision = {
   model: string;

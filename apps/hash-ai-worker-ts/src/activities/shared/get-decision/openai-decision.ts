@@ -1,3 +1,5 @@
+import { DecisionCallError } from "./types.js";
+
 import type { ChoiceQuestion, VendorDecision } from "./types.js";
 
 /** The only model the Decisions API supports. */
@@ -42,6 +44,9 @@ const describeErrorResponse = async (response: Response) => {
  * A rate limit, a server error, a timeout or a network failure throws, as it's likely to pass on a retry. Another
  * error response is returned as one: the request won't do better if repeated.
  *
+ * Only the errors thrown here as a `DecisionCallError` have a message that's safe to show. An error `fetch`
+ * throws can quote the request: for an API key that isn't a valid header value, it quotes the key.
+ *
  * @see https://developers.openai.com/api/reference/resources/decisions/methods/create
  */
 export const getOpenAiDecision = async ({
@@ -54,7 +59,7 @@ export const getOpenAiDecision = async ({
   const apiKey = process.env.OPENAI_API_KEY;
 
   if (!apiKey) {
-    throw new Error("OPENAI_API_KEY environment variable not set.");
+    throw new DecisionCallError("OPENAI_API_KEY environment variable not set.");
   }
 
   const response = await fetch(url, {
@@ -85,7 +90,7 @@ export const getOpenAiDecision = async ({
     const message = await describeErrorResponse(response);
 
     if (response.status === 429 || response.status >= 500) {
-      throw new Error(message);
+      throw new DecisionCallError(message);
     }
 
     return { status: "error", message, model: openAiDecisionModel };

@@ -291,6 +291,27 @@ describe("getDecision", () => {
     );
   });
 
+  it("throws without the API key, in the error or the log, when the key isn't a valid header value", async () => {
+    /* Not stubbed: `fetch` rejects a header value with a line break before sending anything, and quotes it. */
+    const invalidKey = `${placeholderKey}\n${placeholderKey}`;
+    vi.stubEnv("OPENAI_API_KEY", invalidKey);
+
+    const { message, cause } = await getDecision({ input, question }).then(
+      () => new Error("The call didn't throw."),
+      (thrown: Error) => thrown,
+    );
+
+    expect(message).toBe("Couldn't reach OpenAI's Decisions API.");
+    expect(cause).toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(
+      "Decision model call failed",
+      expect.objectContaining({ errorName: "TypeError" }),
+    );
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(
+      placeholderKey,
+    );
+  });
+
   it("throws when a 200 response's body can't be read, so that the step is retried", async () => {
     vi.stubGlobal(
       "fetch",
@@ -305,7 +326,7 @@ describe("getDecision", () => {
     );
 
     await expect(getDecision({ input, question })).rejects.toThrow(
-      "terminated",
+      "Couldn't reach OpenAI's Decisions API.",
     );
   });
 
