@@ -11,9 +11,16 @@ const vendorItems: SelectItem<Vendor>[] = [
   { value: "jev", text: "Jev (not yet supported)", disabled: true },
 ];
 
-/** Which vendor's model an AI step uses. Shown only: it is always OpenAI, so nothing is saved on the step. */
+/**
+ * Which vendor's model Classify uses, and what each run sends it. Shown only: it is always OpenAI, so nothing is
+ * saved on the step.
+ */
 export const VendorField = () => (
-  <Form.Field layout="inline" label="Model">
+  <Form.Field
+    layout="inline"
+    label="Model"
+    descriptionBottom="Each run sends the text, or the entities' types and properties, to OpenAI."
+  >
     <Select<Vendor>
       required
       items={vendorItems}
