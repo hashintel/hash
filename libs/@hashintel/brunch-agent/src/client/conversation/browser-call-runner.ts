@@ -22,6 +22,13 @@ export type BrowserCallRunner = {
   ) => void;
 };
 
+/** An error a platform API throws when its signal aborts, such as `fetch`'s `DOMException`. */
+const isAbortError = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "name" in error &&
+  error.name === "AbortError";
+
 /**
  * Runs started calls one at a time, in the order they were started, through
  * the backend's `run`, and reports each call's status as it changes. A call
@@ -72,10 +79,12 @@ export const createBrowserCallRunner = ({
           if (aborted()) {
             // The record can show the call failed, and so abort it, while
             // `run` is still posting that failure: its error is the call's
-            // own, not the abort's.
+            // own, not the abort's. An `AbortError` thrown while the signal
+            // is aborted is the abort itself, passed on by `execute`.
             if (
               reportingErrors.has(call.toolCallId) &&
-              error !== signal.reason
+              error !== signal.reason &&
+              !isAbortError(error)
             ) {
               onError(error);
             }

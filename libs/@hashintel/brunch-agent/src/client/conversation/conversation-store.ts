@@ -36,10 +36,14 @@ export type ConversationStore<Context = unknown> = {
   readonly subscribe: (listener: () => void) => () => void;
   readonly dispatch: (event: ConversationEvent<Context>) => void;
   /**
-   * Stops observing and dispatching. Browser calls already running are not
-   * aborted here, and the reply is not stopped: dispatch `pageLeft` for that
-   * first. A leave Stop still waiting for an admission when the store closes
-   * never goes out, since the admission is no longer dispatched.
+   * Stops observing, notifying and starting anything new. Browser calls
+   * already running are not aborted here, and the reply is not stopped:
+   * dispatch `pageLeft` for that first. A Stop already requested, by leaving
+   * or by the person, still finishes its course: one already keyed to a
+   * submission has gone to the backend, and one waiting for this page's send
+   * still takes that send's admission (and its repeat after a lost answer),
+   * which the backend's `submit` answers without the observation, then goes
+   * out unless no longer wanted. After that, nothing more is taken in.
    */
   readonly close: () => void;
 };
@@ -62,6 +66,16 @@ export const createConversationStore = <Context>({
   const queue: ConversationEvent<Context>[] = [];
   let dispatching = false;
   let closed = false;
+
+  // After `close`, only the answers to a send a pending Stop waits for are
+  // taken in, and only what finishes that Stop goes out.
+  const finishingStop = (event: ConversationEvent<Context>) =>
+    (event.type === "sendAdmitted" || event.type === "sendRefused") &&
+    state.stop?.state === "requested" &&
+    state.stop.submissionId === undefined &&
+    state.stop.messageId === event.messageId;
+  const runsAfterClose: ReadonlySet<ConversationCommand<Context>["type"]> =
+    new Set(["submit", "stop", "abortCall"]);
 
   const runner = createBrowserCallRunner({
     run: backend.browserCalls.run,
@@ -123,7 +137,7 @@ export const createConversationStore = <Context>({
   };
 
   const dispatch = (event: ConversationEvent<Context>) => {
-    if (closed) return;
+    if (closed && !finishingStop(event)) return;
     queue.push(event);
     if (dispatching) return;
     dispatching = true;
@@ -139,7 +153,7 @@ export const createConversationStore = <Context>({
           }
         }
         for (const command of step.commands) {
-          run(command);
+          if (!closed || runsAfterClose.has(command.type)) run(command);
         }
         next = queue.shift();
       }
