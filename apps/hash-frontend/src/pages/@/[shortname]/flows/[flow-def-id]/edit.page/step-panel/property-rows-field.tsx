@@ -17,7 +17,7 @@ import {
 import { getKindIcon } from "../shared/value-display";
 import { getPathInSource } from "./field-problems";
 import { InputField } from "./input-field";
-import { brokenSourceCodes } from "./input-sources";
+import { brokenSourceCodes, getSkipNote } from "./input-sources";
 import {
   getProblemRowIndex,
   getSourceKindError,
@@ -420,6 +420,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
             as="legend"
             label={title}
             errors={shownErrors.length > 0 ? shownErrors : undefined}
+            descriptionBottom={getSkipNote(setRow?.from)}
             labelActions={
               <Button
                 variant="ghost"

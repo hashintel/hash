@@ -132,11 +132,20 @@ const getEarlierSteps = (
   );
 };
 
+/** The note under a field whose connection skips its step when the value is missing. */
+export const getSkipNote = (source: StepInputSource | undefined) =>
+  source && "whenMissing" in source && source.whenMissing === "skip"
+    ? "Skip this step if the value is missing"
+    : undefined;
+
 /**
  * The values that can feed an input of a step: inside a for-each step, its item, wrapped into a list for an input
  * that takes one; the flow's inputs; and the outputs of every step it runs after, nearest first, which inside a
  * for-each step are the steps before it there, then those before the for-each step. Only those `canConnect` accepts
  * are offered.
+ *
+ * A value that may be missing is offered to a required input too, connected so that the step is skipped when it is
+ * (`whenMissing: "skip"`).
  */
 export const getSourceOptions = ({
   flowDefinition,
@@ -155,8 +164,15 @@ export const getSourceOptions = ({
   earlierSteps: SourceOption[];
 } => {
   const shapes = createStepShapeResolver(flowDefinition);
+  const skips = (shape: ConnectionSource) => target.required && !shape.required;
   const fits = (shape: ConnectionSource | null): shape is ConnectionSource =>
-    shape !== null && canConnect({ source: shape, target }).ok;
+    shape !== null &&
+    canConnect({ source: shape, target, skipWhenMissing: skips(shape) }).ok;
+  const connectedTo = (
+    source: SourceOption["source"],
+    shape: ConnectionSource,
+  ): SourceOption["source"] =>
+    skips(shape) ? { ...source, whenMissing: "skip" } : source;
 
   const parent = findStep(flowDefinition.steps, stepId)?.parent ?? null;
   const itemShape =
@@ -183,7 +199,10 @@ export const getSourceOptions = ({
       return fits(shape)
         ? [
             {
-              source: { kind: "flow-input", inputName: name },
+              source: connectedTo(
+                { kind: "flow-input", inputName: name },
+                shape,
+              ),
               label: getFlowInputLabel({ label, name }),
               from: `Start · ${flowInputsLabel}`,
               shape,
@@ -212,11 +231,10 @@ export const getSourceOptions = ({
       return fits(shape)
         ? [
             {
-              source: {
-                kind: "step-output",
-                stepId: step.stepId,
-                outputName,
-              },
+              source: connectedTo(
+                { kind: "step-output", stepId: step.stepId, outputName },
+                shape,
+              ),
               label: getOutputLabel(
                 step.kind === "action" ? step.actionDefinitionId : undefined,
                 outputName,

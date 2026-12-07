@@ -26,6 +26,7 @@ import {
   brokenSourceCodes,
   getInputTarget,
   getNewFlowInput,
+  getSkipNote,
   getSourceKey,
   getSourceLabel,
   getSourceOptions,
@@ -445,6 +446,7 @@ export const InputField = ({
       layout="inline"
       label={label}
       errors={errors.length > 0 ? errors : undefined}
+      descriptionBottom={getSkipNote(source)}
     >
       <SourceMenu
         label={label}

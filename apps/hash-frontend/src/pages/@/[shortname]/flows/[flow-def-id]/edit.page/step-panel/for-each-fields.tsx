@@ -7,6 +7,7 @@ import { getActionDefinition } from "../shared/step-display";
 import { SourceMenu } from "./input-field";
 import {
   brokenSourceCodes,
+  getSkipNote,
   getSourceKey,
   getSourceLabel,
   getSourceOptions,
@@ -76,6 +77,7 @@ export const ListField = ({
       layout="inline"
       label="List"
       errors={errors.length > 0 ? errors : undefined}
+      descriptionBottom={getSkipNote(step.over)}
     >
       <SourceMenu
         label="List"
