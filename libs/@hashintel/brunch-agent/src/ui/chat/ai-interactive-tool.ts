@@ -56,8 +56,11 @@ export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
    * depends on host state, rebuild `interactiveTools` as that state changes.
    *
    * Declining only suppresses the widget for tools the host executes itself
-   * (`inBandBrowserTools`). Any other registered tool is completed solely by
-   * its widget, so a declined call fails rather than waiting for a result.
+   * (`inBandBrowserTools`). A tool registered under a built-in's name, such
+   * as `applyAutoLayout`, replaces the built-in's widget too, so a call it
+   * declines runs straight away, as one the built-in doesn't ask about would.
+   * Any other registered tool is completed solely by its widget, so a
+   * declined call fails rather than waiting for a result.
    */
   shouldHandle?: (call: { toolCallId: string }) => boolean;
   /**
