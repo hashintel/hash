@@ -15,7 +15,12 @@
         "if",
         "cond",
         { "#tuple": [{ "#literal": 10 }, { "#literal": "from-tuple" }] },
-        { "#struct": { "a": { "#literal": 10 }, "`1`": { "#literal": "from-struct" } } }
+        {
+          "#struct": {
+            "a": { "#literal": 10 },
+            "`1`": { "#literal": "from-struct" }
+          }
+        }
       ],
       { "#tuple": ["value.1", "value.`1`"] }
     ]
