@@ -11,6 +11,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { ConversationRuntimeProvider } from "../conversation-runtime";
 import { Thread, type ThreadPieceProps } from "./thread";
+import { scrollToLatestStyle } from "./thread/styles";
 
 import type {
   ConversationMessage,
@@ -804,6 +805,14 @@ describe("Thread", () => {
       expect(placement?.tagName).toBe("DIV");
       expect(placement?.contains(scrollToLatest())).toBe(true);
       expect(placement?.firstElementChild).not.toBe(scrollToLatest());
+      // The placement carries the positioning, not the button inside it.
+      const positioning = scrollToLatestStyle.split(" ");
+      expect([...(placement?.classList ?? [])]).toEqual(
+        expect.arrayContaining(positioning),
+      );
+      expect([...(scrollToLatest()?.classList ?? [])]).not.toEqual(
+        expect.arrayContaining(positioning),
+      );
     });
   });
 });
