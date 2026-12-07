@@ -49,7 +49,6 @@ const server = new WebpackDevServer(
     headers: {
       "Access-Control-Allow-Origin": "*",
     },
-    allowedHosts: "all",
   },
   compiler,
 );
