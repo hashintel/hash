@@ -114,7 +114,7 @@ const renderingDifferences = {
    */
   primaryKeysNotNull: true,
   /** The host's own tables, which SQLite has no counterpart for. */
-  hostTables: ["durable_host_schema", "durable_storages"],
+  hostTables: ["durable_host_schema", "durable_storages", "durable_processes"],
 } as const;
 
 /** `text` without the parentheses wrapping all of it. */

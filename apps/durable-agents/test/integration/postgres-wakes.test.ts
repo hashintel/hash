@@ -1,0 +1,183 @@
+/**
+ * Each Postgres storage's recorded wake, and finding the storages that need a
+ * running process (`postgresWakes`), on a throwaway schema of the compose
+ * Postgres.
+ */
+import { randomUUID } from "node:crypto";
+
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import {
+  type ConversationId,
+  ROOT_CONVERSATION_ID,
+  type StorageWrite,
+  type TaskId,
+  type Wake,
+} from "@earendil-works/pi-durable";
+import { commitWrites } from "@earendil-works/pi-durable/testing";
+import { Pool } from "pg";
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import {
+  openPostgresStorage,
+  type PostgresStorage,
+} from "../../src/storage/postgres/postgres-storage";
+import { postgresWakes } from "../../src/storage/postgres/postgres-wakes";
+import { dropSchema } from "../postgres-storages";
+
+const context = BACKGROUND_CONTEXT;
+const schema = `pi_durable_test_wakes_${randomUUID().replaceAll("-", "")}`;
+const pool = new Pool(postgresConfigFromEnvironment());
+const opened: PostgresStorage[] = [];
+
+beforeAll(async () => {
+  await dropSchema(pool, schema);
+});
+
+afterAll(async () => {
+  await Promise.allSettled(opened.map((storage) => storage.close(context)));
+  await dropSchema(pool, schema);
+  await pool.end();
+});
+
+const open = async (key: string, ownerProcess?: string) => {
+  const storage = await openPostgresStorage({
+    pool,
+    schema,
+    key,
+    ownerProcess,
+  });
+  opened.push(storage);
+  return storage;
+};
+
+const recorded = async (key: string): Promise<Wake> => {
+  const row = (
+    await pool.query<{ wake_active: boolean; wake_at: string | null }>(
+      `SELECT wake_active, wake_at FROM "${schema}".durable_storages WHERE storage_key = $1`,
+      [key],
+    )
+  ).rows[0];
+  if (row === undefined) throw new Error(`No storage ${key}.`);
+  return row.wake_at === null
+    ? { active: row.wake_active }
+    : { active: row.wake_active, at: Number(row.wake_at) };
+};
+
+const task = (
+  status: "pending" | "running" | "waiting" | "sleeping",
+): StorageWrite => ({
+  type: "task",
+  value: {
+    id: 20 as TaskId,
+    conversationId: ROOT_CONVERSATION_ID as ConversationId,
+    kind: "job",
+    version: 1,
+    input: {},
+    state: { status, checkpoint: {} },
+    background: false,
+    abortRequested: false,
+  } as Extract<StorageWrite, { type: "task" }>["value"],
+});
+
+test("a commit that writes a pending or running task marks the storage active, which no wake recorded since clears while that task is", async () => {
+  const key = "marked";
+  const storage = await open(key);
+  await storage.recordWake({ active: false });
+  expect(await recorded(key)).toEqual({ active: false });
+
+  // Nothing told the storage of a wake: the commit marks it.
+  await commitWrites(
+    storage,
+    [
+      { type: "conversation", value: { id: ROOT_CONVERSATION_ID } },
+      task("pending"),
+    ],
+    context,
+  );
+  expect(await recorded(key)).toEqual({ active: true });
+
+  // A wake computed before that commit, landing after it, leaves it active.
+  await storage.recordWake({ active: false, at: 5 });
+  expect(await recorded(key)).toEqual({ active: true, at: 5 });
+
+  // Once the task sleeps, a recorded wake says what it says.
+  await commitWrites(storage, [task("sleeping")], context);
+  expect(await recorded(key)).toEqual({ active: true, at: 5 });
+  await storage.recordWake({ active: false, at: 7 });
+  expect(await recorded(key)).toEqual({ active: false, at: 7 });
+
+  // A storage that lost ownership records nothing.
+  const successor = await open(key);
+  await storage.recordWake({ active: true });
+  expect(await recorded(key)).toEqual({ active: false, at: 7 });
+  await successor.recordWake({ active: true, at: 9 });
+  expect(await recorded(key)).toEqual({ active: true, at: 9 });
+});
+
+test("the storages due are those active or due now, in scope, not open here, and not owned by another live process", async () => {
+  const self = `self-${randomUUID()}`;
+  const live = `live-${randomUUID()}`;
+  const gone = `gone-${randomUUID()}`;
+  const keyPrefix = "due-";
+  const staleMs = 60_000;
+  const wakes = postgresWakes({ pool, schema, processId: self, keyPrefix });
+  await wakes.heartbeat();
+  await postgresWakes({ pool, schema, processId: live, keyPrefix }).heartbeat();
+  // `gone`'s heartbeat is older than `staleMs`.
+  await postgresWakes({ pool, schema, processId: gone, keyPrefix }).heartbeat();
+  await pool.query(
+    `UPDATE "${schema}".durable_processes SET heartbeat_at = now() - interval '2 minutes' WHERE process_id = $1`,
+    [gone],
+  );
+
+  const storages: [key: string, owner: string | undefined, wake: Wake][] = [
+    ["due-active", undefined, { active: true }],
+    ["due-at-past", undefined, { active: false, at: 100 }],
+    ["due-at-now", undefined, { active: false, at: 200 }],
+    ["due-at-future", undefined, { active: false, at: 300 }],
+    ["due-at-later", undefined, { active: false, at: 400 }],
+    ["due-idle", undefined, { active: false }],
+    ["other-active", undefined, { active: true }],
+    ["due-live-owner", live, { active: true }],
+    ["due-live-owner-future", live, { active: false, at: 250 }],
+    ["due-gone-owner", gone, { active: true }],
+    ["due-open-here", self, { active: true }],
+    ["due-mine-not-open", self, { active: true }],
+    ["due-open-here-lost", live, { active: true }],
+  ];
+  for (const [key, owner, wake] of storages) {
+    // Each storage is set up in turn.
+    // eslint-disable-next-line no-await-in-loop
+    await (await open(key, owner)).recordWake(wake);
+  }
+
+  // `due-open-here-lost` is in this process's open list but another process took it over.
+  const query = {
+    now: 200,
+    openHere: ["due-open-here", "due-open-here-lost"],
+    staleMs,
+  };
+  expect((await wakes.due(query)).toSorted()).toEqual(
+    [
+      "due-active",
+      "due-at-past",
+      "due-at-now",
+      "due-gone-owner",
+      "due-mine-not-open",
+    ].toSorted(),
+  );
+  expect(await wakes.next(query)).toBe(300);
+
+  // Once `live` is stale, its storages count too.
+  expect(await wakes.next({ ...query, staleMs: 0 })).toBe(250);
+  expect(await wakes.due({ ...query, staleMs: 0 })).toEqual(
+    expect.arrayContaining(["due-live-owner", "due-open-here-lost"]),
+  );
+
+  // Releasing a process forgets its heartbeat.
+  await postgresWakes({ pool, schema, processId: live, keyPrefix }).release();
+  expect(await wakes.due(query)).toEqual(
+    expect.arrayContaining(["due-live-owner"]),
+  );
+});

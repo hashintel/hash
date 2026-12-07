@@ -8,7 +8,8 @@
  *   tables are exactly one Pi Durable SQLite database's rows. The partition column is part of how each upstream version
  *   is rendered rather than a later migration, since every index an upstream version creates must lead with it.
  * - **The host's track** (`hostMigrations`, versioned in `durable_host_schema`): what SQLite has no counterpart for,
- *   starting with `durable_storages`, which maps each storage key to its `storage_id` and holds the owner fence.
+ *   starting with `durable_storages`, which maps each storage key to its `storage_id` and holds the owner fence, and
+ *   then each storage's wake state and owning process, with `durable_processes` holding each process's heartbeat.
  *
  * Where the rendering differs from SQLite: `BOOLEAN` for SQLite's 0/1 integers, `BIGINT` for its integers (`next_id`
  * included, which SQLite keeps as text only because `node:sqlite` cannot read unsafe integers), no `STRICT`, and no
@@ -25,6 +26,7 @@ export type PostgresTables = {
   readonly durableSchema: string;
   readonly durableHostSchema: string;
   readonly durableStorages: string;
+  readonly durableProcesses: string;
   readonly durableMetadata: string;
   readonly recordIds: string;
   readonly conversations: string;
@@ -55,6 +57,7 @@ export const createPostgresTables = (schema: string): PostgresTables => {
     durableSchema: table("durable_schema"),
     durableHostSchema: table("durable_host_schema"),
     durableStorages: table("durable_storages"),
+    durableProcesses: table("durable_processes"),
     durableMetadata: table("durable_metadata"),
     recordIds: table("record_ids"),
     conversations: table("conversations"),
@@ -188,6 +191,32 @@ export const hostMigrations = (
         storage_key TEXT NOT NULL UNIQUE,
         owner_token TEXT
       )`,
+    ],
+  },
+  {
+    // When each storage next needs a running process, so a process that has none of them open can find the ones to
+    // resume: `wake_active` while work can run now, `wake_at` (Harness clock, epoch ms) for the earliest sleep. The
+    // owning Harness writes them (`onWake`), and a commit that writes a pending or running task marks the storage
+    // active in its own transaction. `owner_process` names the process that owns the storage, whose heartbeat in
+    // `durable_processes` says whether it is still alive. Storages opened before this version are marked active when
+    // they hold such a task, as a commit would have marked them.
+    version: 2,
+    statements: [
+      `ALTER TABLE ${tables.durableStorages}
+        ADD COLUMN wake_active BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN wake_at BIGINT,
+        ADD COLUMN owner_process TEXT`,
+      `CREATE INDEX durable_storages_awake ON ${tables.durableStorages} (storage_id) WHERE wake_active`,
+      `CREATE INDEX durable_storages_by_wake_at ON ${tables.durableStorages} (wake_at) WHERE wake_at IS NOT NULL`,
+      `CREATE TABLE ${tables.durableProcesses} (
+        process_id TEXT PRIMARY KEY,
+        heartbeat_at TIMESTAMPTZ NOT NULL
+      )`,
+      `UPDATE ${tables.durableStorages} AS storages SET wake_active = true
+        WHERE EXISTS (
+          SELECT 1 FROM ${tables.tasks} AS tasks
+          WHERE tasks.storage_id = storages.storage_id AND tasks.status IN ('pending', 'running')
+        )`,
     ],
   },
 ];
