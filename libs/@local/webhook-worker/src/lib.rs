@@ -3,9 +3,10 @@
 //! A [`WebhookWorker`] makes one attempt per job. A job is done once it is delivered or its
 //! endpoint is gone. Anything else fails the job, Vault failing included, and the queue retries it
 //! after the delay the endpoint asked for in `retry-after`, or its next delay without one, and
-//! parks it once every retry is used. A job whose URL is not a webhook URL, or whose secret is not
-//! a `whsec_` secret, is parked at once, because no retry can fix it. Every attempt of a job
-//! carries the same message ID, derived from the job's ID, so the receiver can recognize a retry.
+//! parks it once every retry is used. A job whose URL is not a webhook URL, whose secret is not a
+//! `whsec_` secret, or whose secret path is not one of its subscription's, is parked at once,
+//! because no retry can fix it. Every attempt of a job carries the same message ID, derived from
+//! the job's ID, so the receiver can recognize a retry.
 //!
 //! The keys that sign live in Vault, as [`VaultSigner`] describes.
 //!
@@ -95,7 +96,10 @@ impl WebhookWorker {
         let endpoint = Endpoint {
             id: EndpointId::from_entity(subscription_id.web_id, subscription_id.entity_uuid),
             url,
-            signer: self.vault.signer(&delivery.signature_scheme),
+            signer: self
+                .vault
+                .signer(subscription_id, &delivery.signature_scheme)
+                .map_err(sign_failure)?,
         };
         let message = Message {
             id: MessageId::from_uuid(job.id),
@@ -106,18 +110,7 @@ impl WebhookWorker {
             .sender
             .send(&endpoint, &message)
             .await
-            .map_err(|report| {
-                let error = *report.current_context();
-                let retry = match error {
-                    VaultSignError::InvalidSecret => Retry::Never,
-                    VaultSignError::ReadSecret
-                    | VaultSignError::MissingSecret
-                    | VaultSignError::Transit => Retry::Backoff,
-                };
-                report
-                    .change_context(DeliveryError::Sign(error))
-                    .attach_opaque(retry)
-            })?;
+            .map_err(sign_failure)?;
 
         let retry = match &attempt.outcome {
             Outcome::Delivered { .. } => return Ok(()),
@@ -147,4 +140,19 @@ impl WebhookWorker {
         };
         Err(Report::new(DeliveryError::Undelivered(attempt.outcome)).attach_opaque(retry))
     }
+}
+
+/// The failure of a job whose message could not be signed, with when the queue tries it again: a
+/// secret that no retry can fix parks the job at once.
+fn sign_failure(report: Report<VaultSignError>) -> Report<DeliveryError> {
+    let error = *report.current_context();
+    let retry = match error {
+        VaultSignError::InvalidSecret | VaultSignError::ForeignSecret => Retry::Never,
+        VaultSignError::ReadSecret | VaultSignError::MissingSecret | VaultSignError::Transit => {
+            Retry::Backoff
+        }
+    };
+    report
+        .change_context(DeliveryError::Sign(error))
+        .attach_opaque(retry)
 }

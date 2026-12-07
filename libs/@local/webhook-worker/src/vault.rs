@@ -10,6 +10,7 @@ use hash_webhooks::{
 };
 use http::HeaderMap;
 use serde::Deserialize;
+use type_system::knowledge::entity::EntityId;
 use url::Url;
 use vaultrs::{
     api::transit::KeyType,
@@ -50,6 +51,8 @@ pub enum VaultSignError {
     MissingSecret,
     #[display("a secret in Vault is not a `whsec_` secret under `value`")]
     InvalidSecret,
+    #[display("a secret path is not under the prefix of the job's subscription")]
+    ForeignSecret,
     #[display("Transit did not sign the message")]
     Transit,
 }
@@ -84,6 +87,37 @@ where
     match answer {
         Some(answer) => report.attach(answer),
         None => report,
+    }
+}
+
+/// A path in the key-value engine under the prefix of one subscription,
+/// `webhooks/<webId>/<entityUuid>/`, so a job can only sign with the secrets of its own
+/// subscription.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SecretPath(String);
+
+impl SecretPath {
+    /// `path` as a secret path of the subscription `subscription_id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VaultSignError::ForeignSecret`] if `path` is not under the subscription's prefix,
+    /// or has an empty, `.` or `..` segment after it.
+    fn of(subscription_id: EntityId, path: &str) -> Result<Self, Report<VaultSignError>> {
+        let prefix = format!(
+            "webhooks/{}/{}/",
+            subscription_id.web_id, subscription_id.entity_uuid
+        );
+        let in_subscription = path.strip_prefix(&prefix).is_some_and(|name| {
+            name.split('/')
+                .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+        });
+        if !in_subscription {
+            return Err(Report::new(VaultSignError::ForeignSecret)
+                .attach(format!("path: {path}"))
+                .attach(format!("subscription: {subscription_id}")));
+        }
+        Ok(Self(path.to_owned()))
     }
 }
 
@@ -146,24 +180,40 @@ impl Vault {
         Ok(vault)
     }
 
-    /// Signs with the keys that `scheme` names.
-    #[must_use]
-    pub const fn signer<'vault>(
-        &'vault self,
-        scheme: &'vault WebhookSignatureScheme,
-    ) -> VaultSigner<'vault> {
-        VaultSigner {
-            vault: self,
-            scheme,
-        }
+    /// Signs the deliveries of the subscription `subscription_id` with the keys that `scheme`
+    /// names.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VaultSignError::ForeignSecret`] if a secret path of `scheme` is not under the
+    /// subscription's prefix.
+    pub fn signer(
+        &self,
+        subscription_id: EntityId,
+        scheme: &WebhookSignatureScheme,
+    ) -> Result<VaultSigner<'_>, Report<VaultSignError>> {
+        let keys = match scheme {
+            WebhookSignatureScheme::V1 {
+                secret_path,
+                previous_secret_paths,
+            } => Keys::V1 {
+                current: SecretPath::of(subscription_id, secret_path)?,
+                previous: previous_secret_paths
+                    .iter()
+                    .map(|path| SecretPath::of(subscription_id, path))
+                    .collect::<Result<_, _>>()?,
+            },
+            WebhookSignatureScheme::V2a => Keys::V2a,
+        };
+        Ok(VaultSigner { vault: self, keys })
     }
 
     fn transit_key_name(&self) -> String {
         format!("Transit key: {}/{}", self.transit_mount, self.transit_key)
     }
 
-    fn secret_name(&self, path: &str) -> String {
-        format!("secret: {}/{path}", self.secret_mount)
+    fn secret_name(&self, path: &SecretPath) -> String {
+        format!("secret: {}/{}", self.secret_mount, path.0)
     }
 
     /// The `v1` key whose secret is at `path` in the key-value engine, or `None` if no secret is
@@ -173,10 +223,10 @@ impl Vault {
     /// without being zeroed.
     async fn symmetric_key(
         &self,
-        path: &str,
+        path: &SecretPath,
     ) -> Result<Option<SigningKey>, Report<VaultSignError>> {
         let stored: StoredSecret =
-            match vaultrs::kv2::read(&self.client, &self.secret_mount, path).await {
+            match vaultrs::kv2::read(&self.client, &self.secret_mount, &path.0).await {
                 Ok(stored) => stored,
                 Err(error) if status(&error) == Some(404) => return Ok(None),
                 Err(error) => {
@@ -244,12 +294,23 @@ fn parse_transit_signature(
 
 /// Signs the messages of one delivery with the keys in Vault that its scheme names.
 ///
-/// `v1` reads the endpoint's secrets from the key-value engine and signs in this process. `v2a`
-/// sends the digest of the message to Transit, so the key never leaves Vault.
-#[derive(Debug, Copy, Clone)]
+/// `v1` reads the endpoint's secrets from the key-value engine and signs in this process. It reads
+/// only paths under the subscription's prefix, `webhooks/<webId>/<entityUuid>/`. `v2a` sends the
+/// digest of the message to Transit, so the key never leaves Vault.
+#[derive(Debug)]
 pub struct VaultSigner<'vault> {
     vault: &'vault Vault,
-    scheme: &'vault WebhookSignatureScheme,
+    keys: Keys,
+}
+
+/// The keys of a delivery: the paths of its `v1` secrets, or the Transit key of `v2a`.
+#[derive(Debug)]
+enum Keys {
+    V1 {
+        current: SecretPath,
+        previous: Vec<SecretPath>,
+    },
+    V2a,
 }
 
 impl Signer for VaultSigner<'_> {
@@ -259,21 +320,14 @@ impl Signer for VaultSigner<'_> {
         &self,
         message: &WebhookMessage<'_>,
     ) -> Result<HeaderMap, Report<VaultSignError>> {
-        match self.scheme {
-            WebhookSignatureScheme::V1 {
-                secret_path,
-                previous_secret_paths,
-            } => {
-                let current = self
-                    .vault
-                    .symmetric_key(secret_path)
-                    .await?
-                    .ok_or_else(|| {
-                        Report::new(VaultSignError::MissingSecret)
-                            .attach(self.vault.secret_name(secret_path))
-                    })?;
-                let mut keys = SigningKeys::new(current);
-                for path in previous_secret_paths {
+        match &self.keys {
+            Keys::V1 { current, previous } => {
+                let current_key = self.vault.symmetric_key(current).await?.ok_or_else(|| {
+                    Report::new(VaultSignError::MissingSecret)
+                        .attach(self.vault.secret_name(current))
+                })?;
+                let mut keys = SigningKeys::new(current_key);
+                for path in previous {
                     // A rotation that is over can remove a previous secret before every job that
                     // names it is sent.
                     if let Some(key) = self.vault.symmetric_key(path).await? {
@@ -287,7 +341,7 @@ impl Signer for VaultSigner<'_> {
                 }
                 Ok(keys.sign(message))
             }
-            WebhookSignatureScheme::V2a => {
+            Keys::V2a => {
                 let signature = self.vault.sign_digest(&message.asymmetric_digest()).await?;
                 Ok(message.headers(signature))
             }
@@ -297,7 +351,61 @@ impl Signer for VaultSigner<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_transit_signature;
+    use rstest::rstest;
+    use type_system::{
+        knowledge::entity::{EntityId, id::EntityUuid},
+        principal::actor_group::WebId,
+    };
+    use uuid::Uuid;
+
+    use super::{SecretPath, VaultSignError, parse_transit_signature};
+
+    const SUBSCRIPTION: &str =
+        "00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002";
+
+    fn subscription_id() -> EntityId {
+        EntityId {
+            web_id: WebId::new(Uuid::from_u128(1)),
+            entity_uuid: EntityUuid::new(Uuid::from_u128(2)),
+            draft_id: None,
+        }
+    }
+
+    #[test]
+    fn secret_path_of_subscription() {
+        let path = format!("webhooks/{SUBSCRIPTION}/rotations/2026-12");
+
+        assert_eq!(
+            SecretPath::of(subscription_id(), &path)
+                .expect("a path under the subscription's prefix should be its secret path")
+                .0,
+            path
+        );
+    }
+
+    #[rstest]
+    #[case::other_subscription(
+        "webhooks/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/\
+         current"
+    )]
+    #[case::other_web(
+        "webhooks/00000000-0000-0000-0000-000000000009/00000000-0000-0000-0000-000000000002/\
+         current"
+    )]
+    #[case::outside_webhooks("users/00000000-0000-0000-0000-000000000001/github/token")]
+    #[case::prefix_alone(&format!("webhooks/{SUBSCRIPTION}/"))]
+    #[case::parent(&format!("webhooks/{SUBSCRIPTION}/../00000000-0000-0000-0000-000000000003/current"))]
+    #[case::empty_segment(&format!("webhooks/{SUBSCRIPTION}//current"))]
+    fn secret_path_outside_subscription(#[case] path: &str) {
+        let report = SecretPath::of(subscription_id(), path)
+            .expect_err("a path outside the subscription's prefix should be rejected");
+
+        assert_eq!(
+            *report.current_context(),
+            VaultSignError::ForeignSecret,
+            "{path}"
+        );
+    }
 
     #[test]
     fn parse_transit_signature_of_any_key_version() {

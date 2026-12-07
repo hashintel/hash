@@ -224,9 +224,6 @@ struct TestVault {
 }
 
 impl TestVault {
-    const CURRENT_SECRET_PATH: &str = "webhooks/endpoint/current";
-    const PREVIOUS_SECRET_PATH: &str = "webhooks/endpoint/previous";
-
     async fn start() -> Self {
         let container = HashicorpVault::default()
             .start()
@@ -278,8 +275,8 @@ impl TestVault {
                 .public_key
         );
 
-        let current_secret = store_secret(&client, Self::CURRENT_SECRET_PATH).await;
-        let previous_secret = store_secret(&client, Self::PREVIOUS_SECRET_PATH).await;
+        let current_secret = store_secret(&client, &secret_path("current")).await;
+        let previous_secret = store_secret(&client, &secret_path("previous")).await;
 
         Self {
             _container: container,
@@ -375,7 +372,7 @@ impl Setup {
     /// A job that sends a change to the receiver's `path`, signed as `signature_scheme` says.
     fn job(&self, path: &str, signature_scheme: WebhookSignatureScheme) -> WebhookDelivery {
         WebhookDelivery {
-            subscription_id: entity_id(),
+            subscription_id: subscription_id(),
             url: Url::parse(&format!(
                 "https://127.0.0.1:{}/{path}",
                 self.receiver.address.port()
@@ -415,10 +412,28 @@ fn entity_id() -> EntityId {
     }
 }
 
+/// The subscription of every job that a test publishes, which the test Vault holds the secrets of.
+fn subscription_id() -> EntityId {
+    EntityId {
+        web_id: WebId::new(Uuid::from_u128(1)),
+        entity_uuid: EntityUuid::new(Uuid::from_u128(2)),
+        draft_id: None,
+    }
+}
+
+/// The path of the subscription's secret `name` in the key-value engine.
+fn secret_path(name: &str) -> String {
+    let subscription = subscription_id();
+    format!(
+        "webhooks/{}/{}/{name}",
+        subscription.web_id, subscription.entity_uuid
+    )
+}
+
 fn v1() -> WebhookSignatureScheme {
     WebhookSignatureScheme::V1 {
-        secret_path: TestVault::CURRENT_SECRET_PATH.to_owned(),
-        previous_secret_paths: vec![TestVault::PREVIOUS_SECRET_PATH.to_owned()],
+        secret_path: secret_path("current"),
+        previous_secret_paths: vec![secret_path("previous")],
     }
 }
 
@@ -466,11 +481,8 @@ async fn delivers_job_signed_with_secrets_in_vault() {
     let setup = Setup::start().await;
 
     let scheme = WebhookSignatureScheme::V1 {
-        secret_path: TestVault::CURRENT_SECRET_PATH.to_owned(),
-        previous_secret_paths: vec![
-            TestVault::PREVIOUS_SECRET_PATH.to_owned(),
-            "webhooks/endpoint/removed".to_owned(),
-        ],
+        secret_path: secret_path("current"),
+        previous_secret_paths: vec![secret_path("previous"), secret_path("removed")],
     };
 
     setup.publish(&setup.job("hook", scheme)).await;
