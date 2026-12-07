@@ -1,18 +1,18 @@
 /**
- * Probe: two writable Harnesses on one Postgres schema, the case Pi
+ * Probe: two writable Harnesses on one Postgres storage, the case Pi
  * Durable's "one process owns a storage" contract leaves to the host, and
- * the ownership fence `PostgresStorage` puts on it: opening the schema takes
+ * the ownership fence `PostgresStorage` puts on it: opening the storage takes
  * ownership, and the previous owner's next commit fails its Session.
  *
  * Harness A takes one input; the model calls the waiting `setNetTitle`, so
- * A's `pi.tool` task parks. Harness B then opens the same schema
+ * A's `pi.tool` task parks. Harness B then opens the same storage
  * writable on its own pool and resumes, as a second server would after a
  * routing mistake or a failover that did not stop A. The browser finishes
  * the call through B. Then A and B each take one more input at once. Both
  * Harnesses run in this process on separate pools, so they share nothing
  * but the database.
  *
- * A read-only Harness also opens the schema while B owns it, and must not
+ * A read-only Harness also opens the storage while B owns it, and must not
  * take ownership. The probe reports what each Harness and the storage end
  * up with; a fresh read-only Harness reads the stored transcript at the end.
  * Without the fence, A's next input collided on an entry ID instead.
@@ -41,6 +41,7 @@ import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgr
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
 import { actAsBrowser } from "../browser-call/proof/browser";
 import { print, until } from "../browser-call/proof/server-process";
+import { dropSchema } from "../postgres-storages";
 import { runRoutingScenarios } from "./two-writers-probe/routing";
 
 const fenced = "is owned by a storage opened later";
@@ -64,7 +65,12 @@ const open = async (
   const registry = createRegistry();
   registry.install(browserCallExtension);
   const harness = await Harness.open(
-    await openPostgresStorage({ pool: poolConfig, schema, readOnly }),
+    await openPostgresStorage({
+      pool: poolConfig,
+      schema,
+      key: "storage",
+      readOnly,
+    }),
     { models, registry, readOnly },
     context,
   );
@@ -274,7 +280,7 @@ const main = async () => {
         stored[5]?.includes("B: second answer.") === true,
     );
   } finally {
-    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await dropSchema(admin, schema);
     await admin.end();
   }
   await runRoutingScenarios({ check, show });

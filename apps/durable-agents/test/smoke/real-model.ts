@@ -53,7 +53,7 @@
  * (Anthropic, OpenAI or OpenRouter), refusing any beyond the budget. The
  * driver aborts a turn once the preload refuses a request. Afterwards it
  * stops the server, reads the stored conversation, prints its observations
- * per scenario and drops the conversation's schema.
+ * per scenario and deletes the conversation's storage.
  */
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -101,10 +101,11 @@ import { createHashAgent } from "../../src/agent/hash-agent";
 import { createHostBinding } from "../../src/agent/host-binding";
 import { BrowserCallsDoc } from "../../src/browser-call/browser-call";
 import { LedgerDoc } from "../../src/ledger";
-import { conversationSchema } from "../../src/server/conversation-storage";
+import { conversationsSchema } from "../../src/server/conversation-storage";
 import { browserCallsPrefix } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
+import { deleteStorage } from "../postgres-storages";
 
 const model = process.env.SMOKE_MODEL ?? "openai/gpt-6.1-sol";
 /**
@@ -611,7 +612,7 @@ const drive = async () => {
     `Ledger ${ledgerPath}: ${startingUsed} of ${budget} requests already used.`,
   );
   print(
-    `Conversation ${conversationId}, instance ${chatId}, schema ${conversationSchema(chatId)}`,
+    `Conversation ${conversationId}, instance ${chatId}, storage in schema ${conversationsSchema}`,
   );
   if (startingUsed >= budget && !dryRun) throw new Error("No budget left.");
 
@@ -1017,11 +1018,9 @@ const drive = async () => {
     observe(turns, stored, ledgerLines(), handEdit, compaction),
   );
   const admin = new Pool({ ...poolConfig, max: 1 });
-  await admin.query(
-    `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-  );
+  await deleteStorage(admin, chatId);
   await admin.end();
-  print(`\nDropped schema ${conversationSchema(chatId)}.`);
+  print(`\nDeleted storage ${chatId} from schema ${conversationsSchema}.`);
   show(
     "Provider requests (ledger)",
     ledgerLines().map(({ error, ...line }) =>
@@ -1061,7 +1060,7 @@ const renderedFields = (text: string) => {
   }
 };
 
-/** A Harness over the conversation's schema, read-only unless `settings` are given for work it should run. */
+/** A Harness over the conversation's storage, read-only unless `settings` are given for work it should run. */
 const openHarness = async (
   chatId: string,
   settings?: HarnessOptions["settings"],
@@ -1074,7 +1073,8 @@ const openHarness = async (
   const harness = await Harness.open(
     await openPostgresStorage({
       pool: poolConfig,
-      schema: conversationSchema(chatId),
+      schema: conversationsSchema,
+      key: chatId,
       readOnly,
     }),
     readOnly

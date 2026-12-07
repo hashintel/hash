@@ -21,7 +21,7 @@
  *   still mid-turn on many of them; clients reconnect with
  *   `reconnectToStream` when a stream drops, and retry failed requests;
  * - stops every server, reads every conversation back with a read-only
- *   Harness, prints its results and criteria, and drops its schemas.
+ *   Harness, prints its results and criteria, and deletes its storages.
  *
  * Exits non-zero when a required criterion fails: steady and SIGTERM, every
  * turn completes, with no duplicates and no stranded call; SIGKILL, no
@@ -34,9 +34,9 @@ import { fileURLToPath } from "node:url";
 
 import { Pool } from "pg";
 
-import { conversationSchema } from "../../src/server/conversation-storage";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { print } from "../browser-call/proof/server-process";
+import { deleteStorage, storageExists } from "../postgres-storages";
 import {
   type ClientTurn,
   createErrorCounts,
@@ -187,8 +187,8 @@ const runScenario = async (scenario: Scenario) => {
   const runId = randomUUID().replaceAll("-", "").slice(0, 8);
   const prefix = `durable-agents-load-${runId}`;
   const conversations = workload(runId);
-  const schemas = conversations.map(({ conversationId }) =>
-    conversationSchema(conversationId),
+  const conversationIds = conversations.map(
+    ({ conversationId }) => conversationId,
   );
   const totalTurns = conversations.length * turnsPerConversation;
   const admin = new Pool({
@@ -628,17 +628,20 @@ const runScenario = async (scenario: Scenario) => {
   } finally {
     for (const server of servers) server.kill("SIGKILL");
     await Promise.allSettled(servers.map(({ exited }) => exited));
-    await admin.query(
-      `DROP SCHEMA IF EXISTS ${schemas.map((schema) => `"${schema}"`).join(", ")} CASCADE`,
+    await Promise.all(
+      conversationIds.map((conversationId) =>
+        deleteStorage(admin, conversationId),
+      ),
     );
     const left = (
-      await admin.query(
-        "SELECT count(*) AS left FROM pg_namespace WHERE nspname = ANY($1)",
-        [schemas],
+      await Promise.all(
+        conversationIds.map((conversationId) =>
+          storageExists(admin, conversationId),
+        ),
       )
-    ).rows[0] as { left: string } | undefined;
+    ).filter(Boolean).length;
     print(
-      `  schemas dropped: ${schemas.length}; left behind: ${left?.left ?? "?"}`,
+      `  storages deleted: ${conversationIds.length}; left behind: ${left}`,
     );
     await admin.end();
   }

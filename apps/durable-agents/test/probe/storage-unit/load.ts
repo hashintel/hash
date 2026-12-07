@@ -1,7 +1,7 @@
 /**
  * Storage-unit load probe (obligation 3): K concurrent conversations, each
  * running turns whose browser calls wait for a scripted browser, all in one
- * Harness and schema (`web`) against one Harness and schema each
+ * Harness and storage (`web`) against one Harness and storage each
  * (`conversation`, as today), on the compose Postgres.
  *
  * Usage, from `apps/durable-agents`:
@@ -12,10 +12,11 @@
  * The driver plays the users and their browsers (the load probe's workload
  * and fake net); a child process (`load/serve.ts`) owns the Harnesses, so its
  * CPU and memory are the owning process's, and `--kill` can SIGKILL it once a
- * third of the turns are done and start a new one on the same schemas. Turns
+ * third of the turns are done and start a new one on the same storages. Turns
  * are submitted with a request ID and resent after a restart; browser ops are
  * retried. At the end the server counts, from the stored entries, each turn's
- * user messages, answers and tool results, and the driver drops the schemas.
+ * user messages, answers and tool results, and the driver drops the run's
+ * schema.
  */
 import { type ChildProcess, fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -39,6 +40,7 @@ import {
   type TurnPlan,
   userText,
 } from "../../load/probe/workload";
+import { dropSchema } from "../../postgres-storages";
 import { bindingFor } from "./agent-harness";
 import { schemaPrefix, serve } from "./load/serve";
 
@@ -568,19 +570,10 @@ const runScenario = async (
   } finally {
     for (const entry of link.children())
       if (entry.alive) entry.child.kill("SIGKILL");
-    const { rows } = await admin.query<{ nspname: string }>(
-      "SELECT nspname FROM pg_namespace WHERE nspname LIKE $1",
-      [`${schemaPrefix(runId)}\\_%`],
-    );
-    for (const { nspname } of rows)
-      // Each drop takes its own catalog locks.
-      // eslint-disable-next-line no-await-in-loop
-      await admin.query(
-        `DROP SCHEMA IF EXISTS "${nspname.replaceAll('"', '""')}" CASCADE`,
-      );
+    await dropSchema(admin, schemaPrefix(runId));
     await admin.end();
     print(
-      `  dropped ${rows.length} schema(s) of run ${runId} (${round(performance.now() - wallStarted)} ms total)`,
+      `  dropped schema ${schemaPrefix(runId)} of run ${runId} (${round(performance.now() - wallStarted)} ms total)`,
     );
   }
 };

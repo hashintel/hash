@@ -11,37 +11,51 @@ import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage
 const poolConfig = postgresConfigFromEnvironment();
 const admin = new Pool({ ...poolConfig, max: 1 });
 
-afterAll(() => admin.end());
+// Every case opens a fresh storage in one schema the file shares, so each runs beside the earlier cases' rows, with
+// the same IDs; the schema is dropped once the file is done.
+const schema = `pi_durable_test_${randomUUID().replaceAll("-", "")}`;
 
-// Every case gets a fresh schema, dropped after it, so cases share nothing but the server.
+afterAll(async () => {
+  await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+  await admin.end();
+});
+
 registerStorageConformance(
   { describe, expect, it },
   "PostgresStorage",
   async (use) => {
-    const schema = `pi_durable_test_${randomUUID().replaceAll("-", "")}`;
-    const storage = await openPostgresStorage({ pool: poolConfig, schema });
+    const storage = await openPostgresStorage({
+      pool: poolConfig,
+      schema,
+      key: randomUUID(),
+    });
     try {
       await use(storage);
     } finally {
       await storage.close(BACKGROUND_CONTEXT);
-      await admin.query(`DROP SCHEMA "${schema}" CASCADE`);
     }
   },
 );
 
 describe("PostgresStorage.isOwner", () => {
-  it("throws when the metadata row is missing, as commit and open do", async () => {
-    const schema = `pi_durable_test_${randomUUID().replaceAll("-", "")}`;
-    const storage = await openPostgresStorage({ pool: poolConfig, schema });
+  it("throws when the storage row is missing", async () => {
+    const key = randomUUID();
+    const storage = await openPostgresStorage({
+      pool: poolConfig,
+      schema,
+      key,
+    });
     try {
       expect(await storage.isOwner()).toBe(true);
-      await admin.query(`DELETE FROM "${schema}".durable_metadata`);
+      await admin.query(
+        `DELETE FROM "${schema}".durable_storages WHERE storage_key = $1`,
+        [key],
+      );
       await expect(storage.isOwner()).rejects.toThrow(
-        "Durable Postgres metadata is missing",
+        `Durable Postgres storage ${JSON.stringify(key)} in ${schema} is missing`,
       );
     } finally {
       await storage.close(BACKGROUND_CONTEXT);
-      await admin.query(`DROP SCHEMA "${schema}" CASCADE`);
     }
   });
 });

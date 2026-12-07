@@ -53,6 +53,7 @@ export const openStorage = async (spec: StorageSpec): Promise<Storage> =>
     ? openPostgresStorage({
         pool: postgresConfigFromEnvironment(),
         schema: spec.schema,
+        key: "storage",
       })
     : openNodeSqliteStorage(spec.file);
 

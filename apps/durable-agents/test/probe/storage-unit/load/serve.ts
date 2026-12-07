@@ -2,11 +2,13 @@
  * The storage-unit load probe's server process: it owns the Harnesses, on
  * the compose Postgres, and serves the driver's users and browsers over IPC.
  *
- * - `web`: one Harness on one schema, every conversation created in it
+ * - `web`: one Harness on one storage, every conversation created in it
  *   (`createConversation`), found again after a restart through a session
  *   document that maps names to conversation IDs.
- * - `conversation`: one Harness and schema per conversation, its root, as the
+ * - `conversation`: one Harness and storage per conversation, its root, as the
  *   successor runs today.
+ *
+ * Every storage is keyed in the run's one schema, `schemaPrefix(runId)`.
  *
  * Both share one pool and one request-slot limit, with the HASH agent's
  * extensions and the load workload's scripted model. It wraps
@@ -103,7 +105,10 @@ export const serve = async (config: ServeConfig) => {
       if (isPoolConnectTimeout(error)) poolTimeouts += 1;
       const message = (
         error instanceof Error ? error.message : String(error)
-      ).replaceAll(/durable_unitprobe_\w+/gu, "<schema>");
+      ).replaceAll(
+        /Postgres storage "[^"]*" in durable_unitprobe_\w+/gu,
+        "<storage>",
+      );
       commitErrors[message] = (commitErrors[message] ?? 0) + 1;
       throw error;
     }
@@ -136,7 +141,7 @@ export const serve = async (config: ServeConfig) => {
   const harnesses: AgentHarness[] = [];
   if (config.mode === "web") {
     const opened = await openAgentHarness({
-      storage: await openPostgresStorage({ pool, schema: `${prefix}_web` }),
+      storage: await openPostgresStorage({ pool, schema: prefix, key: "web" }),
       models,
       model,
       slots,
@@ -169,7 +174,8 @@ export const serve = async (config: ServeConfig) => {
         const opened = await openAgentHarness({
           storage: await openPostgresStorage({
             pool,
-            schema: `${prefix}_c${index}`,
+            schema: prefix,
+            key: `c${index}`,
           }),
           models,
           model,

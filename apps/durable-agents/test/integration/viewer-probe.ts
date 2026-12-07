@@ -1,10 +1,10 @@
 /**
  * Probe: a read-only viewer of a Postgres session another Harness drives
- * (`HarnessOptions.readOnly`, Pi Durable 1.5.0).
+ * (`HarnessOptions.readOnly`, Pi Durable 1.5.0 and later).
  *
- * The owner opens a fresh schema and takes one input; the model calls the
+ * The owner opens a storage in a fresh schema and takes one input; the model calls the
  * waiting `setNetTitle`, so the owner's `pi.tool` task parks. A second
- * Harness opens the same schema read-only, on its own pool, and is checked
+ * Harness opens the same storage read-only, on its own pool, and is checked
  * against the owner. Then the browser finishes the call through the owner,
  * the run answers, and the probe records how the viewer learns of those
  * commits: through its live watch, through fresh reads, or only by reopening.
@@ -39,6 +39,7 @@ import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage
 import { actAsBrowser } from "../browser-call/proof/browser";
 import { panelView } from "../browser-call/proof/panel-view";
 import { print, until } from "../browser-call/proof/server-process";
+import { dropSchema } from "../postgres-storages";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -55,7 +56,12 @@ const open = async (schema: string, models: Models, readOnly: boolean) => {
   const registry = createRegistry();
   registry.install(browserCallExtension);
   return Harness.open(
-    await openPostgresStorage({ pool: poolConfig, schema, readOnly }),
+    await openPostgresStorage({
+      pool: poolConfig,
+      schema,
+      key: "storage",
+      readOnly,
+    }),
     { models, registry, readOnly },
     context,
   );
@@ -235,7 +241,7 @@ const main = async () => {
     await reopened.close(context);
     await owner.close(context);
   } finally {
-    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await dropSchema(admin, schema);
     await admin.end();
   }
   const failed = results.filter(

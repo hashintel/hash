@@ -20,15 +20,13 @@ import { brunchTools, hashSaveDescription } from "@hashintel/brunch-agent";
 
 import { createHashAgent } from "../../src/agent/hash-agent";
 import { createHostBinding } from "../../src/agent/host-binding";
-import {
-  conversationSchema,
-  postgresConversationStorage,
-} from "../../src/server/conversation-storage";
+import { postgresConversationStorage } from "../../src/server/conversation-storage";
 import {
   browserCallsPrefix,
   startDurableAgentsServer,
 } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import { deleteStorage, storageExists } from "../postgres-storages";
 import { fauxAssistantMessage, scriptedModel } from "../scripted-model";
 
 import type { Message } from "@earendil-works/pi-ai";
@@ -38,13 +36,6 @@ const context = BACKGROUND_CONTEXT;
 const poolConfig = postgresConfigFromEnvironment();
 const admin = new Pool({ ...poolConfig, max: 1 });
 afterAll(() => admin.end());
-
-const schemaExists = async (chatId: string) =>
-  (
-    await admin.query("SELECT 1 FROM pg_namespace WHERE nspname = $1", [
-      conversationSchema(chatId),
-    ])
-  ).rowCount === 1;
 
 /** One server process on the real wiring, its model answering `answers` in order. */
 const startServer = async (answers: string[]) => {
@@ -162,7 +153,7 @@ test("an unknown conversation is created only by a chat request with a valid bin
       (await server.chat(chatId, "user-1", { binding: { documentId: 42 } }))
         .status,
     ).toBe(400);
-    expect(await schemaExists(chatId)).toBe(false);
+    expect(await storageExists(admin, chatId)).toBe(false);
     expect(server.modelRequests()).toBe(0);
 
     const created = await server.chat(chatId, "user-1", {
@@ -170,16 +161,14 @@ test("an unknown conversation is created only by a chat request with a valid bin
     });
     expect(created.status).toBe(200);
     expect(created.text).toContain("Hello back.");
-    expect(await schemaExists(chatId)).toBe(true);
+    expect(await storageExists(admin, chatId)).toBe(true);
     // Known now: the idle conversation has nothing to reattach to.
     expect((await fetch(`${server.origin}/chat/${chatId}/stream`)).status).toBe(
       204,
     );
   } finally {
     await server.close();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -223,9 +212,7 @@ test("a known conversation refuses a malformed binding with 400 and a different 
     expect(server.modelRequests()).toBe(2);
   } finally {
     await server.close();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -250,9 +237,7 @@ test("an existing unbound conversation refuses a chat request without a binding 
     expect(unchanged.text).toContain("Still bound.");
   } finally {
     await server.close();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -299,8 +284,6 @@ test("Save names the bound document on the first request and after another proce
     ]);
   } finally {
     await second.close();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });

@@ -29,7 +29,7 @@ import { hashSessionCookie } from "@hashintel/brunch-agent/server";
 import { createHashAgent } from "../../src/agent/hash-agent";
 import { createHostBinding } from "../../src/agent/host-binding";
 import {
-  conversationSchema,
+  conversationsSchema,
   postgresConversationStorage,
 } from "../../src/server/conversation-storage";
 import {
@@ -39,6 +39,8 @@ import {
 import { ConversationActorDoc } from "../../src/server/start-durable-agents-server/hash-entry/conversation-actor-doc";
 import { defaultMaxBodyBytes } from "../../src/server/start-durable-agents-server/serve-node";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import { createPostgresTables } from "../../src/storage/postgres/postgres-storage/migrations";
+import { deleteStorage, storageExists } from "../postgres-storages";
 import { fauxAssistantMessage, scriptedModel } from "../scripted-model";
 
 import type { AddressInfo } from "node:net";
@@ -77,13 +79,6 @@ afterAll(async () => {
   });
   await admin.end();
 });
-
-const schemaExists = async (instanceId: string) =>
-  (
-    await admin.query("SELECT 1 FROM pg_namespace WHERE nspname = $1", [
-      conversationSchema(instanceId),
-    ])
-  ).rowCount === 1;
 
 const hashEntry = () => ({
   apiOrigin: `http://127.0.0.1:${(hashApi.address() as AddressInfo).port}`,
@@ -287,7 +282,7 @@ test("a conversation admits only its creator's session and web, on every route",
       pageOrigin,
     );
     expect((await chat(alice, randomUUID())).status).toBe(403);
-    expect(await schemaExists(instanceId)).toBe(false);
+    expect(await storageExists(admin, instanceId)).toBe(false);
 
     const created = await chat(alice);
     expect(created.status).toBe(200);
@@ -336,9 +331,7 @@ test("a conversation admits only its creator's session and web, on every route",
     }
   } finally {
     await pool.end();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(instanceId)}" CASCADE`,
-    );
+    await deleteStorage(admin, instanceId);
   }
 });
 
@@ -373,11 +366,12 @@ test("a wrong-web request to a conversation with pending work, not open here, op
     };
   };
   const { instanceId } = await pageRequests("", conversationId);
-  const schema = conversationSchema(instanceId);
+  const { durableStorages } = createPostgresTables(conversationsSchema);
   const ownerToken = async () =>
     (
       await admin.query<{ owner_token: string | null }>(
-        `SELECT owner_token FROM "${schema}".durable_metadata`,
+        `SELECT owner_token FROM ${durableStorages} WHERE storage_key = $1`,
+        [instanceId],
       )
     ).rows[0]?.owner_token;
   try {
@@ -421,7 +415,7 @@ test("a wrong-web request to a conversation with pending work, not open here, op
       // Long enough for a resumed turn to ask the model.
       await sleep(300);
       expect(second.state.callCount).toBe(0);
-      // Nothing took the schema's ownership, so nothing recovered or resumed it.
+      // Nothing took the storage row's ownership, so nothing recovered or resumed it.
       expect(await ownerToken()).toBe(owner);
 
       // The work was pending: the owner's own reconnect resumes it.
@@ -434,6 +428,6 @@ test("a wrong-web request to a conversation with pending work, not open here, op
       await second.close();
     }
   } finally {
-    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await deleteStorage(admin, instanceId);
   }
 });

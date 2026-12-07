@@ -61,11 +61,12 @@ import {
   type BrowserCallRecord,
   BrowserCallsDoc,
 } from "../../src/browser-call/browser-call";
-import { conversationSchema } from "../../src/server/conversation-storage";
+import { conversationsSchema } from "../../src/server/conversation-storage";
 import { browserCallsPrefix } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
 import { print } from "../browser-call/proof/server-process";
+import { deleteStorage } from "../postgres-storages";
 import { scriptedModel } from "../scripted-model";
 import {
   answer,
@@ -159,7 +160,8 @@ const openStored = async (chatId: string) => {
   const harness = await Harness.open(
     await openPostgresStorage({
       pool: poolConfig,
-      schema: conversationSchema(chatId),
+      schema: conversationsSchema,
+      key: chatId,
       readOnly: true,
     }),
     { models: scriptedModel([]).models, registry, readOnly: true },
@@ -284,7 +286,7 @@ const drive = async (outcome?: "success" | "failure") => {
     print(
       `Tool ${toolName}: documentRevision = ${browserToolFacts(toolName).documentRevision}`,
     );
-    print(`Conversation ${chatId}, schema ${conversationSchema(chatId)}\n`);
+    print(`Conversation ${chatId}, storage in schema ${conversationsSchema}\n`);
 
     print("(1) Server 1: the client sends the user message");
     const first = await start(
@@ -627,9 +629,7 @@ const drive = async (outcome?: "success" | "failure") => {
   } finally {
     for (const server of servers) server.kill("SIGKILL");
     await Promise.allSettled(servers.map(({ exited }) => exited));
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
     await admin.end();
   }
   print(

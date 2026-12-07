@@ -35,6 +35,7 @@ import {
   openPostgresStorage,
   type PostgresStorage,
 } from "../../src/storage/postgres/postgres-storage";
+import { dropSchema } from "../postgres-storages";
 import { scriptedModel } from "../scripted-model";
 
 const context = BACKGROUND_CONTEXT;
@@ -51,7 +52,7 @@ const ledgerCommits = 500;
 
 const openOn = async (schema: string) =>
   openHarness(
-    await openPostgresStorage({ pool: poolConfig, schema }),
+    await openPostgresStorage({ pool: poolConfig, schema, key: "storage" }),
     { models: scriptedModel([]).models },
     context,
   );
@@ -64,7 +65,8 @@ const revisions = async (schema: string, kind: string) => {
   }>(
     `SELECT count(*) FILTER (WHERE r.kind = 'base') AS bases,
         count(*) FILTER (WHERE r.kind = 'delta') AS deltas
-      FROM "${schema}".documents d JOIN "${schema}".document_revisions r ON r.document_id = d.id
+      FROM "${schema}".documents d JOIN "${schema}".document_revisions r
+        ON r.storage_id = d.storage_id AND r.document_id = d.id
       WHERE d.kind = $1`,
     [JSON.stringify(kind)],
   );
@@ -96,7 +98,7 @@ const withSchema = async (run: (schema: string) => Promise<void>) => {
   try {
     await run(schema);
   } finally {
-    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await dropSchema(admin, schema);
   }
 };
 
@@ -223,6 +225,7 @@ test(`BrowserCallsDoc keeps at most ${browserCallsMaxRevisions} revisions across
     const storage = await openPostgresStorage({
       pool: poolConfig,
       schema,
+      key: "storage",
       readOnly: true,
     });
     const replay = await replayedDeltas(
@@ -268,6 +271,7 @@ test(`LedgerDoc replays at most ${ledgerMaxReplayedDeltas} deltas across ${ledge
     const storage = await openPostgresStorage({
       pool: poolConfig,
       schema,
+      key: "storage",
       readOnly: true,
     });
     const middleSeq = (await storage.entry(middleEntry, context))?.commitSeq;

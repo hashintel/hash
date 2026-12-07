@@ -18,8 +18,9 @@ import {
   type BrowserCallRecord,
   BrowserCallsDoc,
 } from "../../../src/browser-call/browser-call";
-import { conversationSchema } from "../../../src/server/conversation-storage";
+import { conversationsSchema } from "../../../src/server/conversation-storage";
 import { openPostgresStorage } from "../../../src/storage/postgres/postgres-storage";
+import { storageExists } from "../../postgres-storages";
 import { scriptedModel } from "../../scripted-model";
 import { answerText, messageText, planOf } from "./workload";
 
@@ -66,13 +67,7 @@ export const readStoredConversation = async (
   pool: Pool,
   conversationId: string,
 ): Promise<StoredConversation> => {
-  const schema = conversationSchema(conversationId);
-  const exists =
-    (
-      await pool.query("SELECT 1 FROM pg_namespace WHERE nspname = $1", [
-        schema,
-      ])
-    ).rowCount === 1;
+  const exists = await storageExists(pool, conversationId);
   if (!exists)
     return {
       conversationId,
@@ -87,7 +82,12 @@ export const readStoredConversation = async (
   for (const extension of createHashAgent().extensions(host))
     registry.install(extension);
   const harness = await Harness.open(
-    await openPostgresStorage({ pool, schema, readOnly: true }),
+    await openPostgresStorage({
+      pool,
+      schema: conversationsSchema,
+      key: conversationId,
+      readOnly: true,
+    }),
     { models: scriptedModel([]).models, registry, readOnly: true },
     context,
   );
