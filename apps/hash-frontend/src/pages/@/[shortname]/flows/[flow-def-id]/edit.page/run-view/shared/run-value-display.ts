@@ -48,7 +48,11 @@ const kindDisplays: {
   ActorType: { text: upperFirst },
   Aggregation: null,
   Boolean: { text: (value) => (value ? "True" : "False") },
-  Category: { text: ({ name }) => name },
+  /* With its description, which the model read along with the name. */
+  Category: {
+    text: ({ name, description }) =>
+      description === undefined ? name : `${name}: ${description}`,
+  },
   Date: { text: (value) => formatDate(value, "d MMM yyyy") },
   DateTime: { text: (value) => formatDate(value, "d MMM yyyy, HH:mm") },
   Duration: {
