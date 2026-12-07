@@ -17,7 +17,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, type Wake } from "@earendil-works/pi-durable";
+import {
+  createRegistry,
+  Harness,
+  ROOT_CONVERSATION_ID,
+  type Wake,
+} from "@earendil-works/pi-durable";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { Pool } from "pg";
 import { afterAll, expect, test } from "vitest";
@@ -26,6 +31,8 @@ import {
   browserCallExtension,
   browserToolName,
   callTtlMs,
+  claimBrowserCall,
+  finishBrowserCall,
 } from "../../src/browser-call/browser-call";
 import {
   conversationsSchema,
@@ -374,6 +381,123 @@ test("a sweep passes over a conversation whose owner's heartbeat is fresh, and r
     held.release();
     await Promise.allSettled([owner.close(), successor.close()]);
     await deleteProcesses([owner.processId, successor.processId]);
+    await deleteStorage(admin, chatId);
+  }
+});
+
+test("a browser call's result, committed by a process that stops before recording its wake, is resumed by a sweep", async () => {
+  const keyPrefix = prefix();
+  const chatId = `${keyPrefix}chat`;
+  const toolCallId = "call-1";
+  const parker = startInstance({
+    responses: [
+      fauxAssistantMessage(
+        fauxToolCall(browserToolName, { title: "Dryer" }, { id: toolCallId }),
+        { stopReason: "toolUse" },
+      ),
+    ],
+    now: Date.now,
+  });
+  const successor = startInstance({
+    responses: [fauxAssistantMessage("The browser renamed the net.")],
+    now: Date.now,
+  });
+  const successorWakes = postgresConversationWakes(successor.pool, {
+    processId: successor.processId,
+    keyPrefix,
+  });
+  // The process that delivers the result: it opens the storage, commits the result, and stops, recording no wake.
+  const deliverer = new Pool(poolConfig);
+  const delivererProcess = randomUUID();
+  try {
+    const turn = await parker.send(chatId, "Rename the net.");
+    const parked = await eventually("the parked call is recorded", async () => {
+      const recorded = await recordedWake(chatId);
+      return recorded !== undefined &&
+        !recorded.active &&
+        recorded.at !== undefined
+        ? recorded
+        : undefined;
+    });
+    await turn.stop();
+    await parker.close();
+
+    const registry = createRegistry();
+    registry.install(browserCallExtension);
+    const harness = await Harness.open(
+      await postgresConversationStorage(
+        deliverer,
+        undefined,
+        delivererProcess,
+      )(chatId),
+      { models: scriptedModel([]).models, registry, now: Date.now },
+      context,
+    );
+    try {
+      const claim = await claimBrowserCall(
+        harness,
+        ROOT_CONVERSATION_ID,
+        toolCallId,
+        context,
+        Date.now,
+      );
+      if (claim === undefined) throw new Error("The call was not claimable.");
+      // Nothing that wakes the tool has been committed yet.
+      expect(await recordedWake(chatId)).toEqual(parked);
+      expect(
+        await finishBrowserCall(
+          harness,
+          {
+            conversationId: ROOT_CONVERSATION_ID,
+            toolCallId,
+            toolName: claim.toolName,
+            capability: claim.capability,
+            canonicalInput: claim.input,
+            output: { ok: true, title: "Dryer" },
+          },
+          context,
+          Date.now,
+        ),
+      ).toBe("settled");
+    } finally {
+      await harness.close(context);
+    }
+    // The result's commit signalled the parked tool, which now waits on nothing until the call's expiry.
+    expect(await recordedWake(chatId)).toEqual({ active: true, at: parked.at });
+
+    const sweepErrors: unknown[] = [];
+    const sweep = await startConversationSweep({
+      wakes: successorWakes,
+      conversations: successor.server.conversations,
+      now: Date.now,
+      onError: (error) => sweepErrors.push(error),
+    });
+    try {
+      await sweep.sweep();
+      expect(Object.fromEntries(successor.opens)).toEqual({ [chatId]: 1 });
+      await eventually("the resumed turn ends", async () => {
+        const recorded = await recordedWake(chatId);
+        return successor.modelRequests() === 1 &&
+          recorded?.active === false &&
+          recorded.at === undefined
+          ? true
+          : undefined;
+      });
+      expect(await historyText(successor.server.app, chatId)).toBe(
+        "The browser renamed the net.",
+      );
+      expect(sweepErrors).toEqual([]);
+    } finally {
+      await sweep.close();
+    }
+  } finally {
+    await Promise.allSettled([parker.close(), successor.close()]);
+    await deliverer.end();
+    await deleteProcesses([
+      parker.processId,
+      successor.processId,
+      delivererProcess,
+    ]);
     await deleteStorage(admin, chatId);
   }
 });

@@ -78,19 +78,24 @@ type RecordType = "conversation" | "entry" | "task" | "submission" | "document";
 type Executor = Pick<PoolClient, "query">;
 
 /**
- * Task statuses that mean a storage has work to resume whatever its recorded wake says: a task not yet started, or one
- * a process was running when it stopped.
+ * Whether a batch writes a task. Any task write can make work due: a task created or started, a signal delivered to a
+ * sleeping task (its record's memos), an abort requested, a child ending under a waiting parent. The storage cannot tell
+ * which from the record alone, so every one marks the storage active (`commitOnce`).
  */
-const runnableTaskStatuses = ["pending", "running"] as const;
+const writesTask = (writes: readonly StorageWrite[]) =>
+  writes.some((write) => write.type === "task");
 
-const writesRunnableTask = (writes: readonly StorageWrite[]) =>
-  writes.some(
-    (write) =>
-      write.type === "task" &&
-      (runnableTaskStatuses as readonly string[]).includes(
-        write.value.state.status,
-      ),
-  );
+/** What `PostgresStorage.recordWake()` did. */
+export type WakeRecord =
+  /** The wake as given. */
+  | "recorded"
+  /**
+   * The wake, but the storage stays active: a commit this storage had not seen when the wake was read marked it, so
+   * the wake may predate it. Record again once that commit is seen.
+   */
+  | "superseded"
+  /** Nothing: another storage owns the key now. */
+  | "not_owner";
 
 /**
  * `executor` watched for failed queries: a batch check that fails after one of them failed in the database, an
@@ -482,7 +487,7 @@ export const openPostgresStorage = async (options: {
   }
   try {
     await migratePostgresSchema({ pool, schema: options.schema });
-    const { storageId, nextId } = await inTransaction(
+    const { storageId, nextId, committedSeq } = await inTransaction(
       pool,
       "BEGIN",
       async (client) => {
@@ -518,9 +523,9 @@ export const openPostgresStorage = async (options: {
             ON CONFLICT (storage_id) DO NOTHING`,
           [storage.storage_id],
         );
-        const metadata = await get<{ next_id: string }>(
+        const metadata = await get<{ next_id: string; next_seq: string }>(
           client,
-          `SELECT next_id FROM ${tables.durableMetadata} WHERE storage_id = $1`,
+          `SELECT next_id, next_seq FROM ${tables.durableMetadata} WHERE storage_id = $1`,
           [storage.storage_id],
         );
         if (metadata === undefined) {
@@ -529,6 +534,7 @@ export const openPostgresStorage = async (options: {
         return {
           storageId: storage.storage_id,
           nextId: Number(metadata.next_id),
+          committedSeq: Number(metadata.next_seq) - 1,
         };
       },
     );
@@ -541,6 +547,7 @@ export const openPostgresStorage = async (options: {
       ownerToken,
       ownsPool,
       options.transientRetryMs ?? defaultTransientRetryMs,
+      committedSeq,
     );
   } catch (error) {
     if (ownsPool) {
@@ -652,6 +659,8 @@ export class PostgresStorage implements Storage {
     /** False when the caller passed a pool it shares and ends itself. */
     private readonly ownsPool: boolean,
     private readonly transientRetryMs: number,
+    /** The newest seq this storage knows committed: at open, the storage's; then each of its own commits. */
+    private committedSeq: number,
   ) {}
 
   /**
@@ -679,6 +688,10 @@ export class PostgresStorage implements Storage {
         context,
       );
       this.nextId = Math.max(this.nextId, candidateNextId);
+      const last = seqs.at(-1);
+      if (last !== undefined) {
+        this.committedSeq = Math.max(this.committedSeq, Number(last));
+      }
       // `COMMIT` returned: the stored batches are durable.
       for (const [index, seq] of seqs.entries()) {
         receive(index, seq);
@@ -758,12 +771,13 @@ export class PostgresStorage implements Storage {
             this.candidateNextId(writes),
           );
         }
-        // Marked in the commit itself, so a crash before the Harness's `onWake` reaches `recordWake()` cannot leave the
-        // storage looking idle while it holds work to resume.
-        if (batches.slice(0, seqs.length).some(writesRunnableTask)) {
+        // Marked in the commit itself, with its seq, so a crash before the Harness's `onWake` reaches `recordWake()`
+        // cannot leave the storage looking idle while it holds work to resume, and no wake read before this commit can
+        // clear the mark.
+        if (batches.slice(0, seqs.length).some(writesTask)) {
           await client.query(
-            `UPDATE ${this.tables.durableStorages} SET wake_active = true WHERE storage_id = $1`,
-            [this.storageId],
+            `UPDATE ${this.tables.durableStorages} SET wake_active = true, wake_seq = $2 WHERE storage_id = $1`,
+            [this.storageId, next - 1],
           );
         }
         if (seqs.length > 0) {
@@ -1224,39 +1238,33 @@ export class PostgresStorage implements Storage {
   }
 
   /**
-   * Record when this storage next needs a running process (`Harness.wake()`, as `HarnessOptions.onWake` offers it), for
-   * a process that does not have it open to find (`postgres-wakes.ts`). Fenced like a commit: a storage that lost
-   * ownership writes nothing, and the new owner's Harness records its own.
+   * Record when this storage next needs a running process (`Harness.wake()`), for a process that does not have it open
+   * to find (`postgres-wakes.ts`). Fenced like a commit: a storage that lost ownership writes nothing, and the new
+   * owner's Harness records its own.
    *
-   * The write locks the storage's row before it reads, so it is ordered with commits, which lock the same row: a
-   * storage holding a pending or running task stays active whatever `wake` says. A commit that writes such a task
-   * marks the storage active itself, so an earlier wake landing after that commit cannot hide its work.
+   * `wake` must be read from a Harness that has seen every commit this storage has made. A commit that writes a task
+   * marks the storage active with its seq (`commitOnce`); the wake clears that mark only when this storage had seen that
+   * commit when the call began, so a wake read before it, landing after it, leaves the storage active (`superseded`).
+   * The `UPDATE` waits for a commit's lock on the storage row and then reads the row that commit left.
    *
-   * Not retried: the Harness offers the next value at its next change. A closed storage records nothing.
+   * Not retried. A closed storage records nothing.
    */
-  async recordWake(wake: Wake): Promise<void> {
+  async recordWake(wake: Wake): Promise<WakeRecord> {
     const ownerToken = this.ownerToken;
-    if (ownerToken === undefined || this.closed) return;
-    await this.admit(() =>
-      inTransaction(this.pool, "BEGIN", async (client) => {
-        const owned = await get(
-          client,
-          `SELECT 1 FROM ${this.tables.durableStorages} WHERE storage_id = $1 AND owner_token = $2 FOR UPDATE`,
-          [this.storageId, ownerToken],
-        );
-        if (owned === undefined) return;
-        await client.query(
-          `UPDATE ${this.tables.durableStorages}
-            SET wake_active = $2 OR EXISTS (
-                SELECT 1 FROM ${this.tables.tasks}
-                WHERE storage_id = $1 AND status IN (${runnableTaskStatuses.map((status) => `'${status}'`).join(", ")})
-              ),
-              wake_at = $3
-            WHERE storage_id = $1`,
-          [this.storageId, wake.active, wake.at ?? null],
-        );
-      }),
-    );
+    if (ownerToken === undefined || this.closed) return "not_owner";
+    const seenSeq = this.committedSeq;
+    return this.admit(async () => {
+      const row = await get<{ superseded: boolean }>(
+        this.pool,
+        `UPDATE ${this.tables.durableStorages}
+          SET wake_active = $3 OR wake_seq > $2, wake_at = $4
+          WHERE storage_id = $1 AND owner_token = $5
+          RETURNING wake_seq > $2 AS superseded`,
+        [this.storageId, seenSeq, wake.active, wake.at ?? null, ownerToken],
+      );
+      if (row === undefined) return "not_owner";
+      return row.superseded ? "superseded" : "recorded";
+    });
   }
 
   /** Run one operation; `close()` waits for admitted operations so none reaches an ended pool. */

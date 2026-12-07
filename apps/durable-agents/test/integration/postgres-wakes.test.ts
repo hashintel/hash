@@ -4,6 +4,7 @@
  * Postgres.
  */
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
@@ -80,39 +81,72 @@ const task = (
   } as Extract<StorageWrite, { type: "task" }>["value"],
 });
 
-test("a commit that writes a pending or running task marks the storage active, which no wake recorded since clears while that task is", async () => {
+/** Wait until `count` statements on the schema's `durable_storages` wait for a lock. */
+const lockWaiters = async (count: number) => {
+  for (;;) {
+    // Each check follows the one before.
+    // eslint-disable-next-line no-await-in-loop
+    const { rows } = await pool.query<{ waiting: string }>(
+      `SELECT count(*) AS waiting FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock' AND query LIKE $1 AND pid <> pg_backend_pid()`,
+      [`%"${schema}".durable_storages%`],
+    );
+    if (Number(rows[0]?.waiting) >= count) return;
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(10);
+  }
+};
+
+test("a commit that writes a task marks the storage active, and only a wake read after that commit clears the mark", async () => {
   const key = "marked";
   const storage = await open(key);
-  await storage.recordWake({ active: false });
+  expect(await storage.recordWake({ active: false })).toBe("recorded");
   expect(await recorded(key)).toEqual({ active: false });
 
-  // Nothing told the storage of a wake: the commit marks it.
+  // Nothing told the storage of a wake: the commit marks it, whatever the task's status.
   await commitWrites(
     storage,
     [
       { type: "conversation", value: { id: ROOT_CONVERSATION_ID } },
-      task("pending"),
+      task("sleeping"),
     ],
     context,
   );
   expect(await recorded(key)).toEqual({ active: true });
 
-  // A wake computed before that commit, landing after it, leaves it active.
-  await storage.recordWake({ active: false, at: 5 });
-  expect(await recorded(key)).toEqual({ active: true, at: 5 });
-
-  // Once the task sleeps, a recorded wake says what it says.
-  await commitWrites(storage, [task("sleeping")], context);
-  expect(await recorded(key)).toEqual({ active: true, at: 5 });
-  await storage.recordWake({ active: false, at: 7 });
+  // A wake read once the storage returned that commit clears it.
+  expect(await storage.recordWake({ active: false, at: 7 })).toBe("recorded");
   expect(await recorded(key)).toEqual({ active: false, at: 7 });
+
+  // A wake read before a commit, landing after it, leaves the storage active.
+  // The row lock is held so the commit's lock wait queues first, then the wake's.
+  const holder = await pool.connect();
+  try {
+    await holder.query("BEGIN");
+    await holder.query(
+      `SELECT 1 FROM "${schema}".durable_storages WHERE storage_key = $1 FOR UPDATE`,
+      [key],
+    );
+    const committing = commitWrites(storage, [task("sleeping")], context);
+    await lockWaiters(1);
+    const recording = storage.recordWake({ active: false, at: 8 });
+    await lockWaiters(2);
+    await holder.query("COMMIT");
+    await committing;
+    expect(await recording).toBe("superseded");
+  } finally {
+    holder.release();
+  }
+  expect(await recorded(key)).toEqual({ active: true, at: 8 });
+  expect(await storage.recordWake({ active: false, at: 9 })).toBe("recorded");
+  expect(await recorded(key)).toEqual({ active: false, at: 9 });
 
   // A storage that lost ownership records nothing.
   const successor = await open(key);
-  await storage.recordWake({ active: true });
-  expect(await recorded(key)).toEqual({ active: false, at: 7 });
-  await successor.recordWake({ active: true, at: 9 });
-  expect(await recorded(key)).toEqual({ active: true, at: 9 });
+  expect(await storage.recordWake({ active: true })).toBe("not_owner");
+  expect(await recorded(key)).toEqual({ active: false, at: 9 });
+  expect(await successor.recordWake({ active: true, at: 10 })).toBe("recorded");
+  expect(await recorded(key)).toEqual({ active: true, at: 10 });
 });
 
 test("the storages due are those active or due now, in scope, not open here, and not owned by another live process", async () => {

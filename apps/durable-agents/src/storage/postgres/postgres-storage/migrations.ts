@@ -196,10 +196,10 @@ export const hostMigrations = (
   {
     // When each storage next needs a running process, so a process that has none of them open can find the ones to
     // resume: `wake_active` while work can run now, `wake_at` (Harness clock, epoch ms) for the earliest sleep. The
-    // owning Harness writes them (`onWake`), and a commit that writes a pending or running task marks the storage
-    // active in its own transaction. `owner_process` names the process that owns the storage, whose heartbeat in
+    // owning Harness writes them (`onWake`), and a commit that writes a task marks the storage active in its own
+    // transaction (version 3). `owner_process` names the process that owns the storage, whose heartbeat in
     // `durable_processes` says whether it is still alive. Storages opened before this version are marked active when
-    // they hold such a task, as a commit would have marked them.
+    // they hold a pending or running task.
     version: 2,
     statements: [
       `ALTER TABLE ${tables.durableStorages}
@@ -216,6 +216,21 @@ export const hostMigrations = (
         WHERE EXISTS (
           SELECT 1 FROM ${tables.tasks} AS tasks
           WHERE tasks.storage_id = storages.storage_id AND tasks.status IN ('pending', 'running')
+        )`,
+    ],
+  },
+  {
+    // The seq of the last commit that marked the storage active. A commit that writes a task (a signal delivered, an
+    // abort requested, a task created or ended) marks it, since any of them can make work due; a recorded wake clears
+    // the mark only once the process recording it has seen that commit. Storages with any live task are marked, as
+    // their last commit would have marked them; their next owner records what they actually wait for.
+    version: 3,
+    statements: [
+      `ALTER TABLE ${tables.durableStorages} ADD COLUMN wake_seq BIGINT NOT NULL DEFAULT 0`,
+      `UPDATE ${tables.durableStorages} AS storages SET wake_active = true
+        WHERE EXISTS (
+          SELECT 1 FROM ${tables.tasks} AS tasks
+          WHERE tasks.storage_id = storages.storage_id AND tasks.status <> 'terminal'
         )`,
     ],
   },

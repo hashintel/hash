@@ -6,9 +6,11 @@
  *
  * - **Per open conversation** (`createWakeKeeper`): the registry passes
  *   Pi Durable's `onWake`, which tells the host when the Harness next needs to
- *   run. The keeper records each value to the conversation's storage and arms
- *   a timer for its `at` that calls `resume()`, since a Harness given `onWake`
- *   arms no timer of its own for sleeping tasks.
+ *   run. The keeper records the Harness's wake to the conversation's storage
+ *   on each change, and arms a timer for its `at` that calls `resume()`,
+ *   since a Harness given `onWake` arms no timer of its own for sleeping
+ *   tasks. A commit that writes a task marks the storage active itself, so a
+ *   crash before the record lands hides no work.
  * - **Per process** (`startConversationSweep`): at start and then
  *   periodically, and at the earliest recorded wake, it opens through the
  *   registry the conversations whose recorded wake is active or due and that
@@ -21,31 +23,42 @@
  * conversation up once the old process has stopped. Requests still take
  * ownership wherever they arrive.
  */
+import type { WakeRecord } from "../../storage/postgres/postgres-storage";
 import type { Wake } from "@earendil-works/pi-durable";
 
 /** The longest delay `setTimeout` takes; a longer one fires at once. */
 const maxTimerMs = 2 ** 31 - 1;
 
+/** How long to wait before recording again a wake a commit superseded, so the commit is seen first. */
+const supersededRetryMs = 10;
+
 /**
- * One open Harness's wake: `onWake` for its options, `start` once the
- * registry has resumed it, `stop` once it closes. Records go to the storage
- * one at a time, the newest value replacing any still waiting, so an older
- * value never lands after a newer one.
+ * One open Harness's wake: `onWake` for its options, `bind` once the Harness
+ * is open, `start` once the registry has resumed it, `stop` once it closes.
+ *
+ * Each change schedules a record of the Harness's wake as it is when the
+ * record is sent, read from `Harness.wake()` a macrotask later, once every
+ * commit the storage has returned has been adopted. Records go one at a time,
+ * so an older value never lands after a newer one. A record a commit
+ * superseded (the commit marked the storage active after the wake was read)
+ * is sent again.
  */
 export const createWakeKeeper = (options: {
   /** The Harness clock, which `at` is on. */
   readonly now: () => number;
   /** Records a wake to the conversation's storage; nothing is recorded when absent. */
-  readonly record?: (wake: Wake) => Promise<void>;
+  readonly record?: (wake: Wake) => Promise<WakeRecord>;
   /** A record that failed, or a `resume()` that threw. */
   readonly onError: (error: unknown) => void;
 }) => {
+  let current: (() => Wake) | undefined;
   let resume: (() => void) | undefined;
   let stopped = false;
   let at: number | undefined;
   let timer: NodeJS.Timeout | undefined;
-  let waiting: Wake | undefined;
+  let scheduled = false;
   let recording = false;
+  let again = false;
 
   /** Arm the timer for `at`, only once started: the registry's own `resume()` starts scheduling. */
   const arm = () => {
@@ -74,21 +87,33 @@ export const createWakeKeeper = (options: {
     timer.unref();
   };
 
-  const recordWaiting = async () => {
-    const { record } = options;
-    if (recording || record === undefined) return;
+  const record = async () => {
+    scheduled = false;
+    if (stopped || options.record === undefined) return;
+    if (recording || current === undefined) {
+      // After the record in flight, or once the Harness is bound.
+      again = true;
+      return;
+    }
     recording = true;
-    for (let wake = waiting; wake !== undefined; wake = waiting) {
-      waiting = undefined;
-      try {
-        // Each record must land before the next is sent.
-        // eslint-disable-next-line no-await-in-loop
-        await record(wake);
-      } catch (error) {
-        options.onError(error);
-      }
+    let superseded = false;
+    try {
+      superseded = (await options.record(current())) === "superseded";
+    } catch (error) {
+      options.onError(error);
     }
     recording = false;
+    if (superseded) schedule(supersededRetryMs);
+    else if (again) schedule(0);
+  };
+
+  const schedule = (delayMs: number) => {
+    again = false;
+    if (scheduled || stopped) return;
+    scheduled = true;
+    setTimeout(() => {
+      void record();
+    }, delayMs).unref();
   };
 
   return {
@@ -96,8 +121,12 @@ export const createWakeKeeper = (options: {
     onWake: (wake: Wake) => {
       at = wake.at;
       arm();
-      waiting = wake;
-      void recordWaiting();
+      schedule(0);
+    },
+    /** The Harness is open: records read its wake. */
+    bind: (wake: () => Wake) => {
+      current = wake;
+      if (again) schedule(0);
     },
     /** The Harness's scheduling has started: from now on a due `at` calls `resumeHarness`. */
     start: (resumeHarness: () => void) => {
