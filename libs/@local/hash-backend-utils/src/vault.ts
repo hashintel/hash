@@ -172,7 +172,7 @@ type VaultSecret<D = unknown> = {
 
 const userSecretPathPrefix = "users";
 
-const userSecretServices = ["google", "linear"] as const;
+const userSecretServices = ["clay", "google", "linear"] as const;
 
 export type UserSecretService = (typeof userSecretServices)[number];
 
@@ -404,6 +404,30 @@ export class VaultClient {
     );
 
     return response.data.data;
+  }
+
+  /**
+   * Permanently deletes a user's secret: every version of it, and its metadata. A write keeps the versions before
+   * it, so this is the only way to leave nothing of a secret to read or restore.
+   */
+  async delete(params: {
+    path: string;
+    userAccountId: ActorEntityUuid;
+  }): Promise<void> {
+    const { path } = params;
+
+    const parsedPath = parseUserSecretPath(path);
+    if (!parsedPath) {
+      throw new Error(invalidUserSecretPathMessage);
+    }
+
+    if (parsedPath.accountId !== params.userAccountId) {
+      throw new Error(
+        `User accountId '${parsedPath.accountId}' in secret path does not match provided accountId '${params.userAccountId}'`,
+      );
+    }
+
+    await this.#client.delete(`/${this.#secretMountPath}/metadata/${path}`);
   }
 }
 

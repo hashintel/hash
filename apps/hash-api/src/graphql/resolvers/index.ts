@@ -36,6 +36,10 @@ import { submitExternalInputResponse } from "./flows/submit-external-input-respo
 import { generateInverseResolver } from "./generation/generate-inverse";
 import { generatePluralResolver } from "./generation/generate-plural";
 import { isGenerationAvailableResolver } from "./generation/is-generation-available";
+import {
+  connectClayIntegrationResolver,
+  disconnectClayIntegrationResolver,
+} from "./integrations/clay";
 import { blockCollectionContents } from "./knowledge/block-collection/block-collection-contents";
 import { updateBlockCollectionContents } from "./knowledge/block-collection/update-block-collection-contents";
 import { blocksResolver } from "./knowledge/block/block";
@@ -331,6 +335,14 @@ export const resolvers: Omit<Resolvers, "Query" | "Mutation"> & {
     // API tokens
     createApiToken: loggedInAndSignedUpMiddleware(createApiTokenResolver),
     revokeApiToken: loggedInAndSignedUpMiddleware(revokeApiTokenResolver),
+
+    // Integrations
+    connectClayIntegration: loggedInAndSignedUpMiddleware(
+      connectClayIntegrationResolver,
+    ),
+    disconnectClayIntegration: loggedInAndSignedUpMiddleware(
+      disconnectClayIntegrationResolver,
+    ),
   },
 
   JSONObject: JSONObjectResolver,

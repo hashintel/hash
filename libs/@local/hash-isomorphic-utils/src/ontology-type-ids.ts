@@ -73,6 +73,11 @@ export const systemEntityTypes = {
     entityTypeId: "https://hash.ai/@h/types/entity-type/claim/v/1",
     entityTypeBaseUrl: "https://hash.ai/@h/types/entity-type/claim/" as BaseUrl,
   },
+  clayIntegration: {
+    entityTypeId: "https://hash.ai/@h/types/entity-type/clay-integration/v/1",
+    entityTypeBaseUrl:
+      "https://hash.ai/@h/types/entity-type/clay-integration/" as BaseUrl,
+  },
   comment: {
     entityTypeId: "https://hash.ai/@h/types/entity-type/comment/v/7",
     entityTypeBaseUrl:
