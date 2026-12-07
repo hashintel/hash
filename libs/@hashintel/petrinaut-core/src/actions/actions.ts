@@ -62,7 +62,7 @@ import {
   transitionSchema,
   type MutationActionInput,
 } from "./action-schemas";
-import { assignListInPlace, assignRecordInPlace } from "./assign-in-place";
+import { assignPropertyInPlace, assignRecordInPlace } from "./assign-in-place";
 import { generateDefaultTransitionKernelCode } from "./default-codes";
 import { reconcileDocument, snapshotDocument } from "./reconcile-document";
 import {
@@ -244,20 +244,17 @@ const getFusions = (net: MutableNet): Fusion[] => {
  * is cleared: absent is its unset state, so the key goes rather than holding
  * `undefined`.
  */
-const assignUpdate = <Target extends object>(
+const assignUpdate = <Target extends Record<string, unknown>>(
   target: Target,
   update: Partial<Target>,
 ): void => {
-  const assigned = target;
-  for (const key of Object.keys(update) as (keyof Target)[]) {
-    const value = update[key];
-    const held = assigned[key];
+  const record: Record<string, unknown> = target;
+  const source: Record<string, unknown> = update;
+  for (const [key, value] of Object.entries(source)) {
     if (value === undefined) {
-      delete assigned[key];
-    } else if (Array.isArray(held) && Array.isArray(value)) {
-      assignListInPlace(held as unknown[], value as readonly unknown[]);
+      delete record[key];
     } else {
-      assigned[key] = value;
+      assignPropertyInPlace(record, key, value);
     }
   }
 };
