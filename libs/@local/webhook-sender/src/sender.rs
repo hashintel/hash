@@ -82,7 +82,8 @@ impl fmt::Debug for Message {
 /// Sends messages to webhook endpoints, one attempt per call.
 ///
 /// One sender serves every endpoint, so build one and share it. It does not follow redirects,
-/// ignores proxies from the environment, and sends over HTTPS only.
+/// ignores proxies from the environment, sends over HTTPS only, and closes each connection after
+/// its attempt, so attempts to many endpoints do not leave connections open.
 #[derive(Debug)]
 pub struct WebhookSender {
     client: Client,
@@ -110,6 +111,7 @@ impl WebhookSender {
             .https_only(true)
             .timeout(config.timeout)
             .connect_timeout(config.connect_timeout)
+            .pool_max_idle_per_host(0)
             .user_agent(USER_AGENT);
         if let TrustedCertificates::Only(certificates) = config.certificates {
             if certificates.is_empty() {
