@@ -8,6 +8,9 @@
  * with every listed difference applied, must equal the Postgres shape: a table, column, nullability, `CHECK` value or
  * index that one side gains or loses without the other fails the test. SQLite's catalog does not hold `CHECK`s or a
  * partial index's `WHERE`, so those two are read from the statement text `sqlite_master` keeps.
+ *
+ * Only the fully migrated shape is compared, beside the list of version numbers; each intermediate version's shape is
+ * not, so a version rendered unlike its upstream counterpart passes as long as the last one matches.
  */
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";

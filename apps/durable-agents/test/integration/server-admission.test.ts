@@ -2,7 +2,7 @@
  * Admission on the real wiring (`startDurableAgentsServer` over HTTP, on the
  * compose Postgres): only a `POST /chat` with a valid document binding
  * creates a conversation, every other route finds an unknown one absent
- * without creating its schema, and a known conversation refuses a malformed
+ * without creating its storage, and a known conversation refuses a malformed
  * binding (400) and a different one (409), and, while unbound, a request
  * without one (409). The HASH agent's Save names the
  * bound document on the first request and after another process reopens the
