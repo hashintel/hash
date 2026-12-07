@@ -1,0 +1,465 @@
+/** @vitest-environment jsdom */
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+
+import { ConversationRuntimeProvider } from "../conversation-runtime";
+import { Thread, type ThreadPieceProps } from "./thread";
+
+import type {
+  ConversationMessage,
+  ConversationSource,
+  ConversationView,
+} from "../../client/conversation/conversation-view";
+
+// jsdom has no ResizeObserver, which the thread's viewport measures with.
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      public disconnect() {}
+      public observe() {}
+      public unobserve() {}
+    },
+  );
+});
+
+afterEach(cleanup);
+
+const viewOf = (
+  messages: readonly ConversationMessage[],
+  isRunning = false,
+): ConversationView => ({
+  messages,
+  isRunning,
+  stopPending: false,
+  mayStop: isRunning,
+  calls: {},
+  outOfDate: false,
+  notice: undefined,
+});
+
+const settableSource = (initial: ConversationView) => {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  const source: ConversationSource = {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getView: () => current,
+    actions: {
+      send: vi.fn(),
+      stop: vi.fn(),
+      respondToApproval: vi.fn(),
+      retrySend: vi.fn(),
+      dismissNotice: vi.fn(),
+    },
+  };
+  return {
+    source,
+    set: (next: ConversationView) => {
+      current = next;
+      for (const listener of listeners) listener();
+    },
+  };
+};
+
+const user = (
+  id: string,
+  text: string,
+  metadata?: ConversationMessage["metadata"],
+): ConversationMessage => ({
+  id,
+  role: "user",
+  parts: [{ type: "text", text }],
+  ...(metadata === undefined ? {} : { metadata }),
+});
+
+const assistant = (
+  id: string,
+  status: Extract<ConversationMessage, { role: "assistant" }>["status"],
+  parts: ConversationMessage["parts"] = [{ type: "text", text: "An answer" }],
+  metadata?: ConversationMessage["metadata"],
+): ConversationMessage => ({
+  id,
+  role: "assistant",
+  status,
+  parts,
+  ...(metadata === undefined ? {} : { metadata }),
+});
+
+const spokenLine = (id: string): ConversationMessage =>
+  assistant(
+    id,
+    { type: "complete" },
+    [
+      {
+        type: "data-voiceAgentReply",
+        data: { text: "I'll check", state: "done" },
+      },
+    ],
+    { source: "voice" },
+  );
+
+const running = { type: "running" } as const;
+const complete = { type: "complete" } as const;
+const stopped = { type: "incomplete", reason: "cancelled" } as const;
+
+const mount = (
+  view: ConversationView,
+  props: Parameters<typeof Thread>[0] = {},
+) => {
+  const { source, set } = settableSource(view);
+  const result = render(
+    <ConversationRuntimeProvider source={source}>
+      <Thread {...props} />
+    </ConversationRuntimeProvider>,
+  );
+  return {
+    ...result,
+    setView: (next: ConversationView) => act(() => set(next)),
+    transcript: () => screen.getByTestId("ai-transcript"),
+  };
+};
+
+/** A host piece that names its place, so the thread's order shows. */
+const NamedPiece = ({
+  messageId,
+  place,
+  active,
+  stopped: wasStopped,
+}: ThreadPieceProps) => (
+  <div data-piece={place} data-message={messageId}>
+    {place}
+    {active ? " active" : ""}
+    {wasStopped ? " stopped" : ""}
+  </div>
+);
+
+describe("Thread", () => {
+  test("draws the empty state with no messages", () => {
+    const { transcript } = mount(viewOf([]));
+    expect(transcript().textContent).toContain(
+      "Describe your process, or ask about the current model.",
+    );
+  });
+
+  test("draws a user message's bubble and voice mark, and an assistant's answer", () => {
+    const { container, transcript } = mount(
+      viewOf([
+        user("u1", "Spoken request", { source: "voice" }),
+        assistant("a1", complete, [{ type: "text", text: "**Bold** answer" }]),
+        user("u2", "Typed follow-up"),
+      ]),
+    );
+    expect(transcript().textContent).not.toContain("Describe your process");
+    const bubbles = container.querySelectorAll("[data-user-bubble]");
+    expect(bubbles).toHaveLength(2);
+    expect(
+      within(bubbles[0] as HTMLElement).getByRole("img", {
+        name: "Sent using voice",
+      }),
+    ).not.toBeNull();
+    expect(
+      within(bubbles[1] as HTMLElement).queryByRole("img", {
+        name: "Sent using voice",
+      }),
+    ).toBeNull();
+    const answer = container.querySelector('[data-answer="brunch"]');
+    expect(answer?.querySelector("strong")?.textContent).toBe("Bold");
+    expect(
+      [...container.querySelectorAll("[data-role]")].map((element) =>
+        element.getAttribute("data-role"),
+      ),
+    ).toEqual(["user", "assistant", "user"]);
+  });
+
+  test("marks only the latest written answer", () => {
+    const { container } = mount(
+      viewOf([
+        user("u1", "One"),
+        assistant("a1", complete),
+        user("u2", "Two"),
+        assistant("a2", complete),
+        spokenLine("v1"),
+      ]),
+    );
+    const latest = container.querySelectorAll("[data-latest-answer]");
+    expect(latest).toHaveLength(1);
+    expect(latest[0]?.textContent).toContain("An answer");
+    expect(latest[0]).toBe(
+      container.querySelectorAll('[data-role="assistant"]')[1],
+    );
+  });
+
+  describe("the working row", () => {
+    const working = () =>
+      within(screen.getByTestId("ai-transcript")).queryByRole("status");
+
+    test("shows while a reply runs and hasn't started", () => {
+      mount(viewOf([user("u1", "Model the clinic")], true));
+      expect(working()?.textContent).toBe("Working…");
+      expect(working()?.closest('[data-work-status="pending"]')).not.toBeNull();
+    });
+
+    test("stays past a spoken line after the user's message", () => {
+      mount(viewOf([user("u1", "Model the clinic"), spokenLine("v1")], true));
+      expect(working()?.textContent).toBe("Working…");
+    });
+
+    test("goes once the reply runs, or is stopped", () => {
+      const { setView } = mount(viewOf([user("u1", "Model the clinic")], true));
+      setView(
+        viewOf(
+          [user("u1", "Model the clinic"), assistant("a1", running)],
+          true,
+        ),
+      );
+      expect(working()).toBeNull();
+      setView(
+        viewOf(
+          [user("u1", "Model the clinic"), assistant("a1", stopped)],
+          true,
+        ),
+      );
+      expect(working()).toBeNull();
+    });
+
+    test("is absent while nothing runs", () => {
+      mount(viewOf([user("u1", "Model the clinic")]));
+      expect(working()).toBeNull();
+    });
+  });
+
+  describe("how a turn ended", () => {
+    test("a stopped reply says so after its answer", () => {
+      const { container } = mount(
+        viewOf([user("u1", "Go"), assistant("a1", stopped)]),
+      );
+      const reply = container.querySelector('[data-role="assistant"]');
+      expect(reply?.textContent).toContain("Response stopped");
+    });
+
+    test("a Stop before any reply is an assistant turn with just the note", () => {
+      const { container } = mount(
+        viewOf([user("u1", "Go"), assistant("u1:stopped", stopped, [])]),
+      );
+      const [note, ...rest] = screen.getAllByText("Response stopped");
+      expect(rest).toHaveLength(0);
+      expect(note?.closest('[data-role="user"]')).toBeNull();
+      const turn = note?.closest('[data-role="assistant"]');
+      expect(turn?.textContent).toBe("Response stopped");
+      expect(container.querySelector('[data-answer="brunch"]')).toBeNull();
+      expect(screen.queryByRole("button", { name: "Copy answer" })).toBeNull();
+    });
+
+    test("no reply is a status after the message", () => {
+      mount(
+        viewOf([
+          user("u1", "Go"),
+          assistant("a1", { type: "complete", noReply: true }, []),
+        ]),
+      );
+      const status = within(screen.getByTestId("ai-transcript")).getByRole(
+        "status",
+      );
+      expect(status.textContent).toBe("No reply received");
+    });
+
+    test("a failed reply shows no note of its own", () => {
+      const { transcript } = mount(
+        viewOf([
+          user("u1", "Go"),
+          assistant("a1", { type: "incomplete", reason: "error" }),
+        ]),
+      );
+      expect(transcript().textContent).not.toContain("Response stopped");
+      expect(transcript().textContent).not.toContain("No reply received");
+      expect(transcript().textContent).toContain("An answer");
+    });
+  });
+
+  describe("system notes", () => {
+    test("draw the note's text without a host piece", () => {
+      mount(
+        viewOf([
+          {
+            id: "n1",
+            role: "system",
+            parts: [{ type: "text", text: "Short interview" }],
+          },
+        ]),
+      );
+      const note = screen.getByRole("note");
+      expect(note.textContent).toBe("Short interview");
+      expect(note.getAttribute("data-role")).toBe("system");
+    });
+
+    test("go to the host's piece when there is one", () => {
+      const { container } = mount(
+        viewOf([
+          {
+            id: "n1",
+            role: "system",
+            parts: [{ type: "text", text: "Short interview" }],
+          },
+        ]),
+        { HostPiece: NamedPiece },
+      );
+      const piece = container.querySelector('[data-piece="system-note"]');
+      expect(piece?.getAttribute("data-message")).toBe("n1");
+      expect(screen.queryByText("Short interview")).toBeNull();
+    });
+  });
+
+  test("keeps today's order of an assistant message around the host's pieces", () => {
+    const { container } = mount(
+      viewOf([user("u1", "Go"), assistant("a1", stopped)]),
+      { HostPiece: NamedPiece },
+    );
+    const reply = container.querySelector('[data-role="assistant"]')!;
+    const order = [...reply.children].map(
+      (child) =>
+        child.getAttribute("data-piece") ??
+        (child.hasAttribute("data-answer")
+          ? "answer"
+          : child.hasAttribute("data-answer-actions")
+            ? "actions"
+            : child.textContent),
+    );
+    expect(order).toEqual([
+      "before-answer",
+      "answer",
+      "after-answer",
+      "Response stopped",
+      "actions",
+    ]);
+    expect(
+      container.querySelector('[data-piece="before-answer"]')?.textContent,
+    ).toBe("before-answer stopped");
+    expect(
+      container
+        .querySelector('[data-role="user"] [data-piece]')
+        ?.getAttribute("data-piece"),
+    ).toBe("after-user-text");
+  });
+
+  test("hands a running message's pieces that it is active", () => {
+    const { container } = mount(
+      viewOf([user("u1", "Go"), assistant("a1", running)], true),
+      { HostPiece: NamedPiece },
+    );
+    expect(
+      container.querySelector('[data-piece="before-answer"]')?.textContent,
+    ).toBe("before-answer active");
+  });
+
+  test("draws nothing in the host's places without a host piece", () => {
+    const { container } = mount(
+      viewOf([
+        user("u1", "Go"),
+        assistant("a1", complete, [
+          { type: "reasoning", text: "Thinking it over", state: "done" },
+          { type: "text", text: "An answer" },
+        ]),
+      ]),
+    );
+    const reply = container.querySelector('[data-role="assistant"]')!;
+    expect(reply.textContent).not.toContain("Thinking it over");
+    expect(reply.querySelector('[data-answer="brunch"]')).not.toBeNull();
+  });
+
+  describe("the answer's actions", () => {
+    test("are hidden while the reply runs and shown once it ends", () => {
+      const { setView } = mount(
+        viewOf([user("u1", "Go"), assistant("a1", running)], true),
+        { onRetry: vi.fn() },
+      );
+      expect(screen.queryByRole("button", { name: "Copy answer" })).toBeNull();
+      setView(viewOf([user("u1", "Go"), assistant("a1", complete)]));
+      expect(
+        screen.getByRole("button", { name: "Copy answer" }),
+      ).not.toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Retry answer" }),
+      ).not.toBeNull();
+    });
+
+    test("copy the answer's text parts a paragraph apart", async () => {
+      const writeText = vi.fn(async () => {});
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText },
+      });
+      mount(
+        viewOf([
+          user("u1", "Go"),
+          assistant("a1", complete, [
+            { type: "text", text: "First" },
+            { type: "step-start" },
+            { type: "text", text: "Second" },
+          ]),
+        ]),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Copy answer" }));
+      await act(async () => {});
+      expect(writeText).toHaveBeenCalledWith("First\n\nSecond");
+      expect(
+        screen.getByRole("button", { name: "Answer copied" }),
+      ).not.toBeNull();
+    });
+
+    test("report a failed copy to the host", async () => {
+      const failure = new Error("denied");
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: vi.fn(async () => Promise.reject(failure)) },
+      });
+      const onCopyError = vi.fn();
+      mount(viewOf([user("u1", "Go"), assistant("a1", complete)]), {
+        onCopyError,
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Copy answer" }));
+      await act(async () => {});
+      expect(onCopyError).toHaveBeenCalledWith(failure);
+    });
+
+    test("retry the user message an answer replied to", () => {
+      const onRetry = vi.fn();
+      mount(
+        viewOf([
+          user("u1", "First question"),
+          assistant("a1", complete),
+          user("u2", "Second question"),
+          assistant("a2", complete),
+        ]),
+        { onRetry },
+      );
+      const [, second] = screen.getAllByRole("button", {
+        name: "Retry answer",
+      });
+      fireEvent.click(second!);
+      expect(onRetry).toHaveBeenCalledWith("Second question");
+    });
+
+    test("offer no retry without a host to send it, or before any user message", () => {
+      const { unmount } = mount(
+        viewOf([user("u1", "Go"), assistant("a1", complete)]),
+      );
+      expect(screen.queryByRole("button", { name: "Retry answer" })).toBeNull();
+      unmount();
+      mount(viewOf([assistant("a0", complete)]), { onRetry: vi.fn() });
+      expect(
+        screen.getByRole("button", { name: "Copy answer" }),
+      ).not.toBeNull();
+      expect(screen.queryByRole("button", { name: "Retry answer" })).toBeNull();
+    });
+  });
+});

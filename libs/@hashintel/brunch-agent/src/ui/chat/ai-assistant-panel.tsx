@@ -253,7 +253,6 @@ const ConversationAiAssistantPanel = ({
       // The contents read a browser tool's own output, so its envelope and
       // metadata, kept for the conversation runtime, are left out here.
       messages={withBareBrowserOutputs(panel.displayMessages)}
-      noReply={panel.noReply}
       renderSystemMessage={aiAssistant.renderSystemMessage}
       onClearMessages={panel.onClearMessages}
       onInputChange={panel.onInputChange}
