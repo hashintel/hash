@@ -22,12 +22,9 @@ import {
   TestEditorApi,
 } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
-import { VoiceSessionContext } from "../voice-session/context";
-import { createVoiceSessionStore } from "../voice-session/store";
 import { AiAssistantContents } from "./ai-assistant-contents";
 
 import type { PetrinautAiMessage } from "./types";
-import type { AddNotificationInput } from "@hashintel/petrinaut/ui/plugin";
 
 // The contents fill the plugin panel's title bar; a renderer stand-in draws
 // it here, inside a stand-in panel. The editor's panel draws placement,
@@ -37,8 +34,6 @@ vi.mock("@hashintel/petrinaut/ui/plugin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hashintel/petrinaut/ui/plugin")>()),
   ...(await import("../testing/test-assistant-panel")).assistantPanelMocks,
 }));
-
-type AddNotification = (input: AddNotificationInput) => string;
 
 /** The chat's plugin `api` and assistant panel around the contents. */
 const ChatFrame = ({ children }: { children: ReactNode }) => (
@@ -51,8 +46,6 @@ const render = (ui: ReactNode) =>
   renderWithoutPanel(ui, { wrapper: ChatFrame });
 
 const renderMarkdown = vi.hoisted(() => vi.fn());
-let voiceModeMounts = 0;
-let voiceModeUnmounts = 0;
 
 vi.mock("react-markdown", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-markdown")>();
@@ -90,11 +83,7 @@ const initialClipboardDescriptor = Object.getOwnPropertyDescriptor(
   "clipboard",
 );
 
-// The voice ribbon asks for a 2D context on mount. jsdom has no canvas, and
-// answering with `null` takes the same branch a browser without one would,
-// instead of letting jsdom log a not-implemented error per render.
 beforeAll(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -212,31 +201,26 @@ describe("AiAssistantContents", () => {
     expect(screen.getByText("relay desk")).toBeDefined();
   });
 
-  test("voice-only host actions follow the selected mode, not session state", () => {
-    const props = {
-      input: "",
-      onInputChange: noop,
-      onStop: noop,
-      onSubmit: noop,
-      status: "ready" as const,
-      actionsInputMode: "voice" as const,
-      headerActions: <button type="button">Words</button>,
-      messages: [
-        {
-          id: "voice-caption",
-          role: "user" as const,
-          metadata: { source: "voice" as const },
-          parts: [{ type: "text" as const, text: "relay desk" }],
-        },
-      ],
-    };
-    const view = render(<AiAssistantContents {...props} inputMode="text" />);
-    expect(screen.queryByRole("button", { name: "Words" })).toBeNull();
-
-    view.rerender(<AiAssistantContents {...props} inputMode="voice" />);
-    expect(screen.getByRole("button", { name: "Words" })).toBeDefined();
-
-    view.rerender(<AiAssistantContents {...props} inputMode="text" />);
+  test("hides voice-only host actions in Chat", () => {
+    render(
+      <AiAssistantContents
+        input=""
+        onInputChange={noop}
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+        actionsInputMode="voice"
+        headerActions={<button type="button">Words</button>}
+        messages={[
+          {
+            id: "voice-caption",
+            role: "user",
+            metadata: { source: "voice" },
+            parts: [{ type: "text", text: "relay desk" }],
+          },
+        ]}
+      />,
+    );
     expect(screen.queryByRole("button", { name: "Words" })).toBeNull();
     expect(screen.getByText("relay desk")).toBeDefined();
   });
@@ -254,7 +238,6 @@ describe("AiAssistantContents", () => {
     const { container, rerender } = render(
       <AiAssistantContents
         input=""
-        inputMode="voice"
         interactiveTools={[card]}
         onInputChange={noop}
         onStop={noop}
@@ -300,11 +283,6 @@ describe("AiAssistantContents", () => {
     );
     expect(
       screen
-        .getByText("Written answer")
-        .closest('[data-work-status="settled"]'),
-    ).not.toBeNull();
-    expect(
-      screen
         .getByRole("region", { name: "Drafted experiment" })
         .closest("[data-work-status]"),
     ).toBeNull();
@@ -315,7 +293,6 @@ describe("AiAssistantContents", () => {
     rerender(
       <AiAssistantContents
         input=""
-        inputMode="voice"
         onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
@@ -780,7 +757,6 @@ describe("AiAssistantContents", () => {
     render(
       <AiAssistantContents
         input=""
-        inputMode="voice"
         onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
@@ -947,7 +923,7 @@ describe("AiAssistantContents", () => {
     expect(contentMounted).toHaveBeenCalledOnce();
   });
 
-  test("keeps composer, quick actions and Voice launch off a custom review tab", () => {
+  test("keeps composer and quick actions off a custom review tab", () => {
     render(
       <AiAssistantContents
         additionalTab={{ label: "Workpiece", content: <p>Saved account</p> }}
@@ -955,13 +931,11 @@ describe("AiAssistantContents", () => {
         input=""
         messages={[]}
         onInputChange={noop}
-        onInputModeChange={noop}
         onSendPrompt={noop}
         onStop={noop}
         onSubmit={noop}
         promptChips={[{ id: "review", label: "Review", prompt: "Review" }]}
         status="ready"
-        voiceModeAvailable
       />,
     );
     expect(screen.getByRole("tabpanel", { name: "Workpiece" })).not.toBeNull();
@@ -971,13 +945,9 @@ describe("AiAssistantContents", () => {
     expect(
       screen.queryByRole("button", { name: "Dismiss quick actions" }),
     ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Start voice mode" }),
-    ).toBeNull();
   });
 
-  test("leaves composing and Voice launch to Chat while the host tab reviews", () => {
-    const onInputModeChange = vi.fn();
+  test("leaves composing to Chat while the host tab reviews", () => {
     const onSendPrompt = vi.fn();
     const onStop = vi.fn();
     const onSubmit = vi.fn();
@@ -992,23 +962,18 @@ describe("AiAssistantContents", () => {
       input: "",
       messages: [] as PetrinautAiMessage[],
       onInputChange: noop,
-      onInputModeChange,
       onSendPrompt,
       onStop,
       onSubmit,
       primaryLabel: "Chat",
       promptChips: [{ id: "review", label: "Review", prompt: "Review" }],
       status: "ready" as const,
-      voiceModeAvailable: true,
     };
     const view = render(<AiAssistantContents {...props} />);
     expect(
       screen.getByRole("textbox", { name: "Message AI assistant" }),
     ).not.toBeNull();
     expect(screen.getByRole("button", { name: /Review/u })).not.toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Start voice mode" }),
-    ).not.toBeNull();
 
     const chatTab = screen.getByRole("tab", { name: "Chat" });
     chatTab.focus();
@@ -1022,9 +987,6 @@ describe("AiAssistantContents", () => {
     expect(screen.queryByRole("button", { name: /Review/u })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Dismiss quick actions" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Start voice mode" }),
     ).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Stop AI response" }),
@@ -1060,46 +1022,9 @@ describe("AiAssistantContents", () => {
     expect(
       screen.getByRole("textbox", { name: "Message AI assistant" }),
     ).not.toBeNull();
-    expect(onInputModeChange).not.toHaveBeenCalled();
     expect(onSendPrompt).not.toHaveBeenCalled();
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onStop).toHaveBeenCalledOnce();
-  });
-
-  test("keeps an active Voice session's controls and Stop on the host tab", () => {
-    const store = createVoiceSessionStore();
-    const end = vi.fn();
-    const onStop = vi.fn();
-    store.setActions({ end, pause: noop });
-    store.setState({
-      errorMessage: null,
-      microphoneLevel: 0,
-      microphoneMuted: false,
-      phase: "thinking",
-    });
-    render(
-      <VoiceSessionContext.Provider value={store}>
-        <AiAssistantContents
-          additionalTab={{ label: "Ledger", content: <p>Ledger body</p> }}
-          composerControl={<span>Ledger comments</span>}
-          hostTabSelected
-          input=""
-          inputMode="voice"
-          messages={[]}
-          onInputChange={noop}
-          onStop={onStop}
-          onSubmit={noop}
-          status="streaming"
-        />
-      </VoiceSessionContext.Provider>,
-    );
-
-    expect(screen.getByRole("tabpanel", { name: "Ledger" })).not.toBeNull();
-    expect(screen.getByText("Ledger comments")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
-    expect(onStop).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "End voice mode" }));
-    expect(end).toHaveBeenCalledOnce();
   });
 
   test("keeps tab names stable and one tab live region mounted across announcements", () => {
@@ -1217,7 +1142,7 @@ describe("AiAssistantContents", () => {
       expect(screen.queryByText("Not applied")).toBeNull();
     },
   );
-  test("refocuses an open assistant on request and focuses the panel while the composer is disabled", () => {
+  test("refocuses an open assistant on request", () => {
     const props = {
       input: "Keep this draft",
       messages: [],
@@ -1243,19 +1168,6 @@ describe("AiAssistantContents", () => {
     );
     expect(document.activeElement).toBe(input);
     expect((input as HTMLTextAreaElement).value).toBe("Keep this draft");
-    rerender(
-      <>
-        <input aria-label="Other input" />
-        <AiAssistantContents
-          {...props}
-          composerFocusRequest={2}
-          voiceHandoffPending
-        />
-      </>,
-    );
-    expect(document.activeElement).toBe(
-      screen.getByRole("complementary", { name: "AI assistant" }),
-    );
   });
 
   test("keeps the draft, transcript, and host controls mounted through docking and closing", () => {
@@ -1370,767 +1282,29 @@ describe("AiAssistantContents", () => {
     ).toBeNull();
   });
 
-  test("keeps one Voice mode slot mounted across tab switches and panel closure", () => {
-    voiceModeMounts = 0;
-    voiceModeUnmounts = 0;
-    const Stage = () => {
-      useEffect(() => {
-        voiceModeMounts += 1;
-        return () => {
-          voiceModeUnmounts += 1;
-        };
-      }, []);
-      return <div>Voice mode</div>;
-    };
-    const props = {
-      input: "",
-      messages: [] as PetrinautAiMessage[],
-      onInputChange: noop,
-      onStop: noop,
-      onSubmit: noop,
-      status: "ready" as const,
-      voiceMode: <Stage />,
-      additionalTab: { label: "Notes", content: <p>Saved notes</p> },
-    };
-    const { rerender } = render(
-      <AiAssistantContents {...props} isOpen={true} />,
-    );
-
-    expect(screen.getByText("Voice mode")).not.toBeNull();
-    // The host slot sits outside the scrolling transcript so consent and
-    // start-up chrome stay pinned above the composer.
-    const voiceSlot = screen.getByTestId("ai-voice-mode");
-    const transcript = screen.getByTestId("ai-transcript");
-    expect(transcript.contains(voiceSlot)).toBe(false);
-    const panelRows = [...voiceSlot.parentElement!.children];
-    expect(panelRows.indexOf(voiceSlot)).toBeGreaterThan(
-      panelRows.indexOf(transcript),
-    );
-    fireEvent.click(screen.getByRole("tab", { name: "Notes" }));
-    expect(screen.getByTestId("ai-voice-mode")).toBe(voiceSlot);
-    expect(screen.getByText("Voice mode")).not.toBeNull();
-    // Hiding the closed panel is the editor panel's; the Voice slot stays mounted.
-    rerender(<AiAssistantContents {...props} isOpen={false} />);
-
-    expect(voiceModeMounts).toBe(1);
-    expect(voiceModeUnmounts).toBe(0);
-  });
-
-  test("shows spoken turns live in the open panel and ends the session from its dock", () => {
-    const store = createVoiceSessionStore();
-    const actions = {
-      end: vi.fn(),
-      pause: vi.fn(),
-      reconnect: vi.fn(),
-      resume: vi.fn(),
-      setMicrophoneMuted: vi.fn(),
-    };
-    store.setActions(actions);
-    store.setState({
-      errorMessage: null,
-      microphoneLevel: 0,
-      microphoneMuted: false,
-      phase: "listening",
-    });
-    const earlierMessages = [
-      {
-        id: "assistant-earlier",
-        role: "assistant",
-        parts: [{ type: "text", text: "Earlier answer" }],
-      },
-    ] as PetrinautAiMessage[];
-    const liveMessages = [
-      ...earlierMessages,
-      {
-        id: "spoken-user",
-        metadata: { source: "voice" },
-        role: "user",
-        parts: [{ type: "text", text: "Spoken request" }],
-      },
-      {
-        id: "spoken-assistant",
-        role: "assistant",
-        parts: [{ type: "text", text: "Spoken reply" }],
-      },
-      {
-        id: "typed-user",
-        role: "user",
-        parts: [{ type: "text", text: "Typed aside" }],
-      },
-    ] as PetrinautAiMessage[];
-    const VoiceContents = ({
-      inputMode = "voice",
-      messages,
-    }: {
-      inputMode?: "text" | "voice";
-      messages: PetrinautAiMessage[];
-    }) => (
-      <VoiceSessionContext.Provider value={store}>
-        <AiAssistantContents
-          input=""
-          inputMode={inputMode}
-          messages={messages}
-          onInputChange={noop}
-          onStop={noop}
-          onSubmit={noop}
-          status="ready"
-          voiceMode={<div>Host Voice controls</div>}
-        />
-      </VoiceSessionContext.Provider>
-    );
-
-    const { rerender } = render(<VoiceContents messages={earlierMessages} />);
-
-    const dock = screen.getByRole("region", { name: "Voice session" });
-    expect(within(dock).getByText("Listening")).not.toBeNull();
-    expect(
-      screen.queryByRole("textbox", { name: "Message AI assistant" }),
-    ).toBeNull();
-    expect(screen.getByText("Earlier answer")).not.toBeNull();
-
-    rerender(<VoiceContents messages={liveMessages} />);
-
-    expect(screen.getByText("Spoken request")).not.toBeNull();
-    expect(screen.getByText("Spoken reply")).not.toBeNull();
-    expect(screen.getByText("Typed aside")).not.toBeNull();
-    expect(screen.getByTestId("ai-transcript").hidden).toBe(false);
-    expect(screen.getByText("Host Voice controls")).not.toBeNull();
-
-    fireEvent.click(
-      within(dock).getByRole("button", { name: "End voice mode" }),
-    );
-
-    expect(actions.end).toHaveBeenCalledOnce();
-    expect(actions.pause).not.toHaveBeenCalled();
-    expect(actions.reconnect).not.toHaveBeenCalled();
-    expect(actions.resume).not.toHaveBeenCalled();
-    expect(actions.setMicrophoneMuted).not.toHaveBeenCalled();
-
-    act(() => store.setState(null));
-    rerender(<VoiceContents inputMode="text" messages={liveMessages} />);
-
-    expect(screen.getByText("Spoken request")).not.toBeNull();
-    expect(screen.getByText("Spoken reply")).not.toBeNull();
-    expect(screen.queryByRole("region", { name: "Voice session" })).toBeNull();
-    expect(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-    ).not.toBeNull();
-  });
-
-  test("toggles interruption by speaking in audio options and reveals manual handover", async () => {
-    const store = createVoiceSessionStore();
-    const state = {
-      canTakeTurn: true,
-      interruptionBySpeaking: true,
-      errorMessage: null,
-      microphoneLevel: 0,
-      microphoneMuted: false,
-      phase: "speaking" as const,
-    };
-    const setInterruptionBySpeaking = vi.fn((enabled: boolean) =>
-      store.setState({ ...state, interruptionBySpeaking: enabled }),
-    );
-    store.setActions({
-      end: vi.fn(),
-      pause: vi.fn(),
-      reconnect: vi.fn(),
-      resume: vi.fn(),
-      setMicrophoneMuted: vi.fn(),
-      takeTurn: vi.fn(),
-      setInterruptionBySpeaking,
-    });
-    store.setState(state);
-    render(
-      <VoiceSessionContext.Provider value={store}>
-        <AiAssistantContents
-          input=""
-          messages={[]}
-          onInputChange={noop}
-          onStop={noop}
-          onSubmit={noop}
-          status="ready"
-        />
-      </VoiceSessionContext.Provider>,
-    );
-    expect(screen.queryByRole("button", { name: "Your turn" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Audio options" }));
-    const preference = await screen.findByRole<HTMLInputElement>("checkbox", {
-      name: "Allow interruptions",
-    });
-    expect(preference.checked).toBe(true);
-    expect(preference.closest("div")?.querySelector("svg")).not.toBeNull();
-    fireEvent.click(preference);
-    await waitFor(() =>
-      expect(setInterruptionBySpeaking).toHaveBeenCalledWith(false),
-    );
-    expect(screen.queryByText("Audio options")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
-    expect(preference.checked).toBe(false);
-    expect(screen.getByRole("button", { name: "Your turn" })).not.toBeNull();
-    fireEvent.click(preference);
-    await waitFor(() =>
-      expect(setInterruptionBySpeaking).toHaveBeenLastCalledWith(true),
-    );
-    expect(preference.checked).toBe(true);
-    expect(screen.queryByRole("button", { name: "Your turn" })).toBeNull();
-  });
-
-  test("keeps Realtime playback and independent audio controls in the Voice dock", async () => {
-    const store = createVoiceSessionStore();
-    const actions = {
-      end: vi.fn(),
-      pause: vi.fn(),
-      readFullResponse: vi.fn(),
-      reconnect: vi.fn(),
-      repeatQuestion: vi.fn(),
-      resume: vi.fn(),
-      setInterruptionBySpeaking: vi.fn(),
-      setMicrophoneMuted: vi.fn(),
-      setSpeakerMuted: vi.fn(),
-      setSpeakerVolume: vi.fn(),
-      takeTurn: vi.fn(),
-    };
-    store.setActions(actions);
-    store.setState({
-      canReadFullResponse: true,
-      canRepeatQuestion: true,
-      canTakeTurn: true,
-      errorMessage: null,
-      microphoneLevel: 0.4,
-      microphoneMuted: false,
-      phase: "speaking",
-      speakerMuted: false,
-      speakerVolume: 0.4,
-    });
-    render(
-      <VoiceSessionContext.Provider value={store}>
-        <AiAssistantContents
-          input=""
-          messages={[]}
-          onInputChange={noop}
-          onStop={noop}
-          onSubmit={noop}
-          status="streaming"
-        />
-      </VoiceSessionContext.Provider>,
-    );
-
-    const dock = screen.getByRole("region", { name: "Voice session" });
-    expect(within(dock).getByText("Speaking")).not.toBeNull();
-    expect(
-      Array.from(
-        dock.querySelectorAll('[data-part="right-actions"] button'),
-        (button) => button.getAttribute("aria-label"),
-      ),
-    ).toEqual([
-      "Your turn",
-      "Stop AI response",
-      "Audio options",
-      "Mute microphone",
-      "End voice mode",
-    ]);
-    for (const label of [
-      "Mute microphone",
-      "Stop AI response",
-      "End voice mode",
-    ]) {
-      const button = within(dock).getByRole("button", { name: label });
-      const icon = button.querySelector("svg");
-      expect(icon?.getAttribute("viewBox")).toBe(
-        label === "Mute microphone" ? "0 0 20 20" : "0 0 24 24",
-      );
-      expect(icon?.getAttribute("width")).toBe("16");
-      expect(icon?.getAttribute("height")).toBe("16");
-      expect(within(button).queryByText(label)).toBeNull();
-    }
-
-    fireEvent.click(
-      within(dock).getByRole("button", { name: "Mute microphone" }),
-    );
-    fireEvent.click(
-      within(dock).getByRole("button", { name: "End voice mode" }),
-    );
-    fireEvent.click(within(dock).getByRole("button", { name: "Your turn" }));
-
-    expect(actions.setMicrophoneMuted).toHaveBeenCalledWith(true);
-    expect(actions.end).toHaveBeenCalledOnce();
-    expect(actions.takeTurn).toHaveBeenCalledOnce();
-
-    fireEvent.click(
-      within(dock).getByRole("button", { name: "Audio options" }),
-    );
-    const repeatQuestion = await screen.findByRole("button", {
-      name: "Repeat question",
-    });
-    fireEvent.click(repeatQuestion);
-    expect(actions.repeatQuestion).toHaveBeenCalledOnce();
-
-    const readFullResponse = screen.getByRole("button", {
-      name: "Read full reply",
-    });
-    fireEvent.click(readFullResponse);
-    expect(actions.readFullResponse).toHaveBeenCalledOnce();
-    expect(
-      screen.getByRole("checkbox", { name: "Allow interruptions" }),
-    ).not.toBeNull();
-
-    const speakerMute = screen.getByRole("button", { name: "Mute speaker" });
-    expect(speakerMute.querySelector("svg")).not.toBeNull();
-    expect(within(speakerMute).queryByText("Mute speaker")).toBeNull();
-    fireEvent.click(speakerMute);
-    expect(actions.setSpeakerMuted).toHaveBeenCalledWith(true);
-    expect(actions.setSpeakerVolume).not.toHaveBeenCalled();
-
-    const volume = screen.getByRole("slider", { name: "Speaker volume" });
-    expect(screen.getByText("40%")).not.toBeNull();
-    volume.focus();
-    fireEvent.keyDown(volume, { key: "ArrowRight" });
-    await waitFor(() =>
-      expect(actions.setSpeakerVolume).toHaveBeenCalledWith(0.45),
-    );
-    expect(actions.setSpeakerMuted).toHaveBeenCalledTimes(1);
-    actions.setSpeakerMuted.mockClear();
-    fireEvent.keyDown(volume, { key: "Home" });
-    await waitFor(() =>
-      expect(actions.setSpeakerVolume).toHaveBeenCalledWith(0),
-    );
-    expect(actions.setSpeakerMuted).not.toHaveBeenCalled();
-    expect(
-      within(dock)
-        .getByRole("button", { name: "Mute microphone" })
-        .closest('[data-scope="popover"][data-part="content"]'),
-    ).toBeNull();
-
-    act(() => {
-      store.setState({
-        errorMessage: null,
-        microphoneLevel: 0,
-        microphoneMuted: true,
-        phase: "speaking",
-        speakerMuted: true,
-        speakerVolume: 0.4,
-      });
-    });
-
-    expect(within(dock).getByText("Speaking")).not.toBeNull();
-    const speakerUnmute = screen.getByRole("button", {
-      name: "Unmute speaker",
-    });
-    expect(speakerUnmute.querySelector("svg")).not.toBeNull();
-    expect(within(speakerUnmute).queryByText("Unmute speaker")).toBeNull();
-    fireEvent.click(
-      within(dock).getByRole("button", { name: "Unmute microphone" }),
-    );
-
-    expect(actions.setMicrophoneMuted).toHaveBeenLastCalledWith(false);
-
-    act(() => {
-      store.setState({
-        errorMessage: null,
-        microphoneLevel: 0,
-        microphoneMuted: false,
-        notice: "We didn't catch that. Try again.",
-        phase: "listening",
-      });
-    });
-    expect(
-      within(dock).getByRole("status", { name: "Voice status" }).textContent,
-    ).toBe("Voice status: We didn't catch that. Try again.");
-    expect(
-      within(dock).getByText("We didn't catch that. Try again."),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: /Show .*Voice issue/ }),
-    ).toBeNull();
-    act(() => {
-      store.setState({
-        errorMessage: null,
-        microphoneLevel: 0,
-        microphoneMuted: false,
-        notice: null,
-        phase: "listening",
-      });
-    });
-    expect(within(dock).getByText("Listening")).toBeTruthy();
-  });
-
-  test("shows live Stop only while busy and keeps it independent from End", () => {
-    const store = createVoiceSessionStore();
-    const end = vi.fn();
-    const onStop = vi.fn();
-    store.setActions({ end, pause: noop });
-    store.setState({
-      errorMessage: null,
-      microphoneLevel: 0,
-      microphoneMuted: false,
-      phase: "speaking",
-    });
-    const props = {
-      input: "",
-      messages: [] as PetrinautAiMessage[],
-      onInputChange: noop,
-      onStop,
-      onSubmit: noop,
-    };
-    const rendered = render(
-      <VoiceSessionContext.Provider value={store}>
-        <AiAssistantContents {...props} status="ready" />
-      </VoiceSessionContext.Provider>,
-    );
-
-    expect(
-      screen.queryByRole("button", { name: "Stop AI response" }),
-    ).toBeNull();
-
-    rendered.rerender(
-      <VoiceSessionContext.Provider value={store}>
-        <AiAssistantContents {...props} status="submitted" />
-      </VoiceSessionContext.Provider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
-    expect(onStop).toHaveBeenCalledOnce();
-    expect(end).not.toHaveBeenCalled();
-
-    rendered.rerender(
-      <VoiceSessionContext.Provider value={store}>
-        <AiAssistantContents {...props} status="streaming" />
-      </VoiceSessionContext.Provider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
-    expect(onStop).toHaveBeenCalledTimes(2);
-    expect(end).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "End voice mode" }));
-    expect(end).toHaveBeenCalledOnce();
-    expect(onStop).toHaveBeenCalledTimes(2);
-
-    rendered.rerender(
-      <VoiceSessionContext.Provider value={store}>
-        <AiAssistantContents {...props} status="error" />
-      </VoiceSessionContext.Provider>,
-    );
-    expect(
-      screen.queryByRole("button", { name: "Stop AI response" }),
-    ).toBeNull();
-  });
-
-  test("defaults speaker state safely and restores audio-trigger focus", async () => {
-    const store = createVoiceSessionStore();
-    const setSpeakerMuted = vi.fn();
-    const setSpeakerVolume = vi.fn();
-    store.setActions({
-      end: vi.fn(),
-      pause: noop,
-      setSpeakerMuted,
-      setSpeakerVolume,
-    });
-    store.setState({
-      errorMessage: null,
-      microphoneLevel: 0,
-      microphoneMuted: false,
-      phase: "connected",
-    });
-    render(
-      <>
-        <VoiceSessionContext.Provider value={store}>
-          <AiAssistantContents
-            input=""
-            messages={[]}
-            onInputChange={noop}
-            onStop={noop}
-            onSubmit={noop}
-            status="ready"
-          />
-        </VoiceSessionContext.Provider>
-        <button type="button">Outside audio options</button>
-      </>,
-    );
-
-    const trigger = screen.getByRole("button", { name: "Audio options" });
-    trigger.focus();
-    fireEvent.click(trigger);
-    await waitFor(() =>
-      expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(
-        true,
-      ),
-    );
-    const speakerMute = screen.getByRole("button", {
-      name: "Mute speaker",
-    });
-    expect(speakerMute.getAttribute("aria-pressed")).toBe("false");
-    const volume = screen.getByRole("slider", { name: "Speaker volume" });
-    expect(volume.getAttribute("aria-valuenow")).toBe("100");
-
-    volume.focus();
-    fireEvent.keyDown(volume, { key: "ArrowLeft" });
-    await waitFor(() => expect(setSpeakerVolume).toHaveBeenCalledWith(0.95));
-    expect(setSpeakerMuted).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(volume, { key: "Escape" });
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("slider", { name: "Speaker volume" }),
-      ).toBeNull(),
-    );
-    expect(document.activeElement).toBe(trigger);
-
-    fireEvent.click(trigger);
-    await waitFor(() =>
-      expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(
-        true,
-      ),
-    );
-    const reopenedVolume = screen.getByRole("slider", {
-      name: "Speaker volume",
-    });
-    expect(reopenedVolume).not.toBeNull();
-    const outside = screen.getByRole("button", {
-      name: "Outside audio options",
-    });
-    await waitFor(() => {
-      fireEvent.pointerDown(outside, {
-        button: 0,
-        clientX: 100,
-        clientY: 100,
-        isPrimary: true,
-        pointerType: "mouse",
-      });
-      expect(
-        screen.queryByRole("slider", { name: "Speaker volume" }),
-      ).toBeNull();
-      expect(document.activeElement).toBe(trigger);
-    });
-  });
-
-  test.each([
-    "Couldn’t confirm your message was sent. Check the conversation before sending it again.",
-    "Those words weren’t sent. They’re in the composer to send when the assistant is ready.",
-  ])(
-    "contains a session warning in the warning popover until dismissed: %s",
-    async (warningMessage) => {
-      const store = createVoiceSessionStore();
-      const state = {
-        errorMessage: null,
-        microphoneLevel: 0,
-        microphoneMuted: false,
-        phase: "connected" as const,
-        warningMessage,
-      };
-      store.setState(state);
-      const end = vi.fn();
-      store.setActions({ end, pause: noop, setSpeakerVolume: vi.fn() });
-      render(
-        <VoiceSessionContext.Provider value={store}>
-          <AiAssistantContents
-            input=""
-            inputMode="voice"
-            messages={[]}
-            onInputChange={noop}
-            onStop={noop}
-            onSubmit={noop}
-            status="ready"
-          />
-        </VoiceSessionContext.Provider>,
-      );
-      const dock = screen.getByTestId("ai-voice-dock");
-      expect(
-        within(dock)
-          .getAllByRole("button")
-          .slice(0, 2)
-          .map((button) => button.getAttribute("aria-label")),
-      ).toEqual(["Show 1 Voice issue", "Audio options"]);
-      act(() => store.setActions({ end, pause: noop }));
-      expect(
-        within(dock)
-          .getAllByRole("button")
-          .slice(0, 1)
-          .map((button) => button.getAttribute("aria-label")),
-      ).toEqual(["Show 1 Voice issue"]);
-      expect(within(dock).getByText("Connected")).toBeTruthy();
-      expect(screen.queryByText(warningMessage)).toBeNull();
-      expect(within(dock).getByRole("status").textContent).toBe(
-        "Voice status: Connected",
-      );
-      fireEvent.click(
-        within(dock).getByRole("button", { name: "Show 1 Voice issue" }),
-      );
-      const warningTitle = warningMessage.split(". ")[0] ?? warningMessage;
-      expect(await screen.findByText(warningTitle)).toBeTruthy();
-      expect(within(dock).queryByText(warningMessage)).toBeNull();
-      expect(
-        screen.getByText(warningTitle).closest('[data-scope="toast"]'),
-      ).toBeNull();
-      act(() => {
-        store.setState({ ...state, phase: "thinking", microphoneLevel: 0.5 });
-      });
-      expect(screen.getAllByText(warningTitle)).toHaveLength(1);
-      act(() => {
-        store.setState({ ...state, warningMessage: null });
-      });
-      expect(screen.getByText(warningTitle)).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-      expect(screen.queryByText(warningMessage)).toBeNull();
-      expect(
-        screen.queryByRole("button", { name: /Show .*Voice issue/ }),
-      ).toBeNull();
-      fireEvent.click(
-        within(dock).getByRole("button", { name: "End voice mode" }),
-      );
-      expect(end).toHaveBeenCalledOnce();
-    },
-  );
-
-  test("contains voice failures in the dock without a toast", async () => {
-    const store = createVoiceSessionStore();
-    store.setState({
-      errorMessage: "Microphone unavailable. Check your browser permissions.",
-      microphoneLevel: 0,
-      microphoneMuted: false,
-      phase: "error",
-    });
-    const notify = vi.fn<AddNotification>(() => "notification-id");
-    render(
-      <TestEditorApi api={createTestEditorApi(undefined, { notify })}>
-        <VoiceSessionContext.Provider value={store}>
-          <AiAssistantContents
-            input=""
-            messages={[]}
-            onInputChange={noop}
-            onStop={noop}
-            onSubmit={noop}
-            status="ready"
-          />
-        </VoiceSessionContext.Provider>
-      </TestEditorApi>,
-    );
-
-    const dock = screen.getByTestId("ai-voice-dock");
-    fireEvent.click(
-      within(dock).getByRole("button", { name: "Show 1 Voice issue" }),
-    );
-    expect(await screen.findByText("Microphone unavailable")).toBeTruthy();
-    expect(
-      document.querySelector('[data-scope="toast"][data-part="root"]'),
-    ).toBeNull();
-    expect(notify).not.toHaveBeenCalled();
-  });
-
-  test("deduplicates voice failures locally and never calls the shared notifier", () => {
-    const store = createVoiceSessionStore();
-    const errorState = {
-      errorMessage: "Microphone unavailable. Check your browser permissions.",
-      microphoneLevel: 0,
-      microphoneMuted: false,
-      phase: "error" as const,
-    };
-    store.setState(errorState);
-    const firstAddNotification = vi.fn(() => "first-notification");
-    const secondAddNotification = vi.fn(() => "second-notification");
-    const renderWithNotifier = (addNotification: AddNotification) => (
-      <TestEditorApi
-        api={createTestEditorApi(undefined, { notify: addNotification })}
-      >
-        <VoiceSessionContext.Provider value={store}>
-          <AiAssistantContents
-            input=""
-            messages={[]}
-            onInputChange={noop}
-            onStop={noop}
-            onSubmit={noop}
-            status="ready"
-          />
-        </VoiceSessionContext.Provider>
-      </TestEditorApi>
-    );
-    const { rerender } = render(renderWithNotifier(firstAddNotification));
-
-    expect(firstAddNotification).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", { name: "Show 1 Voice issue" }),
-    ).toBeTruthy();
-    rerender(renderWithNotifier(secondAddNotification));
-    expect(secondAddNotification).not.toHaveBeenCalled();
-
-    act(() => {
-      store.setState({
-        errorMessage: null,
-        microphoneLevel: 0,
-        microphoneMuted: false,
-        phase: "listening",
-      });
-    });
-    act(() => {
-      store.setState(errorState);
-    });
-    expect(secondAddNotification).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", { name: "Show 1 Voice issue" }),
-    ).toBeTruthy();
-  });
-
-  test("isolates microphone-level updates from completed transcript messages", () => {
-    const VoiceLevel = () => {
-      const [level, setLevel] = useState(0);
-      return (
-        <button type="button" onClick={() => setLevel(0.75)}>
-          {`Microphone level ${level}`}
-        </button>
-      );
-    };
-
+  test("keeps system notes visible outside assistant activity", () => {
     render(
       <AiAssistantContents
         input=""
         messages={[
           {
-            id: "assistant-complete",
-            role: "assistant",
-            parts: [{ type: "text", state: "done", text: "Completed answer" }],
+            id: "host-note",
+            role: "system",
+            parts: [{ type: "text", text: "Host note" }],
           },
         ]}
         onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
-        voiceMode={<VoiceLevel />}
       />,
     );
 
-    expect(renderMarkdown).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Microphone level 0" }));
-    expect(
-      screen.getByRole("button", { name: "Microphone level 0.75" }),
-    ).not.toBeNull();
-    expect(renderMarkdown).toHaveBeenCalledOnce();
+    const note = screen.getByRole("note");
+    expect(note.textContent).toBe("Host note");
+    expect(note.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.queryByText("Activity")).toBeNull();
   });
-
-  test.each(["text", "voice"] as const)(
-    "keeps system notes visible outside assistant activity in %s mode",
-    (inputMode) => {
-      render(
-        <AiAssistantContents
-          input=""
-          inputMode={inputMode}
-          messages={[
-            {
-              id: "host-note",
-              role: "system",
-              parts: [{ type: "text", text: "Host note" }],
-            },
-          ]}
-          onInputChange={noop}
-          onStop={noop}
-          onSubmit={noop}
-          status="ready"
-        />,
-      );
-
-      const note = screen.getByRole("note");
-      expect(note.textContent).toBe("Host note");
-      expect(note.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-      expect(screen.queryByText("Activity")).toBeNull();
-    },
-  );
 
   test("keeps the streaming reply active beneath a trailing system note", () => {
     const { container } = render(
@@ -2165,51 +1339,46 @@ describe("AiAssistantContents", () => {
     expect(container.querySelector('[data-work-status="pending"]')).toBeNull();
   });
 
-  test.each(["text", "voice"] as const)(
-    "uses host presentation only for system notes in %s",
-    (inputMode) => {
-      const renderSystemMessage = vi.fn(() => <span>Custom host note</span>);
-      render(
-        <AiAssistantContents
-          input=""
-          inputMode={inputMode}
-          messages={[
-            {
-              id: "note",
-              role: "system",
-              parts: [{ type: "text", text: "Plain fallback" }],
-            },
-            {
-              id: "reply",
-              role: "assistant",
-              parts: [{ type: "text", text: "Assistant response" }],
-            },
-          ]}
-          renderSystemMessage={renderSystemMessage}
-          onInputChange={noop}
-          onStop={noop}
-          onSubmit={noop}
-          status="ready"
-        />,
-      );
-      expect(screen.getByRole("note").textContent).toBe("Custom host note");
-      expect(screen.queryByText("Plain fallback")).toBeNull();
-      expect(renderSystemMessage).toHaveBeenCalledOnce();
-      expect(renderSystemMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "note", role: "system" }),
-      );
-    },
-  );
+  test("uses host presentation only for system notes", () => {
+    const renderSystemMessage = vi.fn(() => <span>Custom host note</span>);
+    render(
+      <AiAssistantContents
+        input=""
+        messages={[
+          {
+            id: "note",
+            role: "system",
+            parts: [{ type: "text", text: "Plain fallback" }],
+          },
+          {
+            id: "reply",
+            role: "assistant",
+            parts: [{ type: "text", text: "Assistant response" }],
+          },
+        ]}
+        renderSystemMessage={renderSystemMessage}
+        onInputChange={noop}
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+      />,
+    );
+    expect(screen.getByRole("note").textContent).toBe("Custom host note");
+    expect(screen.queryByText("Plain fallback")).toBeNull();
+    expect(renderSystemMessage).toHaveBeenCalledOnce();
+    expect(renderSystemMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "note", role: "system" }),
+    );
+  });
 
   // The built-in suite's "hides a closed chat-only panel from the
   // accessibility tree" asserted the panel `aside`'s aria-hidden, which the
   // editor's plugin panel now owns and tests; the chat draws no `aside`.
-  test("keeps keyboard drafting available and protects clear-chat during active Voice mode", () => {
+  test("keeps keyboard drafting available while clearing the conversation is disabled", () => {
     render(
       <AiAssistantContents
         clearMessagesDisabled={true}
         input="Draft answer"
-        inputMode="voice"
         isOpen={true}
         messages={[
           {
@@ -2223,7 +1392,6 @@ describe("AiAssistantContents", () => {
         onStop={noop}
         onSubmit={noop}
         status="streaming"
-        voiceMode={<div>Active Voice mode</div>}
       />,
     );
 
@@ -2239,51 +1407,10 @@ describe("AiAssistantContents", () => {
     ).toBe(true);
   });
 
-  test("keeps one Voice header, transcript, and composer visible in Voice mode", () => {
-    const onInputModeChange = vi.fn();
+  test("marks only spoken user messages", () => {
     render(
       <AiAssistantContents
         input=""
-        inputMode="voice"
-        messages={[
-          {
-            id: "assistant-1",
-            role: "assistant",
-            parts: [{ type: "text", text: "Existing transcript" }],
-          },
-        ]}
-        onInputChange={noop}
-        onInputModeChange={onInputModeChange}
-        onStop={noop}
-        onSubmit={noop}
-        status="ready"
-        voiceMode={<div>Voice mode stage</div>}
-        voiceModeAvailable={true}
-      />,
-    );
-
-    expect(screen.getByText("Voice")).not.toBeNull();
-    expect(screen.getByText("Existing transcript")).not.toBeNull();
-    expect(screen.getByText("Voice mode stage")).not.toBeNull();
-    expect(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-    ).not.toBeNull();
-    expect(
-      screen.queryByRole("group", { name: "AI interaction mode" }),
-    ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Chat" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Interview" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" }));
-    expect(onInputModeChange).toHaveBeenCalledOnce();
-    expect(onInputModeChange).toHaveBeenCalledWith("voice");
-  });
-
-  test("marks only spoken user messages when switching from Voice to Chat", () => {
-    const contents = (inputMode: "voice" | "text") => (
-      <AiAssistantContents
-        input=""
-        inputMode={inputMode}
         messages={[
           {
             id: "voice-user",
@@ -2307,11 +1434,8 @@ describe("AiAssistantContents", () => {
         onStop={noop}
         onSubmit={noop}
         status="ready"
-      />
+      />,
     );
-    const { rerender } = render(contents("voice"));
-    expect(screen.queryByRole("img", { name: "Sent using voice" })).toBeNull();
-    rerender(contents("text"));
     expect(
       within(
         screen.getByText("Spoken workflow").closest("[data-role]")!,
@@ -2325,8 +1449,6 @@ describe("AiAssistantContents", () => {
         screen.getByText("Typed follow-up").closest("[data-role]")!,
       ).queryByRole("img", { name: "Sent using voice" }),
     ).toBeNull();
-    rerender(contents("voice"));
-    expect(screen.queryByRole("img", { name: "Sent using voice" })).toBeNull();
   });
 
   test("animates new spoken words without replacing earlier words or losing spacing", () => {
@@ -2482,7 +1604,6 @@ describe("AiAssistantContents", () => {
   });
 
   test.each([
-    ["", "ready", "Start voice mode"],
     ["Draft", "ready", "Send message"],
     ["Draft", "streaming", "Stop AI response"],
   ] as const)(
@@ -2494,11 +1615,9 @@ describe("AiAssistantContents", () => {
           input={input}
           messages={[]}
           onInputChange={noop}
-          onInputModeChange={noop}
           onStop={noop}
           onSubmit={noop}
           status={status}
-          voiceModeAvailable
         />,
       );
       const control = screen.getByRole("button", { name: "Host setting" });
@@ -2515,32 +1634,26 @@ describe("AiAssistantContents", () => {
   );
 
   test("keeps one trailing Brunch composer action", () => {
-    const onInputModeChange = vi.fn();
     render(
       <AiAssistantContents
         input=""
         messages={[]}
         onInputChange={noop}
-        onInputModeChange={onInputModeChange}
         onStop={noop}
         onSubmit={noop}
         primaryLabel="Chat"
         status="ready"
-        voiceModeAvailable
       />,
     );
 
-    const microphone = screen.getByRole("button", { name: "Start voice mode" });
+    const send = screen.getByRole("button", { name: "Send message" });
     const textarea = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
     expect(textarea.closest("form")?.querySelectorAll("button")).toHaveLength(
       1,
     );
-    expect(textarea.nextElementSibling?.contains(microphone)).toBe(true);
-    fireEvent.click(microphone);
-    expect(onInputModeChange).toHaveBeenCalledWith("voice");
+    expect(textarea.nextElementSibling?.contains(send)).toBe(true);
   });
 
   test("shows Brunch work hints and hides prompt chips while work is active", () => {
@@ -2562,7 +1675,6 @@ describe("AiAssistantContents", () => {
       ],
       promptChips: [{ id: "review", label: "Review", prompt: "Review" }],
       status: "streaming" as const,
-      voiceModeAvailable: true,
     };
     const view = render(
       <AiAssistantContents
@@ -2630,46 +1742,30 @@ describe("AiAssistantContents", () => {
   });
 
   test.each(["Chat", "AI assistant"])(
-    "switches the %s trailing action from Voice mode to Send for trimmed input",
+    "enables the %s Send only for trimmed input",
     (primaryLabel) => {
-      const onInputModeChange = vi.fn();
       const onSubmit = vi.fn();
       const props = {
         messages: [] as PetrinautAiMessage[],
         onInputChange: noop,
-        onInputModeChange,
         onStop: noop,
         onSubmit,
         primaryLabel,
         status: "ready" as const,
-        voiceModeAvailable: true,
       };
       const rendered = render(<AiAssistantContents {...props} input="" />);
-
-      const voiceButton = screen.getByRole("button", {
-        name: "Start voice mode",
-      });
-      expect(voiceButton.querySelector("svg")).not.toBeNull();
-      expect(voiceButton.parentElement?.getAttribute("data-scope")).toBe(
-        "tooltip",
-      );
-      fireEvent.click(voiceButton);
-
-      expect(onInputModeChange).toHaveBeenCalledOnce();
-      expect(onInputModeChange).toHaveBeenCalledWith("voice");
-      expect(onSubmit).not.toHaveBeenCalled();
+      const send = () =>
+        screen.getByRole<HTMLButtonElement>("button", {
+          name: "Send message",
+        });
+      expect(send().disabled).toBe(true);
 
       rendered.rerender(<AiAssistantContents {...props} input="   " />);
-      expect(
-        screen.getByRole("button", { name: "Start voice mode" }),
-      ).not.toBeNull();
+      expect(send().disabled).toBe(true);
 
       rendered.rerender(
         <AiAssistantContents {...props} input="  Create a queue  " />,
       );
-      expect(
-        screen.queryByRole("button", { name: "Start voice mode" }),
-      ).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
       expect(onSubmit).toHaveBeenCalledOnce();
@@ -2677,36 +1773,26 @@ describe("AiAssistantContents", () => {
   );
 
   test.each(["Chat", "AI assistant"])(
-    "prioritizes %s Stop and retains disabled Send without Voice mode",
+    "prioritizes %s Stop and retains disabled Send",
     (primaryLabel) => {
       const onStop = vi.fn();
       const props = {
         input: "Draft",
         messages: [] as PetrinautAiMessage[],
         onInputChange: noop,
-        onInputModeChange: noop,
         onStop,
         onSubmit: vi.fn(),
         primaryLabel,
         status: "streaming" as const,
-        voiceModeAvailable: true,
       };
       const rendered = render(<AiAssistantContents {...props} />);
 
-      expect(
-        screen.queryByRole("button", { name: "Start voice mode" }),
-      ).toBeNull();
       expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
       expect(onStop).toHaveBeenCalledOnce();
 
       rendered.rerender(
-        <AiAssistantContents
-          {...props}
-          input=""
-          status="ready"
-          voiceModeAvailable={false}
-        />,
+        <AiAssistantContents {...props} input="" status="ready" />,
       );
 
       expect(
@@ -3071,90 +2157,82 @@ describe("AiAssistantContents", () => {
     expect(screen.queryByText(/Brunch/u)).toBeNull();
   });
 
-  test.each(["voice", "text"] as const)(
-    "keeps Activity off Live's spoken reply message (%s)",
-    (inputMode) => {
-      const request: PetrinautAiMessage = {
-        id: "request",
-        role: "user",
-        metadata: { source: "voice" },
-        parts: [{ type: "text", text: "Review this model" }],
-      };
-      const spokenReply: PetrinautAiMessage = {
-        id: "voice-reply:request",
-        role: "assistant",
-        metadata: { source: "voice" },
-        parts: [
+  test("keeps Activity off Live's spoken reply message", () => {
+    const request: PetrinautAiMessage = {
+      id: "request",
+      role: "user",
+      metadata: { source: "voice" },
+      parts: [{ type: "text", text: "Review this model" }],
+    };
+    const spokenReply: PetrinautAiMessage = {
+      id: "voice-reply:request",
+      role: "assistant",
+      metadata: { source: "voice" },
+      parts: [
+        {
+          type: "data-voiceAgentReply",
+          data: { text: "I hear you.", state: "done" },
+        },
+      ],
+    };
+    const props = {
+      input: "",
+      onInputChange: noop,
+      onStop: noop,
+      onSubmit: noop,
+      primaryLabel: "Chat",
+    };
+    const replyTurn = () =>
+      screen
+        .getByText("I hear you.")
+        .closest<HTMLElement>('[data-role="assistant"]')!;
+    const { rerender } = render(
+      <AiAssistantContents
+        {...props}
+        messages={[request, spokenReply]}
+        status="submitted"
+      />,
+    );
+
+    expect(replyTurn().querySelector("[data-work-status]")).toBeNull();
+    const waiting = within(screen.getByTestId("ai-transcript")).getByRole(
+      "status",
+    );
+    expect(waiting.textContent).toBe("Working…");
+    expect(replyTurn().nextElementSibling?.contains(waiting)).toBe(true);
+
+    rerender(
+      <AiAssistantContents
+        {...props}
+        messages={[
+          request,
+          spokenReply,
           {
-            type: "data-voiceAgentReply",
-            data: { text: "I hear you.", state: "done" },
+            id: "response",
+            role: "assistant",
+            parts: [{ type: "reasoning", text: "Inspect", state: "streaming" }],
           },
-        ],
-      };
-      const props = {
-        input: "",
-        inputMode,
-        onInputChange: noop,
-        onStop: noop,
-        onSubmit: noop,
-        primaryLabel: "Chat",
-      };
-      const replyTurn = () =>
-        screen
-          .getByText("I hear you.")
-          .closest<HTMLElement>('[data-role="assistant"]')!;
-      const { rerender } = render(
-        <AiAssistantContents
-          {...props}
-          messages={[request, spokenReply]}
-          status="submitted"
-        />,
-      );
+        ]}
+        status="streaming"
+      />,
+    );
 
-      expect(replyTurn().querySelector("[data-work-status]")).toBeNull();
-      const waiting = within(screen.getByTestId("ai-transcript")).getByRole(
-        "status",
-      );
-      expect(waiting.textContent).toBe("Working…");
-      expect(replyTurn().nextElementSibling?.contains(waiting)).toBe(true);
+    expect(replyTurn().querySelector("[data-work-status]")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Working…" })).toHaveLength(1);
+    expect(document.querySelector('[data-work-status="pending"]')).toBeNull();
 
-      rerender(
-        <AiAssistantContents
-          {...props}
-          messages={[
-            request,
-            spokenReply,
-            {
-              id: "response",
-              role: "assistant",
-              parts: [
-                { type: "reasoning", text: "Inspect", state: "streaming" },
-              ],
-            },
-          ]}
-          status="streaming"
-        />,
-      );
+    rerender(
+      <AiAssistantContents
+        {...props}
+        messages={[request, spokenReply]}
+        status="ready"
+        stopped
+      />,
+    );
 
-      expect(replyTurn().querySelector("[data-work-status]")).toBeNull();
-      expect(screen.getAllByRole("button", { name: "Working…" })).toHaveLength(
-        1,
-      );
-      expect(document.querySelector('[data-work-status="pending"]')).toBeNull();
-
-      rerender(
-        <AiAssistantContents
-          {...props}
-          messages={[request, spokenReply]}
-          status="ready"
-          stopped
-        />,
-      );
-
-      expect(replyTurn().textContent).not.toContain("Response stopped");
-      expect(screen.getByText("Response stopped")).not.toBeNull();
-    },
-  );
+    expect(replyTurn().textContent).not.toContain("Response stopped");
+    expect(screen.getByText("Response stopped")).not.toBeNull();
+  });
 
   test("keeps Brunch prompt chips mounted but inaccessible while waiting", () => {
     const props = {
@@ -3359,7 +2437,7 @@ describe("AiAssistantContents", () => {
     expect(assistantMessage()?.className).toContain("p_[6px_0]");
   });
 
-  test("uses the default text label and switches it to Voice", () => {
+  test("uses the default text label", () => {
     const props = {
       input: "",
       messages: [],
@@ -3368,71 +2446,22 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
       status: "ready" as const,
     };
-    const { rerender } = render(<AiAssistantContents {...props} />);
+    render(<AiAssistantContents {...props} />);
     expect(screen.getByText("AI")).not.toBeNull();
-
-    rerender(
-      <AiAssistantContents
-        {...props}
-        additionalTab={{ label: "Ledger", content: <p>Ledger body</p> }}
-        inputMode="voice"
-      />,
-    );
-    expect(screen.getByRole("tab", { name: "Voice" })).not.toBeNull();
   });
 
-  test("shows the host transcript label, switching Brunch Chat to Voice", () => {
+  test("shows the host transcript label", () => {
     const props = {
       additionalTab: { label: "Ledger", content: <p>Ledger body</p> },
       input: "",
-      inputMode: "voice" as const,
       messages: [],
       onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
     };
-    const { rerender } = render(
-      <AiAssistantContents
-        {...props}
-        inputMode="text"
-        primaryLabel="Copilot"
-      />,
-    );
+    render(<AiAssistantContents {...props} primaryLabel="Copilot" />);
     expect(screen.getByRole("tab", { name: "Copilot" })).not.toBeNull();
-
-    rerender(<AiAssistantContents {...props} primaryLabel="Chat" />);
-    expect(screen.getByRole("tab", { name: "Voice" })).not.toBeNull();
-  });
-
-  test("announces spoken-turn thinking without naming the assistant", () => {
-    render(
-      <AiAssistantContents
-        input=""
-        inputMode="voice"
-        messages={[
-          {
-            id: "user-1",
-            role: "user",
-            parts: [{ type: "text", text: "Build a queue" }],
-          },
-          {
-            id: "assistant-1",
-            role: "assistant",
-            parts: [
-              { type: "reasoning", text: "Planning", state: "streaming" },
-            ],
-          },
-        ]}
-        onInputChange={noop}
-        onStop={noop}
-        onSubmit={noop}
-        status="streaming"
-      />,
-    );
-
-    expect(screen.getByRole("status", { name: "Thinking" })).not.toBeNull();
-    expect(screen.queryByRole("status", { name: /Brunch/u })).toBeNull();
   });
 
   test("renders streamed markdown and collapsed reasoning", async () => {
@@ -3636,7 +2665,6 @@ describe("AiAssistantContents", () => {
     });
     const props = {
       input: "",
-      inputMode: "voice" as const,
       onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
@@ -5079,7 +4107,7 @@ describe("AiAssistantContents Markdown and actions", () => {
     expect(container.querySelector("[href^='javascript']")).toBeNull();
   });
 
-  test("prioritizes Stop and retains disabled Send without Voice mode", () => {
+  test("prioritizes Stop and retains disabled Send", () => {
     const onStop = vi.fn();
     const props = {
       input: "Draft",
@@ -5088,24 +4116,15 @@ describe("AiAssistantContents Markdown and actions", () => {
       onStop,
       onSubmit: vi.fn(),
       status: "streaming" as const,
-      voiceModeAvailable: true,
     };
     const rendered = render(<AiAssistantContents {...props} />);
 
-    expect(
-      screen.queryByRole("button", { name: "Start voice mode" }),
-    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
     expect(onStop).toHaveBeenCalledOnce();
 
     rendered.rerender(
-      <AiAssistantContents
-        {...props}
-        input=""
-        status="ready"
-        voiceModeAvailable={false}
-      />,
+      <AiAssistantContents {...props} input="" status="ready" />,
     );
 
     expect(
@@ -5115,44 +4134,26 @@ describe("AiAssistantContents Markdown and actions", () => {
     ).toBe(true);
   });
 
-  test("switches the trailing action from Voice mode to Send for trimmed input", () => {
-    const onInputModeChange = vi.fn();
+  test("enables Send only for trimmed input", () => {
     const onSubmit = vi.fn();
     const props = {
       messages: [] as PetrinautAiMessage[],
       onInputChange: noop,
-      onInputModeChange,
       onStop: noop,
       onSubmit,
       status: "ready" as const,
-      voiceModeAvailable: true,
     };
     const rendered = render(<AiAssistantContents {...props} input="" />);
-
-    const voiceButton = screen.getByRole("button", {
-      name: "Start voice mode",
-    });
-    expect(voiceButton.querySelector("svg")).not.toBeNull();
-    expect(voiceButton.parentElement?.getAttribute("data-scope")).toBe(
-      "tooltip",
-    );
-    fireEvent.click(voiceButton);
-
-    expect(onInputModeChange).toHaveBeenCalledOnce();
-    expect(onInputModeChange).toHaveBeenCalledWith("voice");
-    expect(onSubmit).not.toHaveBeenCalled();
+    const send = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: "Send message" });
+    expect(send().disabled).toBe(true);
 
     rendered.rerender(<AiAssistantContents {...props} input="   " />);
-    expect(
-      screen.getByRole("button", { name: "Start voice mode" }),
-    ).not.toBeNull();
+    expect(send().disabled).toBe(true);
 
     rendered.rerender(
       <AiAssistantContents {...props} input="  Create a queue  " />,
     );
-    expect(
-      screen.queryByRole("button", { name: "Start voice mode" }),
-    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(onSubmit).toHaveBeenCalledOnce();
@@ -5806,12 +4807,9 @@ describe("questions docked on the composer", () => {
     );
   });
 
-  test("Send moves past a question left empty, and Voice stays reachable beside it", () => {
-    const onInputModeChange = vi.fn();
+  test("Send moves past a question left empty", () => {
     const { onSendAnswer } = renderDock({
       messages: [opening, asking(three)],
-      onInputModeChange,
-      voiceModeAvailable: true,
     });
     fireEvent.click(option("Stays open"));
     send("Continue to next question");
@@ -5822,8 +4820,6 @@ describe("questions docked on the composer", () => {
 
     fireEvent.keyDown(composer(), { key: "Enter" });
     expect(screen.getByText("Question 3/3 · Production demand")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" }));
-    expect(onInputModeChange).toHaveBeenCalledExactlyOnceWith("voice");
     send("Send answers");
     expect(onSendAnswer).toHaveBeenCalledExactlyOnceWith(
       "1. Quarantined shipment: It stays counted as an open order\n\nNot answered yet: Recent order, Production demand.",
@@ -6057,7 +5053,6 @@ describe("questions docked on the composer", () => {
         ],
       },
     ],
-    ["in Voice mode", { inputMode: "voice" as const }],
     [
       "once the person has answered",
       {

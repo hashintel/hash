@@ -41,7 +41,7 @@ const messageStyle = cva({
         alignSelf: "stretch",
         gap: "1",
         padding: "[6px 0]",
-        '&[data-input-mode="text"]': {
+        '&[data-role="assistant"]': {
           paddingY: "1",
           '& > [data-answer="brunch"]:not(:first-child)': { marginTop: "1" },
           "@media (hover: hover) and (pointer: fine)": {
@@ -165,7 +165,6 @@ const StreamingWords = ({
 type BrunchMessageProps = Omit<TranscriptProps, "messages"> & {
   message: PetrinautAiMessage;
   renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
-  voice: boolean;
   active: boolean;
   canRetry: boolean;
   latestAnswer: boolean;
@@ -192,7 +191,6 @@ const BrunchMessage = memo(
     onCancelExperiment,
     resolveToolPresentation,
     renderSystemMessage,
-    voice,
     active,
     stopped,
     canRetry,
@@ -260,28 +258,23 @@ const BrunchMessage = memo(
           ))}
         </div>
       ) : null;
-    // Voice renders the written answer inside the fold; Chat renders it below.
     const showWork =
       role === "assistant" &&
       (active ||
         wasStopped ||
         work.reasoning.length > 0 ||
-        work.tools.length > 0 ||
-        (voice && answers.length > 0));
+        work.tools.length > 0);
 
     return (
       <div
         className={messageStyle({ role })}
         data-role={role}
-        data-input-mode={voice ? "voice" : "text"}
         data-latest-answer={latestAnswer || undefined}
         data-voice-origin={message.metadata?.source === "voice" || undefined}
       >
         {role === "user" && (
           <div className={userTextStyle} data-user-bubble>
-            {!voice && message.metadata?.source === "voice" && (
-              <SentUsingVoiceMark />
-            )}
+            {message.metadata?.source === "voice" && <SentUsingVoiceMark />}
             <div className={css({ minWidth: "[0]" })}>
               {answers.map((item) => (
                 <div key={item.key}>
@@ -316,7 +309,7 @@ const BrunchMessage = memo(
               <AiAssistantReasoning
                 key={item.key}
                 isStreaming={active && item.part.state === "streaming"}
-                expandWhileStreaming={!voice}
+                expandWhileStreaming
                 part={item.part}
               />
             ))}
@@ -332,31 +325,9 @@ const BrunchMessage = memo(
                 handlersRef.current.onSelectToolTarget?.(target)
               }
             />
-            {voice && writtenAnswer}
-            {voice && active && !writtenAnswer && (
-              <div className={answerStyle} role="status" aria-label="Thinking">
-                {["92%", "74%", "46%"].map((width) => (
-                  <span
-                    key={width}
-                    style={{ width }}
-                    className={css({
-                      display: "block",
-                      height: "[10px]",
-                      marginY: "2",
-                      borderRadius: "sm",
-                      backgroundColor: "neutral.a30",
-                      animation: "[pulse 1.6s ease-in-out infinite]",
-                      "@media (prefers-reduced-motion: reduce)": {
-                        animation: "none",
-                      },
-                    })}
-                  />
-                ))}
-              </div>
-            )}
           </BrunchWorkFold>
         )}
-        {role === "assistant" && !voice && writtenAnswer}
+        {role === "assistant" && writtenAnswer}
         {cards.map((item) =>
           item.type === "experiment" ? (
             <ExperimentCard
@@ -397,7 +368,7 @@ const BrunchMessage = memo(
         {role === "assistant" && wasStopped && (
           <div className={stoppedNoteStyle}>Response stopped</div>
         )}
-        {role === "assistant" && !voice && writtenAnswer && !active && (
+        {role === "assistant" && writtenAnswer && !active && (
           <div
             className={css({
               display: "flex",
@@ -454,7 +425,6 @@ export const BrunchTranscript = ({
   busy,
   canRetry,
   renderSystemMessage,
-  voice,
   ...messageProps
 }: TranscriptProps & {
   busy: boolean;
@@ -463,7 +433,6 @@ export const BrunchTranscript = ({
   /** The turn ended because a tool follow-up came back with nothing. */
   noReply: boolean;
   renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
-  voice: boolean;
 }) => {
   const firstUserIndex = messages.findIndex(
     (message) => message.role === "user",
@@ -491,7 +460,6 @@ export const BrunchTranscript = ({
           renderSystemMessage={
             message.role === "system" ? renderSystemMessage : undefined
           }
-          voice={voice}
           latestAnswer={message.id === latestAnswerId}
           canRetry={canRetry && firstUserIndex >= 0 && index > firstUserIndex}
           active={
@@ -504,7 +472,6 @@ export const BrunchTranscript = ({
         <div
           className={messageStyle({ role: "assistant" })}
           data-role="assistant"
-          data-input-mode={voice ? "voice" : "text"}
         >
           <BrunchWorkPending label="Working…" />
         </div>
