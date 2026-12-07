@@ -73,6 +73,7 @@ export type AiFlowActionDefinitionId =
  * Activities that are registered to the 'integration' temporal task queue.
  */
 export type IntegrationFlowActionDefinitionId =
+  | "enrichCompany"
   | "getHistoricalFlightArrivals"
   | "getLiveFlightPositions"
   | "getScheduledFlights"
@@ -1434,6 +1435,99 @@ const aiFlowActionDefinitionsAsConst = {
 >;
 
 const integrationFlowActionDefinitionsAsConst = {
+  enrichCompany: {
+    actionDefinitionId: "enrichCompany",
+    activitySettings: slowlyHeartbeatingActivitySettings,
+    name: "Enrich Company",
+    description:
+      "Look a company up by its domain or LinkedIn URL and return what is known about it. Each lookup that finds the company is paid for.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "company",
+        description:
+          "The company's domain, e.g. 'hash.ai', or its LinkedIn URL, which matches more accurately.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Boolean",
+        name: "found",
+        description:
+          "Whether the company was found. If not, the step still succeeds and no other output is set.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Text",
+        name: "name",
+        description: "The company's name.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "description",
+        description: "What the company does.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "industry",
+        description: "The company's industry.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "website",
+        description: "The company's website URL.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "domain",
+        description: "The company's domain, e.g. 'hash.ai'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Number",
+        name: "employeeCount",
+        description: "How many people the company employs.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "size",
+        description: "The company's size as a range, e.g. '11-50 employees'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "country",
+        description:
+          "The country the company is based in, as a two-letter code, e.g. 'GB'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Number",
+        name: "founded",
+        description: "The year the company was founded.",
+        array: false,
+        required: false,
+      },
+    ],
+  },
   getHistoricalFlightArrivals: {
     actionDefinitionId: "getHistoricalFlightArrivals",
     activitySettings: slowlyHeartbeatingActivitySettings,

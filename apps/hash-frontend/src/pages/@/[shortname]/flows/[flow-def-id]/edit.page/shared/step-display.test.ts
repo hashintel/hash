@@ -21,6 +21,7 @@ describe("getListedActionGroups", () => {
       ["People", ["Ask a person"]],
       ["Messages", ["Send email", "Draft email"]],
       ["Documents", ["Fetch file"]],
+      ["Research", ["Enrich company"]],
       [
         "Entities",
         ["Find entities", "Read entity", "Create entity", "Update entity"],

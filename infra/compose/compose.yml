@@ -883,3 +883,5 @@ services:
       HASH_TEMPORAL_SERVER_PORT: "7233"
       HASH_OTLP_ENDPOINT: "http://otel-collector:4317"
       INTERNAL_API_KEY: "${INTERNAL_API_KEY:-development-api-key}"
+      CLAY_API_KEY: "${CLAY_API_KEY:-}"
+      CLAY_ENRICH_COMPANY_ROUTINE_ID: "${CLAY_ENRICH_COMPANY_ROUTINE_ID:-}"

@@ -1,6 +1,7 @@
 import { wrapFlowActionActivities } from "@local/hash-backend-utils/flows/wrap-flow-action-activities";
 
 import { createAviationActivities } from "./flow-activities/aviation-activities.js";
+import { createEnrichmentActivities } from "./flow-activities/enrichment-activities.js";
 import { createIntegrationActivities } from "./flow-activities/integration-activities.js";
 
 import type { CreateFlowActivities } from "@local/hash-backend-utils/flows";
@@ -12,5 +13,6 @@ export const createFlowActivities: CreateFlowActivities<
 > = ({ graphApiClient }: { graphApiClient: GraphApi }) =>
   wrapFlowActionActivities<IntegrationFlowActionDefinitionId>({
     ...createAviationActivities({ graphApiClient }),
+    ...createEnrichmentActivities(),
     ...createIntegrationActivities({ graphApiClient }),
   });

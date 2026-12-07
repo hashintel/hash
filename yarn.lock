@@ -809,6 +809,7 @@ __metadata:
     "@tsconfig/bases": "catalog:"
     "@types/dotenv-flow": "npm:3.3.3"
     "@types/node": "catalog:"
+    "@vitest/coverage-istanbul": "catalog:"
     cache-manager: "npm:5.7.6"
     dotenv-flow: "npm:3.3.0"
     eslint: "npm:9.39.4"
@@ -816,6 +817,7 @@ __metadata:
     tsx: "catalog:"
     typescript: "catalog:"
     uuid: "npm:14.0.0"
+    vitest: "catalog:"
     wait-on: "npm:9.0.1"
   languageName: unknown
   linkType: soft
