@@ -69,7 +69,8 @@ pub struct Broker {
 }
 
 impl Broker {
-    /// Connects to the broker at `url` and declares every queue.
+    /// Connects to the broker at `url` and declares every queue. An `amqps://` URL connects over
+    /// TLS and verifies the broker's certificate against the system's trusted roots.
     ///
     /// # Errors
     ///

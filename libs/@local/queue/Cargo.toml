@@ -23,7 +23,7 @@ hash-doc-mermaid = { workspace = true }
 # Private third-party dependencies
 derive_more  = { workspace = true, features = ["display", "error"] }
 futures-util = { workspace = true }
-lapin        = { workspace = true, features = ["default-runtime"] }
+lapin        = { workspace = true, features = ["default-runtime", "rustls"] }
 serde_json   = { workspace = true }
 tokio        = { workspace = true, features = ["time"] }
 tracing      = { workspace = true }
