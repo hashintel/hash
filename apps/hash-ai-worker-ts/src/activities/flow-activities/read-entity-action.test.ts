@@ -161,7 +161,7 @@ describe("readEntityAction", () => {
     async ({ kind, value }) => {
       const { code, message, contents } = await read(kind, value);
       expect(code).toBe(StatusCode.InvalidArgument);
-      expect(message).toContain(`is read as ${kind}`);
+      expect(message).toContain(`can't be read as ${kind}: `);
       expect(contents).toEqual([]);
     },
   );

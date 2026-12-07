@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { isEntityId, validateVersionedUrl } from "@blockprotocol/type-system";
+import {
+  isEntityId,
+  validateBaseUrl,
+  validateVersionedUrl,
+} from "@blockprotocol/type-system";
 
 import { isIsoDate, parseDateTime } from "./datetime.js";
 import {
@@ -12,7 +16,6 @@ import {
 } from "./types.js";
 
 import type { ConditionNode } from "./filter-condition.js";
-import type { EntityProperty } from "./read-entity.js";
 import type {
   EntityQuery,
   PayloadKind,
@@ -119,11 +122,6 @@ const payloadKindSchema = z.enum(allPayloadKinds);
  * depend on the kind of the items it's applied to, so `validateSubject`, `validateCondition`, `validateSortKey` and
  * `validateAggregation` check them where that kind is known.
  */
-const entityPropertySchema = z.object({
-  kind: z.literal("entityProperty"),
-  propertyTypeBaseUrl: baseUrlSchema,
-});
-
 const valueSubjectSchemas = [
   z.object({ kind: z.literal("input"), payloadKind: payloadKindSchema }),
   z.object({
@@ -131,7 +129,11 @@ const valueSubjectSchemas = [
     path: z.array(z.string()),
     payloadKind: payloadKindSchema,
   }),
-  entityPropertySchema.extend({ payloadKind: payloadKindSchema }),
+  z.object({
+    kind: z.literal("entityProperty"),
+    propertyTypeBaseUrl: baseUrlSchema,
+    payloadKind: payloadKindSchema,
+  }),
 ] as const;
 
 const valueSubjectSchema = z.discriminatedUnion("kind", valueSubjectSchemas);
@@ -211,8 +213,14 @@ export const payloadKindSchemas = {
     unit: z.enum(["seconds", "minutes", "hours", "days", "weeks"]),
   }),
   EntityId: entityIdSchema,
-  /* That its base URL is valid is checked by Read entity's own check, as for a condition's subject. */
-  EntityProperty: typed<EntityProperty>(entityPropertySchema),
+  EntityProperty: z.object({
+    kind: z.literal("entityProperty"),
+    propertyTypeBaseUrl: typed<BaseUrl>(
+      z.string().refine((value) => validateBaseUrl(value).type === "Ok", {
+        message: "Expected a property type base URL",
+      }),
+    ),
+  }),
   EntityQuery: z.object({
     filter: graphObject<EntityQuery["filter"]>(),
     includeDrafts: z.boolean().optional(),

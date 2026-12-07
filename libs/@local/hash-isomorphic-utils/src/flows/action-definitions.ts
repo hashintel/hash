@@ -6,7 +6,7 @@ import {
 } from "./entity-steps.js";
 import { checkConditionInput, filterableKinds } from "./filter-condition.js";
 import { maxDraftMessageEntities, maxEntitiesPerStep } from "./limits.js";
-import { checkReadEntityInputs, readEntityKinds } from "./read-entity.js";
+import { readEntityKinds } from "./read-entity.js";
 import { checkSortKeyInput } from "./sort-key.js";
 import { checkTakeCountInput } from "./take-count.js";
 import { allPayloadKinds } from "./types.js";
@@ -1316,7 +1316,6 @@ const aiFlowActionDefinitionsAsConst = {
         required: false,
       },
     ],
-    check: checkReadEntityInputs,
   },
   takeFirst: {
     actionDefinitionId: "takeFirst",

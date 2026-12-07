@@ -141,6 +141,12 @@ describe("payloadKindSchemas", () => {
     ["Duration", { amount: 1, unit: "months" }, "unit"],
     ["Duration", { amount: Number.POSITIVE_INFINITY, unit: "days" }, "amount"],
     ["EntityId", "not-an-entity-id", ""],
+    [
+      "EntityProperty",
+      { kind: "entityProperty", propertyTypeBaseUrl: `${nameProperty}v/1` },
+      "propertyTypeBaseUrl",
+    ],
+    ["EntityProperty", { kind: "entityType" }, "kind"],
     ["EntityQuery", { filter: { all: [] }, limit: -1 }, "limit"],
     ["EntityQuery", { limit: 1 }, "filter"],
     [

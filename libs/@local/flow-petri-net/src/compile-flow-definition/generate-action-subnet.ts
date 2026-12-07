@@ -37,8 +37,8 @@ import type {
 
 /**
  * The colour a port is typed by. An input or output that takes its kind from an input (`kindFrom`), or that a
- * `kindFrom` names, and an output whose kind is a type parameter, has the step's resolved kind. Any other input accepting several kinds has a `oneOf` colour
- * of them, whose tokens say which kind they carry.
+ * `kindFrom` names, and an output whose kind is a type parameter, has the step's resolved kind. Any other input
+ * accepting several kinds has a `oneOf` colour of them, whose tokens say which kind they carry.
  */
 const portColor = (
   definition:

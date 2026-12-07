@@ -1847,17 +1847,13 @@ describe("validateFlowDefinition", () => {
   describe("readEntity steps", () => {
     const emailUrl = "https://example.com/types/property-type/email/";
 
-    const property = (overrides: Record<string, unknown> = {}) => ({
+    const property = {
       kind: "constant",
       payload: {
         kind: "EntityProperty",
-        value: {
-          kind: "entityProperty",
-          propertyTypeBaseUrl: emailUrl,
-          ...overrides,
-        },
+        value: { kind: "entityProperty", propertyTypeBaseUrl: emailUrl },
       },
-    });
+    };
 
     const readDefinition = (params: {
       property?: unknown;
@@ -1888,7 +1884,7 @@ describe("validateFlowDefinition", () => {
           description: "",
           inputs: {
             entityId: { kind: "flow-input", inputName: "person" },
-            property: params.property ?? property(),
+            property: params.property ?? property,
           },
           ...(params.typeArguments === null
             ? {}
@@ -1915,7 +1911,7 @@ describe("validateFlowDefinition", () => {
       );
 
     it.each([
-      { name: "a constant", property: property() },
+      { name: "a constant", property },
       {
         name: "a flow input",
         property: { kind: "flow-input", inputName: "property" },
@@ -1992,48 +1988,6 @@ describe("validateFlowDefinition", () => {
           code: "invalidTypeArgument",
           message,
           path: ["steps", 0, "typeArguments", parameter],
-        },
-      ]);
-    });
-
-    it.each<{
-      name: string;
-      overrides: Record<string, unknown>;
-      message: string;
-      /** Part of the message for a constant that isn't an entity property's shape. */
-      constantMessage?: string;
-    }>([
-      {
-        name: "a property type versioned URL rather than a base URL",
-        overrides: {
-          propertyTypeBaseUrl:
-            "https://example.com/types/property-type/email/v/1",
-        },
-        message: "The property to read requires a property type base URL.",
-      },
-      {
-        name: "a subject other than an entity property",
-        overrides: { kind: "entityType" },
-        message: "The property to read must be an entity property subject.",
-        constantMessage: "A EntityProperty constant is invalid at kind:",
-      },
-    ])("rejects $name", ({ overrides, message, constantMessage }) => {
-      expect(errorsOf({ property: property(overrides) })).toEqual([
-        ...(constantMessage
-          ? [
-              {
-                severity: "error",
-                code: "invalidConstant",
-                message: expect.stringContaining(constantMessage),
-                path: ["steps", 0, "inputs", "property", "payload", "value"],
-              },
-            ]
-          : []),
-        {
-          severity: "error",
-          code: "invalidInput",
-          message,
-          path: ["steps", 0, "inputs", "property"],
         },
       ]);
     });

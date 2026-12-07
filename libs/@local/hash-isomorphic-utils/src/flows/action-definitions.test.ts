@@ -124,8 +124,18 @@ describe("action input defaults", () => {
 });
 
 describe("action type parameters", () => {
-  it("declares every type parameter used by an action's outputs, with at least one kind", () => {
+  it("declares every type parameter used by an action's outputs, with at least one kind, under a name no input has", () => {
     for (const definition of Object.values(actionDefinitions)) {
+      /* A step's subnet is keyed by its kind sources' input names and its type parameters' names together. */
+      const typeParameterNames = Object.keys(definition.typeParameters ?? {});
+
+      expect(
+        definition.inputs
+          .map(({ name }) => name)
+          .filter((name) => typeParameterNames.includes(name)),
+        `The inputs of action "${definition.actionDefinitionId}" named as a type parameter`,
+      ).toEqual([]);
+
       for (const output of definition.outputs) {
         if (!("typeParameter" in output)) {
           continue;
