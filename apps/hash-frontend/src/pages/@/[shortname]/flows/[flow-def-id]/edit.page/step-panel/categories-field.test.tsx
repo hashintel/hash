@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { createFlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
@@ -8,8 +8,6 @@ import { createFlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor
 import { CategoriesField } from "./categories-field";
 
 import type { Category } from "@local/hash-isomorphic-utils/flows/category";
-
-vi.mock("./input-field", () => ({ InputField: () => null }));
 
 const { classify } = actionDefinitions;
 const categoriesInput = classify.inputs.find(
