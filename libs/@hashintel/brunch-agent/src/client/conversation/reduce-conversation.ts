@@ -27,6 +27,12 @@ export type ConversationSend<Context = unknown> = {
    */
   readonly context: Context | undefined;
   readonly state: "sending" | "confirming" | "admitted" | "unconfirmed";
+  /**
+   * Set once the person retries the send after it was unconfirmed: an earlier
+   * attempt may have arrived, so a refusal of a later one does not prove the
+   * message was never sent.
+   */
+  readonly retried?: true;
   /** Set by the admission; the record ties its message to the send only by it. */
   readonly submissionId?: string;
 };
@@ -129,6 +135,10 @@ export const sendNotices = {
     source: "send",
     message: "A reply is still running. Send the message once it has finished.",
   },
+  mayNotBeSent: {
+    source: "send",
+    message: "The message may not have been sent. Retry it to make sure.",
+  },
 } as const satisfies Record<string, ConversationNotice>;
 
 const finished: ReadonlySet<StartedCallStatus> = new Set([
@@ -168,8 +178,10 @@ const recordedCallsOf = (record: ConversationRecord | undefined) =>
  * Starts each call the record shows waiting on a browser, of a submission
  * this page started, once, in the record's order; ends each started call not
  * yet finished whose part has left the record or whose submission has
- * settled, and each call still waiting whose part has an output. A running
- * call's output is this page's own answer, so its runner reports it done.
+ * settled, and each whose part has an output, whether it waits or runs: the
+ * output gives its ending (`done` or `failed`), and the call is aborted, so a
+ * call the server gave up on stops. When the output is this page's own
+ * answer, the abort comes after the result was posted and changes nothing.
  */
 const reconcileCalls = <Context>(
   state: ConversationState<Context>,
@@ -187,14 +199,16 @@ const reconcileCalls = <Context>(
   for (const call of state.calls.values()) {
     if (finished.has(call.status)) continue;
     const part = byId.get(call.toolCallId);
-    const answered =
-      part?.state === "output-available" || part?.state === "output-error";
-    if (
-      part === undefined ||
-      (answered && call.status === "waiting") ||
-      settled.has(call.submissionId)
-    ) {
-      calls.set(call.toolCallId, { ...call, status: "ended" });
+    const ending: StartedCallStatus | undefined =
+      part === undefined || settled.has(call.submissionId)
+        ? "ended"
+        : part.state === "output-available"
+          ? "done"
+          : part.state === "output-error"
+            ? "failed"
+            : undefined;
+    if (ending !== undefined) {
+      calls.set(call.toolCallId, { ...call, status: ending });
       commands.push({ type: "abortCall", toolCallId: call.toolCallId });
     }
   }
@@ -343,7 +357,11 @@ export const reduceConversation = <Context>(
       ) {
         return { state, commands: [] };
       }
-      if (event.reason === "not-admitted") {
+      if (
+        event.reason === "not-admitted" &&
+        send.state === "sending" &&
+        send.retried !== true
+      ) {
         return {
           state: {
             ...state,
@@ -356,7 +374,7 @@ export const reduceConversation = <Context>(
           ],
         };
       }
-      if (send.state === "sending") {
+      if (event.reason === "unconfirmed" && send.state === "sending") {
         // Sent once more under the same delivery key: a server that admitted
         // it answers with the original submission.
         const confirming = { ...send, state: "confirming" as const };
@@ -365,11 +383,20 @@ export const reduceConversation = <Context>(
           commands: [{ type: "submit", send: confirming }],
         };
       }
+      // After a lost answer, a refusal proves only that this attempt was not
+      // admitted; an earlier one may have been, so the send is never
+      // reported as not sent.
       return {
-        state: withSend(state, send.messageId, (entry) => ({
-          ...entry,
-          state: "unconfirmed",
-        })),
+        state: {
+          ...withSend(state, send.messageId, (entry) => ({
+            ...entry,
+            state: "unconfirmed",
+          })),
+          notice:
+            event.reason === "not-admitted"
+              ? sendNotices.mayNotBeSent
+              : state.notice,
+        },
         commands: [{ type: "report", error: event.error }],
       };
     }
@@ -378,7 +405,17 @@ export const reduceConversation = <Context>(
         ({ messageId }) => messageId === event.messageId,
       );
       if (send?.state !== "unconfirmed") return { state, commands: [] };
-      const sending = { ...send, state: "sending" as const };
+      // Allowed while a reply runs: if the lost send was admitted, its
+      // submission may be the one running, and only a retry under the same
+      // delivery key (answered with that submission) lets this page run its
+      // browser calls. The cost: a retry of a send that never arrived starts
+      // a second submission beside the running one, which the rule that a
+      // send waits for a running reply would otherwise refuse.
+      const sending = {
+        ...send,
+        state: "sending" as const,
+        retried: true as const,
+      };
       return {
         state: withSend(state, send.messageId, () => sending),
         commands: [{ type: "submit", send: sending }],

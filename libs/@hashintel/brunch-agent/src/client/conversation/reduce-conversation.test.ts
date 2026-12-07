@@ -35,7 +35,11 @@ const userMessage = (
   parts: [{ type: "text", text: "Read the net.", state: "done" }],
 });
 
-type ToolState = "input-streaming" | "input-available" | "output-available";
+type ToolState =
+  | "input-streaming"
+  | "input-available"
+  | "output-available"
+  | "output-error";
 
 const toolPart = (
   toolCallId: string,
@@ -51,9 +55,25 @@ const toolPart = (
         input: {},
         output: { title: "Queue" },
       }
-    : state === "input-available"
-      ? { type: "dynamic-tool", toolName, toolCallId, state, input: {} }
-      : { type: "dynamic-tool", toolName, toolCallId, state, input: undefined };
+    : state === "output-error"
+      ? {
+          type: "dynamic-tool",
+          toolName,
+          toolCallId,
+          state,
+          input: {},
+          errorText:
+            "Browser call lease expired; an attempted document effect is unknown.",
+        }
+      : state === "input-available"
+        ? { type: "dynamic-tool", toolName, toolCallId, state, input: {} }
+        : {
+            type: "dynamic-tool",
+            toolName,
+            toolCallId,
+            state,
+            input: undefined,
+          };
 
 const assistantMessage = (
   submissionId: string,
@@ -274,33 +294,59 @@ const answeredRecord = observed([
   assistantMessage("submission-1", [toolPart("call-1", "output-available")]),
 ]);
 
-test("a call still waiting is aborted when its output arrives", () => {
+test("a waiting call answered by the record ends done and is aborted", () => {
   const step = reduceConversation(startedCall, answeredRecord, tools);
   expect(step.commands).toEqual([{ type: "abortCall", toolCallId: "call-1" }]);
-  expect(step.state.calls.get("call-1")?.status).toBe("ended");
+  expect(step.state.calls.get("call-1")?.status).toBe("done");
 });
 
-test("a running call is not aborted when its own output reaches the record, and ends done from its runner", () => {
-  const record = answeredRecord;
-  const running = reduceConversation(
-    startedCall,
-    { type: "callStatusChanged", toolCallId: "call-1", status: "running" },
-    tools,
-  ).state;
-  const answered = reduceConversation(running, record, tools);
-  expect(answered.commands).toEqual([]);
-  expect(answered.state.calls.get("call-1")?.status).toBe("running");
+const runningCall = reduceConversation(
+  startedCall,
+  { type: "callStatusChanged", toolCallId: "call-1", status: "running" },
+  tools,
+).state;
 
-  const done = reduceConversation(
+test("a running call whose own output reaches the record ends done, is aborted, and a later done report is ignored", () => {
+  const answered = reduceConversation(runningCall, answeredRecord, tools);
+  expect(answered.commands).toEqual([
+    { type: "abortCall", toolCallId: "call-1" },
+  ]);
+  expect(answered.state.calls.get("call-1")?.status).toBe("done");
+
+  const reported = reduceConversation(
     answered.state,
     { type: "callStatusChanged", toolCallId: "call-1", status: "done" },
     tools,
   );
-  expect(done.commands).toEqual([]);
-  expect(done.state.calls.get("call-1")?.status).toBe("done");
-  const later = reduceConversation(done.state, record, tools);
+  expect(reported.state).toBe(answered.state);
+  expect(reported.commands).toEqual([]);
+  const later = reduceConversation(reported.state, answeredRecord, tools);
   expect(later.commands).toEqual([]);
   expect(later.state.calls.get("call-1")?.status).toBe("done");
+});
+
+test("a running call the server ends with an error ends failed and is aborted", () => {
+  const step = reduceConversation(
+    runningCall,
+    observed([
+      userMessage("recorded-1", "submission-1"),
+      assistantMessage("submission-1", [toolPart("call-1", "output-error")]),
+    ]),
+    tools,
+  );
+  expect(step.commands).toEqual([{ type: "abortCall", toolCallId: "call-1" }]);
+  expect(step.state.calls.get("call-1")?.status).toBe("failed");
+});
+
+test("a call its runner already reported done is not aborted by its output", () => {
+  const done = reduceConversation(
+    runningCall,
+    { type: "callStatusChanged", toolCallId: "call-1", status: "done" },
+    tools,
+  ).state;
+  const step = reduceConversation(done, answeredRecord, tools);
+  expect(step.commands).toEqual([]);
+  expect(step.state.calls.get("call-1")?.status).toBe("done");
 });
 
 test("a status reported after a call ended is ignored", () => {
@@ -419,9 +465,112 @@ test("a retried send is sent again with the same id and context", () => {
     text: "Read the net.",
     context,
     state: "sending",
+    retried: true,
   };
   expect(step.state.sends).toEqual([retried]);
   expect(step.commands).toEqual([{ type: "submit", send: retried }]);
+});
+
+const refusedAgain = new Error("Rejected before admission.");
+
+test("a repeat refused as not admitted after a lost answer leaves the send unconfirmed, never not sent", () => {
+  const confirming = reduceConversation(
+    sending,
+    { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+    tools,
+  ).state;
+  const step = reduceConversation(
+    confirming,
+    {
+      type: "sendRefused",
+      messageId: "page-1",
+      reason: "not-admitted",
+      error: refusedAgain,
+    },
+    tools,
+  );
+  expect(step.state.sends).toEqual([
+    {
+      messageId: "page-1",
+      text: "Read the net.",
+      context,
+      state: "unconfirmed",
+    },
+  ]);
+  expect(step.state.notice).toEqual(sendNotices.mayNotBeSent);
+  expect(step.commands).toEqual([{ type: "report", error: refusedAgain }]);
+  const view = selectConversationStateView(step.state);
+  expect(view.isRunning).toBe(false);
+  expect(view.messages).toEqual([
+    {
+      id: "page-1",
+      role: "user",
+      parts: [{ type: "text", text: "Read the net." }],
+      sendState: "unconfirmed",
+    },
+  ]);
+});
+
+test("a retried send refused as not admitted stays unconfirmed, never not sent", () => {
+  const retried = reduceConversation(
+    unconfirmed,
+    { type: "sendRetried", messageId: "page-1" },
+    tools,
+  ).state;
+  const step = reduceConversation(
+    retried,
+    {
+      type: "sendRefused",
+      messageId: "page-1",
+      reason: "not-admitted",
+      error: refusedAgain,
+    },
+    tools,
+  );
+  expect(step.state.sends).toEqual([
+    {
+      messageId: "page-1",
+      text: "Read the net.",
+      context,
+      state: "unconfirmed",
+      retried: true,
+    },
+  ]);
+  expect(step.state.notice).toEqual(sendNotices.mayNotBeSent);
+  expect(step.commands).toEqual([{ type: "report", error: refusedAgain }]);
+});
+
+test("a retried send whose answer is lost is sent once more, then shown unconfirmed", () => {
+  const { state, commands } = run(
+    [
+      { type: "sendRetried", messageId: "page-1" },
+      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+      {
+        type: "sendRefused",
+        messageId: "page-1",
+        reason: "unconfirmed",
+        error: lost,
+      },
+    ],
+    unconfirmed,
+  );
+  expect(commands.map(({ type }) => type)).toEqual([
+    "submit",
+    "submit",
+    "report",
+  ]);
+  expect(state.sends.map((send) => send.state)).toEqual(["unconfirmed"]);
+  expect(state.notice).toBeUndefined();
+});
+
+test("a refusal for a send already unconfirmed is ignored", () => {
+  const step = reduceConversation(
+    unconfirmed,
+    { type: "sendRefused", messageId: "page-1", reason: "not-admitted" },
+    tools,
+  );
+  expect(step.state).toBe(unconfirmed);
+  expect(step.commands).toEqual([]);
 });
 
 test("a retry of a send that is not unconfirmed does nothing", () => {
