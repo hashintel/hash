@@ -280,3 +280,29 @@ test("without tools, no call is held elsewhere", () => {
     ).calls,
   ).toEqual({});
 });
+
+test("a send keeps its message object while the send is unchanged", () => {
+  const send = {
+    messageId: "page-1",
+    text: "Hello.",
+    context: undefined,
+    state: "sending" as const,
+  };
+  const state: ConversationState = {
+    ...withRecord([{ submissionId: "submission-9", outcome: "completed" }]),
+    sends: [send],
+  };
+  const first = selectConversationStateView(state);
+  const second = selectConversationStateView({ ...state });
+  expect(second.messages.at(-1)).toBe(first.messages.at(-1));
+  expect(second.messages[0]).toBe(first.messages[0]);
+
+  const unconfirmed = selectConversationStateView({
+    ...state,
+    sends: [{ ...send, state: "unconfirmed" }],
+  });
+  expect(unconfirmed.messages.at(-1)).not.toBe(first.messages.at(-1));
+  expect(unconfirmed.messages.at(-1)).toMatchObject({
+    sendState: "unconfirmed",
+  });
+});

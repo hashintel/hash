@@ -5,7 +5,6 @@ import type { ConversationStore } from "./conversation-store";
 import type {
   ConversationActions,
   ConversationCall,
-  ConversationMessage,
   ConversationSource,
   ConversationView,
 } from "./conversation-view";
@@ -23,31 +22,6 @@ export type ConversationSourceOptions<Context> = {
   readonly contextFor?: () => Context | undefined;
   /** The page's id for a new message; a random UUID when omitted. */
   readonly newMessageId?: () => string;
-};
-
-/** Whether two JSON-like values hold the same content. */
-const sameContent = (left: unknown, right: unknown): boolean => {
-  if (Object.is(left, right)) return true;
-  if (
-    typeof left !== "object" ||
-    typeof right !== "object" ||
-    left === null ||
-    right === null ||
-    Array.isArray(left) !== Array.isArray(right)
-  ) {
-    return false;
-  }
-  const leftEntries = left as Readonly<Record<string, unknown>>;
-  const rightEntries = right as Readonly<Record<string, unknown>>;
-  const keys = Object.keys(leftEntries);
-  return (
-    keys.length === Object.keys(rightEntries).length &&
-    keys.every(
-      (key) =>
-        Object.hasOwn(rightEntries, key) &&
-        sameContent(leftEntries[key], rightEntries[key]),
-    )
-  );
 };
 
 const sameItems = <Item>(
@@ -81,10 +55,10 @@ const sameView = (left: ConversationView, right: ConversationView) =>
 /**
  * The conversation store as the runtime reads it. `getView` returns the same
  * object until the store's state or the approval gate's pending calls change
- * what it shows. A message whose content did not change keeps its object
- * from one view to the next, compared by content since every observation
- * rebuilds the record's messages; a call entry and the notice keep theirs
- * too. The actions are one object for the source's life, each dispatching to
+ * what it shows. A message keeps its object from one view to the next while
+ * the record keeps the message's object, as the live projection does for a
+ * message that did not change; a call entry and the notice keep theirs too.
+ * The actions are one object for the source's life, each dispatching to
  * the store. `subscribe` is the store's, which also tells of each change at
  * the approval gate: pass the store and the source the same gate.
  */
@@ -110,24 +84,6 @@ export const createConversationSource = <Context>(
     return call;
   };
 
-  let messagesById = new Map<string, ConversationMessage>();
-  const messagesOf = (
-    messages: readonly ConversationMessage[],
-  ): readonly ConversationMessage[] => {
-    const next = new Map<string, ConversationMessage>();
-    const kept = messages.map((message) => {
-      const previous = messagesById.get(message.id);
-      const shown =
-        previous !== undefined && sameContent(previous, message)
-          ? previous
-          : message;
-      next.set(message.id, shown);
-      return shown;
-    });
-    messagesById = next;
-    return kept;
-  };
-
   const select = (previous: ConversationView | undefined): ConversationView => {
     const selected = selectConversationStateView(
       store.getState(),
@@ -147,10 +103,12 @@ export const createConversationSource = <Context>(
           };
     const candidate: ConversationView = {
       ...selected,
-      messages: messagesOf(selected.messages),
       calls,
       notice:
-        previous?.notice !== undefined && sameContent(previous.notice, notice)
+        previous?.notice !== undefined &&
+        notice !== undefined &&
+        previous.notice.source === notice.source &&
+        previous.notice.message === notice.message
           ? previous.notice
           : notice,
     };

@@ -54,6 +54,60 @@ const humanPartsOf = (message: ConversationRecordMessage) =>
       : part,
   );
 
+/** Each record message's view message, kept while the record keeps its object and its ending holds. */
+const viewMessages = new WeakMap<
+  ConversationRecordMessage,
+  ConversationMessage
+>();
+
+/** What distinguishes a status beyond its type: an ending's reason, or that a reply is missing. */
+const statusDetailOf = (status: ConversationMessageStatus) => {
+  switch (status.type) {
+    case "running":
+      return undefined;
+    case "complete":
+      return status.noReply;
+    case "incomplete":
+      return status.reason;
+  }
+};
+
+const sameStatus = (
+  left: ConversationMessageStatus,
+  right: ConversationMessageStatus,
+) => left.type === right.type && statusDetailOf(left) === statusDetailOf(right);
+
+/** A user turn's view message, kept while the record keeps the message's object. */
+const userMessageOf = (
+  message: ConversationRecordMessage,
+  build: () => ConversationMessage,
+): ConversationMessage => {
+  const cached = viewMessages.get(message);
+  if (cached !== undefined) return cached;
+  const built = build();
+  viewMessages.set(message, built);
+  return built;
+};
+
+/** An assistant message's view message, kept while the record keeps its object and its ending holds. */
+const assistantMessageOf = (
+  message: ConversationRecordMessage,
+  status: ConversationMessageStatus,
+): ConversationMessage => {
+  const cached = viewMessages.get(message);
+  if (cached?.role === "assistant" && sameStatus(cached.status, status)) {
+    return cached;
+  }
+  const built: ConversationMessage = {
+    id: message.id,
+    role: "assistant",
+    parts: partsOf(message),
+    status,
+  };
+  viewMessages.set(message, built);
+  return built;
+};
+
 const isCommentSignal = (message: ConversationRecordMessage) =>
   message.role === "system" &&
   message.signal?.tagName === brunchSignals.ledgerComments;
@@ -69,7 +123,9 @@ const isShown = (message: ConversationRecordMessage) =>
  * last assistant message of each submission carries its ending, running while
  * the record shows no settlement for it; earlier ones are complete. An empty
  * assistant message is shown while it runs and once it was stopped or failed,
- * so its ending shows; a completed one is left out.
+ * so its ending shows; a completed one is left out. A message keeps its view
+ * message from one selection to the next while the record keeps the
+ * message's object and its ending holds.
  */
 export const selectConversationView = (
   observed: ObservedConversation,
@@ -87,21 +143,25 @@ export const selectConversationView = (
   const messages: ConversationMessage[] = [];
   recordMessages.forEach((message, index) => {
     if (isCommentSignal(message)) {
-      messages.push({
-        id: message.id,
-        role: "user",
-        parts: partsOf(message),
-        metadata: { ledgerComments: true },
-      });
+      messages.push(
+        userMessageOf(message, () => ({
+          id: message.id,
+          role: "user",
+          parts: partsOf(message),
+          metadata: { ledgerComments: true },
+        })),
+      );
       return;
     }
     if (!isShown(message)) return;
     if (message.role === "user") {
-      messages.push({
-        id: message.id,
-        role: "user",
-        parts: humanPartsOf(message),
-      });
+      messages.push(
+        userMessageOf(message, () => ({
+          id: message.id,
+          role: "user",
+          parts: humanPartsOf(message),
+        })),
+      );
       return;
     }
     const { submissionId } = message;
@@ -113,12 +173,7 @@ export const selectConversationView = (
     if (message.parts.length === 0 && status.type === "complete") {
       return;
     }
-    messages.push({
-      id: message.id,
-      role: "assistant",
-      parts: partsOf(message),
-      status,
-    });
+    messages.push(assistantMessageOf(message, status));
   });
 
   const isRunning = recordMessages.some(

@@ -258,3 +258,33 @@ test("is out of date while reconnecting, and empty before any record", () => {
     notice: undefined,
   });
 });
+
+test("a record message that keeps its object keeps its view message, until its ending changes", () => {
+  const question = user("u1", "s1");
+  const reply = assistant("a1", "s1");
+  const running = selectConversationView(
+    observed({ messages: [question, reply] }),
+  );
+  const again = selectConversationView(
+    observed({ messages: [question, reply] }),
+  );
+  expect(again.messages[0]).toBe(running.messages[0]);
+  expect(again.messages[1]).toBe(running.messages[1]);
+
+  const settled = selectConversationView(
+    observed({
+      messages: [question, reply],
+      settlements: [{ submissionId: "s1", outcome: "completed" }],
+    }),
+  );
+  expect(settled.messages[0]).toBe(running.messages[0]);
+  expect(settled.messages[1]).not.toBe(running.messages[1]);
+  expect(settled.messages[1]).toMatchObject({ status: { type: "complete" } });
+
+  // A record message rebuilt with the same content is a new message.
+  const rebuilt = selectConversationView(
+    observed({ messages: [user("u1", "s1"), reply] }),
+  );
+  expect(rebuilt.messages[0]).not.toBe(running.messages[0]);
+  expect(rebuilt.messages[0]).toEqual(running.messages[0]);
+});

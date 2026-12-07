@@ -76,7 +76,14 @@ export const observeConversation = ({
   const observation = client.observe({ live: "sse" });
   const closing = new AbortController();
   const listeners = new Set<() => void>();
-  const openedSubmissions = new Set<string>();
+  /**
+   * Each open live stream, by `submissionId`, and whether it has given an
+   * event the observation had not taken before, since it opened.
+   */
+  const liveStreams = new Map<
+    string,
+    { readonly stop: AbortController; delivered: boolean }
+  >();
   /** Each call's input as last parsed, by `toolCallId`. */
   const parsedInputs = new Map<
     string,
@@ -144,29 +151,69 @@ export const observeConversation = ({
     parsePending();
   };
 
+  /**
+   * Opens `submissionId`'s live stream; `reopen` runs when the stream ends
+   * or fails after it gave an event the observation had not taken before.
+   */
+  const openLiveStream = (submissionId: string, reopen: () => void) => {
+    const stream = { stop: new AbortController(), delivered: false };
+    liveStreams.set(submissionId, stream);
+    const ended = () => {
+      if (stream.stop.signal.aborted) return;
+      liveStreams.delete(submissionId);
+      if (stream.delivered) reopen();
+    };
+    readLiveToolStream({
+      conversationUrl: client.url,
+      onEvent: (event) => {
+        const before = liveInputs.lastSequences.get(submissionId);
+        acceptLive(event);
+        if (liveInputs.lastSequences.get(submissionId) !== before) {
+          stream.delivered = true;
+        }
+      },
+      options: liveToolStream,
+      signal: stream.stop.signal,
+      submissionId,
+    }).then(ended, (error: unknown) => {
+      if (stream.stop.signal.aborted) return;
+      liveToolStream.onError?.(error);
+      ended();
+    });
+  };
+
+  /**
+   * Opens a live stream for each submission the record shows unsettled that
+   * has none, unless its stream already said it finished, and closes and
+   * forgets the stream of each submission the record shows settled. A stream
+   * that ends or fails while its submission is unsettled is reopened at once
+   * when it gave a new event since it opened, and otherwise at the next
+   * change to the observation: a reopened stream replays what the server
+   * kept, and the replay is dropped by sequence.
+   */
   const openLiveStreams = (state: FlueConversationState | undefined) => {
     const settled = recordFactsOf(state).settledSubmissionIds;
+    for (const [submissionId, stream] of liveStreams) {
+      if (settled.has(submissionId)) {
+        stream.stop.abort();
+        liveStreams.delete(submissionId);
+      }
+    }
     for (const message of state?.messages ?? []) {
       const { submissionId } = message;
       if (
         submissionId === undefined ||
         settled.has(submissionId) ||
-        openedSubmissions.has(submissionId)
+        liveStreams.has(submissionId) ||
+        liveInputs.finishedSubmissions.has(submissionId)
       ) {
         continue;
       }
-      openedSubmissions.add(submissionId);
-      readLiveToolStream({
-        conversationUrl: client.url,
-        onEvent: acceptLive,
-        options: liveToolStream,
-        signal: closing.signal,
-        submissionId,
-      }).catch((error: unknown) => {
-        if (!closing.signal.aborted) liveToolStream.onError?.(error);
-      });
+      openLiveStream(submissionId, reopenLiveStreams);
     }
   };
+  const reopenLiveStreams = () =>
+    openLiveStreams(observation.getSnapshot().conversation);
 
   const unsubscribe = observation.subscribe(() => {
     const state = observation.getSnapshot().conversation;
@@ -187,6 +234,8 @@ export const observeConversation = ({
     refresh: () => observation.refresh(),
     close: () => {
       closing.abort();
+      for (const stream of liveStreams.values()) stream.stop.abort();
+      liveStreams.clear();
       unsubscribe();
       observation.close();
       listeners.clear();

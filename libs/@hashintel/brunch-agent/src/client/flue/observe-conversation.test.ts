@@ -1,0 +1,242 @@
+import { expect, test, vi } from "vitest";
+
+import { observeConversation } from "./observe-conversation";
+
+import type {
+  AgentConversationObservationSnapshot,
+  FlueClient,
+  FlueConversationState,
+} from "@flue/sdk";
+import type { LiveToolEvent } from "@local/flue-aisdk-transport";
+
+type Observation = ReturnType<FlueClient["observe"]>;
+
+const conversationUrl = "http://brunch.test/agents/petrinaut/instance";
+
+/** A Flue client whose observation shows what the test sets. */
+const fakeClient = () => {
+  let snapshot: AgentConversationObservationSnapshot = {
+    conversation: undefined,
+    offset: undefined,
+    phase: "loading",
+    error: undefined,
+  };
+  const listeners = new Set<() => void>();
+  const observation = {
+    getSnapshot: () => snapshot,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    refresh: () => {},
+    close: () => {},
+  } as unknown as Observation;
+  const client = {
+    url: conversationUrl,
+    observe: () => observation,
+  } as unknown as FlueClient;
+  const show = (conversation: FlueConversationState) => {
+    snapshot = { ...snapshot, phase: "live", conversation };
+    for (const listener of listeners) listener();
+  };
+  return { client, show };
+};
+
+/** One request to the live channel, whose response body the test writes, ends or cuts. */
+type LiveRequest = {
+  readonly submissionId: string | null;
+  readonly signal: AbortSignal;
+  readonly send: (event: LiveToolEvent) => void;
+  readonly end: () => void;
+  readonly cut: () => void;
+};
+
+/** A `fetch` for the live channel that hands each request to the test. */
+const fakeLiveChannel = () => {
+  const requests: LiveRequest[] = [];
+  const encoder = new TextEncoder();
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const request = new Request(input, init);
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      start: (streamController) => {
+        controller = streamController;
+      },
+    });
+    requests.push({
+      submissionId: new URL(request.url).searchParams.get("submissionId"),
+      signal: init?.signal ?? request.signal,
+      send: (event) =>
+        controller?.enqueue(
+          encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
+        ),
+      end: () => controller?.close(),
+      cut: () => controller?.error(new TypeError("terminated")),
+    });
+    return new Response(body, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  });
+  return { fetch, requests };
+};
+
+const requestAt = (
+  channel: ReturnType<typeof fakeLiveChannel>,
+  index: number,
+): LiveRequest => {
+  const request = channel.requests[index];
+  if (request === undefined) throw new Error(`No live request ${index}.`);
+  return request;
+};
+
+const running = (settled: readonly string[] = []): FlueConversationState => ({
+  conversationId: "conversation-1",
+  messages: [
+    {
+      id: "user-1",
+      role: "user",
+      purpose: "user",
+      display: "visible",
+      submissionId: "submission-1",
+      parts: [{ type: "text", text: "Add a place.", state: "done" }],
+    },
+  ],
+  settlements: settled.map((submissionId) => ({
+    submissionId,
+    outcome: "completed",
+    timestamp: "t",
+  })),
+});
+
+const correlation = (sequence: number) => ({
+  v: 1 as const,
+  instanceId: "instance",
+  sequence,
+  submissionId: "submission-1",
+  turnId: "turn-1",
+});
+
+const inputStart = (sequence: number): LiveToolEvent => ({
+  ...correlation(sequence),
+  kind: "tool-input-start",
+  toolCallId: "call-1",
+  toolName: "addPlace",
+});
+
+const inputDelta = (
+  sequence: number,
+  inputTextDelta: string,
+): LiveToolEvent => ({
+  ...correlation(sequence),
+  kind: "tool-input-delta",
+  toolCallId: "call-1",
+  toolName: "addPlace",
+  inputTextDelta,
+});
+
+const submissionFinished = (sequence: number): LiveToolEvent => ({
+  v: 1,
+  instanceId: "instance",
+  sequence,
+  submissionId: "submission-1",
+  kind: "submission-finished",
+  outcome: "completed",
+});
+
+const observe = () => {
+  const { client, show } = fakeClient();
+  const channel = fakeLiveChannel();
+  const onError = vi.fn();
+  const observation = observeConversation({
+    client,
+    liveToolStream: { fetch: channel.fetch, headers: {}, onError },
+    tools: { clientToolNames: new Set() },
+  });
+  const inputText = () =>
+    observation.getSnapshot().liveToolInputs.map((input) => input.inputText);
+  return { observation, show, channel, onError, inputText };
+};
+
+test("a live stream cut after a new event is reopened at once, and its replay adds nothing twice", async () => {
+  const { observation, show, channel, onError, inputText } = observe();
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(1));
+  const first = requestAt(channel, 0);
+  first.send(inputStart(1));
+  first.send(inputDelta(2, '{"name":'));
+  await vi.waitFor(() => expect(inputText()).toEqual(['{"name":']));
+
+  first.cut();
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(2));
+  expect(onError).toHaveBeenCalledOnce();
+  const second = requestAt(channel, 1);
+  expect(second.submissionId).toBe("submission-1");
+  // The server replays what it kept, then goes on.
+  second.send(inputStart(1));
+  second.send(inputDelta(2, '{"name":'));
+  second.send(inputDelta(3, '"Queue"}'));
+  await vi.waitFor(() => expect(inputText()).toEqual(['{"name":"Queue"}']));
+  observation.close();
+});
+
+test("a live stream that ends with nothing new waits for the next change to the observation to reopen", async () => {
+  const { observation, show, channel, onError } = observe();
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(1));
+  requestAt(channel, 0).end();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(channel.requests).toHaveLength(1);
+
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(2));
+  expect(onError).not.toHaveBeenCalled();
+  observation.close();
+});
+
+test("a live stream that says its submission finished is not reopened while the record catches up", async () => {
+  const { observation, show, channel } = observe();
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(1));
+  const stream = requestAt(channel, 0);
+  stream.send(inputStart(1));
+  stream.send(submissionFinished(2));
+  stream.end();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  show(running());
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(channel.requests).toHaveLength(1);
+  observation.close();
+});
+
+test("a live stream is closed and forgotten once its submission settles, and closing the observation closes every stream", async () => {
+  const { observation, show, channel } = observe();
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(1));
+  const settledStream = requestAt(channel, 0);
+  show(running(["submission-1"]));
+  expect(settledStream.signal.aborted).toBe(true);
+  show(running(["submission-1"]));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(channel.requests).toHaveLength(1);
+
+  // A second submission's stream, open when the observation closes.
+  show({
+    ...running(["submission-1"]),
+    messages: [
+      ...running().messages,
+      {
+        id: "user-2",
+        role: "user",
+        purpose: "user",
+        display: "visible",
+        submissionId: "submission-2",
+        parts: [{ type: "text", text: "Again.", state: "done" }],
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(2));
+  const open = requestAt(channel, 1);
+  expect(open.submissionId).toBe("submission-2");
+  observation.close();
+  expect(open.signal.aborted).toBe(true);
+});

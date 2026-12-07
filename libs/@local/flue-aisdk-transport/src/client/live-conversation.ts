@@ -169,6 +169,56 @@ const messageFrom = (
   parts: message.parts.map((part) => partFrom(part, options)),
 });
 
+/** A projected message with live input laid in, and the input it was laid from. */
+type WithLiveInput = {
+  readonly inputs: readonly ParsedLiveToolInput[];
+  readonly message: LiveConversationMessage;
+};
+
+/** What a projection keeps from one call to the next, per projection options. */
+type ProjectionCache = {
+  /** Each Flue message's projection, without live input. */
+  readonly messages: WeakMap<FlueConversationMessage, LiveConversationMessage>;
+  /** Each Flue message's projection with the live input last laid after it. */
+  readonly withLiveInput: WeakMap<FlueConversationMessage, WithLiveInput>;
+  /** Each submission's own live-input message, from the last projection. */
+  liveResponses: ReadonlyMap<string, WithLiveInput>;
+};
+
+const projectionCaches = new WeakMap<
+  LiveConversationProjectionOptions,
+  ProjectionCache
+>();
+
+const projectionCacheFor = (options: LiveConversationProjectionOptions) => {
+  const existing = projectionCaches.get(options);
+  if (existing !== undefined) return existing;
+  const cache: ProjectionCache = {
+    messages: new WeakMap(),
+    withLiveInput: new WeakMap(),
+    liveResponses: new Map(),
+  };
+  projectionCaches.set(options, cache);
+  return cache;
+};
+
+/** Whether two lists of live input lay in the same parts. */
+const sameLiveInputs = (
+  left: readonly ParsedLiveToolInput[],
+  right: readonly ParsedLiveToolInput[],
+) =>
+  left.length === right.length &&
+  left.every((input, index) => {
+    const other = right[index];
+    return (
+      other !== undefined &&
+      input.toolCallId === other.toolCallId &&
+      input.toolName === other.toolName &&
+      input.inputText === other.inputText &&
+      Object.is(input.input, other.input)
+    );
+  });
+
 /** The id of the message that holds a submission's live input before the record has a response for it. */
 export const liveResponseMessageId = (submissionId: string) =>
   `live-response:${submissionId}`;
@@ -180,6 +230,12 @@ export const liveResponseMessageId = (submissionId: string) =>
  * after the parts of its submission's last assistant message (Flue keeps one
  * response message for a submission's turns), or in a message of its own at
  * the end while the record has no response for that submission.
+ *
+ * A message keeps its projected object while its Flue message keeps its
+ * object (Flue's observed state replaces only a message that changed) and
+ * the live input laid after it is unchanged, so a view can compare messages
+ * by reference. The cache is held per `options` object: pass the same one
+ * on every call, and leave it unchanged.
  */
 export const projectLiveConversation = (
   state: Pick<
@@ -210,8 +266,17 @@ export const projectLiveConversation = (
     }
   });
 
-  const messages = state.messages.map((message, index) => {
+  const cache = projectionCacheFor(options);
+  const projectedOf = (message: FlueConversationMessage) => {
+    const cached = cache.messages.get(message);
+    if (cached !== undefined) return cached;
     const projected = messageFrom(message, options);
+    cache.messages.set(message, projected);
+    return projected;
+  };
+
+  const messages = state.messages.map((message, index) => {
+    const projected = projectedOf(message);
     const { submissionId } = message;
     if (
       submissionId === undefined ||
@@ -222,24 +287,49 @@ export const projectLiveConversation = (
     const submissionInputs = inputsBySubmission.get(submissionId);
     if (submissionInputs === undefined) return projected;
     inputsBySubmission.delete(submissionId);
-    return {
+    const cached = cache.withLiveInput.get(message);
+    if (
+      cached !== undefined &&
+      sameLiveInputs(cached.inputs, submissionInputs)
+    ) {
+      return cached.message;
+    }
+    const withInput: LiveConversationMessage = {
       ...projected,
       parts: [
         ...projected.parts,
         ...submissionInputs.map((input) => liveToolPartFrom(input, options)),
       ],
     };
-  });
-  for (const [submissionId, submissionInputs] of inputsBySubmission) {
-    messages.push({
-      id: liveResponseMessageId(submissionId),
-      role: "assistant",
-      purpose: "assistant",
-      display: "visible",
-      submissionId,
-      parts: submissionInputs.map((input) => liveToolPartFrom(input, options)),
+    cache.withLiveInput.set(message, {
+      inputs: submissionInputs,
+      message: withInput,
     });
+    return withInput;
+  });
+  const liveResponses = new Map<string, WithLiveInput>();
+  for (const [submissionId, submissionInputs] of inputsBySubmission) {
+    const cached = cache.liveResponses.get(submissionId);
+    const liveResponse =
+      cached !== undefined && sameLiveInputs(cached.inputs, submissionInputs)
+        ? cached
+        : {
+            inputs: submissionInputs,
+            message: {
+              id: liveResponseMessageId(submissionId),
+              role: "assistant" as const,
+              purpose: "assistant" as const,
+              display: "visible" as const,
+              submissionId,
+              parts: submissionInputs.map((input) =>
+                liveToolPartFrom(input, options),
+              ),
+            },
+          };
+    liveResponses.set(submissionId, liveResponse);
+    messages.push(liveResponse.message);
   }
+  cache.liveResponses = liveResponses;
 
   return {
     conversationId: state.conversationId,
