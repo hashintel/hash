@@ -6,15 +6,16 @@
  * This module exports only the shared contract types ({@link Grammar}, {@link Vocabulary}, {@link Collections}, {@link Value} and {@link Definition}). Call the constructors through the bound vocabulary for the grammar you are building:
  *
  * - {@link @local/hashql#Program.Expression.Structural | `Expression.Structural`} builds expressions from expressions and host primitives (`string`, `number`, `bigint`, `boolean`, `null`). It implements {@link Collections}. Input requirements combine across every nested expression, and collection types and trailing annotations emit as `#type`.
+ * - {@link @local/hashql#Program.Value.Structural | `Value.Structural`} builds input values from values and host primitives. It implements {@link Collections} and requires no inputs. Because the value grammar has no `#type`, definitions emit nothing. TypeScript checks the members of `list` and `dict` against their definitions, while a trailing annotation overrides the descriptor without checking the fields. Each definition still validates as type syntax.
  * - {@link @local/hashql#Program.TypeExpression.Structural | `TypeExpression.Structural`} builds type expressions from type expressions and the constructors `BigInt`, `Number`, `String` and `Boolean`. It implements {@link Vocabulary} alongside `type` and `constructor`, with no trailing annotation parameter and no `list` or `dict` methods.
  *
- * @example <caption>Use the same record shape across types and expressions.</caption>
+ * @example <caption>Use the same record shape across types, expressions and input values.</caption>
  * ```ts
  * import assert from "node:assert/strict";
  * import { JExpr, Program } from "@local/hashql";
  * import { Result } from "effect";
  *
- * const { Expression, Prelude, TypeExpression } = Program;
+ * const { Expression, Prelude, TypeExpression, Value } = Program;
  * const { List } = Prelude.builtin.types;
  *
  * const rowType = Result.getOrThrow(
@@ -23,6 +24,10 @@
  * const expression = Expression.Structural.struct({
  *   name: "Ada",
  *   tags: Expression.Structural.list(String, ["a"]),
+ * });
+ * const value = Value.Structural.struct({
+ *   name: "Ada",
+ *   tags: Value.Structural.list(String, ["a"]),
  * });
  *
  * assert.equal(
@@ -38,12 +43,18 @@
  *     },
  *   },
  * });
+ * assert.deepEqual(Result.getOrThrow(Value.toJExpr(value)), {
+ *   "#struct": {
+ *     name: { "#literal": "Ada" },
+ *     tags: { "#list": [{ "#literal": "a" }] },
+ *   },
+ * });
  * ```
  *
  * @since 0.1.0
  * @module
  */
-// oxlint-disable max-lines -- shared shorthand types, vocabulary contracts and examples live together as the reference home for both bound vocabularies
+// oxlint-disable max-lines -- shared shorthand types, vocabulary contracts and examples live together as the reference home for all three bound vocabularies
 import type * as Type from "../Type.js";
 import type * as Inputs from "./Inputs.js";
 import type * as TypeExpression from "./TypeExpression.js";
@@ -52,7 +63,7 @@ import type { ReadonlyRecord } from "effect/Record";
 /**
  * Maps a grammar's leaves to HashQL descriptors, input requirements and returned handles.
  *
- * Each bound vocabulary fixes `G` to one grammar: {@link @local/hashql#Program.Expression.Grammar | `Expression.Grammar`} or {@link TypeExpression.Grammar | `TypeExpression.Grammar`}. Signatures on {@link Vocabulary} and {@link Collections} read that grammar through {@link Kind}, substituting `Target` with the HashQL type descriptor and `Host` with the caller's argument type before projecting one of the members below.
+ * Each bound vocabulary fixes `G` to one grammar: {@link @local/hashql#Program.Expression.Grammar | `Expression.Grammar`}, {@link @local/hashql#Program.Value.Grammar | `Value.Grammar`} or {@link TypeExpression.Grammar | `TypeExpression.Grammar`}. Signatures on {@link Vocabulary} and {@link Collections} read that grammar through {@link Kind}, substituting `Target` with the HashQL type descriptor and `Host` with the caller's argument type before projecting one of the members below.
  *
  * @category Models
  * @since 0.1.0
@@ -508,7 +519,7 @@ type Annotation<G extends Grammar> = Kind<G, "Annotation", Type.Any, unknown>;
 /**
  * Shared structural constructors for one grammar: recognition, exact-type lowering, structs and tuples.
  *
- * {@link @local/hashql#Program.Expression.Structural | `Expression.Structural`} and {@link TypeExpression.Structural | `TypeExpression.Structural`} implement this contract. Every constructor returns a handle of grammar `G` and stores construction failures inside that handle instead of throwing. Read the syntax or stored failure through the grammar's extractor ({@link @local/hashql#Program.Expression.toJExpr | `Expression.toJExpr`} or {@link TypeExpression.toType | `TypeExpression.toType`}).
+ * {@link @local/hashql#Program.Expression.Structural | `Expression.Structural`}, {@link @local/hashql#Program.Value.Structural | `Value.Structural`} and {@link TypeExpression.Structural | `TypeExpression.Structural`} implement this contract. Every constructor returns a handle of grammar `G` and stores construction failures inside that handle instead of throwing. Read the syntax or stored failure through the grammar's extractor ({@link @local/hashql#Program.Expression.toJExpr | `Expression.toJExpr`}, {@link @local/hashql#Program.Value.toJExpr | `Value.toJExpr`} or {@link TypeExpression.toType | `TypeExpression.toType`}).
  *
  * {@link Value.Exact}, {@link Value.FixedLength} and {@link Definition.Checked} are compile-time TypeScript checks. Runtime validation checks syntax, field identifiers, duplicate field names and nested handle failures, and rejects an array or record that contains itself, while the HashQL compiler checks the emitted program's types. Records contribute enumerable own string keys in JavaScript property order (skipping inherited, non-enumerable and symbol properties).
  *
@@ -559,7 +570,7 @@ export interface Vocabulary<G extends Grammar> {
    *
    * Each field's descriptor comes from its member shorthand, and every array at any depth must satisfy {@link Value.FixedLength}. Invalid field names, two keys that decode to one HashQL identifier (such as `+` and <code>\`+\`</code>, or canonically equivalent Unicode spellings) and nested handle failures stay stored in the returned handle.
    *
-   * In grammars whose `Annotation` accepts a trailing {@link Definition} (`Expression`), passing a type overrides the returned handle's descriptor without checking the fields against it. `Expression.Structural.struct` emits `#type` for the HashQL compiler to check. `TypeExpression.Structural.struct` accepts no annotation.
+   * In grammars whose `Annotation` accepts a trailing {@link Definition} (`Expression` and `Value`), passing a type overrides the returned handle's descriptor without checking the fields against it. `Expression.Structural.struct` emits `#type` for the HashQL compiler to check. `Value.Structural.struct` keeps the annotation for TypeScript alone and emits no `#type`, though an invalid definition still fails the handle. `TypeExpression.Structural.struct` accepts no annotation.
    *
    * @example <caption>Infer a record's fields, project one, and widen a struct with an annotation.</caption>
    * ```ts
@@ -620,7 +631,7 @@ export interface Vocabulary<G extends Grammar> {
 /**
  * Extends {@link Vocabulary} with `list` and `dict`, whose element types a {@link Definition} states explicitly.
  *
- * {@link @local/hashql#Program.Expression.Structural | `Expression.Structural`} implements this contract. Explicit definitions check every element without widening from the supplied values and type empty collections too. `Expression.Structural` emits `#type` for the collection.
+ * {@link @local/hashql#Program.Expression.Structural | `Expression.Structural`} and {@link @local/hashql#Program.Value.Structural | `Value.Structural`} implement this contract. Explicit definitions check every element without widening from the supplied values and type empty collections too. `Expression.Structural` emits `#type` for the collection; `Value.Structural` emits no `#type`, while still validating each definition as type syntax so an invalid definition fails the returned handle.
  *
  * @category Models
  * @since 0.1.0
@@ -629,15 +640,15 @@ export interface Collections<G extends Grammar> extends Vocabulary<G> {
   /**
    * Constructs a list handle with an explicit element {@link Definition}.
    *
-   * Checks every member against `definition` with {@link Value.Exact}, rejecting extra struct fields and mismatched types without widening. A nested host array still denotes a tuple, so a list of lists requires nested `list` calls. Failures from `definition` or any member stay stored in the returned handle. `Expression.Structural.list` emits `#type`, including for empty lists.
+   * Checks every member against `definition` with {@link Value.Exact}, rejecting extra struct fields and mismatched types without widening. A nested host array still denotes a tuple, so a list of lists requires nested `list` calls. Failures from `definition` or any member stay stored in the returned handle. `Expression.Structural.list` emits `#type`, including for empty lists. `Value.Structural.list` emits `#list` alone.
    *
-   * @example <caption>Build non-empty and empty lists.</caption>
+   * @example <caption>Build non-empty and empty lists in both collection grammars.</caption>
    * ```ts
    * import assert from "node:assert/strict";
    * import { JExpr, Program } from "@local/hashql";
    * import { Result } from "effect";
    *
-   * const { Expression } = Program;
+   * const { Expression, Value } = Program;
    * const emitExpr = (list: Program.Expression.Expression.Any) =>
    *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(list)));
    *
@@ -648,6 +659,12 @@ export interface Collections<G extends Grammar> extends Vocabulary<G> {
    * assert.equal(
    *   emitExpr(Expression.Structural.list(BigInt, [])),
    *   '{"#list":[],"#type":"::kernel::type::List<::kernel::type::Integer>"}',
+   * );
+   * assert.equal(
+   *   JExpr.compile(
+   *     Result.getOrThrow(Value.toJExpr(Value.Structural.list(BigInt, [1n, 2n]))),
+   *   ),
+   *   '{"#list":[{"#literal":1},{"#literal":2}]}',
    * );
    * ```
    */
@@ -662,7 +679,7 @@ export interface Collections<G extends Grammar> extends Vocabulary<G> {
   /**
    * Constructs a dictionary handle with explicit key and value {@link Definition}s.
    *
-   * Accepts either an array of `[key, value]` pairs or, when `key` accepts strings, a plain record whose enumerable own string keys become string literals in JavaScript property order (integer-like keys first). Record keys need not be HashQL identifiers and may hold arbitrary text. Checks keys and values independently with {@link Value.Exact}, retains input requirements from both in the expression grammar, and stores failures from either definition or any entry in the returned handle. `Expression.Structural.dict` emits `#type`, including for empty dictionaries.
+   * Accepts either an array of `[key, value]` pairs or, when `key` accepts strings, a plain record whose enumerable own string keys become string literals in JavaScript property order (integer-like keys first). Record keys need not be HashQL identifiers and may hold arbitrary text. Checks keys and values independently with {@link Value.Exact}, retains input requirements from both in the expression grammar, and stores failures from either definition or any entry in the returned handle. `Expression.Structural.dict` emits `#type`, including for empty dictionaries. `Value.Structural.dict` emits `#dict` alone.
    *
    * @example <caption>Build a dictionary from a record or from entry pairs.</caption>
    * ```ts

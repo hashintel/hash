@@ -23,6 +23,8 @@ export const Reason = Schema.TaggedUnion({
   InvalidBindingName: { name: Schema.String, cause: Issue },
   /** A struct or struct type names a field that an earlier field already names, such as `+` after <code>\`+\`</code>. `name` is the later spelling. */
   DuplicateStructField: { name: Schema.String },
+  /** An input record names an input that an earlier key already names, such as `+` after <code>\`+\`</code>. `name` is the later key. */
+  DuplicateInputName: { name: Schema.String },
   /** An imported name or alias is not a valid HashQL identifier. */
   InvalidImportName: { name: Schema.String, cause: Issue },
   /** An import binds two exports under one local name, such as `{ Item: "other", other: "_" }`. `name` is the later spelling. */
@@ -100,6 +102,13 @@ export class Construction extends Schema.TaggedError<Construction>()(
   static duplicateStructField(name: string): Construction {
     return Construction.make({
       reason: Reason.make({ _tag: "DuplicateStructField", name }),
+    });
+  }
+
+  /** Retains the input record key whose decoded name repeats an earlier key. */
+  static duplicateInputName(name: string): Construction {
+    return Construction.make({
+      reason: Reason.make({ _tag: "DuplicateInputName", name }),
     });
   }
 
@@ -229,6 +238,8 @@ export class Construction extends Schema.TaggedError<Construction>()(
         `Invalid HashQL binding name: ${JSON.stringify(name)}`,
       DuplicateStructField: ({ name }) =>
         `Duplicate HashQL struct field: ${JSON.stringify(name)}`,
+      DuplicateInputName: ({ name }) =>
+        `Duplicate HashQL input name: ${JSON.stringify(name)}`,
       InvalidImportName: ({ name }) =>
         `Invalid HashQL import name: ${JSON.stringify(name)}`,
       DuplicateImportName: ({ name }) =>
