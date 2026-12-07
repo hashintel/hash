@@ -668,8 +668,8 @@ export const validateFlowDefinition = (
     actionDefinition.check?.({
       step,
       getInputKind: (inputName) => shapes.getInputKind(step.stepId, inputName),
-      report: (inputName, message, pathInSource = []) =>
-        report("invalidInput", message, [
+      report: (inputName, message, { pathInSource = [], missing } = {}) =>
+        report(missing ? "missingInput" : "invalidInput", message, [
           ...entry.path,
           "inputs",
           inputName,

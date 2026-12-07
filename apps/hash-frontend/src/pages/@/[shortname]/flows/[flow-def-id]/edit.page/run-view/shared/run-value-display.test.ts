@@ -33,15 +33,20 @@ describe("getValueDisplay", () => {
       kind: "inline",
       values: ["3", "0.5"],
     });
-    /* Rounded to 3 decimals, small numbers to 3 significant digits, and whole numbers kept whole. */
+    /*
+     * Rounded to 3 decimals, small numbers cut to 3 significant digits, so just below 1 isn't 1, whole numbers kept
+     * whole, and -0 as 0.
+     */
     expect(
       getValueDisplay({
         kind: "Number",
-        value: [0.32500000000000007, 0.000412345, 1234.5678, 1234567],
+        value: [
+          0.32500000000000007, 0.000412345, 0.9996, 1234.5678, 1234567, -0,
+        ],
       }),
     ).toEqual({
       kind: "inline",
-      values: ["0.325", "0.000412", "1,234.568", "1,234,567"],
+      values: ["0.325", "0.000412", "0.999", "1,234.568", "1,234,567", "0"],
     });
     expect(getValueDisplay({ kind: "Boolean", value: false })).toEqual({
       kind: "inline",

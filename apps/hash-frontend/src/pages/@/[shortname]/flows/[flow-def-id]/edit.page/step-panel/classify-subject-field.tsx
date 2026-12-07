@@ -1,60 +1,48 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { Form, SegmentedControl } from "@hashintel/ds-components";
-import { classifyNoSubjectMessage } from "@local/hash-isomorphic-utils/flows/category";
 
 import { findStep } from "../shared/find-step";
-import { getFieldProblems } from "./field-problems";
 import { InputField } from "./input-field";
 
+import type { StepInputSource } from "@local/hash-isomorphic-utils/flows/types";
 import type { ComponentProps } from "react";
 
 type SubjectInputName = "text" | "entities";
 
 const subjectInputNames: SubjectInputName[] = ["text", "entities"];
 
+/** The side a step's saved sources are on: entities for a step saved with both, where the problem with it shows. */
+const getSourceSide = (sources: Record<string, StepInputSource | undefined>) =>
+  sources.entities ? "entities" : sources.text ? "text" : undefined;
+
 /**
  * What Classify sorts, for its `text` input: a toggle between text and entities, then the field for the one picked.
- * Picking one clears the other, as the step takes only one; with neither given, the toggle remembers the pick until
- * the step is left.
+ * Picking one clears the other, as the step takes only one. With neither given, the toggle stays on the side last
+ * picked or saved until the step is left. Its problems are those with either input.
  */
 export const ClassifySubjectField = (
   props: ComponentProps<typeof InputField>,
 ) => {
   const { editor, flowDefinition, stepId, actionDefinition } = props;
-  const [picked, setPicked] = useState<SubjectInputName>("text");
-  const { problemsByStepId } = useSyncExternalStore(
-    editor.subscribe,
-    editor.getState,
-  );
 
   const step = findStep(flowDefinition.steps, stepId)?.step;
   const sources = step?.kind === "action" ? step.inputs : {};
+  const sourceSide = getSourceSide(sources);
 
-  /* A step saved with both shows entities, where the problem with it is reported. */
-  const shown: SubjectInputName = sources.entities
-    ? "entities"
-    : sources.text
-      ? "text"
-      : picked;
+  /* Follows the side a source is set on, so clearing a saved entities source keeps showing entities. */
+  const [picked, setPicked] = useState<SubjectInputName>(sourceSide ?? "text");
+
+  if (sourceSide && sourceSide !== picked) {
+    setPicked(sourceSide);
+  }
+
+  const shown = sourceSide ?? picked;
   const input = actionDefinition.inputs.find(({ name }) => name === shown);
 
   if (!input) {
     return null;
   }
-
-  /* Problems with either show under the one shown. Neither given reads as a missing value. */
-  const { byInputName } = getFieldProblems(
-    problemsByStepId.get(stepId) ?? [],
-    subjectInputNames,
-  );
-  const problems = subjectInputNames
-    .flatMap((name) => byInputName.get(name) ?? [])
-    .map((problem) =>
-      problem.message === classifyNoSubjectMessage
-        ? { ...problem, code: "missingInput" as const }
-        : problem,
-    );
 
   return (
     <>
@@ -83,7 +71,6 @@ export const ClassifySubjectField = (
         key={input.name}
         input={input}
         source={sources[input.name]}
-        problems={problems}
       />
     </>
   );

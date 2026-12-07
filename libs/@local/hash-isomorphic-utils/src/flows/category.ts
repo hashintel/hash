@@ -53,8 +53,6 @@ export const validateCategories = (
 export const classifyBothSubjectsMessage =
   "Give either text or entities to classify, not both.";
 
-const classifyNoSubjectMessage = "Give text or entities to classify.";
-
 export const classifyEmptyTextMessage = "The text to classify is empty.";
 
 /** Checks a Classify step's inputs when the flow is defined. */
@@ -64,7 +62,8 @@ export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
   if (text && entities) {
     report("entities", classifyBothSubjectsMessage);
   } else if (!text && !entities) {
-    report("text", classifyNoSubjectMessage);
+    /* Missing, as a required input that isn't connected is: one of the two is required. */
+    report("text", "Give text or entities to classify.", { missing: true });
   } else if (
     text?.kind === "constant" &&
     text.payload.kind === "Text" &&

@@ -367,7 +367,15 @@ const SelectedStepPanel = ({
         input={input}
         actionDefinition={actionDefinition}
         source={step.kind === "action" ? step.inputs[input.name] : undefined}
-        problems={byInputName.get(input.name) ?? []}
+        problems={
+          /* Problems with either of Classify's text and entities show under the one shown. */
+          classify && input.name === "text"
+            ? [
+                ...(byInputName.get("text") ?? []),
+                ...(byInputName.get("entities") ?? []),
+              ]
+            : (byInputName.get(input.name) ?? [])
+        }
         onSelectStart={onSelectStart}
       />
     );
