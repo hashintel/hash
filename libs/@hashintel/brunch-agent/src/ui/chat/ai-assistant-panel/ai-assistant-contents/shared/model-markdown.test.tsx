@@ -187,6 +187,16 @@ describe("ModelMarkdown", () => {
     expect(container.querySelector("sup")?.textContent).toBe("1");
   });
 
+  test("leaves a model-written Footnotes heading visible", () => {
+    const { container } = render(
+      <ModelMarkdown>{"## Footnotes\n\nSome notes."}</ModelMarkdown>,
+    );
+
+    const heading = container.querySelector("h2");
+    expect(heading?.textContent).toBe("Footnotes");
+    expect(heading?.hasAttribute("class")).toBe(false);
+  });
+
   describe("raw HTML in model text", () => {
     test.each([
       ["an image", '<img src="https://attacker.example/a.png" alt="x">'],

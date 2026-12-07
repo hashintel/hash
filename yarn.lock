@@ -6890,6 +6890,7 @@ __metadata:
     "@local/flue-aisdk-transport": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@pandacss/dev": "npm:1.11.1"
+    "@pierre/highlights": "npm:0.6.0"
     "@testing-library/dom": "npm:10.4.2"
     "@testing-library/react": "npm:16.3.2"
     "@tsconfig/bases": "catalog:"
@@ -12457,6 +12458,13 @@ __metadata:
     tslib: "npm:^2.8.1"
     tsyringe: "npm:^4.10.0"
   checksum: 10c0/949231ca9daf84534bfe255f28a856df497302fed294d227c6a28e50f5cfb67ed1d91afe6db787b88294ce042295243dbcb44455fe2efa5ed07428a74392eec9
+  languageName: node
+  linkType: hard
+
+"@pierre/highlights@npm:0.6.0":
+  version: 0.6.0
+  resolution: "@pierre/highlights@npm:0.6.0"
+  checksum: 10c0/969aad1b395736f9e6f3e462639afa49efdc791569998097afd77d6bd2dc8c8237cb6cef33c6d87aac2ec4785d856efa7880582f06bedad7eb06660d64c3d232
   languageName: node
   linkType: hard
 

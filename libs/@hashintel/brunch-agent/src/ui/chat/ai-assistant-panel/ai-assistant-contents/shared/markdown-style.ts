@@ -92,6 +92,8 @@ export const markdownStyle = css({
     borderRadius: "sm",
     paddingX: "1",
     paddingY: "[2px]",
+    // HASH's mono font draws `=>` as an arrow otherwise.
+    fontVariantLigatures: "none",
   },
   "& pre code": {
     display: "block",
@@ -101,6 +103,10 @@ export const markdownStyle = css({
     fontFamily: "mono",
     fontSize: "xs",
     lineHeight: "[1.5]",
+    // Code that isn't highlighted (still loading, or a language the
+    // highlighter doesn't load) reads as body text.
+    color: "fg.body",
+    fontVariantLigatures: "none",
   },
   "& table": {
     width: "[100%]",
@@ -181,4 +187,17 @@ export const markdownTableWrapperStyle = css({
  */
 export const markdownVisuallyHiddenStyle = css({
   srOnly: true,
+});
+
+/**
+ * A highlighted token: its colours come from the theme as `--hls-light` and
+ * `--hls-dark`, picked by the design system's own dark condition. Not CSS
+ * `light-dark()`: Next's CSS minifier rewrites it into variables that only
+ * a `color-scheme` it has seen defines, and HASH sets none.
+ */
+export const markdownCodeTokenStyle = css({
+  color: "[var(--hls-light)]",
+  _dark: {
+    color: "[var(--hls-dark)]",
+  },
 });

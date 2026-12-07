@@ -5,6 +5,7 @@ import {
   markdownTableWrapperStyle,
   markdownVisuallyHiddenStyle,
 } from "./markdown-style";
+import { ModelMarkdownCodeBlock } from "./model-markdown-code-block";
 
 const linkProtocols = new Set(["https:", "http:", "mailto:"]);
 
@@ -84,7 +85,8 @@ type StreamdownComponentProps<Tag extends keyof React.JSX.IntrinsicElements> =
  * Plain elements in place of Streamdown's own, which take their look from
  * Tailwind classes the hosts don't ship; `markdownStyle` styles them
  * instead. A table sits in a wrapper that scrolls sideways when its columns
- * can't fit, so the panel never does. Code blocks are plain `pre > code`.
+ * can't fit, so the panel never does. Code blocks stay `pre > code`, with
+ * highlighted tokens inside once the highlighter loads.
  */
 const components: NonNullable<StreamdownProps["components"]> = {
   a: ModelMarkdownLink,
@@ -100,7 +102,7 @@ const components: NonNullable<StreamdownProps["components"]> = {
   li: "li",
   ol: "ol",
   p: "p",
-  pre: "pre",
+  pre: ModelMarkdownCodeBlock,
   section: "section",
   strong: "strong",
   sub: "sub",

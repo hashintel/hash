@@ -57,6 +57,7 @@
     "@flue/sdk": "2.3.0",
     "@hashintel/petrinaut-core": "workspace:*",
     "@local/flue-aisdk-transport": "workspace:*",
+    "@pierre/highlights": "0.6.0",
     "ai": "6.0.286",
     "md-pen": "1.2.0",
     "react-icons": "5.5.0",
