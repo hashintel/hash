@@ -1,6 +1,6 @@
-use core::{pin::Pin, time::Duration};
+use core::{num::NonZeroU64, pin::Pin, str::FromStr, time::Duration};
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use base64::{DecodeSliceError, Engine as _, engine::general_purpose::STANDARD};
 use error_stack::{Report, ResultExt as _};
 use hash_crypto::Secret;
 use hash_queue::queues::webhook_delivery::WebhookSignatureScheme;
@@ -262,34 +262,65 @@ impl Vault {
         .await
         .map_err(|error| vault_report(error, VaultSignError::Transit))
         .attach_with(|| self.transit_key_name())?;
-        parse_transit_signature(&response.signature)
+        let signature = response
+            .signature
+            .parse::<TransitSignature>()
             .change_context(VaultSignError::Transit)
-            .attach_with(|| self.transit_key_name())
+            .attach_with(|| self.transit_key_name())?;
+        tracing::debug!(key_version = %signature.version, "Transit signed the digest");
+        Ok(signature.signature)
     }
 }
 
 /// Why a Transit signature could not be read.
-#[derive(Debug, derive_more::Display, derive_more::Error)]
-#[display("the Transit signature is not `vault:v<version>:` and 64 bytes of base64")]
-struct TransitSignatureError;
+#[derive(Debug, Copy, Clone, PartialEq, Eq, derive_more::Display, derive_more::Error)]
+enum TransitSignatureError {
+    #[display("the Transit signature is not `vault:v<version>:<base64>`")]
+    Format,
+    #[display("the key version of the Transit signature is not a positive number")]
+    Version,
+    #[display("the Transit signature is not padded standard base64")]
+    Encoding,
+    #[display("the Transit signature is not 64 bytes")]
+    Length,
+}
 
-/// The Ed25519 signature in `vault:v<version>:<base64>`, which Transit returns.
-fn parse_transit_signature(
-    text: &str,
-) -> Result<AsymmetricSignature, Report<TransitSignatureError>> {
-    let encoded = text
-        .strip_prefix("vault:v")
-        .and_then(|rest| rest.split_once(':'))
-        .map(|(_version, encoded)| encoded)
-        .ok_or(TransitSignatureError)?;
-    let mut signature = [0; 64];
-    let length = STANDARD
-        .decode_slice(encoded, &mut signature)
-        .change_context(TransitSignatureError)?;
-    if length != signature.len() {
-        return Err(Report::new(TransitSignatureError));
+/// A signature that Transit made, which it returns as `vault:v<version>:<base64>`.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+struct TransitSignature {
+    /// The version of the Transit key that signed.
+    version: NonZeroU64,
+    signature: AsymmetricSignature,
+}
+
+impl FromStr for TransitSignature {
+    type Err = TransitSignatureError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let (version, encoded) = text
+            .strip_prefix("vault:v")
+            .and_then(|rest| rest.split_once(':'))
+            .ok_or(TransitSignatureError::Format)?;
+        let version = version
+            .parse::<NonZeroU64>()
+            .map_err(|_error| TransitSignatureError::Version)?;
+
+        let mut signature = [0; 64];
+        let length =
+            STANDARD
+                .decode_slice(encoded, &mut signature)
+                .map_err(|error| match error {
+                    DecodeSliceError::OutputSliceTooSmall => TransitSignatureError::Length,
+                    DecodeSliceError::DecodeError(_) => TransitSignatureError::Encoding,
+                })?;
+        if length != signature.len() {
+            return Err(TransitSignatureError::Length);
+        }
+        Ok(Self {
+            version,
+            signature: AsymmetricSignature::from(signature),
+        })
     }
-    Ok(AsymmetricSignature::from(signature))
 }
 
 /// Signs the messages of one delivery with the keys in Vault that its scheme names.
@@ -358,7 +389,7 @@ mod tests {
     };
     use uuid::Uuid;
 
-    use super::{SecretPath, VaultSignError, parse_transit_signature};
+    use super::{SecretPath, TransitSignature, TransitSignatureError, VaultSignError};
 
     const SUBSCRIPTION: &str =
         "00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002";
@@ -408,16 +439,33 @@ mod tests {
     }
 
     #[test]
-    fn parse_transit_signature_of_any_key_version() {
-        let signature = parse_transit_signature(&format!("vault:v12:{}==", "A".repeat(86)))
+    fn parse_transit_signature() {
+        let signature = format!("vault:v12:{}==", "A".repeat(86))
+            .parse::<TransitSignature>()
             .expect("the signature should parse");
 
-        assert_eq!(signature.as_bytes(), &[0; 64]);
+        assert_eq!(
+            signature.version.get(),
+            12,
+            "a rotated key should keep its version"
+        );
+        assert_eq!(signature.signature.as_bytes(), &[0; 64]);
     }
 
-    #[test]
-    fn parse_transit_signature_rejects_other_length() {
-        let _report = parse_transit_signature("vault:v1:AAAA")
-            .expect_err("a signature that is not 64 bytes should not parse");
+    #[rstest]
+    #[case::no_prefix("AAAA", TransitSignatureError::Format)]
+    #[case::version_zero("vault:v0:AAAA", TransitSignatureError::Version)]
+    #[case::not_base64("vault:v1:not base64", TransitSignatureError::Encoding)]
+    #[case::short("vault:v1:AAAA", TransitSignatureError::Length)]
+    fn parse_transit_signature_rejects(
+        #[case] text: &str,
+        #[case] expected: TransitSignatureError,
+    ) {
+        assert_eq!(
+            text.parse::<TransitSignature>()
+                .expect_err("the text should not be a Transit signature"),
+            expected,
+            "{text}"
+        );
     }
 }
