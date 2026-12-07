@@ -81,6 +81,9 @@ export const createConversationStore = <Context>({
             dispatch({
               type: "sendRefused",
               messageId,
+              // A rejection that is not a typed refusal leaves it unknown
+              // whether the message arrived: it may have, so it counts as
+              // unconfirmed and is repeated, never restored as unsent.
               reason: sendRefusalReasonOf(error),
               error,
             }),
