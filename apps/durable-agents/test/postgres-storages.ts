@@ -57,6 +57,7 @@ export const deleteStorage = async (
     durableSchema: _durableSchema,
     durableHostSchema: _durableHostSchema,
     durableStorages,
+    durableProcesses: _durableProcesses,
     ...partitioned
   } = createPostgresTables(schema);
   const created = await pool.query<{ table: string | null }>(

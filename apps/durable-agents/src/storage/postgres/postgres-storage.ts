@@ -50,6 +50,7 @@ import {
   type SubmissionRecord,
   type TaskId,
   type TaskQuery,
+  type Wake,
 } from "@earendil-works/pi-durable";
 import {
   Pool,
@@ -75,6 +76,21 @@ type HeadMarker = NonNullable<
 type RecordType = "conversation" | "entry" | "task" | "submission" | "document";
 
 type Executor = Pick<PoolClient, "query">;
+
+/**
+ * Task statuses that mean a storage has work to resume whatever its recorded wake says: a task not yet started, or one
+ * a process was running when it stopped.
+ */
+const runnableTaskStatuses = ["pending", "running"] as const;
+
+const writesRunnableTask = (writes: readonly StorageWrite[]) =>
+  writes.some(
+    (write) =>
+      write.type === "task" &&
+      (runnableTaskStatuses as readonly string[]).includes(
+        write.value.state.status,
+      ),
+  );
 
 /**
  * `executor` watched for failed queries: a batch check that fails after one of them failed in the database, an
@@ -446,6 +462,12 @@ export const openPostgresStorage = async (options: {
   /** The storage within the schema; each key's rows are one Pi Durable SQLite database's. */
   readonly key: string;
   readonly readOnly?: boolean;
+  /**
+   * The process taking ownership, recorded beside the owner token so a process looking for storages to resume can
+   * tell, by that process's heartbeat (`postgres-wakes.ts`), whether their owner is still alive. Not recorded when
+   * absent or read-only.
+   */
+  readonly ownerProcess?: string;
   /** `defaultTransientRetryMs` when absent. */
   readonly transientRetryMs?: number;
 }): Promise<PostgresStorage> => {
@@ -479,10 +501,11 @@ export const openPostgresStorage = async (options: {
           // Waits for the storage row's lock, so a commit of the previous owner lands before or fails after this.
           storage = await get<{ storage_id: string }>(
             client,
-            `INSERT INTO ${tables.durableStorages} (storage_key, owner_token) VALUES ($1, $2)
-              ON CONFLICT (storage_key) DO UPDATE SET owner_token = excluded.owner_token
+            `INSERT INTO ${tables.durableStorages} (storage_key, owner_token, owner_process) VALUES ($1, $2, $3)
+              ON CONFLICT (storage_key) DO UPDATE SET owner_token = excluded.owner_token,
+                owner_process = excluded.owner_process
               RETURNING storage_id`,
-            [options.key, ownerToken],
+            [options.key, ownerToken, options.ownerProcess ?? null],
           );
         }
         if (storage === undefined) {
@@ -733,6 +756,14 @@ export class PostgresStorage implements Storage {
           candidateNextId = Math.max(
             candidateNextId,
             this.candidateNextId(writes),
+          );
+        }
+        // Marked in the commit itself, so a crash before the Harness's `onWake` reaches `recordWake()` cannot leave the
+        // storage looking idle while it holds work to resume.
+        if (batches.slice(0, seqs.length).some(writesRunnableTask)) {
+          await client.query(
+            `UPDATE ${this.tables.durableStorages} SET wake_active = true WHERE storage_id = $1`,
+            [this.storageId],
           );
         }
         if (seqs.length > 0) {
@@ -1190,6 +1221,42 @@ export class PostgresStorage implements Storage {
       }
       return storage.owner_token === ownerToken;
     });
+  }
+
+  /**
+   * Record when this storage next needs a running process (`Harness.wake()`, as `HarnessOptions.onWake` offers it), for
+   * a process that does not have it open to find (`postgres-wakes.ts`). Fenced like a commit: a storage that lost
+   * ownership writes nothing, and the new owner's Harness records its own.
+   *
+   * The write locks the storage's row before it reads, so it is ordered with commits, which lock the same row: a
+   * storage holding a pending or running task stays active whatever `wake` says. A commit that writes such a task
+   * marks the storage active itself, so an earlier wake landing after that commit cannot hide its work.
+   *
+   * Not retried: the Harness offers the next value at its next change. A closed storage records nothing.
+   */
+  async recordWake(wake: Wake): Promise<void> {
+    const ownerToken = this.ownerToken;
+    if (ownerToken === undefined || this.closed) return;
+    await this.admit(() =>
+      inTransaction(this.pool, "BEGIN", async (client) => {
+        const owned = await get(
+          client,
+          `SELECT 1 FROM ${this.tables.durableStorages} WHERE storage_id = $1 AND owner_token = $2 FOR UPDATE`,
+          [this.storageId, ownerToken],
+        );
+        if (owned === undefined) return;
+        await client.query(
+          `UPDATE ${this.tables.durableStorages}
+            SET wake_active = $2 OR EXISTS (
+                SELECT 1 FROM ${this.tables.tasks}
+                WHERE storage_id = $1 AND status IN (${runnableTaskStatuses.map((status) => `'${status}'`).join(", ")})
+              ),
+              wake_at = $3
+            WHERE storage_id = $1`,
+          [this.storageId, wake.active, wake.at ?? null],
+        );
+      }),
+    );
   }
 
   /** Run one operation; `close()` waits for admitted operations so none reaches an ended pool. */
