@@ -542,28 +542,13 @@ export const reduceConversation = <Context>(
         ...state,
         observation: event.observation,
       });
-      // The record shows the send the may-not-be-sent notice was about.
-      const notice =
-        next.notice === sendNotices.mayNotBeSent &&
-        state.sends.some(
-          (send) =>
-            (send.state === "unconfirmed" || send.retried === true) &&
-            !next.sends.includes(send),
-        ) &&
-        !next.sends.some((send) => send.state === "unconfirmed")
-          ? undefined
-          : next.notice;
       // However the submission settled, the record now says how it ended.
       const { stop } = next;
       const stopSettled =
         stop?.submissionId !== undefined &&
         settledSubmissionsOf(next).has(stop.submissionId);
       return reconcileCalls(
-        {
-          ...next,
-          notice,
-          stop: stopSettled ? undefined : stop,
-        },
+        { ...next, stop: stopSettled ? undefined : stop },
         tools,
       );
     }

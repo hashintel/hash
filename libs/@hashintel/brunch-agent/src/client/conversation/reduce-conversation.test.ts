@@ -1143,38 +1143,3 @@ test("a leave Stop whose send ends unconfirmed clears, though the record shows a
   expect(state.stop).toBeUndefined();
   expect(commands.map(({ type }) => type)).toEqual(["submit", "report"]);
 });
-
-test("the may-not-be-sent notice clears when the record shows that send", () => {
-  const mayNotBeSent = run(
-    [
-      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
-      { type: "sendRefused", messageId: "page-1", reason: "not-admitted" },
-    ],
-    sending,
-  ).state;
-  expect(mayNotBeSent.notice).toEqual(sendNotices.mayNotBeSent);
-
-  const shown = reduceConversation(
-    mayNotBeSent,
-    observed([userMessage("page-1", "submission-1")]),
-    tools,
-  );
-  expect(shown.state.sends).toEqual([]);
-  expect(shown.state.notice).toBeUndefined();
-
-  // Another notice stays.
-  const other = reduceConversation(
-    { ...mayNotBeSent, notice: sendNotices.replyRunning },
-    observed([userMessage("page-1", "submission-1")]),
-    tools,
-  );
-  expect(other.state.notice).toEqual(sendNotices.replyRunning);
-
-  // A record that does not show the send leaves the notice.
-  const notShown = reduceConversation(
-    mayNotBeSent,
-    observed([userMessage("recorded-9", "submission-9")]),
-    tools,
-  );
-  expect(notShown.state.notice).toEqual(sendNotices.mayNotBeSent);
-});
