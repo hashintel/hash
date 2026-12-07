@@ -170,7 +170,9 @@ export const Composer = ({
     canCancel && <StopButton />
   ) : !textEntry ? null : takeover === undefined ? (
     <ComposerPrimitive.Send asChild>
-      {/* Send's own click sends; a submit type would send a second time. */}
+      {/* Send's own click sends, so it doesn't also submit the form. A second
+          send would find the text already cleared, so the tests can't tell
+          the two types apart. */}
       <Button
         {...sendButtonProps}
         aria-label="Send message"
@@ -224,6 +226,20 @@ export const Composer = ({
             unstable_focusOnRunStart={false}
             unstable_focusOnScrollToBottom={false}
             unstable_focusOnThreadSwitched={false}
+            onKeyDown={(event) => {
+              // While a reply runs the input sends nothing on Enter but
+              // leaves its default alone, which would add a line to the
+              // text. Shift+Enter and an IME confirmation keep theirs.
+              if (
+                running &&
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                event.nativeEvent.keyCode !== 229
+              ) {
+                event.preventDefault();
+              }
+            }}
           >
             <ComposerTextField ref={inputRef} isOpen={isOpen} />
           </ComposerPrimitive.Input>
