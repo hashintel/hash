@@ -171,7 +171,7 @@
   },
   "GitAutomationState": {
     "access": "parent",
-    "via": "GitAutomationTargetBranch.automationStates",
+    "via": "Team.gitAutomationStates",
     "changes": "none"
   },
   "GitAutomationTargetBranch": {
@@ -256,7 +256,7 @@
   },
   "IssueImport": {
     "access": "parent",
-    "via": "IssueHistory.issueImport",
+    "via": "JiraProject.latestImport",
     "changes": "none"
   },
   "IssueLabel": {
@@ -351,7 +351,7 @@
   },
   "ProjectAttachment": {
     "access": "parent",
-    "via": "CustomerNeed.projectAttachment",
+    "via": "Project.attachments",
     "changes": "none"
   },
   "ProjectHistory": {
@@ -571,7 +571,7 @@
   },
   "WorkflowDefinition": {
     "access": "parent",
-    "via": "Favorite.workflowDefinition",
+    "via": "Team.loops",
     "changes": "none"
   },
   "WorkflowDefinitionNotification": {

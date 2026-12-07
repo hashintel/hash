@@ -1,5 +1,6 @@
 """A vendor's folder: its settings and the files the scripts read and write."""
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +17,10 @@ from graphql import (
     build_schema,
     get_named_type,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import shared
 
 GRAPHQL = Path(__file__).resolve().parents[1]
 
@@ -42,25 +47,8 @@ class Vendor:
         """Every entity type of the schema and how it is reached."""
         return self.folder / "inventory.json"
 
-    def source_versions(self) -> list[int]:
-        """Return the versions of the source file that the folder holds, oldest first."""
-        return sorted(
-            int(path.name.split(".")[1].removeprefix("v"))
-            for path in self.folder.glob("source.v*.yaml")
-        )
-
     def source_path(self, version: int | None = None) -> Path:
-        """Return the source file of `version`, or of the newest version when none is given.
-
-        A source file holds the tables that are collected, with their columns, relations and
-        fetch settings. A version is never changed after it is written: a change is a new file.
-        """
-        if version is None:
-            versions = self.source_versions()
-            if not versions:
-                raise FileNotFoundError(f"{self.folder} has no source file: run generate.py")
-            version = versions[-1]
-        return self.folder / f"source.v{version}.yaml"
+        return shared.source_path(self.folder, version)
 
     def schema(self) -> GraphQLSchema:
         return build_schema(self.schema_path.read_text(), assume_valid=True)
@@ -72,7 +60,9 @@ def entity_types(schema: GraphQLSchema) -> list[str]:
     return sorted(
         named.name
         for named in schema.type_map.values()
-        if isinstance(named, GraphQLObjectType) and node in named.interfaces
+        if isinstance(named, GraphQLObjectType)
+        and node in named.interfaces
+        and named is not schema.query_type
     )
 
 

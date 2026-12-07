@@ -22,7 +22,7 @@ from pathlib import Path
 
 import dlt
 import yaml
-from vendor import Vendor
+from vendor import Vendor, shared
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -61,50 +61,6 @@ def collect(table: str, source_path: Path, post: Post, folder: Path) -> tuple[in
     normalized = pipeline.last_trace.last_normalize_info
     rows = normalized.row_counts.get(table, 0) if normalized else 0
     return rows, requests_made, time.monotonic() - started
-
-
-def check_data(spec: dict, loaded: list[str], folder: Path) -> None:
-    """Print the tables with a repeated id and the relations with ids that have no row."""
-    pipeline = dlt.pipeline(
-        pipeline_name="sources_check",
-        destination=dlt.destinations.duckdb(str(folder / "data.duckdb")),
-        dataset_name=DATASET,
-        pipelines_dir=str(folder / "pipelines"),
-    )
-    with pipeline.sql_client() as client:
-        existing = {
-            row[0]
-            for row in client.execute_sql(
-                f"select table_name from information_schema.tables where table_schema = '{DATASET}'"
-            )
-        }
-        repeated = [
-            name
-            for name in loaded
-            if name in existing
-            and client.execute_sql(f"select count(*) - count(distinct id) from {name}")[0][0]
-        ]
-        print("tables with a repeated id:", repeated or "none")
-        checked = with_row = without_row = not_checked = 0
-        for table in spec["resources"]:
-            for reference in table.get("x-references", []):
-                target, column = reference["referenced_table"], reference["columns"][0]
-                if table["name"] not in existing or target not in existing:
-                    not_checked += 1
-                    continue
-                values, missing = client.execute_sql(
-                    f"select count({column}), count(*) filter (where {column} is not null "
-                    f"and {column} not in (select id from {target})) from {table['name']}"
-                )[0]
-                checked += 1
-                with_row += values - missing
-                without_row += missing
-                if missing:
-                    print(
-                        f"  {table['name']}.{column} -> {target}: {missing} of {values} ids have no row"
-                    )
-        print(f"relations checked: {checked}, ids with a row: {with_row}, without: {without_row}")
-        print(f"relations not checked, because a table has no rows or failed: {not_checked}")
 
 
 def main() -> None:
@@ -155,7 +111,14 @@ def main() -> None:
                     f"{len(loaded)} of {len(names)} tables loaded: {totals[0]} rows, "
                     f"{totals[1]} requests, {totals[2]:.0f}s"
                 )
-                check_data(spec, loaded, data)
+                checker = dlt.pipeline(
+                    pipeline_name="sources_check",
+                    destination=dlt.destinations.duckdb(str(data / "data.duckdb")),
+                    dataset_name=DATASET,
+                    pipelines_dir=str(data / "pipelines"),
+                )
+                with checker.sql_client() as client:
+                    shared.check_data(spec, loaded, client.execute_sql, DATASET)
 
 
 if __name__ == "__main__":

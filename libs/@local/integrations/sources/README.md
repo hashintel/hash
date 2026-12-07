@@ -4,17 +4,28 @@ Describes each pull-based source of an integration in files, and collects it wit
 
 A source such as Linear is described by a source file: its tables, their columns, keys and relations, and how each table is fetched. dlt runs the fetch, rejects rows that differ from the declared schema, and keeps a cursor per table. This folder holds the source files, the code that turns a source file into a dlt source, and the scripts that generate and check the files.
 
-The folder covers GraphQL sources, and Linear is the first vendor. REST sources get a `rest` folder beside `graphql`.
+GraphQL sources are in `graphql` and REST sources in `rest`. Linear is collected over GraphQL and GitHub over REST.
+
+The sections up to [REST sources](#rest-sources) describe a GraphQL source. A REST source has the same files and the same steps, with the differences that section lists.
 
 ## Layout
 
 ```text
+shared.py            versions of a source file and checks of collected data
 graphql/
   source.py          builds a dlt source from a source file
   scripts/           generate and check the files of a vendor
   linear/            one folder per vendor
     vendor.yaml
     schema.graphql
+    inventory.json
+    source.v1.yaml
+rest/
+  source.py
+  scripts/
+  github/
+    vendor.yaml
+    description.json
     inventory.json
     source.v1.yaml
 ```
@@ -102,11 +113,13 @@ The file has three kinds of keys:
 
 - `access` says how the type is reached:
   - `list`: its own top-level list.
-  - `shared`: a top-level list it shares with other types.
+  - `scope`: its own list below a scope. A scope is a top-level field that takes arguments naming one object of the tenant, such as GitHub's `repository`. `vendor.yaml` lists the scopes.
+  - `shared`: a list it shares with other types.
   - `single`: one top-level object.
   - `parent`: a field of another entity type.
+  - `id`: only the top-level field that returns any entity for its id.
   - `none`: the script found no way.
-- `via` names the field to read it from.
+- `via` names the field to read it from. Where a type can be reached in several ways, the script keeps one of the best, which is not always the one to collect from: GitHub's `Repository` is listed with `repository.forks`.
 - `changes` says whether the list can be asked for changed rows only: `filter` when it takes a filter on the time of the last change, `sort` when it can be sorted by that time, and `none` otherwise.
 - `skip` holds the reason a type is not collected. A person writes it, and `inventory.py` keeps it.
 
@@ -199,6 +212,65 @@ uv run check_source.py linear --live --version 1
 - dlt checks each row during a collection. A null in a column that is declared not null, or a value of another type, fails the collection.
 - `run.py` checks the collected tables. No id may repeat in a table. For each relation it counts the ids that have no row in the referenced table. A second collection shows that the cursor leaves only changed rows to fetch.
 
+## REST sources
+
+A REST source differs from a GraphQL source in six ways.
+
+**The description.** The vendor's API description is an OpenAPI file. `pin_description.py` downloads it and keeps two things: `inventory.json`, with one entry per list of the API, and `description.json`, with the lists that are collected and every schema they refer to. GitHub's whole description is 14 MB, and the part kept is a few hundred KB.
+
+**The inventory.** An entry is a list, named by its path, and not an entity type:
+
+```json
+{
+  "/repos/{owner}/{repo}/issues": {
+    "item": "issue",
+    "changes": "since",
+    "parents": []
+  }
+}
+```
+
+`item` names the schema of the list's items. `changes` is `since` when the list takes a parameter for the rows changed since a time, `sort` when it can be sorted by change time, and `none` otherwise. `parents` lists the path parameters beyond the tenant's own, so a list with a parent is read once per row of another list. `selector` names the array of the rows where the API wraps a list in an object.
+
+**The tables.** `vendor.yaml` names the lists to collect under `tables`, each with its path and parameters. An OpenAPI description does not say which lists matter, and one entity appears in several lists.
+
+**The relations.** An OpenAPI description does not state relations. `vendor.yaml` declares them under `relations`, and `generate.py` copies them into the source file. A relation can use any column: a GitHub comment names its issue by the issue's address, so the relation is from `issue_comments.issue_url` to `issues.url`.
+
+**The fetch.** A table's `endpoint` is the configuration of dlt's `rest_api` source. dlt pages the lists, keeps the cursors, and reads a list with a parent once per collected row of the parent. `rest/source.py` fills the tenant's settings into the paths and turns each item of a response into rows of the declared columns.
+
+**Tables without a list of their own.** One response can fill several tables. A table with `x-embedded` is filled from objects inside the rows of other tables: GitHub's `users` holds every user object that an issue, a comment or a review carries. A table with `x-link` gets one row for every element of an array: `issue_labels` has one row per label of an issue, with the ids of both. Their rows have the vendor's ids as keys.
+
+```yaml
+  - name: issues
+    x-origin: issue
+    primary_key: id
+    endpoint:
+      path: /repos/{owner}/{repo}/issues
+      params:
+        state: all
+        sort: updated
+        direction: asc
+        since:
+          type: incremental
+          cursor_path: updated_at
+          initial_value: "1970-01-01T00:00:00Z"
+    columns:
+      user_id:
+        data_type: bigint
+        x-origin: issue.user.id
+```
+
+The steps, run from `rest/scripts`:
+
+```sh
+uv run pin_description.py github
+uv run generate.py github
+uv run check_source.py github
+GITHUB_TOKEN=... uv run run.py github --set owner=hashintel --set repo=hash --since 2026-11-23T00:00:00Z
+```
+
+`check_source.py` takes `--live` and `--version` as for GraphQL.
+
 ## Scope
 
 This folder collects into a local DuckDB file to try a source. It does not yet write the Delta tables that the ledger captures from.
@@ -206,7 +278,9 @@ This folder collects into a local DuckDB file to try a source. It does not yet w
 Open:
 
 - The folder is not a member of the repository's uv workspace, and its code is not covered by the lint tasks.
-- Entity types without their own list that can be filtered by change time have no table.
+- Entity types without their own top-level list that can be filtered by change time have no table. `generate.py` and `source.py` do not handle a list below a scope, a list that can only be sorted by change time, or a type reached through a parent.
 - A relation that the schema does not state, such as Linear's `labelIds`, has no place to be declared by hand.
 - A table without rows is not created at the destination, so its relations are not counted.
+- For a REST source, nothing compares the responses with the source file: a property that the API returns and the file does not declare is dropped without a report.
+- A row of a link table is not removed when the element leaves the array.
 - Three Linear tables depend on the key and the workspace: `audit_entries` and `usage_alerts` need permissions, and `jira_projects` needs a feature to be enabled.

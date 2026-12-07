@@ -1,0 +1,174 @@
+# GitHub's settings for its REST API: what the scripts and the source cannot read
+# from GitHub's API description. Written by hand.
+name: github
+url: https://api.github.com
+# The OpenAPI description that GitHub publishes of its REST API.
+description_url: https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json
+
+# The environment variable that holds the token, and the header it is sent in.
+key_variable: GITHUB_TOKEN
+authorization: "Bearer {key}"
+headers:
+  Accept: application/vnd.github+json
+  X-GitHub-Api-Version: "2022-11-28"
+
+# How lists are paged.
+paginator: header_link
+page_size_param: per_page
+page_size: 100
+# Some lists are an object with the rows in one array beside this count.
+wrapped_count: total_count
+
+# The settings of a tenant that fill the placeholders of a path.
+scope:
+  - owner
+  - repo
+  - org
+
+# The field of a row that holds the time of its last change.
+cursor: updated_at
+# A list can be asked for changed rows when it takes this query parameter.
+since_param: since
+# A list can be sorted by change time when this parameter can have this value.
+sort_param: sort
+sort_value: updated
+
+# The dlt type of each type of the description. A string with the format
+# `date-time` is a timestamp. An array and an object without an id are json.
+scalars:
+  integer: bigint
+  number: double
+  boolean: bool
+  string: text
+
+# The tables that are collected. A table is filled in one of three ways.
+#
+# A table with a `path` is read from that list. With a `parent` it is read once
+# for every collected row of the parent, with the parent's field as the path
+# parameter, and `from_parent` copies fields of the parent into each row. With a
+# `cursor` it is read from that field's last value on, where the list has no
+# parameter or sort for changed rows that the inventory names.
+#
+# A table with `embedded` or `embedded_in` is filled from objects inside the
+# rows of other tables: `embedded` names the schemas to look for in every
+# table, and `embedded_in` names properties of one table.
+#
+# A table with a `link` gets one row for every element of an array of another
+# table's rows: the row's id and the element's id.
+tables:
+  issues:
+    path: /repos/{owner}/{repo}/issues
+    params: { state: all, sort: updated, direction: asc }
+  issue_comments:
+    path: /repos/{owner}/{repo}/issues/comments
+    params: { sort: updated, direction: asc }
+  issue_events:
+    path: /repos/{owner}/{repo}/issues/events
+    cursor: created_at
+    order: desc
+  issue_sub_issues:
+    path: /repos/{owner}/{repo}/issues/{issue_number}/sub_issues
+    parent: { table: issues, issue_number: number }
+    from_parent: { parent_issue_id: id }
+    key: [parent_issue_id, id]
+  issue_blocked_by:
+    path: /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by
+    parent: { table: issues, issue_number: number }
+    from_parent: { blocked_issue_id: id }
+    key: [blocked_issue_id, id]
+  pull_requests:
+    path: /repos/{owner}/{repo}/pulls
+    params: { state: all, sort: updated, direction: desc }
+  pull_request_review_comments:
+    path: /repos/{owner}/{repo}/pulls/comments
+    params: { sort: updated, direction: asc }
+  pull_request_reviews:
+    path: /repos/{owner}/{repo}/pulls/{pull_number}/reviews
+    parent: { table: pull_requests, pull_number: number }
+  pull_request_commits:
+    path: /repos/{owner}/{repo}/pulls/{pull_number}/commits
+    parent: { table: pull_requests, pull_number: number }
+    from_parent: { pull_request_id: id }
+    key: [pull_request_id, sha]
+  workflows:
+    path: /repos/{owner}/{repo}/actions/workflows
+  workflow_runs:
+    path: /repos/{owner}/{repo}/actions/runs
+    params: { created: ">={incremental.start_value}" }
+    cursor: created_at
+  workflow_jobs:
+    path: /repos/{owner}/{repo}/actions/runs/{run_id}/jobs
+    parent: { table: workflow_runs, run_id: id }
+  repositories:
+    path: /orgs/{org}/repos
+    params: { sort: updated, direction: desc }
+  organization_members:
+    path: /orgs/{org}/members
+  teams:
+    path: /orgs/{org}/teams
+  team_members:
+    path: /orgs/{org}/teams/{team_slug}/members
+    parent: { table: teams, team_slug: slug }
+    from_parent: { team_id: id }
+    key: [team_id, id]
+  users:
+    item: simple-user
+    embedded: [simple-user, nullable-simple-user]
+  labels:
+    item: label
+    embedded_in: { issues: [labels] }
+  issue_labels:
+    link: { table: issues, array: labels, left: issue_id, right: label_id, to: labels }
+  issue_assignees:
+    link: { table: issues, array: assignees, left: issue_id, right: user_id, to: users }
+
+# The relations that the description does not state. A comment names its issue
+# by the issue's address, not by its id. A relation to a table that is filled
+# from embedded objects, and one that `from_parent` or a `link` implies, is
+# generated.
+relations:
+  - table: issue_comments
+    label: issue
+    columns: [issue_url]
+    referenced_table: issues
+    referenced_columns: [url]
+  - table: issue_events
+    label: issue
+    columns: [issue_id]
+    referenced_table: issues
+    referenced_columns: [id]
+  - table: pull_requests
+    label: issue
+    columns: [issue_url]
+    referenced_table: issues
+    referenced_columns: [url]
+  - table: pull_request_review_comments
+    label: pull_request
+    columns: [pull_request_url]
+    referenced_table: pull_requests
+    referenced_columns: [url]
+  - table: pull_request_review_comments
+    label: review
+    columns: [pull_request_review_id]
+    referenced_table: pull_request_reviews
+    referenced_columns: [id]
+  - table: pull_request_reviews
+    label: pull_request
+    columns: [pull_request_url]
+    referenced_table: pull_requests
+    referenced_columns: [url]
+  - table: workflow_runs
+    label: workflow
+    columns: [workflow_id]
+    referenced_table: workflows
+    referenced_columns: [id]
+  - table: workflow_runs
+    label: repository
+    columns: [repository_id]
+    referenced_table: repositories
+    referenced_columns: [id]
+  - table: workflow_jobs
+    label: run
+    columns: [run_id]
+    referenced_table: workflow_runs
+    referenced_columns: [id]
