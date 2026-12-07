@@ -57,9 +57,17 @@
  * - a session check hash-api could not answer, answered 503
  *   (`"event": "durable-agents.session-check"`);
  * - an unexpected error a request was answered 500 for
- *   (`"event": "durable-agents.serve-error"`).
+ *   (`"event": "durable-agents.serve-error"`);
+ * - a failure of the sweep that resumes conversations no request opens: a
+ *   heartbeat, a pass, or a conversation it could not open
+ *   (`"event": "durable-agents.sweep-error"`).
  *
- * SIGTERM and SIGINT stop serving, close every conversation and end the pool.
+ * The sweep covers every conversation, with `defaultSweepIntervals`: a
+ * heartbeat every 10 s, another process's conversations taken over once its
+ * heartbeat is 30 s old, and a pass at least every 30 s.
+ *
+ * SIGTERM and SIGINT stop serving and sweeping, close every conversation,
+ * release the process's heartbeat and end the pool.
  */
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import { Pool } from "pg";
@@ -164,6 +172,16 @@ const server = await startDurableAgentsServer({
       message: `Pi Durable reported ${report.kind}.`,
       conversationId,
       report,
+      error: errorText(error),
+    });
+  },
+  sweep: { keyPrefix: "" },
+  onSweepError: (error, conversationId) => {
+    logLine({
+      level: "error",
+      event: "durable-agents.sweep-error",
+      message: "Resuming conversations no request opens failed.",
+      ...(conversationId === undefined ? {} : { conversationId }),
       error: errorText(error),
     });
   },

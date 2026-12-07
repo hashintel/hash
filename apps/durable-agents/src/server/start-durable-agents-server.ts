@@ -31,12 +31,19 @@
  * records its actor and web in its creating commit, and every route that
  * opens a conversation, the browser-call routes included, refuses another.
  *
+ * With `sweep`, the process resumes conversations no request opens
+ * (`startConversationSweep`): at start, periodically and as their recorded
+ * wakes come due, it opens those that need running and that no live process
+ * owns, so a restart finishes an interrupted turn with no browser connected.
+ *
  * Limits come from the environment (`limitsFromEnvironment`) unless given.
  * A request that cannot get a pool connection within the pool's
  * `connectionTimeoutMillis` is answered 503 with `Retry-After`. A request
  * body over `serveNode`'s `defaultMaxBodyBytes` is answered 413 before it is
  * read, and before the entry's session check, with the entry's CORS headers.
  */
+import { randomUUID } from "node:crypto";
+
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   createRegistry,
@@ -64,6 +71,7 @@ import { isPoolConnectTimeout } from "../storage/postgres/postgres-config";
 import {
   postgresConversationStorage,
   postgresConversationExists,
+  postgresConversationWakes,
 } from "./conversation-storage";
 import {
   type ChatRefusal,
@@ -73,6 +81,11 @@ import {
   type DurableAgentsServerOptions,
   type OpenConversation,
 } from "./durable-agents-server";
+import {
+  type ConversationSweep,
+  type SweepIntervals,
+  startConversationSweep,
+} from "./durable-agents-server/conversation-sweep";
 import {
   createHashEntry,
   type HashEntryOptions,
@@ -115,6 +128,18 @@ export type StartDurableAgentsServerOptions = {
    * without it, every request trusted, as a test or probe on loopback does.
    */
   readonly hashEntry: HashEntryOptions | null;
+  /**
+   * The sweep that resumes conversations no request opens: over the
+   * conversations whose IDs start with `keyPrefix` (`""` for all), with any of
+   * its intervals over `defaultSweepIntervals`. `null` runs none, as a test
+   * whose conversations share the tables with other tests' does.
+   */
+  readonly sweep: {
+    readonly keyPrefix: string;
+    readonly intervals?: Partial<SweepIntervals>;
+  } | null;
+  /** Told when the sweep fails: a heartbeat, a pass, or a conversation it could not open. */
+  readonly onSweepError?: (error: unknown, conversationId?: string) => void;
 };
 
 /** The longest of a binding's IDs: each is stored in the conversation's binding document. */
@@ -210,8 +235,14 @@ export const startDurableAgentsServer = async (
     options.hashEntry === null
       ? undefined
       : createHashEntry({ ...options.hashEntry, browserCallsPrefix });
+  // Names this process as the owner of each storage it opens, for other processes' sweeps.
+  const processId = randomUUID();
   const server = createDurableAgentsServer({
-    openStorage: postgresConversationStorage(options.pool),
+    openStorage: postgresConversationStorage(
+      options.pool,
+      undefined,
+      processId,
+    ),
     storageExists: postgresConversationExists(options.pool),
     // Each conversation's Harness gets the agent's extensions over its own host binding.
     createRegistry: (host) => {
@@ -280,19 +311,58 @@ export const startDurableAgentsServer = async (
   );
   entry?.mount(app);
   app.route("/", server.app);
+  const wakes =
+    options.sweep === null
+      ? undefined
+      : postgresConversationWakes(options.pool, {
+          processId,
+          keyPrefix: options.sweep.keyPrefix,
+        });
+  const reportSweepError =
+    options.onSweepError ??
+    ((error: unknown, conversationId?: string) => {
+      // oxlint-disable-next-line no-console -- No request is left to answer with it.
+      console.error("Sweep failed (conversation %s):", conversationId, error);
+    });
+  // Its first heartbeat lands before any conversation is opened in this process's name.
+  let sweep: ConversationSweep | undefined;
+  if (wakes !== undefined && options.sweep !== null) {
+    sweep = await startConversationSweep({
+      wakes,
+      conversations: server.conversations,
+      now: server.now,
+      intervals: options.sweep.intervals,
+      onError: reportSweepError,
+    });
+  }
   const listener = await serveNode(app.fetch, {
     port: options.port,
     hostname: options.hostname,
     trustProxy: options.trustProxy,
     refuseTooLarge: entry?.refuseTooLarge,
     onError: options.onServeError,
+  }).catch(async (error: unknown) => {
+    await sweep?.close();
+    await server.close();
+    throw error;
   });
   return {
     port: listener.port,
-    /** Stop serving, then close every conversation's Harness. The pool stays the caller's. */
+    /** This process, as the storages it opens name their owner and its heartbeat row names it. */
+    processId,
+    /** Run a sweep pass now, after any in progress; nothing without a sweep. */
+    sweep: () => sweep?.sweep() ?? Promise.resolve(),
+    /**
+     * Stop serving and sweeping, then close every conversation's Harness and
+     * forget this process's heartbeat, so another process may take its
+     * conversations over without waiting for it to go stale. The pool stays
+     * the caller's.
+     */
     close: async () => {
       await listener.close();
+      await sweep?.close();
       await server.close();
+      await wakes?.release().catch((error: unknown) => reportSweepError(error));
     },
   };
 };

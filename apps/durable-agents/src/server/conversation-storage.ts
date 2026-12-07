@@ -7,13 +7,21 @@ import {
   openPostgresStorage,
 } from "../storage/postgres/postgres-storage";
 import { createPostgresTables } from "../storage/postgres/postgres-storage/migrations";
+import { postgresWakes } from "../storage/postgres/postgres-wakes";
 
-import type { Storage } from "@earendil-works/pi-durable";
+import type { Storage, Wake } from "@earendil-works/pi-durable";
 import type { Pool } from "pg";
 
 /** A conversation's storage, and whether it still owns it: a later opener elsewhere takes ownership. */
 export type OwnedStorage = Storage & {
   isOwner(): Promise<boolean>;
+  /**
+   * Record when the conversation next needs a running process
+   * (`HarnessOptions.onWake`), for a process that does not have it open to
+   * find; a storage that lost ownership records nothing. Absent where nothing
+   * looks for it.
+   */
+  recordWake?(wake: Wake): Promise<void>;
 };
 
 /**
@@ -37,11 +45,33 @@ export const conversationsSchema = "durable_agents";
  * Each conversation a storage keyed by its id, in the shared tables of
  * `schema`, every one opened on the process's shared `pool`. The id is the
  * key as it is, so the rows say which conversation they belong to.
+ * `ownerProcess` names this process as each storage's owner, for the sweep of
+ * another process to tell whether it is still alive (`postgresWakes`).
  */
 export const postgresConversationStorage =
-  (pool: Pool, schema: string = conversationsSchema): OpenConversationStorage =>
+  (
+    pool: Pool,
+    schema: string = conversationsSchema,
+    ownerProcess?: string,
+  ): OpenConversationStorage =>
   (conversationId, { readOnly } = {}) =>
-    openPostgresStorage({ pool, schema, key: conversationId, readOnly });
+    openPostgresStorage({
+      pool,
+      schema,
+      key: conversationId,
+      readOnly,
+      ownerProcess,
+    });
+
+/**
+ * The conversations in `schema` whose IDs start with `keyPrefix` that need a
+ * running process, as `processId` looks for them (`postgresWakes`).
+ */
+export const postgresConversationWakes = (
+  pool: Pool,
+  options: { readonly processId: string; readonly keyPrefix: string },
+  schema: string = conversationsSchema,
+) => postgresWakes({ pool, schema, ...options });
 
 /** Whether a conversation's storage row exists: one read, creating no storage. */
 export const postgresConversationExists = (
