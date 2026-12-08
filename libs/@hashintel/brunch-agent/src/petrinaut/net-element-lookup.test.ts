@@ -122,6 +122,30 @@ test("an ID a place and a transition share resolves to the first kind in order",
   });
 });
 
+test("an ID whose forms match different stored IDs resolves to the first kind in order, whichever form matches it", () => {
+  // The written form matches the transition, the converted form the place.
+  const convertedFirst = {
+    ...empty,
+    places: [place("queue")],
+    transitions: [{ ...transition("queue", "queue"), id: "queue" }],
+  } satisfies SDCPN;
+  expect(netElementLookupOf(convertedFirst)({ id: "queue" })).toEqual({
+    kind: "place",
+    id: toPetrinautId("queue"),
+  });
+
+  // The written form matches the place, the converted form the transition.
+  const writtenFirst = {
+    ...empty,
+    places: [{ ...place("queue"), id: "queue" }],
+    transitions: [transition("queue", "queue")],
+  } satisfies SDCPN;
+  expect(netElementLookupOf(writtenFirst)({ id: "queue" })).toEqual({
+    kind: "place",
+    id: "queue",
+  });
+});
+
 test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs", () => {
   const everyKind = {
     ...net,
