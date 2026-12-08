@@ -12,7 +12,6 @@ This directory contains external services used throughout HASH, including authen
 - **MinIO** - S3-compatible object storage for file uploads and assets
 - **Redis** - Caching and session storage
 - **Vault** - Secrets management and secure storage
-- **RabbitMQ** - Message broker for background jobs, see `libs/@local/queue`
 
 ### Authentication & Authorization
 
@@ -57,7 +56,6 @@ Each service includes health checks and proper dependency management. Services w
 - Grafana Dashboard: http://localhost:3001
 - Kratos Admin API: http://localhost:4434
 - Hydra Admin API: http://localhost:4445
-- RabbitMQ Management UI: http://localhost:15672 (user `guest`, password `guest`)
 
 ## Configuration Files
 
