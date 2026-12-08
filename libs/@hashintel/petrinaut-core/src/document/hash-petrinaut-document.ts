@@ -86,6 +86,16 @@ export type HashPetrinautDocumentOptions = {
  * of its JSON round trip. `exclude: petrinautNonSemanticParts` hashes only
  * what the net simulates.
  */
+/** What `hashPetrinautDocument` returns: SHA-256 as 64 lowercase hex digits. */
+const petrinautDocumentHashPattern = /^[0-9a-f]{64}$/;
+
+/**
+ * Whether `value` has the form `hashPetrinautDocument` returns, 64 lowercase
+ * hex digits, so a host can refuse anything else a browser reports as one.
+ */
+export const isPetrinautDocumentHash = (value: unknown): value is string =>
+  typeof value === "string" && petrinautDocumentHashPattern.test(value);
+
 export const hashPetrinautDocument = (
   document: SDCPN,
   { exclude = [] }: HashPetrinautDocumentOptions = {},

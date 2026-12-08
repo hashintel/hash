@@ -67,6 +67,7 @@ export {
 export { isSDCPNEqual } from "./document/deep-equal";
 export {
   hashPetrinautDocument,
+  isPetrinautDocumentHash,
   petrinautNonSemanticParts,
   type HashPetrinautDocumentOptions,
   type PetrinautNonSemanticPart,
