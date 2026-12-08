@@ -8,7 +8,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import {
   type ConversationIdentity,
   identityPayload,
-} from "@hashintel/brunch-agent";
+} from "../../conversation-identity.js";
 
 /** The instance ID of `identity`'s conversation. */
 export const flueConversationId = (identity: ConversationIdentity): string =>
