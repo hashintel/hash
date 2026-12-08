@@ -120,6 +120,8 @@ const connect = (
 
 const validRoutineId = "function:t_0tl34l4vNGV6s6b3bUB";
 
+const personRoutineId = "function:t_person";
+
 beforeEach(() => {
   events = [];
   storedVaultPaths = new Set();
@@ -152,9 +154,9 @@ describe("connectClay", () => {
 
   it.each([
     [
-      "both fields are missing",
+      "every field is missing",
       { apiKey: " ", enrichCompanyRoutineId: undefined },
-      "Enter a Clay API key or Enrich company routine ID.",
+      "Enter a Clay API key or routine ID.",
     ],
     [
       "the API key is missing on initial connect",
@@ -162,9 +164,22 @@ describe("connectClay", () => {
       "The API key is empty.",
     ],
     [
-      "the routine ID is missing on initial connect",
-      { apiKey: "key-1", enrichCompanyRoutineId: " " },
-      "The Enrich company routine ID is empty.",
+      "every routine ID is missing on initial connect",
+      {
+        apiKey: "key-1",
+        enrichCompanyRoutineId: " ",
+        enrichPersonRoutineId: "",
+      },
+      "Enter at least one routine ID: Enrich company or Enrich person.",
+    ],
+    [
+      "the Enrich person routine ID is invalid, naming that routine",
+      {
+        apiKey: "key-1",
+        enrichCompanyRoutineId: validRoutineId,
+        enrichPersonRoutineId: "t_456",
+      },
+      "The Enrich person routine ID must start with function:",
     ],
     [
       "the API key contains a line break",
@@ -271,13 +286,92 @@ describe("connectClay", () => {
     );
   });
 
-  it("does not read Vault when a connected user supplies both fields", async () => {
+  it("connects with only an Enrich person routine ID", async () => {
+    await expect(
+      connect({ apiKey: "key-1", enrichPersonRoutineId: personRoutineId }),
+    ).resolves.toEqual({ status: 200, body: { connected: true } });
+
+    expect(mocks.createUserSecret).toHaveBeenCalledWith(
+      expect.objectContaining({
+        secretData: {
+          apiKey: "key-1",
+          routineIds: { enrichPerson: personRoutineId },
+        },
+      }),
+    );
+  });
+
+  it("adds an Enrich person routine ID beside the saved Enrich company one", async () => {
+    mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
+    mocks.getClayConnection.mockResolvedValue({
+      apiKey: "existing-key",
+      routineIds: { enrichCompany: validRoutineId },
+    });
+
+    await connect({ enrichPersonRoutineId: personRoutineId });
+
+    expect(mocks.createUserSecret).toHaveBeenCalledWith(
+      expect.objectContaining({
+        secretData: {
+          apiKey: "existing-key",
+          routineIds: {
+            enrichCompany: validRoutineId,
+            enrichPerson: personRoutineId,
+          },
+        },
+      }),
+    );
+  });
+
+  it("removes a routine ID given as empty while another remains", async () => {
+    mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
+    mocks.getClayConnection.mockResolvedValue({
+      apiKey: "existing-key",
+      routineIds: {
+        enrichCompany: validRoutineId,
+        enrichPerson: personRoutineId,
+      },
+    });
+
+    await expect(connect({ enrichCompanyRoutineId: " " })).resolves.toEqual({
+      status: 200,
+      body: { connected: true },
+    });
+
+    expect(mocks.createUserSecret).toHaveBeenCalledWith(
+      expect.objectContaining({
+        secretData: {
+          apiKey: "existing-key",
+          routineIds: { enrichPerson: personRoutineId },
+        },
+      }),
+    );
+  });
+
+  it("refuses to remove the last routine ID", async () => {
+    mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
+    mocks.getClayConnection.mockResolvedValue({
+      apiKey: "existing-key",
+      routineIds: { enrichPerson: personRoutineId },
+    });
+
+    const reply = await connect({ enrichPersonRoutineId: "" });
+
+    expect(reply.status).toBe(400);
+    expect((reply.body as { error: string }).error).toContain(
+      "at least one routine ID",
+    );
+    expect(mocks.createUserSecret).not.toHaveBeenCalled();
+  });
+
+  it("does not read Vault when a connected user supplies every field", async () => {
     mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
 
     await expect(
       connect({
         apiKey: "key-2",
         enrichCompanyRoutineId: "function:t_updated",
+        enrichPersonRoutineId: personRoutineId,
       }),
     ).resolves.toEqual({
       status: 200,
@@ -289,7 +383,10 @@ describe("connectClay", () => {
       expect.objectContaining({
         secretData: {
           apiKey: "key-2",
-          routineIds: { enrichCompany: "function:t_updated" },
+          routineIds: {
+            enrichCompany: "function:t_updated",
+            enrichPerson: personRoutineId,
+          },
         },
       }),
     );
@@ -305,17 +402,24 @@ describe("getClayConnectionSettings", () => {
     expect(mocks.getClayConnection).not.toHaveBeenCalled();
   });
 
-  it("returns the saved routine ID but never the API key", async () => {
+  it("returns the saved routine IDs but never the API key", async () => {
     mocks.getClayConnection.mockResolvedValue({
       apiKey: "secret-key",
-      routineIds: { enrichCompany: validRoutineId },
+      routineIds: {
+        enrichCompany: validRoutineId,
+        enrichPerson: personRoutineId,
+      },
     });
 
     const reply = await call(getClayConnectionSettings);
 
     expect(reply).toEqual({
       status: 200,
-      body: { connected: true, enrichCompanyRoutineId: validRoutineId },
+      body: {
+        connected: true,
+        enrichCompanyRoutineId: validRoutineId,
+        enrichPersonRoutineId: personRoutineId,
+      },
     });
     expect(JSON.stringify(reply.body)).not.toContain("secret-key");
   });
@@ -324,7 +428,11 @@ describe("getClayConnectionSettings", () => {
     [
       "a connection saved before routine IDs",
       { apiKey: "secret-key", routineIds: {} },
-      { connected: true, enrichCompanyRoutineId: null },
+      {
+        connected: true,
+        enrichCompanyRoutineId: null,
+        enrichPersonRoutineId: null,
+      },
     ],
     ["no connection", null, { connected: false }],
   ])("reports %s", async (_, connection, body) => {

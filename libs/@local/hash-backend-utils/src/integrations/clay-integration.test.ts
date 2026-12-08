@@ -63,7 +63,10 @@ describe("getClayConnection", () => {
     read.mockResolvedValue({
       data: {
         apiKey: "clay-key",
-        routineIds: { enrichCompany: " function:t_123 " },
+        routineIds: {
+          enrichCompany: " function:t_123 ",
+          enrichPerson: " function:t_456 ",
+        },
       },
     });
 
@@ -75,7 +78,10 @@ describe("getClayConnection", () => {
       }),
     ).resolves.toEqual({
       apiKey: "clay-key",
-      routineIds: { enrichCompany: "function:t_123" },
+      routineIds: {
+        enrichCompany: "function:t_123",
+        enrichPerson: "function:t_456",
+      },
     });
   });
 

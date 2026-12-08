@@ -7,7 +7,8 @@ import {
 import { getMachineIdByIdentifier } from "@local/hash-backend-utils/machine-actors";
 import { getSecretEntitiesForIntegration } from "@local/hash-backend-utils/user-secret";
 import {
-  invalidClayRoutineIdMessage,
+  clayRoutineLabels,
+  getInvalidClayRoutineIdMessage,
   isValidClayRoutineId,
 } from "@local/hash-isomorphic-utils/clay-integration";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
@@ -17,9 +18,13 @@ import { createEntity } from "../../graph/knowledge/primitive/entity";
 import { createUserSecret } from "../../graph/knowledge/system-types/user-secret";
 
 import type { EntityUuid } from "@blockprotocol/type-system";
-import type { ClayUserSecretData } from "@local/hash-backend-utils/integrations/clay-integration";
+import type {
+  ClayRoutineIds,
+  ClayUserSecretData,
+} from "@local/hash-backend-utils/integrations/clay-integration";
 import type {
   ClayConnectionResponse,
+  ClayRoutineField,
   ConnectClayRequest,
   ConnectClayResponse,
   DisconnectClayResponse,
@@ -50,8 +55,16 @@ const trimNonEmpty = (value: unknown): string | undefined => {
   return trimmed.length > 0 ? trimmed : undefined;
 };
 
+/** The key each routine field of the connection's API is stored under in the user's secret. */
+const routineKeys = {
+  enrichCompanyRoutineId: "enrichCompany",
+  enrichPersonRoutineId: "enrichPerson",
+} as const satisfies Record<ClayRoutineField, keyof ClayRoutineIds>;
+
+const routineFields = Object.keys(routineKeys) as ClayRoutineField[];
+
 /**
- * Whether the user has connected Clay and, if so, the routine ID they saved. The API key is never returned.
+ * Whether the user has connected Clay and, if so, the routine IDs they saved. The API key is never returned.
  */
 export const getClayConnectionSettings: RequestHandler<
   Record<string, never>,
@@ -87,14 +100,17 @@ export const getClayConnectionSettings: RequestHandler<
       ? {
           connected: true,
           enrichCompanyRoutineId: connection.routineIds.enrichCompany ?? null,
+          enrichPersonRoutineId: connection.routineIds.enrichPerson ?? null,
         }
       : { connected: false },
   );
 };
 
 /**
- * Connects the user to Clay with their API key and workspace routine ID, or updates either field of their existing
- * connection. Both values are stored together in the user's Vault secret; only the routine ID can be read back.
+ * Connects the user to Clay with their API key and workspace routine IDs, or updates any field of their existing
+ * connection. A routine ID left out keeps its saved value and an empty one removes it, so long as one remains: each
+ * step needs only its own routine. The values are stored together in the user's Vault secret; only the routine IDs
+ * can be read back.
  *
  * This is a REST route rather than a GraphQL mutation because GraphQL request variables are attached to error reports
  * and traces, and REST request bodies are not.
@@ -124,16 +140,25 @@ export const connectClay: RequestHandler<
   }
 
   const providedApiKey = trimNonEmpty(req.body?.apiKey);
-  const providedEnrichCompanyRoutineId = trimNonEmpty(
-    req.body?.enrichCompanyRoutineId,
-  );
 
-  if (
-    providedEnrichCompanyRoutineId &&
-    !isValidClayRoutineId(providedEnrichCompanyRoutineId)
-  ) {
-    res.status(400).send({ error: invalidClayRoutineIdMessage });
-    return;
+  /* `null` removes a routine ID, and a field left out keeps the saved one. */
+  const routineUpdates = new Map<ClayRoutineField, string | null>();
+
+  for (const field of routineFields) {
+    const value: unknown = req.body?.[field];
+
+    if (typeof value !== "string") {
+      continue;
+    }
+
+    const routineId = trimNonEmpty(value) ?? null;
+
+    if (routineId && !isValidClayRoutineId(routineId)) {
+      res.status(400).send({ error: getInvalidClayRoutineIdMessage(field) });
+      return;
+    }
+
+    routineUpdates.set(field, routineId);
   }
 
   /*
@@ -147,9 +172,9 @@ export const connectClay: RequestHandler<
     return;
   }
 
-  if (!providedApiKey && !providedEnrichCompanyRoutineId) {
+  if (!providedApiKey && routineUpdates.size === 0) {
     res.status(400).send({
-      error: "Enter a Clay API key or Enrich company routine ID.",
+      error: "Enter a Clay API key or routine ID.",
     });
     return;
   }
@@ -162,7 +187,8 @@ export const connectClay: RequestHandler<
   });
 
   const existingConnection =
-    existingIntegration && (!providedApiKey || !providedEnrichCompanyRoutineId)
+    existingIntegration &&
+    (!providedApiKey || routineUpdates.size < routineFields.length)
       ? await getClayConnection({
           graphApiClient: req.context.graphApi,
           userAccountId: user.accountId,
@@ -171,17 +197,26 @@ export const connectClay: RequestHandler<
       : null;
 
   const apiKey = providedApiKey ?? existingConnection?.apiKey;
-  const enrichCompanyRoutineId =
-    providedEnrichCompanyRoutineId ??
-    existingConnection?.routineIds.enrichCompany;
+
+  const routineIds: ClayRoutineIds = { ...existingConnection?.routineIds };
+
+  for (const [field, routineId] of routineUpdates) {
+    if (routineId) {
+      routineIds[routineKeys[field]] = routineId;
+    } else {
+      delete routineIds[routineKeys[field]];
+    }
+  }
 
   if (!apiKey) {
     res.status(400).send({ error: "The API key is empty." });
     return;
   }
 
-  if (!enrichCompanyRoutineId) {
-    res.status(400).send({ error: "The Enrich company routine ID is empty." });
+  if (Object.keys(routineIds).length === 0) {
+    res.status(400).send({
+      error: `Enter at least one routine ID: ${Object.values(clayRoutineLabels).join(" or ")}.`,
+    });
     return;
   }
 
@@ -228,13 +263,7 @@ export const connectClay: RequestHandler<
     managingBotAccountId,
     provenance: req.context.provenance,
     restOfPath: clayVaultRestOfPath,
-    secretData: {
-      apiKey,
-      routineIds: {
-        ...existingConnection?.routineIds,
-        enrichCompany: enrichCompanyRoutineId,
-      },
-    },
+    secretData: { apiKey, routineIds },
     service: "clay",
     sourceIntegrationEntityId: integration.metadata.recordId.entityId,
     userAccountId: user.accountId,
