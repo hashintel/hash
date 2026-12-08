@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { createWakeKeeper } from "./conversation-sweep";
+import { createWakeKeeper, startProcessHeartbeat } from "./conversation-sweep";
 
 import type { WakeRecord } from "../../storage/postgres/postgres-storage";
 import type { Wake } from "@earendil-works/pi-durable";
@@ -229,4 +229,41 @@ test("a storage another owner took records nothing more", async () => {
   keeper.published(publication(2, true));
   await vi.advanceTimersByTimeAsync(10_000);
   expect(calls).toHaveLength(1);
+});
+
+test("closing the heartbeat releases it only once every heartbeat in flight has landed", async () => {
+  const landings: (() => void)[] = [];
+  const events: string[] = [];
+  let beat = 0;
+  const heartbeat = await startProcessHeartbeat({
+    heartbeat: {
+      heartbeat: () => {
+        const index = beat++;
+        // The first heartbeat, at start, lands at once; later ones wait for the test.
+        if (index === 0) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          landings[index] = () => {
+            events.push(`beat ${index}`);
+            resolve();
+          };
+        });
+      },
+      release: async () => {
+        events.push("release");
+      },
+    },
+    heartbeatMs: 1_000,
+    onError: vi.fn<(error: unknown) => void>(),
+  });
+  // Two heartbeats in flight, the earlier one slower.
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(beat).toBe(3);
+
+  const closing = heartbeat.close();
+  landings[2]!();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(events).toEqual(["beat 2"]);
+  landings[1]!();
+  await closing;
+  expect(events).toEqual(["beat 2", "beat 1", "release"]);
 });
