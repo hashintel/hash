@@ -21,7 +21,10 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import {
+  BACKGROUND_CONTEXT,
+  withAbortSignal,
+} from "@earendil-works/chord/context";
 import {
   type ConversationId,
   type Harness,
@@ -241,13 +244,15 @@ export const createBrowserCallRouter = ({
     request.header("Cache-Control", "no-store");
     const target = await addressed(request, browserCallClaimBodySchema);
     if ("response" in target) return target.response;
+    const { signal } = request.req.raw;
+    // A claim whose client has gone is not committed: no tab would hold it.
     const claim = () =>
       claimBrowserCallAs(
         target.harness,
         conversationId,
         target.toolCallId,
         target.body,
-        context,
+        withAbortSignal(signal, context),
         now,
       );
     let outcome = await claim();
@@ -257,8 +262,9 @@ export const createBrowserCallRouter = ({
         conversationId,
         target.toolCallId,
         Date.now() + issueWaitMs,
-        request.req.raw.signal,
+        signal,
       );
+      if (signal.aborted) return request.json({ error: "not-issued" }, 404);
       outcome = await claim();
     }
     return outcome.status === "claimed"

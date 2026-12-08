@@ -505,6 +505,72 @@ describe("browser-call router: early claims and committed records", () => {
     await harness.close(context);
   });
 
+  test("a claim whose client disconnects while it waits for the issue commit claims nothing", async () => {
+    const { harness, root, submission, answerRead } = await openConversation({
+      issued: false,
+    });
+    // The router's reads of the record wait on `polled` once the claim is waiting.
+    const polled = Promise.withResolvers<void>();
+    let waiting = false;
+    const waited = Promise.withResolvers<void>();
+    const gated = new Proxy(harness, {
+      get: (target, key): unknown => {
+        const value: unknown = Reflect.get(target, key, target);
+        if (key !== "snapshot" || typeof value !== "function")
+          return typeof value === "function" ? value.bind(target) : value;
+        return async (...args: unknown[]): Promise<unknown> => {
+          if (!waiting) {
+            waiting = true;
+            waited.resolve();
+          }
+          await polled.promise;
+          return Reflect.apply(value, target, args);
+        };
+      },
+    });
+    const app = new Hono().route(
+      `${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}`,
+      createBrowserCallRouter({
+        resolveHarness: () => gated,
+        issueWaitMs: 3_000,
+        now: Date.now,
+      }),
+    );
+    const client = new AbortController();
+    try {
+      const claimed = app.request(
+        `${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}/${routeConversationId}/${brunchRoutes.browserCalls}/${toolCallId}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ claimant: "tab-a", binding }),
+          signal: client.signal,
+        },
+      );
+      await waited.promise;
+      // The call is issued while the claim waits, and then its client goes.
+      await answerRead();
+      await vi.waitFor(async () => {
+        expect(
+          (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls[
+            toolCallId
+          ]?.status,
+        ).toBe("pending");
+      });
+      client.abort();
+      polled.resolve();
+      await Promise.resolve(claimed).catch(() => undefined);
+      expect(
+        (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls[
+          toolCallId
+        ],
+      ).toMatchObject({ status: "pending", claimed: false });
+    } finally {
+      polled.resolve();
+      await abandon(harness, submission);
+    }
+  });
+
   test("a claim for a call never issued waits only its bound", async () => {
     const { harness, submission, app } = await openConversation({
       issueWaitMs: 200,
