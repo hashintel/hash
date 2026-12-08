@@ -40,10 +40,7 @@ import {
 } from "@earendil-works/pi-durable";
 
 import { createHostBinding, type HostBinding } from "../../agent/host-binding";
-import {
-  bindBrowserDocument,
-  endPreParkingBrowserCalls,
-} from "../../browser-call/browser-call";
+import { bindBrowserDocument } from "../../browser-call/browser-call";
 
 import type {
   ConversationStorageExists,
@@ -359,8 +356,6 @@ export const createConversationRegistry = (
         const live = await harness.snapshot(LiveDoc, root.id, context);
         onRecoveringInput(live?.run?.inputs.at(0));
       }
-      // Migration for stores created before parking.
-      await endPreParkingBrowserCalls(harness, root.id, context);
       const entry: Opened = {
         harness,
         root,

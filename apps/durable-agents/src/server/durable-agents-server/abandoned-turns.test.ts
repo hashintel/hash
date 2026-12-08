@@ -234,9 +234,7 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
             issuedAt: Date.now(),
             expiresAt: Date.now() + expiresInMs,
             // A delivered call names its tool task: here one that has ended.
-            task:
-              status === "settled" || status === "failure-settled" ? -1 : 0,
-            doorbell: null,
+            task: status === "settled" || status === "failure-settled" ? -1 : 0,
             capability: status === "claimed" ? "capability" : null,
             claimed: status !== "pending",
             leaseUntil: leaseInMs === undefined ? null : Date.now() + leaseInMs,
