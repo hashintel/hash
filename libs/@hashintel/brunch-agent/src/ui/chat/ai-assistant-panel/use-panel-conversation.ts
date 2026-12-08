@@ -714,10 +714,10 @@ export const usePanelConversation = ({
   const [unconfirmedUserMessageId, setUnconfirmedUserMessageId] = useState<
     string | null
   >(null);
-  // The failure of a send whose message was dropped as definitely refused:
-  // that send ended no reply. Kept by identity, since `useChat` reports the
-  // same error until the next one replaces it.
-  const [refusedSendError, setRefusedSendError] = useState<Error | null>(null);
+  // The reply the latest failure ended, decided when it fails, so history
+  // that replaces the transcript afterwards can't move the failure; `null`
+  // when the failed request produced none. Read only while a turn has failed.
+  const [failedReplyId, setFailedReplyId] = useState<string | null>(null);
   const liveHostTransport = useMemo<PetrinautAiTransport>(
     () => ({
       sendMessages: async (options) => {
@@ -1440,6 +1440,8 @@ export const usePanelConversation = ({
         chatError instanceof Error ? chatError : new Error(String(chatError));
       reportOperationalFailure(submissionError, "stream");
       setStreamError(submissionError);
+      // `onFinish` names the reply when the failed request had one.
+      setFailedReplyId(null);
       const unadmittedUserMessageId = unadmittedUserMessageIdRef.current;
       setUnadmittedUserMessageId(null);
       // Only a failure that proves the message never arrived removes it. Any
@@ -1449,7 +1451,6 @@ export const usePanelConversation = ({
         admissionOutcome(chatError.failure) === "not-admitted";
       setUnconfirmedUserMessageId(notAdmitted ? null : unadmittedUserMessageId);
       if (unadmittedUserMessageId !== null && notAdmitted) {
-        setRefusedSendError(submissionError);
         setMessages((currentMessages) =>
           currentMessages.filter(
             (message) =>
@@ -1464,9 +1465,22 @@ export const usePanelConversation = ({
       pendingSubmissionRecoveryRef.current = null;
       recoverPendingSubmission?.();
     },
-    onFinish: ({ messages: finishedMessages, isAbort, isError }) => {
+    onFinish: ({ message, messages: finishedMessages, isAbort, isError }) => {
       pendingSubmissionRecoveryRef.current = null;
       setUnadmittedUserMessageId(null);
+      if (isError) {
+        // The request's own response: in the transcript once it streamed a
+        // part, or when it continued the reply before it. A send refused
+        // before any part has a response that never joined it.
+        setFailedReplyId(
+          finishedMessages.some(
+            (candidate) =>
+              candidate.id === message.id && candidate.role === "assistant",
+          )
+            ? message.id
+            : null,
+        );
+      }
       const termination = automaticToolTerminationRef.current;
       const failed =
         termination?.generation === submissionGenerationRef.current &&
@@ -1875,6 +1889,15 @@ export const usePanelConversation = ({
                 generation,
                 kind: "failed",
               };
+              setFailedReplyId(
+                transcriptRef.current.find((candidate) =>
+                  candidate.parts.some(
+                    (part) =>
+                      isToolUIPart(part) &&
+                      part.toolCallId === toolCall.toolCallId,
+                  ),
+                )?.id ?? null,
+              );
               setContinuationPending(false);
               reportOperationalFailure(caught, "automatic-tool", {
                 toolName: toolCall.toolName,
@@ -2295,6 +2318,11 @@ export const usePanelConversation = ({
           return;
         }
         automaticToolTerminationRef.current = { generation, kind: "failed" };
+        // The response the rejected Stop was for.
+        const stoppedResponse = transcriptRef.current.at(-1);
+        setFailedReplyId(
+          stoppedResponse?.role === "assistant" ? stoppedResponse.id : null,
+        );
         setStopRequested(false);
         setContinuationPending(false);
         setStoppedAnchor(null);
@@ -2616,16 +2644,6 @@ export const usePanelConversation = ({
   const lastTurnFailed =
     // eslint-disable-next-line react/refs -- the termination is read while rendering the view, as above; this hook opts out of the compiler.
     chatStatus === "error" || (status === "error" && automaticToolTurnFailed());
-  // A failed turn keeps its own messages, so its reply, if it has one, ends
-  // the transcript; a refused send's message was dropped, and the reply that
-  // then ends it belongs to an earlier turn. Read before display adds notes.
-  const lastMessage = messages.at(-1);
-  const failedMessageId =
-    lastTurnFailed &&
-    !(chatStatus === "error" && error === refusedSendError) &&
-    lastMessage?.role === "assistant"
-      ? lastMessage.id
-      : null;
   const shownError = streamError ?? error;
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
   const candidateView = conversationViewOf({
@@ -2633,7 +2651,7 @@ export const usePanelConversation = ({
     isRunning: status === "submitted" || status === "streaming",
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
     noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
-    failedMessageId,
+    failedMessageId: lastTurnFailed ? failedReplyId : null,
     sendingMessageId: sendingUserMessageId,
     unconfirmedMessageId: unconfirmedUserMessageId,
     stopPending,
