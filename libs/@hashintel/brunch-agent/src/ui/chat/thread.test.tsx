@@ -268,6 +268,13 @@ describe("Thread", () => {
       expect(working()).toBeNull();
     });
 
+    test("shows under the previous answer while a send runs that the view doesn't show yet", () => {
+      mount(viewOf([user("u1", "Go"), assistant("a1", complete)], true));
+      expect(working()?.textContent).toBe("Working…");
+      expect(screen.queryByText("No reply received")).toBeNull();
+      expect(screen.queryByText("Response stopped")).toBeNull();
+    });
+
     test("is absent while nothing runs", () => {
       mount(viewOf([user("u1", "Model the clinic")]));
       expect(working()).toBeNull();
