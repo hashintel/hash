@@ -10,6 +10,10 @@
  * `test/integration/postgres-sqlite-round-trip.test.ts` copies one storage's rows into a Pi Durable SQLite database and
  * reads them back through Pi Durable's own `SqliteStorage` as this storage reads them.
  *
+ * Every built-in function the SQL here and in `postgres-wakes.ts` calls is named in `pg_catalog`, with its arguments
+ * cast to the exact types of the built-in's signature, so a function of the same name in a schema on the search path
+ * that a role can write to is never chosen instead: an advisory lock in particular must be the one every process takes.
+ *
  * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
 /* oxlint-disable eslint/no-await-in-loop -- A transaction's statements run in order on one client, a fork walk needs each parent before the next, and a retry follows the attempt before it. */
@@ -360,9 +364,10 @@ const prepareDocumentActions = (writes: readonly StorageWrite[]) => {
  */
 const migrate = async (pool: Pool, tables: PostgresTables) => {
   await inTransaction(pool, "BEGIN", async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
-      `pi-durable-migrations:${tables.schema}`,
-    ]);
+    await client.query(
+      "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext($1::text)::bigint)",
+      [`pi-durable-migrations:${tables.schema}`],
+    );
     await client.query(`CREATE SCHEMA IF NOT EXISTS "${tables.schema}"`);
     for (const track of [
       {
@@ -377,7 +382,7 @@ const migrate = async (pool: Pool, tables: PostgresTables) => {
       // A track's version table and its one row are created together, so a table without its row is an error.
       const exists = await get<{ exists: boolean }>(
         client,
-        "SELECT to_regclass($1) IS NOT NULL AS exists",
+        "SELECT pg_catalog.to_regclass($1::text) IS NOT NULL AS exists",
         [track.versionTable],
       );
       if (exists?.exists !== true) {
@@ -569,14 +574,14 @@ const openStorage = async (
           // The owner's lock, which its heartbeat and release take too, so none lands between this check and the
           // transfer, row or no row; the check reads what the last of them committed, by the clock once it is held.
           await client.query(
-            `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+            `SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1::text, 0::bigint))`,
             [processLockKey(tables, locked.owner_process)],
           );
           const live = await get<{ live: number }>(
             client,
             `SELECT 1 AS live FROM ${tables.durableProcesses}
               WHERE process_id = $1
-                AND heartbeat_at > clock_timestamp() - make_interval(secs => $2::double precision / 1000)`,
+                AND heartbeat_at > pg_catalog.clock_timestamp() - pg_catalog.make_interval(secs => $2::double precision / 1000)`,
             [locked.owner_process, claim.staleMs],
           );
           if (live !== undefined) return undefined;
@@ -1353,9 +1358,10 @@ export class PostgresStorage implements Storage {
     if (ownerToken === undefined || this.closed) return "not_owner";
     return this.admit(() =>
       inTransaction(this.pool, "BEGIN", async (client) => {
-        await client.query(`SELECT set_config('statement_timeout', $1, true)`, [
-          boundedWriteTimeout(this.pool),
-        ]);
+        await client.query(
+          `SELECT pg_catalog.set_config('statement_timeout'::text, $1::text, true)`,
+          [boundedWriteTimeout(this.pool)],
+        );
         const row = await get<{ superseded: boolean }>(
           client,
           `UPDATE ${this.tables.durableStorages}
