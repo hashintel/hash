@@ -241,6 +241,114 @@ describe("usePanelConversation's failed turn", () => {
   });
 });
 
+describe("usePanelConversation's failed turn under followed history", () => {
+  const followedText = (id: string, role: "user" | "assistant") =>
+    ({
+      id,
+      role,
+      parts: [{ type: "text", text: id }],
+    }) satisfies PetrinautAiMessage;
+
+  const renderFollowing = () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages,
+    };
+    const followMessages = { canReplace: () => true };
+    const view = renderConversation({
+      transport,
+      followMessages,
+      messages: [],
+    });
+    const follow = (messages: PetrinautAiMessage[]) =>
+      view.rerender({
+        aiAssistant: { transport, followMessages, messages },
+      });
+    return { ...view, sendMessages, follow };
+  };
+
+  const statusOf = (
+    result: ReturnType<typeof renderConversation>["result"],
+    messageId: string,
+  ) =>
+    result.current.source
+      .getView()
+      .messages.find((message) => message.id === messageId);
+
+  test("a snapshot ending in the earlier reply does not give it a failure that ended no reply", async () => {
+    const { result, sendMessages, follow } = renderFollowing();
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "complete" },
+      }),
+    );
+    const completedTurn = [...result.current.panel.messages];
+    const reply = completedTurn.at(-1);
+    if (reply === undefined) throw new Error("The first turn left no reply.");
+
+    sendMessages.mockImplementation(() =>
+      Promise.reject(new FlueChatAdmissionError({ kind: "ambiguous" })),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "Maybe" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "user",
+        sendState: "unconfirmed",
+      }),
+    );
+
+    follow(completedTurn);
+    await waitFor(() => expect(lastMessageOf(result)?.id).toBe(reply.id));
+    expect(result.current.source.getView().notice).toBeDefined();
+    expect(statusOf(result, reply.id)).toMatchObject({
+      status: { type: "complete" },
+    });
+  });
+
+  test("a snapshot ending in a later reply leaves the failure on the reply that failed", async () => {
+    const { result, sendMessages, follow } = renderFollowing();
+    sendMessages.mockImplementation(async () =>
+      failingStream("The stream was lost."),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+    const failedTurn = [...result.current.panel.messages];
+    const failed = failedTurn.at(-1);
+    if (failed === undefined) throw new Error("The failed turn left no reply.");
+
+    follow([
+      ...failedTurn,
+      followedText("elsewhere-user", "user"),
+      followedText("elsewhere-reply", "assistant"),
+    ]);
+    await waitFor(() =>
+      expect(lastMessageOf(result)?.id).toBe("elsewhere-reply"),
+    );
+    expect(statusOf(result, "elsewhere-reply")).toMatchObject({
+      status: { type: "complete" },
+    });
+    expect(statusOf(result, failed.id)).toMatchObject({
+      status: { type: "incomplete", reason: "error" },
+    });
+  });
+});
+
 describe("usePanelConversation's retry", () => {
   test("retrySend resends the kept message under its id and keeps the draft", async () => {
     // A send the host never accepted may not have reached the record, so the
