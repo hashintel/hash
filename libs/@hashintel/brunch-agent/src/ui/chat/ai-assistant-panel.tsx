@@ -246,6 +246,7 @@ const ConversationAiAssistantPanel = ({
       }
       composerFocusRequest={panel.composerFocusRequest}
       sendCount={panel.sendCount}
+      awaitingReplyToSend={panel.awaitingReplyToSend}
       composerControl={panel.composerControl}
       composerStatus={panel.composerStatus}
       error={panel.error}

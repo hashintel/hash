@@ -281,15 +281,48 @@ describe("Thread", () => {
       expect(screen.queryByText("Response stopped")).toBeNull();
     });
 
-    test("shows for a new turn under a previous answer that was stopped, and leaves its note", () => {
-      mount(viewOf([user("u1", "Go"), assistant("a1", stopped)], true));
+    test("shows over a reply that has begun with nothing in it yet", () => {
+      mount(viewOf([user("u1", "Go"), assistant("a1", running, [])], true));
       expect(working()?.textContent).toBe("Working…");
-      expect(screen.getByText("Response stopped")).not.toBeNull();
     });
 
-    test("shows for a new turn under a previous answer that failed", () => {
-      mount(viewOf([user("u1", "Go"), assistant("a1", failed)], true));
-      expect(working()?.textContent).toBe("Working…");
+    test.each([
+      ["stopped", stopped],
+      ["failed", failed],
+    ])(
+      "is absent under a reply the host ended %s while the run stays open",
+      (_ending, status) => {
+        mount(viewOf([user("u1", "Go"), assistant("a1", status)], true));
+        expect(working()).toBeNull();
+      },
+    );
+
+    test.each([
+      ["stopped", stopped],
+      ["failed", failed],
+    ])(
+      "shows for this page's send under a previous answer that %s, before and once its message shows",
+      (_ending, status) => {
+        const { setView } = mount(
+          viewOf([user("u1", "Go"), assistant("a1", status)], true),
+          { awaitingReplyToSend: true },
+        );
+        expect(working()?.textContent).toBe("Working…");
+        setView(
+          viewOf(
+            [user("u1", "Go"), assistant("a1", status), user("u2", "Again")],
+            true,
+          ),
+        );
+        expect(working()?.textContent).toBe("Working…");
+      },
+    );
+
+    test("leaves the previous answer's ending note while this page's send awaits its reply", () => {
+      mount(viewOf([user("u1", "Go"), assistant("a1", stopped)], true), {
+        awaitingReplyToSend: true,
+      });
+      expect(screen.getByText("Response stopped")).not.toBeNull();
     });
 
     test("is absent under a reply its pending Stop has ended", () => {
@@ -298,6 +331,19 @@ describe("Thread", () => {
         stopPending: true,
       });
       expect(working()).toBeNull();
+    });
+
+    test("stays while a Stop is pending on this page's send whose message isn't shown yet", () => {
+      // Nothing of the new turn is in the view until its run settles, so
+      // the row stands for it until then.
+      mount(
+        {
+          ...viewOf([user("u1", "Go"), assistant("a1", complete)], true),
+          stopPending: true,
+        },
+        { awaitingReplyToSend: true },
+      );
+      expect(working()?.textContent).toBe("Working…");
     });
 
     test("is absent while nothing runs", () => {

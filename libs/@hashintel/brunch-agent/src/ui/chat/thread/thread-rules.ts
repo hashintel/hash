@@ -108,29 +108,28 @@ export const answersOf = (messages: readonly ThreadMessage[]) => {
 };
 
 /**
- * While the thread runs and no reply has started: no assistant message after
- * the last user message is running or waiting on a decision. A reply that
- * ended stopped or failed hides it only while a Stop is pending, as it is
- * then the reply that Stop ended; otherwise it is a previous turn's, and the
- * new turn's message isn't shown yet. A note, a spoken line and the
- * runtime's placeholder don't hide it.
+ * While the thread runs: this page's send awaits its reply, or no assistant
+ * message after the last user message is running, waiting on a decision or
+ * ended incomplete. A reply that has begun with nothing in it yet, a note, a
+ * spoken line and the runtime's placeholder don't hide it.
  */
 export const showsWorkingRow = (
   messages: readonly ThreadMessage[],
   isRunning: boolean,
-  stopPending: boolean,
+  awaitingReplyToSend: boolean,
 ) => {
   if (!isRunning) return false;
+  if (awaitingReplyToSend) return true;
   const lastUserIndex = messages.findLastIndex(
     (message) => message.role === "user",
   );
-  return messages
+  return !messages
     .slice(lastUserIndex + 1)
-    .every(
+    .some(
       (message) =>
-        message.role !== "assistant" ||
-        isPlaceholder(message) ||
-        message.status.type === "complete" ||
-        (message.status.type === "incomplete" && !stopPending),
+        message.role === "assistant" &&
+        !isPlaceholder(message) &&
+        (message.status.type === "incomplete" ||
+          (isActive(message.status) && message.content.length > 0)),
     );
 };
