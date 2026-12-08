@@ -291,7 +291,7 @@ describe("run", () => {
       expect.hasAssertions();
 
       const client = answering(() =>
-        Response.json({ value: { Pointer: 3 }, advisories: [] }),
+        Response.json({ value: { Set: [] }, advisories: [] }),
       );
 
       expect(yield* reason(client)).toMatchObject({

@@ -269,6 +269,23 @@ describe("host", () => {
     >().toEqualTypeOf<never>();
   });
 
+  test("host_pointer", () => {
+    type Identity = Type.Function<[Type.PrimitiveString], Type.PrimitiveString>;
+
+    expectTypeOf<
+      Value.Structural.Value.Exact<Identity, $Value.Value<Identity>>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Type.Unknown, $Value.Pointer>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<
+        Type.Unknown,
+        $Value.List<readonly [$Value.Pointer, null]>
+      >
+    >().toEqualTypeOf<never>();
+  });
+
   test("recursive_host_collections", () => {
     interface Tree {
       readonly _tag: "Struct";

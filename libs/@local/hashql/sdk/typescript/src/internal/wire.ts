@@ -132,6 +132,18 @@ const opaque = (payload: Schema.Json): Decoded<Pending> => {
   });
 };
 
+const pointer = (payload: Schema.Json): Decoded<Pending> => {
+  if (
+    typeof payload !== "number" ||
+    !Number.isInteger(payload) ||
+    payload < 0
+  ) {
+    return malformed("Expected a pointer as the number of a definition");
+  }
+
+  return leaf(new Value.Pointer(payload));
+};
+
 const struct = (payload: Schema.Json): Decoded<Pending> => {
   if (!isArray(payload) || !Array.every(payload, isPair)) {
     return malformed("Expected a struct as pairs of a name and a value");
@@ -178,7 +190,6 @@ const dict = (payload: Schema.Json): Decoded<Pending> => {
   });
 };
 
-// A function is a `Pointer`, which has no value on the host.
 const kinds: Record.ReadonlyRecord<
   string,
   (payload: Schema.Json) => Decoded<Pending>
@@ -186,6 +197,7 @@ const kinds: Record.ReadonlyRecord<
   Integer: integer,
   Number: number,
   String: string,
+  Pointer: pointer,
   Opaque: opaque,
   Struct: struct,
   Tuple: sequence((members) => members),

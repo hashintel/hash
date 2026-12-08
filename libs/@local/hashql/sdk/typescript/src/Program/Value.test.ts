@@ -94,6 +94,18 @@ describe("structural", () => {
     ).toBe("InvalidExpression");
   });
 
+  test("host_pointer", () => {
+    expect.hasAssertions();
+
+    const pointer = new $Value.Pointer(0);
+
+    expect(Value.Structural.isValue(pointer)).toBe(false);
+    // @ts-expect-error A pointer is no member of a tuple.
+    expect(reason(Value.Structural.tuple([pointer, null]))).toBe(
+      "InvalidExpression",
+    );
+  });
+
   test("cyclic_host_list", () => {
     expect.hasAssertions();
 

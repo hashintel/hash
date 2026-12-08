@@ -73,7 +73,10 @@ describe("value", () => {
   test("function", () => {
     expectTypeOf<
       Value.Value<Type.Function<[Type.PrimitiveString], Type.PrimitiveString>>
-    >().toEqualTypeOf<never>();
+    >().toEqualTypeOf<
+      readonly [pointer: Value.Pointer, environment: Value.Value.Any]
+    >();
+    expectTypeOf<Value.Pointer>().toExtend<Value.Value.Any>();
   });
 
   test("recursive", () => {

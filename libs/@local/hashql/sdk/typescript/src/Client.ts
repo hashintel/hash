@@ -223,7 +223,7 @@ export const runWith =
  *
  * `run` writes the program and the values as J-Expr text, with {@link Program.compile | `Program.compile`} and {@link Program.Value.inputs | `Program.Value.inputs`}, and sends both in one request. The Effect succeeds with the {@link Output} when the program ran, and fails with a {@link ClientError.ClientError} whose reason tells a program that did not construct from one the endpoint refused, one that failed with {@link Diagnostic.Diagnostic | diagnostics}, and an exchange that failed. It sends nothing for a program or a value that did not construct.
  *
- * The value of the output has the JavaScript type {@link Value.Value} gives the type of the program. A HashQL integer has 128 bits. `run` reads one past 2^53 exactly where `JSON.parse` passes the source text of a number to its reviver (Node.js 21, Chrome 114, Firefox 135, Safari 18.4). In an older engine a run whose value holds such an integer fails with the `Http` reason. A value that holds a function fails the same way, because a function has no JavaScript value here.
+ * The value of the output has the JavaScript type {@link Value.Value} gives the type of the program. A HashQL integer has 128 bits. `run` reads one past 2^53 exactly where `JSON.parse` passes the source text of a number to its reviver (Node.js 21, Chrome 114, Firefox 135, Safari 18.4). In an older engine a run whose value holds such an integer fails with the `Http` reason.
  *
  * @example <caption>Run a program and read its value.</caption>
  * ```ts

@@ -52,6 +52,12 @@ describe("decode", () => {
       { count: 1n, "full name": "x" },
     ],
     ["empty_struct", '{"Struct":[]}', {}],
+    ["pointer", '{"Pointer":3}', new Value.Pointer(3)],
+    [
+      "function",
+      '{"Tuple":[{"Pointer":0},"Unit"]}',
+      [new Value.Pointer(0), null],
+    ],
     [
       "tuple",
       '{"Tuple":[{"Integer":{"value":1,"width":128}},{"String":"x"}]}',
@@ -92,7 +98,9 @@ describe("decode", () => {
   });
 
   test.each([
-    ["pointer", { Pointer: 3 }],
+    ["pointer_text", { Pointer: "3" }],
+    ["negative_pointer", { Pointer: -1 }],
+    ["fractional_pointer", { Pointer: 1.5 }],
     ["unknown_kind", { Set: [] }],
     ["bare_value", 1],
     ["two_kinds", { String: "a", Number: 1 }],
@@ -104,7 +112,7 @@ describe("decode", () => {
     ["opaque_name", { Opaque: [1, { String: "a" }] }],
     ["struct_field", { Struct: [[1, { String: "a" }]] }],
     ["dict_entry", { Dict: [[{ String: "a" }]] }],
-    ["nested", { List: [{ Tuple: [{ Pointer: 3 }] }] }],
+    ["nested", { List: [{ Tuple: [{ Set: [] }] }] }],
   ] satisfies [string, Schema.Json][])("malformed_%s", (_, wire) => {
     expect.hasAssertions();
     expect(Result.getOrThrow(Result.flip(decode(wire)))).toMatchObject({

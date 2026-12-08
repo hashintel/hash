@@ -1,9 +1,9 @@
 /**
  * The values a HashQL program evaluates to, as JavaScript values.
  *
- * A HashQL primitive is a JavaScript primitive (`bigint` for an Integer), a struct is a plain record and a tuple is a plain array. A list, a dictionary and a value of a nominal type are instances of {@link List}, {@link Dict} and {@link Opaque}, because an array already is a tuple and a record already is a struct. {@link Value} is the JavaScript type of a value of one HashQL type, and {@link @local/hashql#Client.run | `Client.run`} succeeds with it.
+ * A HashQL primitive is a JavaScript primitive (`bigint` for an Integer), a struct is a plain record and a tuple is a plain array. A list, a dictionary and a value of a nominal type are instances of {@link List}, {@link Dict} and {@link Opaque}, because an array already is a tuple and a record already is a struct. A function is a pair of a {@link Pointer} and the environment the function captured. {@link Value} is the JavaScript type of a value of one HashQL type, and {@link @local/hashql#Client.run | `Client.run`} succeeds with it.
  *
- * A {@link List} and a {@link Dict} also go back into a program: {@link @local/hashql#Program.Value.Structural | `Program.Value.Structural`}, {@link @local/hashql#Program.Value.inputs | `Program.Value.inputs`} and {@link @local/hashql#Program.Expression.Structural | `Program.Expression.Structural`} take either where they take a record or an array. HashQL constructs a value of a nominal type only by calling its constructor, so an {@link Opaque} is the result of a program and never an input.
+ * A {@link List} and a {@link Dict} also go back into a program: {@link @local/hashql#Program.Value.Structural | `Program.Value.Structural`}, {@link @local/hashql#Program.Value.inputs | `Program.Value.inputs`} and {@link @local/hashql#Program.Expression.Structural | `Program.Expression.Structural`} take either where they take a record or an array. HashQL constructs a value of a nominal type only by calling its constructor, so an {@link Opaque} is the result of a program and never an input. Neither is a {@link Pointer}, which names a function of the run that answered it.
  *
  * @example <caption>Read a list out of a result and pass it to the next program.</caption>
  * ```ts
@@ -27,7 +27,7 @@
  * @since 0.1.0
  * @module
  */
-// oxlint-disable max-classes-per-file -- the module is the three classes of host values
+// oxlint-disable max-classes-per-file -- the module is the four classes of host values
 import { Predicate, identity } from "effect";
 
 import type * as Structural from "./Program/Structural.js";
@@ -39,6 +39,8 @@ const ListTypeId = "~hashql/Value/List";
 const DictTypeId = "~hashql/Value/Dict";
 
 const OpaqueTypeId = "~hashql/Value/Opaque";
+
+const PointerTypeId = "~hashql/Value/Pointer";
 
 /**
  * A HashQL list: any number of members of one type, in order.
@@ -120,6 +122,25 @@ export class Opaque<out Name extends string | symbol, out V> {
 }
 
 /**
+ * The pointer to a HashQL function.
+ *
+ * HashQL holds a function as a pair of its pointer and the environment it captured, and a program that evaluates to a function answers that pair.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export class Pointer {
+  readonly [PointerTypeId]: typeof PointerTypeId = PointerTypeId;
+
+  /** The number of the function's definition in the program that ran. It names nothing outside that run. */
+  readonly definition: number;
+
+  constructor(definition: number) {
+    this.definition = definition;
+  }
+}
+
+/**
  * Recognizes a {@link List} by its marker, without checking its members.
  *
  * @category Guards
@@ -152,6 +173,16 @@ export const isOpaque = (
 ): value is Opaque<string | symbol, unknown> =>
   Predicate.hasProperty(value, OpaqueTypeId);
 
+/**
+ * Recognizes a {@link Pointer} by its marker.
+ *
+ * @category Guards
+ * @since 0.1.0
+ */
+// oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+export const isPointer = (value: unknown): value is Pointer =>
+  Predicate.hasProperty(value, PointerTypeId);
+
 // The interpreter has one unit value for `null` and for the empty tuple, and the Graph API answers it as `null`.
 type Leaf<T> = T extends Type.Primitive
   ? T["value"]
@@ -159,16 +190,22 @@ type Leaf<T> = T extends Type.Primitive
     ? Opaque<Name, Structural.Value<Grammar, U>>
     : T extends Type.Tuple<[]>
       ? null
-      : never;
+      : T extends Type.Function.Any
+        ? readonly [
+            pointer: Pointer,
+            environment: Structural.Value.Any<Grammar>,
+          ]
+        : never;
 
 type AnyLeaf =
   | Type.Primitive["value"]
-  | Opaque<string | symbol, Structural.Value.Any<Grammar>>;
+  | Opaque<string | symbol, Structural.Value.Any<Grammar>>
+  | Pointer;
 
 /**
  * The grammar of the values a program evaluates to, for {@link @local/hashql#Program.Structural.Value | `Structural.Value`}.
  *
- * Its leaves are the JavaScript primitives and {@link Opaque}. It describes values and constructs none, so `Handle`, `Inputs` and `Type` are `never`.
+ * Its leaves are the JavaScript primitives, {@link Opaque} and {@link Pointer}. It describes values and constructs none, so `Handle`, `Inputs` and `Type` are `never`.
  *
  * @category Models
  * @since 0.1.0
@@ -187,7 +224,7 @@ export interface Grammar extends Structural.Grammar {
 /**
  * The JavaScript type of a value of the HashQL type `T`.
  *
- * A primitive is its JavaScript primitive, a {@link Type.Struct} a record of its fields, a {@link Type.Tuple} an array of its positions, a {@link Type.List} a {@link List}, a {@link Type.Dict} a {@link Dict} and a {@link Type.Opaque} an {@link Opaque}. A {@link Type.Union} is the value of any member and {@link Type.Unknown} is {@link Value.Any}. A function has no value here, so a {@link Type.Function} is `never`.
+ * A primitive is its JavaScript primitive, a {@link Type.Struct} a record of its fields, a {@link Type.Tuple} an array of its positions, a {@link Type.List} a {@link List}, a {@link Type.Dict} a {@link Dict} and a {@link Type.Opaque} an {@link Opaque}. A {@link Type.Union} is the value of any member and {@link Type.Unknown} is {@link Value.Any}. A {@link Type.Function} is a pair of a {@link Pointer} and the environment the function captured, whose type the function type does not record.
  *
  * The empty tuple is `null` or an empty array. HashQL evaluates it to the same value as `null`, which is what a program answers. The erased {@link Type.Any} is {@link Value.Any}, because a value of a type TypeScript does not know is any value.
  *
@@ -199,6 +236,6 @@ export type Value<T extends Type.Any> = [Type.Any] extends [T]
   : Structural.Value<Grammar, T>;
 
 export declare namespace Value {
-  /** Any value a program evaluates to: a primitive or an {@link Opaque}, alone or nested in records, arrays, {@link List | lists} and {@link Dict | dictionaries}. */
+  /** Any value a program evaluates to: a primitive, an {@link Opaque} or a {@link Pointer}, alone or nested in records, arrays, {@link List | lists} and {@link Dict | dictionaries}. */
   export type Any = Structural.Value.Any<Grammar>;
 }
