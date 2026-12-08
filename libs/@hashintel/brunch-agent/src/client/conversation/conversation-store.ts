@@ -1,5 +1,4 @@
 import { createBrowserCallRunner } from "./browser-call-runner";
-import { approvalChoiceOf } from "./conversation-approvals";
 import {
   initialConversationState,
   reduceConversation,
@@ -212,7 +211,7 @@ export const createConversationStore = <Context>({
     dispatch,
     respondToApproval: ({ toolCallId, kind }) => {
       if (closed) return;
-      approvals?.resolve(toolCallId, approvalChoiceOf(kind));
+      approvals?.resolve(toolCallId, kind);
     },
     close: () => {
       closed = true;

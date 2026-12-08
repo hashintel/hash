@@ -8,8 +8,6 @@ import {
   readLiveToolStream,
 } from "@local/flue-aisdk-transport";
 
-import { browserToolOutputWithMetadata } from "../../client-tools/browser-tool-result";
-
 import type { ObservedConversation } from "../conversation/conversation-record";
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 import type {
@@ -68,11 +66,6 @@ export const observeConversation = ({
   liveToolStream,
   tools,
 }: ObserveConversationOptions): ConversationObservation => {
-  const projection: LiveConversationProjectionOptions = {
-    ...tools,
-    // A browser result's metadata stays beside its output, for a block to read.
-    mapToolOutput: browserToolOutputWithMetadata,
-  };
   const observation = client.observe({ live: "sse" });
   const closing = new AbortController();
   const listeners = new Set<() => void>();
@@ -106,7 +99,8 @@ export const observeConversation = ({
           : projectLiveConversation(
               observed.conversation,
               liveToolInputs,
-              projection,
+              // A browser result stays the server's envelope, as recorded.
+              tools,
             ),
       error: observed.error,
       liveToolInputs,

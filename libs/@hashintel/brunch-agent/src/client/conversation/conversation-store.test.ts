@@ -5,15 +5,13 @@ import { sendNotices, stopNotices } from "./reduce-conversation";
 import { selectConversationStateView } from "./select-conversation-state-view";
 import { ConversationSendRefusal } from "./send-refusal";
 
-import type {
-  ConversationApprovalChoice,
-  ConversationApprovals,
-} from "./conversation-approvals";
+import type { ConversationApprovals } from "./conversation-approvals";
 import type {
   ConversationBackend,
   RunnableBrowserCall,
 } from "./conversation-backend";
 import type { ObservedConversation } from "./conversation-record";
+import type { ApprovalOptionKind } from "./conversation-view";
 import type {
   ConversationEvent,
   ConversationSend,
@@ -337,8 +335,8 @@ const approvalGate = () => {
           ? "refused"
           : null,
     optionsFor: () => ["allow-once", "allow-always", "reject-once"],
-    resolve: vi.fn((toolCallId: string, choice: ConversationApprovalChoice) =>
-      settleCall(toolCallId, choice !== "deny"),
+    resolve: vi.fn((toolCallId: string, kind: ApprovalOptionKind) =>
+      settleCall(toolCallId, kind !== "reject-once"),
     ),
   };
   const request = ({ toolCallId, signal }: RunnableBrowserCall) =>
@@ -441,7 +439,7 @@ test("a call awaiting consent shows in the view as the gate changes, and an answ
   store.respondToApproval({ toolCallId: "call-1", kind: "allow-always" });
   expect(approvals.resolve).toHaveBeenCalledExactlyOnceWith(
     "call-1",
-    "always-allow",
+    "allow-always",
   );
   // The gate's change alone tells the store's listeners.
   expect(listener).toHaveBeenCalled();
@@ -451,13 +449,13 @@ test("a call awaiting consent shows in the view as the gate changes, and an answ
   store.close();
 });
 
-test("each answer the person picks reaches the gate as its choice", () => {
+test("each answer the person picks reaches the gate as its kind", () => {
   const { store, approvals } = storeWithApprovals();
   store.respondToApproval({ toolCallId: "call-1", kind: "allow-once" });
   store.respondToApproval({ toolCallId: "call-1", kind: "reject-once" });
   expect(vi.mocked(approvals.resolve).mock.calls).toEqual([
-    ["call-1", "allow"],
-    ["call-1", "deny"],
+    ["call-1", "allow-once"],
+    ["call-1", "reject-once"],
   ]);
   store.close();
 });

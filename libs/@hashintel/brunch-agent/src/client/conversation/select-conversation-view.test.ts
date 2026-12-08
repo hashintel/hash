@@ -200,6 +200,27 @@ test("shows a Ledger comments signal as the person's turn, marked as comments, a
   ]);
 });
 
+// assistant-ui takes text, file and data parts on a user message and throws on
+// any other, so the view keeps only those.
+test("a user turn keeps its text, file and data parts and leaves out any other", () => {
+  const parts: ConversationRecordMessage["parts"] = [
+    { type: "step-start" },
+    { type: "text", text: "Hello.", state: "done" },
+    { type: "reasoning", text: "Thinking.", state: "done" },
+    { type: "file", mediaType: "text/plain", url: "data:,note" },
+    { type: "data-note", data: { note: "A note." } },
+  ];
+  expect(
+    selectConversationView(
+      observed({ messages: [{ ...user("u1", "s1"), parts }] }),
+    ).messages[0]?.parts,
+  ).toEqual([
+    { type: "text", text: "Hello.", state: "done" },
+    { type: "file", mediaType: "text/plain", url: "data:,note" },
+    { type: "data-note", data: { note: "A note." } },
+  ]);
+});
+
 const emptyEnding = (
   outcome: ConversationRecordSettlement["outcome"] | undefined,
 ) =>

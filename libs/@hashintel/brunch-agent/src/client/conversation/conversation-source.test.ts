@@ -4,15 +4,13 @@ import { createConversationSource } from "./conversation-source";
 import { createConversationStore } from "./conversation-store";
 import { ConversationSendRefusal } from "./send-refusal";
 
-import type {
-  ConversationApprovalChoice,
-  ConversationApprovals,
-} from "./conversation-approvals";
+import type { ConversationApprovals } from "./conversation-approvals";
 import type { ConversationBackend } from "./conversation-backend";
 import type {
   ConversationRecordMessage,
   ObservedConversation,
 } from "./conversation-record";
+import type { ApprovalOptionKind } from "./conversation-view";
 
 const userMessage = (id: string, submissionId: string, text: string) =>
   ({
@@ -63,7 +61,7 @@ const observed = (
 const fakeGate = () => {
   const listeners = new Set<() => void>();
   let pending: ReadonlySet<string> = new Set();
-  const answers: (readonly [string, ConversationApprovalChoice])[] = [];
+  const answers: (readonly [string, ApprovalOptionKind])[] = [];
   const gate: ConversationApprovals = {
     subscribe: (listener) => {
       listeners.add(listener);
@@ -73,8 +71,8 @@ const fakeGate = () => {
     approvalState: (toolCallId) =>
       pending.has(toolCallId) ? "awaiting" : null,
     optionsFor: () => ["allow-once", "allow-always", "reject-once"],
-    resolve: (toolCallId, choice) => {
-      answers.push([toolCallId, choice]);
+    resolve: (toolCallId, kind) => {
+      answers.push([toolCallId, kind]);
       return true;
     },
   };
@@ -285,8 +283,8 @@ test("respondToApproval passes the answer to the gate", () => {
     kind: "reject-once",
   });
   expect(answers).toEqual([
-    ["call-remove", "always-allow"],
-    ["call-other", "deny"],
+    ["call-remove", "allow-always"],
+    ["call-other", "reject-once"],
   ]);
 });
 

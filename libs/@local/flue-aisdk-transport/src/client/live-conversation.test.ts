@@ -10,7 +10,6 @@ import type { FlueConversationState } from "@flue/sdk";
 
 const options = {
   clientToolNames: new Set(["readNetOutline"]),
-  mapToolOutput: (output: unknown) => ({ unwrapped: output }),
 };
 
 const state = (
@@ -220,7 +219,7 @@ test("leaves out live input for a call the record already holds", () => {
       toolCallId: "call-1",
       state: "output-available",
       input: {},
-      output: { unwrapped: "done" },
+      output: "done",
       providerExecuted: true,
     },
   ]);
