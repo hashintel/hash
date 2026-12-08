@@ -464,7 +464,7 @@ describe("the Ledger as a rewindable document (proof 2)", () => {
     }
   });
 
-  test("turns open on brunch.user and old pi.user inputs, never on host notes or prune writes (proof 14)", async () => {
+  test("turns open on brunch.user and pi.user inputs, never on host notes or prune writes (proof 14)", async () => {
     const { models, model } = scriptedModel([
       ...commitTurn("call-1"),
       ...commitTurn("call-2"),

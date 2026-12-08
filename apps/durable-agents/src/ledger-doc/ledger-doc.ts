@@ -39,7 +39,7 @@ export type LedgerAppendOutput = v.InferOutput<typeof ledgerAppendOutputSchema>;
 
 /**
  * The input entry kinds that open a USER turn: `brunch.user`, as `POST /chat`
- * admits a message, and `pi.user`, as conversations admitted before it hold.
+ * admits a message, and `pi.user`, as Pi places an input admitted otherwise.
  * Host notes and edits (`brunch.hand-edit`, `brunch.prune`) open none.
  */
 const userTurnKinds: ReadonlySet<string> = new Set([

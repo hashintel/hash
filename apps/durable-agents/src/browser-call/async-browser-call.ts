@@ -14,6 +14,7 @@ import {
 import {
   type BrowserCallRecord,
   type BrowserCallResult,
+  BrowserBindingDoc,
   BrowserCallsDoc,
   callTtlMs,
   carriesClaim,
@@ -133,6 +134,7 @@ export const setNetTitleAsyncTool = defineTool({
     await api.commit(async (tx) => {
       const { calls } = await tx.doc(BrowserCallsDoc, conversationId);
       if (calls[callId] !== undefined) return;
+      const { binding } = await tx.doc(BrowserBindingDoc, conversationId);
       const issuedAt = api.now();
       const expiresAt = issuedAt + callTtlMs;
       const task = await tx.createTask(
@@ -158,6 +160,7 @@ export const setNetTitleAsyncTool = defineTool({
         leaseUntil: null,
         output: null,
         metadata: null,
+        binding,
       };
     }, context);
     return { output: [{ type: "text", text: browserCallStartedText(callId) }] };

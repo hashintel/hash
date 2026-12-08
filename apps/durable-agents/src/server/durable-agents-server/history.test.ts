@@ -409,7 +409,7 @@ test("a reopened user message resent follows its first run, and starts no other"
   expect((await chat.history()).messages).toEqual(messages);
 });
 
-test("an old pi.user input, admitted under no message ID the history knows, keeps its entry's ID", async () => {
+test("a pi.user input, admitted under no message ID the history knows, keeps its entry's ID", async () => {
   const chat = openChat([
     fauxAssistantMessage("Hello."),
     fauxAssistantMessage("Again."),

@@ -268,6 +268,7 @@ const query = (
         capability: null,
         claimed: true,
         leaseUntil: null,
+        binding: null,
         output: step.output as BrowserCallRecord["output"],
         metadata: step.metadata as BrowserCallRecord["metadata"],
         issuedEntry: entry as EntryId,

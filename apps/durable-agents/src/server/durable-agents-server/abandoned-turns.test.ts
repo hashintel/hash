@@ -7,6 +7,7 @@ import {
   type Harness,
   LiveDoc,
   MemoryStorage,
+  type TaskId,
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import { expect, test, vi } from "vitest";
@@ -234,6 +235,10 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
             output: null,
             metadata: null,
             binding: seededBinding,
+            // A delivered call names its tool task: here one that has ended.
+            ...(status === "settled" || status === "failure-settled"
+              ? { ownerAtOutcome: { task: -1 as TaskId, restarts: 0 } }
+              : {}),
             ...(started === undefined ? {} : { started, claimant: "tab-1" }),
           };
         }, context),
