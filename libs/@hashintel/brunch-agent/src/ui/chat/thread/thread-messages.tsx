@@ -198,7 +198,7 @@ const AnswerActions = ({
             const prompt = answersOf(
               aui.thread().getState().messages,
             ).retryPrompts.get(messageId);
-            if (prompt) callbacks.current.onRetry?.(prompt);
+            if (prompt !== undefined) callbacks.current.onRetry?.(prompt);
           }}
         />
       )}

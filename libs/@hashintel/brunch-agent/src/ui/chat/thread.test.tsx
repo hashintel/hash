@@ -554,6 +554,40 @@ describe("Thread", () => {
       expect(onRetry).toHaveBeenCalledWith("Second question");
     });
 
+    test("offer a retry only after a user message with text to send again", () => {
+      const onRetry = vi.fn();
+      mount(
+        viewOf([
+          user("u1", "First question"),
+          assistant("a1", complete),
+          {
+            id: "u2",
+            role: "user",
+            parts: [
+              {
+                type: "data-ledgerComments",
+                data: { comments: [{ text: "A comment" }] },
+              },
+            ],
+          },
+          assistant("a2", complete),
+        ]),
+        { onRetry },
+      );
+      const buttons = screen.getAllByRole("button", { name: "Retry answer" });
+      expect(buttons, "only the answer to the text message").toHaveLength(1);
+      const answers = screen.getAllByRole("button", { name: "Copy answer" });
+      expect(answers).toHaveLength(2);
+      fireEvent.click(found(buttons[0], "Retry answer button"));
+      expect(onRetry).toHaveBeenCalledWith("First question");
+      expect(
+        found(answers[1], "second answer's Copy button")
+          .closest("[data-answer-actions]")
+          ?.querySelector('[aria-label="Retry answer"]'),
+        "the answer to the message without text",
+      ).toBeNull();
+    });
+
     test("offer no retry without a host to send it, or before any user message", () => {
       const { unmount } = mount(
         viewOf([user("u1", "Go"), assistant("a1", complete)]),
