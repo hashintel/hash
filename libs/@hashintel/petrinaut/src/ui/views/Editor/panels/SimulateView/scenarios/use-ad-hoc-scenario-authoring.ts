@@ -5,12 +5,12 @@ import {
   EMPTY_AD_HOC_STATE,
   scenarioSchema,
   synthesizeAdHocScenario,
+  validateEntityNameAt,
 } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { summarizeAdHocLspErrors } from "./ad-hoc-scenario-authoring/ad-hoc-lsp-errors";
-import { validateScenarioName } from "./ad-hoc-scenario-authoring/validate-scenario-name";
 
 import type {
   AdHocScenarioState,
@@ -121,13 +121,14 @@ export const useAdHocScenarioAuthoring = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const context = scenarioFormContext(extensions, petriNetDefinition);
-  const otherScenarioNames = new Set(
-    (petriNetDefinition.scenarios ?? [])
-      .filter((other) => other.id !== scenarioId)
-      .map((other) => other.name),
+  // The scenario being edited may keep its own name.
+  const nameValidation = validateEntityNameAt(
+    petriNetDefinition,
+    { kind: "scenario" },
+    name,
+    scenarioId,
   );
-
-  const nameError = validateScenarioName(name, otherScenarioNames);
+  const nameError = nameValidation.valid ? undefined : nameValidation.error;
   const synthesized = synthesizeAdHocScenario(state, context);
   const synthesisErrors = synthesized.ok ? [] : synthesized.errors;
   const codeParameterErrors = code

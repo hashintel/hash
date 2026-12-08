@@ -1,6 +1,6 @@
 import { Form, Tooltip } from "@hashintel/ds-components";
-import { validateEntityName } from "@hashintel/petrinaut-core";
 
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
@@ -17,6 +17,7 @@ import { DimensionsTable } from "./dimensions-table";
 export const TypeMainContent: React.FC = () => {
   const { type } = useTypePropertiesContext();
   const { updateType } = usePetrinautMutations();
+  const names = useEntityNames();
   const isDisabled = useIsReadOnly();
   const presentation = usePetrinautPresentation();
 
@@ -27,7 +28,7 @@ export const TypeMainContent: React.FC = () => {
           label="Name"
           sourceId={type.id}
           sourceValue={type.name}
-          validate={(value) => validateEntityName("type", value)}
+          validate={(value) => names.validate({ kind: "type" }, value, type.id)}
           onCommit={(name) =>
             updateType({
               typeId: type.id,

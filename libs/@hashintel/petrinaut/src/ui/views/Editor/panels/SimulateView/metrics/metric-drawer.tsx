@@ -15,6 +15,7 @@ import {
   entityLabel,
   generatePetrinautId,
   metricSchema,
+  validateEntityNameAt,
   type Metric,
 } from "@hashintel/petrinaut-core";
 
@@ -125,11 +126,15 @@ export const MetricDrawer = ({
   const { addMetric, updateMetric, removeMetric } = usePetrinautMutations();
 
   // The metric being edited may keep its own name.
-  const otherMetricNames = new Set(
-    (petriNetDefinition.metrics ?? [])
-      .filter((other) => other.id !== metric?.id)
-      .map((other) => other.name),
-  );
+  const nameError = (name: string): string | undefined => {
+    const result = validateEntityNameAt(
+      petriNetDefinition,
+      { kind: "metric" },
+      name,
+      metric?.id,
+    );
+    return result.valid ? undefined : result.error;
+  };
 
   const form = useMetricForm(
     metric
@@ -161,7 +166,7 @@ export const MetricDrawer = ({
       }
     },
     {
-      existingMetricNames: otherMetricNames,
+      nameError,
       validateOnSubmit: async (value) =>
         await validateMetricCompiles({
           requestHirArtifacts,
@@ -191,7 +196,11 @@ export const MetricDrawer = ({
         />
       )}
       <Drawer.Body>
-        <MetricFormBody form={form} metricSessionId={metricSessionId} />
+        <MetricFormBody
+          form={form}
+          metricSessionId={metricSessionId}
+          nameError={nameError}
+        />
       </Drawer.Body>
       <MetricDrawerFooter
         form={form}

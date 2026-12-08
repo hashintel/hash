@@ -2,10 +2,7 @@ import { useStore } from "@tanstack/react-form";
 
 import { Form, TextArea, TextInput } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import {
-  getMetricDocumentUri,
-  validateEntityName,
-} from "@hashintel/petrinaut-core";
+import { getMetricDocumentUri } from "@hashintel/petrinaut-core";
 
 import { CodeEditor } from "../../../../../monaco/code-editor";
 import { Section, SectionList } from "../../../../../shared/section";
@@ -31,19 +28,19 @@ const codeFieldDescriptionStyle = css({
 export const MetricFormBody = ({
   form,
   metricSessionId,
+  nameError: nameErrorOf,
 }: {
   form: MetricFormInstance;
   metricSessionId: string;
+  /** Why a text cannot be the metric's name, or `undefined` when it can. */
+  nameError: (name: string) => string | undefined;
 }) => {
   const { name, title, description, code } = useStore(
     form.store,
     (state) => state.values,
   );
   // An untouched field is not yet a mistake: the footer says what is missing.
-  const nameValidation =
-    name === "" ? undefined : validateEntityName("metric", name);
-  const nameError =
-    nameValidation?.valid === false ? nameValidation.error : undefined;
+  const nameError = name === "" ? undefined : nameErrorOf(name);
 
   return (
     <SectionList>

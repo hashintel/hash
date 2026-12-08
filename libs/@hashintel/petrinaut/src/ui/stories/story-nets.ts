@@ -162,7 +162,8 @@ export const colouredDynamicsNet: SDCPN = {
   differentialEquations: [
     {
       id: "de_heat_up",
-      name: "Heat up",
+      name: "HeatUp",
+      title: "Heat up",
       colorId: "type_batch",
       arity: 1,
       code: `return { temperature: 5 };`,
@@ -350,6 +351,7 @@ const stageInterface: Component = {
 const stageImplementation = (
   id: string,
   name: string,
+  title: string,
   steps: 1 | 2,
 ): Component => {
   const stochastic = {
@@ -361,6 +363,7 @@ const stageImplementation = (
   return {
     id,
     name,
+    title,
     implements: ["stage_interface"],
     places: [
       place(`${id}_in`, "In", 80, 160, { isPort: true, portDirection: "in" }),
@@ -416,8 +419,8 @@ export const interfacedLineNet: SDCPN = {
   ...fusedLineNet,
   components: [
     stageInterface,
-    stageImplementation("fast_stage", "Fast stage", 1),
-    stageImplementation("slow_stage", "Slow stage", 2),
+    stageImplementation("fast_stage", "FastStage", "Fast stage", 1),
+    stageImplementation("slow_stage", "SlowStage", "Slow stage", 2),
   ],
   implementations: [
     { interface: { id: "stage_interface" }, component: { id: "fast_stage" } },
@@ -546,7 +549,8 @@ export const manyPortsNet: SDCPN = {
   transitions: [
     {
       id: "supply_power",
-      name: "Supply power",
+      name: "SupplyPower",
+      title: "Supply power",
       inputArcs: [],
       outputArcs: [{ endpoint: port("cell1", "cell_power"), weight: 1 }],
       lambdaType: "stochastic",

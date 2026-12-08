@@ -9,6 +9,7 @@ import { ActiveNetContext } from "../../../react/document/active-net-context";
 import { CompositionContext } from "../../../react/document/composition-context";
 import { PetrinautInstanceContext } from "../../../react/document/instance-context";
 import { SDCPNContext } from "../../../react/document/sdcpn-context";
+import { emptySdcpn } from "../../../react/editing/editor-test-harness";
 import { NotificationsContext } from "../../../react/notifications/context";
 import { EditorContext } from "../../../react/state/editor-context";
 import { logisticsLibrary } from "../../stories/libraries-story-fixtures";
@@ -26,6 +27,7 @@ import type {
   FusionMember,
   Petrinaut,
   PetrinautRules,
+  SDCPN,
   SelectionMap,
 } from "@hashintel/petrinaut-core";
 
@@ -101,10 +103,13 @@ const editor: {
   rules: PetrinautRules;
   /** What the host's rules answer a mutation with. */
   refusal: string | null;
+  /** The document a new node is named in. */
+  document: SDCPN;
 } = {
   selection: new Map(),
   rules: {},
   refusal: null,
+  document: emptySdcpn,
 };
 const libraries = new Map([
   [logisticsLibrary.id, resolveLibrary(logisticsLibrary.id, logisticsLibrary)],
@@ -115,6 +120,7 @@ beforeEach(() => {
   editor.selection = new Map([[belt.id, { type: "fusion", id: belt.id }]]);
   editor.rules = {};
   editor.refusal = null;
+  editor.document = emptySdcpn;
 });
 
 const Wrapper = ({ children }: { children: ReactNode }) => (
@@ -123,6 +129,7 @@ const Wrapper = ({ children }: { children: ReactNode }) => (
       {
         mutations,
         mutationRefusal: () => editor.refusal,
+        definition: { get: () => editor.document },
       } as unknown as Petrinaut
     }
   >
@@ -412,6 +419,30 @@ describe("useCanvasInteractions", () => {
     expect(mutations.addComponentInstance).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({ component: { id: "stage" } }),
+    );
+  });
+
+  it("gives what it adds a name nothing in the net has", () => {
+    const named = (id: string, name: string) => ({ id, name });
+    editor.document = {
+      ...emptySdcpn,
+      places: [named("p1", "Place1")],
+      transitions: [named("t1", "Conveyor")],
+    } as unknown as SDCPN;
+    const { interactions } = renderInteractions();
+
+    interactions.dropNode("place", { x: 0, y: 0 });
+    interactions.dropComponent(
+      { from: logisticsLibrary.id, id: "conveyor" },
+      { x: 40, y: 60 },
+    );
+
+    expect(mutations.addPlace).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Place2" }),
+    );
+    // A transition has the name of the component, so the instance counts on.
+    expect(mutations.addComponentInstance).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Conveyor2" }),
     );
   });
 

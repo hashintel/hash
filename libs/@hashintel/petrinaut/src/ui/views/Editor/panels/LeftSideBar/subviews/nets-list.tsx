@@ -6,8 +6,10 @@ import { generatePetrinautId, isInterface } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { usePetrinautDefinitionSelector } from "../../../../../../react/document/use-document";
+import { useEntityNames } from "../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
+import { NotificationsContext } from "../../../../../../react/notifications/context";
 import { usePetrinautPresentation } from "../../../../../presentation/presentation-context";
 import { ComponentGlyph } from "../../../../../shared/component-glyph";
 import { focusLands } from "../../../../../worksheet/focus-flow";
@@ -109,10 +111,8 @@ const renameInputStyle = css({
 });
 
 export const NetsHeaderAction: React.FC = () => {
-  const componentCount = usePetrinautDefinitionSelector(
-    (definition) => definition.components?.length ?? 0,
-  );
   const { addComponent } = usePetrinautMutations();
+  const names = useEntityNames();
   const isReadOnly = useIsReadOnly();
 
   return (
@@ -126,7 +126,7 @@ export const NetsHeaderAction: React.FC = () => {
       onClick={() => {
         addComponent({
           id: generatePetrinautId(),
-          name: `Component ${componentCount + 1}`,
+          name: names.next({ kind: "component" }),
           places: [],
           transitions: [],
           types: [],
@@ -154,6 +154,8 @@ export const NetNavigationList: React.FC<{
   );
   const { activeComponentId, setActiveComponentId } = use(ActiveNetContext);
   const { updateComponent, removeComponent } = usePetrinautMutations();
+  const names = useEntityNames();
+  const { addNotification } = use(NotificationsContext);
   const isReadOnly = useIsReadOnly();
   const mutationActionsVisible = presentation.showMutationActions;
 
@@ -224,11 +226,28 @@ export const NetNavigationList: React.FC<{
       return;
     }
     if (editingId === null) return;
-    const trimmed = editingName.trim();
-    if (trimmed) {
-      updateComponent({ componentId: editingId, update: { name: trimmed } });
-    }
     setEditingId(null);
+    // Leaving the field empty keeps the name the component had.
+    if (editingName.trim() === "") return;
+    const result = names.validate(
+      { kind: "component" },
+      editingName,
+      editingId,
+    );
+    if (result.valid) {
+      updateComponent({
+        componentId: editingId,
+        update: { name: result.name },
+      });
+    } else {
+      // The row has no place for an error, so the reason shows as a notice.
+      addNotification({
+        id: "component-name:refused",
+        message: result.error,
+        tone: "neutral",
+        durationMs: 6000,
+      });
+    }
   };
 
   const cancelRename = () => {
