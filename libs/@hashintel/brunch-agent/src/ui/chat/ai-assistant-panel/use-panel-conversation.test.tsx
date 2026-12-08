@@ -515,6 +515,132 @@ describe("usePanelConversation's refused Stop", () => {
         .messages.find(({ id }) => id === earlier.id),
     ).toMatchObject({ status: { type: "complete" } });
   });
+
+  test("a Stop refused after its reply failed leaves that reply failed", async () => {
+    let refuseStop = (_error: Error) => {};
+    let loseStream = () => {};
+    const { result } = renderConversation({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () =>
+          new ReadableStream<UIMessageChunk>({
+            start(controller) {
+              for (const chunk of [
+                { type: "start" },
+                { type: "start-step" },
+                { type: "text-start", id: "partial" },
+                { type: "text-delta", id: "partial", delta: "Partly" },
+              ] satisfies UIMessageChunk[]) {
+                controller.enqueue(chunk);
+              }
+              loseStream = () =>
+                controller.error(new Error("The stream was lost."));
+            },
+          }),
+      },
+      requestStop: () =>
+        new Promise<never>((_resolve, reject) => {
+          refuseStop = reject;
+        }),
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Start" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("assistant"));
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    act(() => {
+      loseStream();
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+    const failed = lastMessageOf(result);
+
+    await act(async () => {
+      refuseStop(stopFailure);
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        stopFailure.message,
+      ),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      id: failed?.id,
+      status: { type: "incomplete", reason: "error" },
+    });
+  });
+
+  test("a failure in one turn marks nothing in the next, even when a Stop is refused there", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      failingStream("The stream was lost."),
+    );
+    let refuseStop = (_error: Error) => {};
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      requestStop: () =>
+        new Promise<never>((_resolve, reject) => {
+          refuseStop = reject;
+        }),
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+
+    const reply = openReply();
+    sendMessages.mockImplementation(async () => reply.stream);
+    act(() => {
+      result.current.source.actions.send({ text: "Second" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "running" },
+      }),
+    );
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    act(() => {
+      reply.finish();
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        status: { type: "complete" },
+      }),
+    );
+
+    await act(async () => {
+      refuseStop(stopFailure);
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        stopFailure.message,
+      ),
+    );
+    expect(
+      result.current.source
+        .getView()
+        .messages.filter(
+          (message) =>
+            message.role === "assistant" &&
+            message.status.type === "incomplete",
+        ),
+    ).toEqual([]);
+  });
 });
 
 describe("usePanelConversation's retry", () => {
