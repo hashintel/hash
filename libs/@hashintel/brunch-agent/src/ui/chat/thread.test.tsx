@@ -807,6 +807,150 @@ describe("Thread", () => {
       expect(scrollToLatest()).toBeNull();
     });
 
+    describe("following the end", () => {
+      const visibleHeight = 200;
+
+      /**
+       * Gives jsdom's viewport a scrolling geometry: content of `height`,
+       * which grows with `grow`, and a `scrollTo` that moves within it.
+       */
+      const withGeometry = () => {
+        const viewport = screen.getByTestId("ai-transcript");
+        let height = 1000;
+        Object.defineProperty(viewport, "scrollHeight", {
+          configurable: true,
+          get: () => height,
+        });
+        Object.defineProperty(viewport, "clientHeight", {
+          configurable: true,
+          value: visibleHeight,
+        });
+        viewport.scrollTo = ((options?: ScrollToOptions) => {
+          viewport.scrollTop = Math.min(
+            options?.top ?? 0,
+            height - visibleHeight,
+          );
+        }) as typeof viewport.scrollTo;
+        return {
+          scrollTop: () => viewport.scrollTop,
+          bottom: () => height - visibleHeight,
+          readerScrollsTo: (scrollTop: number) =>
+            act(() => {
+              viewport.scrollTop = scrollTop;
+              fireEvent.scroll(viewport);
+            }),
+          grow: (by: number) => {
+            height += by;
+          },
+        };
+      };
+
+      /** Lets the viewport's pending scroll and its content observers run. */
+      const settle = () =>
+        act(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => resolve());
+            }),
+        );
+
+      const answered = [user("u1", "Go"), assistant("a1", complete)];
+
+      const mountScrolledUp = async (view: ConversationView) => {
+        const mounted = mount(view);
+        await settle();
+        const geometry = withGeometry();
+        geometry.readerScrollsTo(geometry.bottom());
+        geometry.readerScrollsTo(100);
+        expect(scrollToLatest()).not.toBeNull();
+        return { ...mounted, geometry };
+      };
+
+      test("takes a reader scrolled up to the end when they send", async () => {
+        const { setView, geometry } = await mountScrolledUp(viewOf(answered));
+        geometry.grow(120);
+        setView(
+          viewOf([
+            ...answered,
+            {
+              id: "u2",
+              role: "user",
+              parts: [{ type: "text", text: "Next" }],
+              sendState: "sending",
+            },
+          ]),
+        );
+        await settle();
+        expect(geometry.scrollTop()).toBe(geometry.bottom());
+        expect(scrollToLatest()).toBeNull();
+      });
+
+      test("leaves a reader scrolled up where they are when a run starts that they didn't send", async () => {
+        const { setView, geometry } = await mountScrolledUp(viewOf(answered));
+        setView(viewOf(answered, true));
+        await settle();
+        geometry.grow(120);
+        setView(
+          viewOf(
+            [
+              ...answered,
+              assistant("a2", running, [{ type: "text", text: "Meanwhile" }]),
+            ],
+            true,
+          ),
+        );
+        await settle();
+        expect(geometry.scrollTop()).toBe(100);
+        expect(scrollToLatest()).not.toBeNull();
+      });
+
+      const replying = (text: string) =>
+        viewOf(
+          [
+            ...answered,
+            user("u2", "Next"),
+            assistant("a2", running, [
+              { type: "text", text, state: "streaming" },
+            ]),
+          ],
+          true,
+        );
+
+      test("leaves a reader scrolled up where they are while a reply grows", async () => {
+        const { setView, geometry } = await mountScrolledUp(
+          replying("Partial"),
+        );
+        geometry.grow(120);
+        setView(replying("Partial, and more"));
+        await settle();
+        expect(geometry.scrollTop()).toBe(100);
+      });
+
+      test("keeps a reader at the end there while a reply grows", async () => {
+        const { setView } = mount(replying("Partial"));
+        await settle();
+        const geometry = withGeometry();
+        geometry.readerScrollsTo(geometry.bottom());
+        geometry.grow(120);
+        setView(replying("Partial, and more"));
+        await settle();
+        expect(geometry.scrollTop()).toBe(geometry.bottom());
+      });
+
+      test("returns to the end with Scroll to latest, and follows from there", async () => {
+        const { setView, geometry } = await mountScrolledUp(
+          replying("Partial"),
+        );
+        fireEvent.click(scrollToLatest()!);
+        await settle();
+        expect(geometry.scrollTop()).toBe(geometry.bottom());
+        geometry.grow(120);
+        setView(replying("Partial, and more"));
+        await settle();
+        expect(geometry.scrollTop()).toBe(geometry.bottom());
+      });
+    });
+
     test("floats in a footer the viewport always holds, outside the button's tooltip wrapper", () => {
       const { transcript } = mount(
         viewOf([user("u1", "Go"), assistant("a1", complete)]),

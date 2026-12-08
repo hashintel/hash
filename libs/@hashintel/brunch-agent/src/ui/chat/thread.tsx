@@ -8,12 +8,14 @@
 
 import {
   ThreadPrimitive,
+  useAuiEvent,
   useAuiState,
   useThreadViewport,
 } from "@assistant-ui/react";
 import {
   type ComponentPropsWithoutRef,
   type ComponentType,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -110,11 +112,33 @@ const ScrollToLatest = () => {
 };
 
 /**
+ * Takes the reader to the end when this page's person sends: when the
+ * composer sends, and when a message this page is sending appears, which
+ * covers sends from outside the composer. A run alone doesn't move them.
+ */
+const FollowOwnSends = () => {
+  const scrollToBottom = useThreadViewport((state) => state.scrollToBottom);
+  const sendingId = useAuiState(
+    (state) =>
+      state.thread.messages.findLast(
+        (message) =>
+          message.role === "user" &&
+          message.metadata.custom.sendState === "sending",
+      )?.id,
+  );
+  useAuiEvent("composer.send", () => scrollToBottom());
+  useEffect(() => {
+    if (sendingId !== undefined) scrollToBottom();
+  }, [scrollToBottom, sendingId]);
+  return null;
+};
+
+/**
  * The transcript: the thread's messages in the runtime's order, the working
  * row while a reply hasn't started, a status under an answer whose text is
  * finished while its turn still runs, and a way back to the end. Its viewport
- * follows new content unless the reader scrolls up, and opens a conversation
- * at its end.
+ * follows new content unless the reader scrolls up, goes to the end when this
+ * page's person sends, and opens a conversation at its end.
  */
 export const Thread = ({
   HostPiece,
@@ -150,7 +174,9 @@ export const Thread = ({
         {...viewportProps}
         className={cx(viewportStyle, className)}
         data-testid="ai-transcript"
+        scrollToBottomOnRunStart={false}
       >
+        <FollowOwnSends />
         {empty && <EmptyThread />}
         <ThreadPrimitive.Messages>
           {renderThreadMessage}
