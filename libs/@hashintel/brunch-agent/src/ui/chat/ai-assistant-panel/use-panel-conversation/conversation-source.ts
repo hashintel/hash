@@ -7,7 +7,7 @@
  * (`mapMessagesForDisplay`) keeps the references of messages it leaves alone.
  */
 
-import { isToolUIPart } from "ai";
+import { getToolName, isToolUIPart } from "ai";
 
 import type {
   ApprovalOptionKind,
@@ -17,6 +17,7 @@ import type {
   ConversationMessagePart,
   ConversationMessageStatus,
   ConversationSource,
+  ConversationUserMessage,
   ConversationUserMessagePart,
   ConversationView,
 } from "../../../../client/conversation/conversation-view";
@@ -103,7 +104,7 @@ const assistantStatusOf = (
 const sendStateOf = (
   message: PetrinautAiMessage,
   inputs: BridgeViewInputs,
-): "sending" | "unconfirmed" | undefined =>
+): ConversationUserMessage["sendState"] =>
   message.id === inputs.sendingMessageId
     ? "sending"
     : message.id === inputs.unconfirmedMessageId
@@ -130,9 +131,7 @@ type EnvelopeCacheEntry = {
   /** A status constant or a send state, so identity compares it. */
   readonly derived:
     | ConversationMessageStatus
-    | "sending"
-    | "unconfirmed"
-    | undefined;
+    | ConversationUserMessage["sendState"];
   readonly envelope: ConversationMessage;
 };
 
@@ -216,18 +215,11 @@ const awaitingConsentEntryOf = (
   return entry;
 };
 
-const toolNameOf = (
-  part: Extract<PetrinautAiMessage["parts"][number], { toolCallId: string }>,
-) =>
-  part.type === "dynamic-tool"
-    ? part.toolName
-    : part.type.slice("tool-".length);
-
 const callOf = (
   part: Extract<PetrinautAiMessage["parts"][number], { toolCallId: string }>,
   inputs: BridgeCallInputs,
 ): ConversationCall | undefined => {
-  const toolName = toolNameOf(part);
+  const toolName = getToolName(part);
   if (!inputs.isBrowserTool(toolName)) return undefined;
   const { toolCallId } = part;
   const approvals = inputs.approvals;
