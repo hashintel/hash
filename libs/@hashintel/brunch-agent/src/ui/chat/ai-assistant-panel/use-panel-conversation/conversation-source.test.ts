@@ -250,6 +250,33 @@ describe("the bridge's system notes and spoken lines", () => {
     expect(statusOf(inputs, "v1")).toEqual({ type: "complete" });
   });
 
+  test("nothing runs while this page's send is out and its message isn't shown yet", () => {
+    // The AI SDK publishes a new message up to 80 ms after the send begins.
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1")],
+      isRunning: true,
+      sendingMessageId: "u2",
+    });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "complete" });
+    expect(
+      statusOf({ ...inputs, messages: [...inputs.messages, user("u2")] }, "a1"),
+      "once the message shows, the turn's response is that message",
+    ).toEqual({ type: "complete" });
+  });
+
+  test("a reply continued without a new user message keeps running", () => {
+    // A tool answer or an automatic follow-up continues the same reply.
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1")],
+      isRunning: true,
+    });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "running" });
+    expect(
+      statusOf({ ...inputs, sendingMessageId: "u1" }, "a1"),
+      "a sending message the view shows leaves the response where it is",
+    ).toEqual({ type: "running" });
+  });
+
   test("a failed reply keeps its failure past a trailing note", () => {
     const inputs = inputsOf({
       messages: [user("u1"), assistant("a1"), note("n1")],

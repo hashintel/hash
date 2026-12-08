@@ -891,6 +891,16 @@ describe("usePanelConversation's sending mark", () => {
     { id: "a0", role: "assistant", parts: [{ type: "text", text: "Hello" }] },
   ];
 
+  /** History from another page, which opens the window when it arrives. */
+  const followed: PetrinautAiMessage[] = [
+    ...history,
+    {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "From elsewhere" }],
+    },
+  ];
+
   /**
    * A host that admits a send at once and hasn't started its reply, so
    * admission lands inside the 80 ms window that holds back the new user
@@ -921,18 +931,18 @@ describe("usePanelConversation's sending mark", () => {
     const { result, rerender } = renderConversation({
       transport,
       followMessages,
-      messages: [],
+      messages: history,
     });
     const published: ReturnType<typeof result.current.source.getView>[] = [];
     result.current.source.subscribe(() => {
       published.push(result.current.source.getView());
     });
 
-    // History arrives, opening the window; a send from outside the composer
-    // follows inside it.
+    // Followed history arrives, opening the window; a send from outside the
+    // composer follows inside it.
     act(() => {
       rerender({
-        aiAssistant: { transport, followMessages, messages: history },
+        aiAssistant: { transport, followMessages, messages: followed },
       });
     });
     act(() => {
@@ -944,7 +954,8 @@ describe("usePanelConversation's sending mark", () => {
         result.current.source
           .getView()
           .messages.filter((message) => message.role === "user"),
-      ).toHaveLength(2),
+        "the two followed user messages and the new one",
+      ).toHaveLength(3),
     );
 
     const seen = published.map((view) =>
@@ -968,6 +979,16 @@ describe("usePanelConversation's sending mark", () => {
       ),
       `no published view showed the new message sending: ${JSON.stringify(seen)}`,
     ).toBe(true);
+    expect(
+      published.flatMap((view) =>
+        view.messages.flatMap((message) =>
+          message.id === "a0" && message.role === "assistant"
+            ? [message.status.type]
+            : [],
+        ),
+      ),
+      "the previous answer never runs while the send isn't shown",
+    ).not.toContain("running");
     await waitFor(() =>
       expect(
         result.current.source.getView().messages.at(-1),
@@ -1064,14 +1085,7 @@ describe("usePanelConversation's sending mark", () => {
           aiAssistant={{
             transport,
             followMessages,
-            messages: [
-              ...history,
-              {
-                id: "u1",
-                role: "user",
-                parts: [{ type: "text", text: "From elsewhere" }],
-              },
-            ],
+            messages: followed,
           }}
           onSendReady={keepSend}
         />,
