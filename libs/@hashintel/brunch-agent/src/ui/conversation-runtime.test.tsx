@@ -266,17 +266,19 @@ test("an approval without an option id falls back to allow-once or reject-once",
 
 const answerCard = (
   response: ToolApprovalResponse,
-  onError: (error: unknown) => void,
+  onError: (message: string) => void,
 ): ToolCallMessagePartComponent => {
   const AnswerCard: ToolCallMessagePartComponent = ({ respondToApproval }) => (
     <button
       type="button"
-      onClick={async () => {
-        try {
-          await respondToApproval(response);
-        } catch (error) {
-          onError(error);
-        }
+      onClick={() => {
+        void (async () => {
+          try {
+            await respondToApproval(response);
+          } catch (error) {
+            onError(error instanceof Error ? error.message : String(error));
+          }
+        })();
       }}
     >
       Answer
@@ -293,7 +295,7 @@ const answer = async (
     ...view,
     calls: { t1: { status: "awaiting-consent", approval: { options } } },
   });
-  const onError = vi.fn<(error: unknown) => void>();
+  const onError = vi.fn<(message: string) => void>();
   render(
     <ConversationRuntimeProvider
       source={source}
@@ -324,12 +326,8 @@ describe("an approval answer is checked against what the call offers", () => {
       { approved: false, optionId: "allow-always" },
       allOptions,
     );
-    expect(onError).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining(
-          'option "allow-always" decides approved: true',
-        ),
-      }),
+    expect(onError.mock.lastCall?.[0]).toContain(
+      'option "allow-always" decides approved: true',
     );
     expect(respondToApproval).not.toHaveBeenCalled();
   });
@@ -348,11 +346,7 @@ describe("an approval answer is checked against what the call offers", () => {
       "allow-always",
       "reject-once",
     ]);
-    expect(onError).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining('"allow-once"'),
-      }),
-    );
+    expect(onError.mock.lastCall?.[0]).toContain('"allow-once"');
     expect(respondToApproval).not.toHaveBeenCalled();
   });
 
