@@ -63,11 +63,11 @@ where
     A: AuditAction + Send + Sync,
 {
     fn name(&self) -> AuditActionName {
-        A::NAME
+        AuditActionName::of::<A>()
     }
 
     fn target(&self) -> Option<Target> {
-        AuditAction::target(self)
+        AuditAction::target(self).map(Target::from)
     }
 
     fn details(&self) -> &dyn erased_serde::Serialize {
