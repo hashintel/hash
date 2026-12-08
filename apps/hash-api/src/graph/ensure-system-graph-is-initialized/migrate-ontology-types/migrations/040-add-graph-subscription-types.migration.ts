@@ -67,7 +67,7 @@ const migrate: MigrationFunction = async ({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
     title: "Graph Operation",
     description: "An operation on an entity in the graph.",
-    enum: ["create", "update", "archive", "unarchive", "purge", "erase"],
+    enum: ["create", "update", "archive", "unarchive", "delete"],
     type: "string",
   });
 
@@ -109,8 +109,7 @@ const migrate: MigrationFunction = async ({
    *
    * The actor field refers to the author of the change. A base URL selects every version of an entity type and a
    * versioned URL selects one. Both selections include subtypes. If the filter specifies both lists, the entity
-   * must match a type from each. Purge and erase remove the editions that record the entity's types, so neither
-   * operation matches a type filter.
+   * must match a type from each. A `delete` change cannot match a type filter because no entity editions remain.
    */
   const operationPropertyType = await createPropertyType({
     title: "Operation",
@@ -171,8 +170,7 @@ const migrate: MigrationFunction = async ({
    * property keys from the root and can select whole arrays but not individual elements.
    *
    * The same mappings apply to every operation. A flow receives no value for an unresolved path and no
-   * property-based inputs after a purge or erase. The affected inputs must be optional whenever either case is
-   * possible.
+   * property-based inputs after deletion. The affected inputs must be optional whenever either case is possible.
    */
   const changeFieldDataType = await createDataType({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
@@ -426,8 +424,8 @@ const migrate: MigrationFunction = async ({
    *
    * Webhook subscriptions have no input mappings because each Standard Webhooks event type has a fixed payload
    * schema. The `type` field identifies the operation (`entity.created`, `entity.updated`, `entity.archived`,
-   * `entity.unarchived`, `entity.purged` or `entity.erased`). The `timestamp` field records the time of the change
-   * and `data` contains the entity ID.
+   * `entity.unarchived` or `entity.deleted`). The `timestamp` field records the time of the change and `data`
+   * contains the entity ID.
    *
    * The `Webhook Signature Scheme` specifies how a signature binds a delivery to its endpoint. A `v2a` signature
    * covers the subscription's entity ID: the web ID and entity UUID joined by `~`. This existing ID is stable,
