@@ -17,7 +17,7 @@ use type_system::knowledge::entity::EntityId;
 use url::Url;
 use vaultrs::{
     api::transit::KeyType,
-    client::{VaultClient, VaultClientSettingsBuilder},
+    client::{VaultClient, VaultClientSettings, VaultClientSettingsBuilder},
     error::ClientError,
 };
 use zeroize::Zeroize as _;
@@ -161,6 +161,32 @@ impl SecretPath {
     }
 }
 
+/// The client that reads `v1` secrets, with the TLS settings that `vaultrs` resolved for
+/// `settings`: it trusts the same CA certificates and presents the same client certificate as the
+/// client that signs with Transit. It does not follow redirects, which would hand the token to
+/// another host.
+fn secrets_client(
+    settings: &VaultClientSettings,
+    timeout: Duration,
+) -> Result<Client, Report<VaultError>> {
+    let mut builder = Client::builder().redirect(Policy::none()).timeout(timeout);
+    if settings.address.scheme() == "https" {
+        for path in &settings.ca_certs {
+            let pem = std::fs::read(path)
+                .change_context(VaultError::Setup)
+                .attach_with(|| format!("CA certificate: {path}"))?;
+            let certificates = reqwest::Certificate::from_pem_bundle(&pem)
+                .change_context(VaultError::Setup)
+                .attach_with(|| format!("CA certificate: {path}"))?;
+            builder = builder.tls_certs_merge(certificates);
+        }
+    }
+    if let Some(identity) = &settings.identity {
+        builder = builder.identity(identity.clone());
+    }
+    builder.build().change_context(VaultError::Setup)
+}
+
 /// The body of a key-value read, zeroed when dropped.
 ///
 /// Zeroing is best effort: `hyper` may hand over a buffer that it still shares, which is then freed
@@ -201,8 +227,7 @@ struct StoredSecret<'body> {
 pub struct Vault {
     #[debug(skip)]
     client: VaultClient,
-    /// Reads `v1` secrets, which `client` would copy into buffers that are never zeroed. It does
-    /// not follow redirects, which would hand the token to another host.
+    /// Reads `v1` secrets, which `client` would copy into buffers that are never zeroed.
     #[debug(skip)]
     secrets_client: Client,
     address: Url,
@@ -233,13 +258,10 @@ impl Vault {
             .verify(true)
             .build()
             .change_context(VaultError::Setup)?;
+        let client = VaultClient::new(settings).change_context(VaultError::Setup)?;
         let vault = Self {
-            client: VaultClient::new(settings).change_context(VaultError::Setup)?,
-            secrets_client: Client::builder()
-                .redirect(Policy::none())
-                .timeout(config.timeout)
-                .build()
-                .change_context(VaultError::Setup)?,
+            secrets_client: secrets_client(&client.settings, config.timeout)?,
+            client,
             address: config.address,
             token: config.token,
             secret_mount: config.secret_mount,
@@ -324,6 +346,8 @@ impl Vault {
             .secrets_client
             .get(url)
             .header("x-vault-token", token)
+            // Vault Proxy can require this header, as protection against forged requests.
+            .header("x-vault-request", "true")
             .send()
             .await
             .map_err(reqwest::Error::without_url)
