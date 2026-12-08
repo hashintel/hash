@@ -206,8 +206,9 @@ const commentTargetOf = (
  * The Ledger compiled from conversation history, read as a document. With a
  * canvas selection, it shows why the selection is modelled as it is and marks
  * the records behind it. With `comments`, the user can select text and comment
- * on the records it touches. With `loadedVersionNet`, it marks reflections on
- * elements that net lacks as not in this version.
+ * on the records it touches. With `openNet`, a reflection's net elements can be
+ * selected on the canvas, and once `versionLoaded`, reflections on elements
+ * that net lacks are marked as not in this version.
  */
 export const BrunchLedgerPane = ({
   messages,
@@ -215,7 +216,8 @@ export const BrunchLedgerPane = ({
   onSelectNetElements,
   comments,
   highlightChanges = true,
-  loadedVersionNet,
+  openNet,
+  versionLoaded = false,
 }: {
   messages: readonly LedgerHistoryMessage[];
   /** The editor's selection, when the pane sits beside a canvas. */
@@ -225,8 +227,10 @@ export const BrunchLedgerPane = ({
   comments?: PendingComments;
   /** Mark what the latest turn changed; off once the user has moved past it. */
   highlightChanges?: boolean;
-  /** The open net, once the host has loaded another saved version of it. */
-  loadedVersionNet?: SDCPN;
+  /** The net open on the canvas, when the pane sits beside one. */
+  openNet?: SDCPN;
+  /** The host has loaded another saved version of the net, which the open net builds on. */
+  versionLoaded?: boolean;
 }) => {
   const id = useId();
   const paneRef = useRef<HTMLElement>(null);
@@ -246,7 +250,7 @@ export const BrunchLedgerPane = ({
   const trace = ledger && traceCanvasSelection(ledger, selection);
   const projection = ledger && projectLedger(ledger);
   const notInThisVersion =
-    ledger && loadedVersionNet && reflectionsNotInNet(ledger, loadedVersionNet);
+    ledger && versionLoaded && openNet && reflectionsNotInNet(ledger, openNet);
 
   useEffect(() => {
     if (!comments) return;
@@ -315,6 +319,7 @@ export const BrunchLedgerPane = ({
                 changed: changed ?? new Map(),
                 showReflections,
                 ...(notInThisVersion ? { notInThisVersion } : {}),
+                ...(openNet ? { openNet } : {}),
                 ...(onSelectNetElements ? { onSelectNetElements } : {}),
                 comments: {
                   pending: pending.comments,

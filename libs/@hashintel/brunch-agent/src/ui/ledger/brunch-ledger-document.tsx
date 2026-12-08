@@ -16,7 +16,7 @@ import type {
   ProjectedObligation,
   ReflectionRecord,
 } from "@hashintel/brunch-agent";
-import type { SelectionItem } from "@hashintel/petrinaut-core";
+import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
 
 const documentStyle = css({
@@ -143,6 +143,8 @@ export interface LedgerDocumentOptions {
   readonly showReflections: boolean;
   /** Select a reflection's net elements on the canvas; absent where there is no canvas. */
   readonly onSelectNetElements?: (items: SelectionItem[]) => void;
+  /** The net open on the canvas, which a reflection's net elements are found in. */
+  readonly openNet?: SDCPN;
   readonly comments?: LedgerCommentMarks;
   /** Reflections on net elements the open version lacks, by address. */
   readonly notInThisVersion?: ReadonlySet<string>;
@@ -404,7 +406,7 @@ const ReflectionItem = ({
   within: string;
   options: DocumentContext;
 }) => {
-  const items = reflectionSelection(reflection);
+  const items = reflectionSelection(reflection, options.openNet);
   const { onSelectNetElements } = options;
   return (
     <li>
