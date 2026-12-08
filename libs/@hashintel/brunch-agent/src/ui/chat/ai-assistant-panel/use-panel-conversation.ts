@@ -279,6 +279,20 @@ const hasRunnableAutomaticToolCalls = (
   );
 };
 
+/** Whether an assistant message follows the message `messageId` names. */
+const replyFollows = (
+  messages: readonly PetrinautAiMessage[],
+  messageId: string,
+) => {
+  const sentIndex = messages.findIndex((message) => message.id === messageId);
+  return (
+    sentIndex !== -1 &&
+    messages
+      .slice(sentIndex + 1)
+      .some((message) => message.role === "assistant")
+  );
+};
+
 const subscribeToNothing = () => () => {};
 const noPendingApprovals: ReadonlySet<string> = new Set();
 const readNoPendingApprovals = () => noPendingApprovals;
@@ -734,11 +748,10 @@ export const usePanelConversation = ({
   // can take them to the end of the transcript.
   const [sendCount, setSendCount] = useState(0);
   const countSend = useCallback(() => setSendCount((count) => count + 1), []);
-  // This page's latest send, until the conversation's own messages hold it,
-  // its turn ends, the conversation is cleared or another is shown.
-  const [unseenSentMessageId, setUnseenSentMessageId] = useState<string | null>(
-    null,
-  );
+  // This page's latest send, until the conversation's own messages hold a
+  // reply after it, its run ends, a turn begins without a send, the
+  // conversation is cleared or another is shown.
+  const [awaitedSendId, setAwaitedSendId] = useState<string | null>(null);
   // A user message kept after its send failed without proof it never
   // arrived: the conversation view offers it for sending again.
   const [unconfirmedUserMessageId, setUnconfirmedUserMessageId] = useState<
@@ -1451,6 +1464,8 @@ export const usePanelConversation = ({
         // The follow-up begins a request, which can come after an error, so
         // that error's failure stops being the latest.
         setFailedReplyId(null);
+        // The follow-up's turn isn't a send's, so no earlier send awaits it.
+        setAwaitedSendId(null);
         // Left pending until the follow-up's own status change lands, so hosts
         // never observe the `ready` between this check and that request.
         continuedToolStepRef.current = {
@@ -1782,7 +1797,7 @@ export const usePanelConversation = ({
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
     setUnconfirmedUserMessageId(null);
-    setUnseenSentMessageId(null);
+    setAwaitedSendId(null);
     continuedToolStepRef.current = null;
   }, [conversationId, setStopRequested]);
   const status: PetrinautAiComposerStatus =
@@ -2137,6 +2152,7 @@ export const usePanelConversation = ({
         setStopRequested(false);
         submissionGenerationRef.current += 1;
         setFailedReplyId(null);
+        setAwaitedSendId(null);
         composerToolSubmissionsRef.current.add(mappedToolCall.toolCallId);
         countSend();
         try {
@@ -2198,7 +2214,7 @@ export const usePanelConversation = ({
       submissionGenerationRef.current += 1;
       setFailedReplyId(null);
       setUnadmittedUserMessageId(messageId);
-      setUnseenSentMessageId(messageId);
+      setAwaitedSendId(messageId);
       countSend();
       setUnconfirmedUserMessageId(null);
       await submitMessage(
@@ -2566,7 +2582,7 @@ export const usePanelConversation = ({
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
     setUnconfirmedUserMessageId(null);
-    setUnseenSentMessageId(null);
+    setAwaitedSendId(null);
     continuedToolStepRef.current = null;
     setContinuationPending(false);
     setMessages([]);
@@ -2600,6 +2616,7 @@ export const usePanelConversation = ({
         throw new Error(`Unknown AI tool: ${toolName}`);
       }
       countSend();
+      setAwaitedSendId(null);
 
       // Retain suppression through stream settlement: addToolOutput skips
       // its own continuation while streaming, but AI SDK checks again when
@@ -2621,6 +2638,7 @@ export const usePanelConversation = ({
     }
 
     countSend();
+    setAwaitedSendId(null);
     const petrinautOutput = output as AiToolOutput;
 
     // applyAutoLayout is the only interactive command today. The widget
@@ -2669,18 +2687,17 @@ export const usePanelConversation = ({
 
   const isRunning = status === "submitted" || status === "streaming";
   // Read from the conversation's own messages, not the host's display of
-  // them, which may leave the sent message out.
-  const sentMessageUnseen =
-    unseenSentMessageId !== null &&
-    !messages.some((message) => message.id === unseenSentMessageId);
+  // them, which may leave the sent message or its reply out.
+  const awaitingReplyToSend =
+    awaitedSendId !== null && !replyFollows(messages, awaitedSendId);
   const wasRunningRef = useRef(isRunning);
   useEffect(() => {
     const turnEnded = wasRunningRef.current && !isRunning;
     wasRunningRef.current = isRunning;
-    if (unseenSentMessageId !== null && (turnEnded || !sentMessageUnseen)) {
-      setUnseenSentMessageId(null);
+    if (awaitedSendId !== null && (turnEnded || !awaitingReplyToSend)) {
+      setAwaitedSendId(null);
     }
-  }, [isRunning, sentMessageUnseen, unseenSentMessageId]);
+  }, [isRunning, awaitingReplyToSend, awaitedSendId]);
   const displayMessages =
     aiAssistant.mapMessagesForDisplay?.(messages) ?? messages;
   const toolApprovals = aiAssistant.toolApprovals;
@@ -2709,7 +2726,7 @@ export const usePanelConversation = ({
     noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
     failedMessageId: lastTurnFailed ? failedReplyId : null,
     sendingMessageId: sendingUserMessageId,
-    sentMessageUnseen,
+    awaitingReplyToSend,
     unconfirmedMessageId: unconfirmedUserMessageId,
     stopPending,
     calls: {

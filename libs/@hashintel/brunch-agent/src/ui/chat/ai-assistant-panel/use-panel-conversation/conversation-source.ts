@@ -57,11 +57,12 @@ export type BridgeViewInputs = {
   /** This page's user message not yet admitted. */
   readonly sendingMessageId: string | null;
   /**
-   * This page's latest send isn't in the conversation's messages yet, as the
-   * AI SDK publishes a new message up to 80 ms after the send begins. Until
-   * it is, the turn has no response.
+   * This page's latest send is out and the conversation's own messages hold
+   * no reply after it yet: the AI SDK publishes the sent message up to 80 ms
+   * after the send begins, and a host's display may leave it out. Until a
+   * reply follows it, the turn has no response.
    */
-  readonly sentMessageUnseen: boolean;
+  readonly awaitingReplyToSend: boolean;
   /** This page's user message kept after a failure that may not have reached the record. */
   readonly unconfirmedMessageId: string | null;
   readonly stopPending: boolean;
@@ -249,9 +250,8 @@ const stoppedBeforeReplyOf = (
 const conversationMessagesOf = (
   inputs: BridgeViewInputs,
 ): ConversationMessage[] => {
-  // Until the send is in the messages, the last reply belongs to the turn
-  // before.
-  const responseIndex = inputs.sentMessageUnseen
+  // Until the send's reply begins, the last reply belongs to the turn before.
+  const responseIndex = inputs.awaitingReplyToSend
     ? -1
     : responseIndexOf(inputs.messages);
   const envelopes = inputs.messages.map((message, index) =>
