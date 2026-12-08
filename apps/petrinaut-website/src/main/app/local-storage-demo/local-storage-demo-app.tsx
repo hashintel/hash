@@ -301,7 +301,5 @@ export const LocalStorageDemoApp = ({
     );
   };
 
-  // Around every state of the page, so Brunch's session survives the
-  // "Loading document…" between nets.
   return <BrunchProvider session={brunchSession}>{renderPage}</BrunchProvider>;
 };
