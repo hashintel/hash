@@ -18,9 +18,11 @@
  *    the browser-call routes) must be `flueConversationId` of the
  *    session's actor and the raw conversation ID in `brunchHeaders.conversation`,
  *    and `brunchHeaders.web` must name a web. 401 without either header, 400
- *    for a web longer than 256 characters or a conversation ID the server
- *    does not accept (`parseStoredId`), 403 for another instance; a chat
- *    body's binding naming another conversation than the header is also 403.
+ *    for a web longer than 256 characters, or for a conversation ID, in the
+ *    header or as the instance ID, the server does not accept
+ *    (`parseStoredId`), before anything is compared; 403 for another
+ *    instance, and for a chat body's binding naming another conversation
+ *    than the header.
  * 5. The turn limit (`hashTurnLimit`), on `POST /chat` alone.
  *
  * All of these refuse a request before the server's routes, so before it
@@ -81,6 +83,9 @@ const maxHeaderLength = 256;
 
 const unauthorized = { error: "unauthorized" } as const;
 const forbidden = { error: "forbidden" } as const;
+
+/** What an ownership check's instance reader answers for a request that names another conversation than its header. */
+const foreignInstance = Symbol("foreign instance");
 
 /**
  * The entry's configuration from the process environment, both required:
@@ -161,7 +166,10 @@ export const createHashEntry = ({
       ? next()
       : credentialedCors(request, next);
 
-  /** Ownership of the instance `instanceOf` reads from the request. */
+  /**
+   * Ownership of the instance `instanceOf` reads from the request, which is
+   * `foreignInstance` when the request names another conversation otherwise.
+   */
   const ownership =
     (instanceOf: (request: Context) => Promise<unknown>): MiddlewareHandler =>
     async (request, next) => {
@@ -176,10 +184,12 @@ export const createHashEntry = ({
       )
         return request.json({ error: "invalid-header" }, 400);
       const instanceId = await instanceOf(request);
-      if (
-        typeof instanceId !== "string" ||
-        !ownsFlueInstance({ actorKey, conversationId }, instanceId)
-      )
+      if (instanceId === foreignInstance) return request.json(forbidden, 403);
+      // Checked before it is compared: a malformed ID is a bad request, not another instance.
+      const parsed = parseStoredId(instanceId);
+      if (parsed === undefined)
+        return request.json({ error: "invalid-conversation-id" }, 400);
+      if (!ownsFlueInstance({ actorKey, conversationId }, parsed))
         return request.json(forbidden, 403);
       return next();
     };
@@ -195,7 +205,7 @@ export const createHashEntry = ({
       bound !== undefined &&
       bound !== headerOf(request, brunchHeaders.conversation)
     )
-      return undefined;
+      return foreignInstance;
     return typeof body === "object" && body !== null && "id" in body
       ? body.id
       : undefined;

@@ -310,6 +310,11 @@ describe("HASH entry", () => {
       { caller: { conversation: "c\u0001d" }, id: own, status: 400 },
       { caller: { conversation: "c\td" }, id: own, status: 400 },
       { caller: { conversation: "c\u007Fd" }, id: own, status: 400 },
+      { caller: { conversation: "c\u0085d" }, id: own, status: 400 },
+      // An instance ID the storage would not keep, in the body or the route: checked before it is compared.
+      { caller: {}, id: "i".repeat(257), status: 400 },
+      { caller: {}, id: "not\u0000an-instance", status: 400 },
+      { caller: {}, id: "not\u0085an-instance", status: 400 },
     ];
     for (const { caller, id, status } of refusals)
       for (const route of routesFor(id))
@@ -317,6 +322,20 @@ describe("HASH entry", () => {
           (await send(app, route, caller)).status,
           `${route.name} ${JSON.stringify(caller).slice(0, 80)}`,
         ).toBe(status);
+    expect(reached).toEqual([]);
+  });
+
+  test("a chat body's ID that is no stored ID is refused with 400 before it is compared", async () => {
+    const { app, reached } = openEntry();
+    const chat = (id: unknown) =>
+      app.request("/chat", {
+        method: "POST",
+        headers: headersOf({}),
+        body: JSON.stringify({ id, messages: [], trigger: "submit-message" }),
+      });
+    // A lone surrogate, which no URL can carry, and IDs that are not strings.
+    for (const id of ["instance-\uD83D", 5, null, undefined])
+      expect((await chat(id)).status, JSON.stringify(id)).toBe(400);
     expect(reached).toEqual([]);
   });
 
