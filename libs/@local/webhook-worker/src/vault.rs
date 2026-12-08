@@ -174,7 +174,7 @@ impl Vault {
     /// - [`VaultError::Setup`] if the HTTP client cannot be set up
     /// - [`VaultError::TransitKey`] if the Transit key cannot be read, such as when Vault is
     ///   unreachable or the token may not read it, or is not an `ed25519` key that signs without a
-    ///   derivation context
+    ///   derivation context and that Vault never hands out
     pub async fn connect(config: VaultConfig) -> Result<Self, Report<VaultError>> {
         let settings = VaultClientSettingsBuilder::default()
             .address(config.address)
@@ -203,6 +203,12 @@ impl Vault {
                     "key type: {:?}, derived: {}",
                     key.key_type, key.derived
                 ))
+                .attach(vault.transit_key_name()));
+        }
+        // The key signs for every subscription of the environment, so it must not leave Vault.
+        if key.exportable || key.allow_plaintext_backup {
+            return Err(Report::new(VaultError::TransitKey)
+                .attach("the Transit key may be exported or backed up in plaintext")
                 .attach(vault.transit_key_name()));
         }
         Ok(vault)
