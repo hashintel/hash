@@ -885,7 +885,7 @@ return {
       },
       {
         id: "metric__failed_deployments",
-        name: "FailedDeployments",
+        name: "FailedDeploymentCount",
         title: "Failed deployments",
         description:
           "Cumulative number of deployments that rolled back and opened an incident.",

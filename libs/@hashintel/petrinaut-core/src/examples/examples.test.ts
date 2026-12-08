@@ -6,7 +6,7 @@ import {
   createLanguageServers,
   syncLanguageServers,
 } from "../lsp/language-service/language-servers";
-import { isEntityName } from "../validation/entity-name";
+import { checkEntityNames } from "../validation/check-entity-names";
 import {
   bicycleAssembly,
   cafeQueue,
@@ -23,33 +23,6 @@ import {
   vaccinationCampaign,
   wheelTruing,
 } from "./index";
-
-import type { SDCPN } from "../types/sdcpn";
-import type { EntityNameKind } from "../validation/entity-name";
-
-/** Every name of a document with its kind, the nets of its components included. */
-const namesOf = (sdcpn: SDCPN): [EntityNameKind, string][] => {
-  const named = (kind: EntityNameKind, items: readonly { name: string }[]) =>
-    items.map(({ name }): [EntityNameKind, string] => [kind, name]);
-  const components = sdcpn.components ?? [];
-  return [
-    ...[sdcpn, ...components].flatMap((net) => [
-      ...named("place", net.places),
-      ...named("transition", net.transitions),
-      ...named("componentInstance", net.componentInstances ?? []),
-      ...named("type", net.types),
-      ...net.types.flatMap((type) => named("typeElement", type.elements)),
-      ...named("differentialEquation", net.differentialEquations),
-      ...named("parameter", net.parameters),
-    ]),
-    ...named("component", components),
-    ...named("metric", sdcpn.metrics ?? []),
-    ...(sdcpn.scenarios ?? []).flatMap((scenario) => [
-      ...named("scenario", [scenario]),
-      ...named("scenarioParameter", scenario.scenarioParameters),
-    ]),
-  ];
-};
 
 const EXAMPLES = [
   bicycleAssembly,
@@ -81,10 +54,10 @@ describe.each(EXAMPLES.map((example) => [example.title, example] as const))(
       ).toEqual([]);
     });
 
-    it("names every object in the form of its kind", () => {
+    it("names every object in the form of its kind, and no two alike in a namespace", () => {
       expect(
-        namesOf(example.petriNetDefinition).filter(
-          ([kind, name]) => !isEntityName(kind, name),
+        checkEntityNames(example.petriNetDefinition).map(
+          ({ message }) => message,
         ),
       ).toEqual([]);
     });

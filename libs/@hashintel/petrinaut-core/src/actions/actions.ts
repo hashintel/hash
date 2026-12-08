@@ -38,6 +38,7 @@ import {
   type PetrinautExtensionSettings,
   type TransitionLogicAvailabilityReader,
 } from "../extensions/extensions";
+import { sharedEntityNames } from "../validation/check-entity-names";
 import {
   colorSchema,
   componentInstanceSchema,
@@ -239,6 +240,22 @@ const assignUpdate = <Target extends object>(
     }
   }
 };
+
+/**
+ * The fields of an update that name an entity: its own name, or a list of
+ * entities that each carry one.
+ */
+const namingFields = [
+  "name",
+  "elements",
+  "scenarioParameters",
+  "places",
+  "transitions",
+  "types",
+  "differentialEquations",
+  "parameters",
+  "componentInstances",
+] as const;
 
 const getAllMutableNets = (sdcpn: SDCPN): MutableNet[] => [
   sdcpn,
@@ -953,6 +970,30 @@ export function createPetrinautActions(
     });
   };
 
+  /**
+   * Runs an edit that names an entity. The edit is refused when it gives a
+   * name to one entity more of a namespace than had it before. A name the
+   * document already shared outlives the edit, for the checks to report and
+   * the user to repair.
+   */
+  const mutateNames = (fn: (sdcpn: SDCPN) => void): void => {
+    mutateWithExtensionGuards((sdcpn) => {
+      const sharedBefore = sharedEntityNames(sdcpn);
+      fn(sdcpn);
+      for (const [key, { holders, refusal }] of sharedEntityNames(sdcpn)) {
+        if (holders > (sharedBefore.get(key)?.holders ?? 1)) {
+          throw new Error(refusal);
+        }
+      }
+    });
+  };
+
+  /** `mutateNames` for an update that carries a name, the plain edit otherwise. */
+  const mutateUpdate = (update: object, fn: (sdcpn: SDCPN) => void): void => {
+    const names = namingFields.some((field) => field in update);
+    (names ? mutateNames : mutateWithExtensionGuards)(fn);
+  };
+
   return withWrittenIdsInErrors({
     addPlace(input) {
       const parsed = mutationActionInputSchemas.addPlace.parse(input);
@@ -965,7 +1006,7 @@ export function createPetrinautActions(
       if (parsedPlace.isPort !== true) {
         delete parsedPlace.portDirection;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
         assertPlaceDynamicsReferences(parsedPlace, net.differentialEquations);
         net.places.push(parsedPlace);
@@ -973,7 +1014,7 @@ export function createPetrinautActions(
     },
     updatePlace(input) {
       const parsed = mutationActionInputSchemas.updatePlace.parse(input);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const place of net.places) {
           if (place.id === parsed.placeId) {
@@ -1041,7 +1082,7 @@ export function createPetrinautActions(
       const parsed = mutationActionInputSchemas.addTransition.parse(input);
       const [targetComponentId, transition] = splitTargetComponentId(parsed);
       const parsedTransition = transitionSchema.parse(transition);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
         sanitizeTransition(parsedTransition, net, sdcpn, {
           loadDefaultKernelWhenEmpty: true,
@@ -1051,7 +1092,7 @@ export function createPetrinautActions(
     },
     updateTransition(input) {
       const parsed = mutationActionInputSchemas.updateTransition.parse(input);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const transition of net.transitions) {
           if (transition.id === parsed.transitionId) {
@@ -1240,7 +1281,7 @@ export function createPetrinautActions(
       if (!canUseColors) {
         return;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         resolveTargetNet(sdcpn, targetComponentId).types.push(parsedType);
       });
     },
@@ -1249,7 +1290,7 @@ export function createPetrinautActions(
       if (!canUseColors) {
         return;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
@@ -1265,7 +1306,7 @@ export function createPetrinautActions(
       if (!canUseColors) {
         return;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
@@ -1285,7 +1326,7 @@ export function createPetrinautActions(
       if (!canUseColors) {
         return;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
@@ -1408,7 +1449,7 @@ export function createPetrinautActions(
       if (!canUseDynamics) {
         return;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
         net.differentialEquations.push(parsedEquation);
         for (const place of net.places) {
@@ -1424,7 +1465,7 @@ export function createPetrinautActions(
       if (!canUseDynamics) {
         return;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const equation of net.differentialEquations) {
           if (equation.id === parsed.equationId) {
@@ -1467,7 +1508,7 @@ export function createPetrinautActions(
       if (!canUseParameters) {
         return;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         resolveTargetNet(sdcpn, targetComponentId).parameters.push(
           parsedParameter,
         );
@@ -1478,7 +1519,7 @@ export function createPetrinautActions(
       if (!canUseParameters) {
         return;
       }
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const parameter of net.parameters) {
           if (parameter.id === parsed.parameterId) {
@@ -1506,7 +1547,7 @@ export function createPetrinautActions(
     },
     addScenario(scenario) {
       const parsedScenario = scenarioSchema.parse(scenario);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         const targetSdcpn = sdcpn;
         targetSdcpn.scenarios ??= [];
         const scenarios = targetSdcpn.scenarios;
@@ -1515,7 +1556,7 @@ export function createPetrinautActions(
     },
     updateScenario(input) {
       const parsed = mutationActionInputSchemas.updateScenario.parse(input);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         for (const scenario of sdcpn.scenarios ?? []) {
           if (scenario.id === parsed.scenarioId) {
             assignUpdate(scenario, parsed.update);
@@ -1543,7 +1584,7 @@ export function createPetrinautActions(
     },
     addMetric(metric) {
       const parsedMetric = metricSchema.parse(metric);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         const targetSdcpn = sdcpn;
         targetSdcpn.metrics ??= [];
         const metrics = targetSdcpn.metrics;
@@ -1552,7 +1593,7 @@ export function createPetrinautActions(
     },
     updateMetric(input) {
       const parsed = mutationActionInputSchemas.updateMetric.parse(input);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         for (const metric of sdcpn.metrics ?? []) {
           if (metric.id === parsed.metricId) {
             assignUpdate(metric, parsed.update);
@@ -1580,7 +1621,7 @@ export function createPetrinautActions(
     },
     addComponent(component) {
       const parsedComponent = componentSchema.parse(component);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         assertInterfaceImplementsNone(parsedComponent);
         assertImplementsReferences(sdcpn, parsedComponent);
         const targetSdcpn = sdcpn;
@@ -1597,7 +1638,7 @@ export function createPetrinautActions(
         "interface" in parsed.update
           ? { ...fields, interface: flag === true ? true : undefined }
           : fields;
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(update, (sdcpn) => {
         for (const component of sdcpn.components ?? []) {
           if (component.id === parsed.componentId) {
             const wasInterface = isInterface(component);
@@ -1677,7 +1718,7 @@ export function createPetrinautActions(
         mutationActionInputSchemas.addComponentInstance.parse(input);
       const [targetComponentId, instance] = splitTargetComponentId(parsed);
       const parsedInstance = componentInstanceSchema.parse(instance);
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateNames((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
         const libraries = readLibraries();
         assertComponentInstanceReferences(sdcpn, parsedInstance, libraries);
@@ -1695,7 +1736,7 @@ export function createPetrinautActions(
         "implementation" in parsed.update
           ? { ...fields, implementation: implementation ?? undefined }
           : fields;
-      mutateWithExtensionGuards((sdcpn) => {
+      mutateUpdate(parsed.update, (sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const instance of net.componentInstances ?? []) {
           if (instance.id === parsed.instanceId) {

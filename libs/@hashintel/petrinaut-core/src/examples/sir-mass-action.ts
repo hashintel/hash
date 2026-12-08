@@ -219,7 +219,8 @@ return parameters.gamma * input.Infected.count;`,
       metrics: [
         {
           id: "metric__infected",
-          name: "Infected",
+          name: "InfectedCount",
+          title: "Infected",
           description: "Individuals currently infected.",
           code: `return state.places.Infected.count;`,
         },

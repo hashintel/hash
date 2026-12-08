@@ -812,7 +812,7 @@ describe("Petrinaut core actions", () => {
     });
     instance.mutations.addDifferentialEquation({
       id: "other",
-      name: "Other",
+      name: "OtherPull",
       colorId: "type-2",
       code: "return [{ y: 1 }, { y: -1 }];",
       arity: 2,
@@ -1314,6 +1314,139 @@ describe("Petrinaut core actions", () => {
         update: { title: "   " },
       }),
     ).toThrow();
+  });
+
+  describe("a name another entity of the namespace has", () => {
+    const queue = {
+      id: "place-queue",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    };
+    const serve = {
+      id: "transition-serve",
+      name: "Serve",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "predicate" as const,
+      lambdaCode: "",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    };
+
+    test("is refused on an entity that is added, whatever its kind", () => {
+      const instance = createInstance();
+      instance.mutations.addPlace(queue);
+
+      expect(() =>
+        instance.mutations.addTransition({ ...serve, name: "Queue" }),
+      ).toThrow(
+        "`Queue` would name a place and a transition of the net. Every name is unique there.",
+      );
+      expect(() =>
+        instance.mutations.addMetric({
+          id: "metric-queue",
+          name: "Queue",
+          code: "return 1;",
+        }),
+      ).toThrow("`Queue` would name a place and a metric of the net.");
+      const { transitions, metrics } = instance.definition.get();
+      expect(transitions).toEqual([]);
+      expect(metrics ?? []).toEqual([]);
+    });
+
+    test("is refused on a rename, and an entity keeps its own name", () => {
+      const instance = createInstance();
+      instance.mutations.addPlace(queue);
+      instance.mutations.addTransition(serve);
+
+      expect(() =>
+        instance.mutations.updateTransition({
+          transitionId: serve.id,
+          update: { name: "Queue" },
+        }),
+      ).toThrow("`Queue` would name a place and a transition of the net.");
+      expect(instance.definition.get().transitions[0]?.name).toBe("Serve");
+
+      instance.mutations.updateTransition({
+        transitionId: serve.id,
+        update: { name: "Serve", title: "Serve a customer" },
+      });
+      expect(instance.definition.get().transitions[0]).toMatchObject({
+        name: "Serve",
+        title: "Serve a customer",
+      });
+    });
+
+    test("is refused among the attributes of a token type and the parameters of a scenario", () => {
+      const instance = createInstance();
+      const customer = {
+        id: "type-customer",
+        name: "Customer",
+        iconSlug: "circle",
+        displayColor: "#1E90FF",
+        elements: [{ id: "element-age", name: "age", type: "real" as const }],
+      };
+      instance.mutations.addType(customer);
+
+      expect(() =>
+        instance.mutations.addTypeElement({
+          typeId: customer.id,
+          element: { id: "element-age-2", name: "age", type: "real" },
+        }),
+      ).toThrow("`age` would name 2 dimensions of token type Customer.");
+      expect(() =>
+        instance.mutations.addScenario({
+          id: "scenario-peak",
+          name: "Peak",
+          scenarioParameters: [
+            { id: "rate-1", name: "rate", type: "real", default: 1 },
+            { id: "rate-2", name: "rate", type: "real", default: 2 },
+          ],
+          parameterOverrides: {},
+          initialState: { type: "per_place", content: {} },
+        }),
+      ).toThrow(/Two parameters of a scenario cannot share the name/);
+      // An attribute and a parameter of the net are in two namespaces.
+      instance.mutations.addParameter({
+        id: "parameter-age",
+        name: "age",
+        type: "real",
+        defaultValue: "1",
+      });
+      expect(instance.definition.get().parameters).toHaveLength(1);
+    });
+
+    test("stays where a document was loaded with it, and no edit adds to it", () => {
+      const instance = createInstance({
+        ...emptySDCPN,
+        places: [queue, { ...queue, id: "place-queue-2" }],
+      });
+
+      // Another field of an entity that shares its name can change.
+      instance.mutations.updatePlace({
+        placeId: queue.id,
+        update: { title: "Waiting line" },
+      });
+      instance.mutations.addTransition(serve);
+      expect(instance.definition.get().places[0]?.title).toBe("Waiting line");
+
+      expect(() =>
+        instance.mutations.addPlace({ ...queue, id: "place-queue-3" }),
+      ).toThrow("`Queue` would name 3 places of the net.");
+      // Renaming one of the two repairs the document.
+      instance.mutations.updatePlace({
+        placeId: "place-queue-2",
+        update: { name: "Overflow" },
+      });
+      expect(instance.definition.get().places.map(({ name }) => name)).toEqual([
+        "Queue",
+        "Overflow",
+      ]);
+    });
   });
 
   test("preserves scenario-specific validation in action inputs", () => {
@@ -2742,7 +2875,11 @@ describe("Petrinaut core import actions", () => {
     const instance = importing();
 
     instance.mutations.addComponentInstance(placed);
-    instance.mutations.addComponentInstance({ ...placed, id: "belt-2" });
+    instance.mutations.addComponentInstance({
+      ...placed,
+      id: "belt-2",
+      name: "BeltB",
+    });
 
     const { imports, componentInstances, components } =
       instance.definition.get();

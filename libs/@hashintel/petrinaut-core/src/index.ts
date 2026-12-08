@@ -839,6 +839,18 @@ export type {
 
 // --- Validation: core.validation ---
 export {
+  checkEntityNames,
+  netEntityNames,
+  sharedEntityNames,
+  takenEntityNames,
+  validateEntityNameAt,
+  type EntityNameProblem,
+  type EntityNameSite,
+  type NamedNet,
+  type NetEntityNameKind,
+  type SharedEntityName,
+} from "./validation/check-entity-names";
+export {
   ENTITY_NAME_MAX_LENGTH,
   entityNameCases,
   entityNameKindLabel,
