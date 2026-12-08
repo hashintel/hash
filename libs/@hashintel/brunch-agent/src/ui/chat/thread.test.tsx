@@ -640,6 +640,21 @@ describe("Thread", () => {
       expect(tailStatus()?.textContent).toBe("Working…");
     });
 
+    test("names the running tool again when only the host's naming changes", () => {
+      const { source } = settableSource(onTail([answerPart, commit]));
+      const thread = (label: (toolName: string) => string | undefined) => (
+        <ConversationRuntimeProvider source={source}>
+          <Thread toolStatusLabel={label} />
+        </ConversationRuntimeProvider>
+      );
+      const { rerender } = render(thread(toolStatusLabel));
+      expect(tailStatus()?.textContent).toBe("Record in the Ledger");
+      rerender(thread(() => undefined));
+      expect(tailStatus()?.textContent).toBe("Working…");
+      rerender(thread(() => "Save to the Ledger"));
+      expect(tailStatus()?.textContent).toBe("Save to the Ledger");
+    });
+
     test("names the host's working label in both of its places", () => {
       const { setView } = mount(viewOf([user("u1", "Go")], true), {
         workingLabel: "Brunch is working",

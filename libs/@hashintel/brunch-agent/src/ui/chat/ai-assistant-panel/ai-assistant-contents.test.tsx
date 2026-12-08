@@ -4573,6 +4573,61 @@ describe("interactive ending", () => {
     }
   });
 
+  test("renames the running tool under a finished answer when only the tool configuration changes", () => {
+    const messages: PetrinautAiMessage[] = [
+      { id: "ask", role: "user", parts: [{ type: "text", text: "Go" }] },
+      {
+        id: "reply",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "Recorded the arrivals.", state: "done" },
+          {
+            type: "dynamic-tool",
+            toolName: "ledger_commit",
+            toolCallId: "commit",
+            state: "input-streaming",
+            input: {},
+          },
+        ],
+      },
+    ];
+    const contents = (
+      configuration: Pick<
+        Parameters<typeof AiAssistantContents>[0],
+        "resolveToolPresentation" | "hiddenToolNames"
+      >,
+    ) => (
+      <AiAssistantContents
+        {...configuration}
+        onStop={noop}
+        onSubmit={noop}
+        status="streaming"
+        messages={messages}
+      />
+    );
+    const tailStatus = () =>
+      screen
+        .getByTestId("ai-transcript")
+        .querySelector("[data-answer-tail] [role=status]")?.textContent;
+    const view = render(
+      contents({ resolveToolPresentation: resolveBrunchToolPresentation }),
+    );
+    expect(tailStatus()).toBe("Record in the Ledger");
+    view.rerender(
+      contents({
+        resolveToolPresentation: resolveBrunchToolPresentation,
+        hiddenToolNames: new Set(["ledger_commit"]),
+      }),
+    );
+    expect(tailStatus()).toBe("Working…");
+    view.rerender(
+      contents({
+        resolveToolPresentation: () => ({ title: "Save to the Ledger" }),
+      }),
+    );
+    expect(tailStatus()).toBe("Save to the Ledger");
+  });
+
   test.each(["work", "card"] as const)(
     "interactive ending: an unanswered %s decision whose response failed reads as no result and cannot be answered",
     async (placement) => {

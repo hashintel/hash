@@ -148,7 +148,6 @@ const createTranscriptHost = () => {
     getExperimentState: (toolCallId: string) =>
       inputs.experimentStates?.[toolCallId],
     offersExperimentCancel: () => inputs.offersExperimentCancel === true,
-    /** Read while a note renders; a changed note comes with a changed message. */
     getRenderSystemMessage: () => inputs.renderSystemMessage,
   };
 };
@@ -229,8 +228,12 @@ const ExperimentCardPiece = ({
 const SystemNotePiece = ({ messageId }: { messageId: string }) => {
   const host = useTranscriptHost();
   const entry = useHostMessage(messageId);
+  const renderSystemMessage = useSyncExternalStore(
+    host.subscribe,
+    host.getRenderSystemMessage,
+  );
   if (entry === undefined) return null;
-  const content = host.getRenderSystemMessage()?.(entry.message);
+  const content = renderSystemMessage?.(entry.message);
   return content === undefined ? (
     <ThreadSystemNote
       text={entry.items.answers.map((item) => item.part.text).join("\n")}

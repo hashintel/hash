@@ -28,9 +28,15 @@ export type ThreadPieceProps = {
 export type ThreadCallbacks = {
   readonly onRetry?: (prompt: string) => void;
   readonly onCopyError?: (error: unknown) => void;
-  /** Names a running tool call; read while the status under an answer renders. */
-  readonly toolStatusLabel?: (toolName: string) => string | undefined;
 };
+
+/**
+ * Names a running tool call for the status under an answer. A context of its
+ * own, so a new one renders only those statuses.
+ */
+export const ToolStatusLabelContext = createContext<
+  ((toolName: string) => string | undefined) | undefined
+>(undefined);
 
 export type ThreadSettings = {
   readonly HostPiece: ComponentType<ThreadPieceProps> | undefined;
