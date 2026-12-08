@@ -30,7 +30,7 @@ The toolbar blurs the canvas behind it. Chromium browsers also show a refractive
 
 ## Properties panel
 
-Select an entity to inspect its properties. Subtle lines separate section headers from their content. Places use the same Name and Description fields as transitions and types.
+Select an entity to inspect its properties. Subtle lines separate section headers from their content. Every kind of object has the same **Name**, **Title** and **Description** fields at the top of its panel; see [Names and titles](#names-and-titles).
 
 Place settings include an **Options** section for **Component port**, **Token capacity**, and **Default starting place**. Click a checkbox or its label to toggle the setting. Enabling Token capacity expands a compact **Maximum tokens** row beneath it. Point at the info icons for an explanation of each option.
 
@@ -120,9 +120,26 @@ Use the bottom toolbar to add nodes:
 - **Add Place** (shortcut: **N**) -- click the canvas to drop a place, or click and drag the button onto the canvas.
 - **Add Transition** (shortcut: **T**) -- click the canvas to drop a transition, or drag the button onto the canvas.
 
-New nodes are named automatically (Place1, Place2, Transition1, etc.). Rename them by selecting the node and editing the name in the properties panel. Code follows a rename: when a place, a parameter, a token attribute, a component instance or a scenario parameter takes a new name, the code that reads it by the former name is rewritten in the same edit, and one undo restores both. Code that reaches a name another way, such as through a variable that holds `input`, stays as written, and **Diagnostics** reports it. Places, transitions, component instances, and types can also carry an optional **Description**, edited in the same panel below the name.
+New nodes are named automatically (Place1, Place2, Transition1, etc.). Rename them by selecting the node and editing the name in the properties panel. Places, transitions, component instances, and types can also carry an optional **Description**, edited in the same panel below the name and the title.
 
 <img width="160" height="58" alt="add-place-transition-toolbar" src="https://github.com/user-attachments/assets/9bb72c0b-6faa-4d17-a74d-ae6962087dab" />
+
+## Names and titles
+
+Every object of a net has a **name**: a place, a transition, a token type, a differential equation, a parameter, a component, a component instance, a metric and a scenario. Code, expressions and exported files refer to an object by its name, so each kind writes its name in one form:
+
+| Kind                                                                                                  | Form                                                                        | Example                 |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------- |
+| Place, transition, token type, differential equation, component, component instance, metric, scenario | PascalCase: a capital letter, then letters and digits                       | `WaitingLine`, `Stage1` |
+| Parameter, token attribute, scenario parameter                                                        | lower_snake_case: a lower-case letter, then lower-case letters, digits, `_` | `arrival_rate`          |
+
+A name is 32 characters at most, and it cannot be a word code reads as something else, such as `constructor`. A name is unique in its net, whatever the kind: a place cannot share its name with a transition or a parameter of the same net, and in the root net neither can a metric or a scenario. The attributes of a token type are unique within that type, the parameters of a scenario within that scenario, and the components within the document.
+
+A **Name** field refuses a text that breaks the rule and says why, and the object keeps the name it had. The **Dimensions** table of a token type turns what you type into a name instead, so `Position X` becomes `position_x`.
+
+Code follows a rename: when a place, a parameter, a token attribute, a component instance or a scenario parameter takes a new name, the code that reads it by the former name is rewritten in the same edit, and one undo restores both. Code that reaches a name another way, such as through a variable that holds `input`, stays as written, and **Diagnostics** reports it.
+
+A **title** is optional free text for readers, such as `Waiting line, ward B`. The left sidebar, the search, the **Nets** and **Components** panels, and the lists and charts of Simulate mode show an object's title where it has one. The canvas, code and exported links always use the name. Type in the **Title** field below the name to give an object a title, and empty the field to remove it. A component's title is in the options on its row in the **Nets** panel. Token attributes and scenario parameters have no title.
 
 ## Connecting with arcs
 
@@ -235,13 +252,15 @@ The left sidebar holds **Entities**, one tree of everything in the net, in these
 
 A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
+A row shows the object's name. An object with a [title](#names-and-titles) shows the title, with its name below it.
+
 Toggle the sidebar with the button in the top-left corner.
 
 The tree is a single Tab stop. Arrow keys move through the rows and select as they move, Shift+Arrow extends the selection, and Enter or Space selects the focused row. ArrowRight on a row reaches its **⋯** menu (or a group's **+** button), and ArrowLeft returns to the row. Group headers collapse with ArrowLeft and expand with ArrowRight.
 
 ## Search
 
-Press **Cmd+F** / **Ctrl+F** to open a search bar. Type to filter entities by name. Press **Escape** to close.
+Press **Cmd+F** / **Ctrl+F** to open a search bar. Type to filter entities by name or by title. A result with a title shows it above the name. Press **Escape** to close.
 
 ArrowDown moves from the search input into the results; arrows then walk the results and select as they move, and ArrowUp from the first result returns to the input.
 
