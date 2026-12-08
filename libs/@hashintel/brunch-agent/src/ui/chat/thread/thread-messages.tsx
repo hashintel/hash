@@ -21,6 +21,7 @@ import {
   answerFinished,
   followsUserMessage,
   isActive,
+  isFailed,
   isPlaceholder,
   isStopped,
   latestAnswerIdOf,
@@ -204,6 +205,7 @@ const AssistantMessage = () => {
   const content = useAuiState((state) => state.message.content);
   const active = useAuiState((state) => isActive(state.message.status));
   const stopped = useAuiState((state) => isStopped(state.message.status));
+  const failed = useAuiState((state) => isFailed(state.message.status));
   const noReply = useAuiState(
     (state) => state.message.metadata.custom.noReply === true,
   );
@@ -254,6 +256,7 @@ const AssistantMessage = () => {
         )}
         {hostPiece("after-answer")}
         {stopped && <div className={endingNoteStyle}>Response stopped</div>}
+        {failed && <div className={endingNoteStyle}>Response failed</div>}
         <AnswerTailStatus />
         {answerFinished(content) && (
           <AnswerActions messageId={messageId} answer={textOf(content)} />
