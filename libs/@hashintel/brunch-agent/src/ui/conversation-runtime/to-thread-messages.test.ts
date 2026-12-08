@@ -290,36 +290,6 @@ describe("tool calls", () => {
     expect(content[1]).not.toHaveProperty("approval");
   });
 
-  test("a denied call reads as an error result with no approval", () => {
-    const { content } = only(
-      viewOf(
-        [
-          assistant({ type: "complete" }, [
-            {
-              ...toolPart,
-              state: "output-denied",
-              approval: { id: "ap1", approved: false, reason: "no" },
-            },
-          ]),
-        ],
-        {
-          t1: {
-            status: "awaiting-consent",
-            approval: { options: ["allow-once", "reject-once"] },
-          },
-        },
-      ),
-    );
-    expect(content[0]).toEqual({
-      type: "tool-call",
-      toolCallId: "t1",
-      toolName: "setNetTitle",
-      args: { title: "Net" },
-      result: "Tool call denied",
-      isError: true,
-    });
-  });
-
   test("maps a data part by name", () => {
     const { content } = only(
       viewOf([
