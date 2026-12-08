@@ -967,6 +967,8 @@ describe("browser-call router: hand-edit reports", () => {
     ["a NUL in its episode", "episode\u00001", 0],
     ["a C1 control (NEL) in its episode", "episode\u00851", 0],
     ["a lone surrogate in its episode", "episode-\uD83D", 0],
+    // Reserved for the IDs the server makes, such as its notes' `brunch.hand-edit:…`.
+    ["an episode in the server's ID prefix", "brunch.hand-edit:episode-1", 0],
   ])(
     "a report with %s is refused with 400 before its conversation is resolved",
     async (_, episode, seq) => {

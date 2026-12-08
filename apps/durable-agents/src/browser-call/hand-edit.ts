@@ -19,7 +19,7 @@ import {
   handEditEntryKind,
   renderHandEditNote,
 } from "../net-state/visible-net-view";
-import { parseStoredId, storedIdRefusal } from "../shared/stored-id";
+import { clientIdRefusal, parseClientId } from "../shared/stored-id";
 import { BrowserBindingDoc } from "./browser-call";
 import { invalidDocumentRevision } from "./document-revision";
 
@@ -35,14 +35,15 @@ import type { HandEditReportBody } from "@hashintel/brunch-agent";
 
 /**
  * Why `report` is refused before it is admitted, if it is: a report ID
- * (`handEditReportId`) the storage would not keep as it is (`parseStoredId`),
- * or a revision that is not a Petrinaut document hash.
+ * (`handEditReportId`) the storage would not keep as it is, or one that
+ * starts with the prefix of the IDs the server makes (`parseClientId`), or a
+ * revision that is not a Petrinaut document hash.
  */
 export const handEditRefusal = (
   report: Pick<HandEditReportBody, "episode" | "seq" | "revision">,
 ): string | undefined => {
-  if (parseStoredId(handEditReportId(report)) === undefined)
-    return storedIdRefusal("A hand-edit report's ID");
+  if (parseClientId(handEditReportId(report)) === undefined)
+    return clientIdRefusal("A hand-edit report's ID");
   if (!isPetrinautDocumentHash(report.revision)) return invalidDocumentRevision;
   return undefined;
 };

@@ -2163,23 +2163,39 @@ describe("chat messages and hand-edit reports have their own request IDs", () =>
     );
   };
 
-  test("a chat message whose id is a hand-edit report's ID, or its note's request ID, is stored and replayed beside the note", async () => {
-    const { responses } = recordedAnswers(2);
+  test("a chat message whose id is a hand-edit report's ID is stored and replayed beside the note; one in the server's ID prefix is refused with 400", async () => {
+    const { responses } = recordedAnswers(1);
     const { server, transport } = openChat({ responses });
     // The report ID of episode-1's first report, as the panel sends it.
     const sameRaw = "episode-1:0";
-    // The request ID the second report's note is admitted under.
+    await recorder(
+      await send(transport, {
+        message: {
+          id: sameRaw,
+          role: "user",
+          parts: [{ type: "text", text: sameRaw }],
+        },
+      }),
+    ).drain();
+    // The request ID the second report's note is admitted under: reserved for the server's own IDs.
     const sameStored = "brunch.hand-edit:episode-1:1";
-    for (const id of [sameRaw, sameStored]) {
-      // Each turn ends before the next message.
-      // eslint-disable-next-line no-await-in-loop
-      await recorder(
-        // eslint-disable-next-line no-await-in-loop
-        await send(transport, {
-          message: { id, role: "user", parts: [{ type: "text", text: id }] },
-        }),
-      ).drain();
-    }
+    const refused = await server.app.request(`${origin}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: chatId,
+        trigger: "submit-message",
+        messages: [
+          {
+            id: sameStored,
+            role: "user",
+            parts: [{ type: "text", text: sameStored }],
+          },
+        ],
+      }),
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toMatch(/must not start with "brunch\."/);
     const notes = [
       await reportHandEditNote(server, 0),
       await reportHandEditNote(server, 1),
@@ -2204,7 +2220,7 @@ describe("chat messages and hand-edit reports have their own request IDs", () =>
     );
     expect(chats.map((submission) => submission?.type)).toEqual([
       "input",
-      "input",
+      undefined,
     ]);
     expect(reports.map((submission) => submission?.id)).toEqual(notes);
     expect(
@@ -2213,7 +2229,6 @@ describe("chat messages and hand-edit reports have their own request IDs", () =>
         .map(({ id }) => id),
     ).toEqual([
       sameRaw,
-      sameStored,
       "brunch.hand-edit:episode-1:0",
       "brunch.hand-edit:episode-1:1",
     ]);

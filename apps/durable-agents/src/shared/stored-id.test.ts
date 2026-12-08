@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
-import { parseStoredId } from "./stored-id";
+import { parseClientId, parseStoredId, serverIdPrefix } from "./stored-id";
 
 test.each([
   ["a plain ID", "chat-1"],
@@ -34,4 +34,25 @@ test.each([
 test("a surrogate pair counts as two characters toward the cap", () => {
   expect(parseStoredId(`${"c".repeat(254)}😀`)).toBeDefined();
   expect(parseStoredId(`${"c".repeat(255)}😀`)).toBeUndefined();
+});
+
+describe("parseClientId", () => {
+  test.each([
+    ["a plain ID", "chat-1"],
+    ["one that names the prefix inside it", "chat-brunch.1"],
+    ["one that starts with the prefix in another case", "Brunch.chat:1"],
+  ])("accepts %s as it is", (_, id) => {
+    expect(parseClientId(id)).toBe(id);
+  });
+
+  test.each([
+    ["the prefix alone", serverIdPrefix],
+    ["a chat message's request ID", `${serverIdPrefix}chat:chat-1`],
+    ["a hand-edit note's request ID", `${serverIdPrefix}hand-edit:episode-1:1`],
+    ["a pruning write's request ID", `${serverIdPrefix}prune:entry-1`],
+    ["an ID that is no stored ID", "chat\u00001"],
+    ["a number", 1],
+  ])("refuses %s", (_, id) => {
+    expect(parseClientId(id)).toBeUndefined();
+  });
 });

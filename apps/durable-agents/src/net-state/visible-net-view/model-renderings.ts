@@ -5,6 +5,7 @@
  */
 import { netResultView } from "@hashintel/brunch-agent";
 
+import { serverIdPrefix } from "../../shared/stored-id";
 import { escapeXmlAttribute, escapeXmlText } from "../../shared/xml-text";
 
 // ─── Net results ─────────────────────────────────────────────────────────────
@@ -123,7 +124,7 @@ export const parseNetViewSection = (
 // ─── The hand-edit note ──────────────────────────────────────────────────────
 
 /** The kind of the entry a hand-edit report writes. */
-export const handEditEntryKind = "brunch.hand-edit";
+export const handEditEntryKind = `${serverIdPrefix}hand-edit` as const;
 
 /** The note's model-facing text (H5: a short note naming the revision). */
 export const renderHandEditNote = (revision: string): string =>

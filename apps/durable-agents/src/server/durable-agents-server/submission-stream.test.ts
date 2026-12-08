@@ -518,12 +518,9 @@ test("a follow-up queued behind a run that fails ends its stream with an error",
   expect(faux.state.callCount).toBe(1);
 });
 
-test("a chat whose message ID is another submission's request ID is admitted under its own, and one that names a write in the chat namespace is refused", async () => {
+test("a chat whose message ID is another submission's request ID is refused with 400, and one that names a write in the chat namespace is refused", async () => {
   const { server, transport } = openChat({
-    responses: [
-      fauxAssistantMessage("Answered."),
-      fauxAssistantMessage("Answered again."),
-    ],
+    responses: [fauxAssistantMessage("Answered.")],
   });
   await drain(
     await send(transport, userMessage("user-first")),
@@ -551,10 +548,10 @@ test("a chat whose message ID is another submission's request ID is admitted und
         trigger: "submit-message",
       }),
     });
-  // The pruning write's request ID, sent as a message ID: a chat message's own.
-  const admitted = await post(requestId);
-  expect(admitted.status).toBe(200);
-  await admitted.text();
+  // The pruning write's request ID, sent as a message ID: the server's IDs' prefix is reserved.
+  const reserved = await post(requestId);
+  expect(reserved.status).toBe(400);
+  await reserved.text();
 
   // A write in the chat namespace, as no host code admits one: the message ID names it, so the chat is refused.
   await conversation.root.submit(
