@@ -46,6 +46,9 @@ const noAssistant: BrunchAssistant = {
  * conversation its hook binds, which the provider can't see, so a change of
  * conversation alone keeps the key and its first commit still has the
  * previous conversation's assistant.
+ *
+ * TODO(FE-2144): include the conversation in the key once its identity can be
+ *   read during render.
  */
 const sessionKeyOf = (
   session: Pick<
