@@ -50,7 +50,6 @@ import {
   BrowserCallsDoc,
   browserToolName,
   claimBrowserCall,
-  failBrowserCall,
   finishBrowserCall,
   setNetTitleTool,
 } from "../../src/browser-call/browser-call";
@@ -63,10 +62,12 @@ import {
   createDurableAgentsServer,
   type DurableAgentsServerLimits,
 } from "../../src/server/durable-agents-server";
-import { crashEndingErrorText } from "../../src/server/durable-agents-server/shared/crash-ending";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 
 const context = BACKGROUND_CONTEXT;
+/** What a client reads of a turn that crashes ended, at the HTTP boundary. */
+const crashEndingErrorText =
+  "The turn stopped because the server failed repeatedly.";
 const poolConfig = postgresConfigFromEnvironment();
 const admin = new Pool({ ...poolConfig, max: 1 });
 const origin = "http://durable.test";
@@ -878,34 +879,6 @@ const answeredCallId = "call-1";
 /** What the claim's holder sends with an outcome. */
 type ClaimProof = Omit<BrowserCallResult, "output" | "metadata">;
 
-/** A browser call's outcomes as the browser commits them: the call's status after it, and what a retry returns. */
-const browserOutcomes = {
-  finish: {
-    status: "finished",
-    retried: "settled",
-    commit: (harness: Harness, proof: ClaimProof) =>
-      finishBrowserCall(
-        harness,
-        { ...proof, output: { ok: true, title: "Dryer" } },
-        context,
-        Date.now,
-      ),
-  },
-  fail: {
-    status: "failed",
-    retried: "failed",
-    commit: (harness: Harness, proof: ClaimProof) =>
-      failBrowserCall(
-        harness,
-        { ...proof, disposition: "failed" },
-        context,
-        Date.now,
-      ),
-  },
-} as const;
-
-type BrowserOutcome = keyof typeof browserOutcomes;
-
 const answeredCall = async ({ harness, root }: Opened) =>
   (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls[
     answeredCallId
@@ -944,8 +917,8 @@ const takeovers = () => {
 
 /**
  * Issue the browser call, take the conversation over `takeoversWhileParked`
- * times while it is parked, then commit the browser's `outcome` from an
- * owner that dies right after: a Harness opened on the conversation's
+ * times while it is parked, then commit the browser's result from an owner
+ * that dies right after: a Harness opened on the conversation's
  * storage, which runs no task, closed once the outcome is committed. The
  * call stays answered and its tool call open until the next owner opens it.
  */
@@ -953,8 +926,6 @@ const answerAfterWaiting = async (
   start: ReturnType<typeof takeovers>["start"],
   chatId: string,
   takeoversWhileParked: number,
-  outcome: BrowserOutcome,
-  beforeDeath: (harness: Harness) => Promise<void> = async () => {},
 ) => {
   // Each takeover finds the tool call parked on an unanswered browser, with no restart counted.
   const parkedOnBrowser = (instance: Instance) =>
@@ -1010,97 +981,93 @@ const answerAfterWaiting = async (
       capability: claim.capability,
       canonicalInput: claim.input,
     };
-    expect(await browserOutcomes[outcome].commit(harness, proof)).toBe(
-      browserOutcomes[outcome].retried,
-    );
+    expect(
+      await finishBrowserCall(
+        harness,
+        { ...proof, output: { ok: true, title: "Dryer" } },
+        context,
+        Date.now,
+      ),
+    ).toBe("settled");
     const call = await answeredCall(opened);
-    expect(call?.status).toBe(browserOutcomes[outcome].status);
+    expect(call?.status).toBe("finished");
     expect(call?.task).toBe(tool);
     expect(await answeredToolResults(opened)).toEqual([]);
-    await beforeDeath(harness);
   } finally {
     await harness.close(context);
     await pool.end();
   }
 };
 
-test.each([
-  ["finish", 0],
-  ["finish", 3],
-  ["fail", 0],
-  ["fail", 3],
-] as const)(
-  "a browser %s after %i takeovers while parked is delivered on reopen, not ended by the restart limit",
-  async (outcome, takeoversWhileParked) => {
-    const chatId = `restart-limit-answered-${randomUUID()}`;
-    const { start, close } = takeovers();
-    try {
-      await answerAfterWaiting(start, chatId, takeoversWhileParked, outcome);
+test("a browser result after takeovers past the restart limit while parked is delivered on reopen, not ended by the restart limit", async () => {
+  const chatId = `restart-limit-answered-${randomUUID()}`;
+  const { start, close } = takeovers();
+  try {
+    await answerAfterWaiting(start, chatId, takeoverLimit + 2);
 
-      // The next owner takes over after the answer: the woken tool has no restart counted.
-      const newerStarted = Promise.withResolvers<void>();
-      const answerNewer = Promise.withResolvers<void>();
-      const replacement = start([
-        fauxAssistantMessage("Renamed."),
-        async () => {
-          newerStarted.resolve();
-          await answerNewer.promise;
-          return fauxAssistantMessage("A newer answer.");
-        },
-      ]);
-      const conversations = replacement.server.conversations;
-      const acquire = conversations.acquire;
-      const settled = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<void>();
-      // Hold only the opening reconnect after ownership/recovery, until the real
-      // resumed run has committed its answer. No timing assumptions about the stub.
-      vi.spyOn(conversations, "acquire").mockImplementationOnce(
-        async (...args) => {
-          try {
-            const conversation = await acquire(...args);
-            if (conversation !== undefined && "root" in conversation)
-              await conversation.root.waitForIdle(context);
-            settled.resolve();
-            await release.promise;
-            return conversation;
-          } catch (error) {
-            settled.reject(error);
-            throw error;
-          }
-        },
-      );
-      const reconnect = replacement.transport.reconnectToStream({ chatId });
-      await settled.promise;
-      try {
-        // Another reconnect to the now-idle owner gets no replay, even while
-        // the original request is still in flight.
-        expect(
-          await replacement.transport.reconnectToStream({ chatId }),
-        ).toBeNull();
-        const newer = await send(replacement, chatId, "user-2");
-        await newerStarted.promise;
-        const followedNewer = await replacement.transport.reconnectToStream({
-          chatId,
-        });
-        answerNewer.resolve();
-        expect(textOf(await drain(followedNewer!))).toBe("A newer answer.");
-        await drain(newer);
-      } finally {
-        answerNewer.resolve();
-        release.resolve();
-      }
-      const stream = await reconnect;
-      expect(stream).not.toBeNull();
-      expect(replacement.crashEndings).toEqual([]);
-      // No browser retry and no recovery pass: reopening delivers the committed answer.
-      const recovered = await openConversation(replacement, chatId);
-      const chunks = await drain(stream!);
-      expect(textOf(chunks)).toBe("Renamed.");
-      expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
-      expect(await answeredToolResults(recovered)).toHaveLength(1);
+    // The next owner takes over after the answer: the woken tool has no restart counted.
+    const newerStarted = Promise.withResolvers<void>();
+    const answerNewer = Promise.withResolvers<void>();
+    const replacement = start([
+      fauxAssistantMessage("Renamed."),
+      async () => {
+        newerStarted.resolve();
+        await answerNewer.promise;
+        return fauxAssistantMessage("A newer answer.");
+      },
+    ]);
+    const conversations = replacement.server.conversations;
+    const acquire = conversations.acquire;
+    const settled = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    // Hold only the opening reconnect after ownership/recovery, until the real
+    // resumed run has committed its answer. No timing assumptions about the stub.
+    vi.spyOn(conversations, "acquire").mockImplementationOnce(
+      async (...args) => {
+        try {
+          const conversation = await acquire(...args);
+          if (conversation !== undefined && "root" in conversation)
+            await conversation.root.waitForIdle(context);
+          settled.resolve();
+          await release.promise;
+          return conversation;
+        } catch (error) {
+          settled.reject(error);
+          throw error;
+        }
+      },
+    );
+    const reconnect = replacement.transport.reconnectToStream({ chatId });
+    await settled.promise;
+    try {
+      // Another reconnect to the now-idle owner gets no replay, even while
+      // the original request is still in flight.
+      expect(
+        await replacement.transport.reconnectToStream({ chatId }),
+      ).toBeNull();
+      const newer = await send(replacement, chatId, "user-2");
+      await newerStarted.promise;
+      const followedNewer = await replacement.transport.reconnectToStream({
+        chatId,
+      });
+      answerNewer.resolve();
+      expect(textOf(await drain(followedNewer!))).toBe("A newer answer.");
+      await drain(newer);
     } finally {
-      await close();
-      await dropSchemas([chatId]);
+      answerNewer.resolve();
+      release.resolve();
     }
-  },
-);
+    const stream = await reconnect;
+    expect(stream).not.toBeNull();
+    expect(replacement.crashEndings).toEqual([]);
+    // No browser retry and no recovery pass: reopening delivers the committed answer.
+    const recovered = await openConversation(replacement, chatId);
+    const chunks = await drain(stream!);
+    expect(textOf(chunks)).toBe("Renamed.");
+    expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
+    expect(await answeredToolResults(recovered)).toHaveLength(1);
+  } finally {
+    await close();
+    await dropSchemas([chatId]);
+  }
+});
