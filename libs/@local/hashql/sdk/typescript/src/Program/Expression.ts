@@ -197,6 +197,7 @@ export interface Grammar extends $Structural.Grammar {
   >;
   readonly Annotation: readonly [] | readonly [type: $Structural.Definition];
   readonly Match: "Subsumption";
+  readonly Collections: false;
 }
 
 /**

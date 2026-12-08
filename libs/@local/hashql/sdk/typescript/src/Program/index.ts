@@ -43,6 +43,19 @@ export declare namespace Program {
   export type Inputs<P> = [P] extends [{ readonly root: infer Root }]
     ? Expression.Value.Inputs<Root>
     : never;
+
+  /**
+   * Extracts the type of the value a program evaluates to from its root.
+   *
+   * A union of programs evaluates to a value of the type of any member, and a program with its type erased, such as {@link Any}, to a value of the erased {@link Type.Any}.
+   */
+  export type Type<P> = P extends {
+    readonly root: infer Root extends Expression.Value.Any;
+  }
+    ? [Expression.Value.Type<Root>] extends [never]
+      ? Type.Any
+      : Expression.Value.Type<Root>
+    : never;
 }
 
 /**

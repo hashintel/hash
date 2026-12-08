@@ -563,6 +563,7 @@ export interface Grammar extends $Structural.Grammar {
   readonly Handle: TypeExpression<Extract<this["Target"], Type.Any>>;
   readonly Annotation: readonly [];
   readonly Match: "Identity";
+  readonly Collections: false;
 }
 
 const kernelType = (

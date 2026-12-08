@@ -1,0 +1,204 @@
+/**
+ * The values a HashQL program evaluates to, as JavaScript values.
+ *
+ * A HashQL primitive is a JavaScript primitive (`bigint` for an Integer), a struct is a plain record and a tuple is a plain array. A list, a dictionary and a value of a nominal type are instances of {@link List}, {@link Dict} and {@link Opaque}, because an array already is a tuple and a record already is a struct. {@link Value} is the JavaScript type of a value of one HashQL type, and {@link @local/hashql#Client.run | `Client.run`} succeeds with it.
+ *
+ * A {@link List} and a {@link Dict} are also input values: {@link @local/hashql#Program.Value.Structural | `Program.Value.Structural`} and {@link @local/hashql#Program.Value.inputs | `Program.Value.inputs`} take either where they take a record or an array. HashQL constructs a value of a nominal type only by calling its constructor, so an {@link Opaque} is the result of a program and never an input.
+ *
+ * @example <caption>Read a list out of a result and pass it to the next program.</caption>
+ * ```ts
+ * import assert from "node:assert/strict";
+ * import { Program, Value } from "@local/hashql";
+ * import { Result } from "effect";
+ *
+ * const { Expression, Prelude } = Program;
+ * const { List } = Prelude.builtin.types;
+ *
+ * const tags = new Value.List(["a", "b"]);
+ * assert.deepEqual([...tags], ["a", "b"]);
+ *
+ * const next = Program.program(Expression.input("tags", List(String)));
+ * assert.deepEqual(Result.getOrThrow(Program.Value.inputs(next, { tags })), {
+ *   tags: { "#list": [{ "#literal": "a" }, { "#literal": "b" }] },
+ * });
+ * ```
+ *
+ * @stability experimental
+ * @since 0.1.0
+ * @module
+ */
+// oxlint-disable max-classes-per-file -- the module is the three classes of host values
+import { Predicate, identity } from "effect";
+
+import type * as Structural from "./Program/Structural.js";
+import type * as Type from "./Type.js";
+import type { Types } from "effect";
+
+const ListTypeId = "~hashql/Value/List";
+
+const DictTypeId = "~hashql/Value/Dict";
+
+const OpaqueTypeId = "~hashql/Value/Opaque";
+
+/**
+ * A HashQL list: any number of members of one type, in order.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export class List<out V> implements Iterable<V> {
+  readonly [ListTypeId]: typeof ListTypeId = ListTypeId;
+
+  /** The members, in the order of the list. The list keeps this array and does not copy it. */
+  readonly members: readonly V[];
+
+  constructor(members: readonly V[]) {
+    this.members = members;
+  }
+
+  /** The number of members. */
+  get length(): number {
+    return this.members.length;
+  }
+
+  [Symbol.iterator](): IterableIterator<V> {
+    return this.members[Symbol.iterator]();
+  }
+}
+
+/**
+ * A HashQL dictionary: entries of one key type and one value type.
+ *
+ * A key is any HashQL value, such as a struct, so the entries are pairs and the class has no lookup by key. A dictionary that a program evaluates to has its entries in the order HashQL sorts the keys in.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export class Dict<out K, out V> implements Iterable<readonly [K, V]> {
+  readonly [DictTypeId]: typeof DictTypeId = DictTypeId;
+
+  /** The entries, each a key with its value. The dictionary keeps this array and does not copy it. */
+  readonly entries: readonly (readonly [key: K, value: V])[];
+
+  constructor(entries: readonly (readonly [key: K, value: V])[]) {
+    this.entries = entries;
+  }
+
+  /** The number of entries. */
+  get size(): number {
+    return this.entries.length;
+  }
+
+  [Symbol.iterator](): IterableIterator<readonly [K, V]> {
+    return this.entries[Symbol.iterator]();
+  }
+}
+
+/**
+ * A value of a nominal HashQL type, such as `::core::uuid::Uuid`, around the value it wraps.
+ *
+ * `Name` is the name of the {@link Type.Opaque} descriptor, which exists in TypeScript alone and keeps two nominal types over one representation apart. {@link Opaque.name | `name`} is the name the Graph API answered.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export class Opaque<out Name extends string | symbol, out V> {
+  readonly [OpaqueTypeId]: { readonly _Name: Types.Covariant<Name> } = {
+    _Name: identity,
+  };
+
+  /** The name of the nominal type in HashQL. */
+  readonly name: string;
+
+  /** The wrapped value. */
+  readonly value: V;
+
+  constructor(name: string, value: V) {
+    this.name = name;
+    this.value = value;
+  }
+}
+
+/**
+ * Recognizes a {@link List} by its marker, without checking its members.
+ *
+ * @category Guards
+ * @since 0.1.0
+ */
+// oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+export const isList = (value: unknown): value is List<unknown> =>
+  Predicate.hasProperty(value, ListTypeId);
+
+/**
+ * Recognizes a {@link Dict} by its marker, without checking its entries.
+ *
+ * @category Guards
+ * @since 0.1.0
+ */
+// oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+export const isDict = (value: unknown): value is Dict<unknown, unknown> =>
+  Predicate.hasProperty(value, DictTypeId);
+
+/**
+ * Recognizes an {@link Opaque} by its marker, without checking the value it wraps.
+ *
+ * @category Guards
+ * @since 0.1.0
+ */
+export const isOpaque = (
+  // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+  value: unknown,
+  // oxlint-disable-next-line typescript/no-restricted-types -- the guard checks the marker alone
+): value is Opaque<string | symbol, unknown> =>
+  Predicate.hasProperty(value, OpaqueTypeId);
+
+// The interpreter has one unit value for `null` and for the empty tuple, and the Graph API answers it as `null`.
+type Leaf<T> = T extends Type.Primitive
+  ? T["value"]
+  : T extends Type.Opaque<infer Name, infer U>
+    ? Opaque<Name, Structural.Value<Grammar, U>>
+    : T extends Type.Tuple<[]>
+      ? null
+      : never;
+
+type AnyLeaf =
+  | Type.Primitive["value"]
+  | Opaque<string | symbol, Structural.Value.Any<Grammar>>;
+
+/**
+ * The grammar of the values a program evaluates to, for {@link @local/hashql#Program.Structural.Value | `Structural.Value`}.
+ *
+ * Its leaves are the JavaScript primitives and {@link Opaque}. It describes values and constructs none, so `Handle`, `Inputs` and `Type` are `never`.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export interface Grammar extends Structural.Grammar {
+  readonly Leaf: Leaf<this["Target"]>;
+  readonly Any: AnyLeaf;
+  readonly Type: never;
+  readonly Inputs: never;
+  readonly Handle: never;
+  readonly Annotation: readonly [];
+  readonly Match: "Subsumption";
+  readonly Collections: true;
+}
+
+/**
+ * The JavaScript type of a value of the HashQL type `T`.
+ *
+ * A primitive is its JavaScript primitive, a {@link Type.Struct} a record of its fields, a {@link Type.Tuple} an array of its positions, a {@link Type.List} a {@link List}, a {@link Type.Dict} a {@link Dict} and a {@link Type.Opaque} an {@link Opaque}. A {@link Type.Union} is the value of any member and {@link Type.Unknown} is {@link Value.Any}. A function has no value here, so a {@link Type.Function} is `never`.
+ *
+ * The empty tuple is `null` or an empty array. HashQL evaluates it to the same value as `null`, which is what a program answers. The erased {@link Type.Any} is {@link Value.Any}, because a value of a type TypeScript does not know is any value.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export type Value<T extends Type.Any> = [Type.Any] extends [T]
+  ? Value.Any
+  : Structural.Value<Grammar, T>;
+
+export declare namespace Value {
+  /** Any value a program evaluates to: a primitive or an {@link Opaque}, alone or nested in records, arrays, {@link List | lists} and {@link Dict | dictionaries}. */
+  export type Any = Structural.Value.Any<Grammar>;
+}
