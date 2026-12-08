@@ -40,6 +40,7 @@ import { ConversationActorDoc } from "../../src/server/start-durable-agents-serv
 import { defaultMaxBodyBytes } from "../../src/server/start-durable-agents-server/serve-node";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { createPostgresTables } from "../../src/storage/postgres/postgres-migrations";
+import { revisionOf } from "../document-revision";
 import { deleteStorage, storageExists } from "../postgres-storages";
 import { fauxAssistantMessage, scriptedModel } from "../scripted-model";
 
@@ -242,7 +243,7 @@ const pageRequests = async (origin: string, conversationId: string) => {
         binding: "{}",
         episode: "episode-1",
         seq: 0,
-        revision: "revision-1",
+        revision: revisionOf("revision-1"),
       },
     );
     const chatted = await chat(caller);

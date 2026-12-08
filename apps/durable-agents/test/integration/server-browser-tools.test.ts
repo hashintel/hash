@@ -114,6 +114,7 @@ test("a browser tool streams as a dynamic tool the client runs, a server tool as
 
     const stopped = await fetch(`${origin}/chat/${chatId}/abort`, {
       method: "POST",
+      headers: { "content-type": "application/json" },
     });
     expect(stopped.status).toBe(204);
 

@@ -26,6 +26,7 @@ import { BrowserCallsDoc } from "../../../src/browser-call/browser-call";
 import { startDurableAgentsServer } from "../../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../../src/storage/postgres/postgres-config";
 import { report } from "../../browser-call/proof/server-process";
+import { revisionOf } from "../../document-revision";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -54,7 +55,7 @@ export const failedAnswer = "I could not confirm the Washer place was added.";
 export const readToolName = "petrinaut_get_net";
 const readInput = { editor_id: hashProcessEditorId, detail: "outline" };
 export const readOutput = { title: "Laundry" };
-export const readMetadata = { documentRevision: { before: "r1" } };
+export const readMetadata = { documentRevision: { before: revisionOf("r1") } };
 
 const responses: Record<string, FauxResponseStep[]> = {
   issue: [
