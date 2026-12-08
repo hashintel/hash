@@ -166,13 +166,16 @@ impl SecretPath {
 /// `vaultrs` resolved: the CA certificates, the client certificate and the proxy.
 ///
 /// Configured CA certificates replace the platform's roots, as in Vault's own client, so that no
-/// other issuer is trusted for Vault. The client does not follow redirects, which would hand the
-/// token to another host.
+/// other issuer is trusted for Vault. The client does not follow redirects, and ignores proxies
+/// from the environment, either of which would hand the token to another host.
 fn http_client(
     settings: &VaultClientSettings,
     timeout: Duration,
 ) -> Result<Client, Report<VaultError>> {
-    let mut builder = Client::builder().redirect(Policy::none()).timeout(timeout);
+    let mut builder = Client::builder()
+        .redirect(Policy::none())
+        .no_proxy()
+        .timeout(timeout);
     let mut certificates = Vec::new();
     for path in &settings.ca_certs {
         let pem = std::fs::read(path)
