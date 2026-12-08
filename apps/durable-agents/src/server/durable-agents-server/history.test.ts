@@ -118,7 +118,7 @@ const openChat = (
   app.get(
     "/chat/:id/messages",
     historyHandler({
-      conversations: server.conversations,
+      acquire: server.acquireFor,
       clientToolNames,
       context,
     }),
