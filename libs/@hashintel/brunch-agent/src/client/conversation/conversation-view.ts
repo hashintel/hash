@@ -4,6 +4,8 @@ import type {
 } from "../../ui/chat/ai-assistant-panel/types";
 import type {
   MessageStatus,
+  ThreadAssistantMessage,
+  ThreadUserMessage,
   ThreadUserMessagePart,
   ToolApprovalOptionKind,
 } from "@assistant-ui/react";
@@ -11,9 +13,10 @@ import type {
 export type ConversationMessagePart = PetrinautAiMessage["parts"][number];
 
 /**
- * The parts a user message may carry: those that keep their type in
- * assistant-ui's user message, and data parts, which become its `data` part.
- * assistant-ui throws on any other part in a user message.
+ * The parts a user message may carry: the AI SDK's parts whose type
+ * assistant-ui also takes on a user message (text and file; the AI SDK has no
+ * image or audio part), and data parts, which become its `data` part.
+ * assistant-ui throws on a reasoning, source or tool part in a user message.
  */
 export type ConversationUserMessagePart = Extract<
   ConversationMessagePart,
@@ -55,7 +58,7 @@ type ConversationMessageBase = {
 };
 
 export type ConversationUserMessage = ConversationMessageBase & {
-  readonly role: "user";
+  readonly role: ThreadUserMessage["role"];
   readonly parts: readonly ConversationUserMessagePart[];
   /**
    * Set while the record does not show this page's send yet: `sending` until
@@ -65,7 +68,7 @@ export type ConversationUserMessage = ConversationMessageBase & {
 };
 
 export type ConversationAssistantMessage = ConversationMessageBase & {
-  readonly role: "assistant";
+  readonly role: ThreadAssistantMessage["role"];
   /** Live tool input is already laid in as a tool part in its `input-streaming` state. */
   readonly parts: readonly ConversationMessagePart[];
   readonly status: ConversationMessageStatus;
