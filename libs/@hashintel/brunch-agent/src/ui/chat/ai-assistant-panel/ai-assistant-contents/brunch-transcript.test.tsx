@@ -1,6 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { ConversationRuntimeProvider } from "../../../conversation-runtime";
@@ -16,7 +21,7 @@ import {
 } from "./brunch-transcript";
 
 import type { PetrinautAiMessage } from "../types";
-import type { BrunchWorkStatus } from "./brunch-transcript/brunch-work-fold";
+import type { BrunchWorkFold } from "./brunch-transcript/brunch-work-fold";
 
 /** Renders of the Activity fold, by its status. */
 const foldRenders = vi.hoisted(() => new Map<string, number>());
@@ -28,11 +33,7 @@ vi.mock("./brunch-transcript/brunch-work-fold", async (importOriginal) => {
     >();
   return {
     ...actual,
-    BrunchWorkFold: (props: {
-      status: BrunchWorkStatus;
-      preserveOpen?: boolean;
-      children: ReactNode;
-    }) => {
+    BrunchWorkFold: (props: ComponentProps<typeof BrunchWorkFold>) => {
       foldRenders.set(props.status, (foldRenders.get(props.status) ?? 0) + 1);
       return <actual.BrunchWorkFold {...props} />;
     },
