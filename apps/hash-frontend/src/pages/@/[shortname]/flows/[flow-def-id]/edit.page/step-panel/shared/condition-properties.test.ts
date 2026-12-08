@@ -296,4 +296,25 @@ describe("getReadableEntityProperties", () => {
       when: { kind: "Date" },
     });
   });
+
+  it("skips a list property whose items allow no value instead of failing", () => {
+    const tags = {
+      metadata: { recordId: { baseUrl: propertyTypeUrl("tags") } },
+      schema: {
+        $id: `${propertyTypeUrl("tags")}v/1`,
+        title: "tags",
+        oneOf: [{ type: "array", items: { oneOf: [] } }],
+      },
+    } as unknown as PropertyTypeWithMetadata;
+    const properties = [tags, propertyType("name", ["text"])];
+    const label = entityType("label", ["tags", "name"]);
+
+    expect(
+      getReadableEntityProperties(
+        ontologyOf(properties, [label]),
+        [entityTypeId("label")],
+        ["Text", "Number", "Boolean", "Date"],
+      ).map(({ title }) => title),
+    ).toEqual(["name"]);
+  });
 });
