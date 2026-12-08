@@ -18,7 +18,12 @@ const getUrl = () => {
     return "https://api.openai.com/v1/decisions";
   }
 
-  const url = new URL(baseUrl);
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    throw new DecisionCallError("OPENAI_BASE_URL must be a valid URL.");
+  }
   if (url.protocol !== "https:") {
     throw new DecisionCallError("OPENAI_BASE_URL must use HTTPS.");
   }
@@ -75,24 +80,6 @@ type OpenAiDecisionResponse = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
-/** A short identifier such as `rate_limit_exceeded` or a request ID: nothing that could quote the request. */
-const isIdentifier = (value: unknown): value is string =>
-  typeof value === "string" && /^[\w.-]{1,64}$/.test(value);
-
-/**
- * Describes an error response by its status, OpenAI's code for the error and the ID to look the request up by. Its
- * message is left out: it can quote what was sent, and this ends up in the step's error and the logs.
- */
-const describeErrorResponse = async (response: Response) => {
-  const body = await readResponseJson(response).catch(() => undefined);
-  const error = isRecord(body) && isRecord(body.error) ? body.error : {};
-
-  const code = [error.code, error.type].find(isIdentifier);
-  const requestId = response.headers.get("x-request-id");
-
-  return `OpenAI's Decisions API responded ${response.status}${code ? ` (${code})` : ""}${isIdentifier(requestId) ? `, request ${requestId}` : ""}.`;
-};
-
 /**
  * Asks OpenAI's Decisions API one choice question about the input.
  *
@@ -118,12 +105,30 @@ export const getOpenAiDecision = async ({
   const apiKey = process.env.OPENAI_API_KEY;
 
   if (!apiKey) {
-    throw new DecisionCallError("OPENAI_API_KEY environment variable not set.");
+    return {
+      status: "error",
+      message: "OPENAI_API_KEY environment variable not set.",
+      model: openAiDecisionModel,
+    };
+  }
+
+  let url: string;
+  try {
+    url = getUrl();
+  } catch (error) {
+    if (!(error instanceof DecisionCallError)) {
+      throw error;
+    }
+    return {
+      status: "error",
+      message: error.message,
+      model: openAiDecisionModel,
+    };
   }
 
   const organization = process.env.OPENAI_ORG_ID?.trim();
   const project = process.env.OPENAI_PROJECT_ID?.trim();
-  const response = await fetch(getUrl(), {
+  const response = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -156,9 +161,15 @@ export const getOpenAiDecision = async ({
   });
 
   if (!response.ok) {
-    const message = await describeErrorResponse(response);
+    /* Even identifier-shaped codes and headers can echo private input through a gateway. */
+    await response.body?.cancel().catch(() => undefined);
+    const message = `OpenAI's Decisions API responded ${response.status}.`;
 
-    if (response.status === 429 || response.status >= 500) {
+    if (
+      response.status === 408 ||
+      response.status === 429 ||
+      response.status >= 500
+    ) {
       throw new DecisionCallError(message);
     }
 
@@ -207,7 +218,10 @@ export const getOpenAiDecision = async ({
       (entry) =>
         isRecord(entry) &&
         typeof entry.value === "string" &&
-        typeof entry.probability === "number",
+        typeof entry.probability === "number" &&
+        Number.isFinite(entry.probability) &&
+        entry.probability >= 0 &&
+        entry.probability <= 1,
     )
   ) {
     return {

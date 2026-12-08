@@ -1,5 +1,7 @@
 import { validateBaseUrl } from "@blockprotocol/type-system";
 
+import { maxClassifyEntities } from "./limits.js";
+
 import type { ActionStepCheck } from "./types.js";
 
 /**
@@ -16,6 +18,8 @@ export const minCategories = 2;
 
 export const maxCategories = 20;
 
+export const maxCategoryNameLength = 200;
+
 /**
  * Checks the categories of a Classify step: from `minCategories` to `maxCategories`, each with a name, and no two
  * names the same ignoring case and surrounding spaces, which would be hard to tell apart. Run when the flow is defined
@@ -28,12 +32,15 @@ export const validateCategories = (
     return `Give from ${minCategories} to ${maxCategories} categories, not ${categories.length}.`;
   }
 
-  const seen = new Map<string, string>();
+  const seen = new Map<string, number>();
 
-  for (const category of categories) {
+  for (const [index, category] of categories.entries()) {
     /* A persisted definition may be malformed. Its constant's schema says how: this only has to not throw. */
     const given: unknown = (category as Category | null)?.name;
     const name = typeof given === "string" ? given : "";
+    if (name.length > maxCategoryNameLength) {
+      return `Give each category a name of at most ${maxCategoryNameLength} characters.`;
+    }
     const key = name.trim().toLowerCase();
 
     if (!key) {
@@ -43,10 +50,10 @@ export const validateCategories = (
     const earlier = seen.get(key);
 
     if (earlier !== undefined) {
-      return `Give each category a different name: "${earlier}" and "${name}" are the same.`;
+      return `Give each category a different name: categories ${earlier + 1} and ${index + 1} are the same.`;
     }
 
-    seen.set(key, name);
+    seen.set(key, index);
   }
 
   return undefined;
@@ -105,14 +112,29 @@ export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
   }
 
   if (entities && !text) {
+    if (
+      entities.kind === "constant" &&
+      entities.payload.kind === "EntityId" &&
+      Array.isArray(entities.payload.value)
+    ) {
+      const count = entities.payload.value.length;
+      if (count === 0 || count > maxClassifyEntities) {
+        report(
+          "entities",
+          `Give from 1 to ${maxClassifyEntities} entities to classify, not ${count}.`,
+        );
+      }
+    }
     const source = step.inputs.entityProperties;
-    const selection =
-      source?.kind === "constant" ? source.payload.value : undefined;
-    const { error } = classifyEntityProperties(
-      typeof selection === "string" ? selection : undefined,
-    );
-    if (error) {
-      report("entityProperties", error);
+    /* Connected values are checked at execution; only constants can be checked when saving. */
+    if (!source || source.kind === "constant") {
+      const selection = source?.payload.value;
+      const { error } = classifyEntityProperties(
+        typeof selection === "string" ? selection : undefined,
+      );
+      if (error) {
+        report("entityProperties", error);
+      }
     }
   }
 

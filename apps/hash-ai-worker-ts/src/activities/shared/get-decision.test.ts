@@ -142,9 +142,12 @@ describe("getDecision", () => {
   it("rejects a plaintext gateway before sending the request", async () => {
     vi.stubEnv("OPENAI_BASE_URL", "http://gateway.example.com/v1");
     const fetchMock = respondWith(200, {});
-    await expect(getDecision({ input, question, actorId })).rejects.toThrow(
-      "HTTPS",
-    );
+    await expect(
+      getDecision({ input, question, actorId }),
+    ).resolves.toMatchObject({
+      status: "error",
+      message: "OPENAI_BASE_URL must use HTTPS.",
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -154,9 +157,12 @@ describe("getDecision", () => {
       "https://gateway.example.com/v1?route=private",
     );
     const fetchMock = respondWith(200, {});
-    await expect(getDecision({ input, question, actorId })).rejects.toThrow(
-      "OPENAI_BASE_URL must not contain a query string.",
-    );
+    await expect(
+      getDecision({ input, question, actorId }),
+    ).resolves.toMatchObject({
+      status: "error",
+      message: "OPENAI_BASE_URL must not contain a query string.",
+    });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(
       "route=private",
@@ -271,7 +277,97 @@ describe("getDecision", () => {
     });
   });
 
-  it("returns an error for a request OpenAI rejects, which repeating it won't fix, with its code and request ID but not its message", async () => {
+  it("returns a terminal error for missing or malformed configuration", async () => {
+    const fetchMock = respondWith(200, {});
+    vi.stubEnv("OPENAI_API_KEY", "");
+    expect(await getDecision({ input, question, actorId })).toMatchObject({
+      status: "error",
+    });
+    vi.stubEnv("OPENAI_API_KEY", placeholderKey);
+    vi.stubEnv("OPENAI_BASE_URL", "private-invalid-url");
+    expect(await getDecision({ input, question, actorId })).toEqual({
+      status: "error",
+      message: "OPENAI_BASE_URL must be a valid URL.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([400, 503])(
+    "does not echo private identifiers from a %i error body or request ID",
+    async (status) => {
+      const subject = "Example-Company";
+      respondWith(
+        status,
+        { error: { code: subject, type: subject, message: subject } },
+        { "x-request-id": subject },
+      );
+      const result = getDecision({ input: subject, question, actorId });
+      if (status === 400) {
+        await expect(result).resolves.toEqual({
+          status: "error",
+          message: "OpenAI's Decisions API responded 400.",
+        });
+      } else {
+        await expect(result).rejects.toThrow(
+          "OpenAI's Decisions API responded 503.",
+        );
+      }
+      expect(
+        JSON.stringify([
+          vi.mocked(logger.warn).mock.calls,
+          vi.mocked(logger.info).mock.calls,
+        ]),
+      ).not.toContain(subject);
+    },
+  );
+
+  it.each([
+    [
+      ["Person", 1],
+      ["Organisation", -0.1],
+      ["Other", 0.1],
+    ],
+    [
+      ["Person", 2],
+      ["Organisation", 0.2],
+      ["Other", 0.1],
+    ],
+    [
+      ["Person", 0.7],
+      ["Person", 0.9],
+      ["Organisation", 0.2],
+      ["Other", 0.1],
+    ],
+    [
+      ["Person", 0.7],
+      ["Other", 0.1],
+    ],
+    [
+      ["Person", 0.7],
+      ["Organisation", 0.2],
+      ["Unknown", 0.1],
+    ],
+  ] satisfies [string, number][][])(
+    "rejects an invalid probability distribution %j",
+    async (...probabilities) => {
+      respondWith(200, decision(choiceAnswer("Person", probabilities)));
+      expect(await getDecision({ input, question, actorId })).toMatchObject({
+        status: "error",
+      });
+    },
+  );
+
+  it("rejects JSON probabilities that overflow to infinity", async () => {
+    respondWith(
+      200,
+      '{"answers":[{"type":"choice","choice":"Person","probabilities":[{"value":"Person","probability":1e400},{"value":"Organisation","probability":0.2},{"value":"Other","probability":0.1}]}]}',
+    );
+    expect(await getDecision({ input, question, actorId })).toMatchObject({
+      status: "error",
+    });
+  });
+
+  it("returns only the status for a request OpenAI rejects", async () => {
     respondWith(
       400,
       {
@@ -286,23 +382,22 @@ describe("getDecision", () => {
 
     expect(await getDecision({ input, question, actorId })).toEqual({
       status: "error",
-      message:
-        "OpenAI's Decisions API responded 400 (invalid_value), request req_123.",
+      message: "OpenAI's Decisions API responded 400.",
     });
   });
 
-  it("gives the error's type in place of a code that isn't a short identifier", async () => {
+  it("omits the error type as well as its code", async () => {
     respondWith(401, {
       error: { code: `key for ${input}`, type: "invalid_request_error" },
     });
 
     expect(await getDecision({ input, question, actorId })).toEqual({
       status: "error",
-      message: "OpenAI's Decisions API responded 401 (invalid_request_error).",
+      message: "OpenAI's Decisions API responded 401.",
     });
   });
 
-  it.each([429, 500])(
+  it.each([408, 429, 500])(
     "throws for a %i response, so that the step is retried, and logs the failed call without its input",
     async (status) => {
       respondWith(status, `Try again later: ${input}`);
