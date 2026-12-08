@@ -49,7 +49,11 @@ import {
   BACKGROUND_CONTEXT,
   type Context,
 } from "@earendil-works/chord/context";
-import { LiveDoc, type SubmissionId } from "@earendil-works/pi-durable";
+import {
+  DEFAULT_RESTART_LIMIT,
+  LiveDoc,
+  type SubmissionId,
+} from "@earendil-works/pi-durable";
 import {
   createUIMessageStreamResponse,
   type TextUIPart,
@@ -114,7 +118,8 @@ export type DurableAgentsServerLimits = {
   readonly abandonedTurnMs: number;
   /**
    * Restarts in a row after which Pi Durable ends a task a crash keeps
-   * cutting off (`settings.restartLimit`); `Infinity` never.
+   * cutting off (`settings.restartLimit`). Finite: a task a crash keeps
+   * cutting off must end.
    */
   readonly restartLimit: number;
 };
@@ -124,8 +129,7 @@ export const defaultServerLimits: DurableAgentsServerLimits = {
   maxTurns: 100,
   maxConcurrentRequests: 16,
   abandonedTurnMs: 10 * 60_000,
-  // Pi Durable's own default.
-  restartLimit: 5,
+  restartLimit: DEFAULT_RESTART_LIMIT,
 };
 
 export type DurableAgentsServerOptions = ConversationRegistryOptions & {
