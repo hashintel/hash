@@ -99,17 +99,17 @@ const lockWaiters = async (
   count: number,
   until?: Promise<unknown>,
 ) => {
-  let settled = false;
+  const untilState = { settled: false };
   void until?.then(
     () => {
-      settled = true;
+      untilState.settled = true;
     },
     () => {
-      settled = true;
+      untilState.settled = true;
     },
   );
   const deadline = performance.now() + 5_000;
-  while (!settled) {
+  while (!untilState.settled) {
     // Each check follows the one before.
     // eslint-disable-next-line no-await-in-loop
     const { rows } = await pool.query<{ waiting: string }>(
