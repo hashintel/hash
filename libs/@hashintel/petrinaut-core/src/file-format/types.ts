@@ -83,7 +83,7 @@ const transitionSchema = z.object({
 
 const colorElementSchema = z.object({
   ...currentColorElementSchema.shape,
-  elementId: z.string(),
+  id: z.string(),
   name: z.string(),
 });
 
@@ -132,7 +132,8 @@ const parameterSchema = z
 
 const scenarioParameterSchema = z.object({
   ...currentScenarioParameterSchema.shape,
-  identifier: z.string(),
+  id: z.string(),
+  name: z.string(),
 });
 
 const scenarioSchema = z.object({
@@ -178,6 +179,7 @@ const componentSchema = z
   .object({
     id: z.string(),
     name: z.string(),
+    title: currentComponentSchema.shape.title,
     description: descriptionSchema,
     metadata: metadataSchema,
     interface: z.boolean().optional(),

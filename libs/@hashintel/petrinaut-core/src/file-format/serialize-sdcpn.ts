@@ -36,6 +36,7 @@ const DOCUMENT_KEY_ORDER = [
 const COMPONENT_KEY_ORDER = [
   "id",
   "name",
+  "title",
   "description",
   "metadata",
   "interface",

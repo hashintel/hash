@@ -243,7 +243,7 @@ describe("Actual mode recordings", () => {
           displayColor: "#00FF00",
           elements: [
             {
-              elementId: "value",
+              id: "value",
               name: "value",
               type: "real",
             },

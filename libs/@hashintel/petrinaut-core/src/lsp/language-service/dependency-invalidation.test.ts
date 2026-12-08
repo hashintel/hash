@@ -35,14 +35,14 @@ const cleanNet = () =>
       {
         id: "item",
         name: "Item",
-        elements: [{ elementId: "level", name: "level", type: "real" }],
+        elements: [{ id: "level", name: "level", type: "real" }],
       },
     ],
     parameters: [
       {
         id: "decay",
-        name: "Decay rate",
-        variableName: "decay_rate",
+        name: "decay_rate",
+        title: "Decay rate",
         type: "real",
         defaultValue: "0.02",
       },
@@ -121,7 +121,7 @@ describe("dependency changes invalidate untouched code", () => {
       mutated((mutations) =>
         mutations.updateParameter({
           parameterId: "decay",
-          update: { variableName: "pick_rate" },
+          update: { name: "pick_rate" },
         }),
       ),
     );
@@ -191,7 +191,7 @@ describe("dependency changes invalidate untouched code", () => {
           name: "Crate",
           iconSlug: "circle",
           displayColor: "#00AA00",
-          elements: [{ elementId: "count", name: "count", type: "integer" }],
+          elements: [{ id: "count", name: "count", type: "integer" }],
         });
         mutations.updatePlace({
           placeId: "store",
@@ -224,12 +224,12 @@ describe("removing net-level state", () => {
       name: "Pallet",
       iconSlug: "square",
       displayColor: "#888888",
-      elements: [{ elementId: "slots", name: "slots", type: "integer" }],
+      elements: [{ id: "slots", name: "slots", type: "integer" }],
     });
     mutations.addParameter({
       id: "unused-rate",
-      name: "Unused rate",
-      variableName: "unused_rate",
+      name: "unused_rate",
+      title: "Unused rate",
       type: "real",
       defaultValue: "1",
     });

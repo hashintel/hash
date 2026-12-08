@@ -42,9 +42,6 @@ export function pastePayloadIntoSDCPN(
   const existingParameterNames = new Set(
     sdcpn.parameters.map((param) => param.name),
   );
-  const existingVariableNames = new Set(
-    sdcpn.parameters.map((param) => param.variableName),
-  );
 
   // Pre-generate all new IDs
   for (const { id } of [
@@ -69,7 +66,7 @@ export function pastePayloadIntoSDCPN(
       name: newName,
       elements: type.elements.map((el) => ({
         ...el,
-        elementId: generatePetrinautId(),
+        id: generatePetrinautId(),
       })),
     });
     newItemIds.push({ type: "type", id: newId });
@@ -97,18 +94,12 @@ export function pastePayloadIntoSDCPN(
   for (const parameter of data.parameters) {
     const newName = deduplicateName(parameter.name, existingParameterNames);
     existingParameterNames.add(newName);
-    const newVariableName = deduplicateName(
-      parameter.variableName,
-      existingVariableNames,
-    );
-    existingVariableNames.add(newVariableName);
     const newId = idMap.get(parameter.id)!;
 
     sdcpn.parameters.push({
       ...parameter,
       id: newId,
       name: newName,
-      variableName: newVariableName,
     });
     newItemIds.push({ type: "parameter", id: newId });
   }

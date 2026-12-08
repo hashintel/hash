@@ -11,6 +11,7 @@ import {
 import { parseDocumentText } from "./document-text";
 import { migrateLegacyComponentKeys } from "./legacy/migrate-legacy-component-keys";
 import { migrateLegacyDynamics } from "./legacy/migrate-legacy-dynamics";
+import { migrateLegacyNameKeys } from "./legacy/migrate-legacy-name-keys";
 import {
   legacySdcpnFileSchema,
   SDCPN_FILE_FORMAT_VERSION,
@@ -166,7 +167,7 @@ const toImportResult = (
  */
 export const parseSDCPNFile = (rawData: unknown): ImportResult => {
   // Before the schemas, which drop the keys they do not know.
-  const data = migrateLegacyComponentKeys(rawData);
+  const data = migrateLegacyNameKeys(migrateLegacyComponentKeys(rawData));
 
   // Try the versioned format first
   const versioned = sdcpnFileSchema.safeParse(data);

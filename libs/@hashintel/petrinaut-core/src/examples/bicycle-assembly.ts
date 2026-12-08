@@ -25,21 +25,25 @@ const stockNames = Object.keys(stockPlaces) as (keyof Stock)[];
 const stockScenario = ({
   id,
   name,
+  title,
   description,
   stock,
 }: {
   id: string;
   name: string;
+  title?: string;
   description: string;
   stock: Stock;
 }): Scenario => ({
   id,
   name,
+  ...(title === undefined ? {} : { title }),
   description,
-  scenarioParameters: stockNames.map((identifier) => ({
+  scenarioParameters: stockNames.map((stockName) => ({
+    id: `${id}__param__${stockName}`,
+    name: stockName,
     type: "integer",
-    identifier,
-    default: stock[identifier],
+    default: stock[stockName],
   })),
   parameterOverrides: {},
   initialState: {
@@ -602,14 +606,16 @@ return true;`,
     scenarios: [
       stockScenario({
         id: "scenario__morning_stock",
-        name: "Morning Stock",
+        name: "MorningStock",
+        title: "Morning Stock",
         description:
           "10 rims, 9 tyres, 5 frames, 4 saddles and 2 workstands. The run ends after step 10 with 4 bicycles: the saddles run out, and a fifth frame is left on a stand.",
         stock: { rims: 10, tyres: 9, frames: 5, saddles: 4, stands: 2 },
       }),
       stockScenario({
         id: "scenario__one_stand",
-        name: "One Workstand",
+        name: "OneWorkstand",
+        title: "One Workstand",
         description:
           "The same parts with a single workstand: the fifth frame takes the stand and never leaves it, as before, but every bicycle now waits for the one ahead of it.",
         stock: { rims: 10, tyres: 9, frames: 5, saddles: 4, stands: 1 },
@@ -624,7 +630,8 @@ return true;`,
       },
       {
         id: "metric__work_in_progress",
-        name: "Work in progress",
+        name: "WorkInProgress",
+        title: "Work in progress",
         description: "Frames on a workstand, with or without their wheels.",
         code: `return state.places.OnStand.count + state.places.Rolling.count;`,
       },

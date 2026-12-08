@@ -3,11 +3,7 @@
  * @role The mutations and commands that edit a document, and the input schemas the AI tools are derived from
  */
 
-import {
-  findFusionWithMember,
-  fusionHolds,
-  nextFusionName,
-} from "../composition/fusions";
+import { findFusionWithMember, fusionHolds } from "../composition/fusions";
 import {
   describeMissingComponent,
   describeUnboundInstance,
@@ -1294,7 +1290,7 @@ export function createPetrinautActions(
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
             for (const [index, element] of type.elements.entries()) {
-              if (element.elementId === parsed.elementId) {
+              if (element.id === parsed.elementId) {
                 const previousElementType = element.type;
                 Object.assign(element, parsed.update);
                 colorSchema.parse(type);
@@ -1326,7 +1322,7 @@ export function createPetrinautActions(
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
             for (const [index, element] of type.elements.entries()) {
-              if (element.elementId === parsed.elementId) {
+              if (element.id === parsed.elementId) {
                 type.elements.splice(index, 1);
                 colorSchema.parse(type);
                 migrateScenarioRowsForTypeEdit(sdcpn, parsed.typeId, {
@@ -1351,7 +1347,7 @@ export function createPetrinautActions(
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
             const fromIndex = type.elements.findIndex(
-              (element) => element.elementId === parsed.elementId,
+              (element) => element.id === parsed.elementId,
             );
             if (fromIndex === -1) {
               break;
@@ -1363,7 +1359,7 @@ export function createPetrinautActions(
               // Use the actual landing index (splice clamps out-of-range
               // destinations to the end of the array).
               const toIndex = type.elements.findIndex(
-                (candidate) => candidate.elementId === parsed.elementId,
+                (candidate) => candidate.id === parsed.elementId,
               );
               if (toIndex !== fromIndex) {
                 migrateScenarioRowsForTypeEdit(sdcpn, parsed.typeId, {
@@ -1766,8 +1762,7 @@ export function createPetrinautActions(
     },
     addFusion(input) {
       const parsed = mutationActionInputSchemas.addFusion.parse(input);
-      const [targetComponentId, { name, ...given }] =
-        splitTargetComponentId(parsed);
+      const [targetComponentId, given] = splitTargetComponentId(parsed);
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
         for (const member of given.members) {
@@ -1788,26 +1783,8 @@ export function createPetrinautActions(
         // Its own member list: absorbing appends to it.
         const absorbing = { ...given, members: [...given.members] };
         absorbFusionsSharingMembers(net, absorbing, given.members);
-        // Named once the fusions it absorbed are gone, so their numbers are
-        // free. Parsed whole: absorbing can bring a second place of the net.
-        fusions.push(
-          fusionSchema.parse({
-            ...absorbing,
-            name: name ?? nextFusionName(fusions),
-          }),
-        );
-      });
-    },
-    updateFusion(input) {
-      const parsed = mutationActionInputSchemas.updateFusion.parse(input);
-      mutateWithExtensionGuards((sdcpn) => {
-        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
-        for (const fusion of net.fusions ?? []) {
-          if (fusion.id === parsed.fusionId) {
-            assignUpdate(fusion, parsed.update);
-            break;
-          }
-        }
+        // Parsed whole: absorbing can bring a second place of the net.
+        fusions.push(fusionSchema.parse(absorbing));
       });
     },
     removeFusion(input) {
