@@ -185,6 +185,26 @@ describe("the bridge's send states", () => {
       undefined,
     );
   });
+
+  test("a user message keeps its text, file and data parts and nothing else", () => {
+    const parts: PetrinautAiMessage["parts"] = [
+      { type: "text", text: "Hello" },
+      { type: "file", mediaType: "text/plain", url: "data:," },
+      { type: "data-voiceAgentReply", data: "Hi" },
+      { type: "reasoning", text: "Thinking" },
+      {
+        type: "dynamic-tool",
+        toolName: "readNet",
+        toolCallId: "t1",
+        state: "input-available",
+        input: {},
+      },
+    ];
+    const [message] = conversationViewOf(
+      inputsOf({ messages: [{ id: "u1", role: "user", parts }] }),
+    ).messages;
+    expect(message?.parts).toEqual(parts.slice(0, 3));
+  });
 });
 
 describe("the bridge's view fields", () => {

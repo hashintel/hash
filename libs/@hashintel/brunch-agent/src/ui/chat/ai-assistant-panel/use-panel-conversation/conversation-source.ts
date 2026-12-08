@@ -14,8 +14,10 @@ import type {
   ConversationActions,
   ConversationCall,
   ConversationMessage,
+  ConversationMessagePart,
   ConversationMessageStatus,
   ConversationSource,
+  ConversationUserMessagePart,
   ConversationView,
 } from "../../../../client/conversation/conversation-view";
 import type { ToolApprovalState } from "../../../../client/tools/tool-approval-state";
@@ -115,6 +117,16 @@ const envelopeMetadataOf = (metadata: PetrinautAiMessage["metadata"]) => {
   return rest;
 };
 
+/**
+ * The panel sends a user message as text alone, and a reopened one holds only
+ * what the record stored for the human: text, files and data. Anything else is
+ * left out, since a user message in the view may not carry it.
+ */
+const isUserMessagePart = (
+  part: ConversationMessagePart,
+): part is ConversationUserMessagePart =>
+  part.type === "text" || part.type === "file" || part.type.startsWith("data-");
+
 type EnvelopeCacheEntry = {
   /** A status constant or a send state, so identity compares it. */
   readonly derived:
@@ -150,7 +162,6 @@ const envelopeOf = (
   const metadata = envelopeMetadataOf(message.metadata);
   const base = {
     id: message.id,
-    parts: message.parts,
     ...(metadata === undefined ? {} : { metadata }),
   };
   const envelope: ConversationMessage =
@@ -158,9 +169,10 @@ const envelopeOf = (
       ? {
           ...base,
           role: "user",
+          parts: message.parts.filter(isUserMessagePart),
           ...(sendState === undefined ? {} : { sendState }),
         }
-      : { ...base, role: "assistant", status };
+      : { ...base, role: "assistant", parts: message.parts, status };
   envelopeCache.set(message, { derived, envelope });
   return envelope;
 };
