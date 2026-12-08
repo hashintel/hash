@@ -2,9 +2,9 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   getDocumentUri,
   getPlaceDynamicsEquationIds,
-  isEntityName,
 } from "@hashintel/petrinaut-core";
 
+import { useEntityNames } from "../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../react/editing/use-petrinaut-mutations";
 import { arcPlaceId, placeName } from "../notebook-model";
@@ -88,6 +88,7 @@ const PlaceBody: React.FC<{
   parts: BodyPartContext;
 }> = ({ net, place, parts }) => {
   const { updatePlace } = usePetrinautMutations();
+  const names = useEntityNames();
   const isReadOnly = useIsReadOnly();
   const composedEquationNames = getPlaceDynamicsEquationIds(place).map(
     (equationId) =>
@@ -102,7 +103,7 @@ const PlaceBody: React.FC<{
           sourceId={place.id}
           value={place.name}
           aria-label="Place name"
-          isValid={(draft) => isEntityName("place", draft)}
+          isValid={(draft) => names.accepts({ kind: "place" }, draft, place.id)}
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
           }
@@ -312,6 +313,7 @@ const TransitionBody: React.FC<{
   parts: BodyPartContext;
 }> = ({ net, transition, parts }) => {
   const { updateTransition } = usePetrinautMutations();
+  const names = useEntityNames();
   return (
     <>
       <FieldRow label="Name" parts={parts} partId="name">
@@ -319,7 +321,9 @@ const TransitionBody: React.FC<{
           sourceId={transition.id}
           value={transition.name}
           aria-label="Transition name"
-          isValid={(draft) => isEntityName("transition", draft)}
+          isValid={(draft) =>
+            names.accepts({ kind: "transition" }, draft, transition.id)
+          }
           onCommit={(name) =>
             updateTransition({ transitionId: transition.id, update: { name } })
           }
@@ -393,6 +397,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
   parts,
 }) => {
   const { updateType, updateTypeElement } = usePetrinautMutations();
+  const names = useEntityNames();
 
   return (
     <>
@@ -401,7 +406,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
           sourceId={color.id}
           value={color.name}
           aria-label="Type name"
-          isValid={(draft) => isEntityName("type", draft)}
+          isValid={(draft) => names.accepts({ kind: "type" }, draft, color.id)}
           onCommit={(name) =>
             updateType({ typeId: color.id, update: { name } })
           }
@@ -431,6 +436,13 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
                   sourceId={element.id}
                   value={element.name}
                   aria-label="Field name"
+                  isValid={(draft) =>
+                    names.accepts(
+                      { kind: "typeElement", typeId: color.id },
+                      draft,
+                      element.id,
+                    )
+                  }
                   onCommit={(name) =>
                     updateTypeElement({
                       typeId: color.id,
@@ -474,6 +486,7 @@ const ParameterBody: React.FC<{
   parts: BodyPartContext;
 }> = ({ parameter, parts }) => {
   const { updateParameter } = usePetrinautMutations();
+  const names = useEntityNames();
   return (
     <>
       <FieldRow label="Name" parts={parts} partId="name">
@@ -481,7 +494,9 @@ const ParameterBody: React.FC<{
           sourceId={parameter.id}
           value={parameter.name}
           aria-label="Parameter name"
-          isValid={(draft) => isEntityName("parameter", draft)}
+          isValid={(draft) =>
+            names.accepts({ kind: "parameter" }, draft, parameter.id)
+          }
           onCommit={(name) =>
             updateParameter({ parameterId: parameter.id, update: { name } })
           }
@@ -538,6 +553,7 @@ const EquationBody: React.FC<{
   parts: BodyPartContext;
 }> = ({ net, equation, parts }) => {
   const { updateDifferentialEquation } = usePetrinautMutations();
+  const names = useEntityNames();
   return (
     <>
       <FieldRow label="Name" parts={parts} partId="name">
@@ -545,7 +561,9 @@ const EquationBody: React.FC<{
           sourceId={equation.id}
           value={equation.name}
           aria-label="Equation name"
-          isValid={(draft) => isEntityName("differentialEquation", draft)}
+          isValid={(draft) =>
+            names.accepts({ kind: "differentialEquation" }, draft, equation.id)
+          }
           onCommit={(name) =>
             updateDifferentialEquation({
               equationId: equation.id,

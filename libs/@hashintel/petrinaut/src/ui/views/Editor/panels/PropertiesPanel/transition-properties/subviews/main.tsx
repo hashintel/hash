@@ -7,12 +7,12 @@ import {
   getArcEndpointKey,
   getArcEndpointPlaceId,
   type ArcEndpoint,
-  validateEntityName,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
 import { CompositionContext } from "../../../../../../../react/document/composition-context";
 import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { Section, SectionList } from "../../../../../../shared/section";
@@ -155,6 +155,7 @@ const ArcsSection: React.FC<{ direction: "input" | "output" }> = ({
 export const TransitionMainContent: React.FC = () => {
   const { transition } = useTransitionPropertiesContext();
   const { updateTransition } = usePetrinautMutations();
+  const names = useEntityNames();
 
   return (
     <SectionList>
@@ -163,7 +164,9 @@ export const TransitionMainContent: React.FC = () => {
           label="Name"
           sourceId={transition.id}
           sourceValue={transition.name}
-          validate={(value) => validateEntityName("transition", value)}
+          validate={(value) =>
+            names.validate({ kind: "transition" }, value, transition.id)
+          }
           onCommit={(name) =>
             updateTransition({
               transitionId: transition.id,

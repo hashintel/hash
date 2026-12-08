@@ -165,8 +165,22 @@ describe("useAdHocScenarioAuthoring", () => {
       authoring.current.setState(draftState);
     });
     expect(authoring.current.canSave).toBe(false);
-    expect(authoring.current.firstError).toContain("already exists");
+    expect(authoring.current.firstError).toBe(
+      "A scenario of the net is already named `MorningRush`. Every name is unique there.",
+    );
     expect(authoring.current.scenarioToSave("scenario-1")).toBeNull();
+  });
+
+  it("blocks saving on the name of another entity of the net", () => {
+    const authoring = renderAuthoring();
+    act(() => {
+      authoring.current.setName("Queue");
+      authoring.current.setState(draftState);
+    });
+    expect(authoring.current.canSave).toBe(false);
+    expect(authoring.current.firstError).toBe(
+      "A place of the net is already named `Queue`. Every name is unique there.",
+    );
   });
 
   it("keeps a code scenario's code verbatim and guards the parameters it reads", () => {

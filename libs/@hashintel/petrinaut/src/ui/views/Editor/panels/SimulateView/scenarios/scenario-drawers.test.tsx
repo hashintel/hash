@@ -297,7 +297,7 @@ describe("CreateScenarioDrawer", () => {
     expect(createButton().disabled).toBe(true);
     expect(
       screen.getAllByText(
-        'A scenario named "MorningRush" already exists. Choose a unique name.',
+        "A scenario of the net is already named `MorningRush`. Every name is unique there.",
       ).length,
     ).toBeGreaterThan(0);
 

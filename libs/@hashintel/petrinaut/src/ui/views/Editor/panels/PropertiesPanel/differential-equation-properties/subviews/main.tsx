@@ -12,9 +12,9 @@ import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
   placeUsesDifferentialEquation,
-  validateEntityName,
 } from "@hashintel/petrinaut-core";
 
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
@@ -104,6 +104,7 @@ const codeForArity = (
 export const DiffEqMainContent: React.FC = () => {
   const { differentialEquation, types, places } = useDiffEqPropertiesContext();
   const { updateDifferentialEquation } = usePetrinautMutations();
+  const names = useEntityNames();
   // The type the user picked, while the dialog asks to confirm it.
   const [pendingTypeId, setPendingTypeId] = useState<string | null>(null);
   const isReadOnly = useIsReadOnly();
@@ -158,7 +159,11 @@ export const DiffEqMainContent: React.FC = () => {
           sourceId={differentialEquation.id}
           sourceValue={differentialEquation.name}
           validate={(value) =>
-            validateEntityName("differentialEquation", value)
+            names.validate(
+              { kind: "differentialEquation" },
+              value,
+              differentialEquation.id,
+            )
           }
           onCommit={(name) =>
             updateDifferentialEquation({

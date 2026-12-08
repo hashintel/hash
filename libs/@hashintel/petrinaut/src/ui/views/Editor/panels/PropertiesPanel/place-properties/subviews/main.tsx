@@ -10,9 +10,9 @@ import {
   Tooltip,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { validateEntityName } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
@@ -76,6 +76,7 @@ const typeOptionStyle = css({
 export const PlaceMainContent: React.FC = () => {
   const { place, types } = usePlacePropertiesContext();
   const { updatePlace } = usePetrinautMutations();
+  const names = useEntityNames();
   const isReadOnly = useIsReadOnly();
   const { selectItem } = useEditorActions();
   const showAnimations = useUserSettings((settings) => settings.showAnimations);
@@ -94,7 +95,9 @@ export const PlaceMainContent: React.FC = () => {
           label="Name"
           sourceId={place.id}
           sourceValue={place.name}
-          validate={(value) => validateEntityName("place", value)}
+          validate={(value) =>
+            names.validate({ kind: "place" }, value, place.id)
+          }
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
           }

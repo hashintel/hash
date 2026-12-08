@@ -346,6 +346,8 @@ The **Diagnostics** tab in the bottom panel shows problems in your code (dynamic
 
 Above the problems, the tab reads [the class of the net](simulation.md#the-class-of-a-net): whether it is timed, how it is coloured and whether it is stochastic.
 
+A **Names** group lists every object whose name cannot stand: a name that is not written as its kind requires, or one that another object already has. Names are unique within a net, whatever the kind: a place, a transition, a token type, a differential equation, a parameter and a component instance cannot share one, and in the root net neither can a metric or a scenario. The attributes of a token type are unique within that type, the parameters of a scenario within that scenario, and components among the components. Each entry is an error and stops a run, like an error in code. Click one to open the net of its object and select it. The editor refuses a rename that would make two objects share a name, so these entries come from a net that was loaded or merged with them.
+
 Petrinaut only reports diagnostics for code surfaces that are active for the current document and graph shape. For example, a hidden firing-time editor or a transition with no coloured outputs will not produce lambda or kernel diagnostics.
 
 Diagnostics come in three severities:

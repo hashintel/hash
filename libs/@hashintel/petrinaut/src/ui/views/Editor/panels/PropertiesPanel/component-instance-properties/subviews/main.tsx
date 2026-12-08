@@ -16,11 +16,11 @@ import {
   isInterface,
   resolveComponent,
   resolveImplementation,
-  validateEntityName,
 } from "@hashintel/petrinaut-core";
 
 import { CompositionContext } from "../../../../../../../react/document/composition-context";
 import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { useMutationRefusal } from "../../../../../../../react/editing/use-mutation-refusal";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
@@ -177,6 +177,7 @@ const ComponentField: React.FC = () => {
 export const ComponentInstanceMainContent: React.FC = () => {
   const { instance, component } = useComponentInstancePropertiesContext();
   const { updateComponentInstance } = usePetrinautMutations();
+  const names = useEntityNames();
   const componentParameters = component?.parameters ?? [];
   const isDisabled = useIsReadOnly();
   const readOnlyTooltip = isDisabled ? UI_MESSAGES.READ_ONLY_MODE : undefined;
@@ -188,7 +189,9 @@ export const ComponentInstanceMainContent: React.FC = () => {
           label="Name"
           sourceId={instance.id}
           sourceValue={instance.name}
-          validate={(value) => validateEntityName("componentInstance", value)}
+          validate={(value) =>
+            names.validate({ kind: "componentInstance" }, value, instance.id)
+          }
           onCommit={(name) =>
             updateComponentInstance({
               instanceId: instance.id,

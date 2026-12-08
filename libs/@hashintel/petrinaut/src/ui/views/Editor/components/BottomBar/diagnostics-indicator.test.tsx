@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { use } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { HashIconProvider } from "@hashintel/ds-icons";
@@ -9,11 +10,15 @@ import {
   type Diagnostic,
 } from "@hashintel/petrinaut-core";
 
+import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
+import { emptySdcpn } from "../../../../../react/editing/editor-test-harness";
 import {
   DEFAULT_LANGUAGE_CLIENT_CONTEXT,
   LanguageClientContext,
 } from "../../../../../react/lsp/context";
 import { DiagnosticsIndicator } from "./diagnostics-indicator";
+
+import type { ReactNode } from "react";
 
 afterEach(cleanup);
 
@@ -159,4 +164,39 @@ it("keeps one animated icon as live diagnostics change severity", () => {
   expect(
     screen.getByRole("button", { name: "12 diagnostic issues found" }),
   ).toBe(errorButton);
+});
+
+/** The document with two places of one name, around `children`. */
+const WithSharedName = ({ children }: { children: ReactNode }) => {
+  const place = (id: string) => ({
+    id,
+    name: "Queue",
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
+  return (
+    <SDCPNContext
+      value={{
+        ...use(SDCPNContext),
+        petriNetDefinition: {
+          ...emptySdcpn,
+          places: [place("first"), place("second")],
+        },
+      }}
+    >
+      {children}
+    </SDCPNContext>
+  );
+};
+
+it("counts each name that cannot stand, as an error that stops a run", () => {
+  render(<WithSharedName>{indicator([])}</WithSharedName>);
+  expect(
+    screen
+      .getByRole("button", { name: "2 diagnostic issues found" })
+      .querySelector("[data-diagnostic-count]")?.textContent,
+  ).toBe("2");
+  expect(iconStatus()).toBe("error");
 });
