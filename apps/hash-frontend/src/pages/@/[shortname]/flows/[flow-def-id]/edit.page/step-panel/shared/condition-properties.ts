@@ -290,7 +290,11 @@ export const getReadableEntityProperties = (
       dataTypes: ontology.dataTypes,
       entityTypeIds: [entityTypeId],
       entityTypeParentIds: ontology.entityTypeParentIds,
-      entityTypes: ontology.entityTypes,
+      /* Only this type and its parents, so a long list of types isn't indexed again for each one. */
+      entityTypes: [
+        entityTypeId,
+        ...(ontology.entityTypeParentIds[entityTypeId] ?? []),
+      ].flatMap((id) => entityTypesById.get(id) ?? []),
       propertyTypes: ontology.propertyTypes,
     })) {
       const kept = toEntityProperty(property, versionedOntology);
