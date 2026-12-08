@@ -6,8 +6,8 @@
 
     uv run generate.py linear
 
-A table is written for every entity type that has its own list with a filter for changed rows
-and no `skip` reason. Each table gets an id column and a relation for every reference to another
+A table is written for every entity type that has its own list with a filter for changed rows,
+unless `vendor.yaml` names the table under `skip`. Each table gets an id column and a relation for every reference to another
 entity, and a column for every plain field.
 """
 
@@ -106,15 +106,29 @@ def table(
     return result, {"outside": outside, "left_out": left_out}
 
 
+def collected(vendor: Vendor, inventory: dict[str, dict]) -> dict[str, dict]:
+    """Return the inventory entries of the types that get a table.
+
+    A type gets a table when it has its own list with a filter for changed rows, unless
+    `vendor.yaml` names its table under `skip`.
+    """
+    offered = {
+        name: entry
+        for name, entry in inventory.items()
+        if entry["access"] == "list" and entry["changes"] == "filter"
+    }
+    skipped = set(vendor.settings.get("skip") or [])
+    unknown = skipped - {snake(entry["via"]) for entry in offered.values()}
+    if unknown:
+        sys.exit(f"`skip` names tables that the schema does not offer: {sorted(unknown)}")
+    return {name: entry for name, entry in offered.items() if snake(entry["via"]) not in skipped}
+
+
 def main() -> None:
     vendor = Vendor.load(sys.argv[1])
     schema = vendor.schema()
     inventory = json.loads(vendor.inventory_path.read_text())
-    chosen = {
-        name: entry
-        for name, entry in inventory.items()
-        if entry["access"] == "list" and entry["changes"] == "filter" and "skip" not in entry
-    }
+    chosen = collected(vendor, inventory)
     table_of = {name: snake(entry["via"]) for name, entry in chosen.items()}
 
     tables, reports = [], {}

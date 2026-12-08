@@ -15,10 +15,12 @@ Every source is made in the same order:
 1. A person writes the vendor's settings.
 2. A script downloads the vendor's API description into the vendor's folder.
 3. A script writes the inventory: everything the API offers, and how each part is reached.
-4. A person chooses what to collect. For a REST source, a person also declares the relations.
+4. A person chooses what to collect, in the vendor's settings. For a REST source, a person also declares the relations there.
 5. A script generates the source file.
 6. A script checks the source file against the description in the folder, or against the vendor's live description.
 7. A script collects with the source file and checks the data.
+
+`vendor.yaml` is the one file of a vendor that a person writes, and only steps 2 to 6 read it. Step 7 reads the source file and what a tenant brings: a secret, and the values that fill the placeholders of the paths.
 
 The source file is the result. It can be checked in three ways: against the vendor's description, row by row by dlt during a collection, and against the collected tables. [What is checked](#what-is-checked) lists the checks.
 
@@ -143,9 +145,7 @@ The file has three kinds of keys:
   - `none`: the script found no way.
 - `via` names the field to read it from. Where a type can be reached in several ways, the script keeps one of the best, which is not always the one to collect from: GitHub's `Repository` is listed with `repository.forks`.
 - `changes` says whether the list can be asked for changed rows only: `filter` when it takes a filter on the time of the last change, `sort` when it can be sorted by that time, and `none` otherwise.
-- `skip` holds the reason a type is not collected. A person writes it, and `inventory.py` keeps it.
-
-An entity type is collected when the newest source file has a table for it, skipped when its entry has a `skip` reason, and available otherwise. A type the vendor adds appears as available the next time the inventory is written.
+The inventory is generated and holds nothing a person wrote. An entity type is collected when the newest source file has a table for it, skipped when `vendor.yaml` names its table under `skip`, and available otherwise. A type the vendor adds appears as available the next time the inventory is written.
 
 ## Adding or updating a vendor
 
@@ -164,7 +164,7 @@ Run the scripts from `graphql/scripts`. Each script declares its dependencies in
    uv run inventory.py linear
    ```
 
-4. Add a `skip` reason to each entity type that is not to be collected.
+4. Under `skip` in `vendor.yaml`, name each table that is not to be collected. A comment can say why.
 5. Generate the source file:
 
    ```sh
@@ -177,15 +177,15 @@ Run the scripts from `graphql/scripts`. Each script declares its dependencies in
    uv run check_source.py linear
    ```
 
-7. Collect from the live API into a local DuckDB file and check the data. The key is read from the variable that `vendor.yaml` names:
+7. Collect from the live API into a local DuckDB file and check the data. `--secret-from` names the environment variable that holds the key:
 
    ```sh
-   LINEAR_API_KEY=... uv run run.py linear
+   LINEAR_API_KEY=... uv run run.py linear --secret-from LINEAR_API_KEY
    ```
 
 ## How a table is generated
 
-`generate.py` writes a table for every entity type with `access` `list` and `changes` `filter` that has no `skip` reason. For each field of the type:
+`generate.py` writes a table for every entity type with `access` `list` and `changes` `filter` whose table `vendor.yaml` does not name under `skip`. For each field of the type:
 
 - A reference to another entity type becomes an id column. When the referenced type has a table, the reference also becomes a relation.
 - A plain field becomes a column. A scalar gets the dlt type that `vendor.yaml` gives it, an enum is text, and a list is JSON.
@@ -246,15 +246,14 @@ A REST source differs from a GraphQL source in eight ways.
 {
   "/repos/{owner}/{repo}/issues": {
     "item": "issue",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   }
 }
 ```
 
-`item` names the schema of the list's items. `changes` is `since` when the list takes a parameter for the rows changed since a time, `sort` when it can be sorted by change time, and `none` otherwise. `parents` lists the path parameters beyond the tenant's own, so a list with a parent is read once per row of another list. `selector` names the array of the rows where the API wraps a list in an object.
+`item` names the schema of the list's items. `changes` is `since` when the list takes a parameter for the rows changed since a time, `sort` when it can be sorted by change time, and `none` otherwise. The path shows what a list needs: a placeholder is a value of the tenant, such as `owner`, or the id of a row of another list, such as `issue_number`. `selector` names the array of the rows where the API wraps a list in an object.
 
-**The tables.** `vendor.yaml` names the lists to collect under `tables`, each with its path and parameters. An OpenAPI description does not say which lists matter, and one entity appears in several lists.
+**The tables.** `vendor.yaml` names the lists to collect under `tables`, each with its path and parameters. An OpenAPI description does not say which lists matter, and one entity appears in several lists. A table that `skip` names stays defined and is not generated. A table that is filled from a skipped table has to be skipped with it, and a relation to a skipped table is left out.
 
 **The relations.** An OpenAPI description does not state relations. `vendor.yaml` declares them under `relations`, and `generate.py` copies them into the source file. A relation can use any column: a GitHub comment names its issue by the issue's address, so the relation is from `issue_comments.issue_url` to `issues.url`.
 
@@ -292,10 +291,10 @@ The steps, run from `rest/scripts`:
 uv run pin_description.py github
 uv run generate.py github
 uv run check_source.py github
-GITHUB_TOKEN=... uv run run.py github --set owner=hashintel --set repo=hash --since 2026-11-23T00:00:00Z
+GITHUB_TOKEN=... uv run run.py github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash --set org=hashintel --since 2026-11-23T00:00:00Z
 ```
 
-`check_source.py` takes `--live` and `--version` as for GraphQL.
+`check_source.py` takes `--live` and `--version` as for GraphQL. `run.py` reads the names to give with `--set` from the placeholders of the source file's paths.
 
 ## Scope
 

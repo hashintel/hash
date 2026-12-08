@@ -90,66 +90,6 @@
         }
       }
     },
-    "/gmail/v1/users/{userId}/messages": {
-      "parameters": [],
-      "get": {
-        "parameters": [
-          {
-            "name": "includeSpamTrash",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "labelIds",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "maxResults",
-            "in": "query",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "pageToken",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "userId",
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListMessagesResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/gmail/v1/users/{userId}/messages/{id}": {
       "parameters": [],
       "get": {
@@ -539,28 +479,6 @@
           "value": {
             "description": "The value of the header after the `:` separator. For example, `someuser@example.com`.",
             "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "ListMessagesResponse": {
-        "id": "ListMessagesResponse",
-        "properties": {
-          "messages": {
-            "description": "List of messages. Note that each message resource contains only an `id` and a `threadId`. Additional message details can be fetched using the messages.get method.",
-            "items": {
-              "$ref": "#/components/schemas/Message"
-            },
-            "type": "array"
-          },
-          "nextPageToken": {
-            "description": "Token to retrieve the next page of results in the list.",
-            "type": "string"
-          },
-          "resultSizeEstimate": {
-            "description": "Estimated total number of results.",
-            "format": "uint32",
-            "type": "integer"
           }
         },
         "type": "object"

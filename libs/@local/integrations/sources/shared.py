@@ -1,5 +1,6 @@
 """What the GraphQL and the REST scripts share: versions of a source file and checks of collected data."""
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -22,6 +23,20 @@ def auth_with(auth: Mapping[str, str], secret: str) -> dict[str, str]:
     A source file holds the `auth` setting of dlt's REST source without its secret.
     """
     return {**auth, SECRET_FIELD[auth["type"]]: secret}
+
+
+def path_values(spec: dict) -> list[str]:
+    """Return the names of the values a tenant gives to fill the paths of a source file.
+
+    A path names them as placeholders: `/repos/{owner}/{repo}/issues` needs `owner` and `repo`.
+    A placeholder with a dot is filled by dlt, from the row of a parent or from a cursor.
+    """
+    names: list[str] = []
+    for table in spec["resources"]:
+        for name in re.findall(r"\{(\w+)\}", table.get("endpoint", {}).get("path", "")):
+            if name not in names:
+                names.append(name)
+    return names
 
 
 def source_versions(folder: Path) -> list[int]:

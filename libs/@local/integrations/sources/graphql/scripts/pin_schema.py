@@ -7,7 +7,7 @@
 uv run pin_schema.py linear
 """
 
-import sys
+import argparse
 
 from graphql import print_schema
 from live import live_schema
@@ -15,8 +15,14 @@ from vendor import Vendor
 
 
 def main() -> None:
-    vendor = Vendor.load(sys.argv[1])
-    schema = live_schema(vendor)
+    parser = argparse.ArgumentParser(description="Downloads a vendor's schema.")
+    parser.add_argument("vendor")
+    parser.add_argument(
+        "--secret-from", metavar="VARIABLE", help="the environment variable that holds a key"
+    )
+    arguments = parser.parse_args()
+    vendor = Vendor.load(arguments.vendor)
+    schema = live_schema(vendor, arguments.secret_from)
     vendor.schema_path.write_text(print_schema(schema) + "\n")
     types = [name for name in schema.type_map if not name.startswith("__")]
     print(f"{vendor.schema_path.name}: {len(types)} types")

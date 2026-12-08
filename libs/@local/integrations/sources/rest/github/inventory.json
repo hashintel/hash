@@ -1,2042 +1,1423 @@
 {
   "/advisories": {
     "item": "global-advisory",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/agents/automations": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/agents/repos/{owner}/{repo}/automation-tags": {
     "item": "",
     "changes": "none",
-    "parents": [],
     "selector": "tags"
   },
   "/agents/repos/{owner}/{repo}/automations": {
     "item": "",
     "changes": "none",
-    "parents": [],
     "selector": "automations"
   },
   "/agents/repos/{owner}/{repo}/automations/available-triggers": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/app/hook/deliveries": {
     "item": "hook-delivery-item",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/app/installation-requests": {
     "item": "integration-installation-request",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/app/installations": {
     "item": "installation",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/codes_of_conduct": {
     "item": "code-of-conduct",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/enterprises/{enterprise}/actions/oidc/customization/properties/repo": {
     "item": "oidc-custom-property-inclusion",
-    "changes": "none",
-    "parents": [
-      "enterprise"
-    ]
+    "changes": "none"
   },
   "/enterprises/{enterprise}/code-security/configurations": {
     "item": "code-security-configuration",
-    "changes": "none",
-    "parents": [
-      "enterprise"
-    ]
+    "changes": "none"
   },
   "/enterprises/{enterprise}/code-security/configurations/defaults": {
     "item": "",
-    "changes": "none",
-    "parents": [
-      "enterprise"
-    ]
+    "changes": "none"
   },
   "/enterprises/{enterprise}/code-security/configurations/{configuration_id}/repositories": {
     "item": "code-security-configuration-repositories",
-    "changes": "none",
-    "parents": [
-      "enterprise",
-      "configuration_id"
-    ]
+    "changes": "none"
   },
   "/enterprises/{enterprise}/dependabot/alerts": {
     "item": "dependabot-alert-with-repository",
-    "changes": "sort",
-    "parents": [
-      "enterprise"
-    ]
+    "changes": "sort"
   },
   "/events": {
     "item": "event",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/gists": {
     "item": "base-gist",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/gists/public": {
     "item": "base-gist",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/gists/starred": {
     "item": "base-gist",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/gists/{gist_id}/comments": {
     "item": "gist-comment",
-    "changes": "none",
-    "parents": [
-      "gist_id"
-    ]
+    "changes": "none"
   },
   "/gists/{gist_id}/commits": {
     "item": "gist-commit",
-    "changes": "none",
-    "parents": [
-      "gist_id"
-    ]
+    "changes": "none"
   },
   "/gists/{gist_id}/forks": {
     "item": "gist-simple",
-    "changes": "none",
-    "parents": [
-      "gist_id"
-    ]
+    "changes": "none"
   },
   "/gitignore/templates": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/installation/repositories": {
     "item": "",
     "changes": "none",
-    "parents": [],
     "selector": "repositories"
   },
   "/issues": {
     "item": "issue",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/licenses": {
     "item": "license-simple",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/marketplace_listing/plans": {
     "item": "marketplace-listing-plan",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/marketplace_listing/plans/{plan_id}/accounts": {
     "item": "marketplace-purchase",
-    "changes": "sort",
-    "parents": [
-      "plan_id"
-    ]
+    "changes": "sort"
   },
   "/marketplace_listing/stubbed/plans": {
     "item": "marketplace-listing-plan",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/marketplace_listing/stubbed/plans/{plan_id}/accounts": {
     "item": "marketplace-purchase",
-    "changes": "sort",
-    "parents": [
-      "plan_id"
-    ]
+    "changes": "sort"
   },
   "/networks/{owner}/{repo}/events": {
     "item": "event",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/notifications": {
     "item": "thread",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/organizations": {
     "item": "organization-simple",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/organizations/{org}/settings/billing/budgets": {
     "item": "budget",
     "changes": "none",
-    "parents": [],
     "selector": "budgets"
   },
   "/orgs/{org}/actions/cache/usage-by-repository": {
     "item": "actions-cache-usage-by-repository",
     "changes": "none",
-    "parents": [],
     "selector": "repository_cache_usages"
   },
   "/orgs/{org}/actions/hosted-runners": {
     "item": "actions-hosted-runner",
     "changes": "none",
-    "parents": [],
     "selector": "runners"
   },
   "/orgs/{org}/actions/hosted-runners/images/custom": {
     "item": "actions-hosted-runner-custom-image",
     "changes": "none",
-    "parents": [],
     "selector": "images"
   },
   "/orgs/{org}/actions/hosted-runners/images/custom/{image_definition_id}/versions": {
     "item": "actions-hosted-runner-custom-image-version",
     "changes": "none",
-    "parents": [
-      "image_definition_id"
-    ],
     "selector": "image_versions"
   },
   "/orgs/{org}/actions/hosted-runners/images/github-owned": {
     "item": "actions-hosted-runner-curated-image",
     "changes": "none",
-    "parents": [],
     "selector": "images"
   },
   "/orgs/{org}/actions/hosted-runners/images/partner": {
     "item": "actions-hosted-runner-curated-image",
     "changes": "none",
-    "parents": [],
     "selector": "images"
   },
   "/orgs/{org}/actions/hosted-runners/machine-sizes": {
     "item": "actions-hosted-runner-machine-spec",
     "changes": "none",
-    "parents": [],
     "selector": "machine_specs"
   },
   "/orgs/{org}/actions/hosted-runners/platforms": {
     "item": "",
     "changes": "none",
-    "parents": [],
     "selector": "platforms"
   },
   "/orgs/{org}/actions/oidc/customization/properties/repo": {
     "item": "oidc-custom-property-inclusion",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/actions/permissions/repositories": {
     "item": "repository",
     "changes": "none",
-    "parents": [],
     "selector": "repositories"
   },
   "/orgs/{org}/actions/permissions/self-hosted-runners/repositories": {
     "item": "repository",
     "changes": "none",
-    "parents": [],
     "selector": "repositories"
   },
   "/orgs/{org}/actions/policies": {
     "item": "actions-policy",
     "changes": "none",
-    "parents": [],
     "selector": "policies"
   },
   "/orgs/{org}/actions/runner-groups": {
     "item": "runner-groups-org",
     "changes": "none",
-    "parents": [],
     "selector": "runner_groups"
   },
   "/orgs/{org}/actions/runner-groups/{runner_group_id}/hosted-runners": {
     "item": "actions-hosted-runner",
     "changes": "none",
-    "parents": [
-      "runner_group_id"
-    ],
     "selector": "runners"
   },
   "/orgs/{org}/actions/runner-groups/{runner_group_id}/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [
-      "runner_group_id"
-    ],
     "selector": "repositories"
   },
   "/orgs/{org}/actions/runner-groups/{runner_group_id}/runners": {
     "item": "runner",
     "changes": "none",
-    "parents": [
-      "runner_group_id"
-    ],
     "selector": "runners"
   },
   "/orgs/{org}/actions/runners": {
     "item": "runner",
     "changes": "none",
-    "parents": [],
     "selector": "runners"
   },
   "/orgs/{org}/actions/runners/downloads": {
     "item": "runner-application",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/actions/runners/{runner_id}/labels": {
     "item": "runner-label",
     "changes": "none",
-    "parents": [
-      "runner_id"
-    ],
     "selector": "labels"
   },
   "/orgs/{org}/actions/secrets": {
     "item": "organization-actions-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/orgs/{org}/actions/secrets/{secret_name}/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [
-      "secret_name"
-    ],
     "selector": "repositories"
   },
   "/orgs/{org}/actions/variables": {
     "item": "organization-actions-variable",
     "changes": "none",
-    "parents": [],
     "selector": "variables"
   },
   "/orgs/{org}/actions/variables/{name}/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [
-      "name"
-    ],
     "selector": "repositories"
   },
   "/orgs/{org}/agents/secrets": {
     "item": "organization-actions-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/orgs/{org}/agents/secrets/{secret_name}/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [
-      "secret_name"
-    ],
     "selector": "repositories"
   },
   "/orgs/{org}/agents/variables": {
     "item": "organization-actions-variable",
     "changes": "none",
-    "parents": [],
     "selector": "variables"
   },
   "/orgs/{org}/agents/variables/{name}/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [
-      "name"
-    ],
     "selector": "repositories"
   },
   "/orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}/jobs/{job_id}": {
     "item": "",
     "changes": "none",
-    "parents": [
-      "cluster",
-      "job_id"
-    ],
     "selector": "errors"
   },
   "/orgs/{org}/artifacts/{subject_digest}/metadata/deployment-records": {
     "item": "artifact-deployment-record",
     "changes": "none",
-    "parents": [
-      "subject_digest"
-    ],
     "selector": "deployment_records"
   },
   "/orgs/{org}/artifacts/{subject_digest}/metadata/storage-records": {
     "item": "",
     "changes": "none",
-    "parents": [
-      "subject_digest"
-    ],
     "selector": "storage_records"
   },
   "/orgs/{org}/attestations/repositories": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/blocks": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/campaigns": {
     "item": "campaign-summary",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/orgs/{org}/code-scanning/alerts": {
     "item": "code-scanning-organization-alert-items",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/orgs/{org}/code-security/configurations": {
     "item": "code-security-configuration",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/code-security/configurations/defaults": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/code-security/configurations/{configuration_id}/repositories": {
     "item": "code-security-configuration-repositories",
-    "changes": "none",
-    "parents": [
-      "configuration_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/codespaces": {
     "item": "codespace",
     "changes": "none",
-    "parents": [],
     "selector": "codespaces"
   },
   "/orgs/{org}/codespaces/secrets": {
     "item": "codespaces-org-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/orgs/{org}/codespaces/secrets/{secret_name}/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [
-      "secret_name"
-    ],
     "selector": "repositories"
   },
   "/orgs/{org}/copilot/coding-agent/permissions/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [],
     "selector": "repositories"
   },
   "/orgs/{org}/dependabot/alerts": {
     "item": "dependabot-alert-with-repository",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/orgs/{org}/dependabot/secrets": {
     "item": "organization-dependabot-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/orgs/{org}/dependabot/secrets/{secret_name}/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [
-      "secret_name"
-    ],
     "selector": "repositories"
   },
   "/orgs/{org}/docker/conflicts": {
     "item": "package",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/events": {
     "item": "event",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/failed_invitations": {
     "item": "organization-invitation",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/hooks": {
     "item": "org-hook",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/hooks/{hook_id}/deliveries": {
     "item": "hook-delivery-item",
-    "changes": "none",
-    "parents": [
-      "hook_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/insights/api/route-stats/{actor_type}/{actor_id}": {
     "item": "",
-    "changes": "none",
-    "parents": [
-      "actor_type",
-      "actor_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/insights/api/subject-stats": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/insights/api/time-stats": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/insights/api/time-stats/users/{user_id}": {
     "item": "",
-    "changes": "none",
-    "parents": [
-      "user_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/insights/api/time-stats/{actor_type}/{actor_id}": {
     "item": "",
-    "changes": "none",
-    "parents": [
-      "actor_type",
-      "actor_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/insights/api/user-stats/{user_id}": {
     "item": "",
-    "changes": "none",
-    "parents": [
-      "user_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/installations": {
     "item": "installation",
     "changes": "none",
-    "parents": [],
     "selector": "installations"
   },
   "/orgs/{org}/invitations": {
     "item": "organization-invitation",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/invitations/{invitation_id}/teams": {
     "item": "team",
-    "changes": "none",
-    "parents": [
-      "invitation_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/issue-fields": {
     "item": "issue-field",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/issue-types": {
     "item": "issue-type",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/issues": {
     "item": "issue",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/orgs/{org}/members": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/members/{username}/codespaces": {
     "item": "codespace",
     "changes": "none",
-    "parents": [
-      "username"
-    ],
     "selector": "codespaces"
   },
   "/orgs/{org}/migrations": {
     "item": "migration",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/migrations/{migration_id}/repositories": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": [
-      "migration_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/organization-roles": {
     "item": "organization-role",
     "changes": "none",
-    "parents": [],
     "selector": "roles"
   },
   "/orgs/{org}/organization-roles/{role_id}/teams": {
     "item": "team-role-assignment",
-    "changes": "none",
-    "parents": [
-      "role_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/organization-roles/{role_id}/users": {
     "item": "user-role-assignment",
-    "changes": "none",
-    "parents": [
-      "role_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/outside_collaborators": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/packages": {
     "item": "package",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/packages/{package_type}/{package_name}/versions": {
     "item": "package-version",
-    "changes": "none",
-    "parents": [
-      "package_type",
-      "package_name"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/personal-access-token-requests": {
     "item": "organization-programmatic-access-grant-request",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/personal-access-token-requests/{pat_request_id}/repositories": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": [
-      "pat_request_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/personal-access-tokens": {
     "item": "organization-programmatic-access-grant",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/personal-access-tokens/{pat_id}/repositories": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": [
-      "pat_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/private-registries": {
     "item": "org-private-registry-configuration",
     "changes": "none",
-    "parents": [],
     "selector": "configurations"
   },
   "/orgs/{org}/projectsV2": {
     "item": "projects-v2",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/projectsV2/{project_number}/fields": {
     "item": "projects-v2-field",
-    "changes": "none",
-    "parents": [
-      "project_number"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/projectsV2/{project_number}/items": {
     "item": "projects-v2-item-with-content",
-    "changes": "none",
-    "parents": [
-      "project_number"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/projectsV2/{project_number}/views/{view_number}/items": {
     "item": "projects-v2-item-with-content",
-    "changes": "none",
-    "parents": [
-      "project_number",
-      "view_number"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/properties/installations": {
     "item": "organization-external-property-installation",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/properties/installations/schema": {
     "item": "external-property",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/properties/schema": {
     "item": "custom-property",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/properties/values": {
     "item": "org-repo-custom-property-values",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/public_members": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/repos": {
     "item": "minimal-repository",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/orgs/{org}/rulesets": {
     "item": "repository-ruleset",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/rulesets/rule-suites": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/rulesets/{ruleset_id}/history": {
     "item": "ruleset-version",
-    "changes": "none",
-    "parents": [
-      "ruleset_id"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/secret-scanning/alerts": {
     "item": "organization-secret-scanning-alert",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/orgs/{org}/secret-scanning/custom-patterns": {
     "item": "secret-scanning-custom-pattern-with-dry-run",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/orgs/{org}/security-advisories": {
     "item": "repository-advisory",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/orgs/{org}/security-managers": {
     "item": "team-simple",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/settings/immutable-releases/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [],
     "selector": "repositories"
   },
   "/orgs/{org}/settings/network-configurations": {
     "item": "network-configuration",
     "changes": "none",
-    "parents": [],
     "selector": "network_configurations"
   },
   "/orgs/{org}/teams": {
     "item": "team",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/orgs/{org}/teams/{team_slug}/invitations": {
     "item": "organization-invitation",
-    "changes": "none",
-    "parents": [
-      "team_slug"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/teams/{team_slug}/members": {
     "item": "team-member",
-    "changes": "none",
-    "parents": [
-      "team_slug"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/teams/{team_slug}/repos": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": [
-      "team_slug"
-    ]
+    "changes": "none"
   },
   "/orgs/{org}/teams/{team_slug}/teams": {
     "item": "team",
-    "changes": "none",
-    "parents": [
-      "team_slug"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/actions/artifacts": {
     "item": "artifact",
     "changes": "none",
-    "parents": [],
     "selector": "artifacts"
   },
   "/repos/{owner}/{repo}/actions/caches": {
     "item": "",
     "changes": "none",
-    "parents": [],
     "selector": "actions_caches"
   },
   "/repos/{owner}/{repo}/actions/concurrency_groups": {
     "item": "",
     "changes": "none",
-    "parents": [],
     "selector": "concurrency_groups"
   },
   "/repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}": {
     "item": "",
     "changes": "none",
-    "parents": [
-      "concurrency_group_name"
-    ],
     "selector": "group_members"
   },
   "/repos/{owner}/{repo}/actions/organization-secrets": {
     "item": "actions-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/repos/{owner}/{repo}/actions/organization-variables": {
     "item": "actions-variable",
     "changes": "none",
-    "parents": [],
     "selector": "variables"
   },
   "/repos/{owner}/{repo}/actions/policies": {
     "item": "actions-policy",
     "changes": "none",
-    "parents": [],
     "selector": "policies"
   },
   "/repos/{owner}/{repo}/actions/runners": {
     "item": "runner",
     "changes": "none",
-    "parents": [],
     "selector": "runners"
   },
   "/repos/{owner}/{repo}/actions/runners/downloads": {
     "item": "runner-application",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/actions/runners/{runner_id}/labels": {
     "item": "runner-label",
     "changes": "none",
-    "parents": [
-      "runner_id"
-    ],
     "selector": "labels"
   },
   "/repos/{owner}/{repo}/actions/runs": {
     "item": "workflow-run",
     "changes": "none",
-    "parents": [],
     "selector": "workflow_runs"
   },
   "/repos/{owner}/{repo}/actions/runs/{run_id}/approvals": {
     "item": "environment-approvals",
-    "changes": "none",
-    "parents": [
-      "run_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/actions/runs/{run_id}/artifacts": {
     "item": "artifact",
     "changes": "none",
-    "parents": [
-      "run_id"
-    ],
     "selector": "artifacts"
   },
   "/repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs": {
     "item": "job",
     "changes": "none",
-    "parents": [
-      "run_id",
-      "attempt_number"
-    ],
     "selector": "jobs"
   },
   "/repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups": {
     "item": "",
     "changes": "none",
-    "parents": [
-      "run_id"
-    ],
     "selector": "concurrency_groups"
   },
   "/repos/{owner}/{repo}/actions/runs/{run_id}/jobs": {
     "item": "job",
     "changes": "none",
-    "parents": [
-      "run_id"
-    ],
     "selector": "jobs"
   },
   "/repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments": {
     "item": "pending-deployment",
-    "changes": "none",
-    "parents": [
-      "run_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/actions/secrets": {
     "item": "actions-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/repos/{owner}/{repo}/actions/variables": {
     "item": "actions-variable",
     "changes": "none",
-    "parents": [],
     "selector": "variables"
   },
   "/repos/{owner}/{repo}/actions/workflows": {
     "item": "workflow",
     "changes": "none",
-    "parents": [],
     "selector": "workflows"
   },
   "/repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs": {
     "item": "workflow-run",
     "changes": "none",
-    "parents": [
-      "workflow_id"
-    ],
     "selector": "workflow_runs"
   },
   "/repos/{owner}/{repo}/activity": {
     "item": "activity",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/agents/organization-secrets": {
     "item": "actions-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/repos/{owner}/{repo}/agents/organization-variables": {
     "item": "actions-variable",
     "changes": "none",
-    "parents": [],
     "selector": "variables"
   },
   "/repos/{owner}/{repo}/agents/secrets": {
     "item": "actions-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/repos/{owner}/{repo}/agents/variables": {
     "item": "actions-variable",
     "changes": "none",
-    "parents": [],
     "selector": "variables"
   },
   "/repos/{owner}/{repo}/assignees": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/autolinks": {
     "item": "autolink",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/branches": {
     "item": "short-branch",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts": {
     "item": "",
-    "changes": "none",
-    "parents": [
-      "branch"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps": {
     "item": "integration",
-    "changes": "none",
-    "parents": [
-      "branch"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams": {
     "item": "team",
-    "changes": "none",
-    "parents": [
-      "branch"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": [
-      "branch"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/check-runs/{check_run_id}/annotations": {
     "item": "check-annotation",
-    "changes": "none",
-    "parents": [
-      "check_run_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/check-suites/{check_suite_id}/check-runs": {
     "item": "check-run",
     "changes": "none",
-    "parents": [
-      "check_suite_id"
-    ],
     "selector": "check_runs"
   },
   "/repos/{owner}/{repo}/code-quality/findings": {
     "item": "code-quality-finding",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/code-scanning/alerts": {
     "item": "code-scanning-alert-items",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/repos/{owner}/{repo}/code-scanning/alerts/{alert_number}/instances": {
     "item": "code-scanning-alert-instance-list",
-    "changes": "none",
-    "parents": [
-      "alert_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/code-scanning/analyses": {
     "item": "code-scanning-analysis",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/code-scanning/codeql/databases": {
     "item": "code-scanning-codeql-database",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/codespaces": {
     "item": "codespace",
     "changes": "none",
-    "parents": [],
     "selector": "codespaces"
   },
   "/repos/{owner}/{repo}/codespaces/devcontainers": {
     "item": "",
     "changes": "none",
-    "parents": [],
     "selector": "devcontainers"
   },
   "/repos/{owner}/{repo}/codespaces/machines": {
     "item": "codespace-machine",
     "changes": "none",
-    "parents": [],
     "selector": "machines"
   },
   "/repos/{owner}/{repo}/codespaces/secrets": {
     "item": "repo-codespaces-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/repos/{owner}/{repo}/collaborators": {
     "item": "collaborator",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/comments": {
     "item": "commit-comment",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/comments/{comment_id}/reactions": {
     "item": "reaction",
-    "changes": "none",
-    "parents": [
-      "comment_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/commits": {
     "item": "commit",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/commits/{commit_sha}/branches-where-head": {
     "item": "branch-short",
-    "changes": "none",
-    "parents": [
-      "commit_sha"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/commits/{commit_sha}/comments": {
     "item": "commit-comment",
-    "changes": "none",
-    "parents": [
-      "commit_sha"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/commits/{commit_sha}/pulls": {
     "item": "pull-request-simple",
-    "changes": "none",
-    "parents": [
-      "commit_sha"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/commits/{ref}/check-runs": {
     "item": "check-run",
     "changes": "none",
-    "parents": [
-      "ref"
-    ],
     "selector": "check_runs"
   },
   "/repos/{owner}/{repo}/commits/{ref}/check-suites": {
     "item": "check-suite",
     "changes": "none",
-    "parents": [
-      "ref"
-    ],
     "selector": "check_suites"
   },
   "/repos/{owner}/{repo}/commits/{ref}/status": {
     "item": "simple-commit-status",
     "changes": "none",
-    "parents": [
-      "ref"
-    ],
     "selector": "statuses"
   },
   "/repos/{owner}/{repo}/commits/{ref}/statuses": {
     "item": "status",
-    "changes": "none",
-    "parents": [
-      "ref"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/contributors": {
     "item": "contributor",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/dependabot/alerts": {
     "item": "dependabot-alert",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/repos/{owner}/{repo}/dependabot/secrets": {
     "item": "dependabot-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/repos/{owner}/{repo}/dependency-graph/compare/{basehead}": {
     "item": "",
-    "changes": "none",
-    "parents": [
-      "basehead"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/deployments": {
     "item": "deployment",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/deployments/{deployment_id}/statuses": {
     "item": "deployment-status",
-    "changes": "none",
-    "parents": [
-      "deployment_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/environments": {
     "item": "environment",
     "changes": "none",
-    "parents": [],
     "selector": "environments"
   },
   "/repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies": {
     "item": "deployment-branch-policy",
     "changes": "none",
-    "parents": [
-      "environment_name"
-    ],
     "selector": "branch_policies"
   },
   "/repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules": {
     "item": "deployment-protection-rule",
     "changes": "none",
-    "parents": [
-      "environment_name"
-    ],
     "selector": "custom_deployment_protection_rules"
   },
   "/repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules/apps": {
     "item": "custom-deployment-rule-app",
     "changes": "none",
-    "parents": [
-      "environment_name"
-    ],
     "selector": "available_custom_deployment_protection_rule_integrations"
   },
   "/repos/{owner}/{repo}/environments/{environment_name}/secrets": {
     "item": "actions-secret",
     "changes": "none",
-    "parents": [
-      "environment_name"
-    ],
     "selector": "secrets"
   },
   "/repos/{owner}/{repo}/environments/{environment_name}/variables": {
     "item": "actions-variable",
     "changes": "none",
-    "parents": [
-      "environment_name"
-    ],
     "selector": "variables"
   },
   "/repos/{owner}/{repo}/events": {
     "item": "event",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/forks": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/git/matching-refs/{ref}": {
     "item": "git-ref",
-    "changes": "none",
-    "parents": [
-      "ref"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/hooks": {
     "item": "hook",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/hooks/{hook_id}/deliveries": {
     "item": "hook-delivery-item",
-    "changes": "none",
-    "parents": [
-      "hook_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/import/authors": {
     "item": "porter-author",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/import/large_files": {
     "item": "porter-large-file",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/interaction-limits/pulls/bypass-list": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/invitations": {
     "item": "repository-invitation",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issue-types": {
     "item": "issue-type",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues": {
     "item": "issue",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/issues/comments": {
     "item": "issue-comment",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/issues/comments/{comment_id}/reactions": {
     "item": "reaction",
-    "changes": "none",
-    "parents": [
-      "comment_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/events": {
     "item": "issue-event",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/artifacts": {
     "item": "issue-artifact",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/comments": {
     "item": "issue-comment",
-    "changes": "since",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by": {
     "item": "issue",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocking": {
     "item": "issue",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/events": {
     "item": "issue-event-for-issue",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/issue-field-values": {
     "item": "issue-field-value",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/labels": {
     "item": "label",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/reactions": {
     "item": "reaction",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/relates_to": {
     "item": "issue",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/sub_issues": {
     "item": "issue",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/suggestions": {
     "item": "issue-suggestion",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/issues/{issue_number}/timeline": {
     "item": "timeline-issue-events",
-    "changes": "none",
-    "parents": [
-      "issue_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/keys": {
     "item": "deploy-key",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/labels": {
     "item": "label",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/milestones": {
     "item": "milestone",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/milestones/{milestone_number}/labels": {
     "item": "label",
-    "changes": "none",
-    "parents": [
-      "milestone_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/notifications": {
     "item": "thread",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/pages/builds": {
     "item": "page-build",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/planning-statuses": {
     "item": "planning-status",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/properties/values": {
     "item": "custom-property-value",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/pulls": {
     "item": "pull-request-simple",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/repos/{owner}/{repo}/pulls/comments": {
     "item": "pull-request-review-comment",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions": {
     "item": "reaction",
-    "changes": "none",
-    "parents": [
-      "comment_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/pulls/{pull_number}/comments": {
     "item": "pull-request-review-comment",
-    "changes": "since",
-    "parents": [
-      "pull_number"
-    ]
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/pulls/{pull_number}/commits": {
     "item": "commit",
-    "changes": "none",
-    "parents": [
-      "pull_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/pulls/{pull_number}/files": {
     "item": "diff-entry",
-    "changes": "none",
-    "parents": [
-      "pull_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/pulls/{pull_number}/reviews": {
     "item": "pull-request-review",
-    "changes": "none",
-    "parents": [
-      "pull_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/comments": {
     "item": "review-comment",
-    "changes": "none",
-    "parents": [
-      "pull_number",
-      "review_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/releases": {
     "item": "release",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/releases/{release_id}/assets": {
     "item": "release-asset",
-    "changes": "none",
-    "parents": [
-      "release_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/releases/{release_id}/reactions": {
     "item": "reaction",
-    "changes": "none",
-    "parents": [
-      "release_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/rules/branches/{branch}": {
     "item": "repository-rule-detailed",
-    "changes": "none",
-    "parents": [
-      "branch"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/rulesets": {
     "item": "repository-ruleset",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/rulesets/rule-suites": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/rulesets/{ruleset_id}/history": {
     "item": "ruleset-version",
-    "changes": "none",
-    "parents": [
-      "ruleset_id"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/secret-scanning/alerts": {
     "item": "secret-scanning-alert",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/repos/{owner}/{repo}/secret-scanning/alerts/{alert_number}/locations": {
     "item": "secret-scanning-location",
-    "changes": "none",
-    "parents": [
-      "alert_number"
-    ]
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/secret-scanning/custom-patterns": {
     "item": "secret-scanning-custom-pattern-with-dry-run",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/repos/{owner}/{repo}/security-advisories": {
     "item": "repository-advisory",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments": {
     "item": "repository-advisory-comment",
-    "changes": "since",
-    "parents": [
-      "ghsa_id"
-    ]
+    "changes": "since"
   },
   "/repos/{owner}/{repo}/stacks": {
     "item": "pull-request-stack-minimal",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/stargazers/history": {
     "item": "stargazer-history",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/stats/code_frequency": {
     "item": "code-frequency-stat",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/stats/commit_activity": {
     "item": "commit-activity",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/stats/contributors": {
     "item": "contributor-activity",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/stats/punch_card": {
     "item": "code-frequency-stat",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/subscribers": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/tags": {
     "item": "tag",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/teams": {
     "item": "team",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/traffic/popular/paths": {
     "item": "content-traffic",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repos/{owner}/{repo}/traffic/popular/referrers": {
     "item": "referrer-traffic",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/repositories": {
     "item": "minimal-repository",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/search/code": {
     "item": "code-search-result-item",
     "changes": "none",
-    "parents": [],
     "selector": "items"
   },
   "/search/commits": {
     "item": "commit-search-result-item",
     "changes": "none",
-    "parents": [],
     "selector": "items"
   },
   "/search/labels": {
     "item": "label-search-result-item",
     "changes": "sort",
-    "parents": [],
     "selector": "items"
   },
   "/search/repositories": {
     "item": "repo-search-result-item",
     "changes": "sort",
-    "parents": [],
     "selector": "items"
   },
   "/search/topics": {
     "item": "topic-search-result-item",
     "changes": "none",
-    "parents": [],
     "selector": "items"
   },
   "/search/users": {
     "item": "user-search-result-item",
     "changes": "none",
-    "parents": [],
     "selector": "items"
   },
   "/teams/{team_id}/invitations": {
     "item": "organization-invitation",
-    "changes": "none",
-    "parents": [
-      "team_id"
-    ]
+    "changes": "none"
   },
   "/teams/{team_id}/members": {
     "item": "team-member",
-    "changes": "none",
-    "parents": [
-      "team_id"
-    ]
+    "changes": "none"
   },
   "/teams/{team_id}/repos": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": [
-      "team_id"
-    ]
+    "changes": "none"
   },
   "/teams/{team_id}/teams": {
     "item": "team",
-    "changes": "none",
-    "parents": [
-      "team_id"
-    ]
+    "changes": "none"
   },
   "/user/blocks": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/codespaces": {
     "item": "codespace",
     "changes": "none",
-    "parents": [],
     "selector": "codespaces"
   },
   "/user/codespaces/secrets": {
     "item": "codespaces-secret",
     "changes": "none",
-    "parents": [],
     "selector": "secrets"
   },
   "/user/codespaces/secrets/{secret_name}/repositories": {
     "item": "minimal-repository",
     "changes": "none",
-    "parents": [
-      "secret_name"
-    ],
     "selector": "repositories"
   },
   "/user/codespaces/{codespace_name}/machines": {
     "item": "codespace-machine",
     "changes": "none",
-    "parents": [
-      "codespace_name"
-    ],
     "selector": "machines"
   },
   "/user/docker/conflicts": {
     "item": "package",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/emails": {
     "item": "email",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/followers": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/following": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/gpg_keys": {
     "item": "gpg-key",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/installations": {
     "item": "installation",
     "changes": "none",
-    "parents": [],
     "selector": "installations"
   },
   "/user/installations/{installation_id}/repositories": {
     "item": "",
     "changes": "none",
-    "parents": [
-      "installation_id"
-    ],
     "selector": "repositories"
   },
   "/user/issue-fields": {
     "item": "user-issue-field",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/issue-types": {
     "item": "issue-type",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/issues": {
     "item": "issue",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/user/keys": {
     "item": "key",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/marketplace_purchases": {
     "item": "user-marketplace-purchase",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/marketplace_purchases/stubbed": {
     "item": "user-marketplace-purchase",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/memberships/orgs": {
     "item": "org-membership",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/migrations": {
     "item": "migration",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/migrations/{migration_id}/repositories": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": [
-      "migration_id"
-    ]
+    "changes": "none"
   },
   "/user/orgs": {
     "item": "organization-simple",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/packages": {
     "item": "package",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/packages/{package_type}/{package_name}/versions": {
     "item": "package-version",
-    "changes": "none",
-    "parents": [
-      "package_type",
-      "package_name"
-    ]
+    "changes": "none"
   },
   "/user/public_emails": {
     "item": "email",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/repos": {
     "item": "repository",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/user/repository_invitations": {
     "item": "repository-invitation",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/social_accounts": {
     "item": "social-account",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/ssh_signing_keys": {
     "item": "ssh-signing-key",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/starred": {
     "item": "repository",
-    "changes": "sort",
-    "parents": []
+    "changes": "sort"
   },
   "/user/subscriptions": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/user/teams": {
     "item": "team-full",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   },
   "/users": {
     "item": "simple-user",
-    "changes": "since",
-    "parents": []
+    "changes": "since"
   },
   "/users/{username}/docker/conflicts": {
     "item": "package",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/events": {
     "item": "event",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/events/orgs/{org}": {
     "item": "event",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/events/public": {
     "item": "event",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/followers": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/following": {
     "item": "simple-user",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/gists": {
     "item": "base-gist",
-    "changes": "since",
-    "parents": [
-      "username"
-    ]
+    "changes": "since"
   },
   "/users/{username}/gpg_keys": {
     "item": "gpg-key",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/keys": {
     "item": "key-simple",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/orgs": {
     "item": "organization-simple",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/packages": {
     "item": "package",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/packages/{package_type}/{package_name}/versions": {
     "item": "package-version",
-    "changes": "none",
-    "parents": [
-      "package_type",
-      "package_name",
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/projectsV2": {
     "item": "projects-v2",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/projectsV2/{project_number}/fields": {
     "item": "projects-v2-field",
-    "changes": "none",
-    "parents": [
-      "project_number",
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/projectsV2/{project_number}/items": {
     "item": "projects-v2-item-with-content",
-    "changes": "none",
-    "parents": [
-      "project_number",
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/projectsV2/{project_number}/views/{view_number}/items": {
     "item": "projects-v2-item-with-content",
-    "changes": "none",
-    "parents": [
-      "project_number",
-      "username",
-      "view_number"
-    ]
+    "changes": "none"
   },
   "/users/{username}/received_events": {
     "item": "event",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/received_events/public": {
     "item": "event",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/repos": {
     "item": "minimal-repository",
-    "changes": "sort",
-    "parents": [
-      "username"
-    ]
+    "changes": "sort"
   },
   "/users/{username}/social_accounts": {
     "item": "social-account",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/ssh_signing_keys": {
     "item": "ssh-signing-key",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/users/{username}/subscriptions": {
     "item": "minimal-repository",
-    "changes": "none",
-    "parents": [
-      "username"
-    ]
+    "changes": "none"
   },
   "/versions": {
     "item": "",
-    "changes": "none",
-    "parents": []
+    "changes": "none"
   }
 }

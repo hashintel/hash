@@ -7,8 +7,7 @@
     uv run pin_description.py github
 
 `inventory.json` gets one entry per list of the description. `description.json` gets the lists
-that `vendor.yaml` names as tables, with every schema they refer to. A `skip` reason that a
-person wrote into an existing inventory is kept.
+that `vendor.yaml` names as tables, with every schema they refer to.
 """
 
 import json
@@ -36,16 +35,9 @@ def main() -> None:
             changes = "sort"
         else:
             changes = "none"
-        placeholders = [name for name, found in parameters.items() if found.get("in") == "path"]
-        entry = {
-            "item": items.get("$ref", "").split("/")[-1],
-            "changes": changes,
-            "parents": [name for name in placeholders if name not in settings["scope"]],
-        }
+        entry = {"item": items.get("$ref", "").split("/")[-1], "changes": changes}
         if selector:
             entry["selector"] = selector
-        if "skip" in previous.get(path, {}):
-            entry["skip"] = previous[path]["skip"]
         inventory[path] = entry
     vendor.inventory_path.write_text(json.dumps(inventory, indent=2) + "\n")
 
@@ -54,7 +46,7 @@ def main() -> None:
 
     counts: dict[str, int] = {}
     for entry in inventory.values():
-        key = f"changes by {entry['changes']}" + (", below a parent" if entry["parents"] else "")
+        key = f"changes by {entry['changes']}"
         counts[key] = counts.get(key, 0) + 1
     print(f"description {description.spec['info']['version']}: {len(inventory)} lists")
     for key, count in sorted(counts.items()):

@@ -3,9 +3,8 @@
 name: linear
 url: https://api.linear.app/graphql
 
-# The environment variable that holds the API key, and how it is sent: the
-# `auth` setting of dlt's REST source, without the key.
-key_variable: LINEAR_API_KEY
+# How the API key is sent: the `auth` setting of dlt's REST source, without the
+# key.
 auth:
   type: api_key
   name: Authorization
@@ -42,3 +41,7 @@ scalars:
   TimelessDate: date
   JSON: json
   JSONObject: json
+
+# Tables that the schema offers and that are not collected, by the name of
+# their table.
+skip: []

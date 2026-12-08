@@ -6,8 +6,7 @@
 
     uv run inventory.py linear
 
-The script writes `access`, `via` and `changes` of each entry. A `skip` reason that a person
-wrote into an existing inventory is kept.
+The script writes `access`, `via` and `changes` of each entry.
 """
 
 import json
@@ -122,10 +121,9 @@ def main() -> None:
     )
     inventory = {}
     for type_name in entities:
-        entry = dict(found.get(type_name, {"access": "none", "via": "", "changes": "none"}))
-        if "skip" in previous.get(type_name, {}):
-            entry["skip"] = previous[type_name]["skip"]
-        inventory[type_name] = entry
+        inventory[type_name] = dict(
+            found.get(type_name, {"access": "none", "via": "", "changes": "none"})
+        )
     vendor.inventory_path.write_text(json.dumps(inventory, indent=2) + "\n")
 
     counts: dict[str, int] = {}

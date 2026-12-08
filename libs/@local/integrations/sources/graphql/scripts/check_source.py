@@ -37,11 +37,14 @@ def main() -> None:
     parser.add_argument(
         "--version", type=int, help="the version of the source file; the newest when omitted"
     )
+    parser.add_argument(
+        "--secret-from", metavar="VARIABLE", help="the environment variable that holds a key"
+    )
     arguments = parser.parse_args()
 
     vendor = Vendor.load(arguments.vendor)
     if arguments.live:
-        schema = live_schema(vendor)
+        schema = live_schema(vendor, arguments.secret_from)
         same = print_schema(schema) + "\n" == vendor.schema_path.read_text()
         print(f"live schema of {vendor.settings['url']}")
         print(f"the schema in the folder is {'the same' if same else 'older: run pin_schema.py'}")

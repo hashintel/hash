@@ -4,10 +4,11 @@
 # ///
 """Collects a vendor's tables from its live API into a local DuckDB file, twice, and checks the data.
 
-    uv run run.py github --set owner=hashintel --set repo=hash --since 2026-11-23T00:00:00Z
+    uv run run.py github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
 
-`--set` gives the tenant's settings that fill the placeholders of the paths. `--since` is where
-the first collection starts; without it, everything is collected. After the first collection
+`--secret-from` names the environment variable that holds the tenant's token. `--set` gives the
+tenant's values that fill the placeholders of the paths. `--since` is where the first collection
+starts; without it, everything is collected. Only the source file is read: `vendor.yaml` is not. After the first collection
 the script checks that no key repeats and counts, for each relation, the values that have no row
 in the referenced table. The second collection shows what the cursors leave to fetch. Without
 `--data-dir` the collected data is deleted when the script ends.
@@ -22,7 +23,7 @@ from pathlib import Path
 
 import dlt
 import yaml
-from vendor import Vendor, shared
+from vendor import REST, shared
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -34,6 +35,12 @@ DATASET = "collected"
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("vendor")
+    parser.add_argument(
+        "--secret-from",
+        required=True,
+        metavar="VARIABLE",
+        help="the environment variable that holds the token",
+    )
     parser.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", dest="scope")
     parser.add_argument("--since", help="where the first collection starts, as a timestamp")
     parser.add_argument("--tables", help="comma-separated table names; all tables when omitted")
@@ -43,17 +50,15 @@ def main() -> None:
     )
     arguments = parser.parse_args()
 
-    vendor = Vendor.load(arguments.vendor)
-    settings = vendor.settings
+    source_path = shared.source_path(REST / arguments.vendor, arguments.version)
+    spec = yaml.safe_load(source_path.read_text())
     scope = dict(pair.split("=", 1) for pair in arguments.scope)
-    missing = [name for name in settings["scope"] if name not in scope]
+    missing = [name for name in shared.path_values(spec) if name not in scope]
     if missing:
         sys.exit(f"give {', '.join(missing)} with --set")
-    key = os.environ.get(settings["key_variable"])
+    key = os.environ.get(arguments.secret_from)
     if not key:
-        sys.exit(f"set {settings['key_variable']} to a token")
-    source_path = vendor.source_path(arguments.version)
-    spec = yaml.safe_load(source_path.read_text())
+        sys.exit(f"set {arguments.secret_from} to a token")
     names = [table["name"] for table in spec["resources"] if "columns" in table]
     if arguments.tables:
         names = [name for name in names if name in arguments.tables.split(",")]
@@ -63,7 +68,7 @@ def main() -> None:
         data = arguments.data_dir or Path(temporary)
         data.mkdir(parents=True, exist_ok=True)
         pipeline = dlt.pipeline(
-            pipeline_name=f"sources_{settings['name']}",
+            pipeline_name=f"sources_{spec['name']}",
             destination=dlt.destinations.duckdb(str(data / "data.duckdb")),
             dataset_name=DATASET,
             pipelines_dir=str(data / "pipelines"),

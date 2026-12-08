@@ -4,8 +4,11 @@
 # ///
 """Collects a vendor's tables from its live API into a local DuckDB file, twice, and checks the data.
 
-    uv run run.py linear
-    uv run run.py linear --tables issues,users --data-dir /tmp/linear
+    uv run run.py linear --secret-from LINEAR_API_KEY
+    uv run run.py linear --secret-from LINEAR_API_KEY --tables issues,users --data-dir /tmp/linear
+
+`--secret-from` names the environment variable that holds the tenant's key. Only the source file
+is read: `vendor.yaml` is not.
 
 Each table is collected by itself, so a table the key cannot read is reported and the others
 still load. After the first collection the script checks that no id repeats and counts, for each
@@ -22,7 +25,7 @@ from pathlib import Path
 
 import dlt
 import yaml
-from vendor import Vendor, shared
+from vendor import GRAPHQL, shared
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -66,6 +69,12 @@ def collect(table: str, source_path: Path, post: Post, folder: Path) -> tuple[in
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("vendor")
+    parser.add_argument(
+        "--secret-from",
+        required=True,
+        metavar="VARIABLE",
+        help="the environment variable that holds the key",
+    )
     parser.add_argument("--tables", help="comma-separated table names; all tables when omitted")
     parser.add_argument("--data-dir", type=Path, help="keep the collected data in this folder")
     parser.add_argument(
@@ -73,14 +82,12 @@ def main() -> None:
     )
     arguments = parser.parse_args()
 
-    vendor = Vendor.load(arguments.vendor)
-    settings = vendor.settings
-    source_path = vendor.source_path(arguments.version)
+    source_path = shared.source_path(GRAPHQL / arguments.vendor, arguments.version)
     spec = yaml.safe_load(source_path.read_text())
     print(f"collecting {source_path.name}")
-    key = os.environ.get(settings["key_variable"])
+    key = os.environ.get(arguments.secret_from)
     if not key:
-        sys.exit(f"set {settings['key_variable']} to an API key")
+        sys.exit(f"set {arguments.secret_from} to an API key")
     post = http_post(spec["client"], key)
     names = [table["name"] for table in spec["resources"]]
     if arguments.tables:

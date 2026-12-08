@@ -8,9 +8,8 @@ url: https://gmail.googleapis.com
 description_url: https://gmail.googleapis.com/$discovery/rest?version=v1
 description_format: discovery
 
-# The environment variable that holds an OAuth access token for the mailbox,
-# and how it is sent: the `auth` setting of dlt's REST source, without the token.
-key_variable: GMAIL_TOKEN
+# How the OAuth access token for the mailbox is sent: the `auth` setting of
+# dlt's REST source, without the token.
 auth:
   type: bearer
 
@@ -21,11 +20,6 @@ paginator:
   cursor_param: pageToken
 # A list is an object with the rows in one array.
 wrapped: any
-
-# The settings of a tenant that fill the placeholders of a path. `userId` is
-# the address of the mailbox, or `me` for the owner of the token.
-scope:
-  - userId
 
 # A list can be asked for changes when it takes this query parameter.
 since_param: startHistoryId
@@ -63,6 +57,9 @@ tables:
   message_labels:
     link: { table: messages, array: labelIds, left: message_id, right: label_id, to: labels }
     deletes: message_ids
+
+# Tables that are defined below and are not collected.
+skip: []
 
 # The relations that the description does not state.
 relations:

@@ -5,9 +5,8 @@ url: https://api.github.com
 # The OpenAPI description that GitHub publishes of its REST API.
 description_url: https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json
 
-# The environment variable that holds the token, and how it is sent: the `auth`
-# setting of dlt's REST source, without the token.
-key_variable: GITHUB_TOKEN
+# How the token is sent: the `auth` setting of dlt's REST source, without the
+# token.
 auth:
   type: bearer
 headers:
@@ -20,12 +19,6 @@ page_size_param: per_page
 page_size: 100
 # Some lists are an object with the rows in one array beside this count.
 wrapped_count: total_count
-
-# The settings of a tenant that fill the placeholders of a path.
-scope:
-  - owner
-  - repo
-  - org
 
 # The field of a row that holds the time of its last change.
 cursor: updated_at
@@ -123,6 +116,9 @@ tables:
     link: { table: issues, array: labels, left: issue_id, right: label_id, to: labels }
   issue_assignees:
     link: { table: issues, array: assignees, left: issue_id, right: user_id, to: users }
+
+# Tables that are defined below and are not collected.
+skip: []
 
 # The relations that the description does not state. A comment names its issue
 # by the issue's address, not by its id. A relation to a table that is filled

@@ -6,7 +6,8 @@
 
     uv run generate.py github
 
-A table is written for every table that `vendor.yaml` names. A table gets a column for every
+A table is written for every table that `vendor.yaml` names and does not list under `skip`. A
+table gets a column for every
 plain property of its items and an id column for every object with an id. Its relations are the
 ones `vendor.yaml` declares and the ones that follow from how the tables are filled.
 """
@@ -81,6 +82,52 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     return endpoint
 
 
+def filled_from(table: dict) -> list[str]:
+    """Return the tables that `table` cannot be filled without."""
+    link = table.get("link", {})
+    return [
+        *([table["parent"]["table"]] if "parent" in table else []),
+        *(name for name in (link.get("table"), link.get("to")) if name),
+        *table.get("embedded_in", {}),
+        *([table["deletes"]] if "deletes" in table else []),
+    ]
+
+
+def collected(settings: dict) -> dict[str, dict]:
+    """Return the tables of `vendor.yaml` that it does not list under `skip`.
+
+    A table that is filled from a skipped table has to be skipped with it.
+    """
+    skipped = set(settings.get("skip") or [])
+    unknown = skipped - settings["tables"].keys()
+    if unknown:
+        sys.exit(f"`skip` names tables that `tables` does not define: {sorted(unknown)}")
+    tables = {name: table for name, table in settings["tables"].items() if name not in skipped}
+    for name, table in tables.items():
+        missing = sorted(skipped.intersection(filled_from(table)))
+        if missing:
+            sys.exit(f"{name} is filled from {missing}, which `skip` lists: skip {name} as well")
+    return tables
+
+
+def add_declared_relations(settings: dict, tables: dict[str, dict]) -> int:
+    """Add the relations that `vendor.yaml` declares and return how many refer to a skipped table.
+
+    A relation from or to a skipped table is left out. The column that holds the id stays.
+    """
+    without_table = 0
+    for declared in settings.get("relations", []):
+        if declared["table"] not in tables:
+            continue
+        if declared["referenced_table"] not in tables:
+            without_table += 1
+            continue
+        tables[declared["table"]]["x-references"].append({
+            key: value for key, value in declared.items() if key != "table"
+        })
+    return without_table
+
+
 def relation(label: str, column: str, table: str, referenced: str = "id") -> dict:
     return {
         "label": label,
@@ -95,7 +142,7 @@ def main() -> None:
     settings = vendor.settings
     description = vendor.description()
     inventory = json.loads(vendor.inventory_path.read_text())
-    configured = settings["tables"]
+    configured = collected(settings)
 
     tables: dict[str, dict] = {}
     schemas: dict[str, dict] = {}
@@ -236,10 +283,7 @@ def main() -> None:
             tables[name]["x-deletes"] = table["deletes"]
             tables[name]["columns"]["deleted"] = {"data_type": "bool", "hard_delete": True}
 
-    for declared in settings.get("relations", []):
-        tables[declared["table"]]["x-references"].append({
-            key: value for key, value in declared.items() if key != "table"
-        })
+    without_table = add_declared_relations(settings, tables)
     resources = []
     for name in configured:
         table = tables[name]
@@ -278,6 +322,7 @@ def main() -> None:
     relation_count = sum(len(table.get("x-references", [])) for table in loaded)
     print(f"{len(loaded)} tables, {column_count} columns, {relation_count} relations")
     print("properties left out:", reasons or "none")
+    print(f"relations left out, because their table is skipped: {without_table}")
 
 
 if __name__ == "__main__":
