@@ -40,15 +40,17 @@ import { afterAll, describe, expect, test } from "vitest";
 import { postgresConfigFromEnvironment } from "../../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../../src/storage/postgres/postgres-storage";
 import {
+  changeToolName,
   compactionHead,
   context,
   fauxAssistantMessage,
   netAt,
   openFoldHarness,
   pruneEdits,
+  readNetToolName,
   renderChange,
-  renderNetView,
   renderRead,
+  restoredView,
   scriptedModel,
 } from "../../platform/fold-boundaries/support";
 
@@ -117,7 +119,9 @@ const prune = (
     {
       target,
       action: "replace",
-      messages: [resultMessage("change", id, JSON.stringify({ ok: true }))],
+      messages: [
+        resultMessage(changeToolName, id, JSON.stringify({ ok: true })),
+      ],
     },
   ],
 });
@@ -129,13 +133,15 @@ const appendTurn = async (tx: Tx, conversation: Conversation, turn: number) => {
   const b = `t${turn}b`;
   const r = `t${turn}r`;
   await append(user(`Turn ${turn}: change the net twice, then read it.`));
-  await append(callEntry("change", a, { revision: `${a}` }));
-  const resultA = await append(result("change", a, changeText(a)));
-  const callB = await append(callEntry("change", b, { revision: `${b}` }));
-  const resultB = await append(result("change", b, changeText(b)));
+  await append(callEntry(changeToolName, a, { revision: `${a}` }));
+  const resultA = await append(result(changeToolName, a, changeText(a)));
+  const callB = await append(
+    callEntry(changeToolName, b, { revision: `${b}` }),
+  );
+  const resultB = await append(result(changeToolName, b, changeText(b)));
   await append(prune(resultA.id, a, callB.id));
-  const callR = await append(callEntry("readNet", r, { revision: r }));
-  await append(result("readNet", r, renderRead(netAt(r, padding), r)));
+  const callR = await append(callEntry(readNetToolName, r, { revision: r }));
+  await append(result(readNetToolName, r, renderRead(netAt(r, padding), r)));
   await append(prune(resultB.id, b, callR.id));
   await append({
     kind: "probe.assistant",
@@ -146,10 +152,10 @@ const appendTurn = async (tx: Tx, conversation: Conversation, turn: number) => {
 /** The tail: two unpruned read-backs (one to prune), then a text exchange with no net event. */
 const tailEntries = (): EntryDraft[] => [
   user("Last: change the net twice."),
-  callEntry("change", "z1", { revision: "Z1" }),
-  result("change", "z1", changeText("Z1")),
-  callEntry("change", "z2", { revision: "Z2" }),
-  result("change", "z2", changeText("Z2")),
+  callEntry(changeToolName, "z1", { revision: "Z1" }),
+  result(changeToolName, "z1", changeText("Z1")),
+  callEntry(changeToolName, "z2", { revision: "Z2" }),
+  result(changeToolName, "z2", changeText("Z2")),
   user("Thanks."),
   { kind: "probe.assistant", model: [fauxAssistantMessage("You're welcome.")] },
 ];
@@ -269,10 +275,10 @@ describe("U0b: context reads on Postgres", () => {
             "  of which pruneEdits on a held view",
             await measure(async () => pruneEdits(held)),
           );
-          expect(await renderNetView(root, context)).toBeUndefined();
+          expect(await restoredView(root, context)).toBeUndefined();
           record(
             "section render, no head (1 read)",
-            await measure(() => renderNetView(root, context)),
+            await measure(() => restoredView(root, context)),
           );
 
           const task = await root.compact(undefined, context);
@@ -280,12 +286,12 @@ describe("U0b: context reads on Postgres", () => {
             (await probe.harness.waitForTask(task, context)).state.outcome,
           ).toMatchObject({ status: "completed" });
           await compactionHead(root);
-          expect(await renderNetView(root, context)).toContain(
+          expect(await restoredView(root, context)).toContain(
             '<net-view revision="Z2">',
           );
           record(
             "section render, after compaction (2 reads)",
-            await measure(() => renderNetView(root, context)),
+            await measure(() => restoredView(root, context)),
           );
 
           process.stdout.write(
