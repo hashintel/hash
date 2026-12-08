@@ -7,21 +7,27 @@ use type_system::principal::{actor::UserId, actor_group::WebId};
 use uuid::Uuid;
 
 use crate::{
-    AuditAction, AuditActionName, AuditActor, AuditContext, AuditEvent, AuditEventId, Target,
-    TargetKind,
+    ApiTokenVerb, AuditAction, AuditActionName, AuditActor, AuditContext, AuditEvent, AuditEventId,
+    Target, TargetKind, UserVerb, Verb as _,
 };
 
-/// Every action name. The length is the variant count, so a new variant stops compiling here
-/// until it is listed, and the uniqueness test fails if a variant is listed twice.
-const ACTION_NAMES: [AuditActionName; variant_count::<AuditActionName>()] = [
-    AuditActionName::ApiTokenCreate,
-    AuditActionName::ApiTokenRevoke,
-    AuditActionName::UserDelete,
-];
+/// The verbs of each kind. The length is the variant count, so a new verb stops compiling here
+/// until it is listed.
+const API_TOKEN_VERBS: [ApiTokenVerb; variant_count::<ApiTokenVerb>()] =
+    [ApiTokenVerb::Create, ApiTokenVerb::Revoke];
+const USER_VERBS: [UserVerb; variant_count::<UserVerb>()] = [UserVerb::Delete];
 
-/// Every target kind, listed under the same two guards as [`ACTION_NAMES`].
+/// Every target kind, listed under the same guard as the verbs.
 const TARGET_KINDS: [TargetKind; variant_count::<TargetKind>()] =
     [TargetKind::ApiToken, TargetKind::User];
+
+fn action_names() -> Vec<AuditActionName> {
+    API_TOKEN_VERBS
+        .map(ApiTokenVerb::name)
+        .into_iter()
+        .chain(USER_VERBS.map(UserVerb::name))
+        .collect()
+}
 
 fn is_snake_case(segment: &str) -> bool {
     !segment.is_empty()
@@ -38,16 +44,70 @@ struct UserDeleted {
 }
 
 impl AuditAction for UserDeleted {
-    const NAME: AuditActionName = AuditActionName::UserDelete;
+    type Target = UserId;
 
-    fn target(&self) -> Option<Target> {
-        Some(Target::from(self.user_id))
+    const VERB: UserVerb = UserVerb::Delete;
+
+    fn target(&self) -> Option<UserId> {
+        Some(self.user_id)
     }
+}
+
+fn user_deleted_event() -> (UserId, AuditEvent) {
+    let user_id = UserId::new(Uuid::from_u128(1));
+    let context = AuditContext {
+        actor: AuditActor::User(user_id),
+        client_ip: None,
+        user_agent: None,
+        trace_id: None,
+    };
+
+    let event = AuditEvent::new(
+        context,
+        Some(WebId::from(user_id)),
+        UserDeleted {
+            user_id,
+            entities_deleted: 3,
+        },
+    );
+
+    (user_id, event)
+}
+
+#[test]
+fn action_names_unchanged() {
+    let names = action_names()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        names,
+        ["api_token.create", "api_token.revoke", "user.delete"],
+        "a recorded name should never change: add a verb instead of renaming one"
+    );
+}
+
+#[test]
+fn action_names_cover_every_kind() {
+    let kinds = action_names()
+        .into_iter()
+        .map(AuditActionName::kind)
+        .collect::<HashSet<_>>();
+
+    assert_eq!(
+        kinds.len(),
+        variant_count::<AuditActionName>(),
+        "the verbs of every kind should be listed in `action_names`"
+    );
 }
 
 #[test]
 fn action_names_unique() {
-    let names = ACTION_NAMES.map(AuditActionName::as_str);
+    let names = action_names()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
     let unique = names.iter().collect::<HashSet<_>>();
 
     assert_eq!(
@@ -58,13 +118,21 @@ fn action_names_unique() {
 }
 
 #[test]
-fn action_names_dotted_snake_case() {
-    for name in ACTION_NAMES.map(AuditActionName::as_str) {
-        let segments = name.split('.').collect::<Vec<_>>();
-
+fn action_names_snake_case() {
+    for name in action_names() {
         assert!(
-            segments.len() >= 2 && segments.iter().copied().all(is_snake_case),
-            "`{name}` should be two or more snake_case segments joined by dots"
+            is_snake_case(name.kind().as_str()) && is_snake_case(name.verb()),
+            "the kind and the verb of `{name}` should be snake_case"
+        );
+    }
+}
+
+#[test]
+fn action_names_compare_in_const() {
+    const {
+        assert!(
+            AuditActionName::of::<UserDeleted>() == AuditActionName::User(UserVerb::Delete),
+            "the name of an action should be comparable in a const context"
         );
     }
 }
@@ -90,26 +158,11 @@ fn target_kinds_snake_case() {
 
 #[test]
 fn event_keeps_action() {
-    let user_id = UserId::new(Uuid::from_u128(1));
-    let context = AuditContext {
-        actor: AuditActor::User(user_id),
-        client_ip: None,
-        user_agent: None,
-        trace_id: None,
-    };
-
-    let event = AuditEvent::new(
-        context,
-        Some(WebId::from(user_id)),
-        UserDeleted {
-            user_id,
-            entities_deleted: 3,
-        },
-    );
+    let (user_id, event) = user_deleted_event();
 
     assert_eq!(
         event.action_name(),
-        AuditActionName::UserDelete,
+        AuditActionName::User(UserVerb::Delete),
         "the event should carry the name of its action"
     );
     assert_eq!(

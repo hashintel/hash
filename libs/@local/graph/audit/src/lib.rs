@@ -1,7 +1,13 @@
 #![cfg_attr(doc, doc = include_str!("../README.md"))]
 //! ## Workspace dependencies
 #![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
-#![feature(mut_restriction)]
+#![feature(
+    const_cmp,
+    const_trait_impl,
+    derive_const,
+    impl_restriction,
+    mut_restriction
+)]
 #![cfg_attr(test, feature(variant_count))]
 
 extern crate alloc;
@@ -16,7 +22,7 @@ mod target;
 mod tests;
 
 pub use self::{
-    action::{AuditAction, AuditActionName},
+    action::{ApiTokenVerb, AuditAction, AuditActionName, UserVerb, Verb},
     actor::AuditActor,
     context::{AuditContext, TraceId},
     event::{AuditEvent, AuditEventId, Outcome},
