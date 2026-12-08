@@ -2297,12 +2297,6 @@ export const usePanelConversation = ({
     }
 
     const generation = submissionGenerationRef.current;
-    // The reply this Stop ends: the response in progress, once it has joined
-    // the transcript. Before its first part there is none, so a refused Stop
-    // then marks no reply.
-    const stoppingResponse = transcriptRef.current.at(-1);
-    const stoppingReplyId =
-      stoppingResponse?.role === "assistant" ? stoppingResponse.id : null;
     automaticToolTerminationRef.current = { generation, kind: "stopped" };
     abortAndClear(automaticToolAbortsRef.current);
     for (const controller of experimentControllersRef.current.values())
@@ -2324,7 +2318,8 @@ export const usePanelConversation = ({
           return;
         }
         automaticToolTerminationRef.current = { generation, kind: "failed" };
-        setFailedReplyId(stoppingReplyId);
+        // A refused Stop ended no reply, so it names none as failed.
+        setFailedReplyId(null);
         setStopRequested(false);
         setContinuationPending(false);
         setStoppedAnchor(null);
