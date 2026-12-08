@@ -24,6 +24,13 @@ export const storedIdRefusal = (kind: string) =>
 export const invalidConversationId = storedIdRefusal("A conversation ID");
 
 /**
+ * The prefix of every request ID the server makes for its own submissions
+ * (`brunch.chat:…`, `brunch.hand-edit:…`, `brunch.prune:…`), and of the entry
+ * kinds those are named after. Every key builder derives from it.
+ */
+export const serverIdPrefix = "brunch.";
+
+/**
  * `value` as a stored ID: a non-empty string of at most `maxStoredIdLength`
  * code units, well-formed UTF-16 (no lone surrogate), without a control
  * character (U+0000 to U+001F, or U+007F to U+009F). `undefined` for anything
@@ -37,3 +44,20 @@ export const parseStoredId = (value: unknown): string | undefined =>
   !controlCharacter.test(value)
     ? value
     : undefined;
+
+/** The refusal of a client's ID `parseClientId` does not accept, naming the kind of ID (`"A chat message's ID"`). */
+export const clientIdRefusal = (kind: string) =>
+  `${storedIdRefusal(kind)} It must not start with "${serverIdPrefix}", which only IDs the server makes start with.`;
+
+/**
+ * `value` as an ID a client names a message or report by, stored beside IDs
+ * the server makes: a stored ID (`parseStoredId`) that does not start with
+ * `serverIdPrefix`. The prefix is reserved so that a client's ID never equals
+ * one the server made, such as a hand-edit note's `brunch.hand-edit:…`: the
+ * history names both kinds of message by ID, and a lookup by ID alone would
+ * find either. `undefined` for anything else.
+ */
+export const parseClientId = (value: unknown): string | undefined => {
+  const id = parseStoredId(value);
+  return id?.startsWith(serverIdPrefix) === true ? undefined : id;
+};

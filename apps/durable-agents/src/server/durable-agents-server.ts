@@ -73,9 +73,10 @@ import { withSseHeartbeat } from "@hashintel/brunch-agent/server";
 
 import { refuseNonJsonPost } from "../shared/json-post-only";
 import {
+  clientIdRefusal,
   invalidConversationId,
+  parseClientId,
   parseStoredId,
-  storedIdRefusal,
 } from "../shared/stored-id";
 import { createAbandonedTurns } from "./durable-agents-server/abandoned-turns";
 import {
@@ -249,7 +250,8 @@ const partText = (part: unknown): TextUIPart["text"] | undefined =>
  * text parts joined, as an input. Only what this reads of the last message is
  * checked: it is refused when it is not a user message, or is one without a
  * string `id` and a list of `parts`, with 400; when its id is not one the
- * storage keeps as it is (`parseStoredId`), with 400; and when its text is
+ * storage keeps as it is, or starts with the prefix of the IDs the server
+ * makes (`parseClientId`), with 400; and when its text is
  * longer than `maxUserTextLength`, with 413.
  */
 const userInput = (
@@ -273,8 +275,8 @@ const userInput = (
       status: 400,
       error: "The last message must have a string id and a list of parts.",
     };
-  if (parseStoredId(message.id) === undefined)
-    return { status: 400, error: storedIdRefusal("The last message's id") };
+  if (parseClientId(message.id) === undefined)
+    return { status: 400, error: clientIdRefusal("The last message's id") };
   const parts: readonly unknown[] = message.parts;
   const text = parts.flatMap((part) => partText(part) ?? []).join("");
   if (text.length > maxUserTextLength)

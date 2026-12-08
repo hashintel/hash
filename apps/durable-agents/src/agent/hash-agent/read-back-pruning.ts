@@ -36,9 +36,10 @@ import {
 } from "@earendil-works/pi-durable";
 
 import { pruneEdits } from "../../net-state/visible-net-view";
+import { serverIdPrefix } from "../../shared/stored-id";
 
 /** The kind of the entry a pruning write appends. */
-export const pruneEntryKind = "brunch.prune";
+export const pruneEntryKind = `${serverIdPrefix}prune` as const;
 
 /** The request ID of a round's pruning write: one per issuing assistant entry. */
 export const pruneRequestId = (assistant: EntryId) =>

@@ -10,6 +10,7 @@ import { type EntryRecord, UserEntry } from "@earendil-works/pi-durable";
 import { brunchSignals } from "@hashintel/brunch-agent";
 
 import { brunchUserKind } from "../../../shared/brunch-user-entry";
+import { serverIdPrefix } from "../../../shared/stored-id";
 
 /** Entry kinds an input is placed as. */
 const inputKinds: ReadonlySet<string> = new Set([
@@ -38,7 +39,8 @@ export type InputRequest = {
  * write's `brunch.prune:…`), since Pi refuses a request ID of another
  * submission type.
  */
-export const chatRequestId = (messageId: string) => `brunch.chat:${messageId}`;
+export const chatRequestId = (messageId: string) =>
+  `${serverIdPrefix}chat:${messageId}`;
 
 /** The message ID an input entry keeps; none for one admitted otherwise than by `POST /chat`, such as a `pi.user`. */
 export const inputRequestId = (
