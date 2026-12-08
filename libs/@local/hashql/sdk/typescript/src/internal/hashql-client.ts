@@ -27,7 +27,7 @@ const headers: { readonly [Name in keyof QueryHashqlHeaders]?: string } = {
 /**
  * Builds the request that runs a query.
  *
- * It assembles the body from text, because HashQL tells an integer from a float by its spelling and takes an integer of any size, and a JavaScript number keeps neither `1.0` nor an integer past 2^53.
+ * It assembles the body from text, because HashQL tells an integer from a float by its spelling and an integer has 128 bits, and a JavaScript number keeps neither `1.0` nor an integer past 2^53.
  */
 export const request = ({
   inputs,

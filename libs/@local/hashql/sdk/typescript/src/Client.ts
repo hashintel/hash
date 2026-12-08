@@ -229,9 +229,14 @@ export const runWith =
  * @since 0.1.0
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- runs one program
-export const run = runWith<never, Client>({
-  [Send]: (text) => Client.use((client) => client[Send](text)),
-});
+export const run = <
+  P extends Program.Program.Any,
+  const V extends Value.Inputs<Program.Program.Inputs<P>>,
+>(
+  program: P,
+  values: V & Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
+): Effect.Effect<Output, ClientError.ClientError, Client> =>
+  Client.use((client) => runWith(client)<P, V>(program, values));
 
 /**
  * Where {@link runPromise} sends its request, and what stops it.
@@ -277,8 +282,14 @@ export const runPromise = <
   program: P,
   values: V & Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
   { baseUrl, signal, requestInit = {} }: RunPromiseOptions = {},
-): Promise<Output> =>
-  pipe(
+): Promise<Output> => {
+  // `Effect.runPromise` starts the run before it reads the signal, so a signal that has aborted would still reach `fetch`.
+  if (signal?.aborted === true) {
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- the reason of a signal is any value its caller chose
+    return Promise.reject(signal.reason);
+  }
+
+  return pipe(
     run<P, V>(program, values),
     // oxlint-disable-next-line effecttsgo/strict-effect-provide -- a caller without Effect enters it here
     Effect.provide(
@@ -291,3 +302,4 @@ export const runPromise = <
     Effect.onInterrupt(() => Effect.die(signal?.reason)),
     (effect) => Effect.runPromise(effect, { signal }),
   );
+};

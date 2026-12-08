@@ -457,4 +457,23 @@ describe("runPromise", () => {
       expect(fetch.mock.lastCall?.[1]?.signal?.aborted).toBe(true);
     }),
   );
+
+  it.effect(
+    "aborted",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+
+      const error = yield* Effect.flip(
+        Effect.tryPromise(() =>
+          Client.runPromise(query, values, {
+            baseUrl,
+            signal: AbortSignal.abort(stop),
+          }),
+        ),
+      );
+
+      expect(error.cause).toBe(stop);
+      expect(fetch).not.toHaveBeenCalled();
+    }),
+  );
 });
