@@ -437,7 +437,7 @@ export const useBrunchAssistant = ({
       subscribe: coordinator.subscribe,
       getPendingSnapshot: coordinator.getPendingSnapshot,
       approvalState: (toolCallId) => coordinator.approvalState(toolCallId),
-      resolve: (toolCallId, choice) => coordinator.resolve(toolCallId, choice),
+      resolve: (toolCallId, kind) => coordinator.resolve(toolCallId, kind),
       optionsFor: approvalOptionsFor,
     };
   }, [mutationApproval]);
