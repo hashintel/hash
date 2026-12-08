@@ -35,15 +35,12 @@ test("valid values override the defaults", () => {
   });
 });
 
-test("only the restart limit takes Infinity", () => {
-  expect(
-    limitsFromEnvironment({ DURABLE_AGENTS_RESTART_LIMIT: "Infinity" })
-      .restartLimit,
-  ).toBe(Infinity);
+test("no variable takes Infinity", () => {
   for (const name of [
     "DURABLE_AGENTS_MAX_TURNS",
     "DURABLE_AGENTS_MAX_CONCURRENT_REQUESTS",
     "DURABLE_AGENTS_ABANDONED_TURN_MS",
+    "DURABLE_AGENTS_RESTART_LIMIT",
   ]) {
     expect(() => limitsFromEnvironment({ [name]: "Infinity" })).toThrow(name);
   }

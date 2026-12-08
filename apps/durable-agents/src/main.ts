@@ -29,9 +29,9 @@
  *     flight at once.
  *   - `DURABLE_AGENTS_ABANDONED_TURN_MS` (600000): how long a running turn
  *     goes unwatched before it is aborted.
- *   - `DURABLE_AGENTS_RESTART_LIMIT` (5, Pi Durable's default, or
- *     `Infinity` for never): restarts in a row after which Pi Durable ends a
- *     task a crash keeps cutting off (`settings.restartLimit`).
+ *   - `DURABLE_AGENTS_RESTART_LIMIT` (5, Pi Durable's `DEFAULT_RESTART_LIMIT`):
+ *     restarts in a row after which Pi Durable ends a task a crash keeps
+ *     cutting off (`settings.restartLimit`).
  * - The Postgres pool (`poolLimitsFromEnvironment`), integers of 1 or more:
  *   - `DURABLE_AGENTS_PG_POOL_MAX` (32): connections at most, `pg`'s `max`.
  *   - `DURABLE_AGENTS_PG_POOL_WAIT_MS` (10000): how long a query waits for
