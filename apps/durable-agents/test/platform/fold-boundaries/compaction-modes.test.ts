@@ -6,7 +6,10 @@
  *   boundary mid-run;
  * - a manual compaction while busy, placed the same way;
  * - a `brunch.prune` write and a compaction head placed at the same boundary,
- *   in both admission orders;
+ *   the summary admitted during the round or while the pruning task decides
+ *   (the write and the task's completion are one commit, after which the
+ *   generation places the boundary, so no compaction can be admitted between
+ *   the write and the boundary);
  * - a retained edit that omits or replaces the old head (and, as a control,
  *   one that omits the baseline carrying the restored view).
  *
@@ -363,15 +366,15 @@ describe("U0c: the net_view section under compaction modes", () => {
       }
     });
 
-    test("the prune admitted first (compaction during afterTools, after the write): prune, then head", async () => {
+    test("the summary admitted while the pruning task decides (compaction during afterTools, before the write): head, then prune", async () => {
       const ref: { probe?: Probe } = {};
       const probe = await open({
         hook: {
-          afterWrite: async (call) => {
+          beforeDecide: async (_ctx, round) => {
             const current = ref.probe!;
             const entries = await allEntries(current.root);
             // Only in the shared round (the one whose assistant called hold).
-            const assistant = entries.find(({ id }) => id === call.assistant);
+            const assistant = entries.find(({ id }) => id === round);
             if (!JSON.stringify(assistant?.model).includes("h1")) return;
             const task = await current.root.compact(undefined, context);
             await current.harness.waitForTask(task, context);
@@ -389,7 +392,7 @@ describe("U0c: the net_view section under compaction modes", () => {
         await probe.hold.started;
         probe.hold.release();
         expect((await input.wait(context)).status).toBe("done");
-        await expectShared(probe, [pruneKind, "pi.compaction"]);
+        await expectShared(probe, ["pi.compaction", pruneKind]);
       } finally {
         await probe.close();
       }

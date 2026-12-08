@@ -4,10 +4,11 @@
  * mechanisms from `src/`:
  *
  * - `visibleNetView`, `pruneEdits` and the model-facing renderings;
- * - the read-back pruning hook and the `net_view` section, each reaching the
- *   Harness through its own observed host binding, which is where the probes
- *   see when the hook decides and writes and when the section reads the
- *   prefix;
+ * - the read-back pruning extension, whose `PruneReadBacks` task runs under
+ *   an observed task runtime, which is where the probes see when it decides
+ *   and writes;
+ * - the `net_view` section, reaching the Harness through an observed host
+ *   binding, which is where the probes see when it reads the prefix;
  * - stand-in net tools under real tool names (a read and a change), so the
  *   product's tool facts recognise their results;
  * - a scripted faux model that answers summarization apart from conversation
@@ -27,6 +28,7 @@ import {
   type Conversation,
   createRegistry,
   defineExtension,
+  defineTask,
   defineTool,
   type EntryId,
   type EntryRecord,
@@ -37,6 +39,7 @@ import {
   type Storage,
   type SubmissionDraft,
   type SubmissionId,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 
@@ -44,6 +47,7 @@ import { netViewSection } from "../../../src/agent/hash-agent/net-view-section";
 import {
   pruneEntryKind,
   type PruneEntryData,
+  PruneReadBacks,
   readBackPruningExtension,
 } from "../../../src/agent/hash-agent/read-back-pruning";
 import {
@@ -89,12 +93,13 @@ export const netAt = (revision: string, padding = 0) => ({
 export const renderRead = renderNetRead;
 export const renderChange = renderNetChange;
 
-// ─── The observed host bindings ──────────────────────────────────────────────
+// ─── The observed seams ──────────────────────────────────────────────────────
 
 /**
  * `target` with its methods bound to it, and `around` in place of the ones it
- * names. The product's hook and section reach the Harness only through the
- * conversation a host binding returns, so a probe observes them there.
+ * names. The product's pruning task reaches the Harness only through its
+ * task runtime, and its section only through the conversation a host binding
+ * returns, so a probe observes them there.
  */
 const observed = <Target extends object>(
   target: Target,
@@ -108,46 +113,89 @@ const observed = <Target extends object>(
     },
   });
 
-/** A run of the pruning hook: the round's assistant entry, once it writes. */
+/** A run of the pruning task: the round's assistant entry, once it writes. */
 export type HookCall = { assistant?: EntryId };
 
 export type PruneHookOptions = {
-  /** Runs before the hook reads the context: may never resolve. */
-  readonly beforeDecide?: (ctx: Context) => Promise<void>;
-  /** Runs after the write is admitted: may never resolve. */
+  /**
+   * Runs before the task reads the context, with the assistant entry of the
+   * round it prunes after: may never resolve.
+   */
+  readonly beforeDecide?: (ctx: Context, round: EntryId) => Promise<void>;
+  /**
+   * Runs once the commit that admits the write and completes the task is
+   * stored, before the generation places the round's boundary: may never
+   * resolve.
+   */
   readonly afterWrite?: (call: HookCall, ctx: Context) => Promise<void>;
 };
 
 /**
- * `host` as the product's pruning hook reaches it. The hook takes its
- * conversation first in every run, before it reads the context, and writes
- * through it: each `conversation` call is one run (`calls`), and each
- * `submit` its write (`submissions`).
+ * The product's read-back pruning extension, its `PruneReadBacks` task run
+ * under an observed runtime. Each run of the task's phase is one call
+ * (`calls`), and its write one submission (`submissions`), recorded as the
+ * task admits it.
  */
-const pruneHookHost = (
-  host: HostBinding,
+const observedPruning = (
   options: PruneHookOptions,
   calls: HookCall[],
   submissions: SubmissionId[],
-): HostBinding => ({
-  bind: host.bind,
-  conversation: async (conversationId, ctx) => {
-    const call: HookCall = {};
-    calls.push(call);
-    await options.beforeDecide?.(ctx);
-    const conversation = await host.conversation(conversationId, ctx);
-    return observed(conversation, {
-      submit: async (draft: SubmissionDraft, submitContext: Context) => {
-        const submission = await conversation.submit(draft, submitContext);
-        submissions.push(submission.id);
-        if (draft.type === "write")
-          call.assistant = (draft.entry.data as PruneEntryData).assistant;
-        await options.afterWrite?.(call, submitContext);
-        return submission;
+): Extension => {
+  const { definition } = PruneReadBacks;
+  const prune = defineTask({
+    ...definition,
+    phases: {
+      prune: async (task, runtime, ctx) => {
+        const call: HookCall = {};
+        calls.push(call);
+        await definition.phases.prune(
+          task,
+          observed(runtime, {
+            context: async (
+              ...[conversationId, readContext, readOptions]: Parameters<
+                typeof runtime.context
+              >
+            ) => {
+              await options.beforeDecide?.(readContext, task.input.assistant);
+              return runtime.context(conversationId, readContext, readOptions);
+            },
+            conversation: async (
+              ...[conversationId, conversationContext]: Parameters<
+                typeof runtime.conversation
+              >
+            ) => {
+              const conversation = await runtime.conversation(
+                conversationId,
+                conversationContext,
+              );
+              return (
+                conversation &&
+                observed(conversation, {
+                  admit: async (tx: Tx, draft: SubmissionDraft) => {
+                    const submission = await conversation.admit(tx, draft);
+                    submissions.push(submission);
+                    if (draft.type === "write")
+                      call.assistant = (
+                        draft.entry.data as PruneEntryData
+                      ).assistant;
+                    return submission;
+                  },
+                })
+              );
+            },
+            commit: async (...args: Parameters<typeof runtime.commit>) => {
+              await runtime.commit(...args);
+              if (call.assistant !== undefined)
+                await options.afterWrite?.(call, args[1]);
+            },
+          }),
+          ctx,
+        );
       },
-    });
-  },
-});
+    },
+  });
+  return defineExtension({ ...readBackPruningExtension, tasks: [prune] });
+};
 
 /** What the section's reads threw; the section renders nothing then. */
 export type SectionTrace = { readonly errors: unknown[] };
@@ -321,9 +369,10 @@ export type ScriptedModel = ReturnType<typeof scriptedModel>;
 export type FoldHarness = Awaited<ReturnType<typeof openFoldHarness>>;
 
 /**
- * A Harness over `storage` with the stand-in tools and the product's pruning
- * hook and section, each over an observed view of one host binding, bound
- * right after open (unless `unbound`). The compaction policy is read at each
+ * A Harness over `storage` with the stand-in tools, the product's pruning
+ * extension under an observed task runtime, and its section over an
+ * observed view of a host binding, bound right after open (unless
+ * `unbound`). The compaction policy is read at each
  * use, so tests flip it in place.
  */
 export const openFoldHarness = async (
@@ -358,11 +407,7 @@ export const openFoldHarness = async (
       ],
     }),
   );
-  registry.install(
-    readBackPruningExtension(
-      pruneHookHost(host, options.hook ?? {}, calls, submissions),
-    ),
-  );
+  registry.install(observedPruning(options.hook ?? {}, calls, submissions));
   for (const extension of options.extensions ?? []) registry.install(extension);
   const harness = await Harness.open(
     storage,
