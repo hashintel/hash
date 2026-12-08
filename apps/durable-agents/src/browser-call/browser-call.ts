@@ -842,8 +842,10 @@ const hasEnded = <Result>(
  */
 const stopIfOwnerEnded = async (tx: Tx, record: BrowserCallRecord) => {
   if (!hasEnded(await tx.task(record.task as TaskId))) return false;
+  /* eslint-disable no-param-reassign -- `record` is the caller's commit draft, edited in place like every record in these commits. */
   record.status = "stopped";
   record.capability = null;
+  /* eslint-enable no-param-reassign */
   return true;
 };
 

@@ -552,7 +552,7 @@ test("a turn a live claim holds is answered without reading the tasks of calls d
       context,
     ),
   ).toBe("settling");
-  expect(reads.toSorted()).toEqual([1, 2, 3, 4]);
+  expect(reads.toSorted((left, right) => left - right)).toEqual([1, 2, 3, 4]);
 });
 
 /** Whether `harness`'s `setNetTitle` call is parked: its tool task sleeps, holding no invocation. */
