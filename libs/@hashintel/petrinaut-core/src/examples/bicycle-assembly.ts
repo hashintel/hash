@@ -624,7 +624,8 @@ return true;`,
     metrics: [
       {
         id: "metric__bicycles",
-        name: "Bicycles",
+        name: "BicyclesFinished",
+        title: "Bicycles",
         description: "Bicycles finished so far.",
         code: `return state.places.Bicycles.count;`,
       },

@@ -330,7 +330,8 @@ return (
         },
         {
           id: "metric__infected",
-          name: "Infected",
+          name: "InfectedCount",
+          title: "Infected",
           description:
             "People currently infected: the wave's curve, dying out or growing.",
           code: `return state.places.Infected.count;`,

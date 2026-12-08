@@ -13,8 +13,19 @@ equations, components, metrics and scenarios, and snake_case for parameters,
 token attributes and scenario parameters, 32 characters at most. `validateEntityName`
 checks a text, `formatEntityName` and `uniqueEntityName` turn any text into a
 free name, and `entityNameSchema` is the Zod schema the entity schemas use, so
-an action refuses a name that breaks the rule. The property panels call the
-same functions on blur.
+an action refuses a name that breaks the rule.
+
+`check-entity-names.ts` reads the names of a document as namespaces. A net is
+one namespace whatever the kind: its places, transitions, component instances,
+token types, differential equations and parameters, and for the root net the
+metrics and scenarios of the document. The attributes of a token type, the
+parameters of a scenario and the components of a document are namespaces of
+their own. `validateEntityNameAt` says whether a text can name an entity where
+it is, `takenEntityNames` gives the names a new entity cannot take there, and
+`checkEntityNames` lists every entity whose name cannot stand, which the
+Diagnostics tab shows. An action refuses the edit that gives a name to one
+more entity of a namespace than had it before, so a name a loaded document
+already shares stays until one of its holders is renamed.
 
 `title.ts` holds the optional free text a reader sees in place of the name,
 and `entityLabel`, which gives the title or, without one, the name.
@@ -26,6 +37,3 @@ own-property reads (`getOwn`), and `findDangerousSdcpnKeys`, the walk that the
 file-import and simulation boundaries use to reject hostile identifiers.
 [Untrusted names](doc:core.validation/untrusted-names) says what a hostile
 name does to a plain object and where each guard sits.
-
-**@todo FE-521:** A file loaded with a name that breaks the rule should show a
-warning in the Diagnostics tab.

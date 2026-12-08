@@ -344,7 +344,38 @@ describe("paste — name deduplication", () => {
 
     pastePayloadIntoSDCPN(sdcpn, payload);
     expect(sdcpn.parameters[1]!.title).toBe("Rate");
-    expect(sdcpn.parameters[1]!.name).toBe("rate2");
+    expect(sdcpn.parameters[1]!.name).toBe("rate_2");
+  });
+
+  it("renames a place when an entity of another kind has its name", () => {
+    const sdcpn = emptyNet();
+    sdcpn.transitions.push({
+      id: "existing",
+      name: "Serve",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "predicate",
+      lambdaCode: "",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    });
+
+    const payload = makePayload({
+      places: [
+        {
+          id: "p1",
+          name: "Serve",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+    });
+
+    pastePayloadIntoSDCPN(sdcpn, payload);
+    expect(sdcpn.places[0]!.name).toBe("Serve2");
   });
 
   it("deduplicates across multiple pasted items with the same name", () => {
