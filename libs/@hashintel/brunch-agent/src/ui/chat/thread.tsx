@@ -23,6 +23,7 @@ import {
 import { Button, Icon } from "@hashintel/ds-components";
 import { cx } from "@hashintel/ds-helpers/css";
 
+import { useConversationExtras } from "../conversation-runtime";
 import { AiAssistantIcon } from "./thread/ai-assistant-icon";
 import {
   emptyStyle,
@@ -159,8 +160,9 @@ export const Thread = ({
     [HostPiece, offersRetry, workingLabel],
   );
   const empty = useAuiState((state) => isEmptyThread(state.thread.messages));
+  const stopPending = useConversationExtras((extras) => extras.stopPending);
   const working = useAuiState((state) =>
-    showsWorkingRow(state.thread.messages, state.thread.isRunning),
+    showsWorkingRow(state.thread.messages, state.thread.isRunning, stopPending),
   );
 
   return (
