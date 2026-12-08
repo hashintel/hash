@@ -458,7 +458,7 @@ export const useBrunchAssistant = ({
     async (...args) => {
       if (latestHostFetch.current === undefined) {
         throw new Error(
-          "Brunch's host no longer passes a `fetch`, so a request from the session built with its earlier `fetch` has none to use",
+          "The Brunch session requires a host `fetch` for this request, and its host passes none",
         );
       }
       return latestHostFetch.current(...args);

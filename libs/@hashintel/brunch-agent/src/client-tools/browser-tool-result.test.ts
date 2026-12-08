@@ -147,7 +147,16 @@ describe("withoutBrowserResultMetadata", () => {
 
   test("leaves a draft's output for its card's strict schema to parse", () => {
     const toolPart = message.parts[1];
-    if (!toolPart || !("output" in toolPart)) throw new Error("no tool part");
+    if (!toolPart) {
+      throw new Error(
+        "Expected the message to have a draft experiment tool part",
+      );
+    }
+    if (!("output" in toolPart)) {
+      throw new Error(
+        "Expected the draft experiment tool part to have an output",
+      );
+    }
     expect(() =>
       draftPetrinautExperimentOutputSchema.parse(toolPart.output),
     ).toThrow(browserResultMetadataKey);
