@@ -32,6 +32,11 @@ import {
   type NetStructure,
   browserCallResultBodySchema,
 } from "@hashintel/brunch-agent";
+import {
+  hashPetrinautDocument,
+  petrinautNonSemanticParts,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
 
 import { browserCallsPrefix } from "../../../src/server/start-durable-agents-server";
 import {
@@ -175,15 +180,20 @@ const assemble = async (chunks: readonly UIMessageChunk[]) => {
 
 const terminalTypes = new Set(["finish", "error", "abort"]);
 
+/** A net's revision as the panel reports it: its document hash without layout, descriptions, appearance or metadata. */
+const revisionOf = (net: NetStructure) =>
+  // A structure is a net without the parts the hash leaves out, so it hashes as the whole net would.
+  hashPetrinautDocument(net as SDCPN, { exclude: petrinautNonSemanticParts });
+
 /**
  * The conversation's net as the browser holds it, with the result metadata
  * Brunch's panel reports (`ClientToolResultMetadata`): a read reports the
  * revision it observed; a change that changed the net reports the revision
- * before and after it and the net read back. Revisions come from a counter,
- * where the panel hashes the document.
+ * before and after it and the net read back. Each revision is the net's
+ * document hash, as the panel computes it (`hashPetrinautDocument` without
+ * its non-semantic parts), since the server admits no other form.
  */
 const createFakeNet = () => {
-  let revision = 1;
   const places: NetStructure["places"] = [];
   const structure = (): NetStructure => ({
     places: [...places],
@@ -201,14 +211,13 @@ const createFakeNet = () => {
       readonly output: unknown;
       readonly metadata: ClientToolResultMetadata;
     } => {
-      const before = `revision-${revision}`;
+      const before = revisionOf(structure());
       if (toolName === loadReadToolName)
         return {
           output: { title: "Load net", definition: structure() },
           metadata: { documentRevision: { before } },
         };
       places.push(input as NetStructure["places"][number]);
-      revision += 1;
       const fields = input as { id?: unknown };
       return {
         output: {
@@ -216,7 +225,7 @@ const createFakeNet = () => {
           id: typeof fields.id === "string" ? fields.id : null,
         },
         metadata: {
-          documentRevision: { before, after: `revision-${revision}` },
+          documentRevision: { before, after: revisionOf(structure()) },
           readBack: structure(),
         },
       };
