@@ -18,7 +18,9 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
 import {
   agentOwnershipHeaders,
+  brunchRoutes,
   flueConversationIdWeb,
+  netReaderToolNames,
 } from "@hashintel/brunch-agent";
 import { createInBandBrowserCalls } from "@hashintel/brunch-agent/client";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
@@ -45,11 +47,13 @@ type Application = Awaited<ReturnType<typeof loadBuiltBrunchApplication>>;
 type WireEvent = {
   readonly startedAt: number;
   readonly method: string;
-  /** The path after `/browser-calls/`: the encoded tool call id. */
+  /** The path after the browser-calls segment: the encoded tool call id. */
   readonly path: string;
   /** Absent until the response arrives, and for a request that rejects. */
   status?: number;
 };
+
+const browserCallsSegment = `/${brunchRoutes.browserCalls}/`;
 
 const now = () => performance.now();
 const sleep = (ms: number) =>
@@ -75,13 +79,14 @@ const openConversation = async (application: Application, label: string) => {
   const fetchApplication: typeof fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const { pathname } = new URL(request.url);
-    if (!pathname.includes("/browser-calls/")) {
+    const browserCallsAt = pathname.indexOf(browserCallsSegment);
+    if (browserCallsAt === -1) {
       return application.fetch(request);
     }
     const event: WireEvent = {
       startedAt: now(),
       method: request.method,
-      path: pathname.replace(/^.*\/browser-calls\//u, ""),
+      path: pathname.slice(browserCallsAt + browserCallsSegment.length),
     };
     wire.push(event);
     const response = await application.fetch(request);
@@ -91,7 +96,7 @@ const openConversation = async (application: Application, label: string) => {
   const client = createFlueClient({
     fetch: fetchApplication,
     headers,
-    url: `http://brunch.test/agents/petrinaut/${instanceId}`,
+    url: `http://brunch.test${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}/${instanceId}`,
   });
   const binding = {
     conversationId: identity.conversationId,
@@ -383,7 +388,7 @@ test("a browser call run from the observed record settles the turn", async () =>
   const conversation = await conversationFor("one-call");
   faux.setResponses([
     fauxAssistantMessage(
-      [fauxToolCall("readNetOutline", {}, { id: "o2-outline" })],
+      [fauxToolCall(netReaderToolNames.outline, {}, { id: "o2-outline" })],
       { stopReason: "toolUse" },
     ),
     fauxAssistantMessage([fauxText("The net is empty.")]),
@@ -419,8 +424,8 @@ test("two calls in one step run one after the other", async () => {
   faux.setResponses([
     fauxAssistantMessage(
       [
-        fauxToolCall("readNetOutline", {}, { id: "o3-first" }),
-        fauxToolCall("readNetStructure", {}, { id: "o3-second" }),
+        fauxToolCall(netReaderToolNames.outline, {}, { id: "o3-first" }),
+        fauxToolCall(netReaderToolNames.structure, {}, { id: "o3-second" }),
       ],
       { stopReason: "toolUse" },
     ),
@@ -460,7 +465,7 @@ test("a refused call is accepted as the call's result and the turn continues", a
   const conversation = await conversationFor("refused");
   faux.setResponses([
     fauxAssistantMessage(
-      [fauxToolCall("readNetOutline", {}, { id: "o4-refused" })],
+      [fauxToolCall(netReaderToolNames.outline, {}, { id: "o4-refused" })],
       { stopReason: "toolUse" },
     ),
     fauxAssistantMessage([fauxText("You declined the read.")]),
@@ -499,7 +504,7 @@ test("stop while a call runs", async () => {
   const conversation = await conversationFor("stop-running");
   faux.setResponses([
     fauxAssistantMessage(
-      [fauxToolCall("readNetOutline", {}, { id: "o5-running" })],
+      [fauxToolCall(netReaderToolNames.outline, {}, { id: "o5-running" })],
       { stopReason: "toolUse" },
     ),
     fauxAssistantMessage([fauxText("Should not be reached.")]),
@@ -543,7 +548,7 @@ test("stop while a call waits in the lane, not yet claimed", async () => {
   const conversation = await conversationFor("stop-waiting");
   faux.setResponses([
     fauxAssistantMessage(
-      [fauxToolCall("readNetOutline", {}, { id: "o5-waiting" })],
+      [fauxToolCall(netReaderToolNames.outline, {}, { id: "o5-waiting" })],
       { stopReason: "toolUse" },
     ),
     fauxAssistantMessage([fauxText("Should not be reached.")]),
@@ -647,15 +652,27 @@ test("a resend with the same delivery key is deduplicated, and a different paylo
 
 const retriedResponses = (prefix: string) => [
   fauxAssistantMessage(
-    [fauxToolCall("readNetOutline", {}, { id: `${prefix}-outline` })],
+    [fauxToolCall(netReaderToolNames.outline, {}, { id: `${prefix}-outline` })],
     { stopReason: "toolUse" },
   ),
   fauxAssistantMessage(
-    [fauxToolCall("readNetStructure", {}, { id: `${prefix}-superseded` })],
+    [
+      fauxToolCall(
+        netReaderToolNames.structure,
+        {},
+        { id: `${prefix}-superseded` },
+      ),
+    ],
     { stopReason: "error", errorMessage: "503 Service Unavailable" },
   ),
   fauxAssistantMessage(
-    [fauxToolCall("readNetStructure", {}, { id: `${prefix}-replacement` })],
+    [
+      fauxToolCall(
+        netReaderToolNames.structure,
+        {},
+        { id: `${prefix}-replacement` },
+      ),
+    ],
     { stopReason: "toolUse" },
   ),
   fauxAssistantMessage([fauxText("Read after the retry.")]),
