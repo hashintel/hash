@@ -3,7 +3,6 @@ import type {
   PetrinautAiMessageMetadata,
 } from "../../ui/chat/ai-assistant-panel/types";
 
-/** One part of a display message: the AI SDK's part types, as Brunch's chat types them. */
 export type ConversationMessagePart = PetrinautAiMessage["parts"][number];
 
 /**
@@ -19,10 +18,7 @@ export type ConversationMessageStatus =
   | { readonly type: "complete"; readonly noReply?: true }
   | { readonly type: "incomplete"; readonly reason: "cancelled" | "error" };
 
-/**
- * Brunch's message metadata without its endings: an assistant message's
- * `status` alone says whether it was stopped or failed.
- */
+/** An assistant message's `status` alone says whether it was stopped or failed. */
 export type ConversationMessageMetadata = Omit<
   PetrinautAiMessageMetadata,
   "stopped" | "failed"
@@ -50,17 +46,15 @@ export type ConversationAssistantMessage = ConversationMessageBase & {
   readonly status: ConversationMessageStatus;
 };
 
-/** A display message: the AI SDK's parts in an envelope that adds what `UIMessage` lacks. */
 export type ConversationMessage =
   | ConversationUserMessage
   | ConversationAssistantMessage;
 
-/** The answers to a call awaiting consent, by assistant-ui's `ToolApprovalOptionKind`. */
 export type ApprovalOptionKind = "allow-once" | "allow-always" | "reject-once";
 
 /**
- * A browser call's status as this page knows it (record 4.2), or
- * `held-elsewhere` for an issued call of a submission this page did not start.
+ * A browser call's status as this page knows it, or `held-elsewhere` for an
+ * issued call of a submission this page did not start.
  */
 export type CallStatus =
   | "waiting"
@@ -71,7 +65,6 @@ export type CallStatus =
   | "ended"
   | "held-elsewhere";
 
-/** A browser call's display entry. */
 export type ConversationCall =
   | {
       readonly status: "awaiting-consent";
@@ -89,7 +82,7 @@ export type ConversationView = {
   readonly isRunning: boolean;
   /** A Stop has been asked for and the record has not shown its submission settle. */
   readonly stopPending: boolean;
-  /** A submission is running and this page started it. */
+  /** A reply is running and this page may stop it. */
   readonly mayStop: boolean;
   /** Browser calls by `toolCallId`. A tool call absent here has no browser status. */
   readonly calls: Readonly<Record<string, ConversationCall>>;
@@ -102,19 +95,32 @@ export type ConversationView = {
 };
 
 export type ConversationActions = {
-  /** Named after the AI SDK's `sendMessage({ text })`. */
+  /**
+   * A source refuses a send while a reply runs, since the runtime's own check
+   * reads a snapshot that can lag. The refusal is for `send` alone:
+   * `retrySend` of an `unconfirmed` message is allowed while a reply runs,
+   * because that is how a page recovers a send the server did admit.
+   */
   readonly send: (message: { readonly text: string }) => void;
   readonly stop: () => void;
   readonly respondToApproval: (response: {
     readonly toolCallId: string;
     readonly kind: ApprovalOptionKind;
   }) => void;
-  /** Sends an `unconfirmed` message again. */
+  /** Sends an `unconfirmed` message again, also while a reply runs. */
   readonly retrySend: (messageId: string) => void;
   readonly dismissNotice: () => void;
 };
 
-/** What produces a view and takes its actions: the bridge, a scripted source, the model's store. */
+/**
+ * What produces a view and takes its actions. A source publishes immutable
+ * snapshots. From one snapshot to the next it keeps the same object for a
+ * message, and for a call's entry, that has not changed, and replaces the
+ * object for one that has: the provider converts each message once per
+ * object and compares its calls' entries by reference. A provider's `source`
+ * stays the same object for the provider's life; mount a new provider for a
+ * new source.
+ */
 export type ConversationSource = {
   readonly subscribe: (listener: () => void) => () => void;
   /** Returns the same object until something changes, as `useSyncExternalStore` requires. */
