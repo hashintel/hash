@@ -28,7 +28,9 @@ import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provi
 import type {
   AgentConversationObservationSnapshot,
   FlueConversationMessage,
+  FlueConversationPart,
 } from "@flue/sdk";
+import type { BrowserContext } from "@hashintel/brunch-agent";
 
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
 process.env.BRUNCH_CHAT_THINKING = "low";
@@ -98,10 +100,12 @@ const openConversation = async (application: Application, label: string) => {
     headers,
     url: `http://brunch.test${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}/${instanceId}`,
   });
-  const binding = {
-    conversationId: identity.conversationId,
-    documentId: `document-${label}`,
-  };
+  const initialData = {
+    binding: {
+      conversationId: identity.conversationId,
+      documentId: `document-${label}`,
+    },
+  } satisfies BrowserContext;
 
   const observation = client.observe({ live: "sse" });
   const snapshots: AgentConversationObservationSnapshot[] = [];
@@ -115,8 +119,7 @@ const openConversation = async (application: Application, label: string) => {
   return {
     identity,
     client,
-    binding,
-    initialData: { binding },
+    initialData,
     wire,
     fetch: fetchApplication,
     observation,
@@ -143,9 +146,10 @@ type RunRecord = {
   readonly controller: AbortController;
 };
 
-type Admission =
-  | { readonly admitted: true }
-  | { readonly admitted: false; readonly output: unknown };
+type BrowserCallsOptions = Parameters<typeof createInBandBrowserCalls>[0];
+type IssuedCall = Parameters<
+  ReturnType<typeof createInBandBrowserCalls>["run"]
+>[0];
 
 /**
  * Starts `run` for each browser call the observed record shows
@@ -155,10 +159,8 @@ type Admission =
 const startDriver = (
   conversation: Conversation,
   options: {
-    readonly execute: (call: {
-      readonly toolCallId: string;
-    }) => Promise<unknown>;
-    readonly admit?: () => Promise<Admission>;
+    readonly execute: (call: IssuedCall) => Promise<unknown>;
+    readonly admit?: BrowserCallsOptions["admit"];
     /** Holds a call in the lane, not yet started, until this resolves. */
     readonly beforeRun?: () => Promise<void>;
     /** Aborts a call's signal when its part leaves the observed record. */
@@ -169,11 +171,10 @@ const startDriver = (
     client: Promise.resolve(conversation.client),
     actorKey: conversation.identity.actorKey,
     fetch: conversation.fetch,
-    binding: conversation.binding,
+    binding: conversation.initialData.binding,
     metadataFor: () => undefined,
     prepareInput: () => {},
-    admit: async () =>
-      options.admit ? options.admit() : { admitted: true as const },
+    admit: options.admit ?? (async () => ({ admitted: true })),
     acceptsRevision: () => true,
   });
   const runs = new Map<string, RunRecord>();
@@ -211,15 +212,13 @@ const startDriver = (
         await options.beforeRun?.();
         record.runStartedAt = now();
         try {
-          await calls.run(
-            {
-              toolCallId: part.toolCallId,
-              toolName: part.toolName,
-              input: part.input,
-              signal: record.controller.signal,
-            },
-            async () => options.execute({ toolCallId: part.toolCallId }),
-          );
+          const call: IssuedCall = {
+            toolCallId: part.toolCallId,
+            toolName: part.toolName,
+            input: part.input,
+            signal: record.controller.signal,
+          };
+          await calls.run(call, async () => options.execute(call));
           record.outcome = "resolved";
         } catch (error) {
           record.outcome = {
@@ -300,9 +299,13 @@ const partOf = (conversation: Conversation, toolCallId: string) =>
     (part) => part.toolCallId === toolCallId,
   );
 
+type ToolState =
+  | Extract<FlueConversationPart, { type: "dynamic-tool" }>["state"]
+  | "absent";
+
 /** Every state a tool part was observed in, in order, without repeats. */
 const stateHistory = (conversation: Conversation, toolCallId: string) => {
-  const states: string[] = [];
+  const states: ToolState[] = [];
   for (const snapshot of conversation.snapshots) {
     const state =
       toolParts(snapshot.conversation?.messages).find(
