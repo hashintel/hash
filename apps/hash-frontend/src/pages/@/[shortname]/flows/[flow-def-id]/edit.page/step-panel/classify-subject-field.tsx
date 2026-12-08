@@ -3,7 +3,9 @@ import { useState } from "react";
 import { Form, SegmentedControl } from "@hashintel/ds-components";
 
 import { findStep } from "../shared/find-step";
+import { getFieldProblems } from "./field-problems";
 import { InputField } from "./input-field";
+import { brokenSourceCodes } from "./input-sources";
 
 import type { StepInputSource } from "@local/hash-isomorphic-utils/flows/types";
 import type { ComponentProps } from "react";
@@ -19,12 +21,12 @@ const getSourceSide = (sources: Record<string, StepInputSource | undefined>) =>
 /**
  * What Classify sorts, for its `text` input: a toggle between text and entities, then the field for the one picked.
  * Picking one clears the other, as the step takes only one. With neither given, the toggle stays on the side last
- * picked or saved until the step is left. Its problems are those with either input.
+ * picked or saved until the step is left. Entity property selection is shown only for entities.
  */
 export const ClassifySubjectField = (
   props: ComponentProps<typeof InputField>,
 ) => {
-  const { editor, flowDefinition, stepId, actionDefinition } = props;
+  const { editor, flowDefinition, stepId, actionDefinition, problems } = props;
 
   const step = findStep(flowDefinition.steps, stepId)?.step;
   const sources = step?.kind === "action" ? step.inputs : {};
@@ -39,6 +41,24 @@ export const ClassifySubjectField = (
 
   const shown = sourceSide ?? picked;
   const input = actionDefinition.inputs.find(({ name }) => name === shown);
+  const propertiesInput = actionDefinition.inputs.find(
+    ({ name }) => name === "entityProperties",
+  );
+  const { byInputName } = getFieldProblems(problems, [
+    ...subjectInputNames,
+    "entityProperties",
+  ]);
+  const sourceProblems = (byInputName.get(shown) ?? []).filter(({ code }) =>
+    brokenSourceCodes.has(code),
+  );
+  const propertiesProblems = byInputName.get("entityProperties") ?? [];
+  const fieldErrors = problems
+    .filter(
+      (problem) =>
+        !sourceProblems.includes(problem) &&
+        !(shown === "entities" && propertiesProblems.includes(problem)),
+    )
+    .map(({ message }) => message);
 
   if (!input) {
     return null;
@@ -46,7 +66,11 @@ export const ClassifySubjectField = (
 
   return (
     <>
-      <Form.Field layout="inline" label="Classify">
+      <Form.Field
+        layout="inline"
+        label="Classify"
+        errors={fieldErrors.length > 0 ? fieldErrors : undefined}
+      >
         <SegmentedControl<SubjectInputName>
           size="sm"
           aria-label="What to classify"
@@ -63,6 +87,9 @@ export const ClassifySubjectField = (
                 editor.setInputSource(stepId, name, null);
               }
             }
+            if (next === "text" && sources.entityProperties) {
+              editor.setInputSource(stepId, "entityProperties", null);
+            }
           }}
         />
       </Form.Field>
@@ -71,7 +98,17 @@ export const ClassifySubjectField = (
         key={input.name}
         input={input}
         source={sources[input.name]}
+        problems={sourceProblems}
       />
+      {shown === "entities" && propertiesInput && (
+        <InputField
+          {...props}
+          input={propertiesInput}
+          source={sources.entityProperties}
+          problems={propertiesProblems}
+          description={propertiesInput.description}
+        />
+      )}
     </>
   );
 };

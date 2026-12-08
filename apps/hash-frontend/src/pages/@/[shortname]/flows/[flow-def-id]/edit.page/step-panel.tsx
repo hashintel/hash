@@ -87,7 +87,7 @@ const getFieldFor = (input: InputDefinition) =>
             ? PropertyRowsField
             : takesOnly(input, "VersionedUrl") && input.array
               ? EntityTypeField
-              : takesKind(input, "Category")
+              : takesOnly(input, "Category") && input.array
                 ? CategoriesField
                 : InputField;
 
@@ -346,10 +346,13 @@ const SelectedStepPanel = ({
       return null;
     }
 
-    /* Classify's text and entities are one field, which shows either. */
+    /* Classify's subject field owns its mode-specific inputs. */
     const classify = actionDefinition.actionDefinitionId === "classify";
 
-    if (classify && input.name === "entities") {
+    if (
+      classify &&
+      (input.name === "entities" || input.name === "entityProperties")
+    ) {
       return null;
     }
 
@@ -368,11 +371,12 @@ const SelectedStepPanel = ({
         actionDefinition={actionDefinition}
         source={step.kind === "action" ? step.inputs[input.name] : undefined}
         problems={
-          /* Problems with either of Classify's text and entities show under the one shown. */
+          /* The subject field separates these by the active input. */
           classify && input.name === "text"
             ? [
                 ...(byInputName.get("text") ?? []),
                 ...(byInputName.get("entities") ?? []),
+                ...(byInputName.get("entityProperties") ?? []),
               ]
             : (byInputName.get(input.name) ?? [])
         }

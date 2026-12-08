@@ -44,6 +44,8 @@ export type TagsInputProps = Omit<
   onChange: (value: string[]) => void;
   /** Whether committing an already-present value adds another occurrence instead of being ignored. */
   allowDuplicates?: boolean;
+  /** Maximum number of values. At the limit, submitting keeps the draft and existing values can still be removed. */
+  maxItems?: number;
   /** How the values render in the input when no `renderSelectedAll` is given: a chip row that scrolls horizontally (the default), a chip row that truncates with a "+X" badge, or a plain-text summary of the values (falling back to "X selected" once they no longer fit). */
   overflow?: "scroll" | "truncate" | "summary";
   /** Custom renderer for a selected value, replacing its default chip entirely — remove button included; removal stays available through the keyboard and `clearable`. */
@@ -105,6 +107,7 @@ export const TagsInput = ({
   value,
   onChange,
   allowDuplicates,
+  maxItems,
   onFocus,
   onBlur,
   size = "md",
@@ -240,6 +243,17 @@ export const TagsInput = ({
   ) => {
     // Cmd/Ctrl+Enter is the consumer's (e.g. submitting a surrounding form).
     if (event.key === "Enter" && hasCommandModifier(event)) {
+      onKeyDown?.(event);
+      return;
+    }
+    // Stop before the row's machine commits and clears the draft.
+    if (
+      event.key === "Enter" &&
+      maxItems !== undefined &&
+      value.length >= maxItems &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
       onKeyDown?.(event);
       return;
     }
