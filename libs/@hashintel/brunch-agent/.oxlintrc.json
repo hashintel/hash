@@ -137,12 +137,7 @@
       }
     },
     {
-      "files": [
-        "src/ui/chat/thread.tsx",
-        "src/ui/chat/thread/**",
-        "src/ui/chat/composer.tsx",
-        "src/ui/chat/composer/**"
-      ],
+      "files": ["src/ui/chat/thread.tsx", "src/ui/chat/composer.tsx"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -157,17 +152,17 @@
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
-                "regex": "^(\\.\\./|\\./)+(server|client-tools)(/|\\.ts$|$)",
+                "regex": "^(\\.\\./|\\./)+(server|client-tools)(/|\\.[cm]?[jt]sx?$|$)",
                 "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend."
+              },
+              {
+                "regex": "^(\\.\\./)+client(\\.[cm]?[jt]sx?)?(/|$)",
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend; they may import types from ./client, not values.",
+                "allowTypeImports": true
               },
               {
                 "regex": "^@hashintel/brunch-agent/(server|client-tools|ui)$",
                 "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend."
-              },
-              {
-                "regex": "^(\\.\\./)+client(/|\\.ts$|$)",
-                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend; they may import types from ./client, not values.",
-                "allowTypeImports": true
               },
               {
                 "regex": "^@hashintel/brunch-agent/client$",
@@ -187,33 +182,95 @@
                 "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not the editor, so a story can mount them without it."
               },
               {
-                "regex": "^(\\.\\./)+(ui/)?(tools(/|$)|use-brunch-assistant|editor-api-plugin)",
-                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not the editor's tools, plugin or bridge, so a story can mount them without the editor."
+                "group": [
+                  "./**",
+                  "../**",
+                  "!./thread",
+                  "!./thread.*",
+                  "!./thread/**",
+                  "!./composer",
+                  "!./composer.*",
+                  "!./composer/**",
+                  "!../conversation-runtime",
+                  "!../conversation-runtime.*",
+                  "!./ai-assistant-panel/ai-assistant-contents/shared/model-markdown",
+                  "!./ai-assistant-panel/ai-assistant-contents/shared/model-markdown.*",
+                  "!../words/conversation-words",
+                  "!../words/conversation-words.*",
+                  "!../../client",
+                  "!../../client.*",
+                  "!../../client/**"
+                ],
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend: outside their own folders they import only the runtime provider (conversation-runtime), the reply component (model-markdown), conversation-words, and types from ./client."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/ui/chat/thread/**", "src/ui/chat/composer/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(\\.\\./)+((apps|libs|tests|@[a-z0-9-]+)/|[^./][^/]*/(src|dist|test)/)",
+                "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "regex": "^(\\.\\./)+ui(\\.tsx?)?$",
-                "message": "The chat's components don't import the library's ui entry, which exports the panel, the editor plugin, the tools and the bridge, so a story can mount them without the editor."
+                "group": ["@earendil-works/*"],
+                "message": "Lower-level Pi packages stay out of the Brunch library."
+              },
+              {
+                "regex": "^(\\.\\./|\\./)+(server|client-tools)(/|\\.[cm]?[jt]sx?$|$)",
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend."
+              },
+              {
+                "regex": "^(\\.\\./)+client(\\.[cm]?[jt]sx?)?(/|$)",
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend; they may import types from ./client, not values.",
+                "allowTypeImports": true
+              },
+              {
+                "regex": "^@hashintel/brunch-agent/(server|client-tools|ui)$",
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend."
+              },
+              {
+                "regex": "^@hashintel/brunch-agent/client$",
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend; they may import types from ./client, not values.",
+                "allowTypeImports": true
+              },
+              {
+                "regex": "^ai(/|$)",
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not the AI SDK, so a story can mount them without a backend."
+              },
+              {
+                "group": ["@ai-sdk/*", "@flue/*", "@local/*"],
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not the AI SDK, Flue or HASH's internal packages, so a story can mount them without a backend."
+              },
+              {
+                "regex": "^@hashintel/petrinaut(/|$)",
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not the editor, so a story can mount them without it."
               },
               {
                 "group": [
-                  "**/brunch-provider",
-                  "**/brunch-provider.tsx",
-                  "**/conversation/use-flue-chat-history",
-                  "**/conversation/use-flue-chat-history.ts"
+                  "./**",
+                  "../**",
+                  "!./**/*",
+                  "!../thread/**",
+                  "!../composer/**",
+                  "!../../conversation-runtime",
+                  "!../../conversation-runtime.*",
+                  "!../ai-assistant-panel/ai-assistant-contents/shared/model-markdown",
+                  "!../ai-assistant-panel/ai-assistant-contents/shared/model-markdown.*",
+                  "!../../words/conversation-words",
+                  "!../../words/conversation-words.*",
+                  "!../../../client",
+                  "!../../../client.*",
+                  "!../../../client/**"
                 ],
-                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not Brunch's provider or Flue's chat history, so a story can mount them without the editor or a backend."
-              },
-              {
-                "group": ["**/voice-session", "**/voice-session/**"],
-                "message": "The chat's components read Voice's state through Brunch's extras and their props, not the Voice session store, so a story can mount them without a Voice session."
-              },
-              {
-                "group": [
-                  "**/ai-assistant-panel",
-                  "**/ai-assistant-panel/**",
-                  "!**/ai-assistant-panel/ai-assistant-contents/shared/model-markdown"
-                ],
-                "message": "The chat's components don't import the panel, which wires the editor and the AI SDK; the reply component (model-markdown) is the one exception while it stays in the panel's folder."
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend: outside their own folders they import only the runtime provider (conversation-runtime), the reply component (model-markdown), conversation-words, and types from ./client."
               }
             ]
           }
