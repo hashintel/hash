@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { blockProtocolPropertyTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
+import {
+  blockProtocolDataTypes,
+  blockProtocolPropertyTypes,
+  systemDataTypes,
+  systemEntityTypes,
+} from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import companies from "./flow-company-outreach/companies.json";
 
@@ -12,15 +17,32 @@ const selectedId = `${webId}~00000000-0000-4000-8000-000000000003`;
 const companyBaseUrl = "https://example.com/types/entity-type/company/";
 const nameBaseUrl = blockProtocolPropertyTypes.name.propertyTypeBaseUrl;
 
-const ontologyType = (title: string, baseUrl: string) => ({
-  schema: { title, $id: `${baseUrl}v/1` },
+const ontologyType = (title: string, baseUrl: string, dataTypeId?: string) => ({
+  schema: {
+    title,
+    $id: `${baseUrl}v/1`,
+    ...(dataTypeId ? { oneOf: [{ $ref: dataTypeId }] } : {}),
+  },
   metadata: { recordId: { baseUrl } },
 });
+
+const propertyTypeUrl = (slug: string) =>
+  `https://example.com/@seed/types/property-type/${slug}/`;
+
+const propertyDataTypes = {
+  Industry: blockProtocolDataTypes.text.dataTypeId,
+  Size: blockProtocolDataTypes.number.dataTypeId,
+  "Contact Name": blockProtocolDataTypes.text.dataTypeId,
+  "Contact Email": systemDataTypes.email.dataTypeId,
+  "Last Contacted": systemDataTypes.date.dataTypeId,
+};
 
 describe("company outreach seeding", () => {
   const originalArgs = process.argv;
   const originalExitCode = process.exitCode;
   let existingIds: string[];
+  let propertyTypes: ReturnType<typeof ontologyType>[];
+  let activeScheduleIds: string[];
   let savedFlows: { id: string; name: string }[];
   let output: string[];
   let errors: string[];
@@ -28,6 +50,15 @@ describe("company outreach seeding", () => {
   beforeEach(() => {
     vi.resetModules();
     existingIds = [collisionId, selectedId];
+    propertyTypes = Object.entries(propertyDataTypes).map(
+      ([title, dataTypeId]) =>
+        ontologyType(
+          title,
+          propertyTypeUrl(title.toLowerCase().replaceAll(" ", "-")),
+          dataTypeId,
+        ),
+    );
+    activeScheduleIds = [];
     savedFlows = [];
     output = [];
     errors = [];
@@ -57,22 +88,7 @@ describe("company outreach seeding", () => {
       if (query.includes("sessionAccount")) {
         data = { sessionAccount: { webId } };
       } else if (query.includes("queryPropertyTypes")) {
-        data = {
-          queryPropertyTypes: {
-            propertyTypes: [
-              "Industry",
-              "Size",
-              "Contact Name",
-              "Contact Email",
-              "Last Contacted",
-            ].map((title) =>
-              ontologyType(
-                title,
-                `https://example.com/types/property-type/${title.toLowerCase().replaceAll(" ", "-")}/`,
-              ),
-            ),
-          },
-        };
+        data = { queryPropertyTypes: { propertyTypes } };
       } else if (query.includes("queryEntityTypes")) {
         data = {
           queryEntityTypes: {
@@ -80,20 +96,29 @@ describe("company outreach seeding", () => {
           },
         };
       } else if (query.includes("queryEntities")) {
+        const isOfType = (baseUrl: string) =>
+          variables.request?.filter.all.some(
+            ({ equal }) =>
+              equal?.[0].path.join(".") === "type.baseUrl" &&
+              equal[1].parameter === baseUrl,
+          );
         data = {
           queryEntities: {
-            entities: variables.request?.filter.all.some(
-              ({ equal }) =>
-                equal?.[0].path.join(".") === "type.baseUrl" &&
-                equal[1].parameter === companyBaseUrl,
-            )
-              ? companies.map(({ name }) => ({
-                  properties: { [nameBaseUrl]: name },
-                }))
-              : existingIds.map((entityId) => ({
-                  properties: { [nameBaseUrl]: "Outreach routing" },
+            entities: isOfType(systemEntityTypes.flowSchedule.entityTypeBaseUrl)
+              ? activeScheduleIds.map((entityId) => ({
+                  properties: {},
                   metadata: { recordId: { entityId, editionId: "edition-1" } },
-                })),
+                }))
+              : isOfType(companyBaseUrl)
+                ? companies.map(({ name }) => ({
+                    properties: { [nameBaseUrl]: name },
+                  }))
+                : existingIds.map((entityId) => ({
+                    properties: { [nameBaseUrl]: "Outreach routing" },
+                    metadata: {
+                      recordId: { entityId, editionId: "edition-1" },
+                    },
+                  })),
           },
         };
       } else if (variables.definition) {
@@ -151,6 +176,51 @@ describe("company outreach seeding", () => {
 
     expect(process.exitCode).toBe(0);
     expect(savedFlows).toEqual([{ id: selectedId, name: "Outreach routing" }]);
+  });
+
+  it("refuses to replace a flow that active schedules still run", async () => {
+    activeScheduleIds = [`${webId}~00000000-0000-4000-8000-000000000004`];
+    await run("--replace-flow", selectedId);
+
+    expect(process.exitCode).toBe(1);
+    expect(errors).toEqual([expect.stringContaining("active schedule")]);
+    expect(savedFlows).toEqual([]);
+  });
+
+  it("refuses a Contact Email title on another property", async () => {
+    existingIds = [];
+    propertyTypes = propertyTypes.map((propertyType) =>
+      propertyType.schema.title === "Contact Email"
+        ? ontologyType(
+            "Contact Email",
+            propertyTypeUrl("contact-name"),
+            systemDataTypes.email.dataTypeId,
+          )
+        : propertyType,
+    );
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(errors).toEqual([expect.stringContaining("Contact Email")]);
+    expect(savedFlows).toEqual([]);
+  });
+
+  it("refuses a Contact Email property without the Email data type", async () => {
+    existingIds = [];
+    propertyTypes = propertyTypes.map((propertyType) =>
+      propertyType.schema.title === "Contact Email"
+        ? ontologyType(
+            "Contact Email",
+            propertyTypeUrl("contact-email"),
+            blockProtocolDataTypes.text.dataTypeId,
+          )
+        : propertyType,
+    );
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(errors).toEqual([expect.stringContaining("Contact Email")]);
+    expect(savedFlows).toEqual([]);
   });
 
   it("does not fall back to a name match when the selected entity is missing", async () => {

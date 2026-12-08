@@ -31,7 +31,8 @@
  *  - `--dry-run`: print what would be created, and make no requests at all. Needs neither variable.
  *  - `--web-id <uuid>`: an org's web to seed instead of your own. Flows only find entities in the web they run in.
  *  - `--only <names>`: seed only the flows named, separated by commas. The types and companies are seeded either way.
- *  - `--replace-flow <entity-id>`: replace this same-name flow, discarding its edits. Requires `--only` with one name.
+ *  - `--replace-flow <entity-id>`: replace this same-name flow, discarding its edits. Requires `--only` with one name,
+ *    and refuses a flow with active schedules.
  *  - `--pause-ms <ms>`: how long to wait after each thing created, 2500 by default and at least 1000.
  *  - `--data <file>`: a JSON file of companies to seed instead of the committed ones, in the same shape.
  *
@@ -53,7 +54,10 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { isEntityId } from "@blockprotocol/type-system";
+import {
+  extractEntityUuidFromEntityId,
+  isEntityId,
+} from "@blockprotocol/type-system";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { isIsoDate } from "@local/hash-isomorphic-utils/flows/datetime";
 import {
@@ -72,9 +76,11 @@ import {
   blockProtocolPropertyTypes,
   systemDataTypes,
   systemEntityTypes,
+  systemPropertyTypes,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
+import { slugifyTypeTitle } from "@local/hash-isomorphic-utils/slugify-type-title";
 
-import type { BaseUrl } from "@blockprotocol/type-system";
+import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type { FilterCondition } from "@local/hash-isomorphic-utils/flows/filter-condition";
 import type {
   EntityQuery,
@@ -987,7 +993,7 @@ const getApiUrl = () => {
 };
 
 type OntologyType = {
-  schema: { $id: string; title: string };
+  schema: { $id: string; title: string; oneOf?: { $ref?: string }[] };
   metadata: { recordId: { baseUrl: BaseUrl } };
 };
 
@@ -1157,6 +1163,23 @@ const seed = async ({
     const existing = existingPropertyTypes.get(title);
 
     if (existing) {
+      /*
+       * Titles can be edited, so a property reused by title must still be the one this script created: the base URL
+       * it was created at, from the title, and only its data type. Otherwise a flow could read another property.
+       */
+      const [only, ...others] = existing.schema.oneOf ?? [];
+      if (
+        !existing.metadata.recordId.baseUrl.endsWith(
+          `/types/property-type/${slugifyTypeTitle(title)}/`,
+        ) ||
+        only?.$ref !== dataTypeId ||
+        others.length > 0
+      ) {
+        throw new Error(
+          `The property type titled "${title}" in this web isn't the one this script creates, so the flows can't use it: ${existing.metadata.recordId.baseUrl}. Rename it, or seed another web.`,
+        );
+      }
+
       properties[key] = existing;
       continue;
     }
@@ -1325,6 +1348,67 @@ const seed = async ({
       throw new Error(
         `Flow name collision: "${name}" already exists. Review it independently, then use --only "${name}" --replace-flow <entity-id> to replace that specific flow.`,
       );
+    }
+
+    if (existingFlow) {
+      /* Active schedules would run the replacement as the people who scheduled them, who haven't reviewed it. */
+      const { queryEntities: activeSchedules } = await graphql<{
+        queryEntities: { entities: SerializedEntity[] };
+      }>(
+        `
+          query ($request: QueryEntitiesRequest!) {
+            queryEntities(request: $request)
+          }
+        `,
+        {
+          request: {
+            filter: {
+              all: [
+                {
+                  equal: [
+                    { path: ["type", "baseUrl"] },
+                    {
+                      parameter:
+                        systemEntityTypes.flowSchedule.entityTypeBaseUrl,
+                    },
+                  ],
+                },
+                { equal: [{ path: ["archived"] }, { parameter: false }] },
+                {
+                  equal: [
+                    {
+                      path: [
+                        "properties",
+                        systemPropertyTypes.scheduleStatus.propertyTypeBaseUrl,
+                      ],
+                    },
+                    { parameter: "active" },
+                  ],
+                },
+                {
+                  equal: [
+                    { path: ["outgoingLinks", "rightEntity", "uuid"] },
+                    {
+                      parameter: extractEntityUuidFromEntityId(
+                        existingFlow.metadata.recordId.entityId as EntityId,
+                      ),
+                    },
+                  ],
+                },
+              ],
+            },
+            temporalAxes: currentTimeInstantTemporalAxes,
+            includeDrafts: false,
+            includePermissions: false,
+          },
+        },
+      );
+
+      if (activeSchedules.entities.length > 0) {
+        throw new Error(
+          `Flow "${name}" has ${activeSchedules.entities.length} active schedule(s). Pause them before replacing it, and review the new definition before resuming them.`,
+        );
+      }
     }
 
     let saved: FlowSaveResult;
