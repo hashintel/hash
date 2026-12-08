@@ -39,7 +39,7 @@ import {
 import { ConversationActorDoc } from "../../src/server/start-durable-agents-server/hash-entry/conversation-actor-doc";
 import { defaultMaxBodyBytes } from "../../src/server/start-durable-agents-server/serve-node";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
-import { createPostgresTables } from "../../src/storage/postgres/postgres-storage/migrations";
+import { createPostgresTables } from "../../src/storage/postgres/postgres-migrations";
 import { deleteStorage, storageExists } from "../postgres-storages";
 import { fauxAssistantMessage, scriptedModel } from "../scripted-model";
 
