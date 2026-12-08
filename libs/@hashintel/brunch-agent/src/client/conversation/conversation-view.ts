@@ -97,9 +97,7 @@ export type ConversationView = {
 export type ConversationActions = {
   /**
    * A source refuses a send while a reply runs, since the runtime's own check
-   * reads a snapshot that can lag. The refusal is for `send` alone:
-   * `retrySend` of an `unconfirmed` message is allowed while a reply runs,
-   * because that is how a page recovers a send the server did admit.
+   * reads a snapshot that can lag.
    */
   readonly send: (message: { readonly text: string }) => void;
   readonly stop: () => void;
@@ -107,7 +105,10 @@ export type ConversationActions = {
     readonly toolCallId: string;
     readonly kind: ApprovalOptionKind;
   }) => void;
-  /** Sends an `unconfirmed` message again, also while a reply runs. */
+  /**
+   * Sends an `unconfirmed` message again. Whether it may do so while a reply
+   * runs is the source's to decide.
+   */
   readonly retrySend: (messageId: string) => void;
   readonly dismissNotice: () => void;
 };
@@ -116,8 +117,8 @@ export type ConversationActions = {
  * What produces a view and takes its actions. A source publishes immutable
  * snapshots. From one snapshot to the next it keeps the same object for a
  * message, and for a call's entry, that has not changed, and replaces the
- * object for one that has: the provider converts each message once per
- * object and compares its calls' entries by reference. A provider's `source`
+ * object for one that has: the provider converts a message again only when
+ * its object or one of its calls' entries changes, comparing by reference. A provider's `source`
  * stays the same object for the provider's life; mount a new provider for a
  * new source.
  */
