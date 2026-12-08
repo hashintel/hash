@@ -152,11 +152,6 @@ const toThreadPart = (
     ...(part.state === "output-error"
       ? { result: part.errorText, isError: true }
       : {}),
-    // Nothing in Brunch produces AI SDK approval states; a denied part still
-    // reads as a settled error rather than a call without a result.
-    ...(part.state === "output-denied"
-      ? { result: "Tool call denied", isError: true }
-      : {}),
     ...(approval === undefined
       ? {}
       : {
