@@ -1,7 +1,16 @@
 import { randomUUID } from "node:crypto";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { registerStorageConformance } from "@earendil-works/pi-durable/testing";
+import {
+  type ConversationId,
+  ROOT_CONVERSATION_ID,
+  type StorageWrite,
+  type TaskId,
+} from "@earendil-works/pi-durable";
+import {
+  commitWrites,
+  registerStorageConformance,
+} from "@earendil-works/pi-durable/testing";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -54,6 +63,51 @@ describe("PostgresStorage.isOwner", () => {
       await expect(storage.isOwner()).rejects.toThrow(
         `Durable Postgres storage ${JSON.stringify(key)} in ${schema} is missing`,
       );
+    } finally {
+      await storage.close(BACKGROUND_CONTEXT);
+    }
+  });
+});
+
+describe("PostgresStorage's JSON checks", () => {
+  it("store the escapes `JSON.stringify` writes, and refuse text that is not JSON", async () => {
+    const key = randomUUID();
+    const storage = await openPostgresStorage({
+      pool: poolConfig,
+      schema,
+      key,
+    });
+    try {
+      const text = "nul \u0000, lone surrogates \ud800 \udc00";
+      const task = {
+        id: 20 as TaskId,
+        conversationId: ROOT_CONVERSATION_ID as ConversationId,
+        kind: "job",
+        version: 1,
+        input: { text },
+        state: { status: "pending", checkpoint: {} },
+        background: false,
+        abortRequested: false,
+      } as Extract<StorageWrite, { type: "task" }>["value"];
+      await commitWrites(
+        storage,
+        [
+          { type: "conversation", value: { id: ROOT_CONVERSATION_ID } },
+          { type: "task", value: task },
+        ],
+        BACKGROUND_CONTEXT,
+      );
+      expect((await storage.task(task.id, BACKGROUND_CONTEXT))?.input).toEqual({
+        text,
+      });
+
+      await expect(
+        admin.query(
+          `INSERT INTO "${schema}".conversations (storage_id, id, record)
+            SELECT storage_id, 99, '{"id": 99' FROM "${schema}".durable_storages WHERE storage_key = $1`,
+          [key],
+        ),
+      ).rejects.toThrow(/check constraint/u);
     } finally {
       await storage.close(BACKGROUND_CONTEXT);
     }

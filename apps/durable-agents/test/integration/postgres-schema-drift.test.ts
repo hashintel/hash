@@ -9,8 +9,9 @@
  * index that one side gains or loses without the other fails the test. SQLite's catalog does not hold `CHECK`s or a
  * partial index's `WHERE`, so those two are read from the statement text `sqlite_master` keeps.
  *
- * Only the fully migrated shape is compared, beside the list of version numbers; each intermediate version's shape is
- * not, so a version rendered unlike its upstream counterpart passes as long as the last one matches.
+ * The shapes are compared after each version, a SQLite database migrated through it against a Postgres schema given our
+ * rendering of the same versions, so a change rendered in another version than upstream's fails; and the schema
+ * `migratePostgresSchema` creates, host tables beside, is compared with the fully migrated SQLite database.
  */
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -20,10 +21,14 @@ import { DatabaseSync } from "node:sqlite";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
+  applySqliteMigrations,
   CURRENT_SQLITE_SCHEMA_VERSION,
   SQLITE_MIGRATIONS,
 } from "@earendil-works/pi-durable/storage/sqlite";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import {
+  openNodeSqliteDatabase,
+  openNodeSqliteStorage,
+} from "@earendil-works/pi-durable/storage/sqlite/node";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -45,7 +50,10 @@ type Table = {
   readonly columns: readonly Column[];
   readonly primaryKey: readonly string[];
   readonly uniques: readonly (readonly string[])[];
-  /** Each `CHECK` in a canonical form (`canonicalCheck`), in declaration order. */
+  /**
+   * Each `CHECK` in a canonical form (`canonicalCheck`), sorted: Postgres changes a `CHECK` by dropping and adding it,
+   * which puts it last, where SQLite rebuilds the table in declaration order.
+   */
   readonly checks: readonly string[];
 };
 
@@ -100,12 +108,16 @@ const renderingDifferences = {
     "durable_schema.singleton": "integer",
     "durable_schema.version": "integer",
   } as Readonly<Record<string, string>>,
+  /** `CHECK`s that a Postgres type already enforces: a boolean column needs no `IN (0, 1)`. */
+  droppedChecks: [/^\w+ IN \(0, 1\)$/u],
   /**
-   * `CHECK`s that a Postgres type already enforces or that we leave out: a boolean column needs no `IN (0, 1)`, and
-   * records stay JSON text without `json_valid`, since `jsonb` would reject the `\u0000` and lone-surrogate escapes
-   * that `JSON.stringify` writes.
+   * `CHECK`s rendered in Postgres's own words. Records stay JSON text, as in SQLite, since `jsonb` would reject the
+   * `\u0000` and lone-surrogate escapes that `JSON.stringify` writes; `IS JSON` checks the text's syntax as `json_valid`
+   * does, and accepts both.
    */
-  droppedChecks: [/^\w+ IN \(0, 1\)$/u, /^json_valid\(\w+\)$/u],
+  renderedChecks: [
+    { sqlite: /^json_valid\((\w+)\)$/u, postgres: "$1 IS JSON" },
+  ],
   /**
    * SQLite's tables are `STRICT`; Postgres has no counterpart, since its columns are always typed. The test asserts the
    * SQLite side is `STRICT` throughout, so this entry stays true.
@@ -229,7 +241,7 @@ const readSqliteShape = (database: DatabaseSync) => {
         .sort((left, right) => Number(left.pk) - Number(right.pk))
         .map((column) => String(column.name)),
       uniques,
-      checks: sqliteChecks(String(table.sql)),
+      checks: sqliteChecks(String(table.sql)).toSorted(),
     };
   }
   const version = rows("SELECT version FROM durable_schema")[0]?.version;
@@ -291,7 +303,8 @@ const readPostgresShape = async (pool: Pool, schema: string) => {
         .map((constraint) => constraint.columns),
       checks: ofTable
         .filter((constraint) => constraint.type === "c")
-        .map((constraint) => canonicalCheck(constraint.definition)),
+        .map((constraint) => canonicalCheck(constraint.definition))
+        .toSorted(),
     };
     tables[column.table] = {
       ...table,
@@ -346,11 +359,20 @@ const renderInPostgres = (sqlite: Shape): Shape => {
             `unmapped SQLite type ${column.type}`,
           notNull: column.notNull || table.primaryKey.includes(column.name),
         }));
-      const keptChecks = table.checks.filter(
-        (check) =>
-          !differences.droppedChecks.some((pattern) => pattern.test(check)) &&
-          !dropped.some((column) => check.startsWith(`${column} `)),
-      );
+      const keptChecks = table.checks
+        .filter(
+          (check) =>
+            !differences.droppedChecks.some((pattern) => pattern.test(check)) &&
+            !dropped.some((column) => check.startsWith(`${column} `)),
+        )
+        .map((check) =>
+          differences.renderedChecks.reduce(
+            (rendered, { sqlite, postgres }) =>
+              rendered.replace(sqlite, postgres),
+            check,
+          ),
+        )
+        .toSorted();
       return [
         name,
         {
@@ -380,31 +402,55 @@ const renderInPostgres = (sqlite: Shape): Shape => {
   return { tables, indexes };
 };
 
+/** `shape` without `tables` and their indexes. */
+const without = (shape: Shape, tables: readonly string[]): Shape => ({
+  tables: Object.fromEntries(
+    Object.entries(shape.tables).filter(([name]) => !tables.includes(name)),
+  ),
+  indexes: Object.fromEntries(
+    Object.entries(shape.indexes).filter(
+      ([, index]) => !tables.includes(index.table),
+    ),
+  ),
+});
+
 /** `shape` without the host's own tables and their indexes. */
-const withoutHostTables = (shape: Shape): Shape => {
-  const host = renderingDifferences.hostTables as readonly string[];
-  return {
-    tables: Object.fromEntries(
-      Object.entries(shape.tables).filter(([name]) => !host.includes(name)),
-    ),
-    indexes: Object.fromEntries(
-      Object.entries(shape.indexes).filter(
-        ([, index]) => !host.includes(index.table),
-      ),
-    ),
-  };
-};
+const withoutHostTables = (shape: Shape): Shape =>
+  without(shape, renderingDifferences.hostTables);
 
 const poolConfig = postgresConfigFromEnvironment();
 const pool = new Pool({ ...poolConfig, max: 1 });
 const schema = `pi_durable_test_${randomUUID().replaceAll("-", "")}`;
+/** Where our rendering of Pi Durable's versions is applied one version at a time, without the host's track. */
+const steppedSchema = `${schema}_stepped`;
 const directory = await mkdtemp(join(tmpdir(), "pi-durable-drift-"));
 
 afterAll(async () => {
   await dropSchema(pool, schema);
+  await dropSchema(pool, steppedSchema);
   await pool.end();
   await rm(directory, { recursive: true, force: true });
 });
+
+/** The shape of a SQLite database that Pi Durable's own migrations took through `version`. */
+const sqliteShapeAt = async (version: number) => {
+  const path = join(directory, `durable-v${version}.sqlite`);
+  const database = await openNodeSqliteDatabase(path);
+  try {
+    await applySqliteMigrations(
+      database,
+      SQLITE_MIGRATIONS.filter((migration) => migration.version <= version),
+    );
+  } finally {
+    await database.close();
+  }
+  const reader = new DatabaseSync(path, { readOnly: true });
+  try {
+    return readSqliteShape(reader);
+  } finally {
+    reader.close();
+  }
+};
 
 describe("Our Postgres rendering of Pi Durable's SQLite schema", () => {
   it("renders every migration version Pi Durable has", () => {
@@ -415,6 +461,35 @@ describe("Our Postgres rendering of Pi Durable's SQLite schema", () => {
       SQLITE_MIGRATIONS.map((migration) => migration.version),
     );
     expect(ours.at(-1)).toBe(CURRENT_SQLITE_SCHEMA_VERSION);
+  });
+
+  it("matches Pi Durable's SQLite tables after each version, but for the listed differences", async () => {
+    // The version table is chord's in SQLite and `migratePostgresSchema`'s here; the last test compares it.
+    const versionTable = ["durable_schema"];
+    const tables = createPostgresTables(steppedSchema);
+    await pool.query(`CREATE SCHEMA "${steppedSchema}"`);
+    const versions: number[] = [];
+    for (const migration of durableMigrations(tables)) {
+      // Each version is applied, and compared, after the one before.
+      for (const statement of migration.statements) {
+        // eslint-disable-next-line no-await-in-loop
+        await pool.query(statement);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      const sqlite = await sqliteShapeAt(migration.version);
+      // eslint-disable-next-line no-await-in-loop
+      const postgres = await readPostgresShape(pool, steppedSchema);
+      expect(sqlite.version).toBe(migration.version);
+      // The comparison would pass vacuously if either catalog read nothing.
+      expect(Object.keys(postgres.tables)).not.toHaveLength(0);
+      expect(postgres).toEqual(
+        without(renderInPostgres(sqlite.shape), versionTable),
+      );
+      versions.push(migration.version);
+    }
+    expect(versions).toEqual(
+      SQLITE_MIGRATIONS.map((migration) => migration.version),
+    );
   });
 
   it("matches a fresh Pi Durable SQLite database's tables, but for the listed differences", async () => {

@@ -12,12 +12,12 @@
  *   then each storage's wake state and owning process, with `durable_processes` holding each process's heartbeat.
  *
  * Where the rendering differs from SQLite: `BOOLEAN` for SQLite's 0/1 integers, `BIGINT` for its integers (`next_id`
- * included, which SQLite keeps as text only because `node:sqlite` cannot read unsafe integers), no `STRICT`, and no
- * `json_valid` checks. Records stay JSON text rather than `jsonb`: `jsonb` rejects the `\u0000` and lone-surrogate
- * escapes that `JSON.stringify` writes, and the conformance suite stores lone surrogates. These differences are the only
- * ones `test/integration/postgres-schema-drift.test.ts` allows, so a new Pi Durable migration fails it until it is
- * rendered here. That test pins the fully migrated shape and the list of version numbers, not each intermediate
- * version's shape: that a version here renders the same upstream version is kept by hand.
+ * included, which SQLite keeps as text only because `node:sqlite` cannot read unsafe integers), no `STRICT`, and `IS JSON`
+ * for SQLite's `json_valid`. Records stay JSON text rather than `json` or `jsonb`: `jsonb` rejects the `\u0000` and
+ * lone-surrogate escapes that `JSON.stringify` writes, which the conformance suite stores, and `pg` would parse a `json`
+ * column on read; `IS JSON` checks the text's syntax and accepts both escapes. These differences are the only ones
+ * `test/integration/postgres-schema-drift.test.ts` allows, and it compares the catalogs after each version, so a new Pi
+ * Durable migration, or one rendered as another version than upstream's, fails it until it is rendered here.
  *
  * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
@@ -93,7 +93,7 @@ export const durableMigrations = (
         id BIGINT NOT NULL,
         owner_conversation_id BIGINT,
         owner_task_id BIGINT,
-        record TEXT NOT NULL,
+        record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
       `CREATE INDEX conversations_by_owner_conversation ON ${tables.conversations} (storage_id, owner_conversation_id, id)`,
@@ -104,7 +104,7 @@ export const durableMigrations = (
         conversation_id BIGINT NOT NULL,
         head BIGINT,
         commit_seq BIGINT NOT NULL,
-        record TEXT NOT NULL,
+        record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
       `CREATE INDEX entries_by_conversation ON ${tables.entries} (storage_id, conversation_id, id DESC)`,
@@ -118,7 +118,7 @@ export const durableMigrations = (
           CHECK (status IN ('pending', 'running', 'waiting', 'completing', 'terminal')),
         abort_requested BOOLEAN NOT NULL,
         background BOOLEAN NOT NULL,
-        record TEXT NOT NULL,
+        record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
       `CREATE INDEX tasks_by_status ON ${tables.tasks} (storage_id, status, id)`,
@@ -132,7 +132,7 @@ export const durableMigrations = (
         conversation_id BIGINT NOT NULL,
         request_id TEXT,
         status TEXT NOT NULL CHECK (status IN ('queued', 'placed', 'done', 'unanswered')),
-        record TEXT NOT NULL,
+        record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
       `CREATE INDEX submissions_by_request ON ${tables.submissions} (storage_id, conversation_id, request_id)`,
@@ -148,7 +148,7 @@ export const durableMigrations = (
         owner_id BIGINT NOT NULL,
         created_at BIGINT NOT NULL,
         retired_at BIGINT,
-        record TEXT NOT NULL,
+        record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
       `CREATE INDEX documents_by_address
@@ -161,7 +161,7 @@ export const durableMigrations = (
         seq BIGINT NOT NULL,
         kind TEXT NOT NULL CHECK (kind IN ('base', 'delta')),
         version INTEGER NOT NULL,
-        content TEXT NOT NULL,
+        content TEXT NOT NULL CHECK (content IS JSON),
         PRIMARY KEY (storage_id, document_id, seq)
       )`,
       `CREATE INDEX document_revisions_by_kind ON ${tables.documentRevisions} (storage_id, document_id, kind, seq DESC)`,
