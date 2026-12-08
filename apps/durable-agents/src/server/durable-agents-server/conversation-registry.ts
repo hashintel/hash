@@ -11,7 +11,9 @@
  * acquisition given an admission checks the request against what the
  * conversation records before anything acts on it: on a conversation not yet
  * open here, against a read-only Harness, so a refused request takes no
- * ownership, counts no restart, and recovers or resumes nothing. A creation
+ * ownership, counts no restart, and recovers or resumes nothing. A claim
+ * (`claim`, the sweep's) takes ownership only from an owner that is gone, and
+ * otherwise opens nothing; it carries no request, so it admits none. A creation
  * given a document binding binds the conversation to it, and writes what its
  * seed's `record` writes, in the commit that creates its root, so no crash
  * leaves it unbound or unrecorded and `afterBind` sees it bound.
@@ -48,6 +50,7 @@ import { bindBrowserDocument } from "../../browser-call/browser-call";
 import { createWakeKeeper } from "./conversation-sweep";
 
 import type {
+  ClaimConversationStorage,
   ConversationStorageExists,
   OpenConversationStorage,
   OwnedStorage,
@@ -58,6 +61,8 @@ import type { BrowserContext } from "@hashintel/brunch-agent";
 
 export type ConversationRegistryOptions = {
   readonly openStorage: OpenConversationStorage;
+  /** How `claim` opens a storage; a registry without it cannot claim. */
+  readonly claimStorage?: ClaimConversationStorage;
   readonly storageExists: ConversationStorageExists;
   /**
    * A registry per Harness, with the agent's extensions installed, built over
@@ -288,22 +293,25 @@ export const createConversationRegistry = (
     }
   };
 
-  /** Opens the conversation; with `seed`, creating it from the seed when it does not exist. */
+  /**
+   * Opens the conversation on the storage `openStorage` gives, if it gives
+   * one; with `seed`, creating it from the seed when it does not exist.
+   */
   const open = async <Refusal>(
     conversationId: string,
+    openStorage: () => Promise<OwnedStorage | undefined>,
     seed: ConversationSeed | undefined,
     { admit, onAdmitted, onRecoveringInput }: AcquireOptions<Refusal>,
   ): Promise<Opened | { readonly refused: Refusal } | undefined> => {
-    const exists = await options.storageExists(conversationId);
-    if (seed === undefined && !exists) return undefined;
     let admitted = false;
-    if (exists && admit !== undefined) {
+    if (admit !== undefined && (await options.storageExists(conversationId))) {
       const admission = await admitStored(conversationId, admit);
       if (admission === "absent" && seed === undefined) return undefined;
       if (typeof admission === "object") return admission;
       admitted = admission === "admitted";
     }
-    const storage = await options.openStorage(conversationId);
+    const storage = await openStorage();
+    if (storage === undefined) return undefined;
     const gate = limits.requestSlots.gate();
     const host = createHostBinding();
     const registry = options.createRegistry(host);
@@ -398,8 +406,17 @@ export const createConversationRegistry = (
     }
   };
 
+  /** A storage opener that takes ownership, creating the storage only with `seed`. */
+  const opener =
+    (conversationId: string, seed: ConversationSeed | undefined) =>
+    async (): Promise<OwnedStorage | undefined> =>
+      seed === undefined && !(await options.storageExists(conversationId))
+        ? undefined
+        : options.openStorage(conversationId);
+
   const acquireNow = async <Refusal>(
     conversationId: string,
+    openStorage: () => Promise<OwnedStorage | undefined>,
     seed: ConversationSeed | undefined,
     acquisition: AcquireOptions<Refusal>,
   ): Promise<Opened | { readonly refused: Refusal } | undefined> => {
@@ -422,7 +439,7 @@ export const createConversationRegistry = (
       evictions.add(eviction);
       void eviction.finally(() => evictions.delete(eviction));
     }
-    const next = await open(conversationId, seed, acquisition);
+    const next = await open(conversationId, openStorage, seed, acquisition);
     if (next !== undefined && !("refused" in next))
       opened.set(conversationId, next);
     return next;
@@ -455,8 +472,34 @@ export const createConversationRegistry = (
     acquisition: AcquireOptions<Refusal> = {},
   ): Promise<Acquired<Refusal>> =>
     serialized(conversationId, () =>
-      acquireNow(conversationId, undefined, acquisition),
+      acquireNow(
+        conversationId,
+        opener(conversationId, undefined),
+        undefined,
+        acquisition,
+      ),
     ) as Promise<Acquired<Refusal>>;
+
+  /**
+   * As `acquire`, but opening the conversation only while no live process
+   * owns it (`claimStorage`): `undefined` when one does, or the
+   * conversation does not exist. The sweep's way in.
+   */
+  const claim = (
+    conversationId: string,
+    claimOptions: { readonly staleMs: number },
+  ): Promise<OpenConversation | undefined> =>
+    serialized(conversationId, () => {
+      const { claimStorage } = options;
+      if (claimStorage === undefined)
+        throw new Error("This conversation registry cannot claim storages.");
+      return acquireNow(
+        conversationId,
+        () => claimStorage(conversationId, claimOptions),
+        undefined,
+        {},
+      ) as Promise<Acquired<never>>;
+    });
 
   /**
    * As `acquire`, creating the conversation, its storage and root from
@@ -470,7 +513,12 @@ export const createConversationRegistry = (
     acquisition: AcquireOptions<Refusal> = {},
   ): Promise<Exclude<Acquired<Refusal>, undefined>> =>
     serialized(conversationId, async () => {
-      const conversation = await acquireNow(conversationId, seed, acquisition);
+      const conversation = await acquireNow(
+        conversationId,
+        opener(conversationId, seed),
+        seed,
+        acquisition,
+      );
       if (conversation === undefined)
         throw new Error(`Conversation ${conversationId} was not created.`);
       return conversation as Exclude<Acquired<Refusal>, undefined>;
@@ -506,7 +554,7 @@ export const createConversationRegistry = (
     ]);
   };
 
-  return { acquire, create, ifOwned, openConversationIds, close };
+  return { acquire, claim, create, ifOwned, openConversationIds, close };
 };
 
 export type ConversationRegistry = ReturnType<

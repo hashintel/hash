@@ -1,11 +1,11 @@
 /**
  * Resuming conversations no request opens, on the compose Postgres: each
  * conversation's recorded wake follows its Harness's `wake()`; a sweep resumes
- * a conversation whose sleep came due while nothing had it open, passes over
- * one whose owner's heartbeat is fresh until it goes stale, and, on the real
- * wiring, leaves a conversation to a live process that runs no sweep until it
- * closes, and finishes a turn whose server process was killed, with no client
- * connected.
+ * a conversation whose sleep came due while nothing had it open, leaves one
+ * that a live process took over after the sweep found it unowned, and, on the
+ * real wiring, leaves a conversation to a live process that runs no sweep
+ * until it closes, and finishes a turn whose server process was killed, with
+ * no client connected.
  *
  * Every test sweeps only its own conversations (a key prefix of its own), so
  * none opens another test's.
@@ -36,14 +36,20 @@ import {
   finishBrowserCall,
 } from "../../src/browser-call/browser-call";
 import {
+  type ClaimConversationStorage,
   conversationsSchema,
   type OpenConversationStorage,
+  postgresConversationClaim,
   postgresConversationExists,
+  postgresConversationHeartbeat,
   postgresConversationStorage,
   postgresConversationWakes,
 } from "../../src/server/conversation-storage";
 import { createDurableAgentsServer } from "../../src/server/durable-agents-server";
-import { startConversationSweep } from "../../src/server/durable-agents-server/conversation-sweep";
+import {
+  type ConversationWakes,
+  startConversationSweep,
+} from "../../src/server/durable-agents-server/conversation-sweep";
 import { startDurableAgentsServer } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { deleteStorage, quoteIdentifier } from "../postgres-storages";
@@ -84,7 +90,7 @@ const heldAnswer = (answer: FauxResponseStep) => {
   return { step, wasAsked, release };
 };
 
-/** One server process without its HTTP listener: its own pool, model and process ID, opens counted. */
+/** One server process without its HTTP listener: its own pool, model and process ID, opens and claims counted. */
 const startInstance = (options: {
   readonly responses: FauxResponseStep[];
   readonly now: () => number;
@@ -93,16 +99,28 @@ const startInstance = (options: {
   const pool = new Pool(poolConfig);
   const processId = options.processId ?? randomUUID();
   const opens = new Map<string, number>();
+  const count = (conversationId: string) =>
+    opens.set(conversationId, (opens.get(conversationId) ?? 0) + 1);
   const postgres = postgresConversationStorage(pool, undefined, processId);
   const openStorage: OpenConversationStorage = (conversationId) => {
-    opens.set(conversationId, (opens.get(conversationId) ?? 0) + 1);
+    count(conversationId);
     return postgres(conversationId);
+  };
+  const postgresClaim = postgresConversationClaim(pool, processId);
+  const claimStorage: ClaimConversationStorage = async (
+    conversationId,
+    options,
+  ) => {
+    const storage = await postgresClaim(conversationId, options);
+    if (storage !== undefined) count(conversationId);
+    return storage;
   };
   const reports: unknown[] = [];
   const { models, model, state } = scriptedModel(options.responses);
   const server = createDurableAgentsServer({
     now: options.now,
     openStorage,
+    claimStorage,
     storageExists: postgresConversationExists(pool),
     createRegistry: () => {
       const registry = createRegistry();
@@ -317,76 +335,6 @@ test("the recorded wake follows the Harness's, and a sweep resumes a sleep that 
   }
 });
 
-test("a sweep passes over a conversation whose owner's heartbeat is fresh, and resumes it once the heartbeat is stale", async () => {
-  const keyPrefix = prefix();
-  const chatId = `${keyPrefix}chat`;
-  // Long enough that the owner's one heartbeat stays fresh however slowly the first passes run.
-  const staleMs = 60_000;
-  const held = heldAnswer(fauxAssistantMessage("The old owner answered."));
-  const owner = startInstance({ responses: [held.step], now: Date.now });
-  const ownerWakes = postgresConversationWakes(owner.pool, {
-    processId: owner.processId,
-    keyPrefix,
-  });
-  const successor = startInstance({
-    responses: [fauxAssistantMessage("The successor answered.")],
-    now: Date.now,
-  });
-  const successorWakes = postgresConversationWakes(successor.pool, {
-    processId: successor.processId,
-    keyPrefix,
-  });
-  try {
-    await ownerWakes.heartbeat();
-    await owner.send(chatId, "Hello.");
-    await held.wasAsked;
-    await eventually("the running turn is recorded", async () =>
-      (await recordedWake(chatId))?.active === true ? true : undefined,
-    );
-
-    const sweepErrors: unknown[] = [];
-    const sweep = await startConversationSweep({
-      wakes: successorWakes,
-      conversations: successor.server.conversations,
-      now: Date.now,
-      intervals: { staleMs, sweepMs: 60_000 },
-      onError: (error) => sweepErrors.push(error),
-    });
-    try {
-      // The owner's heartbeat is fresh: the conversation needs running, but the sweep leaves it to its owner.
-      await sweep.sweep();
-      expect(successor.opens.size).toBe(0);
-
-      // The owner stops heartbeating; once its last heartbeat is older than `staleMs`, the sweep takes over.
-      await admin.query(
-        `UPDATE ${schema}.durable_processes SET heartbeat_at = now() - make_interval(secs => $2::double precision / 1000)
-          WHERE process_id = $1`,
-        [owner.processId, staleMs + 100],
-      );
-      await sweep.sweep();
-      expect(Object.fromEntries(successor.opens)).toEqual({ [chatId]: 1 });
-      await eventually("the resumed turn ends", async () => {
-        const recorded = await recordedWake(chatId);
-        return successor.modelRequests() === 1 && recorded?.active === false
-          ? true
-          : undefined;
-      });
-      expect(await runnableTasks(chatId)).toBe(0);
-      expect(await historyText(successor.server.app, chatId)).toBe(
-        "The successor answered.",
-      );
-      expect(sweepErrors).toEqual([]);
-    } finally {
-      await sweep.close();
-    }
-  } finally {
-    held.release();
-    await Promise.allSettled([owner.close(), successor.close()]);
-    await deleteProcesses([owner.processId, successor.processId]);
-    await deleteStorage(admin, chatId);
-  }
-});
-
 /** The process a storage's row names as its owner. */
 const ownerProcess = async (chatId: string) =>
   (
@@ -395,6 +343,100 @@ const ownerProcess = async (chatId: string) =>
       [chatId],
     )
   ).rows[0]?.owner_process;
+
+test("a sweep that found a conversation unowned leaves it to a live process that took it over before the sweep opened it", async () => {
+  const keyPrefix = prefix();
+  const chatId = `${keyPrefix}chat`;
+  // The first owner keeps no heartbeat, so its conversation is due to any sweep as soon as its turn runs.
+  const held = heldAnswer(fauxAssistantMessage("The first owner answered."));
+  const first = startInstance({ responses: [held.step], now: Date.now });
+  const owner = startInstance({
+    responses: [fauxAssistantMessage("The new owner answered.")],
+    now: Date.now,
+  });
+  const sweeper = startInstance({
+    responses: [fauxAssistantMessage("The sweep answered.")],
+    now: Date.now,
+  });
+  const wakes = postgresConversationWakes(sweeper.pool, {
+    processId: sweeper.processId,
+    keyPrefix,
+  });
+  // The sweep's pass stops between finding the conversation due and opening it, until `proceed`.
+  const found = Promise.withResolvers<string[]>();
+  const proceed = Promise.withResolvers<void>();
+  const pausedWakes: ConversationWakes = {
+    ...wakes,
+    due: async (query) => {
+      const due = await wakes.due(query);
+      found.resolve(due);
+      await proceed.promise;
+      return due;
+    },
+  };
+  const sweepErrors: unknown[] = [];
+  try {
+    await first.send(chatId, "Hello.");
+    await held.wasAsked;
+    await eventually("the running turn is recorded", async () =>
+      (await recordedWake(chatId))?.active === true ? true : undefined,
+    );
+
+    const sweep = await startConversationSweep({
+      wakes: pausedWakes,
+      conversations: sweeper.server.conversations,
+      now: Date.now,
+      intervals: { sweepMs: 60_000 },
+      onError: (error) => sweepErrors.push(error),
+    });
+    try {
+      expect(await found.promise).toEqual([chatId]);
+
+      // A live process takes the conversation over through a request, which takes ownership whatever its owner.
+      await postgresConversationHeartbeat(
+        owner.pool,
+        owner.processId,
+      ).heartbeat();
+      expect(await owner.server.conversations.acquire(chatId)).toBeDefined();
+      expect(await ownerProcess(chatId)).toBe(owner.processId);
+
+      // The paused pass goes on: the conversation's owner is now alive, so the sweep opens nothing.
+      proceed.resolve();
+      await sweep.sweep();
+      expect(await ownerProcess(chatId)).toBe(owner.processId);
+      expect(sweeper.opens.size).toBe(0);
+      expect(sweeper.server.conversations.openConversationIds()).toEqual([]);
+
+      // The owner's commits still land: it finishes the turn it took over.
+      await eventually("the owner's turn ends", async () => {
+        const recorded = await recordedWake(chatId);
+        return owner.modelRequests() === 1 &&
+          recorded?.active === false &&
+          (await runnableTasks(chatId)) === 0
+          ? true
+          : undefined;
+      });
+      expect(await historyText(owner.server.app, chatId)).toBe(
+        "The new owner answered.",
+      );
+      expect(sweeper.modelRequests()).toBe(0);
+      expect(owner.reports).toEqual([]);
+      expect(sweepErrors).toEqual([]);
+    } finally {
+      proceed.resolve();
+      await sweep.close();
+    }
+  } finally {
+    held.release();
+    await Promise.allSettled([first.close(), owner.close(), sweeper.close()]);
+    await deleteProcesses([
+      first.processId,
+      owner.processId,
+      sweeper.processId,
+    ]);
+    await deleteStorage(admin, chatId);
+  }
+});
 
 test("a live process that runs no sweep keeps its conversations from another process's sweep, until it closes", async () => {
   const keyPrefix = prefix();

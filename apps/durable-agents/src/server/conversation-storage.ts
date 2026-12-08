@@ -3,6 +3,7 @@
  * conversation, which can say whether it still owns what it opened.
  */
 import {
+  claimPostgresStorage,
   migratePostgresSchema,
   openPostgresStorage,
   type WakeRecord,
@@ -38,6 +39,17 @@ export type OpenConversationStorage = (
   options?: { readonly readOnly?: boolean },
 ) => Promise<OwnedStorage>;
 
+/**
+ * Open an existing conversation's storage, taking ownership only while no
+ * live process owns it: none does, this process does, or its owner's
+ * heartbeat is older than `staleMs`. `undefined`, with nothing written, when
+ * a live process owns it or it does not exist.
+ */
+export type ClaimConversationStorage = (
+  conversationId: string,
+  options: { readonly staleMs: number },
+) => Promise<OwnedStorage | undefined>;
+
 /** Whether a conversation's storage exists, creating nothing. */
 export type ConversationStorageExists = (
   conversationId: string,
@@ -66,6 +78,22 @@ export const postgresConversationStorage =
       key: conversationId,
       readOnly,
       ownerProcess,
+    });
+
+/** `postgresConversationStorage`'s storages, claimed (`claimPostgresStorage`) in the name of `ownerProcess`. */
+export const postgresConversationClaim =
+  (
+    pool: Pool,
+    ownerProcess: string,
+    schema: string = conversationsSchema,
+  ): ClaimConversationStorage =>
+  (conversationId, { staleMs }) =>
+    claimPostgresStorage({
+      pool,
+      schema,
+      key: conversationId,
+      ownerProcess,
+      staleMs,
     });
 
 /**
