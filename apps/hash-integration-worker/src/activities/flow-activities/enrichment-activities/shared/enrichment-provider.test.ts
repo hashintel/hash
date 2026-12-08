@@ -2,7 +2,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { getClayConnection } from "@local/hash-backend-utils/integrations/clay-integration";
 
-import { createCompanyEnrichment } from "./enrichment-provider.js";
+import {
+  createCompanyEnrichment,
+  createPersonEnrichment,
+} from "./enrichment-provider.js";
 import { EnrichmentError } from "./run-enrichment.js";
 
 import type { EnrichmentProviderServices } from "./enrichment-provider.js";
@@ -301,6 +304,128 @@ describe("createCompanyEnrichment", () => {
 
     await expect(
       lookupFor({ connected: defaultConnection }).getRunState("run-1"),
+    ).resolves.toEqual(state);
+  });
+});
+
+describe.each([
+  ["company", createCompanyEnrichment],
+  ["person", createPersonEnrichment],
+])("completed %s results", (_, createLookup) => {
+  it("fails when the outer result is missing, without another submission", async () => {
+    connectedClay.mockResolvedValue(defaultConnection);
+    fetchMock.mockReturnValue(completeRun({ status: "complete" }));
+
+    const lookup = createLookup({
+      ...withVault,
+      getUserAccountId: () => Promise.resolve(accountId),
+    });
+
+    await expect(lookup.getRunState("run-1")).resolves.toMatchObject({
+      status: "failed",
+      reason: expect.stringContaining(
+        "reported the item as complete",
+      ) as string,
+    });
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([
+      "GET",
+    ]);
+  });
+});
+
+describe("createPersonEnrichment", () => {
+  const personConnection: ClayConnection = {
+    apiKey: "user-key",
+    routineIds: { enrichPerson: "function:t_person" },
+  };
+
+  const personLookupFor = (connected: ClayConnection | null) => {
+    connectedClay.mockResolvedValue(connected);
+
+    return createPersonEnrichment({
+      ...withVault,
+      getUserAccountId: () => Promise.resolve(accountId),
+    });
+  };
+
+  it.each([
+    [{ email: "ada@example.com" }, { Email: "ada@example.com" }],
+    [
+      { linkedInUrl: "https://www.linkedin.com/in/ada-example" },
+      {
+        "Professional Profile URL": "https://www.linkedin.com/in/ada-example",
+      },
+    ],
+  ])(
+    "starts a run of the user's Enrich person routine, needing no Enrich company routine, with only %o",
+    async (identifiers, inputs) => {
+      fetchMock.mockReturnValue(started());
+
+      await expect(
+        personLookupFor(personConnection).start(identifiers),
+      ).resolves.toEqual({ runId: "run-1" });
+
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(url).toMatch(/\/routines\/function:t_person\/run$/);
+      expect(JSON.parse(init?.body as string)).toEqual({
+        items: [{ id: "item", inputs }],
+      });
+    },
+  );
+
+  it("fails to start, without calling Clay, when the user saved only an Enrich company routine", async () => {
+    const error = await personLookupFor(defaultConnection)
+      .start({ email: "ada@example.com" })
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toMatchObject({
+      outcome: "notConfigured",
+      message: expect.stringContaining("Enrich person routine ID") as string,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "an empty result as not found",
+      { status: "complete", result: {} },
+      { status: "notFound" },
+    ],
+    [
+      "a profile without a current role as found, with no role",
+      {
+        status: "complete",
+        result: {
+          "Enrich person": {
+            name: "Ada Example",
+            title: null,
+            org: null,
+            current_experience: [],
+            experience: [
+              {
+                title: "Founder",
+                company: "Previous Example Co",
+                is_current: false,
+              },
+            ],
+          },
+        },
+      },
+      { status: "found", result: { name: "Ada Example" } },
+    ],
+    [
+      "a result of another shape as failed, not as not found",
+      { status: "complete", result: { "Enrich Person": { name: "Ada" } } },
+      {
+        status: "failed",
+        reason: expect.stringContaining('no "Enrich person" output') as string,
+      },
+    ],
+  ])("reports %s", async (_, item, state) => {
+    fetchMock.mockReturnValue(completeRun(item));
+
+    await expect(
+      personLookupFor(personConnection).getRunState("run-1"),
     ).resolves.toEqual(state);
   });
 });
