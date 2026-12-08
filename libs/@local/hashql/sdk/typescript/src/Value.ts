@@ -3,7 +3,7 @@
  *
  * A HashQL primitive is a JavaScript primitive (`bigint` for an Integer), a struct is a plain record and a tuple is a plain array. A list, a dictionary and a value of a nominal type are instances of {@link List}, {@link Dict} and {@link Opaque}, because an array already is a tuple and a record already is a struct. {@link Value} is the JavaScript type of a value of one HashQL type, and {@link @local/hashql#Client.run | `Client.run`} succeeds with it.
  *
- * A {@link List} and a {@link Dict} are also input values: {@link @local/hashql#Program.Value.Structural | `Program.Value.Structural`} and {@link @local/hashql#Program.Value.inputs | `Program.Value.inputs`} take either where they take a record or an array. HashQL constructs a value of a nominal type only by calling its constructor, so an {@link Opaque} is the result of a program and never an input.
+ * A {@link List} and a {@link Dict} also go back into a program: {@link @local/hashql#Program.Value.Structural | `Program.Value.Structural`}, {@link @local/hashql#Program.Value.inputs | `Program.Value.inputs`} and {@link @local/hashql#Program.Expression.Structural | `Program.Expression.Structural`} take either where they take a record or an array. HashQL constructs a value of a nominal type only by calling its constructor, so an {@link Opaque} is the result of a program and never an input.
  *
  * @example <caption>Read a list out of a result and pass it to the next program.</caption>
  * ```ts

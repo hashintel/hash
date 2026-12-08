@@ -2,7 +2,7 @@ import type * as Type from "../Type.js";
 /**
  * Structural shorthand for HashQL values and types.
  *
- * Plain host records denote structs, using their enumerable own string keys in JavaScript property order. Plain host arrays denote fixed-length tuples, never lists. Lists and dictionaries require an explicit `list` or `dict` call in value-bearing grammars, or a generic type constructor in the type grammar. The value grammar also takes a {@link @local/hashql#Value.List | `Value.List`} as a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} as a dictionary, which is what a program evaluates the two to.
+ * Plain host records denote structs, using their enumerable own string keys in JavaScript property order. Plain host arrays denote fixed-length tuples, never lists. Lists and dictionaries require an explicit `list` or `dict` call in value-bearing grammars, or a generic type constructor in the type grammar. The value-bearing grammars also take a {@link @local/hashql#Value.List | `Value.List`} as a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} as a dictionary, which is what a program evaluates the two to. Neither carries a definition, so neither emits `#type`.
  *
  * This module exports only the shared contract types ({@link Grammar}, {@link Vocabulary}, {@link Collections}, {@link Value} and {@link Definition}). Call the constructors through the bound vocabulary for the grammar you are building:
  *
@@ -368,35 +368,41 @@ type RequirementsWithin<G extends Grammar, V, Path> = [Value.Any<G>] extends [V]
   ? Inputs.Erased
   : Inputs.Conservative<RequirementAlternatives<G, V, Path>>;
 
+type MemberRequirements<G extends Grammar, M, Path> = [M] extends [never]
+  ? Inputs.Empty
+  : Inputs.Conservative<RequirementsWithin<G, M, Path>>;
+
 type RequirementAlternatives<G extends Grammar, V, Path> =
   V extends Leaf<G>
     ? Kind<G, "Inputs", Type.Any, V>
     : [Entered<V>] extends [Path]
       ? Inputs.Empty
-      : V extends readonly [infer Head, ...infer Tail]
-        ? Inputs.Conservative<
-            Inputs.Merge<
-              RequirementsWithin<G, Head, Path | Entered<V>>,
-              RequirementsWithin<G, Tail, Path | Entered<V>>
-            >
-          >
-        : V extends readonly (infer M)[]
-          ? [M] extends [never]
-            ? Inputs.Empty
-            : Inputs.Conservative<RequirementsWithin<G, M, Path | Entered<V>>>
-          : V extends HostObject
-            ? [keyof V] extends [never]
-              ? Inputs.Empty
-              : Inputs.Conservative<
-                  {
-                    [K in keyof V]: RequirementsWithin<
-                      G,
-                      Bounded<G, V[K]>,
-                      Path | Entered<V>
-                    >;
-                  }[keyof V]
+      : V extends $Value.List<infer M>
+        ? MemberRequirements<G, M, Path | Entered<V>>
+        : V extends $Value.Dict<infer HK, infer HV>
+          ? MemberRequirements<G, HK | HV, Path | Entered<V>>
+          : V extends readonly [infer Head, ...infer Tail]
+            ? Inputs.Conservative<
+                Inputs.Merge<
+                  RequirementsWithin<G, Head, Path | Entered<V>>,
+                  RequirementsWithin<G, Tail, Path | Entered<V>>
                 >
-            : Inputs.Empty;
+              >
+            : V extends readonly (infer M)[]
+              ? MemberRequirements<G, M, Path | Entered<V>>
+              : V extends HostObject
+                ? [keyof V] extends [never]
+                  ? Inputs.Empty
+                  : Inputs.Conservative<
+                      {
+                        [K in keyof V]: RequirementsWithin<
+                          G,
+                          Bounded<G, V[K]>,
+                          Path | Entered<V>
+                        >;
+                      }[keyof V]
+                    >
+                : Inputs.Empty;
 
 export declare namespace Value {
   /** Any shorthand accepted by grammar `G`: a leaf, or leaves nested recursively in arrays and field records. */

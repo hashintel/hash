@@ -219,11 +219,8 @@ describe("host", () => {
         $Value.Dict<{ readonly left: bigint }, string>
       >
     >().toEqualTypeOf<never>();
-    // Only the value grammar takes one where it takes shorthand.
+    // The type grammar takes neither.
     expectTypeOf<$Value.List<string>>().toExtend<Value.Structural.Value.Any>();
-    expectTypeOf<
-      $Value.List<string>
-    >().not.toExtend<Expression.Structural.Value.Any>();
     expectTypeOf<$Value.List<string>>().not.toExtend<Structural.Definition>();
     // A record with the members of the class is a struct, and an array is a tuple.
     expectTypeOf<

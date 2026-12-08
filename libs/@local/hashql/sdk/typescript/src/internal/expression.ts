@@ -258,6 +258,10 @@ const instance: Walk.Collection<AST.Node.Any> = {
       entries,
       new TAST.Reference(collectionPaths.Dict, [key, value]),
     ),
+  host: {
+    list: (members) => new AST.List(members),
+    dict: (entries) => new AST.Dict(entries),
+  },
   definition: (definition) =>
     pipe(
       TypeExpression.Structural.type(definition),
