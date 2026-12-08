@@ -46,7 +46,7 @@ type Application = Awaited<ReturnType<typeof loadBuiltBrunchApplication>>;
 type WireEvent = {
   readonly startedAt: number;
   readonly method: string;
-  /** The path after the browser-calls segment: the encoded tool call id. */
+  /** The path after the browser-calls segment: the encoded tool call id, then `/lease` or `/fail` on those requests. */
   readonly path: string;
   /** Absent until the response arrives, and for a request that rejects. */
   status?: number;
@@ -292,7 +292,7 @@ type ToolState =
   | Extract<FlueConversationPart, { type: "dynamic-tool" }>["state"]
   | "absent";
 
-/** Every state a tool part was observed in, in order, without repeats. */
+/** Every state a tool part was observed in, in order, with consecutive repeats collapsed. */
 const stateHistory = (conversation: Conversation, toolCallId: string) => {
   const states: ToolState[] = [];
   for (const snapshot of conversation.snapshots) {
@@ -411,7 +411,7 @@ test("a browser call run from the observed record settles the turn", async () =>
   expect(faux.getPendingResponseCount()).toBe(0);
 }, 30_000);
 
-test("two calls in one step run one after the other", async () => {
+test("two calls in one step both resolve and publish their output, and the turn completes", async () => {
   const conversation = await conversationFor("two-calls");
   faux.setResponses([
     fauxAssistantMessage(
