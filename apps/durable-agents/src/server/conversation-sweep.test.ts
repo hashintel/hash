@@ -176,6 +176,45 @@ test("a commit that writes a task is recorded again while the last recorded wake
   expect(calls.map(({ seenSeq }) => seenSeq)).toEqual([1, 3]);
 });
 
+test("an inactive record that lands before a task commit the Harness publishes while it is in flight is recorded again", async () => {
+  const { calls, record } = heldRecords();
+  const keeper = createWakeKeeper({
+    now: Date.now,
+    record,
+    onError: vi.fn<(error: unknown) => void>(),
+  });
+  let harnessWake: Wake = { active: true };
+  keeper.bind(() => harnessWake, 1);
+  keeper.onWake(harnessWake);
+  await vi.advanceTimersByTimeAsync(0);
+  calls[0]!.settle("recorded");
+  await vi.advanceTimersByTimeAsync(0);
+
+  // The last recorded wake is active; an inactive one is sent.
+  harnessWake = { active: false };
+  keeper.onWake(harnessWake);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls).toHaveLength(2);
+
+  // It lands, then commit 2 writes a task, marking the storage active, and is published before the write's response:
+  // the Harness's wake stays inactive, so no `onWake` follows.
+  keeper.published(publication(2, true));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls).toHaveLength(2);
+  calls[1]!.settle("recorded");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls.map(({ wake, seenSeq }) => ({ wake, seenSeq }))).toEqual([
+    { wake: { active: true }, seenSeq: 1 },
+    { wake: { active: false }, seenSeq: 1 },
+    { wake: { active: false }, seenSeq: 2 },
+  ]);
+
+  // Once a record has seen it, nothing more is sent.
+  calls[2]!.settle("recorded");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(calls).toHaveLength(3);
+});
+
 test("a record that fails is reported and retried, backing off, until the recorded wake is the Harness's", async () => {
   // The storage row, as the records leave it, failing the first three writes.
   let row: Wake | undefined;
