@@ -8,7 +8,7 @@
   "scripts": {
     "fix:eslint": "oxlint --fix --type-aware --type-check --report-unused-disable-directives-severity=error .",
     "lint:eslint": "oxlint --type-aware --type-check --report-unused-disable-directives-severity=error .",
-    "lint:tsc": "tsgo --noEmit",
+    "lint:tsc": "tsc --noEmit",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:manual:async-browser-call": "tsx test/browser-call/async-probe.ts",
     "test:manual:browser-call": "tsx test/browser-call/proof.ts",
@@ -34,10 +34,10 @@
     "@tsconfig/bases": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "8.23.1",
-    "@typescript/native-preview": "7.0.0-dev.20260511.1",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "tsx": "catalog:",
+    "typescript": "catalog:",
     "vitest": "catalog:"
   }
 }
