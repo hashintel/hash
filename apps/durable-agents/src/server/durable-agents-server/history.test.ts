@@ -146,8 +146,12 @@ const openChat = (
     return opened;
   };
   const stop = async () =>
-    (await app.request(`${origin}/chat/${chatId}/abort`, { method: "POST" }))
-      .status;
+    (
+      await app.request(`${origin}/chat/${chatId}/abort`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+      })
+    ).status;
   return { transport, history, conversation, stop };
 };
 

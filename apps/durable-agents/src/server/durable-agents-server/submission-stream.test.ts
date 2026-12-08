@@ -376,6 +376,7 @@ test("a stop during running tool calls streams the error results history shows",
   await sleep(100);
   const stopped = await server.app.request(`${origin}/chat/${chatId}/abort`, {
     method: "POST",
+    headers: { "content-type": "application/json" },
   });
   expect(stopped.status).toBe(204);
   const chunks = await stream;
@@ -422,6 +423,7 @@ test.each([
     await within("the run to reach its hold", reached.promise);
     const stopped = await server.app.request(`${origin}/chat/${chatId}/abort`, {
       method: "POST",
+      headers: { "content-type": "application/json" },
     });
     expect(stopped.status).toBe(204);
     const followed = await first;
@@ -471,6 +473,7 @@ test("a follow-up withdrawn while queued ends its stream, though it never reache
 
   const stopped = await server.app.request(`${origin}/chat/${chatId}/abort`, {
     method: "POST",
+    headers: { "content-type": "application/json" },
   });
   expect(stopped.status).toBe(204);
   expect(await queued).toEqual([
