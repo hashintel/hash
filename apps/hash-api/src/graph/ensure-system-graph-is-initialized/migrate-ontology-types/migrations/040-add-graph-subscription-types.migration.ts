@@ -165,12 +165,13 @@ const migrate: MigrationFunction = async ({
   /**
    * Step 3: Define the `Input Mapping` for flow subscriptions.
    *
-   * Each mapping selects a change field or a property value for one flow input. The `properties` field supplies the
-   * entire property object after the change, while a `Property Path` selects one value within it. Paths traverse
-   * object fields by property type base URL and array elements by zero-based index.
+   * Each mapping selects one value for a flow input. Use `entity` for the whole entity as it stood immediately
+   * after the change, or `properties` for its property object. A `Property Path` selects object fields by property
+   * type base URL and array elements by zero-based index. The first step must be a base URL: the schema permits a
+   * leading index, but the root is an object.
    *
-   * The same mappings apply to every operation. A flow receives no value for an unresolved path and no
-   * property-based inputs after deletion. The affected inputs must be optional whenever either case is possible.
+   * After deletion, `entity-id` remains available, but `entity`, `properties` and property paths supply no value.
+   * Inputs must be optional when deletion or an unresolved path can leave them without a value.
    */
   const changeFieldDataType = await createDataType({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
@@ -182,6 +183,7 @@ const migrate: MigrationFunction = async ({
       "actor-id",
       "transaction-time",
       "decision-time",
+      "entity",
       "properties",
     ],
     type: "string",
