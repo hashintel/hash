@@ -43,11 +43,12 @@ installFauxProvider(faux.provider);
 type Application = Awaited<ReturnType<typeof loadBuiltBrunchApplication>>;
 
 type WireEvent = {
-  readonly at: number;
+  readonly startedAt: number;
   readonly method: string;
   /** The path after `/browser-calls/`: the encoded tool call id. */
   readonly path: string;
-  readonly status: number;
+  /** Absent until the response arrives, and for a request that rejects. */
+  status?: number;
 };
 
 const now = () => performance.now();
@@ -73,16 +74,18 @@ const openConversation = async (application: Application, label: string) => {
   const wire: WireEvent[] = [];
   const fetchApplication: typeof fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
-    const response = await application.fetch(request);
     const { pathname } = new URL(request.url);
-    if (pathname.includes("/browser-calls/")) {
-      wire.push({
-        at: now(),
-        method: request.method,
-        path: pathname.replace(/^.*\/browser-calls\//u, ""),
-        status: response.status,
-      });
+    if (!pathname.includes("/browser-calls/")) {
+      return application.fetch(request);
     }
+    const event: WireEvent = {
+      startedAt: now(),
+      method: request.method,
+      path: pathname.replace(/^.*\/browser-calls\//u, ""),
+    };
+    wire.push(event);
+    const response = await application.fetch(request);
+    event.status = response.status;
     return response;
   };
   const client = createFlueClient({
@@ -531,7 +534,7 @@ test("stop while a call runs", async () => {
   expect(settlement.outcome).toBe("aborted");
   expect(
     conversation.wire.filter(
-      (event) => event.at >= abortedAt && event.method === "POST",
+      (event) => event.startedAt >= abortedAt && event.method === "POST",
     ),
   ).toEqual([]);
 }, 30_000);
@@ -576,9 +579,9 @@ test("stop while a call waits in the lane, not yet claimed", async () => {
 
   expect(abortResult).toEqual({ aborted: true });
   expect(executed).toBe(false);
-  expect(conversation.wire.filter((event) => event.at >= abortedAt)).toEqual(
-    [],
-  );
+  expect(
+    conversation.wire.filter((event) => event.startedAt >= abortedAt),
+  ).toEqual([]);
   expect(partOf(conversation, "o5-waiting")?.state).toBe("output-error");
   expect(settlement.outcome).toBe("aborted");
 }, 30_000);
