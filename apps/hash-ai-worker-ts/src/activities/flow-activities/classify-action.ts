@@ -6,6 +6,7 @@ import { getSimplifiedFlowActionInputs } from "@local/hash-isomorphic-utils/flow
 import {
   classifyBothSubjectsMessage,
   classifyEmptyTextMessage,
+  classifyEntityProperties,
   validateCategories,
 } from "@local/hash-isomorphic-utils/flows/category";
 import { maxClassifyEntities } from "@local/hash-isomorphic-utils/flows/limits";
@@ -51,6 +52,7 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
   const {
     text,
     entities: entitiesInput,
+    entityProperties,
     categories: categoriesInput,
     instructions,
   } = getSimplifiedFlowActionInputs({ inputs, actionType: "classify" });
@@ -140,7 +142,12 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
       );
     }
 
+    const selection = classifyEntityProperties(entityProperties);
+    if (selection.error) {
+      return failure(StatusCode.InvalidArgument, selection.error);
+    }
     const loaded = await loadEntitiesForModel({
+      propertyBaseUrls: selection.propertyBaseUrls,
       entityIds,
       webId,
       userAuthentication,

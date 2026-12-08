@@ -1,3 +1,5 @@
+import { validateBaseUrl } from "@blockprotocol/type-system";
+
 import type { ActionStepCheck } from "./types.js";
 
 /**
@@ -57,6 +59,20 @@ const classifyNoSubjectMessage = "Give text or entities to classify.";
 
 export const classifyEmptyTextMessage = "The text to classify is empty.";
 
+/** Resolve the author's allowlist before looking up any property values. */
+export const classifyEntityProperties = (selection: string | undefined) => {
+  if (selection?.trim() === "*") {
+    return { propertyBaseUrls: undefined };
+  }
+  const urls = selection?.trim().split(/\s+/);
+  if (!urls?.length || urls.some((url) => validateBaseUrl(url).type !== "Ok")) {
+    return {
+      error: "Give the property type URLs to send, or * for all properties.",
+    };
+  }
+  return { propertyBaseUrls: new Set(urls) };
+};
+
 /** Checks a Classify step's inputs when the flow is defined. */
 export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
   const { text, entities, categories } = step.inputs;
@@ -72,6 +88,18 @@ export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
     !text.payload.value.trim()
   ) {
     report("text", classifyEmptyTextMessage);
+  }
+
+  if (entities && !text) {
+    const source = step.inputs.entityProperties;
+    const selection =
+      source?.kind === "constant" ? source.payload.value : undefined;
+    const { error } = classifyEntityProperties(
+      typeof selection === "string" ? selection : undefined,
+    );
+    if (error) {
+      report("entityProperties", error);
+    }
   }
 
   /* Categories of another shape are reported as an incompatible connection. */

@@ -100,11 +100,23 @@ const answerWith = (choice: string, confidence: number) =>
 const run = (params: {
   text?: string;
   entities?: PayloadValue<"EntityId", true>;
+  entityProperties?: string;
   categories?: Category[];
   instructions?: string;
 }) =>
   classifyAction({
     inputs: [
+      ...(params.entityProperties === undefined
+        ? []
+        : [
+            {
+              inputName: "entityProperties",
+              payload: {
+                kind: "Text" as const,
+                value: params.entityProperties,
+              },
+            },
+          ]),
       ...(params.text === undefined
         ? []
         : [
@@ -249,6 +261,7 @@ describe("classifyAction", () => {
 
     expect(
       await run({
+        entityProperties: "*",
         entities: [
           {
             __stored: true,
@@ -274,11 +287,88 @@ describe("classifyAction", () => {
     answerWith("Organisation", 0.95);
 
     expect(
-      await run({ entities: [entityIdOf(1), entityIdOf(2)] }),
+      await run({
+        entities: [entityIdOf(1), entityIdOf(2)],
+        entityProperties: "*",
+      }),
     ).toMatchObject({ code: StatusCode.Ok });
 
     expect(JSON.parse(firstCall().input)).toHaveLength(2);
     expect(firstCall().question.instructions).toContain("taken together");
+  });
+
+  it("does not send entities without an explicit property selection", async () => {
+    mockGraph([entityIdOf(1)]);
+    answerWith("Other", 0.2);
+    expect(await run({ entities: [entityIdOf(1)] })).toMatchObject({
+      code: StatusCode.InvalidArgument,
+    });
+    expect(getDecision).not.toHaveBeenCalled();
+  });
+
+  it("sends only the selected property, even when a private property has the same title", async () => {
+    const selected = "https://example.com/types/property-type/work-email/";
+    const privateEmail =
+      "https://example.com/types/property-type/personal-email/";
+    const company = "https://example.com/types/entity-type/company/";
+    const entityId = entityIdOf(1);
+    const emailType = {
+      1: { kind: "propertyType", inner: { schema: { title: "Email" } } },
+    };
+    vi.mocked(queryEntitySubgraph).mockResolvedValueOnce({
+      subgraph: {
+        roots: [{ baseId: entityId }],
+        edges: {},
+        temporalAxes: {
+          resolved: {
+            variable: { interval: { end: { limit: "2026-01-01T00:00:00Z" } } },
+          },
+        },
+        vertices: {
+          [selected]: emailType,
+          [privateEmail]: emailType,
+          [company]: {
+            1: {
+              kind: "entityType",
+              inner: {
+                schema: {
+                  title: "Company",
+                  properties: {
+                    [selected]: { $ref: `${selected}v/1` },
+                    [privateEmail]: { $ref: `${privateEmail}v/1` },
+                  },
+                },
+              },
+            },
+          },
+          [entityId]: {
+            edition: {
+              kind: "entity",
+              inner: {
+                metadata: {
+                  entityTypeIds: [`${company}v/1`],
+                  recordId: { entityId },
+                },
+                properties: {
+                  [selected]: "work@example.com",
+                  [privateEmail]: "private@example.com",
+                },
+              },
+            },
+          },
+        },
+      },
+    } as unknown as Awaited<ReturnType<typeof queryEntitySubgraph>>);
+    const actual = await vi.importActual<{
+      getSimpleGraph: typeof getSimpleGraph;
+    }>("@local/hash-backend-utils/simplified-graph");
+    vi.mocked(getSimpleGraph).mockImplementationOnce(actual.getSimpleGraph);
+    answerWith("Organisation", 0.9);
+    await run({ entities: [entityId], entityProperties: selected });
+    expect(JSON.parse(firstCall().input)).toEqual({
+      entityTypes: ["Company"],
+      properties: { Email: "work@example.com" },
+    });
   });
 
   it("fails for more than 20 entities, before reading them or calling the model", async () => {
@@ -318,7 +408,9 @@ describe("classifyAction", () => {
     mockGraph(entityIds, padFirst(0));
     answerWith("Organisation", 0.9);
 
-    expect(await run({ entities: entityIds })).toMatchObject({
+    expect(
+      await run({ entities: entityIds, entityProperties: "*" }),
+    ).toMatchObject({
       code: StatusCode.Ok,
     });
     expect(firstCall().input.length + fixedCharacters).toBe(
@@ -328,7 +420,9 @@ describe("classifyAction", () => {
     vi.mocked(getDecision).mockReset();
     mockGraph(entityIds, padFirst(1));
 
-    expect(await run({ entities: entityIds })).toMatchObject({
+    expect(
+      await run({ entities: entityIds, entityProperties: "*" }),
+    ).toMatchObject({
       code: StatusCode.InvalidArgument,
       message: expect.stringContaining(
         "at least 70,001 characters, but at most 70,000 fit",
@@ -347,7 +441,9 @@ describe("classifyAction", () => {
         : { toJSON: encodeSecond },
     );
 
-    expect(await run({ entities: entityIds })).toMatchObject({
+    expect(
+      await run({ entities: entityIds, entityProperties: "*" }),
+    ).toMatchObject({
       code: StatusCode.InvalidArgument,
     });
     expect(encodeSecond).not.toHaveBeenCalled();

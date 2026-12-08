@@ -1566,6 +1566,10 @@ describe("validateFlowDefinition", () => {
         { text, categories: twoCategories },
         {
           entities,
+          entityProperties: {
+            kind: "constant",
+            payload: { kind: "Text", value: "*" },
+          },
           categories: { kind: "flow-input", inputName: "categories" },
         },
       ]) {
