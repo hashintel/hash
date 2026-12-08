@@ -215,6 +215,43 @@ test("an inactive record that lands before a task commit the Harness publishes w
   expect(calls).toHaveLength(3);
 });
 
+test("a reporting callback that throws neither stops the retries nor a later resume", async () => {
+  let failuresLeft = 2;
+  const writes: Wake[] = [];
+  const onError = vi.fn<(error: unknown) => void>(() => {
+    throw new Error("The report failed.");
+  });
+  const resume = vi.fn<() => void>(() => {
+    throw new Error("The resume failed.");
+  });
+  const keeper = createWakeKeeper({
+    now: Date.now,
+    record: async (wake) => {
+      writes.push(wake);
+      if (failuresLeft > 0) {
+        failuresLeft--;
+        throw new Error("The write failed.");
+      }
+      return "recorded";
+    },
+    onError,
+  });
+  keeper.bind(() => ({ active: false, at: Date.now() + 1_000 }), 1);
+  keeper.start(resume);
+  keeper.onWake({ active: false, at: Date.now() + 1_000 });
+
+  await vi.advanceTimersByTimeAsync(1_000);
+  // Two failures, each retried, then the record lands; the due wake still resumes, and its throw is reported too.
+  expect(writes).toHaveLength(3);
+  expect(resume).toHaveBeenCalledTimes(1);
+  expect(onError).toHaveBeenCalledTimes(3);
+
+  // Not stuck recording: a change records again.
+  keeper.onWake({ active: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writes).toHaveLength(4);
+});
+
 test("a record that fails is reported and retried, backing off, until the recorded wake is the Harness's", async () => {
   // The storage row, as the records leave it, failing the first three writes.
   let row: Wake | undefined;
