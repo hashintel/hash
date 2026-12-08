@@ -14,6 +14,10 @@ type PartStatus = NonNullable<Extract<ThreadPart, { type: "text" }>["status"]>;
 type MessageStatus = NonNullable<ThreadMessageLike["status"]>;
 type ToolPart = Extract<ConversationMessagePart, { toolCallId: string }>;
 
+/** A tool part by its type, as the AI SDK tells one apart. */
+const isToolPart = (part: ConversationMessagePart): part is ToolPart =>
+  part.type === "dynamic-tool" || part.type.startsWith("tool-");
+
 const toolNameOf = (part: ToolPart) =>
   part.type === "dynamic-tool"
     ? part.toolName
@@ -51,7 +55,7 @@ const messageStatusOf = (
     case "running":
       return message.parts.some(
         (part) =>
-          "toolCallId" in part &&
+          isToolPart(part) &&
           pendingApprovalOf(message, part, calls) !== undefined,
       )
         ? { type: "requires-action", reason: "tool-calls" }
@@ -139,7 +143,7 @@ const toThreadPart = (
       ...("id" in part && part.id !== undefined ? { id: part.id } : {}),
     };
   }
-  if (!("toolCallId" in part)) {
+  if (!isToolPart(part)) {
     return undefined;
   }
   const args = (part.input ?? {}) as JsonObject;
@@ -212,7 +216,7 @@ const callsOf = (
   calls: ConversationView["calls"],
 ) =>
   message.parts.flatMap((part) =>
-    "toolCallId" in part ? [calls[part.toolCallId]] : [],
+    isToolPart(part) ? [calls[part.toolCallId]] : [],
   );
 
 const cache = new WeakMap<

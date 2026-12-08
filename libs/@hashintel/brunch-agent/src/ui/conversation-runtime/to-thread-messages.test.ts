@@ -126,6 +126,26 @@ describe("message statuses", () => {
     ).not.toHaveProperty("approval");
   });
 
+  test("only a tool part's call can make its message require action", () => {
+    const textWithCallId = {
+      type: "text" as const,
+      text: "hi",
+      toolCallId: "t1",
+    };
+    const message = only(
+      viewOf([assistant({ type: "running" }, [textWithCallId])], {
+        t1: {
+          status: "awaiting-consent",
+          approval: { options: ["allow-once", "reject-once"] },
+        },
+      }),
+    );
+    expect(message.status).toEqual({ type: "running" });
+    expect(message.content).toEqual([
+      { type: "text", text: "hi", status: { type: "running" } },
+    ]);
+  });
+
   test("a running message whose call is running is running", () => {
     expect(
       only(
