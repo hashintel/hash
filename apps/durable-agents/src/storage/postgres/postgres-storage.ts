@@ -2,6 +2,8 @@
  * Pi Durable `Storage` over Postgres: a port of 1.5.0's `SqliteStorage` (`dist/storage/sqlite/storage.js`) onto `pg`,
  * one Postgres schema per storage. The tables, ID and sequence bookkeeping, and document rules follow SQLite's; where
  * the two differ the comment says why.
+ *
+ * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
 /* oxlint-disable eslint/no-await-in-loop -- A transaction's statements run in order on one client, and a fork walk needs each parent before the next. */
 import { randomUUID } from "node:crypto";
