@@ -343,18 +343,11 @@ export type BridgeHandlers = {
   readonly stop: () => void;
   readonly resolveApproval: (
     toolCallId: string,
-    choice: "allow" | "always-allow" | "deny",
+    kind: ApprovalOptionKind,
   ) => void;
   readonly retrySend: (messageId: string) => void;
   readonly dismissNotice: () => void;
 };
-
-const approvalChoiceOf = (kind: ApprovalOptionKind) =>
-  kind === "allow-always"
-    ? ("always-allow" as const)
-    : kind === "allow-once"
-      ? ("allow" as const)
-      : ("deny" as const);
 
 /** Stable actions over handlers read when each runs. */
 export const createConversationActions = (
@@ -372,7 +365,7 @@ export const createConversationActions = (
   },
   stop: () => handlers().stop(),
   respondToApproval: ({ toolCallId, kind }) =>
-    handlers().resolveApproval(toolCallId, approvalChoiceOf(kind)),
+    handlers().resolveApproval(toolCallId, kind),
   retrySend: (messageId) => handlers().retrySend(messageId),
   dismissNotice: () => handlers().dismissNotice(),
 });

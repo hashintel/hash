@@ -2649,8 +2649,8 @@ export const usePanelConversation = ({
     stop: () => {
       void stopComposer();
     },
-    resolveApproval: (toolCallId, choice) => {
-      toolApprovals?.resolve(toolCallId, choice);
+    resolveApproval: (toolCallId, kind) => {
+      toolApprovals?.resolve(toolCallId, kind);
     },
     // Sends a kept user message again under its own id, so Flue can
     // deduplicate it and the panel replaces its local copy.

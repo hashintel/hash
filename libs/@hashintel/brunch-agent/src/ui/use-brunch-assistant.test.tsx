@@ -623,7 +623,7 @@ test("a save allowed after a hand edit of the net is refused as stale and never 
       execute,
     );
     handEdit(handle);
-    coordinator().resolve("save-1", "allow");
+    coordinator().resolve("save-1", "allow-once");
 
     await expect(run).rejects.toThrow(
       "The document changed by other means after the agent's last view of the net; the call was not started.",
@@ -655,7 +655,7 @@ test("a hand edit while an allowed save is pending is not credited to the agent"
       },
     );
     editDuringSave = () => handEdit(handle);
-    coordinator().resolve("save-1", "allow");
+    coordinator().resolve("save-1", "allow-once");
 
     await run;
     expect(handle.doc()?.places).toHaveLength(1);

@@ -376,16 +376,16 @@ describe("the bridge's actions", () => {
     expect(handlers.refuseBusySend).not.toHaveBeenCalled();
   });
 
-  test("approval answers become the coordinator's choices", () => {
+  test("approval answers reach the coordinator as they were given", () => {
     const handlers = handlersOf(false);
     const actions = createConversationActions(() => handlers);
     actions.respondToApproval({ toolCallId: "t1", kind: "allow-always" });
     actions.respondToApproval({ toolCallId: "t2", kind: "allow-once" });
     actions.respondToApproval({ toolCallId: "t3", kind: "reject-once" });
     expect(handlers.resolveApproval.mock.calls).toEqual([
-      ["t1", "always-allow"],
-      ["t2", "allow"],
-      ["t3", "deny"],
+      ["t1", "allow-always"],
+      ["t2", "allow-once"],
+      ["t3", "reject-once"],
     ]);
   });
 });

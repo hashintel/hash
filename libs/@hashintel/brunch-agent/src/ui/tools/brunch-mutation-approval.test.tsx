@@ -344,7 +344,7 @@ describe("Brunch destructive edit approval", () => {
       toolName: "deleteItemsByIds",
       signal: new AbortController().signal,
     });
-    coordinator.resolve("delete-1", "always-allow");
+    coordinator.resolve("delete-1", "allow-always");
     await expect(first).resolves.toEqual({ decision: "allow" });
     await expect(
       coordinator.request({
@@ -366,7 +366,7 @@ describe("Brunch destructive edit approval", () => {
       decision: "deny",
       reason: "The destructive edit was stopped before approval.",
     });
-    expect(fresh.resolve("delete-3", "allow")).toBe(false);
+    expect(fresh.resolve("delete-3", "allow-once")).toBe(false);
     expect(fresh.hasPending("delete-3")).toBe(false);
   });
 
@@ -383,8 +383,8 @@ describe("Brunch destructive edit approval", () => {
     const aborted = request("aborted", stopped.signal);
     expect(coordinator.approvalState("denied")).toBe("awaiting");
 
-    coordinator.resolve("allowed", "allow");
-    coordinator.resolve("denied", "deny");
+    coordinator.resolve("allowed", "allow-once");
+    coordinator.resolve("denied", "reject-once");
     stopped.abort();
     await Promise.all([allowed, denied, aborted]);
     expect(coordinator.approvalState("allowed")).toBeNull();
@@ -446,7 +446,7 @@ describe("Brunch destructive edit approval", () => {
     const bothWaiting = coordinator.getPendingSnapshot();
     expect(bothWaiting).not.toBe(waiting);
     expect([...bothWaiting]).toEqual(["remove-1", "remove-2"]);
-    coordinator.resolve("remove-1", "deny");
+    coordinator.resolve("remove-1", "reject-once");
     expect([...coordinator.getPendingSnapshot()]).toEqual(["remove-2"]);
     // An earlier snapshot never changes under a reader.
     expect([...bothWaiting]).toEqual(["remove-1", "remove-2"]);
@@ -488,7 +488,7 @@ describe("Brunch destructive edit approval", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(coordinator.hasPending("historical-call")).toBe(false);
-    expect(coordinator.resolve("historical-call", "allow")).toBe(false);
+    expect(coordinator.resolve("historical-call", "allow-once")).toBe(false);
   });
 });
 
@@ -692,7 +692,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     expect(hostSave.read).toHaveBeenCalledWith("web~net");
-    coordinator.resolve("save-1", "deny");
+    coordinator.resolve("save-1", "reject-once");
 
     await run;
     expect(execute).not.toHaveBeenCalled();
@@ -744,7 +744,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     const execute = vi.fn(async () => saved);
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
-    coordinator.resolve("save-1", "allow");
+    coordinator.resolve("save-1", "allow-once");
 
     await run;
     expect(execute).toHaveBeenCalledExactlyOnceWith(saveInput);
@@ -763,14 +763,14 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       toolName: "removePlace",
       signal: new AbortController().signal,
     });
-    coordinator.resolve("remove-1", "always-allow");
+    coordinator.resolve("remove-1", "allow-always");
     await expect(removal).resolves.toEqual({ decision: "allow" });
 
     const execute = vi.fn(async () => ({ saved: true }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     expect(execute).not.toHaveBeenCalled();
-    coordinator.resolve("save-1", "allow");
+    coordinator.resolve("save-1", "allow-once");
     await run;
     expect(execute).toHaveBeenCalledOnce();
 
@@ -823,7 +823,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     await vi.waitFor(() =>
       expect(coordinator.hasPending("remove-1")).toBe(true),
     );
-    coordinator.resolve("remove-1", "deny");
+    coordinator.resolve("remove-1", "reject-once");
 
     await expect(run).resolves.toBeUndefined();
     expect(execute).not.toHaveBeenCalled();
@@ -856,7 +856,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     await vi.waitFor(() =>
       expect(coordinator.hasPending("remove-1")).toBe(true),
     );
-    coordinator.resolve("remove-1", "allow");
+    coordinator.resolve("remove-1", "allow-once");
 
     await run;
     expect(execute).toHaveBeenCalledOnce();
@@ -883,7 +883,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       expect(denied.coordinator.hasPending("remove-1")).toBe(true),
     );
     expect(denied.prepareInput).not.toHaveBeenCalled();
-    denied.coordinator.resolve("remove-1", "deny");
+    denied.coordinator.resolve("remove-1", "reject-once");
     await deniedRun;
     expect(denied.prepareInput).not.toHaveBeenCalled();
 
@@ -901,7 +901,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       expect(allowed.coordinator.hasPending("remove-2")).toBe(true),
     );
     expect(allowed.prepareInput).not.toHaveBeenCalled();
-    allowed.coordinator.resolve("remove-2", "allow");
+    allowed.coordinator.resolve("remove-2", "allow-once");
     await allowedRun;
     expect(allowed.prepareInput).toHaveBeenCalledOnce();
   });
@@ -930,7 +930,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         expect(coordinator.hasPending("replace-1")).toBe(true),
       );
       expect(execute).not.toHaveBeenCalled();
-      coordinator.resolve("replace-1", "allow");
+      coordinator.resolve("replace-1", "allow-once");
 
       await run;
       expect(execute).toHaveBeenCalledOnce();
@@ -1001,7 +1001,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
           expect(coordinator.hasPending("update-1")).toBe(true),
         );
         expect(execute).not.toHaveBeenCalled();
-        coordinator.resolve("update-1", "allow");
+        coordinator.resolve("update-1", "allow-once");
 
         await run;
         expect(execute).toHaveBeenCalledOnce();

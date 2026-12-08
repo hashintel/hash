@@ -1,5 +1,7 @@
-import type { ApprovalOptionKind } from "../../client/conversation/conversation-view";
-import type { ToolApprovalState } from "../../client/tools/tool-approval-state";
+import type {
+  approvalOptionsFor,
+  BrunchMutationApprovalCoordinator,
+} from "../tools/brunch-mutation-approval";
 import type {
   PetrinautAiComposerControl,
   PetrinautAiInputMode,
@@ -29,17 +31,12 @@ export type PetrinautAiToolPresentationState = "pending" | "success" | "error";
  * A read view of the host's tool approval gate: the calls waiting for a
  * decision, where a call stands, the answers its tool offers, and answering.
  */
-export type PetrinautAiToolApprovals = {
-  subscribe: (listener: () => void) => () => void;
-  /** A new set whenever a call enters or leaves the gate. */
-  getPendingSnapshot: () => ReadonlySet<string>;
-  approvalState: (toolCallId: string) => ToolApprovalState | null;
-  resolve: (
-    toolCallId: string,
-    choice: "allow" | "always-allow" | "deny",
-  ) => boolean;
+export type PetrinautAiToolApprovals = Pick<
+  BrunchMutationApprovalCoordinator,
+  "subscribe" | "getPendingSnapshot" | "approvalState" | "resolve"
+> & {
   /** The answers a call of `toolName` offers, by the gate's own policy. */
-  optionsFor: (toolName: string) => readonly ApprovalOptionKind[];
+  optionsFor: typeof approvalOptionsFor;
 };
 
 /** A tool card's tone. */
