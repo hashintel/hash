@@ -197,15 +197,17 @@ export const hostMigrations = (
   {
     // When each storage next needs a running process, so a process that has none of them open can find the ones to
     // resume: `wake_active` while work can run now, `wake_at` (Harness clock, epoch ms) for the earliest sleep. The
-    // owning Harness writes them (`onWake`), and a commit that writes a task marks the storage active in its own
-    // transaction (version 3). `owner_process` names the process that owns the storage, whose heartbeat in
-    // `durable_processes` says whether it is still alive. Storages opened before this version are marked active when
-    // they hold a pending or running task.
+    // owning Harness writes them (`onWake`). A commit that writes a task (a signal delivered, an abort requested, a task
+    // created or ended) can make work due, so it marks the storage active in its own transaction and sets `wake_seq` to
+    // its seq; a recorded wake clears the mark only once the Harness recording it has published that commit.
+    // `owner_process` names the process that owns the storage, whose heartbeat in `durable_processes` says whether it
+    // is still alive.
     version: 2,
     statements: [
       `ALTER TABLE ${tables.durableStorages}
         ADD COLUMN wake_active BOOLEAN NOT NULL DEFAULT false,
         ADD COLUMN wake_at BIGINT,
+        ADD COLUMN wake_seq BIGINT NOT NULL DEFAULT 0,
         ADD COLUMN owner_process TEXT`,
       `CREATE INDEX durable_storages_awake ON ${tables.durableStorages} (storage_id) WHERE wake_active`,
       `CREATE INDEX durable_storages_by_wake_at ON ${tables.durableStorages} (wake_at) WHERE wake_at IS NOT NULL`,
@@ -213,26 +215,6 @@ export const hostMigrations = (
         process_id TEXT PRIMARY KEY,
         heartbeat_at TIMESTAMPTZ NOT NULL
       )`,
-      `UPDATE ${tables.durableStorages} AS storages SET wake_active = true
-        WHERE EXISTS (
-          SELECT 1 FROM ${tables.tasks} AS tasks
-          WHERE tasks.storage_id = storages.storage_id AND tasks.status IN ('pending', 'running')
-        )`,
-    ],
-  },
-  {
-    // The seq of the last commit that marked the storage active. A commit that writes a task (a signal delivered, an
-    // abort requested, a task created or ended) marks it, since any of them can make work due; a recorded wake clears
-    // the mark only once the process recording it has seen that commit. Storages with any live task are marked, as
-    // their last commit would have marked them; their next owner records what they actually wait for.
-    version: 3,
-    statements: [
-      `ALTER TABLE ${tables.durableStorages} ADD COLUMN wake_seq BIGINT NOT NULL DEFAULT 0`,
-      `UPDATE ${tables.durableStorages} AS storages SET wake_active = true
-        WHERE EXISTS (
-          SELECT 1 FROM ${tables.tasks} AS tasks
-          WHERE tasks.storage_id = storages.storage_id AND tasks.status <> 'terminal'
-        )`,
     ],
   },
 ];

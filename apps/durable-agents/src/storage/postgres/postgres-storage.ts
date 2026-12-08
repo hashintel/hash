@@ -374,22 +374,31 @@ const migrate = async (pool: Pool, tables: PostgresTables) => {
         migrations: hostMigrations(tables),
       },
     ]) {
-      await client.query(
-        `CREATE TABLE IF NOT EXISTS ${track.versionTable} (
-          singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-          version INTEGER NOT NULL CHECK (version >= 0)
-        )`,
+      // A track's version table and its one row are created together, so a table without its row is an error.
+      const exists = await get<{ exists: boolean }>(
+        client,
+        "SELECT to_regclass($1) IS NOT NULL AS exists",
+        [track.versionTable],
       );
-      await client.query(
-        `INSERT INTO ${track.versionTable} (singleton, version) VALUES (1, 0) ON CONFLICT (singleton) DO NOTHING`,
+      if (exists?.exists !== true) {
+        await client.query(
+          `CREATE TABLE ${track.versionTable} (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            version INTEGER NOT NULL CHECK (version >= 0)
+          )`,
+        );
+        await client.query(
+          `INSERT INTO ${track.versionTable} (singleton, version) VALUES (1, 0)`,
+        );
+      }
+      const row = await get<{ version: number }>(
+        client,
+        `SELECT version FROM ${track.versionTable} WHERE singleton = 1`,
       );
-      const current =
-        (
-          await get<{ version: number }>(
-            client,
-            `SELECT version FROM ${track.versionTable} WHERE singleton = 1`,
-          )
-        )?.version ?? 0;
+      if (row === undefined) {
+        throw new Error(`${track.versionTable} has no version row`);
+      }
+      const current = row.version;
       const latest = track.migrations.at(-1)?.version ?? 0;
       if (current > latest) {
         throw new Error(
