@@ -119,6 +119,8 @@ describe("getDecision", () => {
 
   it("sends the question to the Decisions endpoint under a configured OPENAI_BASE_URL", async () => {
     vi.stubEnv("OPENAI_BASE_URL", " https://gateway.example.com/openai/v1/ ");
+    vi.stubEnv("OPENAI_ORG_ID", "org-example");
+    vi.stubEnv("OPENAI_PROJECT_ID", "proj-example");
     const fetchMock = respondWith(
       200,
       decision(choiceAnswer("Person", [["Person", 1]])),
@@ -129,6 +131,19 @@ describe("getDecision", () => {
     expect(fetchMock.mock.calls[0]![0]).toBe(
       "https://gateway.example.com/openai/v1/decisions",
     );
+    expect(fetchMock.mock.calls[0]![1]?.headers).toMatchObject({
+      "OpenAI-Organization": "org-example",
+      "OpenAI-Project": "proj-example",
+    });
+  });
+
+  it("rejects a plaintext gateway before sending the request", async () => {
+    vi.stubEnv("OPENAI_BASE_URL", "http://gateway.example.com/v1");
+    const fetchMock = respondWith(200, {});
+    await expect(
+      getDecision({ input, question, cachePartition }),
+    ).rejects.toThrow("HTTPS");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns the choice, each option's probability in the question's order, and how far the choice is ahead of the next option as its confidence", async () => {
@@ -408,5 +423,22 @@ describe("getDecision", () => {
       inputTokens: undefined,
       outputTokens: undefined,
     });
+  });
+
+  it("logs the requested model even when the response echoes an identifier-shaped input", async () => {
+    const subject = "Example-Company";
+    respondWith(200, {
+      ...decision(choiceAnswer("Person", [["Person", 1]])),
+      model: subject,
+    });
+
+    await getDecision({ input: subject, question, cachePartition });
+
+    expect(vi.mocked(logger.info).mock.calls[0]![1]).toMatchObject({
+      model: "gpt-6-luna",
+    });
+    expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toContain(
+      subject,
+    );
   });
 });

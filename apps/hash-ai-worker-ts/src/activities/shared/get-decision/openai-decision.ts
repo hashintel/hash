@@ -12,8 +12,16 @@ export const openAiDecisionModel = "gpt-6-luna";
  */
 const getUrl = () => {
   const baseUrl = process.env.OPENAI_BASE_URL?.trim();
+  if (!baseUrl) {
+    return "https://api.openai.com/v1/decisions";
+  }
 
-  return `${baseUrl ? baseUrl.replace(/\/+$/, "") : "https://api.openai.com/v1"}/decisions`;
+  const url = new URL(baseUrl);
+  if (url.protocol !== "https:") {
+    throw new DecisionCallError("OPENAI_BASE_URL must use HTTPS.");
+  }
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/decisions`;
+  return url.href;
 };
 
 /** Decisions take about a second; one that takes this long has stalled, and is retried with the step. */
@@ -21,7 +29,6 @@ const timeoutMs = 60_000;
 
 /** The parts of a response this reads, each checked before it's used. */
 type OpenAiDecisionResponse = {
-  model?: unknown;
   answers?: unknown;
   usage?: { input_tokens?: unknown; output_tokens?: unknown };
 };
@@ -76,11 +83,15 @@ export const getOpenAiDecision = async ({
     throw new DecisionCallError("OPENAI_API_KEY environment variable not set.");
   }
 
+  const organization = process.env.OPENAI_ORG_ID?.trim();
+  const project = process.env.OPENAI_PROJECT_ID?.trim();
   const response = await fetch(getUrl(), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
+      ...(organization ? { "OpenAI-Organization": organization } : {}),
+      ...(project ? { "OpenAI-Project": project } : {}),
     },
     body: JSON.stringify({
       model: openAiDecisionModel,
@@ -121,14 +132,12 @@ export const getOpenAiDecision = async ({
     throw error;
   });
 
-  const {
-    model: modelUsed,
-    answers,
-    usage,
-  } = (isRecord(body) ? body : {}) as OpenAiDecisionResponse;
+  const { answers, usage } = (
+    isRecord(body) ? body : {}
+  ) as OpenAiDecisionResponse;
 
   const decision = {
-    model: typeof modelUsed === "string" ? modelUsed : openAiDecisionModel,
+    model: openAiDecisionModel,
     usage:
       typeof usage?.input_tokens === "number" &&
       typeof usage.output_tokens === "number"
