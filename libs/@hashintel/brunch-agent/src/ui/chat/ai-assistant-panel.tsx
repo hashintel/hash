@@ -16,7 +16,6 @@ import {
   useStoreSelector,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { withoutBrowserResultMetadata } from "../../client-tools/browser-tool-result";
 import { ConversationRuntimeProvider } from "../conversation-runtime";
 import {
   AiAssistantContents,
@@ -28,6 +27,7 @@ import {
   type AiAssistantEditorApi,
 } from "./ai-assistant-panel/editor-api";
 import { usePanelConversation } from "./ai-assistant-panel/use-panel-conversation";
+import { withBareBrowserOutputs } from "./ai-assistant-panel/with-bare-browser-outputs";
 import { LocalToolCallAuthorityContext } from "./local-tool-call-authority";
 import { VoiceSessionProvider } from "./voice-session/provider";
 
@@ -250,9 +250,9 @@ const ConversationAiAssistantPanel = ({
       hostAttentionCount={hostAttentionCount}
       hostTabSelected={hostTabSelected}
       hiddenToolNames={hiddenAutomaticToolNames}
-      // The contents read tool outputs whole, so a browser result's metadata,
-      // kept beside its output for the conversation runtime, is left out here.
-      messages={withoutBrowserResultMetadata(panel.displayMessages)}
+      // The contents read a browser tool's own output, so its envelope and
+      // metadata, kept for the conversation runtime, are left out here.
+      messages={withBareBrowserOutputs(panel.displayMessages)}
       noReply={panel.noReply}
       renderSystemMessage={aiAssistant.renderSystemMessage}
       onClearMessages={panel.onClearMessages}

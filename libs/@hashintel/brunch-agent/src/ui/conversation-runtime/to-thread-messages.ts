@@ -1,6 +1,6 @@
 import { getToolName, isDataUIPart, isToolUIPart } from "ai";
 
-import { browserToolResultOf } from "../../client-tools/browser-tool-result";
+import { browserToolEnvelopeOf } from "../../client-tools/browser-tool-result";
 
 import type {
   ConversationAssistantMessage,
@@ -148,8 +148,13 @@ const textStatusOf = (
 
 /** A browser result's metadata is the part's UI-only `artifact`, never its `result`. */
 const resultOf = (output: unknown) => {
-  const { output: result, metadata } = browserToolResultOf(output);
-  return metadata === undefined ? { result } : { result, artifact: metadata };
+  const envelope = browserToolEnvelopeOf(output);
+  if (envelope === undefined) {
+    return { result: output };
+  }
+  return envelope.metadata === undefined
+    ? { result: envelope.output }
+    : { result: envelope.output, artifact: envelope.metadata };
 };
 
 const filePartOf = (part: FilePart) => ({
