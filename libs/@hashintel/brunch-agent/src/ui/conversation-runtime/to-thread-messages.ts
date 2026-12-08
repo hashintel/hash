@@ -13,6 +13,7 @@ import type {
 } from "../../client/conversation/conversation-view";
 import type {
   ThreadMessageLike,
+  ThreadSystemMessage,
   ThreadUserMessagePart,
 } from "@assistant-ui/react";
 
@@ -263,8 +264,9 @@ const toAssistantThreadParts = (
   return content;
 };
 
-/** assistant-ui takes a system message only as exactly one text part. */
-const systemContentOf = (message: ConversationSystemMessage): ThreadPart[] => [
+const systemContentOf = (
+  message: ConversationSystemMessage,
+): ThreadSystemMessage["content"] => [
   {
     type: "text",
     text: message.parts
