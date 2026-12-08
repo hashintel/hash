@@ -112,7 +112,7 @@ export type PropertyTypeDefinition = {
       ValueOrArray<PropertyTypeReference>
     >;
     propertyTypeObjectRequiredProperties?: BaseUrl[];
-    array?: boolean;
+    array?: boolean | { minItems: number };
   }[];
 };
 
@@ -168,6 +168,7 @@ export const generateSystemPropertyTypeSchema = (
           items: {
             oneOf: [inner],
           },
+          ...(array === true ? {} : { minItems: array.minItems }),
         };
         return arrayOfPropertyValues;
       } else {
