@@ -66,9 +66,44 @@ export const tailStatusOf = (
     : "working";
 };
 
-/** The last assistant message with a written answer. */
-export const latestAnswerIdOf = (messages: readonly ThreadMessage[]) =>
-  messages.findLast(hasAnswer)?.id;
+/** What the thread's answer actions read from a message list. */
+export type ThreadAnswers = {
+  /** The last assistant message with a written answer. */
+  readonly latestAnswerId: string | undefined;
+  /**
+   * The text of the user message each assistant message replied to, for those
+   * a user message comes before.
+   */
+  readonly retryPrompts: ReadonlyMap<string, string>;
+};
+
+const answersByMessages = new WeakMap<
+  readonly ThreadMessage[],
+  ThreadAnswers
+>();
+
+/**
+ * Worked out once per message list, so every answer's actions read it for
+ * the cost of one pass.
+ */
+export const answersOf = (messages: readonly ThreadMessage[]) => {
+  const cached = answersByMessages.get(messages);
+  if (cached !== undefined) return cached;
+  let latestAnswerId: string | undefined;
+  let prompt: string | undefined;
+  const retryPrompts = new Map<string, string>();
+  for (const message of messages) {
+    if (message.role === "user") {
+      prompt = textOf(message.content);
+    } else if (message.role === "assistant") {
+      if (prompt !== undefined) retryPrompts.set(message.id, prompt);
+      if (hasAnswer(message)) latestAnswerId = message.id;
+    }
+  }
+  const answers: ThreadAnswers = { latestAnswerId, retryPrompts };
+  answersByMessages.set(messages, answers);
+  return answers;
+};
 
 /**
  * While the thread runs and no reply has started: no assistant message after
@@ -92,28 +127,4 @@ export const showsWorkingRow = (
         isPlaceholder(message) ||
         message.status.type === "complete",
     );
-};
-
-/** Whether a user message comes before this one, so it has a prompt to retry. */
-export const followsUserMessage = (
-  messages: readonly ThreadMessage[],
-  messageId: string,
-) => {
-  const firstUserIndex = messages.findIndex(
-    (message) => message.role === "user",
-  );
-  const index = messages.findIndex((message) => message.id === messageId);
-  return firstUserIndex >= 0 && index > firstUserIndex;
-};
-
-/** The text of the user message an answer replied to. */
-export const retryPromptFor = (
-  messages: readonly ThreadMessage[],
-  messageId: string,
-) => {
-  const index = messages.findIndex((message) => message.id === messageId);
-  const userMessage = messages
-    .slice(0, index)
-    .findLast((message) => message.role === "user");
-  return userMessage === undefined ? "" : textOf(userMessage.content);
 };

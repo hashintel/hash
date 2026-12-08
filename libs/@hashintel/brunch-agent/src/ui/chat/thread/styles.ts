@@ -54,7 +54,7 @@ export const messageStyle = cva({
         paddingY: "1",
         '& > [data-answer="brunch"]:not(:first-child)': { marginTop: "1" },
         "@media (hover: hover) and (pointer: fine)": {
-          "&:not([data-latest-answer]):not(:hover):not(:focus-within) > [data-answer-actions]":
+          "&:not(:hover):not(:focus-within) > [data-answer-actions]:not([data-latest-answer])":
             {
               opacity: "0",
               pointerEvents: "none",

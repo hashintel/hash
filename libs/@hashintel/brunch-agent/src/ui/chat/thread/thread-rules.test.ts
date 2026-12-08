@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { answerFinished, tailStatusOf } from "./thread-rules";
+import { answerFinished, answersOf, tailStatusOf } from "./thread-rules";
 
 import type {
   MessageStatus,
+  ThreadMessage,
   ThreadAssistantMessagePart,
 } from "@assistant-ui/react";
 
@@ -164,5 +165,42 @@ describe("the status under a finished answer while the turn runs", () => {
     ];
     expect(answerFinished(blank)).toBe(false);
     expect(tailStatusOf(blank, running)).toBeUndefined();
+  });
+});
+
+describe("the answers of a message list", () => {
+  const userMessage = (id: string, words: string) =>
+    ({
+      id,
+      role: "user",
+      content: [{ type: "text", text: words }],
+    }) as unknown as ThreadMessage;
+  const assistantMessage = (id: string, content: Content) =>
+    ({ id, role: "assistant", content }) as unknown as ThreadMessage;
+
+  const messages: readonly ThreadMessage[] = [
+    assistantMessage("greeting", [text("complete")]),
+    userMessage("u1", "First question"),
+    assistantMessage("a1", [text("complete")]),
+    userMessage("u2", "Second question"),
+    assistantMessage("a2", [text("complete")]),
+    assistantMessage("spoken", [reasoning]),
+  ];
+
+  test("name the latest written answer and the prompt each reply would retry", () => {
+    const answers = answersOf(messages);
+    expect(answers.latestAnswerId).toBe("a2");
+    expect([...answers.retryPrompts]).toEqual([
+      ["a1", "First question"],
+      ["a2", "Second question"],
+      ["spoken", "Second question"],
+    ]);
+  });
+
+  test("are worked out once for the same list, and again for a new one", () => {
+    const answers = answersOf(messages);
+    expect(answersOf(messages)).toBe(answers);
+    expect(answersOf([...messages])).not.toBe(answers);
+    expect(answersOf([...messages])).toEqual(answers);
   });
 });
