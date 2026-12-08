@@ -118,9 +118,8 @@ const envelopeMetadataOf = (metadata: PetrinautAiMessage["metadata"]) => {
 };
 
 /**
- * The panel sends a user message as text alone, and a reopened one holds only
- * what the record stored for the human: text, files and data. Anything else is
- * left out, since a user message in the view may not carry it.
+ * A reopened user message can still hold reasoning or tool parts from its
+ * record, and a user message in the view may not carry them.
  */
 const isUserMessagePart = (
   part: ConversationMessagePart,
