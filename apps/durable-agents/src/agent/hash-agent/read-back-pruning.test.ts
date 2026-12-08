@@ -198,14 +198,14 @@ const siblingTaskExtension = (
 
 /** How the pruning task's phase behaves instead of the real one, for one Harness. */
 type PruneOverride =
-  | { readonly kind: "throw" }
+  /** Throws on its `nth` run, or on every run without `nth`. */
+  | { readonly kind: "throw"; readonly nth?: number }
   | { readonly kind: "stall"; readonly stall: Stall };
 
 /**
  * The pruning extension with its task's phase overridden, under the same task
  * name and version, so a later Harness with the real one resumes its tasks:
- * it throws every time, or stalls on its `nth` run and runs the real phase
- * otherwise.
+ * it throws or stalls as `override` says, and runs the real phase otherwise.
  */
 const overriddenPruning = (override: PruneOverride) => {
   const { definition } = PruneReadBacks;
@@ -217,13 +217,15 @@ const overriddenPruning = (override: PruneOverride) => {
         ...definition,
         phases: {
           prune: async (task, runtime, taskContext) => {
-            if (override.kind === "throw")
-              throw new Error("The pruning task failed.");
             runs += 1;
-            if (runs !== override.stall.nth)
-              return definition.phases.prune(task, runtime, taskContext);
-            override.stall.reached();
-            await forever(taskContext);
+            if (override.kind === "throw") {
+              if (override.nth === undefined || runs === override.nth)
+                throw new Error("The pruning task failed.");
+            } else if (runs === override.stall.nth) {
+              override.stall.reached();
+              await forever(taskContext);
+            }
+            return definition.phases.prune(task, runtime, taskContext);
           },
         },
       }),
@@ -377,33 +379,6 @@ const shownReadBacks = (messages: readonly Message[]) =>
       : [];
   });
 
-/** The rounds a pruning task was created for, by issuing assistant entry, in creation order. */
-const prunedRounds = async (harness: Harness, conversation: Conversation) =>
-  (
-    await harness.commit(
-      (tx) =>
-        tx.scanTasks(
-          {
-            conversationId: conversation.id,
-            kind: PruneReadBacks.definition.name,
-          },
-          100,
-        ),
-      context,
-    )
-  ).items.map(({ input }) => (input as { assistant: EntryId }).assistant);
-
-/** The tool-calling assistant entries, in order. */
-const toolRounds = async (conversation: Conversation) =>
-  (await allEntries(conversation))
-    .filter(
-      ({ kind, model }) =>
-        kind === "pi.assistant" &&
-        model?.[0]?.role === "assistant" &&
-        model[0].content.some((part) => part.type === "toolCall"),
-    )
-    .map(({ id }) => id);
-
 const pruneEntries = async (conversation: Conversation) =>
   (await allEntries(conversation)).filter(
     ({ kind }) => kind === pruneEntryKind,
@@ -475,8 +450,6 @@ describe("outcome-aware pruning after a round", () => {
       )!.id;
       const [prune] = await pruneEntries(root);
       expect(prune?.data).toEqual({ assistant });
-      // r0, c0 and the case round each showed the net: one task each.
-      expect(await prunedRounds(harness, root)).toEqual(await toolRounds(root));
       expect(
         await harness.commit(
           (tx) => tx.submissionByRequest(root.id, pruneRequestId(assistant)),
@@ -574,12 +547,11 @@ describe("outcome-aware pruning after a round", () => {
     }
   });
 
-  test("a read-only round asks for the task, which prunes the earlier read-back", async () => {
+  test("a read-only round prunes the earlier read-back", async () => {
     const { harness, root, requests } = await scenario(calls(readNet("r1")), [
       ["r1", read("R1")],
     ]);
     try {
-      expect(await prunedRounds(harness, root)).toEqual(await toolRounds(root));
       expect(await pruneEntries(root)).toHaveLength(1);
       const last = requests.at(-1)!;
       expect(shownReadBacks(last)).toEqual([]);
@@ -592,15 +564,11 @@ describe("outcome-aware pruning after a round", () => {
     }
   });
 
-  test("a round whose only change failed asks for no task, prunes nothing and writes nothing", async () => {
+  test("a round whose only change failed prunes nothing and writes nothing", async () => {
     const { harness, root, requests } = await scenario(calls(addPlace("c1")), [
       ["c1", failed],
     ]);
     try {
-      // Only r0 and c0 showed the net: the case round stored no task.
-      const rounds = await toolRounds(root);
-      expect(rounds).toHaveLength(3);
-      expect(await prunedRounds(harness, root)).toEqual(rounds.slice(0, 2));
       expect(await pruneEntries(root)).toEqual([]);
       expect(shownReadBacks(requests.at(-1)!)).toEqual(["c0"]);
       expect(expectedNetRevision(await root.context(context))).toEqual({
@@ -677,6 +645,43 @@ describe("fail-safe: an extra read-back, never none", () => {
       });
     } finally {
       await harness.close(context);
+    }
+  });
+});
+
+describe("catching up", () => {
+  test("a pruning task that faulted is caught up by the next round, though that round shows no net", async () => {
+    const { models, model, requests } = recordingModel([
+      ...earlierRounds,
+      calls(addPlace("c1")),
+      calls(addPlace("c2")),
+      fauxAssistantMessage("done"),
+    ]);
+    // r0's, c0's, then c1's round: the third task throws.
+    const opened = await openPruningHarness(new MemoryStorage(), models, {
+      prune: { kind: "throw", nth: 3 },
+    });
+    try {
+      const root = await createRoot(opened, model);
+      const input = await root.submit(
+        { type: "input", content: "go" },
+        context,
+      );
+      await browse(opened.harness, root.id, [
+        ...earlierAnswers,
+        ["c1", changed("R1", "R2")],
+        ["c2", failed],
+      ]);
+      expect((await input.wait(context)).status).toBe("done");
+      expect(
+        opened.reports.filter(({ kind }) => kind === "task_faulted"),
+      ).toHaveLength(1);
+      // c1's round left both read-backs; c2's failed change shows no net, and its round prunes c0's.
+      expect(shownReadBacks(requests[3]!)).toEqual(["c0", "c1"]);
+      expect(shownReadBacks(requests.at(-1)!)).toEqual(["c1"]);
+      expect(await pruneEntries(root)).toHaveLength(1);
+    } finally {
+      await opened.harness.close(context);
     }
   });
 });
