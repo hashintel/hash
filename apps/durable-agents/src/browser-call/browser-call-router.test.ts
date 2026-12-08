@@ -553,14 +553,14 @@ describe("browser-call router: early claims and committed records", () => {
     const { harness, root, submission, answerRead } = await openConversation({
       issued: false,
     });
-    // The router's reads of the record wait on `polled` once the claim is waiting.
+    // The router's watch of the record waits on `polled` once the claim is waiting.
     const polled = Promise.withResolvers<void>();
     let waiting = false;
     const waited = Promise.withResolvers<void>();
     const gated = new Proxy(harness, {
       get: (target, key): unknown => {
         const value: unknown = Reflect.get(target, key, target);
-        if (key !== "snapshot" || typeof value !== "function")
+        if (key !== "watchDoc" || typeof value !== "function")
           return typeof value === "function" ? value.bind(target) : value;
         return async (...args: unknown[]): Promise<unknown> => {
           if (!waiting) {
