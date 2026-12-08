@@ -393,7 +393,9 @@ const holdsWithLiveTool = async (
  *
  * Only a call whose tool task is live holds the turn (`holdsWithLiveTool`):
  * by its record (`heldUntil`), or because its outcome was delivered to that
- * task and Pi Durable has not committed its result.
+ * task and Pi Durable has not committed its result. Delivered calls
+ * accumulate over a conversation's turns, so their tasks are read only when
+ * no call holds the turn by its record.
  */
 export const turnHeldUntil = async (
   harness: Harness,
@@ -401,15 +403,23 @@ export const turnHeldUntil = async (
   now: number,
   context: Context,
 ): Promise<number | "settling" | undefined> => {
-  const holding = await Promise.all(
-    calls.map((record) => holdsWithLiveTool(harness, record, now, context)),
+  const withLiveTool = async (candidates: readonly BrowserCallRecord[]) => {
+    const holding = await Promise.all(
+      candidates.map((record) =>
+        holdsWithLiveTool(harness, record, now, context),
+      ),
+    );
+    return candidates.filter((_record, index) => holding[index]);
+  };
+  const held = await withLiveTool(
+    calls.filter((record) => heldUntil(record, now) !== undefined),
   );
-  const held = calls.filter((_record, index) => holding[index]);
   if (held.some((record) => heldUntil(record, now) === Infinity))
     return "settling";
   const until = nextHoldChange(held, now);
   if (until !== Infinity) return until;
-  return held.some(isDelivered) ? "settling" : undefined;
+  const delivered = await withLiveTool(calls.filter(isDelivered));
+  return delivered.length > 0 ? "settling" : undefined;
 };
 
 /**
