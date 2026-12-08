@@ -57,12 +57,27 @@ export const classifyBothSubjectsMessage =
 
 export const classifyEmptyTextMessage = "The text to classify is empty.";
 
+const maxClassifyEntityProperties = 100;
+
+/* Room for `maxClassifyEntityProperties` long base URLs, checked before the selection is split or parsed. */
+const maxClassifyEntityPropertiesLength = 20_000;
+
 /** Resolve the author's allowlist before looking up any property values. */
 export const classifyEntityProperties = (selection: string | undefined) => {
+  if (selection && selection.length > maxClassifyEntityPropertiesLength) {
+    return {
+      error: `Give at most ${maxClassifyEntityPropertiesLength} characters of property type URLs.`,
+    };
+  }
   if (selection?.trim() === "*") {
     return { propertyBaseUrls: undefined };
   }
   const urls = selection?.trim().split(/\s+/);
+  if (urls && urls.length > maxClassifyEntityProperties) {
+    return {
+      error: `Give at most ${maxClassifyEntityProperties} property type URLs.`,
+    };
+  }
   if (!urls?.length || urls.some((url) => validateBaseUrl(url).type !== "Ok")) {
     return {
       error: "Give the property type URLs to send, or * for all properties.",
