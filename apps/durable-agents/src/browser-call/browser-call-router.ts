@@ -43,7 +43,7 @@ import {
   handEditReportBodySchema,
 } from "@hashintel/brunch-agent";
 
-import { parseConversationId } from "../shared/conversation-id";
+import { parseStoredId } from "../shared/stored-id";
 import {
   admitsBrowser,
   type BrowserCallRecord,
@@ -227,7 +227,7 @@ export const createBrowserCallRouter = ({
 
   // A conversation ID is its storage key: one the storage would not keep as it is never reaches it.
   router.use("/:conversationId/*", async (request, next) =>
-    parseConversationId(request.req.param("conversationId")) === undefined
+    parseStoredId(request.req.param("conversationId")) === undefined
       ? request.json({ error: "invalid-conversation-id" }, 400)
       : next(),
   );

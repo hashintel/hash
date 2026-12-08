@@ -1,14 +1,15 @@
 import { expect, test } from "vitest";
 
-import { parseConversationId } from "./conversation-id";
+import { parseStoredId } from "./stored-id";
 
 test.each([
   ["a plain ID", "chat-1"],
   ["exactly 256 characters", "c".repeat(256)],
   ["a valid astral character (a surrogate pair)", "chat-😀"],
   ["a space and punctuation", "chat 1/2:3"],
+  ["U+00A0, the first character after the C1 controls", "chat\u00A01"],
 ])("%s is accepted as it is", (_, id) => {
-  expect(parseConversationId(id)).toBe(id);
+  expect(parseStoredId(id)).toBe(id);
 });
 
 test.each([
@@ -18,16 +19,19 @@ test.each([
   ["a tab", "chat\t1"],
   ["U+001F", "chat\u001F1"],
   ["DEL (U+007F)", "chat\u007F1"],
+  ["U+0080, the first C1 control", "chat\u00801"],
+  ["NEL (U+0085)", "chat\u00851"],
+  ["U+009F, the last C1 control", "chat\u009F1"],
   ["a lone high surrogate", "chat-\uD83D"],
   ["a lone low surrogate", "\uDE00-chat"],
   ["a reversed surrogate pair", "chat-\uDE00\uD83D"],
   ["a number", 1],
   ["undefined", undefined],
 ])("%s is refused", (_, id) => {
-  expect(parseConversationId(id)).toBeUndefined();
+  expect(parseStoredId(id)).toBeUndefined();
 });
 
 test("a surrogate pair counts as two characters toward the cap", () => {
-  expect(parseConversationId(`${"c".repeat(254)}😀`)).toBeDefined();
-  expect(parseConversationId(`${"c".repeat(255)}😀`)).toBeUndefined();
+  expect(parseStoredId(`${"c".repeat(254)}😀`)).toBeDefined();
+  expect(parseStoredId(`${"c".repeat(255)}😀`)).toBeUndefined();
 });

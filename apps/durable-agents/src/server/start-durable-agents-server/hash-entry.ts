@@ -19,7 +19,7 @@
  *    session's actor and the raw conversation ID in `brunchHeaders.conversation`,
  *    and `brunchHeaders.web` must name a web. 401 without either header, 400
  *    for a web longer than 256 characters or a conversation ID the server
- *    does not accept (`parseConversationId`), 403 for another instance; a chat
+ *    does not accept (`parseStoredId`), 403 for another instance; a chat
  *    body's binding naming another conversation than the header is also 403.
  * 5. The turn limit (`hashTurnLimit`), on `POST /chat` alone.
  *
@@ -47,7 +47,7 @@ import {
   type TurnWindows,
 } from "@hashintel/brunch-agent/server";
 
-import { parseConversationId } from "../../shared/conversation-id";
+import { parseStoredId } from "../../shared/stored-id";
 import { ConversationActorDoc } from "./hash-entry/conversation-actor-doc";
 
 import type { Environment } from "../../shared/integer-from-environment";
@@ -171,7 +171,7 @@ export const createHashEntry = ({
       if (conversationId === undefined || webId === undefined)
         return request.json(unauthorized, 401);
       if (
-        parseConversationId(conversationId) === undefined ||
+        parseStoredId(conversationId) === undefined ||
         webId.length > maxHeaderLength
       )
         return request.json({ error: "invalid-header" }, 400);

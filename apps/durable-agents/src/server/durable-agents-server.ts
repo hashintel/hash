@@ -65,10 +65,7 @@ import { HTTPException } from "hono/http-exception";
 
 import { withSseHeartbeat } from "@hashintel/brunch-agent/server";
 
-import {
-  invalidConversationId,
-  parseConversationId,
-} from "../shared/conversation-id";
+import { invalidConversationId, parseStoredId } from "../shared/stored-id";
 import { createAbandonedTurns } from "./durable-agents-server/abandoned-turns";
 import {
   type AcquireOptions,
@@ -348,7 +345,7 @@ export const createDurableAgentsServer = (
 
   // A conversation ID is its storage key: one the storage would not keep as it is never reaches it.
   app.use("/chat/:id/*", async (ctx, next) =>
-    parseConversationId(ctx.req.param("id")) === undefined
+    parseStoredId(ctx.req.param("id")) === undefined
       ? ctx.text(invalidConversationId, 400)
       : next(),
   );
@@ -414,7 +411,7 @@ export const createDurableAgentsServer = (
     if (!isChatRequestBody(body)) {
       return ctx.text("Expected an AI SDK chat request.", 400);
     }
-    if (parseConversationId(body.id) === undefined) {
+    if (parseStoredId(body.id) === undefined) {
       return ctx.text(invalidConversationId, 400);
     }
     if (body.trigger === "regenerate-message") {
