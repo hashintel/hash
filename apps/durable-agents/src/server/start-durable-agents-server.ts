@@ -34,10 +34,9 @@
  * The process keeps a heartbeat (`startProcessHeartbeat`) from start until
  * its conversations are closed, so no other process's sweep takes over a
  * conversation it has open. With `sweep`, the process also resumes
- * conversations no request opens (`startConversationSweep`): at start,
- * periodically and as their recorded wakes come due, it opens those that need
- * running and that no live process owns, so a restart finishes an
- * interrupted turn with no browser connected.
+ * conversations no request opens (`startConversationSweep`): at start and
+ * periodically, it opens those that need running and that no live process
+ * owns, so a restart finishes an interrupted turn with no browser connected.
  *
  * Limits come from the environment (`limitsFromEnvironment`) unless given.
  * A request that cannot get a pool connection within the pool's

@@ -51,28 +51,13 @@ export const postgresWakes = (options: PostgresWakesOptions) => {
   const { pool, schema, processId, keyPrefix } = options;
   const tables = createPostgresTables(schema);
 
-  /**
-   * The conditions shared by `due` and `next`, from parameter `$1` on: in scope, not open here, and not owned by
-   * another process whose heartbeat is fresh.
-   */
-  const candidates = `starts_with(storages.storage_key, $1)
-    AND NOT (storages.owner_process IS NOT DISTINCT FROM $2 AND storages.storage_key = ANY($3::text[]))
-    AND (
-      storages.owner_process IS NULL
-      OR storages.owner_process = $2
-      OR NOT EXISTS (
-        SELECT 1 FROM ${tables.durableProcesses} AS processes
-        WHERE processes.process_id = storages.owner_process
-          AND processes.heartbeat_at > now() - make_interval(secs => $4::double precision / 1000)
-      )
-    )`;
-
   return {
     ...postgresProcessHeartbeat({ pool, schema, processId }),
 
     /**
-     * Keys of the storages that need a process now (active, or a wake at or before `now` on the Harness clock), leaving
-     * out `openHere`, the keys this process has open, and those another live process owns: a heartbeat within `staleMs`.
+     * Keys of the storages that need a process now (active, or a wake at or before `now` on the Harness clock), in
+     * scope, leaving out `openHere`, the keys this process has open, and those another live process owns: a heartbeat
+     * within `staleMs`.
      */
     due: async (query: {
       readonly now: number;
@@ -83,26 +68,21 @@ export const postgresWakes = (options: PostgresWakesOptions) => {
       const { rows } = await pool.query<{ storage_key: string }>(
         `SELECT storages.storage_key FROM ${tables.durableStorages} AS storages
           WHERE (storages.wake_active OR storages.wake_at <= $5)
-            AND ${candidates}
+            AND starts_with(storages.storage_key, $1)
+            AND NOT (storages.owner_process IS NOT DISTINCT FROM $2 AND storages.storage_key = ANY($3::text[]))
+            AND (
+              storages.owner_process IS NULL
+              OR storages.owner_process = $2
+              OR NOT EXISTS (
+                SELECT 1 FROM ${tables.durableProcesses} AS processes
+                WHERE processes.process_id = storages.owner_process
+                  AND processes.heartbeat_at > now() - make_interval(secs => $4::double precision / 1000)
+              )
+            )
           ORDER BY storages.storage_id`,
         [keyPrefix, processId, query.openHere, query.staleMs, query.now],
       );
       return rows.map((row) => row.storage_key);
-    },
-
-    /** The earliest wake after `now` among the same storages as `due`, if any. */
-    next: async (query: {
-      readonly now: number;
-      readonly openHere: readonly string[];
-      readonly staleMs: number;
-    }): Promise<number | undefined> => {
-      const { rows } = await pool.query<{ at: string | null }>(
-        `SELECT min(storages.wake_at) AS at FROM ${tables.durableStorages} AS storages
-          WHERE storages.wake_at > $5 AND ${candidates}`,
-        [keyPrefix, processId, query.openHere, query.staleMs, query.now],
-      );
-      const at = rows[0]?.at;
-      return at === null || at === undefined ? undefined : Number(at);
     },
   };
 };

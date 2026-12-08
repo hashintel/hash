@@ -64,7 +64,8 @@
  *
  * The sweep covers every conversation, with `defaultSweepIntervals`: a
  * heartbeat every 10 s, another process's conversations taken over once its
- * heartbeat is 30 s old, and a pass at least every 30 s.
+ * heartbeat is 30 s old, and a pass every 30 s, which also finds a sleep
+ * that came due while no process had its conversation open.
  *
  * SIGTERM and SIGINT stop serving and sweeping, close every conversation,
  * release the process's heartbeat and end the pool.
