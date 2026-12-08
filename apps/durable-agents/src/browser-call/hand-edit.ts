@@ -29,6 +29,20 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { HandEditReportBody } from "@hashintel/brunch-agent";
 
+/**
+ * The longest revision a report may carry: the panel's revisions are opaque
+ * strings the model reads, so they get the bound a user's chat text gets.
+ */
+export const maxHandEditRevisionLength = 100_000;
+
+/** Why `report` is refused before it is admitted, if it is: a revision longer than `maxHandEditRevisionLength`. */
+export const handEditRefusal = ({
+  revision,
+}: Pick<HandEditReportBody, "revision">): string | undefined =>
+  revision.length > maxHandEditRevisionLength
+    ? `The revision must be at most ${maxHandEditRevisionLength} characters.`
+    : undefined;
+
 /** The note entry's `data`. */
 export type HandEditData = {
   readonly episode: string;

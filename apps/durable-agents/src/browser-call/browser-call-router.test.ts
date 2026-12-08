@@ -58,6 +58,7 @@ import {
   type BrowserCallView,
   createBrowserCallRouter,
 } from "./browser-call-router";
+import { maxHandEditRevisionLength } from "./hand-edit";
 import { createHashBrowserToolsExtension } from "./hash-browser-tools";
 
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
@@ -813,6 +814,27 @@ describe("browser-call router: hand-edit reports", () => {
         type: "write",
         requestId: "brunch.hand-edit:episode-1:0",
       });
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test("a report whose revision is longer than the bound is refused with 413 and admits nothing", async () => {
+    const { harness, root, app } = await openNoteConversation({
+      responses: [],
+    });
+    try {
+      const longest = "r".repeat(maxHandEditRevisionLength);
+      const refused = await postHandEdit(
+        app,
+        report("episode-1", 0, `${longest}r`),
+      );
+      expect(refused.status).toBe(413);
+      expect(await notesOf(root)).toEqual([]);
+      await admittedOf(
+        await postHandEdit(app, report("episode-1", 1, longest)),
+      );
+      expect(await notesOf(root)).toHaveLength(1);
     } finally {
       await harness.close(context);
     }
