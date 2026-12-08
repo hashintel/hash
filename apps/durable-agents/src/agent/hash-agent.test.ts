@@ -239,11 +239,13 @@ const offeredTools = (messages: readonly Message[]) =>
 
 describe("every tool the model is offered", () => {
   /**
-   * The snapshot pins the tools as a real request carries them, in order,
-   * with Save's description naming the bound document: a change to it is a
-   * change to what the model is sent, from this package or the libraries.
+   * The browser tools must match the catalogue they come from, Save's
+   * description naming the bound document. The snapshot pins the rest, the
+   * tools this package mounts itself, as a real request carries them, in
+   * order: a change to it is a change to what the model is sent. The
+   * catalogue's own definitions (mostly Petrinaut's) are not pinned here.
    */
-  test("the first request carries every tool, pinned, with the bound Save and the catalogue's browser tools as they are", async () => {
+  test("the first request carries every tool: the catalogue's browser tools as they are, with the bound Save, and the package's own tools pinned", async () => {
     const { requests } = await firstTurn();
     const [opening] = requests;
     const offered = offeredTools(opening ?? []);
@@ -258,7 +260,8 @@ describe("every tool the model is offered", () => {
         }),
       ),
     );
-    await expect(`${JSON.stringify(offered, null, 2)}\n`).toMatchFileSnapshot(
+    const ownTools = offered.filter(({ name }) => !browserTools.has(name));
+    await expect(`${JSON.stringify(ownTools, null, 2)}\n`).toMatchFileSnapshot(
       "./__snapshots__/hash-agent-tools.snap.json",
     );
   });
