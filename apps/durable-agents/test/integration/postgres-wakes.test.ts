@@ -15,7 +15,7 @@ import {
   type Wake,
 } from "@earendil-works/pi-durable";
 import { commitWrites } from "@earendil-works/pi-durable/testing";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
@@ -81,19 +81,62 @@ const task = (
   } as Extract<StorageWrite, { type: "task" }>["value"],
 });
 
-/** Wait until `count` statements on the schema's `durable_storages` wait for a lock. */
-const lockWaiters = async (count: number) => {
-  for (;;) {
+/** Statements on this schema's storages. */
+const storagesStatements = `%"${schema}".durable_storages%`;
+
+/**
+ * Wait until `count` statements whose text is like `pattern` wait for a lock, or `until` settles first; fail after
+ * five seconds.
+ */
+const lockWaiters = async (
+  pattern: string,
+  count: number,
+  until?: Promise<unknown>,
+) => {
+  let settled = false;
+  void until?.then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    },
+  );
+  const deadline = performance.now() + 5_000;
+  while (!settled) {
     // Each check follows the one before.
     // eslint-disable-next-line no-await-in-loop
     const { rows } = await pool.query<{ waiting: string }>(
       `SELECT count(*) AS waiting FROM pg_stat_activity
         WHERE wait_event_type = 'Lock' AND query LIKE $1 AND pid <> pg_backend_pid()`,
-      [`%"${schema}".durable_storages%`],
+      [pattern],
     );
     if (Number(rows[0]?.waiting) >= count) return;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Fewer than ${count} statements like ${pattern} waited for a lock within 5 s.`,
+      );
+    }
     // eslint-disable-next-line no-await-in-loop
     await sleep(10);
+  }
+};
+
+/**
+ * Run `run` with a client in an open transaction, for it to take locks the test holds; rolled back afterwards unless
+ * `run` committed it, and released, whether `run` succeeds or not.
+ */
+const holding = async <T>(run: (holder: PoolClient) => Promise<T>) => {
+  const holder = await pool.connect();
+  try {
+    await holder.query("BEGIN");
+    return await run(holder);
+  } finally {
+    // After a `COMMIT`, a `ROLLBACK` only warns.
+    await holder.query("ROLLBACK").then(
+      () => holder.release(),
+      (error: unknown) => holder.release(error instanceof Error ? error : true),
+    );
   }
 };
 
@@ -132,25 +175,28 @@ test("a commit that writes a task marks the storage active, and only a wake read
 
   // A wake read before a commit, landing after it, leaves the storage active.
   // The row lock is held so the commit's lock wait queues first, then the wake's.
-  const holder = await pool.connect();
+  let committing: Promise<unknown> | undefined;
+  let recording: Promise<unknown> | undefined;
   try {
-    await holder.query("BEGIN");
-    await holder.query(
-      `SELECT 1 FROM "${schema}".durable_storages WHERE storage_key = $1 FOR UPDATE`,
-      [key],
-    );
-    const committing = commitWrites(storage, [task("sleeping")], context);
-    await lockWaiters(1);
-    const recording = storage.recordWake(
-      { active: false, at: 8 },
-      storage.committedSeq(),
-    );
-    await lockWaiters(2);
-    await holder.query("COMMIT");
+    await holding(async (holder) => {
+      await holder.query(
+        `SELECT 1 FROM "${schema}".durable_storages WHERE storage_key = $1 FOR UPDATE`,
+        [key],
+      );
+      committing = commitWrites(storage, [task("sleeping")], context);
+      await lockWaiters(storagesStatements, 1);
+      recording = storage.recordWake(
+        { active: false, at: 8 },
+        storage.committedSeq(),
+      );
+      await lockWaiters(storagesStatements, 2);
+      await holder.query("COMMIT");
+    });
     await committing;
     expect(await recording).toBe("superseded");
   } finally {
-    holder.release();
+    // Neither is left pending, whatever failed.
+    await Promise.allSettled([committing, recording]);
   }
   expect(await recorded(key)).toEqual({ active: true, at: 8 });
   expect(
