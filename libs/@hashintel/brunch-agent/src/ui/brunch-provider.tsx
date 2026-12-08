@@ -89,8 +89,8 @@ interface BrunchShownOn {
   /** The editor handle the content shows Brunch on. */
   readonly handleId: string;
   /**
-   * The session's open document when the content mounted on that document's
-   * editor, or `null` when it mounted on another handle or with no session.
+   * The session's document, once the content is seen on that document's
+   * editor; `null` while it is on another handle or there is no session.
    */
   readonly documentId: string | null;
 }
@@ -131,15 +131,25 @@ export const BrunchProvider = ({
         current?.handleId === contentHandleId ? null : current,
       );
   }, []);
-  // Brunch is shown while the content is on the session's editor, or on the
-  // document it mounted on: a version load replaces the handle but keeps the
-  // document, and its new content marks itself shown only after that render,
-  // so keying on the handle alone would drop `selected` for a render and
-  // rebuild the session, losing the turn in progress.
+  // Content on the session's editor belongs to the session's document, even
+  // when it mounted before the session or for another document on that handle.
+  if (
+    shownOn !== null &&
+    handleId !== null &&
+    shownOn.handleId === handleId &&
+    shownOn.documentId !== documentId
+  ) {
+    setShownOn({ handleId, documentId });
+  }
+  // Brunch is shown for the document the content belongs to, not for the
+  // editor handle: a version load replaces the handle but keeps the document,
+  // and its new content marks itself shown only after that render, so keying
+  // on the handle would drop `selected` for a render and rebuild the session,
+  // losing the turn in progress.
   const shown =
     shownOn !== null &&
     documentId !== null &&
-    (shownOn.documentId === documentId || shownOn.handleId === handleId);
+    shownOn.documentId === documentId;
 
   const [published, setPublished] = useState<BrunchPublished | null>(null);
   // What an earlier session published is not this one's: a new session

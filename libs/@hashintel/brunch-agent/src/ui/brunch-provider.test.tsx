@@ -368,6 +368,28 @@ describe("a new session on the same document and editor", () => {
   });
 });
 
+test("a session that arrives after its content keeps Brunch shown and its client across a version load", async () => {
+  const first = handleFor();
+  const view = render(element(null, first));
+  view.rerender(element(sessionFor("web~net", first), first));
+  await waitFor(() => expect(flueClients).toHaveLength(1));
+  const shownFrom = states.length - 1;
+  expect(lastState()?.shown).toBe(true);
+
+  const second = handleFor();
+  view.rerender(element(sessionFor("web~net", second), second));
+  await act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  });
+
+  expect(states.slice(shownFrom).map(({ shown }) => shown)).not.toContain(
+    false,
+  );
+  expect(flueClients).toHaveLength(1);
+});
+
 test("content on a handle that is not the session's editor does not show Brunch", () => {
   const sessionHandle = handleFor("net-1");
   render(element(sessionFor("net-1", sessionHandle), handleFor("elsewhere")));
