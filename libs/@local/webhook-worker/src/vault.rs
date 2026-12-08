@@ -1,6 +1,8 @@
-use core::{num::NonZeroU64, pin::Pin, str::FromStr, time::Duration};
+use alloc::borrow::Cow;
+use core::{mem, num::NonZeroU64, pin::Pin, str::FromStr, time::Duration};
 
 use base64::{DecodeSliceError, Engine as _, engine::general_purpose::STANDARD};
+use bytes::Bytes;
 use error_stack::{Report, ResultExt as _};
 use hash_crypto::Secret;
 use hash_queue::queues::webhook_delivery::WebhookSignatureScheme;
@@ -8,7 +10,8 @@ use hash_webhook_sender::Signer;
 use hash_webhooks::{
     AsymmetricSignature, SigningKey, SigningKeys, SymmetricKey, SymmetricSecret, WebhookMessage,
 };
-use http::HeaderMap;
+use http::{HeaderMap, HeaderValue, StatusCode};
+use reqwest::{Client, redirect::Policy};
 use serde::Deserialize;
 use type_system::knowledge::entity::EntityId;
 use url::Url;
@@ -17,6 +20,7 @@ use vaultrs::{
     client::{VaultClient, VaultClientSettingsBuilder},
     error::ClientError,
 };
+use zeroize::Zeroize as _;
 
 /// Where the worker finds its keys in Vault, and how it signs in.
 #[derive(Debug)]
@@ -122,35 +126,74 @@ impl SecretPath {
             )));
         }
 
+        // The path can be anything a job holds, even a secret pasted in by mistake, so a report
+        // says why it was rejected but leaves the path out.
+        let rejected = |reason: &'static str| {
+            Report::new(VaultSignError::ForeignSecret)
+                .attach(reason)
+                .attach(format!("path length: {} bytes", path.len()))
+                .attach(format!("subscription: {subscription_id}"))
+        };
         let prefix = format!(
             "webhooks/{}/{}/",
             subscription_id.web_id, subscription_id.entity_uuid
         );
-        // `vaultrs` puts the path into the request URL segment by segment, and the URL parser
-        // drops tabs and newlines and resolves `..`, so only plain names are allowed.
-        let in_subscription = path.strip_prefix(&prefix).is_some_and(|name| {
-            name.split('/').all(|segment| {
-                segment != "."
-                    && segment != ".."
-                    && !segment.is_empty()
-                    && segment.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
-                    })
-            })
+        let Some(name) = path.strip_prefix(&prefix) else {
+            return Err(rejected("the path is not under the subscription's prefix"));
+        };
+        // The path goes into the request URL segment by segment, and the URL parser drops tabs
+        // and newlines and resolves `..`, so only plain names are allowed.
+        let plain = name.split('/').all(|segment| {
+            segment != "."
+                && segment != ".."
+                && !segment.is_empty()
+                && segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
         });
-        if !in_subscription {
-            return Err(Report::new(VaultSignError::ForeignSecret)
-                .attach(format!("path: {path:?}"))
-                .attach(format!("subscription: {subscription_id}")));
+        if !plain {
+            return Err(rejected(
+                "a segment after the prefix is empty, `.` or `..`, or holds a character other \
+                 than an ASCII letter, digit, `-`, `_` or `.`",
+            ));
         }
         Ok(Self(path.to_owned()))
     }
 }
 
-/// A `v1` secret in the key-value engine, which the HASH API stores under `value`.
+/// The body of a key-value read, zeroed when dropped.
+///
+/// Zeroing is best effort: `hyper` may hand over a buffer that it still shares, which is then freed
+/// without being zeroed, and copies inside `hyper` are out of reach.
+struct ResponseBody(Bytes);
+
+impl Drop for ResponseBody {
+    fn drop(&mut self) {
+        if let Ok(mut bytes) = mem::take(&mut self.0).try_into_mut() {
+            bytes.zeroize();
+        }
+    }
+}
+
+/// A read from the key-value engine, version 2: the secret is under `data.data`.
 #[derive(Deserialize)]
-struct StoredSecret {
-    value: String,
+struct KvResponse<'body> {
+    #[serde(borrow)]
+    data: KvData<'body>,
+}
+
+#[derive(Deserialize)]
+struct KvData<'body> {
+    #[serde(borrow)]
+    data: StoredSecret<'body>,
+}
+
+/// A `v1` secret in the key-value engine, which the HASH API stores under `value`. It borrows from
+/// the response unless JSON escapes force a copy.
+#[derive(Deserialize)]
+struct StoredSecret<'body> {
+    #[serde(borrow)]
+    value: Cow<'body, str>,
 }
 
 /// The Vault that holds the keys that sign webhooks.
@@ -158,6 +201,12 @@ struct StoredSecret {
 pub struct Vault {
     #[debug(skip)]
     client: VaultClient,
+    /// Reads `v1` secrets, which `client` would copy into buffers that are never zeroed. It does
+    /// not follow redirects, which would hand the token to another host.
+    #[debug(skip)]
+    secrets_client: Client,
+    address: Url,
+    token: Pin<Box<Secret<str>>>,
     secret_mount: String,
     transit_mount: String,
     transit_key: String,
@@ -177,7 +226,7 @@ impl Vault {
     ///   derivation context and that Vault never hands out
     pub async fn connect(config: VaultConfig) -> Result<Self, Report<VaultError>> {
         let settings = VaultClientSettingsBuilder::default()
-            .address(config.address)
+            .address(config.address.as_str())
             .token(config.token.expose())
             .timeout(Some(config.timeout))
             // `vaultrs` skips verifying Vault's certificate when `VAULT_SKIP_VERIFY` is set.
@@ -186,6 +235,13 @@ impl Vault {
             .change_context(VaultError::Setup)?;
         let vault = Self {
             client: VaultClient::new(settings).change_context(VaultError::Setup)?,
+            secrets_client: Client::builder()
+                .redirect(Policy::none())
+                .timeout(config.timeout)
+                .build()
+                .change_context(VaultError::Setup)?,
+            address: config.address,
+            token: config.token,
             secret_mount: config.secret_mount,
             transit_mount: config.transit_mount,
             transit_key: config.transit_key,
@@ -251,21 +307,63 @@ impl Vault {
         &self,
         path: &SecretPath,
     ) -> Result<Option<SigningKey>, Report<VaultSignError>> {
-        let stored: StoredSecret =
-            match vaultrs::kv2::read(&self.client, &self.secret_mount, &path.0).await {
-                Ok(stored) => stored,
-                Err(error) if status(&error) == Some(404) => return Ok(None),
-                Err(error) => {
-                    // A secret without a `value` string fails to deserialize.
-                    let context = if matches!(error, ClientError::JsonParseError { .. }) {
-                        VaultSignError::InvalidSecret
-                    } else {
-                        VaultSignError::ReadSecret
-                    };
-                    return Err(vault_report(error, context).attach(self.secret_name(path)));
-                }
+        let mut url = self.address.clone();
+        url.path_segments_mut()
+            .map_err(|()| {
+                Report::new(VaultSignError::ReadSecret)
+                    .attach("the Vault address cannot have a path")
+            })?
+            .pop_if_empty()
+            .extend(["v1", self.secret_mount.as_str(), "data"])
+            .extend(path.0.split('/'));
+        let mut token = HeaderValue::from_str(self.token.expose())
+            .change_context(VaultSignError::ReadSecret)?;
+        token.set_sensitive(true);
+
+        let response = self
+            .secrets_client
+            .get(url)
+            .header("x-vault-token", token)
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)
+            .change_context(VaultSignError::ReadSecret)
+            .attach_with(|| self.secret_name(path))?;
+        match response.status() {
+            StatusCode::OK => {}
+            // A deleted secret answers 404 as well, with its metadata.
+            StatusCode::NOT_FOUND => return Ok(None),
+            status => {
+                return Err(Report::new(VaultSignError::ReadSecret)
+                    .attach(format!("Vault answered {status}"))
+                    .attach(self.secret_name(path)));
+            }
+        }
+        let body = ResponseBody(
+            response
+                .bytes()
+                .await
+                .map_err(reqwest::Error::without_url)
+                .change_context(VaultSignError::ReadSecret)
+                .attach_with(|| self.secret_name(path))?,
+        );
+
+        let stored: KvResponse<'_> = serde_json::from_slice(&body.0).map_err(|error| {
+            // The error message can echo the rejected value, so only its position is kept.
+            let context = if error.is_data() {
+                VaultSignError::InvalidSecret
+            } else {
+                VaultSignError::ReadSecret
             };
-        let secret = Secret::from_string(stored.value)
+            Report::new(context)
+                .attach(format!(
+                    "the response does not hold a `value` string, at line {} column {}",
+                    error.line(),
+                    error.column()
+                ))
+                .attach(self.secret_name(path))
+        })?;
+        let secret = Secret::from_string(stored.data.data.value.into_owned())
             .expose()
             .parse::<SymmetricSecret>()
             .change_context(VaultSignError::InvalidSecret)

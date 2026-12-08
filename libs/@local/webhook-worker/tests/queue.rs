@@ -286,6 +286,12 @@ impl TestVault {
 
         let current_secret = store_secret(&client, &secret_path("current")).await;
         let previous_secret = store_secret(&client, &secret_path("previous")).await;
+        // A rotation that is over deletes the secret's latest version, and Vault then answers 404
+        // with the secret's metadata.
+        store_secret(&client, &secret_path("deleted")).await;
+        kv2::delete_latest(&client, SECRET_MOUNT, &secret_path("deleted"))
+            .await
+            .expect("the secret should be deleted");
 
         Self {
             _container: container,
@@ -491,7 +497,11 @@ async fn delivers_job_signed_with_secrets_in_vault() {
 
     let scheme = WebhookSignatureScheme::V1 {
         secret_path: secret_path("current"),
-        previous_secret_paths: vec![secret_path("previous"), secret_path("removed")],
+        previous_secret_paths: vec![
+            secret_path("previous"),
+            secret_path("removed"),
+            secret_path("deleted"),
+        ],
     };
 
     setup.publish(&setup.job("hook", scheme)).await;

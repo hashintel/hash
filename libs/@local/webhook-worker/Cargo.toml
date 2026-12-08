@@ -37,6 +37,7 @@ bytes              = { workspace = true }
 clap               = { workspace = true, optional = true, features = ["derive", "env"] }
 derive_more        = { workspace = true, features = ["debug", "display", "error"] }
 http               = { workspace = true }
+reqwest            = { workspace = true }
 rustify            = { workspace = true }
 serde              = { workspace = true, features = ["derive"] }
 serde_json         = { workspace = true }
@@ -44,11 +45,11 @@ tokio              = { workspace = true, optional = true, features = ["macros", 
 tracing            = { workspace = true, features = ["attributes"] }
 tracing-subscriber = { workspace = true, optional = true, features = ["ansi", "env-filter", "fmt"] }
 vaultrs            = { workspace = true }
+zeroize            = { workspace = true }
 
 [dev-dependencies]
 axum                   = { workspace = true }
 rcgen                  = { workspace = true, features = ["aws_lc_rs"] }
-reqwest                = { workspace = true }
 rstest                 = { workspace = true }
 similar-asserts        = { workspace = true }
 standardwebhooks       = { workspace = true }
