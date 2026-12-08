@@ -77,9 +77,15 @@ export const getGoogleAuthClient = (): AwsClient | undefined => {
     return undefined;
   }
 
-  _storageAuthClient = new AwsClient(
-    options as ConstructorParameters<typeof AwsClient>[0],
-  );
+  _storageAuthClient = new AwsClient({
+    ...options,
+    /**
+     * The default auth interceptors log full token responses when
+     * `GOOGLE_SDK_NODE_LOGGING` enables the `auth` logger, which includes the
+     * STS and service-account impersonation tokens this client fetches.
+     */
+    useAuthRequestParameters: false,
+  } as ConstructorParameters<typeof AwsClient>[0]);
 
   return _storageAuthClient;
 };

@@ -23,6 +23,11 @@ export const createGoogleOAuth2Client = () => {
   }
 
   return new google.auth.OAuth2({
+    /**
+     * The default auth interceptors log full token responses, refresh tokens
+     * included, when `GOOGLE_SDK_NODE_LOGGING` enables the `auth` logger.
+     */
+    useAuthRequestParameters: false,
     clientId: googleOAuthClientId,
     clientSecret: googleOAuthClientSecret,
     /**
