@@ -49,20 +49,18 @@ const noBrowserCalls: BridgeViewInputs["calls"] = {
 };
 
 /**
- * The bridge's inputs the props describe: a Stop and a failure are anchored to
- * the turn's response, as the panel anchors a Stop to the last message it
- * holds, and a reply-less ending to the last assistant message.
+ * The bridge's inputs the props describe: a Stop, a failure and a reply-less
+ * ending are anchored to the turn's response, as the panel anchors a Stop to
+ * the last message it holds and resolves a reply-less ending against the
+ * messages under any spoken line.
  */
 const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
   const response = props.messages[responseIndexOf(props.messages)];
-  const lastAssistant = props.messages.findLast(
-    (message) => message.role === "assistant",
-  );
   return {
     messages: props.messages,
     isRunning: props.status === "submitted" || props.status === "streaming",
     stoppedMessageId: props.stopped ? (response?.id ?? null) : null,
-    noReplyMessageId: props.noReply ? (lastAssistant?.id ?? null) : null,
+    noReplyMessageId: props.noReply ? (response?.id ?? null) : null,
     failedMessageId: props.status === "error" ? (response?.id ?? null) : null,
     sendingMessageId: null,
     unconfirmedMessageId: null,

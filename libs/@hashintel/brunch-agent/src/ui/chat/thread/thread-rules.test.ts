@@ -4,13 +4,19 @@ import { answerFinished, answersOf, tailStatusOf } from "./thread-rules";
 
 import type {
   MessageStatus,
+  ThreadAssistantMessage,
   ThreadMessage,
-  ThreadAssistantMessagePart,
 } from "@assistant-ui/react";
 
-type Content = readonly ThreadAssistantMessagePart[];
+type Content = ThreadAssistantMessage["content"];
+type ContentPart = Content[number];
+/** The two states of a text part these rules tell apart: streaming and done. */
+type TextStatus = Extract<
+  NonNullable<Extract<ContentPart, { type: "text" }>["status"]>,
+  { type: "running" | "complete" }
+>["type"];
 
-const text = (status: "running" | "complete"): ThreadAssistantMessagePart => ({
+const text = (status: TextStatus): ContentPart => ({
   type: "text",
   text: "The answer",
   status: { type: status },
@@ -20,7 +26,7 @@ const tool = (
   toolName: string,
   result?: unknown,
   toolCallId = toolName,
-): ThreadAssistantMessagePart => ({
+): ContentPart => ({
   type: "tool-call",
   toolCallId,
   toolName,
@@ -29,7 +35,7 @@ const tool = (
   ...(result === undefined ? {} : { result }),
 });
 
-const reasoning: ThreadAssistantMessagePart = {
+const reasoning: ContentPart = {
   type: "reasoning",
   text: "Thinking",
   status: { type: "complete" },
