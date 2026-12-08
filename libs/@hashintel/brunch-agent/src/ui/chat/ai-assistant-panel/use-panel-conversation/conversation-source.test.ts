@@ -119,7 +119,6 @@ describe("the bridge's message statuses", () => {
         "a1",
       ),
     ).toEqual({ type: "incomplete", reason: "error" });
-    // A failure is the reply's it names, not the last message's.
     expect(
       statusOf(
         inputsOf({
@@ -129,6 +128,33 @@ describe("the bridge's message statuses", () => {
         "a1",
       ),
     ).toEqual({ type: "complete" });
+  });
+
+  test("a failed reply keeps its failure under a trailing note or spoken line, and they carry none", () => {
+    const note: PetrinautAiMessage = {
+      id: "note",
+      role: "system",
+      parts: [{ type: "text", text: "Interview budget changed" }],
+    };
+    const spoken = assistant("voice-reply:t1", { source: "voice" });
+    const failedStatus = { type: "incomplete", reason: "error" };
+
+    const underNote = inputsOf({
+      messages: [user("u1"), assistant("a1"), note],
+      failedMessageId: "a1",
+    });
+    expect(statusOf(underNote, "a1")).toEqual(failedStatus);
+    expect(conversationViewOf(underNote).messages.map(({ id }) => id)).toEqual([
+      "u1",
+      "a1",
+    ]);
+
+    const underSpoken = inputsOf({
+      messages: [user("u1"), assistant("a1"), spoken],
+      failedMessageId: "a1",
+    });
+    expect(statusOf(underSpoken, "a1")).toEqual(failedStatus);
+    expect(statusOf(underSpoken, spoken.id)).toEqual({ type: "complete" });
   });
 
   test("metadata that isn't an ending stays in the envelope", () => {
