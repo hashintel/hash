@@ -41,3 +41,22 @@ This describes `source.v1.yaml`: 29 tables, 633 columns and 103 relations.
 `audit_entries` and `usage_alerts` need a key with admin rights, and `jira_projects` needs a feature of the workspace to be enabled.
 
 `inventory.json` lists the other 91 entity types of Linear's schema, which are not collected.
+
+## How the files are made
+
+| Step                                 | Done by            | Result                                                                                                  |
+| ------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------- |
+| 1. Write `vendor.yaml`               | a person           | The settings Linear's schema does not state                                                             |
+| 2. Download the schema               | `pin_schema.py`    | `schema.graphql`                                                                                        |
+| 3. List every entity type            | `inventory.py`     | `inventory.json`: 120 types, each with how it is reached and whether its list can be asked for changes  |
+| 4. Choose the types to leave out     | a person           | A `skip` reason in the inventory entry of a type. No type has one today                                 |
+| 5. Generate the tables               | `generate.py`      | `source.v1.yaml`: a table for each of the 29 types with its own list and a filter on `updatedAt`        |
+| 6. Check the file against the schema | `check_source.py`  | A report of the columns and relations the schema does not support                                       |
+| 7. Collect and check the data        | `run.py`           | A local DuckDB file, and the counts of repeated ids and of relations without a row                      |
+
+A person decides two things:
+
+- **The settings in `vendor.yaml`:** the API address and the key, the field that holds the time of the last change, how a list is filtered by it, the page size, and the dlt type of each scalar.
+- **Which types to leave out.**
+
+Everything else comes from Linear's schema. The schema names the type each field refers to, so the script writes every column, key and relation, and none of the 103 relations is declared by hand.

@@ -34,3 +34,25 @@ The rows of a deleted message stay in `message_labels`.
 A message is read with `format: metadata`: its headers, without its body and without its attachments. The sender, the recipients and the subject are entries of `payload.headers`, which is collected as one json column.
 
 `inventory.json` lists all 13 lists of the Gmail API.
+
+## How the files are made
+
+| Step                                 | Done by              | Result                                                                                       |
+| ------------------------------------ | -------------------- | -------------------------------------------------------------------------------------------- |
+| 1. Write the settings                | a person             | The top of `vendor.yaml`, with `tables` still empty: what Gmail's description does not state |
+| 2. Download the description          | `pin_description.py` | `inventory.json`: 13 lists, each with the schema of its items                                |
+| 3. Choose the tables                 | a person             | `tables` in `vendor.yaml`: 4 tables and the list of message ids                              |
+| 4. Write the change feed             | a person             | `feed.py`: the Python function that finds the messages that changed or were deleted          |
+| 5. Declare the relations             | a person             | `relations` in `vendor.yaml`: 1 relation, from a message to its thread                       |
+| 6. Download the description again    | `pin_description.py` | `description.json`: the chosen lists and every schema they refer to                          |
+| 7. Generate the tables               | `generate.py`        | `source.v1.yaml`: 28 columns, the fetch settings of each table, and 2 more relations         |
+| 8. Check against the description     | `check_source.py`    | A report of the columns and relations the description does not support                       |
+| 9. Collect and check the data        | `run.py`             | A local DuckDB file. This step has not run against a mailbox                                 |
+
+A person decides three things that the description does not state:
+
+- **The tables:** which lists are collected, that a message is read by its id without its body, and that the label ids of a message become the link table `message_labels`.
+- **The change feed.** Gmail's lists of messages and threads cannot be asked for changed rows, so `feed.py` reads the mailbox's history. It is the only code written for one vendor.
+- **The relation** from a message to its thread.
+
+The script writes the columns with their types and whether they can be null, the fetch settings, and the two relations of the link table. Google publishes a Discovery document, which the script reads in the shape of an OpenAPI description.

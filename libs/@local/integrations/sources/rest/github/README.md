@@ -54,3 +54,34 @@ GitHub's issues list also returns pull requests, so `issues` holds a row for eve
 A label or an assignee that is removed from an issue keeps its row in `issue_labels` or `issue_assignees`.
 
 `inventory.json` lists all 332 lists of GitHub's REST API.
+
+## How the files are made
+
+| Step                                 | Done by              | Result                                                                                                  |
+| ------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1. Write the settings                | a person             | The top of `vendor.yaml`, with `tables` still empty: what GitHub's description does not state           |
+| 2. Download the description          | `pin_description.py` | `inventory.json`: 332 lists, each with the schema of its items and whether it can be asked for changes  |
+| 3. Choose the tables                 | a person             | `tables` in `vendor.yaml`: 20 tables                                                                    |
+| 4. Declare the relations             | a person             | `relations` in `vendor.yaml`: 9 relations                                                               |
+| 5. Download the description again    | `pin_description.py` | `description.json`: the chosen lists and every schema they refer to                                     |
+| 6. Generate the tables               | `generate.py`        | `source.v1.yaml`: 522 columns, the fetch settings of each table, and 30 more relations                  |
+| 7. Check against the description     | `check_source.py`    | A report of the columns and relations the description does not support                                  |
+| 8. Collect and check the data        | `run.py`             | A local DuckDB file, and the counts of repeated keys and of relations without a row                     |
+
+A person decides more here than for a GraphQL source, because an OpenAPI description states neither which lists matter nor how they relate.
+
+For each table a person chooses:
+
+- **The list** it is read from and its parameters, such as `state: all`.
+- **The parent**, where a list exists once per row of another table, and the field of the parent that fills the path. Reviews are read per pull request.
+- **The key**, where `id` alone does not name a row. A sub-issue is keyed by its parent's id and its own.
+- **The cursor**, where the inventory names no way to ask for changes. `issue_events` and `workflow_runs` have one.
+- **The objects and arrays inside a row** that become tables of their own: `users` and `labels`, and the link tables `issue_labels` and `issue_assignees`.
+
+A person also declares the 9 relations that connect the lists, such as a comment to its issue by the issue's address.
+
+The script writes the rest:
+
+- **The columns** of each table, with their types and whether they can be null, from the schema of the list's items.
+- **How changed rows are found**, for a list that the inventory marks as taking `since` or as sortable by change time.
+- **The relations that follow from how a table is filled**, 30 of the 39: to `users` from every column that holds a user, to the parent, and both sides of a link table.
