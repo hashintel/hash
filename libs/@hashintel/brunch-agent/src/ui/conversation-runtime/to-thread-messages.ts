@@ -110,7 +110,6 @@ const dataPartOf = (part: DataPart) => ({
   ...(part.id === undefined ? {} : { id: part.id }),
 });
 
-/** Every part a user message carries becomes one assistant-ui takes on a user message. */
 const toUserThreadPart = (
   part: ConversationUserMessagePart,
 ): Extract<ThreadPart, { type: ThreadUserMessagePart["type"] }> => {
