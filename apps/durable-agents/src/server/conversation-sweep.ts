@@ -71,9 +71,16 @@ export const createWakeKeeper = (options: {
    * conversation's storage; nothing is recorded when absent.
    */
   readonly record?: (wake: Wake, seenSeq: number) => Promise<WakeRecord>;
-  /** A record that failed, or a `resume()` that threw. */
+  /** A record that failed, or a `resume()` that threw; its own throw is dropped. */
   readonly onError: (error: unknown) => void;
 }) => {
+  const report = (error: unknown) => {
+    try {
+      options.onError(error);
+    } catch {
+      // Dropped, as Pi Durable drops a throwing `onReport`: a report never stops the keeper.
+    }
+  };
   let current: (() => Wake) | undefined;
   /** The seq of the last commit the Harness published, from `bind` on. */
   let publishedSeq: number | undefined;
@@ -113,7 +120,7 @@ export const createWakeKeeper = (options: {
         try {
           resume?.();
         } catch (error) {
-          options.onError(error);
+          report(error);
         }
       },
       Math.min(maxTimerMs, Math.max(0, due - options.now())),
@@ -152,7 +159,7 @@ export const createWakeKeeper = (options: {
     try {
       outcome = await options.record(wake, seenSeq);
     } catch (error) {
-      options.onError(error);
+      report(error);
     }
     recording = false;
     if (outcome === undefined) {
