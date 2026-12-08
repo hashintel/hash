@@ -75,24 +75,6 @@ where
     }
 }
 
-/// Formats the details of an action as the JSON they serialize to.
-struct JsonDetails<'a>(&'a dyn erased_serde::Serialize);
-
-impl fmt::Debug for JsonDetails<'_> {
-    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = if fmt.alternate() {
-            serde_json::to_string_pretty(self.0)
-        } else {
-            serde_json::to_string(self.0)
-        };
-
-        match json {
-            Ok(json) => fmt.write_str(&json),
-            Err(error) => write!(fmt, "<failed to serialize: {error}>"),
-        }
-    }
-}
-
 /// The record of one action: who performed it, on what, when and from where.
 pub struct AuditEvent {
     pub mut(self) id: AuditEventId,
@@ -152,7 +134,7 @@ impl fmt::Debug for AuditEvent {
             .field("outcome", &self.outcome)
             .field("action", &format_args!("{}", self.action_name()))
             .field("target", &self.target())
-            .field("details", &JsonDetails(self.action.details()))
+            .field("details", &serde_fmt::to_debug(self.action.details()))
             .finish()
     }
 }
