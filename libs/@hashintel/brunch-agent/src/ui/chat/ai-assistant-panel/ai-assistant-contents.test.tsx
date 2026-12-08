@@ -1229,6 +1229,41 @@ describe("AiAssistantContents", () => {
     ).toBeNull();
   });
 
+  test("marks the reply a failure ended, beside the global alert", () => {
+    const addNotification = vi.fn(() => "notification-id");
+    render(
+      <TestEditorApi
+        api={createTestEditorApi(undefined, { notify: addNotification })}
+      >
+        <AiAssistantContents
+          error={new Error("The model is unavailable.")}
+          messages={[
+            {
+              id: "user-1",
+              role: "user",
+              parts: [{ type: "text", text: "Model the clinic" }],
+            },
+            {
+              id: "assistant-1",
+              role: "assistant",
+              parts: [{ type: "text", text: "Partial answer" }],
+            },
+          ]}
+          onStop={noop}
+          onSubmit={noop}
+          status="error"
+        />
+      </TestEditorApi>,
+    );
+
+    expect(addNotification).toHaveBeenCalledOnce();
+    const reply = screen
+      .getByText("Partial answer")
+      .closest<HTMLElement>('[data-role="assistant"]');
+    expect(reply).not.toBeNull();
+    expect(within(reply!).getByText("Response failed")).not.toBeNull();
+  });
+
   test("keeps system notes visible outside assistant activity", () => {
     render(
       <AiAssistantContents
