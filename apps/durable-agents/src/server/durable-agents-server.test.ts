@@ -29,6 +29,7 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import {
+  brunchRoutes,
   petrinautContextualUserMessageBody,
   versionLoadSectionText,
 } from "@hashintel/brunch-agent";
@@ -1286,6 +1287,144 @@ describe("POST /chat reads only the last message's id, role and text parts", () 
     expect(response.status).toBe(200);
     await response.text();
     expect(userTexts(requests)).toEqual([["Add a dryer."]]);
+  });
+});
+
+describe("a conversation ID the storage would not keep as it is is refused with 400, before any storage access", () => {
+  /** A server with its storage watched, and the browser-call routes mounted as the production server mounts them. */
+  const openWatched = () => {
+    const { models, model, state } = scriptedModel([]);
+    const storage = memoryConversations();
+    const storageExists = vi.fn<typeof storage.storageExists>(
+      storage.storageExists,
+    );
+    const openStorage = vi.fn<typeof storage.openStorage>(storage.openStorage);
+    const server = createDurableAgentsServer({
+      now: Date.now,
+      storageExists,
+      openStorage,
+      createRegistry,
+      models,
+      agent: { model },
+      clientToolNames: new Set<string>(),
+      // A new conversation is refused, so an accepted ID reaches storage and creates nothing.
+      admitNewConversation: () => ({ status: 409, error: "Not here." }),
+      context,
+    });
+    servers.push(server);
+    server.app.route(
+      browserCallsPrefix,
+      createBrowserCallRouter({
+        resolveHarness: async (conversationId) =>
+          (await server.conversations.acquire(conversationId))?.harness,
+        now: server.now,
+      }),
+    );
+    const storageCalls = () =>
+      storageExists.mock.calls.length + openStorage.mock.calls.length;
+    return { app: server.app, storageCalls, state };
+  };
+
+  const chat = (app: Hono, id: unknown) =>
+    app.request(`${origin}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id,
+        trigger: "submit-message",
+        messages: [userMessage],
+      }),
+    });
+
+  test.each([
+    ["257 characters", "c".repeat(257)],
+    ["NUL", "chat\u00001"],
+    ["DEL", "chat\u007F1"],
+    ["a lone surrogate", "chat-\uD83D"],
+  ])("POST /chat with a body id of %s", async (_, id) => {
+    const { app, storageCalls, state } = openWatched();
+    const response = await chat(app, id);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toMatch(/conversation ID/);
+    expect(storageCalls()).toBe(0);
+    expect(state.callCount).toBe(0);
+  });
+
+  test("POST /chat with a body id of exactly 256 characters, or with a surrogate pair, reaches storage", async () => {
+    const { app, storageCalls } = openWatched();
+    for (const id of ["c".repeat(256), "chat-😀"]) {
+      // One request after another, each reaching storage.
+      // eslint-disable-next-line no-await-in-loop
+      expect((await chat(app, id)).status, id).toBe(409);
+    }
+    expect(storageCalls()).toBeGreaterThan(0);
+  });
+
+  /** The refusal of a conversation ID, as the chat routes and the browser-call routes word it. */
+  const idRefusal = /conversation ID|invalid-conversation-id/;
+
+  /** Each `/chat/:id/…` route and each browser-call route, for the raw (percent-encoded) path segment `segment`. */
+  const routesFor = (segment: string) => [
+    { name: "stream", method: "GET", path: `/chat/${segment}/stream` },
+    { name: "abort", method: "POST", path: `/chat/${segment}/abort` },
+    { name: "messages", method: "GET", path: `/chat/${segment}/messages` },
+    {
+      name: "calls",
+      method: "GET",
+      path: `${browserCallsPrefix}/${segment}/${brunchRoutes.browserCalls}`,
+    },
+    {
+      name: "hand-edits",
+      method: "POST",
+      path: `${browserCallsPrefix}/${segment}/${brunchRoutes.browserCalls}/${brunchRoutes.handEdits}`,
+    },
+    {
+      name: "claim",
+      method: "POST",
+      path: `${browserCallsPrefix}/${segment}/${brunchRoutes.browserCalls}/call-1`,
+    },
+  ];
+
+  test.each([
+    ["257 characters", "c".repeat(257)],
+    ["NUL", "chat%001"],
+    ["a control character", "chat%011"],
+    ["DEL", "chat%7F1"],
+  ])(
+    "each /chat/:id route and browser-call route with an id of %s",
+    async (_, segment) => {
+      const { app, storageCalls } = openWatched();
+      for (const route of routesFor(segment)) {
+        // One route after another.
+        // eslint-disable-next-line no-await-in-loop
+        const response = await app.request(`${origin}${route.path}`, {
+          method: route.method,
+          headers: { "content-type": "application/json" },
+          ...(route.method === "POST" ? { body: "{}" } : {}),
+        });
+        expect(response.status, route.name).toBe(400);
+        // eslint-disable-next-line no-await-in-loop
+        expect(await response.text(), route.name).toMatch(idRefusal);
+      }
+      expect(storageCalls()).toBe(0);
+    },
+  );
+
+  test("each /chat/:id route and browser-call route with an id of exactly 256 characters reaches storage", async () => {
+    const { app, storageCalls } = openWatched();
+    for (const route of routesFor("c".repeat(256))) {
+      // One route after another.
+      // eslint-disable-next-line no-await-in-loop
+      const response = await app.request(`${origin}${route.path}`, {
+        method: route.method,
+        headers: { "content-type": "application/json" },
+        ...(route.method === "POST" ? { body: "{}" } : {}),
+      });
+      // A browser-call POST refuses the empty body itself, but not its conversation ID.
+      // eslint-disable-next-line no-await-in-loop
+      expect(await response.text(), route.name).not.toMatch(idRefusal);
+    }
+    expect(storageCalls()).toBeGreaterThan(0);
   });
 });
 

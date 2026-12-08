@@ -65,6 +65,10 @@ import { HTTPException } from "hono/http-exception";
 
 import { withSseHeartbeat } from "@hashintel/brunch-agent/server";
 
+import {
+  invalidConversationId,
+  parseConversationId,
+} from "../shared/conversation-id";
 import { createAbandonedTurns } from "./durable-agents-server/abandoned-turns";
 import {
   type AcquireOptions,
@@ -342,6 +346,13 @@ export const createDurableAgentsServer = (
     return ctx.text("Internal Server Error", 500);
   });
 
+  // A conversation ID is its storage key: one the storage would not keep as it is never reaches it.
+  app.use("/chat/:id/*", async (ctx, next) =>
+    parseConversationId(ctx.req.param("id")) === undefined
+      ? ctx.text(invalidConversationId, 400)
+      : next(),
+  );
+
   /** A UI message stream as SSE, with heartbeats while it is quiet. */
   const streamResponse = (stream: ReadableStream<UIMessageChunk>) =>
     withSseHeartbeat(createUIMessageStreamResponse({ stream }), {
@@ -402,6 +413,9 @@ export const createDurableAgentsServer = (
     const body: unknown = await ctx.req.json().catch(() => undefined);
     if (!isChatRequestBody(body)) {
       return ctx.text("Expected an AI SDK chat request.", 400);
+    }
+    if (parseConversationId(body.id) === undefined) {
+      return ctx.text(invalidConversationId, 400);
     }
     if (body.trigger === "regenerate-message") {
       return ctx.text("Regenerating a message is not supported.", 400);

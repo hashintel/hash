@@ -306,6 +306,10 @@ describe("HASH entry", () => {
       { caller: { web: "" }, id: own, status: 401 },
       { caller: { web: "w".repeat(257) }, id: own, status: 400 },
       { caller: { conversation: "c".repeat(257) }, id: own, status: 400 },
+      // A conversation ID the server's storage would not keep as it is (`parseConversationId`).
+      { caller: { conversation: "c\u0001d" }, id: own, status: 400 },
+      { caller: { conversation: "c\td" }, id: own, status: 400 },
+      { caller: { conversation: "c\u007Fd" }, id: own, status: 400 },
     ];
     for (const { caller, id, status } of refusals)
       for (const route of routesFor(id))
