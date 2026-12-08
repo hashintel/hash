@@ -1,6 +1,6 @@
 import { createContext, type ComponentType, type RefObject } from "react";
 
-/** Where in a message the thread places a host-drawn piece, in today's order. */
+/** Where in a message the thread places a host-drawn piece, in the order it draws them. */
 export type ThreadPiecePlace =
   /** The whole note; a host without a note of its own draws `ThreadSystemNote`. */
   | "system-note"

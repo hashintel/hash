@@ -172,8 +172,10 @@ test("a finished message's host-drawn fold doesn't render while a later reply st
 
   expect(screen.getByText("Four nurses and two")).not.toBeNull();
   expect((foldRenders.get("settled") ?? 0) - settledBefore).toBe(0);
-  // The streaming reply's fold did render, so the count above is live.
-  expect(foldRenders.get("streaming") ?? 0).toBeGreaterThan(streamingBefore);
+  expect(
+    foldRenders.get("streaming") ?? 0,
+    "The streaming reply's fold rendered, so the count above is live.",
+  ).toBeGreaterThan(streamingBefore);
 });
 
 test("a host without a note of its own keeps a note's text parts a line apart", () => {

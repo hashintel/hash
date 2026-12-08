@@ -342,9 +342,9 @@ export const AiAssistantContents = ({
       if (target) {
         target.focus({ preventScroll: true });
       } else {
-        // TEMPORARY (FE-2046): the panel API has no focus target. A review
-        // tab draws no text field, so focus falls back to the panel; revisit
-        // it when agreeing the shell's layout/focus contract.
+        // A review tab draws no text field and the panel API names no focus
+        // target, so focus falls back to the panel.
+        // TODO(FE-2046): focus the target the shell's layout and focus contract names.
         contentRef.current
           ?.closest<HTMLElement>("aside")
           ?.focus({ preventScroll: true });

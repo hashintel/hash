@@ -2594,7 +2594,6 @@ describe("AiAssistantContents", () => {
     const view = render(
       <AiAssistantContents {...props} messages={[messageWithReply("I’ll")]} />,
     );
-    // The viewport opens at the end in its first frame.
     await act(async () => {});
     // jsdom lays nothing out: the transcript overflows and sits at its end,
     // then its content grows, and the viewport's mutation observer is let run.
@@ -2657,7 +2656,6 @@ describe("AiAssistantContents", () => {
     const view = render(
       <AiAssistantContents {...props} messages={messages("How many")} />,
     );
-    // The viewport opens at the end in its first frame.
     await act(async () => {});
     // jsdom lays nothing out: the transcript overflows and sits at its end,
     // then its content grows, and the viewport's mutation observer is let run.
@@ -2739,7 +2737,6 @@ describe("AiAssistantContents", () => {
       status: "streaming" as const,
     };
     const view = render(<AiAssistantContents {...props} />);
-    // The viewport opens at the end in its first frame.
     await act(async () => {});
     const transcript = screen.getByTestId("ai-transcript");
     Object.defineProperties(transcript, {
@@ -2867,7 +2864,6 @@ describe("AiAssistantContents", () => {
       status: "streaming" as const,
     };
     const view = render(<AiAssistantContents {...props} />);
-    // The viewport opens at the end in its first frame.
     await act(async () => {});
     const transcript = screen.getByTestId("ai-transcript");
     Object.defineProperties(transcript, {

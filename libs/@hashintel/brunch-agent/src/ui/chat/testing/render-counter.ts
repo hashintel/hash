@@ -80,7 +80,6 @@ export const installRenderCounter = () => {
   });
 
   return {
-    /** Counts these components from now on, by these messages. */
     watch: (names: Iterable<string>, ids: Iterable<string>) => {
       components = new Set(names);
       messageIds = new Set(ids);

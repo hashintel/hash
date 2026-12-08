@@ -401,7 +401,7 @@ describe("Thread", () => {
     });
   });
 
-  test("keeps today's order of an assistant message around the host's pieces", () => {
+  test("keeps an assistant message's parts in a fixed order around the host's pieces", () => {
     const { container } = mount(
       viewOf([user("u1", "Go"), assistant("a1", stopped)]),
       { HostPiece: NamedPiece },
@@ -999,14 +999,15 @@ describe("Thread", () => {
       expect(placement?.tagName).toBe("DIV");
       expect(placement?.contains(scrollToLatest())).toBe(true);
       expect(placement?.firstElementChild).not.toBe(scrollToLatest());
-      // The placement carries the positioning, not the button inside it.
       const positioning = scrollToLatestStyle.split(" ");
-      expect([...(placement?.classList ?? [])]).toEqual(
-        expect.arrayContaining(positioning),
-      );
-      expect([...(scrollToLatest()?.classList ?? [])]).not.toEqual(
-        expect.arrayContaining(positioning),
-      );
+      expect(
+        [...(placement?.classList ?? [])],
+        "The placement carries the positioning.",
+      ).toEqual(expect.arrayContaining(positioning));
+      expect(
+        [...(scrollToLatest()?.classList ?? [])],
+        "The button inside the placement carries no positioning.",
+      ).not.toEqual(expect.arrayContaining(positioning));
     });
   });
 });
