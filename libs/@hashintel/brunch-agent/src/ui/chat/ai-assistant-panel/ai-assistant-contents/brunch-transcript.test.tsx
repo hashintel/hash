@@ -71,6 +71,7 @@ const inputsOf = (
   noReplyMessageId: null,
   failedMessageId: null,
   sendingMessageId: null,
+  sentMessageUnseen: false,
   unconfirmedMessageId: null,
   stopPending: false,
   calls: {

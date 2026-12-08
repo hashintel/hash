@@ -736,6 +736,11 @@ export const usePanelConversation = ({
   const [admittedUnshownMessageId, setAdmittedUnshownMessageId] = useState<
     string | null
   >(null);
+  // This page's latest send, until the conversation's own messages hold it,
+  // its turn ends, the conversation is cleared or another is shown.
+  const [unseenSentMessageId, setUnseenSentMessageId] = useState<string | null>(
+    null,
+  );
   // A user message kept after its send failed without proof it never
   // arrived: the conversation view offers it for sending again.
   const [unconfirmedUserMessageId, setUnconfirmedUserMessageId] = useState<
@@ -1783,6 +1788,7 @@ export const usePanelConversation = ({
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
     setUnconfirmedUserMessageId(null);
+    setUnseenSentMessageId(null);
     continuedToolStepRef.current = null;
   }, [conversationId, setStopRequested]);
   const status: PetrinautAiComposerStatus =
@@ -2197,6 +2203,7 @@ export const usePanelConversation = ({
       submissionGenerationRef.current += 1;
       setFailedReplyId(null);
       setUnadmittedUserMessageId(messageId);
+      setUnseenSentMessageId(messageId);
       setAdmittedUnshownMessageId(null);
       setUnconfirmedUserMessageId(null);
       await submitMessage(
@@ -2563,6 +2570,7 @@ export const usePanelConversation = ({
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
     setUnconfirmedUserMessageId(null);
+    setUnseenSentMessageId(null);
     continuedToolStepRef.current = null;
     setContinuationPending(false);
     setMessages([]);
@@ -2661,6 +2669,21 @@ export const usePanelConversation = ({
     });
   };
 
+  const isRunning = status === "submitted" || status === "streaming";
+  // Read from the conversation's own messages, not the host's display of
+  // them, which may leave the sent message out.
+  const sentMessageUnseen =
+    unseenSentMessageId !== null &&
+    !messages.some((message) => message.id === unseenSentMessageId);
+  const wasRunningRef = useRef(isRunning);
+  useEffect(() => {
+    const turnEnded = wasRunningRef.current && !isRunning;
+    wasRunningRef.current = isRunning;
+    if (unseenSentMessageId !== null && (turnEnded || !sentMessageUnseen)) {
+      // eslint-disable-next-line react/set-state-in-effect -- the send is forgotten once the messages or the turn's end have answered it.
+      setUnseenSentMessageId(null);
+    }
+  }, [isRunning, sentMessageUnseen, unseenSentMessageId]);
   const displayMessages =
     aiAssistant.mapMessagesForDisplay?.(messages) ?? messages;
   const toolApprovals = aiAssistant.toolApprovals;
@@ -2684,11 +2707,12 @@ export const usePanelConversation = ({
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
   const candidateView = conversationViewOf({
     messages: displayMessages,
-    isRunning: status === "submitted" || status === "streaming",
+    isRunning,
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
     noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
     failedMessageId: lastTurnFailed ? failedReplyId : null,
     sendingMessageId: sendingUserMessageId ?? admittedUnshownMessageId,
+    sentMessageUnseen,
     unconfirmedMessageId: unconfirmedUserMessageId,
     stopPending,
     calls: {
