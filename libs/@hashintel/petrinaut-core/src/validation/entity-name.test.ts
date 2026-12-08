@@ -1,71 +1,222 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { validateEntityName } from "./entity-name";
+import {
+  ENTITY_NAME_MAX_LENGTH,
+  entityNameCases,
+  entityNameKinds,
+  formatEntityName,
+  isEntityName,
+  newEntityName,
+  uniqueEntityName,
+  validateEntityName,
+} from "./entity-name";
+
+/** Why `name` cannot be the name of an entity of `kind`, or null where it can. */
+const errorOf = (
+  kind: Parameters<typeof validateEntityName>[0],
+  name: string,
+): string | null => {
+  const result = validateEntityName(kind, name);
+  return result.valid ? null : result.error;
+};
 
 describe("validateEntityName", () => {
-  test("accepts valid PascalCase names", () => {
-    for (const name of [
-      "Place",
-      "MyPlace",
-      "HTTPServer",
-      "A",
-      "Place1",
-      "MyPlace42",
-      "Transition",
-    ]) {
-      const result = validateEntityName(name);
-      expect(result, `expected "${name}" to be valid`).toEqual({
-        valid: true,
-        name,
-      });
-    }
-  });
+  it.each(["Queue", "Stage1", "SIRModel", "A", "X2Y"])(
+    "takes %s as the name of a place",
+    (name) => {
+      expect(validateEntityName("place", name)).toEqual({ valid: true, name });
+    },
+  );
 
-  test("trims whitespace and accepts if otherwise valid", () => {
-    expect(validateEntityName("  Place  ")).toEqual({
-      valid: true,
-      name: "Place",
+  it.each(["queue", "Serve_Customer", "1Stage", "Serve Customer", "Queue-2"])(
+    "refuses %s as the name of a place",
+    (name) => {
+      expect(errorOf("place", name)).toContain("PascalCase");
+    },
+  );
+
+  it.each(["arrival_rate", "dt", "param1", "max_retries_2"])(
+    "takes %s as the name of a parameter",
+    (name) => {
+      expect(isEntityName("parameter", name)).toBe(true);
+    },
+  );
+
+  it.each(["ArrivalRate", "arrival__rate", "_private", "1param", "rate_"])(
+    "refuses %s as the name of a parameter",
+    (name) => {
+      expect(errorOf("parameter", name)).toContain("snake_case");
+    },
+  );
+
+  it("refuses an empty name and one that is too long", () => {
+    expect(validateEntityName("metric", "")).toEqual({
+      valid: false,
+      error: "The name of a metric cannot be empty.",
+    });
+    const long = "A".repeat(ENTITY_NAME_MAX_LENGTH + 1);
+    expect(isEntityName("metric", long.slice(1))).toBe(true);
+    expect(validateEntityName("metric", long)).toEqual({
+      valid: false,
+      error:
+        "The name of a metric is 32 characters at most, and this one has 33.",
     });
   });
 
-  test("rejects empty string", () => {
-    const result = validateEntityName("");
-    expect(result.valid).toBe(false);
-    if (!result.valid) {
-      expect(result.error).toContain("empty");
+  it("refuses a word code reads as something else, and takes the name of a function", () => {
+    for (const word of ["and", "not", "in", "true", "acc", "constructor"]) {
+      expect(errorOf("parameter", word)).toContain("reads as something else");
+    }
+    for (const word of ["max", "count", "ratio", "sum"]) {
+      expect(isEntityName("parameter", word)).toBe(true);
     }
   });
 
-  test("rejects whitespace-only string", () => {
-    const result = validateEntityName("   ");
-    expect(result.valid).toBe(false);
+  it("gives every kind a case", () => {
+    expect(Object.keys(entityNameCases).toSorted()).toEqual(
+      [...entityNameKinds].toSorted(),
+    );
+    // What code reads as `input.<name>` is PascalCase.
+    expect(entityNameCases.place).toBe("pascal");
+    expect(entityNameCases.componentInstance).toBe("pascal");
+    expect(entityNameCases.typeElement).toBe("snake");
+    expect(entityNameCases.metric).toBe("pascal");
+    expect(entityNameCases.scenario).toBe("pascal");
+    expect(entityNameCases.scenarioParameter).toBe("snake");
+  });
+});
+
+describe("formatEntityName", () => {
+  it("leaves a name that is already one as it is", () => {
+    expect(formatEntityName("place", "HTTPServer")).toBe("HTTPServer");
+    expect(formatEntityName("parameter", "param1")).toBe("param1");
+    expect(formatEntityName("transition", "  Serve  ")).toBe("Serve");
   });
 
-  test("rejects lowercase start", () => {
-    const result = validateEntityName("place");
-    expect(result.valid).toBe(false);
-    if (!result.valid) {
-      expect(result.error).toContain("PascalCase");
-    }
+  it.each([
+    ["Start Production", "StartProduction"],
+    ["customer demand arrives", "CustomerDemandArrives"],
+    ["SIR model", "SIRModel"],
+    ["serve_customer", "ServeCustomer"],
+    ["queue", "Queue"],
+    ["Café №2 (main)", "CafeNo2Main"],
+    ["1st stage", "Transition1stStage"],
+    ["%%%", "Transition"],
+  ])("writes %s as the transition %s", (text, name) => {
+    expect(formatEntityName("transition", text)).toBe(name);
+    expect(isEntityName("transition", name)).toBe(true);
   });
 
-  test("rejects names with spaces", () => {
-    const result = validateEntityName("My Place");
-    expect(result.valid).toBe(false);
+  it.each([
+    ["Infected Fraction", "infected_fraction"],
+    ["machineDamageRatio", "machine_damage_ratio"],
+    ["HTTPServer errors", "http_server_errors"],
+    ["Average  wait (s)", "average_wait_s"],
+    ["rate2", "rate2"],
+    ["2nd wave", "parameter_2nd_wave"],
+    ["", "parameter"],
+  ])("writes %s as the parameter %s", (text, name) => {
+    expect(formatEntityName("parameter", text)).toBe(name);
+    expect(isEntityName("parameter", name)).toBe(true);
   });
 
-  test("rejects names with underscores", () => {
-    const result = validateEntityName("My_Place");
-    expect(result.valid).toBe(false);
+  it.each([
+    ["Infected Fraction", "InfectedFraction"],
+    ["infected_fraction", "InfectedFraction"],
+    ["2nd wave", "Metric2ndWave"],
+    ["", "Metric"],
+  ])("writes %s as the metric %s", (text, name) => {
+    expect(formatEntityName("metric", text)).toBe(name);
+    expect(isEntityName("metric", name)).toBe(true);
   });
 
-  test("rejects names starting with a number", () => {
-    const result = validateEntityName("1Place");
-    expect(result.valid).toBe(false);
+  it("writes a scenario in PascalCase too", () => {
+    expect(formatEntityName("scenario", "Busy day")).toBe("BusyDay");
+    expect(formatEntityName("scenario", "seasonal_flu")).toBe("SeasonalFlu");
   });
 
-  test("rejects names with numbers in the middle", () => {
-    const result = validateEntityName("Place1Name");
-    expect(result.valid).toBe(false);
+  it("cuts a long text to the longest a name can be, without a loose underscore", () => {
+    const name = formatEntityName(
+      "parameter",
+      "share of the population that is currently infected",
+    );
+    expect(name).toBe("share_of_the_population_that_is");
+    expect(name.length).toBeLessThanOrEqual(ENTITY_NAME_MAX_LENGTH);
+    expect(
+      formatEntityName("place", "Customers waiting at the front counter today"),
+    ).toBe("CustomersWaitingAtTheFrontCounte");
+  });
+});
+
+describe("uniqueEntityName", () => {
+  it("keeps a name nobody has", () => {
+    expect(uniqueEntityName("place", "Queue", new Set(["Served"]))).toBe(
+      "Queue",
+    );
+  });
+
+  it("numbers a name that is taken, counting on from the number it has", () => {
+    expect(uniqueEntityName("place", "Queue", new Set(["Queue"]))).toBe(
+      "Queue2",
+    );
+    expect(uniqueEntityName("metric", "Queue", new Set(["Queue"]))).toBe(
+      "Queue2",
+    );
+    expect(
+      uniqueEntityName(
+        "place",
+        "Queue2",
+        new Set(["Queue", "Queue2", "Queue3"]),
+      ),
+    ).toBe("Queue4");
+    expect(uniqueEntityName("parameter", "rate", new Set(["rate"]))).toBe(
+      "rate_2",
+    );
+    expect(
+      uniqueEntityName("parameter", "rate_2", new Set(["rate", "rate_2"])),
+    ).toBe("rate_3");
+    expect(uniqueEntityName("parameter", "param1", new Set(["param1"]))).toBe(
+      "param2",
+    );
+  });
+
+  it("does not let a place and a parameter collide by their letters alone", () => {
+    expect(uniqueEntityName("parameter", "queue", new Set(["Queue"]))).toBe(
+      "queue",
+    );
+  });
+
+  it("formats what it is given, and steps over a reserved word", () => {
+    expect(uniqueEntityName("transition", "start production", new Set())).toBe(
+      "StartProduction",
+    );
+    expect(uniqueEntityName("parameter", "in", new Set())).toBe("in_2");
+    expect(uniqueEntityName("parameter", "not", new Set(["not_2"]))).toBe(
+      "not_3",
+    );
+  });
+
+  it("cuts the words, not the number, where the whole would be too long", () => {
+    const long = "A".repeat(ENTITY_NAME_MAX_LENGTH);
+    const name = uniqueEntityName("place", long, new Set([long]));
+    expect(name).toBe(`${"A".repeat(ENTITY_NAME_MAX_LENGTH - 1)}2`);
+    expect(isEntityName("place", name)).toBe(true);
+  });
+});
+
+describe("newEntityName", () => {
+  it("starts each kind from its own word", () => {
+    expect(newEntityName("place", new Set())).toBe("Place1");
+    expect(newEntityName("place", new Set(["Place1", "Place2"]))).toBe(
+      "Place3",
+    );
+    expect(newEntityName("parameter", new Set())).toBe("parameter_1");
+    expect(newEntityName("parameter", new Set(["parameter_1"]))).toBe(
+      "parameter_2",
+    );
+    expect(newEntityName("metric", new Set())).toBe("Metric1");
+    expect(newEntityName("metric", new Set(["Metric1"]))).toBe("Metric2");
+    expect(newEntityName("scenario", new Set())).toBe("Scenario1");
+    expect(newEntityName("typeElement", new Set())).toBe("dimension_1");
   });
 });

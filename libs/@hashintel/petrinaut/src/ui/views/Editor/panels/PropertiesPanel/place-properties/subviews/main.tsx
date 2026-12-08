@@ -94,7 +94,7 @@ export const PlaceMainContent: React.FC = () => {
           label="Name"
           sourceId={place.id}
           sourceValue={place.name}
-          validate={validateEntityName}
+          validate={(value) => validateEntityName("place", value)}
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
           }

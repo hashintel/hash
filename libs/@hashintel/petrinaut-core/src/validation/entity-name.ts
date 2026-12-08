@@ -1,54 +1,274 @@
+/**
+ * The name of an entity of a net: readable, written in the case of its kind,
+ * and what code refers to the entity by. Structure refers to an entity by
+ * its `id`, so a name can change without an arc changing.
+ *
+ * A parameter, a token attribute and a scenario parameter are snake_case, as
+ * the variables code reads them as: `parameters.<name>`, `token.<name>` and
+ * `scenario.<name>`. Every other kind is PascalCase, so the case of a name
+ * says which of the two it is. Code reads a place as `input.<name>`.
+ */
 import { z } from "zod";
 
-/**
- * PascalCase identifier: starts with an uppercase letter, followed by letters,
- * optionally ending with digits.
- *
- * Valid:   "Place1", "MyPlace", "HTTPServer", "A"
- * Invalid: "place1", "my_place", "1Place", "", "Place 1"
- */
-const PASCAL_CASE_REGEX = /^[A-Z][a-zA-Z]*\d*$/;
+import { isDangerousRecordKey } from "./record-keys";
 
-export const entityNameSchema = z
-  .string()
-  .trim()
-  .check(
-    z.refine((val) => val.length > 0, {
-      message: "Name cannot be empty",
-    }),
-    z.refine((val) => PASCAL_CASE_REGEX.test(val), {
-      message:
-        "Name must be in PascalCase (e.g., MyPlaceName or Place2). Any numbers must appear at the end.",
-    }),
-  )
-  .describe("PascalCase entity name for places and transitions");
+/** The most characters a name holds. */
+export const ENTITY_NAME_MAX_LENGTH = 32;
 
-type EntityNameValidationError = {
-  valid: false;
-  error: string;
+export const entityNameKinds = [
+  "place",
+  "transition",
+  "componentInstance",
+  "type",
+  "differentialEquation",
+  "component",
+  "parameter",
+  "metric",
+  "scenario",
+  "typeElement",
+  "scenarioParameter",
+] as const;
+
+export type EntityNameKind = (typeof entityNameKinds)[number];
+
+export type EntityNameCase = "pascal" | "snake";
+
+/** The case each kind writes its names in. */
+export const entityNameCases: Record<EntityNameKind, EntityNameCase> = {
+  place: "pascal",
+  transition: "pascal",
+  componentInstance: "pascal",
+  type: "pascal",
+  differentialEquation: "pascal",
+  component: "pascal",
+  parameter: "snake",
+  metric: "pascal",
+  scenario: "pascal",
+  typeElement: "snake",
+  scenarioParameter: "snake",
 };
 
-type EntityNameValidationSuccess = {
-  valid: true;
-  name: string;
+/** What a kind is called in a message, and the name a new one starts from. */
+const kindWords: Record<EntityNameKind, { label: string; stem: string }> = {
+  place: { label: "place", stem: "Place" },
+  transition: { label: "transition", stem: "Transition" },
+  componentInstance: { label: "component instance", stem: "Instance" },
+  type: { label: "token type", stem: "Type" },
+  differentialEquation: { label: "differential equation", stem: "Equation" },
+  component: { label: "component", stem: "Component" },
+  parameter: { label: "parameter", stem: "parameter" },
+  metric: { label: "metric", stem: "Metric" },
+  scenario: { label: "scenario", stem: "Scenario" },
+  typeElement: { label: "dimension", stem: "dimension" },
+  scenarioParameter: { label: "scenario parameter", stem: "parameter" },
 };
 
-type EntityNameValidationResult =
-  | EntityNameValidationSuccess
-  | EntityNameValidationError;
+/** What a kind is called in a message: `place`, `token type`, `dimension`. */
+export const entityNameKindLabel = (kind: EntityNameKind): string =>
+  kindWords[kind].label;
+
+const patterns: Record<EntityNameCase, RegExp> = {
+  /** `Queue`, `Stage1`, `SIRModel`. */
+  pascal: /^[A-Z][A-Za-z0-9]*$/,
+  /** `arrival_rate`, `dt`, `max_retries_2`. */
+  snake: /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
+};
+
+const caseHints: Record<EntityNameCase, string> = {
+  pascal:
+    "PascalCase: a capital letter, then letters and digits, as in ServeCustomer or Stage1",
+  snake:
+    "snake_case: a lowercase letter, then lowercase letters and digits with single underscores between words, as in arrival_rate",
+};
 
 /**
- * Validate a name for a place or transition.
- * Returns the trimmed name on success, or the first validation error message.
- *
- * FE-521: Also enforce in MutationProvider and surface in Diagnostics tab.
+ * The words a name cannot be, because code reads them as something else: the
+ * words of a condition and of a named value, and `acc`, the result so far
+ * inside a reduction. Every one is lowercase, so only a snake_case name can
+ * meet them. The name of a function is not among them: a call is told apart
+ * by its parenthesis.
  */
-export function validateEntityName(input: string): EntityNameValidationResult {
-  const result = entityNameSchema.safeParse(input);
+const reservedWords: ReadonlySet<string> = new Set([
+  "and",
+  "or",
+  "not",
+  "let",
+  "in",
+  "true",
+  "false",
+  "null",
+  "acc",
+]);
 
-  if (result.success) {
-    return { valid: true, name: result.data };
+/** Whether `name` is a word no entity can take as its name. */
+export const isReservedEntityName = (name: string): boolean =>
+  reservedWords.has(name) || isDangerousRecordKey(name);
+
+export type EntityNameValidation =
+  | { valid: true; name: string }
+  | { valid: false; error: string };
+
+/**
+ * Whether `name` is a name an entity of `kind` can take, and why not
+ * otherwise. Spaces around it are not part of it. It says nothing of whether
+ * the name is free: that depends on the net.
+ */
+export const validateEntityName = (
+  kind: EntityNameKind,
+  input: string,
+): EntityNameValidation => {
+  const name = input.trim();
+  const { label } = kindWords[kind];
+  if (name.length === 0) {
+    return { valid: false, error: `The name of a ${label} cannot be empty.` };
   }
+  if (name.length > ENTITY_NAME_MAX_LENGTH) {
+    return {
+      valid: false,
+      error: `The name of a ${label} is ${ENTITY_NAME_MAX_LENGTH} characters at most, and this one has ${name.length}.`,
+    };
+  }
+  const nameCase = entityNameCases[kind];
+  if (!patterns[nameCase].test(name)) {
+    return {
+      valid: false,
+      error: `The name of a ${label} is written in ${caseHints[nameCase]}.`,
+    };
+  }
+  if (isReservedEntityName(name)) {
+    return {
+      valid: false,
+      error: `\`${name}\` is a word code reads as something else, so no ${label} can take it as its name.`,
+    };
+  }
+  return { valid: true, name };
+};
 
-  return { valid: false, error: result.error.issues[0]!.message };
-}
+/** Whether `name` is a name an entity of `kind` can take, as it is written. */
+export const isEntityName = (kind: EntityNameKind, name: string): boolean => {
+  const result = validateEntityName(kind, name);
+  return result.valid && result.name === name;
+};
+
+/**
+ * The words of a text: runs of letters and digits, cut where a lowercase
+ * letter or a digit meets a capital and where an acronym ends, so
+ * `machineDamage` and `HTTPServer` are two words each.
+ */
+const wordsOf = (text: string): string[] =>
+  text
+    // Letters with a mark become the letter and the mark, and the mark goes.
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/([a-z0-9])([A-Z])/gu, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/gu, "$1 $2")
+    .split(/[^A-Za-z0-9]+/u)
+    .filter((word) => word.length > 0);
+
+/** `text` cut to the most a name holds, with no underscore left at its end. */
+const cut = (text: string, length = ENTITY_NAME_MAX_LENGTH): string =>
+  text.slice(0, Math.max(length, 0)).replace(/_+$/u, "");
+
+/**
+ * Any text as a name of `kind`. A text that is already one stays as it is.
+ * Otherwise its words are joined in the case of the kind, a text that starts
+ * with a digit or holds no letter takes the word of its kind in front, and
+ * the result is cut to the longest a name can be.
+ *
+ * The result has the form of a name. It can still be a reserved word or one
+ * the net already has: `uniqueEntityName` settles both.
+ */
+export const formatEntityName = (
+  kind: EntityNameKind,
+  text: string,
+): string => {
+  const trimmed = text.trim();
+  const nameCase = entityNameCases[kind];
+  if (
+    trimmed.length <= ENTITY_NAME_MAX_LENGTH &&
+    patterns[nameCase].test(trimmed)
+  ) {
+    return trimmed;
+  }
+  const words = wordsOf(trimmed);
+  const { stem } = kindWords[kind];
+  const startsWithLetter = /^[A-Za-z]/u.test(words[0] ?? "");
+  if (nameCase === "pascal") {
+    const joined = words
+      .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+      .join("");
+    return cut(startsWithLetter ? joined : `${stem}${joined}`);
+  }
+  const joined = words.map((word) => word.toLowerCase()).join("_");
+  if (startsWithLetter) {
+    return cut(joined);
+  }
+  return cut(joined === "" ? stem : `${stem}_${joined}`);
+};
+
+/**
+ * `desired` where no entity has it, or `desired` with the first number that
+ * makes it free: `Queue` gives `Queue2`, and `arrival_rate` gives
+ * `arrival_rate_2`. A number already at the end is counted on from, so
+ * `Queue2` gives `Queue3`. The words before the number are cut where the
+ * whole would be too long.
+ *
+ * `desired` is formatted first, so any text can be given. A reserved word
+ * counts as taken.
+ */
+export const uniqueEntityName = (
+  kind: EntityNameKind,
+  desired: string,
+  taken: ReadonlySet<string>,
+): string => {
+  const formatted = formatEntityName(kind, desired);
+  const isFree = (candidate: string) =>
+    !taken.has(candidate) && !isReservedEntityName(candidate);
+  if (isFree(formatted)) {
+    return formatted;
+  }
+  const numbered = /^(.*?)(_?)(\d+)$/u.exec(formatted);
+  const stem = numbered ? numbered[1]! : formatted;
+  // A snake_case name sets its number apart, unless it already carries one
+  // written straight after its last word, as `param1` does.
+  const separator =
+    entityNameCases[kind] === "snake" && (!numbered || numbered[2] === "_")
+      ? "_"
+      : "";
+  for (let number = numbered ? Number(numbered[3]) + 1 : 2; ; number++) {
+    const suffix = `${separator}${number}`;
+    const candidate = `${cut(stem, ENTITY_NAME_MAX_LENGTH - suffix.length)}${suffix}`;
+    if (isFree(candidate)) {
+      return candidate;
+    }
+  }
+};
+
+/** The name a new entity of `kind` starts with: `Place1`, `parameter_1`. */
+export const newEntityName = (
+  kind: EntityNameKind,
+  taken: ReadonlySet<string>,
+): string => {
+  const { stem } = kindWords[kind];
+  return uniqueEntityName(
+    kind,
+    entityNameCases[kind] === "snake" ? `${stem}_1` : `${stem}1`,
+    taken,
+  );
+};
+
+/**
+ * The name of an entity of `kind`, as an action takes it, without the spaces
+ * around it: a text that is not one is refused with the reason
+ * `validateEntityName` gives.
+ */
+export const entityNameSchema = (kind: EntityNameKind) =>
+  z
+    .string()
+    .trim()
+    .superRefine((name, context) => {
+      const result = validateEntityName(kind, name);
+      if (!result.valid) {
+        context.addIssue({ code: "custom", message: result.error });
+      }
+    });
