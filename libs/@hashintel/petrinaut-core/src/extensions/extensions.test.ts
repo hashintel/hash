@@ -458,11 +458,12 @@ describe("transition logic availability", () => {
     expect(Object.hasOwn(sanitized.components![0]!, "componentInstances")).toBe(
       false,
     );
+    expect(Object.hasOwn(sanitized.components![0]!, "title")).toBe(false);
     expect(Object.hasOwn(sanitized.components![0]!, "description")).toBe(false);
     expect(Object.hasOwn(sanitized.components![0]!, "metadata")).toBe(false);
   });
 
-  it("keeps a component's icon and colour", () => {
+  it("keeps a component's title, icon and colour", () => {
     const iconSvg = '<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
     const sdcpn: SDCPN = {
       ...createSDCPN(),
@@ -470,6 +471,7 @@ describe("transition logic availability", () => {
         {
           id: "component-1",
           name: "Component 1",
+          title: "Packing line",
           iconSvg,
           displayColor: "#3b82f6",
           places: [],
@@ -483,7 +485,11 @@ describe("transition logic availability", () => {
 
     expect(
       sanitizeSDCPNForExtensions(sdcpn, allEnabled).components?.[0],
-    ).toMatchObject({ iconSvg, displayColor: "#3b82f6" });
+    ).toMatchObject({
+      title: "Packing line",
+      iconSvg,
+      displayColor: "#3b82f6",
+    });
   });
 
   it("keeps the description and metadata of the net and its components", () => {
