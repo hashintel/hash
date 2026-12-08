@@ -36,7 +36,7 @@ fn is_snake_case(segment: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
 }
 
-#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+#[derive(serde::Serialize, schemars::JsonSchema)]
 struct UserDeleted {
     #[serde(skip)]
     user_id: UserId,
@@ -174,6 +174,18 @@ fn event_keeps_action() {
         serde_json::to_value(event.details()).expect("should serialize the details"),
         json!({ "entities_deleted": 3 }),
         "the details should be the serialized fields of the action"
+    );
+}
+
+#[test]
+fn event_debug_shows_action() {
+    let (_, event) = user_deleted_event();
+    let debug = format!("{event:?}");
+
+    assert!(
+        debug.contains("action: user.delete, ")
+            && debug.contains(r#"details: {"entities_deleted":3} }"#),
+        "the debug output should show the name and the details of the action: {debug}"
     );
 }
 
