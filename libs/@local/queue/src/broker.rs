@@ -145,7 +145,8 @@ impl Broker {
     /// Runs `handler` on batches of jobs from queue `Q`, as [`Queue::batch`] describes.
     ///
     /// A batch is handed to `handler` once it holds `max_size` jobs, or once `max_wait` has passed
-    /// since its first job arrived. A queue that does not implement `batch` hands over one job at a time.
+    /// since its first job arrived. A queue that does not implement `batch` hands over one job at a
+    /// time.
     ///
     /// A batch has one outcome. When the handler fails, every job in the batch goes back to the
     /// queue after the delay the [`Retry`] attached to the report asks for, or the queue's next
