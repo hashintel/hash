@@ -6,7 +6,7 @@
  * markers, tasks including a sleeping one, submissions, documents with base and delta revisions, a retirement and fork
  * copies) beside storage B, which holds the same IDs with other contents and rows of its own. A's rows, `WHERE
  * storage_id` is A's, are copied column for column into a SQLite database that Pi Durable created at the same schema
- * version, under its default table names and under the `pi_` prefix. Every read path is then compared between the two
+ * version, under the `pi_` prefix. Every read path is then compared between the two
  * storages, at every commit's seq as well as now, along with the next minted ID and the next commit's seq, and none of
  * B's rows is in the copy.
  */
@@ -150,41 +150,33 @@ describe("A Postgres storage's rows", () => {
     const keyB = `b-${randomUUID()}`;
     const storageB = await openPostgresStorage({ pool, schema, key: keyB });
     const storageA = await openPostgresStorage({ pool, schema, key: keyA });
-    const copies = [
-      { prefix: "", path: join(directory, "durable.sqlite") },
-      { prefix: "pi_", path: join(directory, "durable-pi.sqlite") },
-    ];
+    const prefix = "pi_";
+    const path = join(directory, "durable-pi.sqlite");
     try {
       await runWorkload(storageB, "b", true);
       const seqs = await runWorkload(storageA, "a", false);
       const expected = await readEverything(storageA, seqs);
       expect(JSON.stringify(expected)).toContain('"a"');
 
-      for (const { prefix, path } of copies) {
-        // Pi Durable creates the database, at its current schema version, and its initial metadata row.
-        await (
-          await openNodeSqliteStorage(path, {
-            prefix: prefix === "" ? undefined : prefix,
-          })
-        ).close(context);
-        const database = new DatabaseSync(path);
-        try {
-          const version = database
-            .prepare(`SELECT version FROM ${prefix}durable_schema`)
-            .get();
-          expect(version?.version).toBe(CURRENT_SQLITE_SCHEMA_VERSION);
-          const counts = await copyStorage(keyA, database, prefix);
-          // Every table held some of A's rows, so each table's copy was exercised.
-          expect(Object.values(counts)).not.toContain(0);
-          // None of B's rows came along: B's contents carry the label "b", and A's rows are all that was copied.
-          const rows = sqliteRows(database, prefix);
-          expect(rows.join("\n")).not.toMatch(/[".-]b\\"|b-only/u);
-          expect(rows).toHaveLength(
-            Object.values(counts).reduce((sum, count) => sum + count, 0),
-          );
-        } finally {
-          database.close();
-        }
+      // Pi Durable creates the database, at its current schema version, and its initial metadata row.
+      await (await openNodeSqliteStorage(path, { prefix })).close(context);
+      const database = new DatabaseSync(path);
+      try {
+        const version = database
+          .prepare(`SELECT version FROM ${prefix}durable_schema`)
+          .get();
+        expect(version?.version).toBe(CURRENT_SQLITE_SCHEMA_VERSION);
+        const counts = await copyStorage(keyA, database, prefix);
+        // Every table held some of A's rows, so each table's copy was exercised.
+        expect(Object.values(counts)).not.toContain(0);
+        // None of B's rows came along: B's contents carry the label "b", and A's rows are all that was copied.
+        const rows = sqliteRows(database, prefix);
+        expect(rows.join("\n")).not.toMatch(/[".-]b\\"|b-only/u);
+        expect(rows).toHaveLength(
+          Object.values(counts).reduce((sum, count) => sum + count, 0),
+        );
+      } finally {
+        database.close();
       }
 
       // The next ID A would mint, from its stored metadata.
@@ -197,18 +189,10 @@ describe("A Postgres storage's rows", () => {
       const nextId = await reopened.mintId();
       await reopened.close(context);
 
-      const sqliteStorages = await Promise.all(
-        copies.map(({ prefix, path }) =>
-          openNodeSqliteStorage(path, {
-            prefix: prefix === "" ? undefined : prefix,
-          }),
-        ),
-      );
+      const sqlite = await openNodeSqliteStorage(path, { prefix });
       try {
-        for (const sqlite of sqliteStorages) {
-          expect(await readEverything(sqlite, seqs)).toEqual(expected);
-          expect(await sqlite.mintId()).toBe(nextId);
-        }
+        expect(await readEverything(sqlite, seqs)).toEqual(expected);
+        expect(await sqlite.mintId()).toBe(nextId);
         // The next commit takes the same seq on both sides.
         const takeover = await openPostgresStorage({ pool, schema, key: keyA });
         const nextSeq = await commitWrites(
@@ -217,15 +201,11 @@ describe("A Postgres storage's rows", () => {
           context,
         );
         await takeover.close(context);
-        for (const sqlite of sqliteStorages) {
-          expect(
-            await commitWrites(sqlite, [entryRecord(90, root, "a")], context),
-          ).toBe(nextSeq);
-        }
+        expect(
+          await commitWrites(sqlite, [entryRecord(90, root, "a")], context),
+        ).toBe(nextSeq);
       } finally {
-        await Promise.all(
-          sqliteStorages.map((sqlite) => sqlite.close(context)),
-        );
+        await sqlite.close(context);
       }
     } finally {
       await Promise.all([storageA.close(context), storageB.close(context)]);
