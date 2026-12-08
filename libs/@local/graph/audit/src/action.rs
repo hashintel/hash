@@ -2,6 +2,7 @@
 
 use core::fmt;
 
+use schemars::JsonSchema;
 use serde_core::Serialize;
 
 use crate::target::{TargetId, TargetKind};
@@ -113,7 +114,9 @@ impl fmt::Display for AuditActionName {
 /// type are the details of the action, and a field needed only for the
 /// [`target`](Self::target) is skipped with `#[serde(skip)]`. The details hold identifiers and
 /// enumerated values only: no entity content, credentials, tokens, email addresses or names.
-pub trait AuditAction: fmt::Debug + Serialize {
+///
+/// Recorded audit events are never rewritten, so a field added to an action later is optional.
+pub trait AuditAction: fmt::Debug + Serialize + JsonSchema {
     /// The identifier of the object the action is performed on. Its kind is the kind in the name of
     /// the action, also when an event has no target.
     type Target: TargetId;

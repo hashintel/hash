@@ -36,7 +36,7 @@ fn is_snake_case(segment: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 struct UserDeleted {
     #[serde(skip)]
     user_id: UserId,

@@ -6703,6 +6703,7 @@ version = "0.0.0"
 dependencies = [
  "erased-serde",
  "hash-doc-mermaid",
+ "schemars 1.2.2",
  "serde",
  "serde_core",
  "serde_json",
