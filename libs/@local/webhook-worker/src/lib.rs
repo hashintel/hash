@@ -27,7 +27,6 @@ extern crate alloc;
 mod payload;
 mod vault;
 
-use alloc::vec::Vec;
 use core::time::Duration;
 
 use error_stack::Report;
@@ -86,23 +85,16 @@ impl WebhookWorker {
     ///
     /// Returns [`QueueError`] if the queue cannot be consumed or a job cannot be settled.
     pub async fn run(&self) -> Result<(), Report<QueueError>> {
-        self.broker.consume(|jobs| self.deliver_all(jobs)).await
+        self.broker.consume_single(|job| self.handle(job)).await
     }
 
-    /// Delivers the jobs that the queue hands over, which is one at a time: the queue settles a
-    /// batch as a whole, so a failure in a larger batch would send its delivered jobs again.
-    async fn deliver_all(
-        &self,
-        jobs: Vec<Job<WebhookDelivery>>,
-    ) -> Result<(), Report<DeliveryError>> {
-        for job in jobs {
-            let job_id = job.id;
-            // The queue keeps only the top context of a failure, so the causes are logged here.
-            self.deliver(job).await.inspect_err(|report| {
-                tracing::warn!(%job_id, error = ?report, "the job was not delivered");
-            })?;
-        }
-        Ok(())
+    /// Delivers `job`, and logs the causes of a failure, because the queue keeps only its top
+    /// context.
+    async fn handle(&self, job: Job<WebhookDelivery>) -> Result<(), Report<DeliveryError>> {
+        let job_id = job.id;
+        self.deliver(job).await.inspect_err(|report| {
+            tracing::warn!(%job_id, error = ?report, "the job was not delivered");
+        })
     }
 
     #[tracing::instrument(level = "info", skip_all, fields(job_id = %job.id))]
