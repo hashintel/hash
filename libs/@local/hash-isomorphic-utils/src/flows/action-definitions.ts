@@ -1312,7 +1312,7 @@ const aiFlowActionDefinitionsAsConst = {
         oneOfPayloadKinds: ["Text"],
         name: "entityProperties",
         description:
-          "For entities, enter the property type base URLs to send, separated by spaces. Enter * alone to send all properties.",
+          "For entities, enter up to 100 property type base URLs to send, separated by spaces. Enter * alone to send all properties.",
         required: false,
         array: false,
       },
