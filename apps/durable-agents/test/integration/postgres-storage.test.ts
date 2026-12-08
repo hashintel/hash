@@ -14,6 +14,7 @@ import {
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { postgresConversationExists } from "../../src/server/conversation-storage";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import {
   migratePostgresSchema,
@@ -126,6 +127,62 @@ describe("openPostgresStorage with readOnly", () => {
       expect(await owner.isOwner()).toBe(true);
     } finally {
       await owner.close(BACKGROUND_CONTEXT);
+    }
+  });
+});
+
+describe("a reader whose role has only SELECT on the tables", () => {
+  it("checks existence and opens read-only issuing no DDL, and its commit fails before it locks", async () => {
+    const role = `pi_durable_reader_${randomUUID().replaceAll("-", "")}`;
+    const password = randomUUID();
+    const key = randomUUID();
+    // The writer migrates the schema and creates the storage.
+    const owner = await openPostgresStorage({ pool: poolConfig, schema, key });
+    await admin.query(`CREATE ROLE "${role}" LOGIN PASSWORD '${password}'`);
+    // A pool of its own, so no migration this process ran on another pool counts for it.
+    const readerPool = new Pool({ ...poolConfig, user: role, password });
+    const locker = new Pool({ ...poolConfig, max: 1 });
+    try {
+      await admin.query(`GRANT USAGE ON SCHEMA "${schema}" TO "${role}"`);
+      await admin.query(
+        `GRANT SELECT ON ALL TABLES IN SCHEMA "${schema}" TO "${role}"`,
+      );
+      // Without CREATE on the database, any DDL, `CREATE SCHEMA IF NOT EXISTS` included, fails.
+      const exists = postgresConversationExists(readerPool, schema);
+      expect(await exists(key)).toBe(true);
+      expect(await exists(randomUUID())).toBe(false);
+      const reader = await openPostgresStorage({
+        pool: readerPool,
+        schema,
+        key,
+        readOnly: true,
+      });
+      const held = await locker.connect();
+      try {
+        // Another transaction holds the storage row's lock: a commit that took it would wait, or be refused it.
+        await held.query("BEGIN");
+        await held.query(
+          `SELECT 1 FROM "${schema}".durable_storages WHERE storage_key = $1 FOR UPDATE`,
+          [key],
+        );
+        await expect(
+          commitWrites(
+            reader,
+            [{ type: "conversation", value: { id: ROOT_CONVERSATION_ID } }],
+            BACKGROUND_CONTEXT,
+          ),
+        ).rejects.toThrow("was opened read-only and cannot commit");
+      } finally {
+        await held.query("ROLLBACK");
+        held.release();
+        await reader.close(BACKGROUND_CONTEXT);
+      }
+    } finally {
+      await readerPool.end();
+      await locker.end();
+      await owner.close(BACKGROUND_CONTEXT);
+      await admin.query(`DROP OWNED BY "${role}"`);
+      await admin.query(`DROP ROLE "${role}"`);
     }
   });
 });

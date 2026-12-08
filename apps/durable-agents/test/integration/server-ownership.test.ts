@@ -11,7 +11,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createRegistry } from "@earendil-works/pi-durable";
 import { DefaultChatTransport, type UIMessage, type UIMessageChunk } from "ai";
 import { Pool } from "pg";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 
 import {
   browserCallExtension,
@@ -22,6 +22,7 @@ import {
 import {
   conversationsSchema,
   type OpenConversationStorage,
+  migrateConversationsSchema,
   postgresConversationExists,
   postgresConversationStorage,
 } from "../../src/server/conversation-storage";
@@ -43,6 +44,8 @@ const origin = "http://durable.test";
 const toolCallId = "call-1";
 
 afterAll(() => admin.end());
+// The server's start migrates the schema; these servers are built without it.
+beforeAll(() => migrateConversationsSchema(admin));
 
 /** One server process: its own shared pool, its own model, opens counted per conversation. */
 const startInstance = (responses: FauxResponseStep[]) => {
