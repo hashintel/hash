@@ -285,8 +285,10 @@ test("a crash-loop abort is reported even when the rest of the open fails", asyn
   );
   try {
     await expect(
-      conversations.acquire(chatId, () => {
-        throw new Error("recovery failed");
+      conversations.acquire(chatId, {
+        onRecoveringInput: () => {
+          throw new Error("recovery failed");
+        },
       }),
     ).rejects.toThrow("recovery failed");
     expect(crashLoops).toEqual([

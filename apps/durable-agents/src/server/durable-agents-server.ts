@@ -61,7 +61,9 @@ import { withSseHeartbeat } from "@hashintel/brunch-agent/server";
 
 import { createAbandonedTurns } from "./durable-agents-server/abandoned-turns";
 import {
+  type AcquireOptions,
   type ConversationRegistryOptions,
+  type ConversationScope,
   type ConversationSeed,
   type CrashLoopingTask,
   createConversationRegistry,
@@ -83,6 +85,7 @@ import { recordVersionLoad } from "./durable-agents-server/version-load";
 import type { InputRequest } from "./durable-agents-server/shared/input-entry";
 
 export type {
+  ConversationScope,
   ConversationSeed,
   CrashLoopingTask,
   OpenConversation,
@@ -137,14 +140,16 @@ export type DurableAgentsServerOptions = ConversationRegistryOptions & {
     request: HonoContext,
   ) => ChatRefusal | ConversationSeed | undefined;
   /**
-   * Runs on every route that names a conversation, once it is open and before
-   * the route reads or writes it (on `POST /chat` also after creating it,
-   * before `admitChat`), so a host can check the request against what the
-   * conversation records, such as who owns it. A response refuses the
-   * request and is its answer.
+   * Runs on every route that names an existing conversation, before anything
+   * acts on it for the request: before the request counts as watching it, and
+   * before an open recovers or resumes its work (on a conversation not open
+   * here, through a read-only Harness), so a host can check the request
+   * against what the conversation records, such as who owns it. It may only
+   * read. A response refuses the request and is its answer. A conversation
+   * `POST /chat` creates is admitted once its creating commit is stored.
    */
   readonly admitConversation?: (
-    conversation: OpenConversation,
+    conversation: ConversationScope,
     request: HonoContext,
   ) => Promise<Response | undefined>;
   /**
@@ -362,6 +367,37 @@ export const createDurableAgentsServer = (
       ),
     );
 
+  /** The acquisition of a request's conversation, admitted by `admitConversation`. */
+  const admitted = (
+    request: HonoContext,
+    rest: Omit<AcquireOptions<Response>, "admit"> = {},
+  ): AcquireOptions<Response> => {
+    const { admitConversation } = options;
+    return {
+      ...rest,
+      ...(admitConversation === undefined
+        ? {}
+        : {
+            admit: (conversation) => admitConversation(conversation, request),
+          }),
+    };
+  };
+
+  /**
+   * A request's watch of a conversation: attached once the request is
+   * admitted, before an open recovers or resumes anything and before the
+   * request's own reads, so it invalidates an abandonment check in flight.
+   */
+  const watchOf = (conversationId: string) => {
+    let detach: (() => void) | undefined;
+    return {
+      attach: () => {
+        detach ??= turns.attach(conversationId);
+      },
+      detach: () => detach?.(),
+    };
+  };
+
   /** Admit the last user message, once per message id, and stream its answer. */
   app.post("/chat", async (ctx) => {
     const body: unknown = await ctx.req.json().catch(() => undefined);
@@ -373,18 +409,22 @@ export const createDurableAgentsServer = (
     }
     const input = userInput(body.messages);
     if ("error" in input) return ctx.text(input.error, input.status);
-    const detach = turns.attach(body.id);
+    const watch = watchOf(body.id);
+    const acquisition = admitted(ctx, { onAdmitted: watch.attach });
     let following = false;
     try {
-      let conversation = await conversations.acquire(body.id);
+      let conversation = await conversations.acquire(body.id, acquisition);
       if (conversation === undefined) {
         const admission = options.admitNewConversation?.(body, ctx);
         if (admission !== undefined && "error" in admission)
           return ctx.text(admission.error, admission.status);
-        conversation = await conversations.create(body.id, admission);
+        conversation = await conversations.create(
+          body.id,
+          admission,
+          acquisition,
+        );
       }
-      const refused = await options.admitConversation?.(conversation, ctx);
-      if (refused !== undefined) return refused;
+      if ("refused" in conversation) return conversation.refused;
       const refusal = await options.admitChat?.(conversation, body);
       if (refusal !== undefined) return ctx.text(refusal.error, refusal.status);
       const { harness, root } = conversation;
@@ -421,32 +461,34 @@ export const createDurableAgentsServer = (
         conversation,
         submission,
         ctx.req.raw.signal,
-        detach,
+        watch.detach,
       );
       following = true;
       return response;
     } finally {
-      if (!following) detach();
+      if (!following) watch.detach();
     }
   });
 
   /** Follow the input the running run answers, from the committed view; 204 when idle. */
   app.get("/chat/:id/stream", async (ctx) => {
     const conversationId = ctx.req.param("id");
-    // A reconnect invalidates an abandonment check before starting its own reads.
-    const detach = turns.attach(conversationId);
+    // An admitted reconnect invalidates an abandonment check before starting its own reads.
+    const watch = watchOf(conversationId);
     let following = false;
     try {
       let recoveringInput: SubmissionId | undefined;
       const conversation = await conversations.acquire(
         conversationId,
-        (input) => {
-          recoveringInput = input;
-        },
+        admitted(ctx, {
+          onAdmitted: watch.attach,
+          onRecoveringInput: (input) => {
+            recoveringInput = input;
+          },
+        }),
       );
       if (conversation === undefined) return ctx.text(unknownConversation, 404);
-      const refused = await options.admitConversation?.(conversation, ctx);
-      if (refused !== undefined) return refused;
+      if ("refused" in conversation) return conversation.refused;
       const { harness, root } = conversation;
       // The opening reconnect has already selected its input. Other requests
       // select independently and do not inherit that owner's recovery result.
@@ -486,12 +528,12 @@ export const createDurableAgentsServer = (
         conversation,
         submission,
         ctx.req.raw.signal,
-        detach,
+        watch.detach,
       );
       following = true;
       return response;
     } finally {
-      if (!following) detach();
+      if (!following) watch.detach();
     }
   });
 
@@ -505,10 +547,12 @@ export const createDurableAgentsServer = (
    */
   app.post("/chat/:id/abort", async (ctx) => {
     const conversationId = ctx.req.param("id");
-    const conversation = await conversations.acquire(conversationId);
+    const conversation = await conversations.acquire(
+      conversationId,
+      admitted(ctx),
+    );
     if (conversation === undefined) return ctx.text(unknownConversation, 404);
-    const refused = await options.admitConversation?.(conversation, ctx);
-    if (refused !== undefined) return refused;
+    if ("refused" in conversation) return conversation.refused;
     const { root } = conversation;
     // Pi's `abort` puts its commit (the abort marks, the queued inputs
     // withdrawn) on the Session's line as it is called, then waits for the
@@ -531,8 +575,8 @@ export const createDurableAgentsServer = (
   app.get(
     "/chat/:id/messages",
     historyHandler({
-      conversations,
-      admit: options.admitConversation,
+      acquire: (conversationId, request) =>
+        conversations.acquire(conversationId, admitted(request)),
       context,
       ...projection,
     }),
@@ -541,6 +585,9 @@ export const createDurableAgentsServer = (
   return {
     app,
     conversations,
+    /** `conversations.acquire`, admitted for `request` by `admitConversation`: for the routes mounted beside the app. */
+    acquireFor: (conversationId: string, request: HonoContext) =>
+      conversations.acquire(conversationId, admitted(request)),
     /** The Harness clock, for the browser-call routes mounted beside the app. */
     now,
     requestSlots: { state: requestSlots.state },

@@ -251,12 +251,11 @@ export const startDurableAgentsServer = async (
     browserCallsPrefix,
     createBrowserCallRouter({
       resolveHarness: async (conversationId, request) => {
-        const conversation = await server.conversations.acquire(conversationId);
+        const conversation = await server.acquireFor(conversationId, request);
         if (conversation === undefined) return undefined;
-        return (
-          (await entry?.admitConversation(conversation, request)) ??
-          conversation.harness
-        );
+        return "refused" in conversation
+          ? conversation.refused
+          : conversation.harness;
       },
       now: server.now,
     }),

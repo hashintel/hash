@@ -67,7 +67,7 @@ import {
   projectResponseEntries,
 } from "./submission-stream";
 
-import type { OpenConversation } from "./conversation-registry";
+import type { Acquired, OpenConversation } from "./conversation-registry";
 import type { Context } from "@earendil-works/chord/context";
 import type { Handler, Context as HonoContext } from "hono";
 
@@ -380,34 +380,25 @@ const historyRecords = async (
 };
 
 export type HistoryRouteOptions = ProjectionOptions & {
-  /** The server's conversations: an unknown ID is a 404, and nothing is created. */
-  readonly conversations: {
-    readonly acquire: (
-      conversationId: string,
-    ) => Promise<OpenConversation | undefined>;
-  };
-  /** Checks the request against the open conversation before it is read; a response refuses it. */
-  readonly admit?: (
-    conversation: OpenConversation,
+  /**
+   * The request's conversation, admitted for it before it is read: an
+   * unknown ID is a 404, and nothing is created; a refusal is the answer.
+   */
+  readonly acquire: (
+    conversationId: string,
     request: HonoContext,
-  ) => Promise<Response | undefined>;
+  ) => Promise<Acquired<Response>>;
   readonly context: Context;
 };
 
 /** The handler of `GET /chat/:id/messages`, for the server to mount. */
 export const historyHandler =
-  ({
-    conversations,
-    admit,
-    context,
-    ...projection
-  }: HistoryRouteOptions): Handler =>
+  ({ acquire, context, ...projection }: HistoryRouteOptions): Handler =>
   async (ctx) => {
-    const conversation = await conversations.acquire(ctx.req.param("id") ?? "");
+    const conversation = await acquire(ctx.req.param("id") ?? "", ctx);
     if (conversation === undefined)
       return ctx.text("Unknown conversation.", 404);
-    const refused = await admit?.(conversation, ctx);
-    if (refused !== undefined) return refused;
+    if ("refused" in conversation) return conversation.refused;
     const entries = await allEntries(conversation.root, context);
     const messages = await historyMessages(
       entries,

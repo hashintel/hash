@@ -83,14 +83,21 @@ afterEach(async () => {
 const memoryConversations = () => {
   const stores = new Map<string, OwnedStorage>();
   return {
-    openStorage: async (conversationId: string): Promise<OwnedStorage> => {
-      const existing = stores.get(conversationId);
-      if (existing !== undefined) return existing;
-      const storage = Object.assign(new MemoryStorage(), {
-        isOwner: async () => true,
-      });
+    openStorage: async (
+      conversationId: string,
+      { readOnly = false }: { readonly readOnly?: boolean } = {},
+    ): Promise<OwnedStorage> => {
+      const storage =
+        stores.get(conversationId) ??
+        Object.assign(new MemoryStorage(), { isOwner: async () => true });
       stores.set(conversationId, storage);
-      return storage;
+      // A read-only open shares the store, and its Harness's close leaves it open.
+      return readOnly
+        ? Object.assign(Object.create(storage) as OwnedStorage, {
+            isOwner: async () => false,
+            close: async () => {},
+          })
+        : storage;
     },
     storageExists: async (conversationId: string) => stores.has(conversationId),
     stores,
@@ -1748,6 +1755,38 @@ test("an unwatched turn whose call's claim lapsed is aborted after the timeout",
   const { harness, root } = await openConversation(server);
   const calls = await harness.snapshot(BrowserCallsDoc, root.id, context);
   expect(calls?.calls[toolCallId]?.status).toBe("stopped");
+});
+
+test("a refused reconnect does not watch the turn, so it holds off no abandonment", async () => {
+  const timeoutMs = 400;
+  const { server, transport, faux } = openChat({
+    limits: { abandonedTurnMs: timeoutMs },
+    admitConversation: async (_conversation, request) =>
+      request.req.header("x-owner") === "bob"
+        ? request.json({ error: "forbidden" }, 403)
+        : undefined,
+  });
+  const stream = recorder(await send(transport));
+  await stream.until(({ type }) => type === "tool-input-available");
+  await claimAsBrowser(server, { leaseLeftMs: 0 });
+  await stream.cancel();
+
+  // A watcher's detach would restart the clock on every one of these.
+  for (let i = 0; i < 12; i++) {
+    // Each refusal must land before the next, spread over three timeouts.
+    // eslint-disable-next-line no-await-in-loop
+    const refused = await server.app.request(
+      `${origin}/chat/${chatId}/stream`,
+      { headers: { "x-owner": "bob" } },
+    );
+    expect(refused.status).toBe(403);
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(timeoutMs / 4);
+  }
+  const live = await liveOf(server);
+  expect(live?.run).toBeUndefined();
+  expect(live?.runFailure?.reason).toBe("aborted");
+  expect(faux.state.callCount).toBe(1);
 });
 
 test("a claimed browser call keeps an unwatched turn alive", async () => {

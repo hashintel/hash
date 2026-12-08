@@ -8,6 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
@@ -127,38 +128,23 @@ type Caller = {
   readonly web: string;
 };
 
-test("a conversation admits only its creator's session and web, on every route", async () => {
-  const pool = new Pool(poolConfig);
-  const { models, model, state } = scriptedModel([
-    () => fauxAssistantMessage("Hello."),
-  ]);
-  const server = await startDurableAgentsServer({
-    port: 0,
-    hostname: "127.0.0.1",
-    hashEntry: {
-      apiOrigin: `http://127.0.0.1:${(hashApi.address() as AddressInfo).port}`,
-      allowedOrigins: [pageOrigin],
-      logWarning: () => {},
-    },
-    pool,
-    models,
-    model,
-  });
-  const origin = `http://127.0.0.1:${server.port}`;
-  const conversationId = randomUUID();
+const hashEntry = () => ({
+  apiOrigin: `http://127.0.0.1:${(hashApi.address() as AddressInfo).port}`,
+  allowedOrigins: [pageOrigin],
+  logWarning: () => {},
+});
+
+/** Requests from HASH's page to the server at `origin`, about Alice's conversation `conversationId`. */
+const pageRequests = async (origin: string, conversationId: string) => {
   const instanceId = await flueConversationIdWeb({
     actorKey: "hash:web-alice",
     conversationId,
   });
-  const alice: Caller = {
-    session: "alice-session",
-    conversation: conversationId,
-    web: "web-1",
-  };
   const request = (
     path: string,
     caller: Caller,
     body?: Record<string, unknown>,
+    init: RequestInit = {},
   ) =>
     fetch(`${origin}${path}`, {
       method: body === undefined ? "GET" : "POST",
@@ -170,20 +156,30 @@ test("a conversation admits only its creator's session and web, on every route",
         [brunchHeaders.web]: caller.web,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...init,
     });
-  const chat = (caller: Caller, conversationOfBinding = conversationId) =>
-    request("/chat", caller, {
-      id: instanceId,
-      trigger: "submit-message",
-      messages: [
-        {
-          id: `user-${randomUUID()}`,
-          role: "user",
-          parts: [{ type: "text", text: "Hello." }],
-        },
-      ],
-      binding: { conversationId: conversationOfBinding, documentId: "net-1" },
-    });
+  const chat = (
+    caller: Caller,
+    conversationOfBinding = conversationId,
+    init: RequestInit = {},
+  ) =>
+    request(
+      "/chat",
+      caller,
+      {
+        id: instanceId,
+        trigger: "submit-message",
+        messages: [
+          {
+            id: `user-${randomUUID()}`,
+            role: "user",
+            parts: [{ type: "text", text: "Hello." }],
+          },
+        ],
+        binding: { conversationId: conversationOfBinding, documentId: "net-1" },
+      },
+      init,
+    );
   const calls = `${browserCallsPrefix}/${instanceId}/${brunchRoutes.browserCalls}`;
   /** Each route's status for `caller`, the chat's last. */
   const statuses = async (caller: Caller) => {
@@ -206,6 +202,33 @@ test("a conversation admits only its creator's session and web, on every route",
     await chatted.text();
     return [...reads, handEdit.status, chatted.status];
   };
+  return { instanceId, request, chat, calls, statuses };
+};
+
+test("a conversation admits only its creator's session and web, on every route", async () => {
+  const pool = new Pool(poolConfig);
+  const { models, model, state } = scriptedModel([
+    () => fauxAssistantMessage("Hello."),
+  ]);
+  const server = await startDurableAgentsServer({
+    port: 0,
+    hostname: "127.0.0.1",
+    hashEntry: hashEntry(),
+    pool,
+    models,
+    model,
+  });
+  const origin = `http://127.0.0.1:${server.port}`;
+  const conversationId = randomUUID();
+  const alice: Caller = {
+    session: "alice-session",
+    conversation: conversationId,
+    web: "web-1",
+  };
+  const { instanceId, request, chat, calls, statuses } = await pageRequests(
+    origin,
+    conversationId,
+  );
   try {
     // Refused before anything is created: no session, and a binding of another conversation.
     const signedOut = await chat({ ...alice, session: "unknown" });
@@ -266,5 +289,101 @@ test("a conversation admits only its creator's session and web, on every route",
     await admin.query(
       `DROP SCHEMA IF EXISTS "${conversationSchema(instanceId)}" CASCADE`,
     );
+  }
+});
+
+test("a wrong-web request to a conversation with pending work, not open here, opens and resumes nothing", async () => {
+  const conversationId = randomUUID();
+  const alice: Caller = {
+    session: "alice-session",
+    conversation: conversationId,
+    web: "web-1",
+  };
+  const instance = async (responses: Parameters<typeof scriptedModel>[0]) => {
+    const pool = new Pool(poolConfig);
+    const { models, model, state } = scriptedModel(responses);
+    const server = await startDurableAgentsServer({
+      port: 0,
+      hostname: "127.0.0.1",
+      hashEntry: hashEntry(),
+      pool,
+      models,
+      model,
+    });
+    return {
+      state,
+      page: await pageRequests(
+        `http://127.0.0.1:${server.port}`,
+        conversationId,
+      ),
+      close: async () => {
+        await server.close();
+        await pool.end();
+      },
+    };
+  };
+  const { instanceId } = await pageRequests("", conversationId);
+  const schema = conversationSchema(instanceId);
+  const ownerToken = async () =>
+    (
+      await admin.query<{ owner_token: string | null }>(
+        `SELECT owner_token FROM "${schema}".durable_metadata`,
+      )
+    ).rows[0]?.owner_token;
+  try {
+    // The first process dies with the turn's model request in flight.
+    const requested = Promise.withResolvers<void>();
+    const first = await instance([
+      (_context, options) => {
+        requested.resolve();
+        return new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => reject(new Error("The process closed.")),
+            { once: true },
+          );
+        });
+      },
+    ]);
+    const client = new AbortController();
+    // A quiet stream sends its headers with its first byte, so the request is not awaited.
+    const created = first.page
+      .chat(alice, conversationId, { signal: client.signal })
+      .catch(() => undefined);
+    await requested.promise;
+    client.abort();
+    await created;
+    await first.close();
+    const owner = await ownerToken();
+    expect(owner).toEqual(expect.any(String));
+
+    const second = await instance([() => fauxAssistantMessage("Hello.")]);
+    try {
+      const wrongWeb = { ...alice, web: "web-2" };
+      const { page } = second;
+      expect(await page.statuses(wrongWeb)).toEqual(Array(5).fill(403));
+      const aborted = await page.request(
+        `/chat/${instanceId}/abort`,
+        wrongWeb,
+        {},
+      );
+      expect(aborted.status).toBe(403);
+      // Long enough for a resumed turn to ask the model.
+      await sleep(300);
+      expect(second.state.callCount).toBe(0);
+      // Nothing took the schema's ownership, so nothing recovered or resumed it.
+      expect(await ownerToken()).toBe(owner);
+
+      // The work was pending: the owner's own reconnect resumes it.
+      const resumed = await page.request(`/chat/${instanceId}/stream`, alice);
+      expect(resumed.status).toBe(200);
+      expect(await resumed.text()).toContain("Hello.");
+      expect(second.state.callCount).toBe(1);
+      expect(await ownerToken()).not.toBe(owner);
+    } finally {
+      await second.close();
+    }
+  } finally {
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
   }
 });

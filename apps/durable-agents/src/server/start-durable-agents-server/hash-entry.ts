@@ -25,7 +25,8 @@
  * a new conversation records its actor and web (`ConversationActorDoc`) in
  * its creating commit (`recordActor`), and every route that opens a
  * conversation refuses with 403 a request whose actor or web is not the
- * recorded one, or a conversation with none recorded (`admitConversation`).
+ * recorded one, or a conversation with none recorded (`admitConversation`),
+ * before the request watches it or an open recovers or resumes its work.
  */
 import { timingSafeEqual } from "node:crypto";
 
