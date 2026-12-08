@@ -127,6 +127,7 @@ The job type selects the queue: `publish` sends a `WebhookDelivery` to `webhook.
 
 - `publish` returns after a queue has stored the job.
 - `consume` hands its handler one batch at a time, as the queue's `batch` describes. A queue that does not implement `batch` hands over one job at a time. Run more consumers to process more jobs in parallel.
+- `consume_single` hands its handler one `Job` at a time, whatever the queue's `batch` says.
 - Delivery is at least once. `job.id` is the ID the job was published with and stays the same across retries, so a handler can use it to skip work it has already done. A producer that may publish the same job twice derives the ID from what makes the job unique, so both copies share it.
 - `consume` returns an error when the connection drops. The process should exit and be restarted by its supervisor. The broker delivers unacknowledged jobs again.
 

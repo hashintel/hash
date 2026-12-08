@@ -200,6 +200,36 @@ impl Broker {
         Ok(())
     }
 
+    /// Runs `handler` on the jobs of queue `Q` one at a time, whatever [`Queue::batch`] says.
+    ///
+    /// When the handler fails, the job is retried or parked as in [`Self::consume`].
+    ///
+    /// # Errors
+    ///
+    /// - [`QueueError::Consume`] if the queue cannot be consumed
+    /// - [`QueueError::Publish`] if a failed job cannot be moved on
+    pub async fn consume_single<Q: Queue, F, E>(
+        &self,
+        handler: impl Fn(Job<Q>) -> F + Sync,
+    ) -> Result<(), Report<QueueError>>
+    where
+        F: Future<Output = Result<(), Report<E>>> + Send,
+    {
+        let mut incoming = self.subscribe::<Q>(1).await?;
+
+        while let Some(delivery) = incoming.next().await {
+            let delivery = delivery.change_context(QueueError::Consume)?;
+            match Job::parse(&delivery) {
+                Ok(job) => {
+                    let report = handler(job).await.err();
+                    self.settle::<Q, E>(&delivery, report.as_ref()).await?;
+                }
+                Err(report) => self.settle::<Q, _>(&delivery, Some(&report)).await?,
+            }
+        }
+        Ok(())
+    }
+
     /// Starts consuming queue `Q` on a new channel, at this broker's consumer priority. The broker
     /// delivers at most `prefetch` jobs that are not yet acknowledged.
     async fn subscribe<Q: Queue>(&self, prefetch: u16) -> Result<Consumer, Report<QueueError>> {
