@@ -42,7 +42,7 @@ import {
   type UIMessageChunk,
 } from "ai";
 import { Pool } from "pg";
-import { afterAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import {
   browserCallExtension,
@@ -55,6 +55,7 @@ import {
 } from "../../src/browser-call/browser-call";
 import { netCalls } from "../../src/net-state/net-changes";
 import {
+  migrateConversationsSchema,
   postgresConversationExists,
   postgresConversationStorage,
 } from "../../src/server/conversation-storage";
@@ -73,6 +74,8 @@ const poolConfig = postgresConfigFromEnvironment();
 const admin = new Pool({ ...poolConfig, max: 1 });
 const origin = "http://durable.test";
 afterAll(() => admin.end());
+// The server's start migrates the schema; these servers are built without it.
+beforeAll(() => migrateConversationsSchema(admin));
 
 /** A server tool that runs until it is aborted: a task a crash cuts off on every restart. */
 const hangTool = defineTool({

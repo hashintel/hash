@@ -41,10 +41,11 @@ import {
 import { obj } from "@earendil-works/pi-schema";
 import { DefaultChatTransport, type UIMessage, type UIMessageChunk } from "ai";
 import { Pool, type PoolClient } from "pg";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 
 import {
   conversationsSchema,
+  migrateConversationsSchema,
   postgresConversationExists,
 } from "../../src/server/conversation-storage";
 import { createDurableAgentsServer } from "../../src/server/durable-agents-server";
@@ -64,6 +65,8 @@ const context = BACKGROUND_CONTEXT;
 const poolConfig = postgresConfigFromEnvironment();
 const admin = new Pool({ ...poolConfig, max: 1 });
 afterAll(() => admin.end());
+// The server's start migrates the schema; these servers are built without it.
+beforeAll(() => migrateConversationsSchema(admin));
 
 /** Long enough for a new connection to the compose Postgres; a held one is never freed within it. */
 const waitMs = 1000;

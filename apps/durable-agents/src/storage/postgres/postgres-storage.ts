@@ -480,8 +480,10 @@ export type OpenPostgresStorageOptions = {
  *
  * One storage owns a key at a time. Opening takes ownership from whichever storage held it: that storage's next commit
  * fails, which fails its Session, so a process that lost the key stops writing instead of corrupting it. `readOnly`
- * opens an existing storage without taking ownership or writing anything, for a read-only Harness; its commits fail the
- * same way, and a storage that does not exist is refused rather than created. `claimPostgresStorage` takes
+ * opens an existing storage without taking ownership or writing anything, for a read-only Harness: it issues no DDL,
+ * so `schema` must already be migrated (`migratePostgresSchema`), and needs only `SELECT` on the tables. Its commits
+ * are refused before they open a transaction or take a lock, and a storage that does not exist is refused rather than
+ * created. A storage opened to own migrates `schema` first, once per pool. `claimPostgresStorage` takes
  * ownership only from an owner that is gone.
  *
  * Pi Durable fails the Session on any error a Storage method throws, so the storage retries its own transient failures
@@ -546,7 +548,10 @@ const openStorage = async (
     pool.on("error", () => {});
   }
   try {
-    await migratePostgresSchema({ pool, schema: options.schema });
+    // A reader issues no DDL: it reads a schema a writer or the server's start has migrated.
+    if (ownerToken !== undefined) {
+      await migratePostgresSchema({ pool, schema: options.schema });
+    }
     const opened = await inTransaction(pool, "BEGIN", async (client) => {
       let storage: { storage_id: string } | undefined;
       if (ownerToken === undefined) {
@@ -769,6 +774,12 @@ export class PostgresStorage implements Storage {
     receive: (index: number, seq: Seq) => void,
     context: Context,
   ): Promise<CommitResult> {
+    if (this.ownerToken === undefined) {
+      // Before any transaction, so a reader's commit takes no lock and needs no privilege beyond `SELECT`.
+      throw new Error(
+        `Postgres storage ${this.name()} was opened read-only and cannot commit`,
+      );
+    }
     return this.admit(async () => {
       let commitSent = false;
       const { seqs, refused, candidateNextId } = await this.retrying(
@@ -823,11 +834,6 @@ export class PostgresStorage implements Storage {
         );
         if (metadata === undefined) {
           throw new Error("Durable Postgres metadata is missing");
-        }
-        if (this.ownerToken === undefined) {
-          throw new Error(
-            `Postgres storage ${this.name()} was opened read-only and cannot commit`,
-          );
         }
         if (metadata.owner_token !== this.ownerToken) {
           throw new Error(

@@ -37,6 +37,9 @@
  * only a request whose `Host` is its own loopback authority (`serveNode`'s
  * `loopbackHostOnly`), and answers any other 421.
  *
+ * The server migrates the conversations' schema once as it starts, before it
+ * listens (`migrateConversationsSchema`), so no request issues DDL.
+ *
  * The process keeps a heartbeat (`startProcessHeartbeat`) from start until
  * its conversations are closed, so no other process's sweep takes over a
  * conversation it has open. With `sweep`, the process also resumes
@@ -77,6 +80,7 @@ import {
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
 import { isPoolConnectTimeout } from "../storage/postgres/postgres-config";
 import {
+  migrateConversationsSchema,
   postgresConversationClaim,
   postgresConversationExists,
   postgresConversationHeartbeat,
@@ -250,6 +254,8 @@ const admitBinding = async (
 export const startDurableAgentsServer = async (
   options: StartDurableAgentsServerOptions,
 ) => {
+  // Once, before anything reads the tables or the server listens: no request issues DDL.
+  await migrateConversationsSchema(options.pool);
   const { agent, extensions, clientToolNames, installBoundSave } =
     createHashAgent();
   const entry =

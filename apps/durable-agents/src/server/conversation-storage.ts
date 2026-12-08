@@ -115,21 +115,30 @@ export const postgresConversationHeartbeat = (
   schema: string = conversationsSchema,
 ) => postgresProcessHeartbeat({ pool, schema, processId });
 
-/** Whether a conversation's storage row exists: one read, creating no storage. */
+/**
+ * Bring `schema` to the current tables (`migratePostgresSchema`): the server
+ * does it once as it starts, before it listens, so no request issues DDL and a
+ * read (`postgresConversationExists`, a read-only open) finds the tables.
+ */
+export const migrateConversationsSchema = (
+  pool: Pool,
+  schema: string = conversationsSchema,
+) => migratePostgresSchema({ pool, schema });
+
+/**
+ * Whether a conversation's storage row exists: one read, creating no storage
+ * and issuing no DDL, in a schema `migrateConversationsSchema` has migrated.
+ */
 export const postgresConversationExists = (
   pool: Pool,
   schema: string = conversationsSchema,
 ): ConversationStorageExists => {
   const tables = createPostgresTables(schema);
-  return async (conversationId) => {
-    await migratePostgresSchema({ pool, schema });
-    return (
-      (
-        await pool.query(
-          `SELECT 1 FROM ${tables.durableStorages} WHERE storage_key = $1`,
-          [conversationId],
-        )
-      ).rowCount === 1
-    );
-  };
+  return async (conversationId) =>
+    (
+      await pool.query(
+        `SELECT 1 FROM ${tables.durableStorages} WHERE storage_key = $1`,
+        [conversationId],
+      )
+    ).rowCount === 1;
 };
