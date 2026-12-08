@@ -650,6 +650,7 @@ __metadata:
     "@local/hash-graph-sdk": "workspace:*"
     "@local/hash-graph-store": "workspace:*"
     "@local/hash-isomorphic-utils": "workspace:*"
+    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@mantine/hooks": "npm:8.3.5"
     "@mui/icons-material": "npm:5.18.0"

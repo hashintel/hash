@@ -29,7 +29,9 @@ import {
 } from "@hashintel/petrinaut";
 import { createBrowserOptimization } from "@hashintel/petrinaut-core/browser-optimization";
 import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
+import runtimeLock from "@local/petrinaut-optimizer-core/runtime-lock.json";
 
+import { hostedPyodideDirectory } from "../../../../../../scripts/hosted-pyodide-directory";
 import { brunchAgentOrigin } from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";
 import { useBrunchHashGraphReadTools } from "./process-petrinaut/brunch-hash-graph-reads";
@@ -44,7 +46,9 @@ import type { EntityId, UserId } from "@blockprotocol/type-system";
  * again.
  *
  * Pyodide, its packages, Optuna and colorlog load from this origin, where
- * `scripts/stage-pyodide.ts` puts them; the build fails when the npm package
+ * `scripts/stage-pyodide.ts` puts them, in the directory
+ * `scripts/hosted-pyodide-directory.ts` names for the npm `pyodide` version
+ * and the optimizer's runtime lock; the build fails when the npm package
  * isn't the version the optimizer locks. The URL is absolute because the
  * worker would resolve a relative one against its own script under
  * `/_next/static/`. The editor never renders on the server, so `window` is
@@ -52,7 +56,10 @@ import type { EntityId, UserId } from "@blockprotocol/type-system";
  */
 const browserOptimization = createBrowserOptimization({
   pyodide: {
-    indexURL: `${window.location.origin}/pyodide/v${pyodidePackage.version}/`,
+    indexURL: `${window.location.origin}/pyodide/${hostedPyodideDirectory({
+      pyodideVersion: pyodidePackage.version,
+      packages: runtimeLock.packages,
+    })}/`,
   },
 });
 

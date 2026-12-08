@@ -14,9 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   planPyodideStaging,
-  removeOtherVersions,
+  removeUnplannedFiles,
   stageWheel,
-} from "./stage-pyodide";
+} from "./pyodide-staging";
 
 const npmLock = {
   info: { python: "3.14.2" },
@@ -76,7 +76,18 @@ describe("planPyodideStaging", () => {
       pinnedWheels,
     });
 
-    expect(plan.directory).toBe("v314.0.6");
+    expect(plan.directory).toBe("v314.0.6-optuna-5.0.0");
+    expect(plan.fileNames).toEqual([
+      "pyodide.mjs",
+      "pyodide.asm.mjs",
+      "pyodide.asm.wasm",
+      "python_stdlib.zip",
+      "pyodide-lock.json",
+      "numpy-2.4.6-wasm32.whl",
+      "libopenblas-0.3.26.zip",
+      "micropip-0.11.1-py3-none-any.whl",
+      "optuna-5.0.0-py3-none-any.whl",
+    ]);
     expect(plan.hostedLock).toEqual({
       ...npmLock,
       packages: {
@@ -184,6 +195,52 @@ describe("planPyodideStaging", () => {
       }),
     ).toThrow(/scipy/);
   });
+
+  it.each([
+    "../escape-1.0.0-py3-none-any.whl",
+    "nested/numpy-2.4.6-wasm32.whl",
+    "..\\numpy-2.4.6-wasm32.whl",
+    "/abs/numpy-2.4.6-wasm32.whl",
+    "numpy-2.4.6-wasm32.tar.gz",
+    "numpy-2.4.6-wasm32.whl?x=1",
+    "",
+  ])(
+    "fails when npm's lock names the file %j for a package to stage",
+    (fileName) => {
+      expect(() =>
+        planPyodideStaging({
+          runtimeLock,
+          npmPyodideVersion: "314.0.6",
+          npmLock: {
+            ...npmLock,
+            packages: {
+              ...npmLock.packages,
+              numpy: { ...npmLock.packages.numpy, file_name: fileName },
+            },
+          },
+          pinnedWheels,
+        }),
+      ).toThrow(/numpy.*not a plain \.whl or \.zip file name/);
+    },
+  );
+
+  it.each([
+    "https://files.pythonhosted.org/packages/90/e5/optuna-5.0.0.tar.gz",
+    "https://files.pythonhosted.org/packages/90/e5/..%2Foptuna-5.0.0-py3-none-any.whl",
+    "https://files.pythonhosted.org/packages/",
+  ])(
+    "fails when a pinned wheel's URL %s ends in no plain wheel name",
+    (url) => {
+      expect(() =>
+        planPyodideStaging({
+          runtimeLock,
+          npmPyodideVersion: "314.0.6",
+          npmLock,
+          pinnedWheels: { optuna: { ...pinnedWheels.optuna, url } },
+        }),
+      ).toThrow(/optuna.*not a plain \.whl or \.zip file name/);
+    },
+  );
 });
 
 describe("stageWheel", () => {
@@ -237,9 +294,65 @@ describe("stageWheel", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  const noDelay = { retryDelayMs: 0 };
+
+  it.each([
+    ["a network error", () => Promise.reject(new TypeError("fetch failed"))],
+    [
+      "a timeout",
+      () =>
+        Promise.reject(
+          new DOMException("The operation timed out.", "TimeoutError"),
+        ),
+    ],
+    ["a 503", () => Promise.resolve(new Response(null, { status: 503 }))],
+  ])("retries after %s and stages the wheel", async (_case, failure) => {
+    fetchMock
+      .mockImplementationOnce(failure)
+      .mockImplementationOnce(failure)
+      .mockResolvedValueOnce(new Response(body));
+
+    await stageWheel(wheel, directory, noDelay);
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(
+      new Uint8Array(await readFile(path.join(directory, wheel.fileName))),
+    ).toEqual(body);
+  });
+
+  it("fails naming the URL and the attempt count when every attempt fails", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response(null, { status: 502 })),
+    );
+
+    await expect(stageWheel(wheel, directory, noDelay)).rejects.toThrow(
+      `Fetching ${wheel.url} failed with status 502 after 3 attempts`,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(await readdir(directory)).toEqual([]);
+  });
+
+  it("does not retry a 4xx", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
+
+    await expect(stageWheel(wheel, directory, noDelay)).rejects.toThrow(
+      `Fetching ${wheel.url} failed with status 404 after 1 attempt`,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a sha256 mismatch", async () => {
+    fetchMock.mockResolvedValue(new Response("tampered bytes"));
+
+    await expect(stageWheel(wheel, directory, noDelay)).rejects.toThrow(
+      /is pinned/,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
-describe("removeOtherVersions", () => {
+describe("removeUnplannedFiles", () => {
   let pyodideRoot: string;
 
   beforeEach(async () => {
@@ -250,24 +363,41 @@ describe("removeOtherVersions", () => {
     await rm(pyodideRoot, { recursive: true, force: true });
   });
 
-  it("removes directories staged for other versions and keeps the rest", async () => {
-    for (const version of ["v314.0.5", "v314.0.6", "v0.29.3"]) {
-      await mkdir(path.join(pyodideRoot, version));
-      await writeFile(path.join(pyodideRoot, version, "pyodide.mjs"), "");
+  it("leaves exactly the planned files in the planned directory", async () => {
+    const directory = "v314.0.6-optuna-5.0.1";
+    for (const other of ["v314.0.6", "v314.0.6-optuna-5.0.0", "vendor"]) {
+      await mkdir(path.join(pyodideRoot, other));
+      await writeFile(path.join(pyodideRoot, other, "pyodide.mjs"), "");
     }
-    await mkdir(path.join(pyodideRoot, "vendor"));
-    await mkdir(path.join(pyodideRoot, "v2-notes"));
-    await writeFile(path.join(pyodideRoot, "v314.0.4.txt"), "");
+    await writeFile(path.join(pyodideRoot, "notes.txt"), "");
+    await mkdir(path.join(pyodideRoot, directory, "stray"), {
+      recursive: true,
+    });
+    for (const file of [
+      "pyodide.mjs",
+      "optuna-5.0.1-py3-none-any.whl",
+      // An earlier plan's Optuna, a dropped distribution package and a core
+      // file no longer copied.
+      "optuna-5.0.0-py3-none-any.whl",
+      "tqdm-4.67.1-py3-none-any.whl",
+      "pyodide.js",
+    ]) {
+      await writeFile(path.join(pyodideRoot, directory, file), "");
+    }
 
-    await removeOtherVersions(pyodideRoot, "v314.0.6");
+    await removeUnplannedFiles({
+      pyodideRoot,
+      directory,
+      fileNames: [
+        "pyodide.mjs",
+        "pyodide-lock.json",
+        "optuna-5.0.1-py3-none-any.whl",
+      ],
+    });
 
-    expect((await readdir(pyodideRoot)).sort()).toEqual([
-      "v2-notes",
-      "v314.0.4.txt",
-      "v314.0.6",
-      "vendor",
-    ]);
-    expect(await readdir(path.join(pyodideRoot, "v314.0.6"))).toEqual([
+    expect(await readdir(pyodideRoot)).toEqual([directory]);
+    expect((await readdir(path.join(pyodideRoot, directory))).sort()).toEqual([
+      "optuna-5.0.1-py3-none-any.whl",
       "pyodide.mjs",
     ]);
   });
