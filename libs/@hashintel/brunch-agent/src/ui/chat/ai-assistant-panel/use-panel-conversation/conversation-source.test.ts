@@ -25,7 +25,7 @@ const inputsOf = (overrides: Partial<BridgeViewInputs>): BridgeViewInputs => ({
   noReplyMessageId: null,
   failedMessageId: null,
   sendingMessageId: null,
-  sentMessageUnseen: false,
+  awaitingReplyToSend: false,
   unconfirmedMessageId: null,
   stopPending: false,
   calls: noCalls,
@@ -251,12 +251,12 @@ describe("the bridge's system notes and spoken lines", () => {
     expect(statusOf(inputs, "v1")).toEqual({ type: "complete" });
   });
 
-  test("nothing runs while this page's send isn't in the conversation's messages yet", () => {
-    // The AI SDK publishes a new message up to 80 ms after the send begins.
+  test("nothing runs while this page's send awaits its reply", () => {
+    // The display may not show the sent message yet, or at all.
     const inputs = inputsOf({
       messages: [user("u1"), assistant("a1")],
       isRunning: true,
-      sentMessageUnseen: true,
+      awaitingReplyToSend: true,
     });
     expect(statusOf(inputs, "a1")).toEqual({ type: "complete" });
   });

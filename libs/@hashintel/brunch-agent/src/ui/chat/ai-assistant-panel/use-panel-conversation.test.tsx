@@ -1258,6 +1258,93 @@ describe("usePanelConversation's response while a send is out", () => {
     ).not.toContain("running");
   });
 
+  const leavesOutNext = (messages: PetrinautAiMessage[]) =>
+    messages.filter(
+      (message) =>
+        !(
+          message.role === "user" &&
+          message.parts.some(
+            (part) => part.type === "text" && part.text === "Next",
+          )
+        ),
+    );
+
+  test.each([
+    ["when the host's display leaves the sent message out", leavesOutNext],
+    ["when the display shows every message", undefined],
+  ])(
+    "the previous answer stays complete until the reply's first chunk, and the reply runs from it, %s",
+    async (_display, mapMessagesForDisplay) => {
+      let writeReply = (_chunks: UIMessageChunk[]) => {};
+      const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+        async () =>
+          new ReadableStream<UIMessageChunk>({
+            start(controller) {
+              writeReply = (chunks) => {
+                for (const chunk of chunks) controller.enqueue(chunk);
+              };
+            },
+          }),
+      );
+      const { result } = renderConversation({
+        transport: { reconnectToStream: async () => null, sendMessages },
+        messages: history,
+        ...(mapMessagesForDisplay === undefined
+          ? {}
+          : { mapMessagesForDisplay }),
+      });
+      const published: ReturnType<typeof result.current.source.getView>[] = [];
+      result.current.source.subscribe(() => {
+        published.push(result.current.source.getView());
+      });
+      const previousAnswerStatuses = () =>
+        published.flatMap((view) =>
+          view.messages.flatMap((message) =>
+            message.id === "a0" && message.role === "assistant"
+              ? [message.status.type]
+              : [],
+          ),
+        );
+
+      act(() => {
+        result.current.panel.submitUserText("Next");
+      });
+      await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+      // Past the AI SDK's 80 ms hold, so the conversation's own messages hold
+      // the send while its reply hasn't begun.
+      await act(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(resolve, 120);
+          }),
+      );
+      expect(result.current.panel.status).toBe("submitted");
+      expect(previousAnswerStatuses()).not.toContain("running");
+      expect(
+        result.current.source
+          .getView()
+          .messages.find((message) => message.id === "a0"),
+      ).toMatchObject({ status: { type: "complete" } });
+
+      act(() => {
+        writeReply([{ type: "start", messageId: "a1" }]);
+      });
+      await waitFor(() =>
+        expect(lastMessageOf(result)).toMatchObject({
+          id: "a1",
+          role: "assistant",
+          status: { type: "running" },
+        }),
+      );
+      expect(previousAnswerStatuses()).not.toContain("running");
+      expect(
+        result.current.source
+          .getView()
+          .messages.find((message) => message.id === "a0"),
+      ).toMatchObject({ status: { type: "complete" } });
+    },
+  );
+
   test("the reply runs while it streams when the host's display leaves the sent message out", async () => {
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
       openStream(streamingText("Fresh reply")),
