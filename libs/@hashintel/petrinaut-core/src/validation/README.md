@@ -12,8 +12,9 @@ for places, transitions, component instances, token types, differential
 equations, components, metrics and scenarios, and snake_case for parameters,
 token attributes and scenario parameters, 32 characters at most. `validateEntityName`
 checks a text, `formatEntityName` and `uniqueEntityName` turn any text into a
-free name, and `entityNameSchema` is the Zod schema the entity schemas use, so
-an action refuses a name that breaks the rule.
+free name, `settleEntityNames` gives each entity of one namespace the name it
+takes there, and `entityNameSchema` is the Zod schema the entity schemas use,
+so an action refuses a name that breaks the rule.
 
 `check-entity-names.ts` reads the names of a document as namespaces. A net is
 one namespace whatever the kind: its places, transitions, component instances,
@@ -24,8 +25,10 @@ their own. `validateEntityNameAt` says whether a text can name an entity where
 it is, `takenEntityNames` gives the names a new entity cannot take there, and
 `checkEntityNames` lists every entity whose name cannot stand, which the
 Diagnostics tab shows. An action refuses the edit that gives a name to one
-more entity of a namespace than had it before, so a name a loaded document
-already shares stays until one of its holders is renamed.
+more entity of a namespace than had it before. The loaders of
+[the file format](layer:core.file-format) settle the names of what they read,
+so a shared name reaches a document only through a handle that does not, or
+through a merge. It then stays until one of its holders is renamed.
 
 `title.ts` holds the optional free text a reader sees in place of the name,
 and `entityLabel`, which gives the title or, without one, the name.

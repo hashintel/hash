@@ -123,6 +123,16 @@ proper.
   handle converts its document the same way before `doc()` returns it.
   Mutations, commands and assistant tools convert the ids they receive, so a
   document that keeps older ids misses those lookups.
+- **Names follow the rule of their kind and are unique in their namespace.**
+  `normalizeSDCPN` and `createJsonDocHandle` settle the names of the document
+  they are given with `normalizeEntityNames`: a name that is any other text
+  is written in the case of its kind, a name another entity of the namespace
+  has takes a number, the name the entity came with becomes its `title`, and
+  the code that read it is rewritten. No id changes, and a document whose
+  names stand is returned as it is. `migrateSDCPN` does what `normalizeSDCPN`
+  does and also returns the entities that took another name. A custom handle
+  settles its document the same way before `doc()` returns it. Where it does
+  not, the editor lists each name under **Names** in Diagnostics.
 - **`subscribe` returns an unsubscribe function** and tolerates it being
   called after disposal.
 
@@ -186,7 +196,7 @@ for a plain place. `endpoint` is the explicit form and is required for
 component ports: `{ kind: "place", placeId }` or
 `{ kind: "componentPort", componentInstanceId, portPlaceId }`.
 
-`normalizeSDCPN()` fills defaults and converts ids, and checks nothing else: an arc naming a missing
+`normalizeSDCPN()` fills defaults, converts ids and settles names, and checks nothing else: an arc naming a missing
 place, a duplicate id, or a non-finite weight passes through and fails later,
 inside the simulation engine. The file-import path
 (`parseSDCPNFile`) validates; the handle path does not. See

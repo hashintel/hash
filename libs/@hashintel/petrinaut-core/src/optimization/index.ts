@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { constraintListSchema } from "../constraints/constraint";
 import { petrinautIdSchema } from "../document/petrinaut-id";
-import { parseSDCPNFile } from "../file-format/parse-sdcpn-file";
+import { parseSDCPNSnapshot } from "../file-format/parse-sdcpn-file";
 import { sdcpnSchema } from "../file-format/types";
 
 import type { AbortSignalLike } from "../environment/environment";
@@ -174,7 +174,12 @@ const optimizationModelSchema = z
     definition: sdcpnSchema,
   })
   .transform((model, context) => {
-    const parsed = parseSDCPNFile({ ...model.definition, title: model.title });
+    // The bindings of the scenario name its parameters, so names stay as
+    // written: a generated one need not follow the rule of its kind.
+    const parsed = parseSDCPNSnapshot({
+      ...model.definition,
+      title: model.title,
+    });
     if (!parsed.ok) {
       context.addIssue({ code: "custom", message: parsed.error });
       return z.NEVER;

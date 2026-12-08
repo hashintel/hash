@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { isSDCPNEqual } from "../document/deep-equal";
 import { toPetrinautId } from "../document/petrinaut-id";
-import { normalizeSDCPN } from "./sdcpn-input";
+import { migrateSDCPN, normalizeSDCPN } from "./sdcpn-input";
 
 import type { SDCPN } from "../types/sdcpn";
 import type { SDCPNInput } from "./sdcpn-input";
@@ -306,6 +306,53 @@ describe("normalizeSDCPN", () => {
     };
 
     expect(isSDCPNEqual(normalizeSDCPN(complete), complete)).toBe(true);
+  });
+});
+
+describe("migrateSDCPN", () => {
+  const older: SDCPNInput = {
+    places: [
+      { id: "p1", name: "Waiting line", x: 0, y: 0 },
+      { id: "p2", name: "Served", x: 0, y: 0 },
+    ],
+    transitions: [
+      {
+        id: "t1",
+        name: "Served",
+        inputArcs: [{ placeId: "p1" }],
+        outputArcs: [{ placeId: "p2" }],
+        lambdaCode: 'return input["Waiting line"].length > 0;',
+        x: 0,
+        y: 0,
+      },
+    ],
+  };
+
+  it("brings the names of an older net to the rule under the ids it had", () => {
+    const { sdcpn, nameChanges } = migrateSDCPN(older);
+
+    expect(sdcpn.places).toMatchObject([
+      { id: idOf("p1"), name: "WaitingLine", title: "Waiting line" },
+      { id: idOf("p2"), name: "Served" },
+    ]);
+    expect(sdcpn.transitions[0]).toMatchObject({
+      id: idOf("t1"),
+      name: "Served2",
+      title: "Served",
+      inputArcs: [{ placeId: idOf("p1") }],
+      lambdaCode: "return input.WaitingLine.length > 0;",
+    });
+    expect(nameChanges?.renamed.map(({ from, to }) => [from, to])).toEqual([
+      ["Waiting line", "WaitingLine"],
+      ["Served", "Served2"],
+    ]);
+    expect(isSDCPNEqual(normalizeSDCPN(older), sdcpn)).toBe(true);
+  });
+
+  it("reports no change for a net whose names stand", () => {
+    const { sdcpn } = migrateSDCPN(older);
+
+    expect(migrateSDCPN(sdcpn)).toEqual({ sdcpn, nameChanges: null });
   });
 });
 

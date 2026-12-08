@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../document/equation-arity";
 import { toPetrinautId } from "../document/petrinaut-id";
-import { parseSDCPNFile } from "./parse-sdcpn-file";
+import { parseSDCPNFile, parseSDCPNSnapshot } from "./parse-sdcpn-file";
 
 const idOf = toPetrinautId;
 
@@ -407,6 +407,80 @@ describe("parseSDCPNFile", () => {
       if (!result.ok) return;
       expect("version" in result.sdcpn).toBe(false);
       expect("meta" in result.sdcpn).toBe(false);
+    });
+  });
+
+  describe("names", () => {
+    it("brings each name to the rule of its kind and says what changed", () => {
+      const result = parseSDCPNFile({
+        version: 1,
+        ...minimalSDCPN,
+        transitions: [
+          {
+            ...minimalTransition,
+            lambdaCode: 'return input["Place 1"].length > 0;',
+          },
+        ],
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.sdcpn.places[0]).toMatchObject({
+        id: idOf("p1"),
+        name: "Place1",
+        title: "Place 1",
+      });
+      expect(result.sdcpn.transitions[0]).toMatchObject({
+        name: "Transition1",
+        title: "Transition 1",
+        lambdaCode: "return input.Place1.length > 0;",
+      });
+      expect(result.nameChanges).toEqual({
+        renamed: [
+          {
+            kind: "place",
+            componentId: null,
+            id: idOf("p1"),
+            from: "Place 1",
+            to: "Place1",
+          },
+          {
+            kind: "transition",
+            componentId: null,
+            id: idOf("t1"),
+            from: "Transition 1",
+            to: "Transition1",
+          },
+        ],
+        unrewritten: [],
+      });
+    });
+
+    it("reports no change where every name of the file stands", () => {
+      const result = parseSDCPNFile({
+        version: 1,
+        title: "Test Net",
+        places: [{ ...minimalPlace, name: "Queue" }],
+        transitions: [{ ...minimalTransition, name: "Serve" }],
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.nameChanges).toBeNull();
+    });
+  });
+
+  describe("a snapshot", () => {
+    it("is read like a file, with every name left as written", () => {
+      const result = parseSDCPNSnapshot({ version: 1, ...minimalSDCPN });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.sdcpn.places[0]).toEqual({
+        ...minimalPlace,
+        id: idOf("p1"),
+      });
+      expect(result.nameChanges).toBeNull();
     });
   });
 

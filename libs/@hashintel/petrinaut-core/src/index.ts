@@ -73,6 +73,11 @@ export {
   type PetrinautNonSemanticPart,
 } from "./document/hash-petrinaut-document";
 export { getNodeConnections } from "./document/get-connections";
+export type {
+  CodePart,
+  NameChangeEffects,
+  UnrewrittenCode,
+} from "./document/code-names";
 
 // --- Entity schemas: core.schemas ---
 export {
@@ -82,7 +87,12 @@ export {
 } from "./schemas/entity-schemas";
 
 // --- File format: core.file-format ---
-export { normalizeSDCPN } from "./file-format/sdcpn-input";
+export { migrateSDCPN, normalizeSDCPN } from "./file-format/sdcpn-input";
+export {
+  normalizeEntityNames,
+  type EntityNameChange,
+  type EntityNameChanges,
+} from "./file-format/normalize-entity-names";
 export { migrateLegacyComponentKeys } from "./file-format/legacy/migrate-legacy-component-keys";
 export type {
   SDCPNInput,
@@ -860,6 +870,7 @@ export {
   isEntityName,
   isReservedEntityName,
   newEntityName,
+  settleEntityNames,
   uniqueEntityName,
   validateEntityName,
   type EntityNameCase,

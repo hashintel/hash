@@ -2,6 +2,10 @@ import { canonicalizePetrinautIds } from "../document/petrinaut-id";
 import { migrateLegacyComponentKeys } from "./legacy/migrate-legacy-component-keys";
 import { migrateLegacyDynamics } from "./legacy/migrate-legacy-dynamics";
 import { migrateLegacyNameKeys } from "./legacy/migrate-legacy-name-keys";
+import {
+  normalizeEntityNames,
+  type EntityNameChanges,
+} from "./normalize-entity-names";
 
 import type {
   ArcEndpoint,
@@ -159,8 +163,17 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  * saved before its components went by that name
  * ({@link migrateLegacyComponentKeys}), and one saved before a parameter's
  * `variableName` was its `name` ({@link migrateLegacyNameKeys}).
+ *
+ * Last, every name is brought to the rule of its kind and made the only one
+ * of its namespace ({@link normalizeEntityNames}). No id changes, so what a
+ * host stored against an id still finds its entity. `nameChanges` lists the
+ * entities that took another name and the code that could not follow, and
+ * is null where every name stood.
  */
-export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
+export function migrateSDCPN(rawInput: SDCPNInput): {
+  sdcpn: SDCPN;
+  nameChanges: EntityNameChanges | null;
+} {
   const input = migrateLegacyDynamics(
     migrateLegacyNameKeys(migrateLegacyComponentKeys(rawInput)),
   );
@@ -259,5 +272,12 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
     result.implementations = input.implementations;
   }
 
-  return canonicalizePetrinautIds(result);
+  return normalizeEntityNames(canonicalizePetrinautIds(result));
 }
+
+/**
+ * The document {@link migrateSDCPN} gives, for a caller that has no use for
+ * what happened to the names.
+ */
+export const normalizeSDCPN = (input: SDCPNInput): SDCPN =>
+  migrateSDCPN(input).sdcpn;

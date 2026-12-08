@@ -1420,11 +1420,15 @@ describe("Petrinaut core actions", () => {
       expect(instance.definition.get().parameters).toHaveLength(1);
     });
 
-    test("stays where a document was loaded with it, and no edit adds to it", () => {
-      const instance = createInstance({
-        ...emptySDCPN,
-        places: [queue, { ...queue, id: "place-queue-2" }],
+    test("stays where a document came to hold it, and no edit adds to it", () => {
+      const document = createJsonDocHandle({
+        initial: cloneSDCPN({ ...emptySDCPN, places: [queue] }),
       });
+      // What a host or a merge writes to the document passes no action.
+      document.change((draft) => {
+        draft.places.push({ ...queue, id: toPetrinautId("place-queue-2") });
+      });
+      const instance = createPetrinaut({ document });
 
       // Another field of an entity that shares its name can change.
       instance.mutations.updatePlace({

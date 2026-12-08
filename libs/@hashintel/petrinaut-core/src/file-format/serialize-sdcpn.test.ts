@@ -13,7 +13,7 @@ const sourceDocument = {
   places: [
     {
       id: "p1",
-      name: "Place 1",
+      name: "Place1",
       colorId: null,
       dynamicsEnabled: false,
       x: 100,
@@ -23,7 +23,7 @@ const sourceDocument = {
   transitions: [
     {
       id: "t1",
-      name: "Transition 1",
+      name: "Transition1",
       inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
       outputArcs: [],
       lambdaType: "predicate",
@@ -36,13 +36,13 @@ const sourceDocument = {
   components: [
     {
       id: "component1",
-      name: "Component 1",
+      name: "Component1",
       description: "A component",
       metadata: { origin: "test" },
       places: [
         {
           id: "port1",
-          name: "Port 1",
+          name: "Port1",
           colorId: null,
           dynamicsEnabled: false,
           isPort: true,
@@ -54,11 +54,11 @@ const sourceDocument = {
     },
     {
       id: "component2",
-      name: "Component 2",
+      name: "Component2",
       places: [
         {
           id: "inner1",
-          name: "Inner 1",
+          name: "Inner1",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -69,7 +69,7 @@ const sourceDocument = {
       componentInstances: [
         {
           id: "nested1",
-          name: "Nested 1",
+          name: "Nested1",
           component: { id: "component1" },
           x: 0,
           y: 0,
@@ -93,7 +93,7 @@ const sourceDocument = {
   componentInstances: [
     {
       id: "instance1",
-      name: "Instance 1",
+      name: "Instance1",
       component: { id: "component1" },
       x: 0,
       y: 0,

@@ -414,6 +414,153 @@ describe("paste — name deduplication", () => {
     expect(sdcpn.places[1]!.name).toBe("Place2");
     expect(sdcpn.places[2]!.name).toBe("Place3");
   });
+
+  it("rewrites the pasted code that reads a name the paste changed", () => {
+    const queue = {
+      id: "queue",
+      name: "Queue",
+      colorId: "customer",
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    };
+    const customer = {
+      id: "customer",
+      name: "Customer",
+      iconSlug: "circle",
+      displayColor: "#000000",
+      elements: [{ id: "wait", name: "wait", type: "real" as const }],
+    };
+    const rate = {
+      id: "rate",
+      name: "rate",
+      type: "real" as const,
+      defaultValue: "1",
+    };
+    const serve = {
+      id: "serve",
+      name: "Serve",
+      inputArcs: [
+        { placeId: "queue", weight: 1, type: "standard" as const },
+        { placeId: "elsewhere", weight: 1, type: "standard" as const },
+      ],
+      outputArcs: [],
+      lambdaType: "stochastic" as const,
+      lambdaCode:
+        "return input.Queue[0].wait > input.Elsewhere.length ? parameters.rate : 0;",
+      transitionKernelCode: "return {};",
+      x: 0,
+      y: 0,
+    };
+    const sdcpn: SDCPN = {
+      ...emptyNet(),
+      places: [queue],
+      transitions: [serve],
+      types: [customer],
+      parameters: [rate],
+    };
+
+    pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [queue],
+        transitions: [serve],
+        types: [customer],
+        parameters: [rate],
+      }),
+    );
+
+    expect(sdcpn.transitions[1]).toMatchObject({
+      name: "Serve2",
+      // `Elsewhere` was not copied, so the copy reads it as the original does.
+      lambdaCode:
+        "return input.Queue2[0].wait > input.Elsewhere.length ? parameters.rate_2 : 0;",
+    });
+    // The transition that was there reads what it read.
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(serve.lambdaCode);
+    expect(sdcpn.places[1]).not.toHaveProperty("title");
+  });
+
+  it("brings a name copied by an older build to the rule and keeps it as the title", () => {
+    const sdcpn = emptyNet();
+
+    pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [
+          {
+            id: "queue",
+            name: "Waiting line",
+            colorId: "customer",
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          },
+        ],
+        transitions: [
+          {
+            id: "serve",
+            name: "Serve",
+            inputArcs: [{ placeId: "queue", weight: 1, type: "standard" }],
+            outputArcs: [],
+            lambdaType: "predicate",
+            lambdaCode: 'return input["Waiting line"][0].waitTime > 2;',
+            transitionKernelCode: "return {};",
+            x: 0,
+            y: 0,
+          },
+        ],
+        types: [
+          {
+            id: "customer",
+            name: "Customer",
+            iconSlug: "circle",
+            displayColor: "#000000",
+            elements: [{ id: "wait", name: "waitTime", type: "real" }],
+          },
+        ],
+      }),
+    );
+
+    expect(sdcpn.places[0]).toMatchObject({
+      name: "WaitingLine",
+      title: "Waiting line",
+    });
+    expect(sdcpn.types[0]!.elements[0]).toMatchObject({ name: "wait_time" });
+    expect(sdcpn.types[0]!.elements[0]).not.toHaveProperty("title");
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      "return input.WaitingLine[0].wait_time > 2;",
+    );
+  });
+
+  it("leaves the payload as it was copied", () => {
+    const sdcpn = emptyNet();
+    sdcpn.places.push({
+      id: "existing",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    const payload = makePayload({
+      places: [
+        {
+          id: "queue",
+          name: "Queue",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+    });
+    const before = JSON.stringify(payload);
+
+    pastePayloadIntoSDCPN(sdcpn, payload);
+
+    expect(JSON.stringify(payload)).toBe(before);
+  });
 });
 
 // ---------------------------------------------------------------------------
