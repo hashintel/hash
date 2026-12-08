@@ -12,9 +12,9 @@
  *   tasks. A commit that writes a task marks the storage active itself, so a
  *   crash before the record lands hides no work.
  * - **Per process** (`startConversationSweep`): at start and then
- *   periodically, and at the earliest recorded wake, it opens through the
- *   registry the conversations whose recorded wake is active or due and that
- *   no live process has open, which recovers each and resumes its work.
+ *   periodically, it opens through the registry the conversations whose
+ *   recorded wake is active or due and that no live process has open, which
+ *   recovers each and resumes its work.
  *
  * A process that opens conversations in its own name keeps a heartbeat
  * (`startProcessHeartbeat`) until they are closed, whether or not it sweeps.
@@ -157,8 +157,6 @@ export type ProcessHeartbeat = {
 export type ConversationWakes = {
   /** Conversations that need a process now, other than `openHere` and those another live process owns. */
   due(query: SweepQuery): Promise<string[]>;
-  /** The earliest wake after `now` among the same conversations. */
-  next(query: SweepQuery): Promise<number | undefined>;
 };
 
 export type SweepQuery = {
@@ -172,7 +170,7 @@ export type SweepIntervals = {
   readonly heartbeatMs: number;
   /** How old another process's heartbeat is before its conversations are taken over: about three heartbeats. */
   readonly staleMs: number;
-  /** The longest gap between passes, whatever the recorded wakes say: how soon a stopped process's work is found. */
+  /** How often a pass runs: how soon a stopped process's work, or a sleep that came due while unowned, is found. */
   readonly sweepMs: number;
 };
 
@@ -216,12 +214,9 @@ export const startProcessHeartbeat = async (options: {
   };
 };
 
-/** Conversations a pass opens at once, so a restart with many to resume leaves the pool to requests too. */
-const sweepConcurrency = 4;
-
 /**
- * Start sweeping: run a pass now, at each recorded wake that comes due, and at
- * least every `sweepMs`. The process's heartbeat is not the sweep's: start it
+ * Start sweeping: run a pass now and then every `sweepMs`, each opening the
+ * due conversations one after another. The process's heartbeat is not the sweep's: start it
  * first (`startProcessHeartbeat`), since a pass opens conversations in this
  * process's name.
  */
@@ -259,37 +254,26 @@ export const startConversationSweep = async (options: {
   });
 
   const pass = async () => {
-    const due = await wakes.due(query());
-    let index = 0;
-    const opener = async () => {
-      for (;;) {
-        const conversationId = due[index++];
-        if (closed || conversationId === undefined) return;
-        try {
-          // One conversation after another in each opener.
-          // eslint-disable-next-line no-await-in-loop
-          await conversations.claim(conversationId, {
-            staleMs: intervals.staleMs,
-          });
-        } catch (error) {
-          onError(error, conversationId);
-        }
+    for (const conversationId of await wakes.due(query())) {
+      if (closed) return;
+      try {
+        // One conversation after another.
+        // eslint-disable-next-line no-await-in-loop
+        await conversations.claim(conversationId, {
+          staleMs: intervals.staleMs,
+        });
+      } catch (error) {
+        onError(error, conversationId);
       }
-    };
-    await Promise.all(Array.from({ length: sweepConcurrency }, opener));
-    return closed ? undefined : wakes.next(query());
+    }
   };
 
-  const schedule = (at: number | undefined) => {
+  const schedule = () => {
     clearTimeout(timer);
     if (closed) return;
-    const delayMs =
-      at === undefined
-        ? intervals.sweepMs
-        : Math.min(intervals.sweepMs, Math.max(0, at - now()));
     timer = setTimeout(() => {
       void sweep();
-    }, delayMs);
+    }, intervals.sweepMs);
     timer.unref();
   };
 
@@ -299,11 +283,11 @@ export const startConversationSweep = async (options: {
     passes = passes.then(async () => {
       if (closed) return;
       try {
-        schedule(await pass());
+        await pass();
       } catch (error) {
         onError(error);
-        schedule(undefined);
       }
+      schedule();
     });
     return passes;
   };

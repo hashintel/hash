@@ -201,10 +201,8 @@ test("the storages due are those active or due now, in scope, not open here, and
       "due-mine-not-open",
     ].toSorted(),
   );
-  expect(await wakes.next(query)).toBe(300);
 
   // Once `live` is stale, its storages count too.
-  expect(await wakes.next({ ...query, staleMs: 0 })).toBe(250);
   expect(await wakes.due({ ...query, staleMs: 0 })).toEqual(
     expect.arrayContaining(["due-live-owner", "due-open-here-lost"]),
   );
