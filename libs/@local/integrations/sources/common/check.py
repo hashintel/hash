@@ -13,6 +13,7 @@ side exists, and the two columns have the same type. Whether the values find a r
 the run step, on collected data.
 
 The step writes no file, and exits with 1 on a breaking difference or an issue of a reference.
+Without a vendor's name it checks every vendor.
 """
 
 import argparse
@@ -22,7 +23,7 @@ import sys
 import yaml
 
 from common import source_file
-from common.vendor import Vendor
+from common.vendor import VENDORS, Vendor
 
 
 def reference_issues(spec: dict) -> list[str]:
@@ -58,15 +59,18 @@ def reference_issues(spec: dict) -> list[str]:
     return issues
 
 
-def main(vendor: Vendor, arguments: argparse.Namespace) -> None:
+def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
+    """Print what the check finds for one vendor, and return whether the vendor passes."""
     source_path = vendor.source_path(arguments.version)
+    name = f"{vendor.folder.name}/{source_path.name}"
     spec = yaml.safe_load(source_path.read_text())
     generate = importlib.import_module(f"kinds.{vendor.kind}.generate")
     against = "what the vendor publishes now" if arguments.live else "the description in the folder"
     try:
         generated = generate.current(vendor, live=arguments.live, secret_from=arguments.secret_from)
     except KeyError as error:
-        sys.exit(f"{source_path.name} cannot be generated from {against}: {error.args[0]}")
+        print(f"{name} cannot be generated from {against}: {error.args[0]}")
+        return False
 
     issues = reference_issues(spec)
     if source_path.name != f"source.v{spec['x-version']}.yaml":
@@ -78,7 +82,7 @@ def main(vendor: Vendor, arguments: argparse.Namespace) -> None:
     tables = [table for table in spec["resources"] if "columns" in table]
     columns = sum(len(table["columns"]) for table in tables)
     print(
-        f"{source_path.name}: {columns} columns of {len(tables)} tables against {against}: "
+        f"{name}: {columns} columns of {len(tables)} tables against {against}: "
         f"{len(breaking)} breaking and {len(additive)} additive differences, {len(issues)} issues"
     )
     for description in breaking:
@@ -87,4 +91,15 @@ def main(vendor: Vendor, arguments: argparse.Namespace) -> None:
         print(f"  additive  {description}")
     for issue in issues:
         print(f"  issue     {issue}")
-    sys.exit(1 if breaking or issues else 0)
+    return not breaking and not issues
+
+
+def main(arguments: argparse.Namespace) -> None:
+    """Check the vendor that `arguments` names, or every vendor when they name none."""
+    names = (
+        [arguments.vendor]
+        if arguments.vendor
+        else sorted(path.parent.name for path in VENDORS.glob("*/vendor.yaml"))
+    )
+    failed = [name for name in names if not passes(Vendor.load(name), arguments)]
+    sys.exit(1 if failed else 0)

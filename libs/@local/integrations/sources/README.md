@@ -84,40 +84,70 @@ resources:
 
 A folder keeps every version: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed after it is written, so an integration that still collects with an older version keeps a file that describes its tables. `generate` writes the next version only when the content differs, and prints each difference as breaking or additive.
 
-## References
+## Tests
 
-A reference says that a column of one table holds the key of a row of another table: `issues.assignee_id` holds a `users.id`. Links between entities are built from references, so they are checked on two levels.
+A source file is tested in two ways. The static test reads definitions only. The live test collects real data.
 
-**Without data, by `check`.** This calls no API:
+### References
 
-- The referenced table exists in the file.
-- The column on each side exists in its table.
-- Both columns have the same type.
+A reference says that a column of one table holds the key of a row of another table: `issues.assignee_id` holds a `users.id`. Links between entities are built from references, so both tests look at them.
 
-A reference that names a column that is not there, or two columns that cannot be joined, fails the check.
+For GraphQL every reference is generated from the schema. For REST some follow from how the tables are filled, and the rest are declared in `vendor.yaml`. A declared reference can use any column: a GitHub comment names its issue by the issue's address, so the reference is from `issue_comments.issue_url` to `issues.url`.
 
-**On collected data, by `run`:**
+### Static test
 
-- Every value of a referencing column finds a row of the referenced table.
+```sh
+uv run sources.py check linear
+uv run sources.py check
+```
 
-The run step reports each reference as one of four:
+Without a name it checks every vendor. It needs no key, calls no API, and takes seconds. It generates the source file again in memory and compares the result with the file. With `--live` it generates from what the vendor publishes now. `--version` selects an older version. It exits with 1 when it finds a breaking difference or a broken reference in any vendor it checked.
 
-| Report                  | Meaning                                                              |
-| ----------------------- | -------------------------------------------------------------------- |
-| Resolved                | Every value found a row                                              |
-| Values without a row    | Some values point at nothing, with the count                         |
-| Not exercised           | No value was collected, so the reference is unproven, not confirmed  |
-| Left out                | One of the two tables was not collected in this run                  |
+It ensures:
 
-A collection that starts at a date, or that leaves tables out, misses rows that older rows point at. To test references, run without `--since`.
+- **Every column exists at the vendor.** The field is in the vendor's description, is not deprecated, and has the declared type and nullability.
+- **The file is current.** Generating again from `vendor.yaml` and the description would write the same file.
+- **Every reference can be joined.** The referenced table exists, the column on each side exists, and both columns have the same type.
+- **With `--live`: what the vendor changed** since the description was pinned, as breaking or additive.
 
-Where a reference comes from depends on the kind of API. For GraphQL every reference is generated from the schema. For REST some follow from how the tables are filled, and the rest are declared in `vendor.yaml`. A declared reference can use any column: a GitHub comment names its issue by the issue's address, so the reference is from `issue_comments.issue_url` to `issues.url`.
+It does not ensure:
 
-## What is checked
+- **That the API returns what its description says.** A description can be wrong or incomplete.
+- **That the values of a reference match.** Two text columns that never hold the same values pass. This matters for the references declared by hand.
+- **That a key can read a table,** or that paging and cursors work.
+- **Anything about data:** nulls, repeated keys, values without a row.
 
-- **`check`** generates the source file again in memory and compares it with the version. A breaking difference means the version relies on something the description no longer supports: a field that is gone or deprecated, another type, another nullability. An additive difference is something the next version would take over. With `--live` the file is generated from what the vendor publishes now, which shows what the vendor changed since the description was pinned. It also checks the [references](#references) without data. The check is the same code for every kind of API.
-- **dlt** refuses a value of another type than declared, and a null in a column declared not null.
-- **`run`** checks the collected tables: no key repeats, and the [references](#references) resolve. The second collection shows that the cursors leave only changed rows to fetch, and each collection prints the requests it made.
+### Live test
+
+```sh
+LINEAR_API_KEY=... uv run sources.py run linear --secret-from LINEAR_API_KEY
+```
+
+It needs a real key and is run locally. It collects twice into a local DuckDB file and takes from seconds to minutes. It does not run in CI.
+
+It ensures, for the tenant and the tables that were collected:
+
+- **Each table can be fetched with this key.** A table that is refused is reported.
+- **Each value has the declared type,** and no column declared not null holds a null. dlt refuses such a row.
+- **No key repeats** in a table.
+- **The values of each reference find a row.** Each reference is reported as one of four:
+
+  | Report               | Meaning                                                             |
+  | -------------------- | ------------------------------------------------------------------- |
+  | Resolved             | Every value found a row                                             |
+  | Values without a row | Some values point at nothing, with the count                        |
+  | Not exercised        | No value was collected, so the reference is unproven, not confirmed |
+  | Left out             | One of the two tables was not collected in this run                 |
+
+- **The cursors work.** The second collection fetches only changed rows, and each collection prints the requests it made.
+
+It does not ensure:
+
+- **Anything about data the tenant does not hold.** A reference that was not exercised stays unproven, and another tenant's data can differ.
+- **Complete references in a partial run.** With `--since` or `--tables`, rows that older rows point at are missing, so values without a row are expected. Test references without `--since`.
+- **That every field of a response is declared.** For REST, a field that the file does not declare is dropped without a report.
+- **That deletions at the vendor are noticed.**
+- **The same result twice.** The numbers depend on the day's data.
 
 ## When a vendor changes its API
 

@@ -13,6 +13,7 @@
     uv run sources.py inventory github
     uv run sources.py generate github
     uv run sources.py check github
+    uv run sources.py check
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
 
 `pin`, `inventory` and `generate` are done by the code for the vendor's kind of API, which
@@ -51,7 +52,7 @@ def arguments_of() -> argparse.Namespace:
     generate.add_argument("vendor")
 
     check = steps.add_parser("check", help="check a source file against the description")
-    check.add_argument("vendor")
+    check.add_argument("vendor", nargs="?", help="the vendor to check; every vendor when omitted")
     check.add_argument(
         "--live", action="store_true", help="check against what the vendor publishes now"
     )
@@ -73,7 +74,10 @@ def arguments_of() -> argparse.Namespace:
     collect.add_argument("--tables", help="comma-separated table names; all tables when omitted")
     collect.add_argument("--data-dir", type=Path, help="keep the collected data in this folder")
     collect.add_argument("--version", **VERSION)
-    return parser.parse_args()
+    arguments = parser.parse_args()
+    if arguments.step == "check" and arguments.version and not arguments.vendor:
+        parser.error("--version needs the name of a vendor")
+    return arguments
 
 
 def main() -> None:
@@ -81,10 +85,10 @@ def main() -> None:
     if arguments.step == "run":
         run.main(arguments)
         return
-    vendor = Vendor.load(arguments.vendor)
     if arguments.step == "check":
-        check.main(vendor, arguments)
+        check.main(arguments)
         return
+    vendor = Vendor.load(arguments.vendor)
     importlib.import_module(f"kinds.{vendor.kind}.{arguments.step}").main(vendor, arguments)
 
 
