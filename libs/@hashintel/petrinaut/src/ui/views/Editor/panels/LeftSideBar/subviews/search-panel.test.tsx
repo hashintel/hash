@@ -35,18 +35,20 @@ vi.mock(
 
 afterEach(cleanup);
 
-const place = (id: string, name: string): Place => ({
+const place = (id: string, name: string, title?: string): Place => ({
   id,
   name,
+  ...(title === undefined ? {} : { title }),
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
   y: 0,
 });
 
-const transition = (id: string, name: string): Transition => ({
+const transition = (id: string, name: string, title?: string): Transition => ({
   id,
   name,
+  ...(title === undefined ? {} : { title }),
   inputArcs: [],
   outputArcs: [],
   lambdaType: "predicate",
@@ -70,8 +72,11 @@ const Wrapper = ({ children }: { children: ReactNode }) => {
         ...document,
         petriNetDefinition: {
           ...document.petriNetDefinition,
-          places: [place("p1", "Warehouse"), place("p2", "Workshop")],
-          transitions: [transition("t1", "Ship wares")],
+          places: [
+            place("p1", "Warehouse"),
+            place("p2", "Workshop", "Assembly hall"),
+          ],
+          transitions: [transition("t1", "ShipWares")],
         },
       }}
     >
@@ -119,7 +124,33 @@ describe("search panel", () => {
     type("war");
 
     expect(screen.getByText("2 matches")).toBeTruthy();
-    expect(resultNames().sort()).toEqual(["Ship waresNode", "WarehouseNode"]);
+    expect(resultNames().sort()).toEqual(["ShipWaresNode", "WarehouseNode"]);
+  });
+
+  it("finds an entity by its title and shows its name below it", () => {
+    renderSearch();
+
+    type("hall");
+
+    const row = screen.getByRole("option");
+    expect(row.textContent).toBe("Assembly hallWorkshopNode");
+    // The letters the query matched are marked in the title, and the name,
+    // which it did not match, is shown as it is.
+    expect(
+      [...row.querySelectorAll("span")]
+        .filter((span) => span.children.length === 0)
+        .map((span) => span.textContent),
+    ).toContain("hall");
+  });
+
+  it("marks the name of a titled entity where the query matches the name", () => {
+    renderSearch();
+
+    type("workshop");
+
+    expect(screen.getByRole("option").textContent).toBe(
+      "Assembly hallWorkshopNode",
+    );
   });
 
   it("says so when nothing matches", () => {

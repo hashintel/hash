@@ -39,9 +39,9 @@ import { useFocusGrid } from "../../../../../../worksheet/use-focus-grid";
 import { useTypePropertiesContext } from "../context";
 import {
   dimensionNameError,
+  dimensionNameOf,
   dimensionTypeOptions,
   nextDimensionName,
-  slugifyToIdentifier,
 } from "./dimensions";
 
 type Dimension = Color["elements"][number];
@@ -178,14 +178,14 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
       : (dimensionNameError(elements, element.id, text) ?? undefined);
   };
 
-  /** Saves the draft as an identifier; a refused name reverts. */
+  /** Saves the draft as the name it becomes; a refused name reverts. */
   const commitName = (element: Dimension) => {
     const text = draftOf(element);
     if (text === null) {
       return;
     }
     setDraft(null);
-    const name = slugifyToIdentifier(text);
+    const name = dimensionNameOf(text);
     if (
       name !== element.name &&
       dimensionNameError(elements, element.id, text) === null

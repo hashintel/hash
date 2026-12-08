@@ -82,6 +82,30 @@ const valueTypeOptions = [
   { value: "boolean", label: "boolean" },
 ];
 
+/**
+ * The optional free text a reader sees in place of an entity's name. An
+ * emptied field leaves the entity without a title.
+ */
+const TitleRow: React.FC<{
+  sourceId: string;
+  title: string | undefined;
+  "aria-label": string;
+  parts: BodyPartContext;
+  onCommit: (title: string | undefined) => void;
+}> = ({ sourceId, title, "aria-label": ariaLabel, parts, onCommit }) => (
+  <FieldRow label="Title" parts={parts} partId="title">
+    <PartTextField
+      sourceId={sourceId}
+      value={title ?? ""}
+      aria-label={ariaLabel}
+      onCommit={(draft) => {
+        const next = draft.trim();
+        onCommit(next === "" ? undefined : next);
+      }}
+    />
+  </FieldRow>
+);
+
 const PlaceBody: React.FC<{
   net: ActiveNetDefinition;
   place: Place;
@@ -109,6 +133,15 @@ const PlaceBody: React.FC<{
           }
         />
       </FieldRow>
+      <TitleRow
+        sourceId={place.id}
+        title={place.title}
+        aria-label="Place title"
+        parts={parts}
+        onCommit={(title) =>
+          updatePlace({ placeId: place.id, update: { title } })
+        }
+      />
       <FieldRow label="Type" parts={parts} partId="type">
         <PartSelect
           aria-label="Token type"
@@ -329,6 +362,15 @@ const TransitionBody: React.FC<{
           }
         />
       </FieldRow>
+      <TitleRow
+        sourceId={transition.id}
+        title={transition.title}
+        aria-label="Transition title"
+        parts={parts}
+        onCommit={(title) =>
+          updateTransition({ transitionId: transition.id, update: { title } })
+        }
+      />
 
       <span className={sectionLabelStyle}>Inputs</span>
       <ArcLines
@@ -412,6 +454,15 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
           }
         />
       </FieldRow>
+      <TitleRow
+        sourceId={color.id}
+        title={color.title}
+        aria-label="Type title"
+        parts={parts}
+        onCommit={(title) =>
+          updateType({ typeId: color.id, update: { title } })
+        }
+      />
       <FieldRow label="Display color" parts={parts} partId="display-color">
         <PartTextField
           sourceId={color.id}
@@ -502,21 +553,15 @@ const ParameterBody: React.FC<{
           }
         />
       </FieldRow>
-      <FieldRow label="Title" parts={parts} partId="title">
-        <PartTextField
-          sourceId={parameter.id}
-          value={parameter.title ?? ""}
-          aria-label="Parameter title"
-          onCommit={(draft) => {
-            // A title is optional free text: an emptied field removes it.
-            const title = draft.trim();
-            updateParameter({
-              parameterId: parameter.id,
-              update: { title: title === "" ? undefined : title },
-            });
-          }}
-        />
-      </FieldRow>
+      <TitleRow
+        sourceId={parameter.id}
+        title={parameter.title}
+        aria-label="Parameter title"
+        parts={parts}
+        onCommit={(title) =>
+          updateParameter({ parameterId: parameter.id, update: { title } })
+        }
+      />
       <FieldRow label="Type" parts={parts} partId="type">
         <PartSelect
           aria-label="Parameter type"
@@ -572,6 +617,18 @@ const EquationBody: React.FC<{
           }
         />
       </FieldRow>
+      <TitleRow
+        sourceId={equation.id}
+        title={equation.title}
+        aria-label="Equation title"
+        parts={parts}
+        onCommit={(title) =>
+          updateDifferentialEquation({
+            equationId: equation.id,
+            update: { title },
+          })
+        }
+      />
       <FieldRow label="Applies to type" parts={parts} partId="type">
         <PartSelect
           aria-label="Applies to type"

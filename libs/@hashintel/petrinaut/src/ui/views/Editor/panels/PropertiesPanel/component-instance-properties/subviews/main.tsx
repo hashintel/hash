@@ -32,6 +32,7 @@ import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { useComponentInstancePropertiesContext } from "../context";
 
 const paramVarNameStyle = css({
@@ -68,8 +69,8 @@ const ImplementationField: React.FC = () => {
   const description =
     binding?.kind === "bound"
       ? binding.chosenBy === "instance"
-        ? `Runs ${binding.implementation.name}, chosen for this instance.`
-        : `Runs ${binding.implementation.name}, the document's default.`
+        ? `Runs ${entityLabel(binding.implementation)}, chosen for this instance.`
+        : `Runs ${entityLabel(binding.implementation)}, the document's default.`
       : binding?.kind === "unbound"
         ? describeUnboundInstance(binding, instance.name)
         : undefined;
@@ -151,7 +152,9 @@ const ComponentField: React.FC = () => {
     return (
       <Form.Field label="Component" size="sm">
         <div className={hintTextStyle}>
-          {component?.name ?? "The referenced component no longer exists."}
+          {component
+            ? entityLabel(component)
+            : "The referenced component no longer exists."}
         </div>
       </Form.Field>
     );
@@ -161,7 +164,7 @@ const ComponentField: React.FC = () => {
   const library = state?.status === "resolved" ? state.library.name : from;
   let text = `The import ${from} did not resolve.`;
   if (component) {
-    text = `${component.name}, from ${library}`;
+    text = `${entityLabel(component)}, from ${library}`;
   } else if (state?.status === "resolved") {
     text = `${library} has no component ${id}.`;
   } else if (state?.status === "failed") {
@@ -196,6 +199,18 @@ export const ComponentInstanceMainContent: React.FC = () => {
             updateComponentInstance({
               instanceId: instance.id,
               update: { name },
+            })
+          }
+          monospace
+        />
+
+        <TitleField
+          sourceId={instance.id}
+          sourceValue={instance.title}
+          onCommit={(title) =>
+            updateComponentInstance({
+              instanceId: instance.id,
+              update: { title },
             })
           }
         />
@@ -274,7 +289,7 @@ export const ComponentInstanceTitle: React.FC = () => {
   const { component } = useComponentInstancePropertiesContext();
   return (
     <span className={itemTitleStyle}>
-      {component?.name ?? "Component"} instance
+      {component ? entityLabel(component) : "Component"} instance
     </span>
   );
 };

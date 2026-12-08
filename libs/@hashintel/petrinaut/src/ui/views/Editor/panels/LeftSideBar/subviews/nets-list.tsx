@@ -97,6 +97,27 @@ const nameStyle = css({
   minWidth: "0",
 });
 
+/* A component with a title is two lines: the title, then the name in the
+   type of code. Each line truncates on its own. */
+const titleLineStyle = css({
+  display: "block",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  lineHeight: "snug",
+});
+
+const codeNameStyle = css({
+  display: "block",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  fontSize: "xs",
+  fontWeight: "normal",
+  color: "neutral.s85",
+  fontFamily: "mono",
+});
+
 const renameInputStyle = css({
   flex: "1",
   minWidth: "0",
@@ -387,8 +408,13 @@ export const NetNavigationList: React.FC<{
                 }}
                 onClick={(e) => e.stopPropagation()}
               />
-            ) : (
+            ) : component.title === undefined ? (
               <span className={nameStyle}>{component.name}</span>
+            ) : (
+              <span className={nameStyle}>
+                <span className={titleLineStyle}>{component.title}</span>
+                <span className={codeNameStyle}>{component.name}</span>
+              </span>
             )}
             {mutationActionsVisible && editingId !== component.id && (
               <>
@@ -402,7 +428,7 @@ export const NetNavigationList: React.FC<{
                     size="xs"
                     variant="ghost"
                     iconName="gear"
-                    tooltip="Interface, icon and colour"
+                    tooltip="Title, interface, icon and colour"
                     onClick={(event) =>
                       setOptionsAnchor({
                         componentId: component.id,

@@ -27,9 +27,10 @@ import type { PetrinautPresentationProfile } from "../../../../../presentation/p
 
 afterEach(cleanup);
 
-const component = (name: string): Component => ({
+const component = (name: string, title?: string): Component => ({
   id: name,
   name,
+  ...(title === undefined ? {} : { title }),
   places: [],
   transitions: [],
   types: [],
@@ -46,12 +47,15 @@ const renderList = ({
   profile = "editor",
   open = "Root",
   withAdd = false,
+  beltTitle,
 }: {
   readonly?: boolean;
   profile?: PetrinautPresentationProfile;
   open?: "Root" | "Belt" | "Scale";
   /** The button of the list's header, which adds a component. */
   withAdd?: boolean;
+  /** A title for the component Belt, which has none otherwise. */
+  beltTitle?: string;
 } = {}) => {
   const instance = createPetrinaut({
     document: createJsonDocHandle({
@@ -61,7 +65,7 @@ const renderList = ({
         types: [],
         differentialEquations: [],
         parameters: [],
-        components: [component("Belt"), component("Scale")],
+        components: [component("Belt", beltTitle), component("Scale")],
       },
     }),
   });
@@ -106,6 +110,8 @@ const renderList = ({
     addNotification,
     componentNames: () =>
       (instance.definition.get().components ?? []).map(({ name }) => name),
+    componentTitles: () =>
+      (instance.definition.get().components ?? []).map(({ title }) => title),
   };
 };
 
@@ -134,6 +140,32 @@ describe("the Nets list", () => {
       row("Scale"),
     ]);
     expect(openNet()).toBe(row("Scale"));
+  });
+
+  it("shows a component's title with its name below it", () => {
+    renderList({ beltTitle: "Conveyor belt" });
+
+    expect(row("Conveyor belt").textContent).toContain("Conveyor beltBelt");
+    expect(row("Scale").textContent).toContain("Scale");
+  });
+
+  it("gives a component a title from its options, and removes it when the field is emptied", async () => {
+    const { componentTitles } = renderList();
+
+    fireEvent.click(
+      within(row("Belt")).getByRole("button", { name: "Component options" }),
+    );
+    const title = await screen.findByLabelText<HTMLInputElement>("Title");
+    fireEvent.change(title, { target: { value: " Conveyor belt " } });
+    fireEvent.blur(title);
+
+    expect(componentTitles()).toEqual(["Conveyor belt", undefined]);
+    expect(row("Conveyor belt")).toBeTruthy();
+
+    fireEvent.change(title, { target: { value: "" } });
+    fireEvent.blur(title);
+
+    expect(componentTitles()).toEqual([undefined, undefined]);
   });
 
   it("opens a net on a click or on Enter, and tells its host each time", () => {

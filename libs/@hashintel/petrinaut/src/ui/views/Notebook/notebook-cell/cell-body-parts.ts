@@ -44,6 +44,7 @@ export function cellBodyParts(
         );
       return [
         bodyPart("name"),
+        bodyPart("title"),
         // Input arcs expose place, weight and type; outputs have no type.
         ...arcParts("in", transition.inputArcs.map(arcPlaceId), 3),
         ...arcParts("out", transition.outputArcs.map(arcPlaceId), 2),
@@ -57,6 +58,7 @@ export function cellBodyParts(
         place.dynamicsEnabled && net.differentialEquations.length > 0;
       return [
         bodyPart("name"),
+        bodyPart("title"),
         bodyPart("type"),
         bodyPart("dynamics", hasEquationCell ? 2 : 1),
         ...(place.isPort ? [bodyPart("port")] : []),
@@ -66,13 +68,19 @@ export function cellBodyParts(
     case "type":
       return [
         bodyPart("name"),
+        bodyPart("title"),
         bodyPart("display-color"),
         ...cell.color.elements.map((element) =>
           bodyPart(`field-${element.id}`, 2),
         ),
       ];
     case "differentialEquation":
-      return [bodyPart("name"), bodyPart("type"), bodyPart("code")];
+      return [
+        bodyPart("name"),
+        bodyPart("title"),
+        bodyPart("type"),
+        bodyPart("code"),
+      ];
     case "parameter":
       return [
         bodyPart("name"),
