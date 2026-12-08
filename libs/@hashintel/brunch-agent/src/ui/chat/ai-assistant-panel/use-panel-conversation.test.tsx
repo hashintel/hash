@@ -167,7 +167,6 @@ describe("usePanelConversation's failed turn", () => {
     );
 
     const { messages } = result.current.source.getView();
-    // The refused message is dropped, so the earlier reply ends the list.
     expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
     expect(messages.at(-1)).toMatchObject({
       id: reply.id,

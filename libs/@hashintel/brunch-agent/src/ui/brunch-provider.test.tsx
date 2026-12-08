@@ -276,7 +276,6 @@ test("no commit pairs the next net's editor with the previous net's assistant", 
   await waitFor(() => expect(commits.at(-1)?.assistant).toBeTruthy());
   const firstAssistant = commits.at(-1)?.assistant;
 
-  // A loaded net replaces another with no loading commit between them.
   view.rerender(withProbe("net-2", second));
   await waitFor(() => expect(commits.at(-1)?.assistant).toBeTruthy());
 
