@@ -147,7 +147,7 @@ export type PetrinautAiAssistant = {
   documentHandle?: PetrinautDocHandle;
   /** Host-owned dynamic tools that render inline in the AI conversation. */
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
-  /** The host's approval gate for in-band browser calls, read by the conversation view. */
+  /** The host's approval gate for in-band browser calls. */
   toolApprovals?: PetrinautAiToolApprovals;
   /** The host's history observation is reconnecting or in error, with history kept: `messages` is the last record it had. */
   messagesOutOfDate?: boolean;
