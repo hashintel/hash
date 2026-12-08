@@ -234,7 +234,7 @@ const pending = (wire: Schema.Json): Decoded<Pending> => {
 /**
  * Decodes one value of an answer into its host value.
  *
- * It fails with `Inexact` for an integer `JSON.parse` has rounded and with `Malformed` for a value outside the encoding, a function among them. Memory limits how deep a value nests, and the call stack does not.
+ * It fails with `Inexact` for an integer `JSON.parse` has rounded and with `Malformed` for a value outside the encoding. Memory limits how deep a value nests, and the call stack does not.
  */
 export const decode = (wire: Schema.Json): Decoded<Value.Value.Any> =>
   fold(pending(wire), {

@@ -34,13 +34,13 @@ import type * as Structural from "./Program/Structural.js";
 import type * as Type from "./Type.js";
 import type { Types } from "effect";
 
-const ListTypeId = "~hashql/Value/List";
+const ListTypeId: unique symbol = Symbol("~hashql/Value/List");
 
-const DictTypeId = "~hashql/Value/Dict";
+const DictTypeId: unique symbol = Symbol("~hashql/Value/Dict");
 
-const OpaqueTypeId = "~hashql/Value/Opaque";
+const OpaqueTypeId: unique symbol = Symbol("~hashql/Value/Opaque");
 
-const PointerTypeId = "~hashql/Value/Pointer";
+const PointerTypeId: unique symbol = Symbol("~hashql/Value/Pointer");
 
 /**
  * A HashQL list: any number of members of one type, in order.
