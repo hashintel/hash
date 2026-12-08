@@ -45,13 +45,13 @@ export type LiveConversation = {
   readonly settlements: readonly LiveConversationSettlement[];
 };
 
-/** How tool parts project, as in the history projection; metadata is left as the record holds it. */
+/**
+ * How tool parts project, as in the history projection; a tool's output and
+ * the metadata are left as the record holds them.
+ */
 export type LiveConversationProjectionOptions = Pick<
   FlueUiProjectionOptions,
-  | "clientToolNames"
-  | "dynamicClientToolNames"
-  | "mapClientToolInput"
-  | "mapToolOutput"
+  "clientToolNames" | "dynamicClientToolNames" | "mapClientToolInput"
 >;
 
 const unhandledConversationPart = (part: never): never => {
@@ -95,14 +95,7 @@ const toolPartFrom = (
     case "output-error":
       return { ...base, state: "output-error", errorText: part.errorText };
     case "output-available":
-      return {
-        ...base,
-        state: "output-available",
-        output:
-          options.mapToolOutput === undefined
-            ? part.output
-            : options.mapToolOutput(part.output),
-      };
+      return { ...base, state: "output-available", output: part.output };
     case "input-available":
       return { ...base, state: "input-available" };
     default:

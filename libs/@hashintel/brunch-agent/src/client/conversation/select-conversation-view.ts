@@ -12,6 +12,7 @@ import type {
   ConversationMessage,
   ConversationMessagePart,
   ConversationMessageStatus,
+  ConversationUserMessagePart,
   ConversationView,
 } from "./conversation-view";
 
@@ -46,9 +47,22 @@ const endingOf = (outcome: Outcome | undefined): ConversationMessageStatus => {
 const partsOf = (message: ConversationRecordMessage) =>
   message.parts as readonly ConversationMessagePart[];
 
+const isUserPart = (
+  part: ConversationMessagePart,
+): part is ConversationUserMessagePart =>
+  part.type === "text" || part.type === "file" || part.type.startsWith("data-");
+
+/**
+ * A user turn's parts: its text, files and data. The record's user turns
+ * carry text and a comment signal may carry data; any other part has no place
+ * in a user message and is left out.
+ */
+const userPartsOf = (message: ConversationRecordMessage) =>
+  partsOf(message).filter(isUserPart);
+
 /** A recorded user turn shows the human's text, never its host framing. */
 const humanPartsOf = (message: ConversationRecordMessage) =>
-  partsOf(message).map((part) =>
+  userPartsOf(message).map((part) =>
     part.type === "text"
       ? { ...part, text: petrinautUserMessageText(part.text) }
       : part,
@@ -147,7 +161,7 @@ export const selectConversationView = (
         userMessageOf(message, () => ({
           id: message.id,
           role: "user",
-          parts: partsOf(message),
+          parts: userPartsOf(message),
           metadata: { ledgerComments: true },
         })),
       );
