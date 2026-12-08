@@ -4,10 +4,12 @@ import {
   ThreadPrimitive,
   useAui,
   useAuiState,
+  type DataMessagePartComponent,
   type ThreadMessage,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
@@ -17,6 +19,7 @@ import {
 
 import type {
   ConversationActions,
+  ConversationMessage,
   ConversationSource,
   ConversationView,
 } from "../client/conversation/conversation-view";
@@ -318,4 +321,50 @@ test("a view change that leaves a message alone keeps its thread message", () =>
   });
   expect(seen.at(-1)).toBeDefined();
   expect(seen.at(-1)).not.toBe(before);
+});
+
+const ChartBlock: DataMessagePartComponent = ({ data }) => {
+  const [clicks, setClicks] = useState(0);
+  return (
+    <button type="button" onClick={() => setClicks(clicks + 1)}>
+      {`${JSON.stringify(data)} clicked ${clicks}`}
+    </button>
+  );
+};
+
+test("a data block renders its part, updates with it and keeps its mount", () => {
+  const chartMessage = (points: number[]): ConversationMessage => ({
+    id: "a1",
+    role: "assistant",
+    status: { type: "running" },
+    parts: [{ type: "data-chart", id: "c1", data: { points } }],
+  });
+  const { source, setView } = settableSource({
+    ...view,
+    messages: [chartMessage([1])],
+    calls: {},
+  });
+
+  render(
+    <ConversationRuntimeProvider
+      source={source}
+      blocks={[{ kind: "data", name: "chart", render: ChartBlock }]}
+    >
+      <ThreadPrimitive.Messages
+        components={{ AssistantMessage: Message, UserMessage: Message }}
+      />
+    </ConversationRuntimeProvider>,
+  );
+
+  act(() => {
+    screen.getByRole("button", { name: '{"points":[1]} clicked 0' }).click();
+  });
+  screen.getByRole("button", { name: '{"points":[1]} clicked 1' });
+
+  act(() => {
+    setView({ ...view, messages: [chartMessage([1, 2])], calls: {} });
+  });
+  expect(
+    screen.getByRole("button", { name: '{"points":[1,2]} clicked 1' }),
+  ).toBeDefined();
 });
