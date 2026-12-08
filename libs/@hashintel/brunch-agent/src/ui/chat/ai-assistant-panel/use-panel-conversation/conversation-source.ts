@@ -26,14 +26,14 @@ import type { PetrinautAiMessage } from "../types";
 type ConversationNotice = ConversationView["notice"];
 
 /** What the approval gate tells the view about the calls it holds. */
-export type BridgeApprovals = {
+type BridgeApprovals = {
   readonly pending: ReadonlySet<string>;
   readonly approvalState: (toolCallId: string) => ToolApprovalState | null;
   readonly optionsFor: (toolName: string) => readonly ApprovalOptionKind[];
 };
 
 /** Which tool calls are this page's browser calls, and where each stands. */
-export type BridgeCallInputs = {
+type BridgeCallInputs = {
   readonly isBrowserTool: (toolName: string) => boolean;
   /** Issued calls whose execution has not begun. */
   readonly waiting: ReadonlySet<string>;
@@ -180,7 +180,7 @@ const envelopeOf = (
  * The display messages in the view's envelope. System messages have no place
  * in the contract and are left out.
  */
-export const conversationMessagesOf = (
+const conversationMessagesOf = (
   inputs: BridgeViewInputs,
 ): ConversationMessage[] => {
   const lastIndex = inputs.messages.length - 1;
@@ -257,7 +257,7 @@ const callOf = (
  * gets no entry: the bridge can't tell such a call from one never run, so it
  * never reports `held-elsewhere`.
  */
-export const conversationCallsOf = (
+const conversationCallsOf = (
   messages: readonly PetrinautAiMessage[],
   inputs: BridgeCallInputs,
 ): Record<string, ConversationCall> => {
@@ -319,7 +319,7 @@ const sameNotice = (left: ConversationNotice, right: ConversationNotice) =>
     left.message === right.message);
 
 /** Whether two views show the same thing, by the identity of their messages and call entries. */
-export const sameConversationView = (
+const sameConversationView = (
   left: ConversationView,
   right: ConversationView,
 ): boolean =>
