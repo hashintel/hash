@@ -3,6 +3,8 @@ name: gmail
 x-version: 1
 client:
   base_url: https://gmail.googleapis.com
+  auth:
+    type: bearer
   paginator:
     type: cursor
     cursor_path: nextPageToken

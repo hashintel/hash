@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["graphql-core>=3.2,<4", "pyyaml>=6,<7", "requests>=2.32,<3"]
+# dependencies = ["dlt>=1.30,<2", "graphql-core>=3.2,<4", "pyyaml>=6,<7", "requests>=2.32,<3"]
 # ///
 """Checks a vendor's source file against its schema.
 

@@ -127,7 +127,7 @@ def main() -> None:
     source = {
         "name": settings["name"],
         "x-version": 1,
-        "client": {key: settings[key] for key in ("url", "changed_since", "page_size")},
+        "client": {key: settings[key] for key in ("url", "auth", "changed_since", "page_size")},
         "resources": tables,
     }
     header = (

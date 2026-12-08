@@ -5,9 +5,11 @@ url: https://api.github.com
 # The OpenAPI description that GitHub publishes of its REST API.
 description_url: https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json
 
-# The environment variable that holds the token, and the header it is sent in.
+# The environment variable that holds the token, and how it is sent: the `auth`
+# setting of dlt's REST source, without the token.
 key_variable: GITHUB_TOKEN
-authorization: "Bearer {key}"
+auth:
+  type: bearer
 headers:
   Accept: application/vnd.github+json
   X-GitHub-Api-Version: "2022-11-28"

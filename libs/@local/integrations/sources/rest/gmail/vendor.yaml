@@ -9,9 +9,10 @@ description_url: https://gmail.googleapis.com/$discovery/rest?version=v1
 description_format: discovery
 
 # The environment variable that holds an OAuth access token for the mailbox,
-# and the header it is sent in.
+# and how it is sent: the `auth` setting of dlt's REST source, without the token.
 key_variable: GMAIL_TOKEN
-authorization: "Bearer {key}"
+auth:
+  type: bearer
 
 # How lists are paged.
 paginator:

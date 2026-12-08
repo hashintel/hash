@@ -1,5 +1,6 @@
 """A dlt source built from a source file whose tables are fetched over GraphQL."""
 
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
@@ -7,6 +8,11 @@ import dlt
 import yaml
 from dlt.extract import DltResource, DltSource
 from dlt.sources.helpers import requests
+from dlt.sources.rest_api.config_setup import create_auth
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import shared
 
 type Json = dict[str, Json] | list[Json] | str | float | bool | None
 
@@ -124,14 +130,18 @@ def table_resource(
     return rows
 
 
-def http_post(url: str, authorization: str | None) -> Post:
-    """Return a `Post` that sends queries to `url`."""
-    headers = {"Authorization": authorization} if authorization else {}
+def http_post(client: Mapping[str, Json], secret: str | None) -> Post:
+    """Return a `Post` that sends queries to the endpoint of `client`, a source file's client.
+
+    `secret` is the tenant's key, which is sent as the `auth` setting of `client` says.
+    """
+    url = str(client["url"])
+    auth = create_auth(shared.auth_with(client["auth"], secret)) if secret else None
 
     def post(query: str, variables: Mapping[str, Json]) -> Mapping[str, Json]:
         try:
             response = requests.post(
-                url, json={"query": query, "variables": dict(variables)}, headers=headers
+                url, json={"query": query, "variables": dict(variables)}, auth=auth
             )
         except requests.HTTPError as error:
             raise QueryRefusedError(error.response.text) from None

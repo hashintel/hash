@@ -13,6 +13,8 @@ from datetime import datetime
 import dlt
 from dlt.extract import DltResource
 from dlt.sources.helpers import requests
+from dlt.sources.helpers.rest_client.auth import AuthConfigBase
+from dlt.sources.rest_api.config_setup import create_auth
 
 type Json = dict[str, Json] | list[Json] | str | float | bool | None
 
@@ -25,12 +27,10 @@ class Mailbox:
     """One mailbox of the Gmail API."""
 
     url: str
-    headers: Mapping[str, str]
+    auth: AuthConfigBase | None
 
     def get(self, path: str, params: Mapping[str, str | int]) -> dict[str, Json]:
-        response = requests.get(
-            f"{self.url}/{path}", params=dict(params), headers=dict(self.headers)
-        )
+        response = requests.get(f"{self.url}/{path}", params=dict(params), auth=self.auth)
         return response.json()
 
     def position(self) -> str:
@@ -106,7 +106,7 @@ def changed_messages(
     """
     mailbox = Mailbox(
         url=f"{client['base_url']}/gmail/v1/users/{scope['userId']}",
-        headers=dict(client.get("headers") or {}),
+        auth=create_auth(client["auth"]) if "auth" in client else None,
     )
     query = f"after:{int(datetime.fromisoformat(since).timestamp())}" if since else None
 

@@ -3,8 +3,9 @@
 import os
 
 import requests
+from dlt.sources.rest_api.config_setup import create_auth
 from graphql import GraphQLSchema, build_client_schema, get_introspection_query
-from vendor import Vendor
+from vendor import Vendor, shared
 
 
 def live_schema(vendor: Vendor) -> GraphQLSchema:
@@ -15,11 +16,11 @@ def live_schema(vendor: Vendor) -> GraphQLSchema:
     """
     settings = vendor.settings
     key = os.environ.get(settings["key_variable"])
-    headers = {"Authorization": settings["authorization"].replace("{key}", key)} if key else {}
+    auth = create_auth(shared.auth_with(settings["auth"], key)) if key else None
     response = requests.post(
         settings["url"],
         json={"query": get_introspection_query(descriptions=False)},
-        headers=headers,
+        auth=auth,
         timeout=60,
     )
     response.raise_for_status()

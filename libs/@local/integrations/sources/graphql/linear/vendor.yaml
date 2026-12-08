@@ -3,9 +3,13 @@
 name: linear
 url: https://api.linear.app/graphql
 
-# The environment variable that holds the API key, and the header it is sent in.
+# The environment variable that holds the API key, and how it is sent: the
+# `auth` setting of dlt's REST source, without the key.
 key_variable: LINEAR_API_KEY
-authorization: "{key}"
+auth:
+  type: api_key
+  name: Authorization
+  location: header
 
 # The field of an entity that holds the time of its last change.
 cursor: updatedAt

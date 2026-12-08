@@ -3,6 +3,10 @@ name: linear
 x-version: 1
 client:
   url: https://api.linear.app/graphql
+  auth:
+    type: api_key
+    name: Authorization
+    location: header
   changed_since: 'filter: { {cursor}: { gte: "{value}" } }'
   page_size: 250
 resources:

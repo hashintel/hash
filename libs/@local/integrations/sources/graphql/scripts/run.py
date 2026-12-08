@@ -81,7 +81,7 @@ def main() -> None:
     key = os.environ.get(settings["key_variable"])
     if not key:
         sys.exit(f"set {settings['key_variable']} to an API key")
-    post = http_post(settings["url"], settings["authorization"].replace("{key}", key))
+    post = http_post(spec["client"], key)
     names = [table["name"] for table in spec["resources"]]
     if arguments.tables:
         names = [name for name in names if name in arguments.tables.split(",")]

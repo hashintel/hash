@@ -69,6 +69,10 @@ name: linear
 x-version: 1
 client:
   url: https://api.linear.app/graphql
+  auth:
+    type: api_key
+    name: Authorization
+    location: header
   changed_since: 'filter: { {cursor}: { gte: "{value}" } }'
   page_size: 250
 resources:
@@ -109,6 +113,7 @@ The file has three kinds of keys:
   - `x-origin` names the type or field of the vendor's schema that a table or column comes from. `Issue.assignee.id` is the `id` of the `assignee` of an `Issue`.
   - `x-references` lists the relations of a table: which column holds the key of which other table. dlt has a `references` field of its own, which keeps one relation per referenced table. An issue refers to users as assignee and as creator, so relations are an annotation.
 - `graphql` says how the table is fetched: the list to page through, the field that holds the time of the last change, the page size and the arguments of the list. `client` holds what all tables share.
+- `auth` in `client` is the `auth` setting of dlt's REST source, without the secret: it says how a tenant's key or token is sent. The fetcher is given the secret when data is collected. A GraphQL and a REST source file use the same setting.
 
 `x-version` is the version of the file, the same number as in its name.
 
@@ -253,7 +258,7 @@ A REST source differs from a GraphQL source in eight ways.
 
 **The relations.** An OpenAPI description does not state relations. `vendor.yaml` declares them under `relations`, and `generate.py` copies them into the source file. A relation can use any column: a GitHub comment names its issue by the issue's address, so the relation is from `issue_comments.issue_url` to `issues.url`.
 
-**The fetch.** A table's `endpoint` is the configuration of dlt's `rest_api` source. dlt pages the lists, keeps the cursors, and reads a list with a parent once per collected row of the parent. `rest/source.py` fills the tenant's settings into the paths and turns each item of a response into rows of the declared columns.
+**The fetch.** A table's `endpoint` is the configuration of dlt's `rest_api` source. dlt pages the lists, keeps the cursors, and reads a list with a parent once per collected row of the parent. `rest/source.py` gives dlt the tenant's settings as parameters, from which dlt fills the placeholders of the paths, and turns each item of a response into rows of the declared columns.
 
 **Lists that return ids.** Gmail's list of messages returns ids. A list marked `fetch_only` in `vendor.yaml` is read and is not a table, and the path of one message is a table with that list as its parent.
 

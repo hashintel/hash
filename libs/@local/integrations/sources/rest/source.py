@@ -17,6 +17,10 @@ import yaml
 from dlt.extract import DltResource, DltSource
 from dlt.sources.rest_api import rest_api_resources
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import shared
+
 type Json = dict[str, Json] | list[Json] | str | float | bool | None
 type Rows = Callable[[dict[str, Json]], Iterator[dict[str, Json]]]
 
@@ -167,18 +171,21 @@ def set_initial_value(endpoint: dict, since: str) -> None:
 def rest_source(
     path: Path,
     scope: Mapping[str, str],
-    authorization: str | None = None,
+    secret: str | None = None,
     since: str | None = None,
 ) -> DltSource:
     """Return the dlt source the source file at `path` describes.
 
     `scope` holds the tenant's settings that fill the placeholders of the paths, such as the
-    owner and the name of a repository. `since` is where the first collection starts.
+    owner and the name of a repository. `secret` is the tenant's token or key. `since` is where
+    the first collection starts.
     """
     spec = yaml.safe_load(path.read_text())
     client = copy.deepcopy(spec["client"])
-    if authorization:
-        client["headers"] = {**client.get("headers", {}), "Authorization": authorization}
+    if secret:
+        client["auth"] = shared.auth_with(client["auth"], secret)
+    else:
+        client.pop("auth", None)
 
     lists: list[dict | DltResource] = []
     built = {}
@@ -190,8 +197,12 @@ def rest_source(
         if "endpoint" not in table:
             continue
         endpoint = copy.deepcopy(table["endpoint"])
-        for name, value in scope.items():
-            endpoint["path"] = endpoint["path"].replace(f"{{{name}}}", value)
+        # dlt fills a placeholder of the path from the parameter of its name.
+        in_path = {
+            name: value for name, value in scope.items() if f"{{{name}}}" in endpoint["path"]
+        }
+        if in_path:
+            endpoint["params"] = {**endpoint.get("params", {}), **in_path}
         endpoint["path"] = endpoint["path"].replace("{resources.", "{resources.fetched_")
         if since:
             set_initial_value(endpoint, since)

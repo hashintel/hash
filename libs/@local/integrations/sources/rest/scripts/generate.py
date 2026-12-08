@@ -253,6 +253,7 @@ def main() -> None:
         "client": {
             "base_url": settings["url"],
             **({"headers": settings["headers"]} if "headers" in settings else {}),
+            "auth": settings["auth"],
             "paginator": settings["paginator"],
         },
         **(

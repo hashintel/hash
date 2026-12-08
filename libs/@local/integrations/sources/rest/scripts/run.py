@@ -69,9 +69,7 @@ def main() -> None:
             pipelines_dir=str(data / "pipelines"),
         )
         for number in (1, 2):
-            source = rest_source(
-                source_path, scope, settings["authorization"].replace("{key}", key), arguments.since
-            )
+            source = rest_source(source_path, scope, key, arguments.since)
             chosen = [
                 name
                 for name, resource in source.resources.items()

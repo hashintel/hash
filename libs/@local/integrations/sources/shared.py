@@ -1,8 +1,12 @@
 """What the GraphQL and the REST scripts share: versions of a source file and checks of collected data."""
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import yaml
+
+# The field that each type of dlt's auth setting keeps its secret in.
+SECRET_FIELD = {"bearer": "token", "api_key": "api_key"}
 
 
 class Indented(yaml.SafeDumper):
@@ -10,6 +14,14 @@ class Indented(yaml.SafeDumper):
 
     def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument, unused-method-argument]
         return super().increase_indent(flow, indentless=False)
+
+
+def auth_with(auth: Mapping[str, str], secret: str) -> dict[str, str]:
+    """Return the auth setting `auth` with a tenant's `secret` in it.
+
+    A source file holds the `auth` setting of dlt's REST source without its secret.
+    """
+    return {**auth, SECRET_FIELD[auth["type"]]: secret}
 
 
 def source_versions(folder: Path) -> list[int]:
