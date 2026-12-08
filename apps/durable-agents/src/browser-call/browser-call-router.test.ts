@@ -758,6 +758,31 @@ describe("browser-call router: early claims and committed records", () => {
       await harness.close(context);
     }
   });
+
+  test("a call whose tool task ended before it could collect an outcome is listed not admittable", async () => {
+    const { harness, root, app } = await openConversation();
+    const browser = browserOf(app);
+    try {
+      await claimOf(await browser.claim("tab-a"));
+      // The call's owner ends without its `cancel`, as at Pi Durable's
+      // restart limit: here the read's tool task, which has completed.
+      await harness.commit(async (tx) => {
+        const { calls } = await tx.doc(BrowserCallsDoc, root.id);
+        calls[toolCallId]!.task = calls[readCallId]!.task;
+      }, context);
+      const { calls } = (await (
+        await app.request(
+          `${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}/${routeConversationId}/${brunchRoutes.browserCalls}`,
+        )
+      ).json()) as { calls: Record<string, BrowserCallView> };
+      expect(calls[toolCallId]).toMatchObject({
+        status: "claimed",
+        admittable: false,
+      });
+    } finally {
+      await harness.close(context);
+    }
+  });
 });
 
 const routePrefix = `${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}`;

@@ -44,12 +44,12 @@ import {
 } from "@hashintel/brunch-agent";
 
 import {
+  admitsBrowser,
   type BrowserCallRecord,
   BrowserCallsDoc,
   claimBrowserCallAs,
   failBrowserCall,
   finishBrowserCall,
-  isAdmittable,
   renewBrowserCall,
   startBrowserCall,
 } from "./browser-call";
@@ -179,7 +179,7 @@ export type BrowserCallView = Pick<
   | "callIndex"
   | "expiresAt"
 > & {
-  /** Whether a browser may still claim, start, renew or answer it (`isAdmittable`). */
+  /** Whether a browser may still claim, start, renew or answer it (`admitsBrowser`). */
   readonly admittable: boolean;
 };
 
@@ -257,14 +257,16 @@ export const createBrowserCallRouter = ({
         (await harness.snapshot(BrowserCallsDoc, conversationId, context))
           ?.calls ?? {};
       const at = now();
-      return request.json({
-        calls: Object.fromEntries(
-          Object.entries(calls).map(([toolCallId, record]) => [
-            toolCallId,
-            viewOf(record, isAdmittable(record, at)),
-          ]),
+      const views = await Promise.all(
+        Object.entries(calls).map(
+          async ([toolCallId, record]) =>
+            [
+              toolCallId,
+              viewOf(record, await admitsBrowser(harness, record, at, context)),
+            ] as const,
         ),
-      });
+      );
+      return request.json({ calls: Object.fromEntries(views) });
     },
   );
 

@@ -15,6 +15,7 @@ import {
   defineTool,
   type Extension,
   Harness,
+  type JsonObject,
   MemoryStorage,
   type TaskId,
   type ToolRegistration,
@@ -22,6 +23,7 @@ import {
 import { describe, expect, test, vi } from "vitest";
 
 import {
+  type BrowserCallClaim,
   browserCallEndedWithoutResult,
   browserCallUnstartedRefusal,
 } from "@hashintel/brunch-agent";
@@ -32,6 +34,7 @@ import {
   scriptedModel,
 } from "../../test/scripted-model";
 import {
+  admitsBrowser,
   bindBrowserDocument,
   browserCallExtension,
   type BrowserCallRecord,
@@ -1070,7 +1073,149 @@ describe("a call whose turn is aborted after its issue commit, before its park",
       await harness.close(context);
     }
   });
+
+  test.each([
+    [
+      "a renewal",
+      (harness: Harness, id: ConversationId, claim: BrowserCallClaim) =>
+        renewBrowserCall(
+          harness,
+          id,
+          toolCallId,
+          { capability: claim.capability, binding: claim.binding },
+          context,
+          Date.now,
+        ),
+      false,
+    ],
+    [
+      "a result",
+      (harness: Harness, id: ConversationId, claim: BrowserCallClaim) =>
+        finishBrowserCall(
+          harness,
+          {
+            conversationId: id,
+            toolCallId,
+            toolName: claim.toolName,
+            capability: claim.capability,
+            canonicalInput: claim.input as JsonObject,
+            binding: claim.binding,
+            output: { applied: true },
+          },
+          context,
+          Date.now,
+        ),
+      "not-issued",
+    ],
+    [
+      "a failure",
+      (harness: Harness, id: ConversationId, claim: BrowserCallClaim) =>
+        failBrowserCall(
+          harness,
+          {
+            conversationId: id,
+            toolCallId,
+            toolName: claim.toolName,
+            capability: claim.capability,
+            canonicalInput: claim.input as JsonObject,
+            binding: claim.binding,
+            disposition: "failed",
+          },
+          context,
+          Date.now,
+        ),
+      "not-issued",
+    ],
+  ] as const)(
+    "refuses %s for a claim made before the abort, ends the call stopped, and lists it not admittable",
+    async (_, act, refused) => {
+      const {
+        harness,
+        root,
+        record,
+        abort,
+        binding: issuedTo,
+      } = await openCutOffCall();
+      try {
+        const claimed = await claimBrowserCallAs(
+          harness,
+          root.id,
+          toolCallId,
+          { claimant: "tab-1", binding: issuedTo },
+          context,
+          Date.now,
+        );
+        if (claimed.status !== "claimed")
+          throw new Error(`${toolCallId} was not claimable.`);
+        await abort();
+        expect(
+          await admitsBrowser(harness, (await record())!, Date.now(), context),
+        ).toBe(false);
+        expect(await act(harness, root.id, claimed.claim)).toBe(refused);
+        expect(await record()).toMatchObject({
+          status: "stopped",
+          capability: null,
+          output: null,
+        });
+        expect((await record())?.failure).toBeUndefined();
+      } finally {
+        await harness.close(context);
+      }
+    },
+  );
 });
+
+test.each(["finish", "fail"] as const)(
+  "a %s whose signal finds the park past its deadline commits no outcome, and the woken tool ends the call expired",
+  async (outcome) => {
+    let time = 0;
+    const { harness, root, submission, record, parked } = await openWaitingCall(
+      { now: () => time },
+    );
+    try {
+      await parked();
+      const claimed = await claimBrowserCall(
+        harness,
+        root.id,
+        toolCallId,
+        context,
+        () => 0,
+      );
+      if (claimed === undefined)
+        throw new Error(`${toolCallId} was not claimable.`);
+      const proofOf = {
+        conversationId: root.id,
+        toolCallId,
+        toolName: claimed.toolName,
+        capability: claimed.capability,
+        canonicalInput: claimed.input,
+      };
+      // The route's clock still admits the call; the Harness's is past it.
+      time = callTtlMs;
+      expect(
+        outcome === "finish"
+          ? await finishBrowserCall(
+              harness,
+              { ...proofOf, output: { applied: true } },
+              context,
+              () => 0,
+            )
+          : await failBrowserCall(
+              harness,
+              { ...proofOf, disposition: "failed" },
+              context,
+              () => 0,
+            ),
+      ).toBe("not-issued");
+      expect((await record())?.status).toBe("claimed");
+      harness.resume();
+      expect((await submission.wait(context)).status).toBe("done");
+      expect((await record())?.status).toBe("expired");
+    } finally {
+      await harness.close(context);
+    }
+  },
+);
 
 test("a storage failure on the outcome commit loses the outcome and its signal together", async () => {
   let failOutcomes = false;
