@@ -1,12 +1,23 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
+import { ConversationRuntimeProvider } from "../../conversation-runtime";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
+import { Thread } from "../thread";
 import { usePanelConversation } from "./use-panel-conversation";
 
 import type { PetrinautAiAssistant } from "../petrinaut";
@@ -21,6 +32,7 @@ vi.mock("../../temporary-editor-compat", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 /** A stream that starts a reply, then fails once the reply is read. */
@@ -862,5 +874,210 @@ describe("usePanelConversation's staleness", () => {
     expect(result.current.source.getView().outOfDate).toBe(true);
     rerender({ aiAssistant: { transport, messagesOutOfDate: false } });
     expect(result.current.source.getView().outOfDate).toBe(false);
+  });
+});
+
+describe("usePanelConversation's sending mark", () => {
+  const history: PetrinautAiMessage[] = [
+    { id: "u0", role: "user", parts: [{ type: "text", text: "Hi" }] },
+    { id: "a0", role: "assistant", parts: [{ type: "text", text: "Hello" }] },
+  ];
+
+  /**
+   * A host that admits a send at once and hasn't started its reply, so
+   * admission lands inside the 80 ms window that holds back the new user
+   * message when history has just been published.
+   */
+  const admittingAtOnce = () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start" });
+          },
+        }),
+    );
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages,
+    };
+    return {
+      sendMessages,
+      transport,
+      followMessages: { canReplace: () => true },
+    };
+  };
+
+  test("a send the host admits before the next message publication is still published marked as sending", async () => {
+    const { sendMessages, transport, followMessages } = admittingAtOnce();
+    const { result, rerender } = renderConversation({
+      transport,
+      followMessages,
+      messages: [],
+    });
+    const published: ReturnType<typeof result.current.source.getView>[] = [];
+    result.current.source.subscribe(() => {
+      published.push(result.current.source.getView());
+    });
+
+    // History arrives, opening the window; a send from outside the composer
+    // follows inside it.
+    act(() => {
+      rerender({
+        aiAssistant: { transport, followMessages, messages: history },
+      });
+    });
+    act(() => {
+      result.current.panel.submitUserText("Next");
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(
+        result.current.source
+          .getView()
+          .messages.filter((message) => message.role === "user"),
+      ).toHaveLength(2),
+    );
+
+    const seen = published.map((view) =>
+      view.messages.flatMap((message) =>
+        message.role === "user"
+          ? [`${message.id}:${message.sendState ?? "-"}`]
+          : [],
+      ),
+    );
+    const sentId = result.current.source
+      .getView()
+      .messages.findLast((message) => message.role === "user")?.id;
+    expect(
+      published.some((view) =>
+        view.messages.some(
+          (message) =>
+            message.role === "user" &&
+            message.id === sentId &&
+            message.sendState === "sending",
+        ),
+      ),
+      `no published view showed the new message sending: ${JSON.stringify(seen)}`,
+    ).toBe(true);
+    await waitFor(() =>
+      expect(
+        result.current.source.getView().messages.at(-1),
+        "the mark goes once a view has shown it",
+      ).not.toHaveProperty("sendState"),
+    );
+  });
+
+  test("the thread takes a reader scrolled up to the end on such a send", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        public disconnect() {}
+        public observe() {}
+        public unobserve() {}
+      },
+    );
+    const { sendMessages, transport, followMessages } = admittingAtOnce();
+    const props = {
+      aiAssistant: {
+        transport,
+        followMessages,
+        messages: history,
+      },
+    };
+    // A send from outside the composer, as a prompt chip makes.
+    let sendFromOutside: ((text: string) => void) | undefined;
+    const keepSend = (send: (text: string) => void) => {
+      sendFromOutside = send;
+    };
+    const Panel = ({
+      aiAssistant,
+      onSendReady,
+    }: typeof props & { onSendReady: typeof keepSend }) => {
+      const conversation = usePanelConversation({
+        aiAssistant,
+        api: createTestEditorApi(),
+        isOpen: true,
+      });
+      const { submitUserText } = conversation.panel;
+      useEffect(() => {
+        onSendReady(submitUserText);
+      });
+      return (
+        <ConversationRuntimeProvider source={conversation.source}>
+          <Thread />
+        </ConversationRuntimeProvider>
+      );
+    };
+    const settle = () =>
+      act(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => resolve());
+          }),
+      );
+    const { rerender } = render(<Panel {...props} onSendReady={keepSend} />);
+    await settle();
+
+    // A scrolling geometry for jsdom's viewport, as the thread's own tests
+    // give it, with the reader scrolled up from the end.
+    const viewport = screen.getByTestId("ai-transcript");
+    const visibleHeight = 200;
+    let height = 1000;
+    Object.defineProperty(viewport, "scrollHeight", {
+      configurable: true,
+      get: () => height,
+    });
+    Object.defineProperty(viewport, "clientHeight", {
+      configurable: true,
+      value: visibleHeight,
+    });
+    viewport.scrollTo = ((options?: ScrollToOptions) => {
+      viewport.scrollTop = Math.min(options?.top ?? 0, height - visibleHeight);
+    }) as typeof viewport.scrollTo;
+    const readerScrollsTo = (scrollTop: number) =>
+      act(() => {
+        viewport.scrollTop = scrollTop;
+        fireEvent.scroll(viewport);
+      });
+
+    readerScrollsTo(height - visibleHeight);
+    readerScrollsTo(100);
+    expect(
+      screen.queryByRole("button", { name: "Scroll to latest" }),
+    ).not.toBeNull();
+
+    // Followed history arrives, leaving the reader where they are, and the
+    // send follows inside the window it opens.
+    height += 120;
+    act(() => {
+      rerender(
+        <Panel
+          aiAssistant={{
+            transport,
+            followMessages,
+            messages: [
+              ...history,
+              {
+                id: "u1",
+                role: "user",
+                parts: [{ type: "text", text: "From elsewhere" }],
+              },
+            ],
+          }}
+          onSendReady={keepSend}
+        />,
+      );
+    });
+    expect(viewport.scrollTop).toBe(100);
+    act(() => {
+      sendFromOutside?.("Next");
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getAllByText("Next").length).toBeGreaterThan(0),
+    );
+    await settle();
+    expect(viewport.scrollTop).toBe(height - visibleHeight);
   });
 });

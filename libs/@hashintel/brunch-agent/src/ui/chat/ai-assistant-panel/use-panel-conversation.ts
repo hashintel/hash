@@ -730,6 +730,12 @@ export const usePanelConversation = ({
     unadmittedUserMessageIdRef.current = messageId;
     setSendingUserMessageId(messageId);
   }, []);
+  // A message the host admitted before any published view showed it: the AI
+  // SDK holds a new message back for up to 80 ms, so admission can come first.
+  // It stays marked sending until a view showing it has been published.
+  const [admittedUnshownMessageId, setAdmittedUnshownMessageId] = useState<
+    string | null
+  >(null);
   // A user message kept after its send failed without proof it never
   // arrived: the conversation view offers it for sending again.
   const [unconfirmedUserMessageId, setUnconfirmedUserMessageId] = useState<
@@ -761,6 +767,10 @@ export const usePanelConversation = ({
         // The host accepted the message, so a failure of its stream must not
         // offer the message for sending again.
         pendingSubmissionRecoveryRef.current = null;
+        const admittedMessageId = unadmittedUserMessageIdRef.current;
+        if (admittedMessageId !== null) {
+          setAdmittedUnshownMessageId(admittedMessageId);
+        }
         setUnadmittedUserMessageId(null);
         return stream;
       },
@@ -2187,6 +2197,7 @@ export const usePanelConversation = ({
       submissionGenerationRef.current += 1;
       setFailedReplyId(null);
       setUnadmittedUserMessageId(messageId);
+      setAdmittedUnshownMessageId(null);
       setUnconfirmedUserMessageId(null);
       await submitMessage(
         {
@@ -2677,7 +2688,7 @@ export const usePanelConversation = ({
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
     noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
     failedMessageId: lastTurnFailed ? failedReplyId : null,
-    sendingMessageId: sendingUserMessageId,
+    sendingMessageId: sendingUserMessageId ?? admittedUnshownMessageId,
     unconfirmedMessageId: unconfirmedUserMessageId,
     stopPending,
     calls: {
@@ -2749,6 +2760,19 @@ export const usePanelConversation = ({
   useLayoutEffect(() => {
     sourceStore.publish();
   }, [sourceStore, view]);
+  useEffect(() => {
+    if (
+      admittedUnshownMessageId === null ||
+      !view.messages.some((message) => message.id === admittedUnshownMessageId)
+    ) {
+      return;
+    }
+    // assistant-ui hands a published view to the thread from its own effects,
+    // which run after this one, so the mark goes on a later task: any sooner
+    // replaces the view before the thread has drawn the message marked.
+    const release = setTimeout(() => setAdmittedUnshownMessageId(null), 0);
+    return () => clearTimeout(release);
+  }, [admittedUnshownMessageId, view]);
 
   return {
     source: sourceStore.source,
