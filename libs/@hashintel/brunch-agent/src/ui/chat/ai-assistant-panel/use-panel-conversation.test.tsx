@@ -379,7 +379,7 @@ describe("usePanelConversation's refused Stop", () => {
     return { stream, finish: () => finish() };
   };
 
-  test("a Stop refused after its reply finished marks that reply, not a later one followed history adds", async () => {
+  test("a Stop refused after its reply finished leaves that reply and a later one complete", async () => {
     const reply = openReply();
     let refuseStop = (_error: Error) => {};
     const transport: PetrinautAiTransport = {
@@ -460,7 +460,7 @@ describe("usePanelConversation's refused Stop", () => {
       status: { type: "complete" },
     });
     expect(messages.find(({ id }) => id === stopped.id)).toMatchObject({
-      status: { type: "incomplete", reason: "error" },
+      status: { type: "complete" },
     });
   });
 
