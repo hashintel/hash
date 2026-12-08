@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../document/equation-arity";
 import { toPetrinautId } from "../document/petrinaut-id";
-import { parseSDCPNFile, parseSDCPNSnapshot } from "./parse-sdcpn-file";
+import {
+  parseSDCPNDocument,
+  parseSDCPNFile,
+  parseSDCPNSnapshot,
+} from "./parse-sdcpn-file";
 
 const idOf = toPetrinautId;
 
@@ -407,6 +411,72 @@ describe("parseSDCPNFile", () => {
       if (!result.ok) return;
       expect("version" in result.sdcpn).toBe(false);
       expect("meta" in result.sdcpn).toBe(false);
+    });
+  });
+
+  describe("a file that names its objects", () => {
+    const written = (inputPlace: string) => `
+version: 1
+title: Support queue
+types:
+  - name: Ticket
+    elements:
+      - name: age
+        type: real
+places:
+  - name: Inbox
+    type: Ticket
+  - name: Done
+transitions:
+  - name: Serve
+    inputArcs:
+      - place: ${inputPlace}
+    outputArcs:
+      - place: Done
+`;
+
+    it("reads a file written by hand without an id, each reference by name", () => {
+      const result = parseSDCPNDocument(written("Inbox"));
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const { places, transitions, types } = result.sdcpn;
+      expect(places.map(({ id }) => id)).toEqual([
+        idOf("entity:/place/Inbox"),
+        idOf("entity:/place/Done"),
+      ]);
+      expect(places[0]?.colorId).toBe(types[0]?.id);
+      expect(places[1]?.colorId).toBeNull();
+      expect(types[0]?.elements[0]?.id).toBe(idOf("attribute:/Ticket/age"));
+      expect(transitions[0]?.inputArcs).toEqual([
+        { placeId: places[0]?.id, weight: 1, type: "standard" },
+      ]);
+      expect(transitions[0]?.outputArcs).toEqual([
+        { placeId: places[1]?.id, weight: 1 },
+      ]);
+      expect(result.nameChanges).toBeNull();
+    });
+
+    it("finds what a reference names before the name is brought to its rule", () => {
+      const result = parseSDCPNDocument(
+        written("Inbox").replaceAll("Inbox", "In box"),
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const [inbox] = result.sdcpn.places;
+      expect(inbox).toMatchObject({ name: "InBox", title: "In box" });
+      expect(result.sdcpn.transitions[0]?.inputArcs[0]?.placeId).toBe(
+        inbox?.id,
+      );
+    });
+
+    it("refuses a reference that names nothing in the file, and says which", () => {
+      expect(parseSDCPNDocument(written("Inbx"))).toEqual({
+        ok: false,
+        error:
+          "Invalid SDCPN file: these references name nothing in the file: `place: Inbx`",
+      });
     });
   });
 

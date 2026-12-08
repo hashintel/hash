@@ -1,4 +1,6 @@
+import { checkEntityNames } from "../validation/check-entity-names";
 import { serializeDocument } from "./document-text";
+import { writeNamedReferences } from "./named-references";
 import { removeVisualInformation } from "./remove-visual-info";
 import { SDCPN_FILE_FORMAT_VERSION } from "./types";
 
@@ -10,7 +12,7 @@ type SDCPNDocumentKey = keyof SDCPN | "version" | "meta" | "title";
 /**
  * Exported documents write their keys in this order: format metadata first,
  * then the net sections in dependency order — each section references only
- * sections above it by id (code strings are opaque and can mention anything).
+ * sections above it (code strings are opaque and can mention anything).
  * Import accepts any key order; this exists for human readers and diffs.
  */
 const DOCUMENT_KEY_ORDER = [
@@ -85,7 +87,15 @@ const pickInOrder = (
  * identically.
  *
  * The output includes format metadata (`version`, `meta.generator`) and the
- * editor-supplied `title`. When `removeVisualInfo` is true, places/transitions
+ * editor-supplied `title`.
+ *
+ * The file names its objects: none has an `id`, and an arc or any other
+ * reference holds the name of what it refers to ({@link writeNamedReferences}).
+ * A net with a name that cannot stand, or one that two of its objects share,
+ * is written with its ids instead, because a name would not say which object
+ * is meant. Both forms import.
+ *
+ * When `removeVisualInfo` is true, places/transitions
  * lose their `x`/`y`, types lose their `displayColor`/`iconSlug` and components
  * their `displayColor`/`iconSvg` — useful
  * when sharing the structural definition without baking in a particular
@@ -108,18 +118,24 @@ export function serializeSDCPN({
   const sdcpnToExport = removeVisualInfo
     ? removeVisualInformation(petriNetDefinition)
     : petriNetDefinition;
+  const document: Record<string, unknown> =
+    checkEntityNames(petriNetDefinition).length === 0
+      ? writeNamedReferences(sdcpnToExport)
+      : sdcpnToExport;
 
   const payload = pickInOrder(
     {
-      ...sdcpnToExport,
+      ...document,
       version: SDCPN_FILE_FORMAT_VERSION,
       meta: {
         generator: "Petrinaut",
       },
       title,
-      components: sdcpnToExport.components?.map((component) =>
-        pickInOrder(component, COMPONENT_KEY_ORDER),
-      ),
+      components: Array.isArray(document.components)
+        ? document.components.map((component: Record<string, unknown>) =>
+            pickInOrder(component, COMPONENT_KEY_ORDER),
+          )
+        : undefined,
     },
     DOCUMENT_KEY_ORDER,
   );

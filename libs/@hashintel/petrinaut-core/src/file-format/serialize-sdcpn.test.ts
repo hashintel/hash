@@ -122,6 +122,16 @@ const parseFixture = () => {
   return parsed.sdcpn;
 };
 
+/** The file of what `text` reads as: the same text where nothing was lost. */
+const writtenAgain = (text: string, format: "yaml" | "json" = "yaml") => {
+  const parsed = parseSDCPNDocument(text);
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+  const { title, ...petriNetDefinition } = parsed.sdcpn;
+  return serializeSDCPN({ petriNetDefinition, title, format });
+};
+
 describe("serializeSDCPN", () => {
   it("serializes to YAML by default and round-trips through parseSDCPNDocument", () => {
     const sdcpn = parseFixture();
@@ -138,8 +148,53 @@ describe("serializeSDCPN", () => {
     const reimported = parseSDCPNDocument(text);
     expect(reimported.ok).toBe(true);
     if (!reimported.ok) return;
-    expect(reimported.sdcpn).toEqual(sdcpn);
+    expect(writtenAgain(text)).toBe(text);
     expect(reimported.hadMissingPositions).toBe(false);
+  });
+
+  it("names each object where another refers to it, and writes no id", () => {
+    const text = serializeSDCPN({
+      petriNetDefinition: parseFixture(),
+      title: "Test Net",
+    });
+
+    expect(text).not.toMatch(/^\s*(- )?id:/m);
+    expect(text).toContain("- place: Place1\n");
+    expect(text).toContain("component: Component1\n");
+    expect(text).toContain("instance: Instance1\n");
+    expect(text).toContain("port: Port1\n");
+  });
+
+  it("gives what it reads from a file without ids the same ids each time", () => {
+    const text = serializeSDCPN({
+      petriNetDefinition: parseFixture(),
+      title: "Test Net",
+    });
+
+    const first = parseSDCPNDocument(text);
+    expect(first.ok && first.sdcpn.places[0]?.id).toBe(
+      toPetrinautId("entity:/place/Place1"),
+    );
+    expect(parseSDCPNDocument(text)).toEqual(first);
+  });
+
+  it("writes the ids of a net in which two objects share a name", () => {
+    const sdcpn = parseFixture();
+    const [place] = sdcpn.places;
+    const text = serializeSDCPN({
+      petriNetDefinition: {
+        ...sdcpn,
+        places: [place!, { ...place!, id: toPetrinautId("p2") }],
+      },
+      title: "Test Net",
+    });
+
+    expect(text).toContain(`- id: ${place!.id}\n`);
+    expect(text).toContain(`placeId: ${place!.id}\n`);
+    expect(writtenAgain(text)).not.toBe(text);
+    expect(parseSDCPNDocument(text)).toMatchObject({
+      sdcpn: { places: [{ name: "Place1" }, { name: "Place2" }] },
+    });
   });
 
   it("keeps the title of each kind of object through a file", () => {
@@ -203,22 +258,27 @@ describe("serializeSDCPN", () => {
       throw new Error(parsed.error);
     }
 
-    const reimported = parseSDCPNDocument(
-      serializeSDCPN({ petriNetDefinition: parsed.sdcpn, title: "Test Net" }),
-    );
+    const text = serializeSDCPN({
+      petriNetDefinition: parsed.sdcpn,
+      title: "Test Net",
+    });
+    const reimported = parseSDCPNDocument(text);
+    if (!reimported.ok) {
+      throw new Error(reimported.error);
+    }
 
-    expect(reimported.ok && reimported.sdcpn).toEqual(parsed.sdcpn);
+    expect(writtenAgain(text)).toBe(text);
     expect(
       [
-        parsed.sdcpn.places,
-        parsed.sdcpn.transitions,
-        parsed.sdcpn.types,
-        parsed.sdcpn.differentialEquations,
-        parsed.sdcpn.parameters,
-        parsed.sdcpn.components ?? [],
-        parsed.sdcpn.componentInstances ?? [],
-        parsed.sdcpn.scenarios ?? [],
-        parsed.sdcpn.metrics ?? [],
+        reimported.sdcpn.places,
+        reimported.sdcpn.transitions,
+        reimported.sdcpn.types,
+        reimported.sdcpn.differentialEquations,
+        reimported.sdcpn.parameters,
+        reimported.sdcpn.components ?? [],
+        reimported.sdcpn.componentInstances ?? [],
+        reimported.sdcpn.scenarios ?? [],
+        reimported.sdcpn.metrics ?? [],
       ].map((items) => items[0]?.title),
     ).toEqual([
       "A place",
@@ -243,11 +303,7 @@ describe("serializeSDCPN", () => {
     });
 
     expect(JSON.parse(text)).toMatchObject({ version: 1, title: "Test Net" });
-
-    const reimported = parseSDCPNDocument(text);
-    expect(reimported.ok).toBe(true);
-    if (!reimported.ok) return;
-    expect(reimported.sdcpn).toEqual(sdcpn);
+    expect(writtenAgain(text, "json")).toBe(text);
   });
 
   it("round-trips a visual-info-free YAML export, flagging missing positions", () => {
@@ -304,7 +360,6 @@ describe("serializeSDCPN", () => {
       "scenarios",
     ]);
     expect(Object.keys(document.components![0]!)).toEqual([
-      "id",
       "name",
       "description",
       "metadata",
@@ -316,7 +371,6 @@ describe("serializeSDCPN", () => {
       "transitions",
     ]);
     expect(Object.keys(document.components![1]!)).toEqual([
-      "id",
       "name",
       "parameters",
       "types",
@@ -424,22 +478,21 @@ describe("serializeSDCPN", () => {
       keys.indexOf("components") + 1,
     );
     expect(document.implementations).toEqual([
-      { interface: { id: iface.id }, component: { id: "fast" } },
+      { interface: "Component1", component: "Fast" },
     ]);
-    expect(Object.keys(document.components[0]!).slice(0, 5)).toEqual([
-      "id",
+    expect(Object.keys(document.components[0]!).slice(0, 4)).toEqual([
       "name",
       "description",
       "metadata",
       "interface",
     ]);
-    expect(Object.keys(document.components[1]!).slice(0, 5)).toEqual([
-      "id",
+    expect(Object.keys(document.components[1]!).slice(0, 4)).toEqual([
       "name",
       "description",
       "metadata",
       "implements",
     ]);
+    expect(document.components[1]!.implements).toEqual(["Component1"]);
   });
 
   it("reads the document's bindings and an instance's choice as references, converting their ids", () => {
@@ -471,7 +524,36 @@ describe("serializeSDCPN", () => {
     });
   });
 
-  it("refuses bindings keyed by interface id, and an instance's choice given as a bare id", () => {
+  it("reads a component an instance, its choice or a binding gives by name", () => {
+    const parsed = parseSDCPNFile({
+      ...sourceDocument,
+      implementations: [{ interface: "Component1", component: "Component2" }],
+      componentInstances: [
+        {
+          name: "Drill",
+          component: "Component1",
+          implementation: "Component2",
+        },
+      ],
+      fusions: [],
+    });
+
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.sdcpn.implementations).toEqual([
+      {
+        interface: { id: toPetrinautId("component1") },
+        component: { id: toPetrinautId("component2") },
+      },
+    ]);
+    expect(parsed.sdcpn.componentInstances?.[0]).toMatchObject({
+      id: toPetrinautId("entity:/componentInstance/Drill"),
+      component: { id: toPetrinautId("component1") },
+      implementation: { id: toPetrinautId("component2") },
+    });
+  });
+
+  it("refuses bindings keyed by interface id, and an instance's choice that names no component", () => {
     const keyed = parseSDCPNFile({
       ...sourceDocument,
       implementations: { stage: "fast-stage" },
@@ -492,10 +574,11 @@ describe("serializeSDCPN", () => {
         },
       ],
     });
-    expect(bare.ok).toBe(false);
-    if (!bare.ok) {
-      expect(bare.error).toContain("implementation");
-    }
+    expect(bare).toEqual({
+      ok: false,
+      error:
+        "Invalid SDCPN file: these references name nothing in the file: `implementation: slow-stage`",
+    });
   });
 
   it("refuses an instance's choice given as null: an update clears a choice that way, a file holds none", () => {
@@ -549,9 +632,12 @@ describe("serializeSDCPN", () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.sdcpn.imports).toEqual(importing.imports);
-    expect(parsed.sdcpn.componentInstances).toEqual(
-      importing.componentInstances,
-    );
+    expect(parsed.sdcpn.componentInstances).toEqual([
+      {
+        ...importing.componentInstances[0],
+        id: toPetrinautId("entity:/componentInstance/ScaleA"),
+      },
+    ]);
     expect(parsed.sdcpn.implementations).toEqual(importing.implementations);
   });
 
