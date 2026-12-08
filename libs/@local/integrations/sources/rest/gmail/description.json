@@ -1,0 +1,570 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Gmail API",
+    "version": "20261201"
+  },
+  "paths": {
+    "/gmail/v1/users/{userId}/labels": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListLabelsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gmail/v1/users/{userId}/threads": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "includeSpamTrash",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "labelIds",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListThreadsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gmail/v1/users/{userId}/messages": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "includeSpamTrash",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "labelIds",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMessagesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gmail/v1/users/{userId}/messages/{id}": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "metadataHeaders",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ListLabelsResponse": {
+        "id": "ListLabelsResponse",
+        "properties": {
+          "labels": {
+            "description": "List of labels. Note that each label resource only contains an `id`, `name`, `messageListVisibility`, `labelListVisibility`, and `type`. The [`labels.get`](https://developers.google.com/workspace/gmail/api/v1/reference/users/labels/get) method can fetch additional label details.",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Label": {
+        "description": "Labels are used to categorize messages and threads within the user's mailbox. The maximum number of labels supported for a user's mailbox is 10,000.",
+        "id": "Label",
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/LabelColor",
+            "description": "The color to assign to the label. Color is only available for labels that have their `type` set to `user`."
+          },
+          "id": {
+            "annotations": {
+              "required": [
+                "gmail.users.labels.update"
+              ]
+            },
+            "description": "The immutable ID of the label.",
+            "type": "string"
+          },
+          "labelListVisibility": {
+            "annotations": {
+              "required": [
+                "gmail.users.labels.create",
+                "gmail.users.labels.update"
+              ]
+            },
+            "description": "The visibility of the label in the label list in the Gmail web interface.",
+            "enum": [
+              "labelShow",
+              "labelShowIfUnread",
+              "labelHide"
+            ],
+            "enumDescriptions": [
+              "Show the label in the label list.",
+              "Show the label if there are any unread messages with that label.",
+              "Do not show the label in the label list."
+            ],
+            "type": "string"
+          },
+          "messageListVisibility": {
+            "annotations": {
+              "required": [
+                "gmail.users.labels.create",
+                "gmail.users.labels.update"
+              ]
+            },
+            "description": "The visibility of messages with this label in the message list in the Gmail web interface.",
+            "enum": [
+              "show",
+              "hide"
+            ],
+            "enumDescriptions": [
+              "Show the label in the message list.",
+              "Do not show the label in the message list."
+            ],
+            "type": "string"
+          },
+          "messagesTotal": {
+            "description": "The total number of messages with the label.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "messagesUnread": {
+            "description": "The number of unread messages with the label.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "annotations": {
+              "required": [
+                "gmail.users.labels.create",
+                "gmail.users.labels.update"
+              ]
+            },
+            "description": "The display name of the label.",
+            "type": "string"
+          },
+          "threadsTotal": {
+            "description": "The total number of threads with the label.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "threadsUnread": {
+            "description": "The number of unread threads with the label.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": {
+            "description": "The owner type for the label. User labels are created by the user and can be modified and deleted by the user and can be applied to any message or thread. System labels are internally created and cannot be added, modified, or deleted. System labels may be able to be applied to or removed from messages and threads under some circumstances but this is not guaranteed. For example, users can apply and remove the `INBOX` and `UNREAD` labels from messages and threads, but cannot apply or remove the `DRAFTS` or `SENT` labels from messages or threads.",
+            "enum": [
+              "system",
+              "user"
+            ],
+            "enumDescriptions": [
+              "Labels created by Gmail.",
+              "Custom labels created by the user or application."
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LabelColor": {
+        "id": "LabelColor",
+        "properties": {
+          "backgroundColor": {
+            "description": "The background color represented as hex string #RRGGBB (ex #000000). This field is required in order to set the color of a label. Only the following predefined set of color values are allowed: \\#000000, #434343, #666666, #999999, #cccccc, #efefef, #f3f3f3, #ffffff, \\#fb4c2f, #ffad47, #fad165, #16a766, #43d692, #4a86e8, #a479e2, #f691b3, \\#f6c5be, #ffe6c7, #fef1d1, #b9e4d0, #c6f3de, #c9daf8, #e4d7f5, #fcdee8, \\#efa093, #ffd6a2, #fce8b3, #89d3b2, #a0eac9, #a4c2f4, #d0bcf1, #fbc8d9, \\#e66550, #ffbc6b, #fcda83, #44b984, #68dfa9, #6d9eeb, #b694e8, #f7a7c0, \\#cc3a21, #eaa041, #f2c960, #149e60, #3dc789, #3c78d8, #8e63ce, #e07798, \\#ac2b16, #cf8933, #d5ae49, #0b804b, #2a9c68, #285bac, #653e9b, #b65775, \\#822111, #a46a21, #aa8831, #076239, #1a764d, #1c4587, #41236d, #83334c, \\#464646, #e7e7e7, #0d3472, #b6cff5, #0d3b44, #98d7e4, #3d188e, #e3d7ff, \\#711a36, #fbd3e0, #8a1c0a, #f2b2a8, #7a2e0b, #ffc8af, #7a4706, #ffdeb5, \\#594c05, #fbe983, #684e07, #fdedc1, #0b4f30, #b3efd3, #04502e, #a2dcc1, \\#c2c2c2, #4986e7, #2da2bb, #b99aff, #994a64, #f691b2, #ff7537, #ffad46, \\#662e37, #ebdbde, #cca6ac, #094228, #42d692, #16a765, #757575, #1e53b8, \\#007286, #7858c3, #c2185b, #d93025, #54240e, #633e04, #521d28, #202124, \\#083018",
+            "type": "string"
+          },
+          "textColor": {
+            "description": "The text color of the label, represented as hex string. This field is required in order to set the color of a label. Only the following predefined set of color values are allowed: \\#000000, #434343, #666666, #999999, #cccccc, #efefef, #f3f3f3, #ffffff, \\#fb4c2f, #ffad47, #fad165, #16a766, #43d692, #4a86e8, #a479e2, #f691b3, \\#f6c5be, #ffe6c7, #fef1d1, #b9e4d0, #c6f3de, #c9daf8, #e4d7f5, #fcdee8, \\#efa093, #ffd6a2, #fce8b3, #89d3b2, #a0eac9, #a4c2f4, #d0bcf1, #fbc8d9, \\#e66550, #ffbc6b, #fcda83, #44b984, #68dfa9, #6d9eeb, #b694e8, #f7a7c0, \\#cc3a21, #eaa041, #f2c960, #149e60, #3dc789, #3c78d8, #8e63ce, #e07798, \\#ac2b16, #cf8933, #d5ae49, #0b804b, #2a9c68, #285bac, #653e9b, #b65775, \\#822111, #a46a21, #aa8831, #076239, #1a764d, #1c4587, #41236d, #83334c, \\#464646, #e7e7e7, #0d3472, #b6cff5, #0d3b44, #98d7e4, #3d188e, #e3d7ff, \\#711a36, #fbd3e0, #8a1c0a, #f2b2a8, #7a2e0b, #ffc8af, #7a4706, #ffdeb5, \\#594c05, #fbe983, #684e07, #fdedc1, #0b4f30, #b3efd3, #04502e, #a2dcc1, \\#c2c2c2, #4986e7, #2da2bb, #b99aff, #994a64, #f691b2, #ff7537, #ffad46, \\#662e37, #ebdbde, #cca6ac, #094228, #42d692, #16a765, #757575, #1e53b8, \\#007286, #7858c3, #c2185b, #d93025, #54240e, #633e04, #521d28, #202124, \\#083018",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListThreadsResponse": {
+        "id": "ListThreadsResponse",
+        "properties": {
+          "nextPageToken": {
+            "description": "Page token to retrieve the next page of results in the list.",
+            "type": "string"
+          },
+          "resultSizeEstimate": {
+            "description": "Estimated total number of results.",
+            "format": "uint32",
+            "type": "integer"
+          },
+          "threads": {
+            "description": "List of threads. Note that each thread resource does not contain a list of `messages`. The list of `messages` for a given thread can be fetched using the [`threads.get`](https://developers.google.com/workspace/gmail/api/v1/reference/users/threads/get) method.",
+            "items": {
+              "$ref": "#/components/schemas/Thread"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Thread": {
+        "description": "A collection of messages representing a conversation.",
+        "id": "Thread",
+        "properties": {
+          "historyId": {
+            "description": "The ID of the last history record that modified this thread.",
+            "format": "uint64",
+            "type": "string"
+          },
+          "id": {
+            "description": "The unique ID of the thread.",
+            "type": "string"
+          },
+          "messages": {
+            "description": "The list of messages in the thread.",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            },
+            "type": "array"
+          },
+          "snippet": {
+            "description": "A short part of the message text.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Message": {
+        "description": "An email message.",
+        "id": "Message",
+        "properties": {
+          "classificationLabelValues": {
+            "description": "Classification Label values on the message. Available Classification Label schemas can be queried using the Google Drive Labels API. Each classification label ID must be unique. If duplicate IDs are provided, only one will be retained, and the selection is arbitrary. Only used for Google Workspace accounts. There's a limit of 20 Classification Label values per request. If the Classification Label values exceeds the maximum allowed number, the request fails.",
+            "items": {
+              "$ref": "#/components/schemas/ClassificationLabelValue"
+            },
+            "type": "array"
+          },
+          "historyId": {
+            "description": "The ID of the last history record that modified this message.",
+            "format": "uint64",
+            "type": "string"
+          },
+          "id": {
+            "description": "The immutable ID of the message.",
+            "type": "string"
+          },
+          "internalDate": {
+            "description": "The internal message creation timestamp (epoch ms), which determines ordering in the inbox. For normal SMTP-received email, this represents the time the message was originally accepted by Google, which is more reliable than the `Date` header. However, for API-migrated mail, it can be configured by client to be based on the `Date` header.",
+            "format": "int64",
+            "type": "string"
+          },
+          "labelIds": {
+            "description": "List of IDs of labels applied to this message.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/MessagePart",
+            "description": "The parsed email structure in the message parts."
+          },
+          "raw": {
+            "annotations": {
+              "required": [
+                "gmail.users.messages.insert",
+                "gmail.users.messages.send"
+              ]
+            },
+            "description": "The entire email message in an RFC 2822 formatted and base64url encoded string. Returned in `messages.get` and `drafts.get` responses when the `format=RAW` parameter is supplied. @required gmail.users.drafts.create gmail.users.drafts.update",
+            "format": "byte",
+            "type": "string"
+          },
+          "sizeEstimate": {
+            "description": "Estimated size in bytes of the message.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "snippet": {
+            "description": "A short part of the message text.",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "The ID of the thread the message belongs to. To add a message or draft to a thread, the following criteria must be met: 1. The requested `threadId` must be specified on the `Message` or `Draft.Message` you supply with your request. 2. The `References` and `In-Reply-To` headers must be set in compliance with the [RFC 2822](https://tools.ietf.org/html/rfc2822) standard. 3. The `Subject` headers must match. ",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ClassificationLabelValue": {
+        "description": "Classification Labels applied to the email message. Classification Labels are different from Gmail inbox labels. Only used for Google Workspace accounts. [Learn more about classification labels](https://support.google.com/a/answer/9292382).",
+        "id": "ClassificationLabelValue",
+        "properties": {
+          "fields": {
+            "description": "Field values for the given classification label ID.",
+            "items": {
+              "$ref": "#/components/schemas/ClassificationLabelFieldValue"
+            },
+            "type": "array"
+          },
+          "labelId": {
+            "description": "Required. The canonical or raw alphanumeric classification label ID. Maps to the ID field of the Google Drive Label resource.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ClassificationLabelFieldValue": {
+        "description": "Field values for a classification label.",
+        "id": "ClassificationLabelFieldValue",
+        "properties": {
+          "fieldId": {
+            "description": "Required. The field ID for the Classification Label Value. Maps to the ID field of the Google Drive `Label.Field` object.",
+            "type": "string"
+          },
+          "selection": {
+            "description": "Selection choice ID for the selection option. Should only be set if the field type is `SELECTION` in the Google Drive `Label.Field` object. Maps to the id field of the Google Drive `Label.Field.SelectionOptions` resource.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MessagePart": {
+        "description": "A single MIME message part.",
+        "id": "MessagePart",
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/MessagePartBody",
+            "description": "The message part body for this part, which may be empty for container MIME message parts."
+          },
+          "filename": {
+            "description": "The filename of the attachment. Only present if this message part represents an attachment.",
+            "type": "string"
+          },
+          "headers": {
+            "description": "List of headers on this message part. For the top-level message part, representing the entire message payload, it will contain the standard RFC 2822 email headers such as `To`, `From`, and `Subject`.",
+            "items": {
+              "$ref": "#/components/schemas/MessagePartHeader"
+            },
+            "type": "array"
+          },
+          "mimeType": {
+            "description": "The MIME type of the message part.",
+            "type": "string"
+          },
+          "partId": {
+            "description": "The immutable ID of the message part.",
+            "type": "string"
+          },
+          "parts": {
+            "description": "The child MIME message parts of this part. This only applies to container MIME message parts, for example `multipart/*`. For non- container MIME message part types, such as `text/plain`, this field is empty. For more information, see RFC 1521.",
+            "items": {
+              "$ref": "#/components/schemas/MessagePart"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MessagePartBody": {
+        "description": "The body of a single MIME message part.",
+        "id": "MessagePartBody",
+        "properties": {
+          "attachmentId": {
+            "description": "When present, contains the ID of an external attachment that can be retrieved in a separate `messages.attachments.get` request. When not present, the entire content of the message part body is contained in the data field.",
+            "type": "string"
+          },
+          "data": {
+            "description": "The body data of a MIME message part as a base64url encoded string. May be empty for MIME container types that have no message body or when the body data is sent as a separate attachment. An attachment ID is present if the body data is contained in a separate attachment.",
+            "format": "byte",
+            "type": "string"
+          },
+          "size": {
+            "description": "Number of bytes for the message part data (encoding notwithstanding).",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MessagePartHeader": {
+        "id": "MessagePartHeader",
+        "properties": {
+          "name": {
+            "description": "The name of the header before the `:` separator. For example, `To`.",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value of the header after the `:` separator. For example, `someuser@example.com`.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListMessagesResponse": {
+        "id": "ListMessagesResponse",
+        "properties": {
+          "messages": {
+            "description": "List of messages. Note that each message resource contains only an `id` and a `threadId`. Additional message details can be fetched using the messages.get method.",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "description": "Token to retrieve the next page of results in the list.",
+            "type": "string"
+          },
+          "resultSizeEstimate": {
+            "description": "Estimated total number of results.",
+            "format": "uint32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    }
+  }
+}

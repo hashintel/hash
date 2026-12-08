@@ -41,8 +41,8 @@ def changes_between(previous: dict, source: dict, fetch_key: str) -> list[tuple[
     change is breaking. `fetch_key` is the key of a table that holds its fetch settings.
     """
     changes: list[tuple[str, str]] = []
-    before = {table["name"]: table for table in previous["resources"]}
-    after = {table["name"]: table for table in source["resources"]}
+    before = {table["name"]: table for table in previous["resources"] if "columns" in table}
+    after = {table["name"]: table for table in source["resources"] if "columns" in table}
     changes += [("additive", f"table {name} added") for name in after.keys() - before.keys()]
     changes += [("breaking", f"table {name} removed") for name in before.keys() - after.keys()]
     for name in sorted(before.keys() & after.keys()):
@@ -130,6 +130,8 @@ def check_data(spec: dict, loaded: list[str], execute, dataset: str) -> None:  #
     }
     keys = {}
     for table in spec["resources"]:
+        if "primary_key" not in table:
+            continue
         key = table["primary_key"]
         keys[table["name"]] = f"({', '.join(key)})" if isinstance(key, list) else key
     repeated = [

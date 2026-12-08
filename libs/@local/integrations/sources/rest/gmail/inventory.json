@@ -1,0 +1,84 @@
+{
+  "/gmail/v1/users/{userId}/drafts": {
+    "item": "Draft",
+    "changes": "none",
+    "parents": [],
+    "selector": "drafts"
+  },
+  "/gmail/v1/users/{userId}/history": {
+    "item": "History",
+    "changes": "since",
+    "parents": [],
+    "selector": "history"
+  },
+  "/gmail/v1/users/{userId}/labels": {
+    "item": "Label",
+    "changes": "none",
+    "parents": [],
+    "selector": "labels"
+  },
+  "/gmail/v1/users/{userId}/messages": {
+    "item": "Message",
+    "changes": "none",
+    "parents": [],
+    "selector": "messages"
+  },
+  "/gmail/v1/users/{userId}/settings/cse/identities": {
+    "item": "CseIdentity",
+    "changes": "none",
+    "parents": [],
+    "selector": "cseIdentities"
+  },
+  "/gmail/v1/users/{userId}/settings/cse/keypairs": {
+    "item": "CseKeyPair",
+    "changes": "none",
+    "parents": [],
+    "selector": "cseKeyPairs"
+  },
+  "/gmail/v1/users/{userId}/settings/delegates": {
+    "item": "Delegate",
+    "changes": "none",
+    "parents": [],
+    "selector": "delegates"
+  },
+  "/gmail/v1/users/{userId}/settings/filters": {
+    "item": "Filter",
+    "changes": "none",
+    "parents": [],
+    "selector": "filter"
+  },
+  "/gmail/v1/users/{userId}/settings/forwardingAddresses": {
+    "item": "ForwardingAddress",
+    "changes": "none",
+    "parents": [],
+    "selector": "forwardingAddresses"
+  },
+  "/gmail/v1/users/{userId}/settings/sendAs": {
+    "item": "SendAs",
+    "changes": "none",
+    "parents": [],
+    "selector": "sendAs"
+  },
+  "/gmail/v1/users/{userId}/settings/sendAs/{sendAsEmail}/smimeInfo": {
+    "item": "SmimeInfo",
+    "changes": "none",
+    "parents": [
+      "sendAsEmail"
+    ],
+    "selector": "smimeInfo"
+  },
+  "/gmail/v1/users/{userId}/threads": {
+    "item": "Thread",
+    "changes": "none",
+    "parents": [],
+    "selector": "threads"
+  },
+  "/gmail/v1/users/{userId}/threads/{id}": {
+    "item": "Message",
+    "changes": "none",
+    "parents": [
+      "id"
+    ],
+    "selector": "messages"
+  }
+}

@@ -54,7 +54,7 @@ def main() -> None:
         sys.exit(f"set {settings['key_variable']} to a token")
     source_path = vendor.source_path(arguments.version)
     spec = yaml.safe_load(source_path.read_text())
-    names = [table["name"] for table in spec["resources"]]
+    names = [table["name"] for table in spec["resources"] if "columns" in table]
     if arguments.tables:
         names = [name for name in names if name in arguments.tables.split(",")]
     print(f"collecting {source_path.name} for {scope}")

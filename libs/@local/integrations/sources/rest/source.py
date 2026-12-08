@@ -7,6 +7,8 @@ and a table with a row for every element of an array of its items.
 """
 
 import copy
+import importlib.util
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
@@ -46,7 +48,7 @@ def own_rows(table: Mapping[str, Json]) -> Rows:
     for name, column in table["columns"].items():
         if "x-parent" in column:
             paths[name] = [f"_{fetched(parent)}_{column['x-parent']}"]
-        else:
+        elif "x-origin" in column:
             paths[name] = str(column["x-origin"]).split(".")[1:]
 
     def rows(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
@@ -62,7 +64,9 @@ def embedded_rows(table: Mapping[str, Json], path: str, seen: set[Json]) -> Rows
     that were already written in this collection, so that each key is written once.
     """
     columns = {
-        name: str(column["x-origin"]).split(".")[1:] for name, column in table["columns"].items()
+        name: str(column["x-origin"]).split(".")[1:]
+        for name, column in table["columns"].items()
+        if "x-origin" in column
     }
     key = str(table["primary_key"])
 
@@ -79,15 +83,53 @@ def embedded_rows(table: Mapping[str, Json], path: str, seen: set[Json]) -> Rows
 def link_rows(table: Mapping[str, Json]) -> Rows:
     """Return the function that yields one row for every element of an array of an item."""
     array = str(table["x-link"]["array"])
-    left, right = table["columns"]
+    left, right = table["primary_key"]
 
     def rows(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
         elements = item.get(array)
         for element in elements if isinstance(elements, list) else []:
-            if isinstance(element, dict) and element.get("id") is not None:
-                yield {left: item["id"], right: element["id"]}
+            # An element is an object with an id, or the id itself.
+            identifier = element.get("id") if isinstance(element, dict) else element
+            if identifier is not None:
+                yield {left: item["id"], right: identifier}
 
     return rows
+
+
+def delete_rows(table: Mapping[str, Json]) -> Rows:
+    """Return the function that yields the rows to delete, which the items of a Python list name.
+
+    An item with `deleted` deletes the row with its `id`. In a table with a row per element of an
+    array, each id in the item's `removed` deletes the row of that element.
+    """
+    key = table["primary_key"]
+
+    def rows(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
+        if isinstance(key, list):
+            left, right = key
+            removed = item.get("removed")
+            for element in removed if isinstance(removed, list) else []:
+                yield {left: item["id"], right: element, "deleted": True}
+        elif item.get("deleted"):
+            yield {key: item["id"], "deleted": True}
+
+    return rows
+
+
+def python_list(path: Path, table: Mapping[str, Json], *arguments: object) -> DltResource:
+    """Return the dlt resource that the Python function a table names builds.
+
+    `feed.changed_messages` is the function `changed_messages` of `feed.py` in the folder of the
+    source file. It is called with the resource's name and `arguments`.
+    """
+    file_name, function_name = str(table["x-python"]).split(".")
+    module_name = f"{path.parent.name}_{file_name}"
+    found = importlib.util.spec_from_file_location(module_name, path.parent / f"{file_name}.py")
+    module = importlib.util.module_from_spec(found)
+    # dlt looks a resource's function up by the name of its module.
+    sys.modules[module_name] = module
+    found.loader.exec_module(module)
+    return getattr(module, function_name)(fetched(str(table["name"])), *arguments)
 
 
 def shaped(parent: DltResource, table: Mapping[str, Json], name: str, rows: Rows) -> DltResource:
@@ -138,8 +180,13 @@ def rest_source(
     if authorization:
         client["headers"] = {**client.get("headers", {}), "Authorization": authorization}
 
-    lists = []
+    lists: list[dict | DltResource] = []
+    built = {}
     for table in spec["resources"]:
+        if "x-python" in table:
+            resource = python_list(path, table, client, scope, since)
+            built[resource.name] = resource
+            lists.append(resource)
         if "endpoint" not in table:
             continue
         endpoint = copy.deepcopy(table["endpoint"])
@@ -159,18 +206,21 @@ def rest_source(
             ),
         })
     read = {
-        resource.name: resource
-        for resource in rest_api_resources({
-            "client": client,
-            "resource_defaults": copy.deepcopy(spec.get("resource_defaults", {})),
-            "resources": lists,
-        })
+        **built,
+        **{
+            resource.name: resource
+            for resource in rest_api_resources({
+                "client": client,
+                "resource_defaults": copy.deepcopy(spec.get("resource_defaults", {})),
+                "resources": lists,
+            })
+        },
     }
 
     tables = []
     for table in spec["resources"]:
         name = table["name"]
-        if "endpoint" in table:
+        if "endpoint" in table and "columns" in table:
             tables.append(shaped(read[fetched(name)], table, name, own_rows(table)))
         seen: set[Json] = set()
         for place in table.get("x-embedded", []):
@@ -182,6 +232,9 @@ def rest_source(
             tables.append(
                 shaped(read[fetched(table["x-link"]["table"])], table, name, link_rows(table))
             )
+        if "x-deletes" in table:
+            parent = read[fetched(table["x-deletes"])]
+            tables.append(shaped(parent, table, f"{name}_deleted", delete_rows(table)))
 
     @dlt.source(name=spec["name"])
     def source() -> list[DltResource]:

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["pyyaml>=6,<7", "requests>=2.32,<3"]
+# dependencies = ["dlt>=1.30,<2", "pyyaml>=6,<7", "requests>=2.32,<3"]
 # ///
 """Generates a vendor's source file from its API description, its inventory and its settings.
 
@@ -14,7 +14,11 @@ ones `vendor.yaml` declares and the ones that follow from how the tables are fil
 import json
 import sys
 
+from dlt.common.normalizers.naming.snake_case import NamingConvention
 from vendor import Description, Vendor, shared
+
+# dlt writes a column under this form of its name, so the file names it the same way.
+snake = NamingConvention().normalize_identifier
 
 START = "1970-01-01T00:00:00Z"
 
@@ -32,13 +36,13 @@ def columns_of(item_name: str, schema: dict, description: Description) -> tuple[
         elif found.data_type == "reference":
             identifier = description.property_of(found.schema, "id")
             required = found.required and identifier.required
-            columns[f"{name}_id"] = {
+            columns[snake(f"{name}_id")] = {
                 "data_type": identifier.data_type,
                 **({"nullable": False} if required else {}),
                 "x-origin": f"{item_name}.{name}.id",
             }
         else:
-            columns[name] = {
+            columns[snake(name)] = {
                 "data_type": found.data_type,
                 **({"nullable": False} if found.required else {}),
                 "x-origin": f"{item_name}.{name}",
@@ -50,7 +54,7 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     """Return the fetch settings of a table, in the form dlt's REST source reads."""
     endpoint: dict = {"path": table["path"]}
     params = dict(table.get("params", {}))
-    cursor = {"cursor_path": table.get("cursor", settings["cursor"]), "initial_value": START}
+    cursor = {"cursor_path": table.get("cursor", settings.get("cursor")), "initial_value": START}
     parent = table.get("parent")
     if parent:
         for placeholder, field in parent.items():
@@ -99,11 +103,38 @@ def main() -> None:
 
     # Tables that are read from a list.
     for name, table in configured.items():
-        if "path" not in table:
+        if "path" not in table and "python" not in table:
             continue
-        item_name, schema = description.item(table["path"])
+        if "python" in table:
+            # A Python function of the vendor's folder yields the items.
+            tables[name] = {
+                "name": name,
+                "x-fetch-only": True,
+                "x-python": table["python"],
+                "x-references": [],
+            }
+            continue
+        entry = inventory.get(table["path"], {"changes": "none"})
+        if table.get("fetch_only"):
+            # The list is read for the rows of another table and is not a table itself.
+            tables[name] = {
+                "name": name,
+                "x-fetch-only": True,
+                "endpoint": endpoint_of(table, entry, settings),
+                "x-references": [],
+            }
+            continue
+        # A path that is no list returns one object, which is read once per row of a parent.
+        read = description.item if table["path"] in inventory else description.single
+        item_name, schema = read(table["path"])
         schemas[name] = schema
         columns, left_out = columns_of(item_name, schema, description)
+        key = table.get("key", "id")
+        for column in key if isinstance(key, list) else [key]:
+            if column in columns:
+                # A row without its key cannot be written, whatever the description allows.
+                origin = columns[column].pop("x-origin")
+                columns[column] = {**columns[column], "nullable": False, "x-origin": origin}
         relations = []
         for column, parent_column in table.get("from_parent", {}).items():
             parent = table["parent"]["table"]
@@ -115,8 +146,8 @@ def main() -> None:
         tables[name] = {
             "name": name,
             "x-origin": item_name,
-            "primary_key": table.get("key", "id"),
-            "endpoint": endpoint_of(table, inventory[table["path"]], settings),
+            "primary_key": key,
+            "endpoint": endpoint_of(table, entry, settings),
             **(
                 {
                     "x-parent-table": table["parent"]["table"],
@@ -147,9 +178,9 @@ def main() -> None:
                 if found.component not in table.get("embedded", []) or found.deprecated:
                     continue
                 places.append({"table": other, "path": property_name})
-                if f"{property_name}_id" in tables[other]["columns"]:
+                if snake(f"{property_name}_id") in tables[other]["columns"]:
                     tables[other]["x-references"].append(
-                        relation(property_name, f"{property_name}_id", name)
+                        relation(snake(property_name), snake(f"{property_name}_id"), name)
                     )
         tables[name] = {
             "name": name,
@@ -166,6 +197,16 @@ def main() -> None:
         if link is None:
             continue
         origin = tables[link["table"]]["x-origin"]
+        left_type = tables[link["table"]]["columns"]["id"]["data_type"]
+        array = description.property_of(schemas[link["table"]], link["array"])
+        element = description.element(array.schema)
+        if "properties" in element:
+            right_type = description.property_of(element, "id").data_type
+            right_origin = f"{origin}.{link['array']}.id"
+        else:
+            # The array holds the ids themselves.
+            right_type = settings["scalars"][element["type"]]
+            right_origin = f"{origin}.{link['array']}"
         tables[name] = {
             "name": name,
             "x-origin": origin,
@@ -173,14 +214,14 @@ def main() -> None:
             "x-link": {"table": link["table"], "array": link["array"]},
             "columns": {
                 link["left"]: {
-                    "data_type": "bigint",
+                    "data_type": left_type,
                     "nullable": False,
                     "x-origin": f"{origin}.id",
                 },
                 link["right"]: {
-                    "data_type": "bigint",
+                    "data_type": right_type,
                     "nullable": False,
-                    "x-origin": f"{origin}.{link['array']}.id",
+                    "x-origin": right_origin,
                 },
             },
             "x-references": [
@@ -188,6 +229,12 @@ def main() -> None:
                 relation(link["to"].removesuffix("s"), link["right"], link["to"]),
             ],
         }
+
+    # A table whose rows can be deleted gets the column that marks a row to delete.
+    for name, table in configured.items():
+        if "deletes" in table:
+            tables[name]["x-deletes"] = table["deletes"]
+            tables[name]["columns"]["deleted"] = {"data_type": "bool", "hard_delete": True}
 
     for declared in settings.get("relations", []):
         tables[declared["table"]]["x-references"].append({
@@ -205,12 +252,18 @@ def main() -> None:
         "x-version": 1,
         "client": {
             "base_url": settings["url"],
-            "headers": settings["headers"],
+            **({"headers": settings["headers"]} if "headers" in settings else {}),
             "paginator": settings["paginator"],
         },
-        "resource_defaults": {
-            "endpoint": {"params": {settings["page_size_param"]: settings["page_size"]}}
-        },
+        **(
+            {
+                "resource_defaults": {
+                    "endpoint": {"params": {settings["page_size_param"]: settings["page_size"]}}
+                }
+            }
+            if "page_size_param" in settings
+            else {}
+        ),
         "resources": resources,
     }
     header = (
@@ -219,9 +272,10 @@ def main() -> None:
     )
     shared.write_next_version(vendor.folder, source, "endpoint", header)
 
-    column_count = sum(len(table["columns"]) for table in resources)
-    relation_count = sum(len(table.get("x-references", [])) for table in resources)
-    print(f"{len(resources)} tables, {column_count} columns, {relation_count} relations")
+    loaded = [table for table in resources if "columns" in table]
+    column_count = sum(len(table["columns"]) for table in loaded)
+    relation_count = sum(len(table.get("x-references", [])) for table in loaded)
+    print(f"{len(loaded)} tables, {column_count} columns, {relation_count} relations")
     print("properties left out:", reasons or "none")
 
 

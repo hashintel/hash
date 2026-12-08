@@ -80,19 +80,29 @@ def main() -> None:
         issues.append(f"{source_path.name} declares x-version {spec['x-version']}")
 
     configured = vendor.settings["tables"]
-    tables = {table["name"]: table for table in spec["resources"]}
+    tables = {table["name"]: table for table in spec["resources"] if "columns" in table}
+    inventory = json.loads(vendor.inventory_path.read_text())
     for name, table in tables.items():
+        key = table["primary_key"]
+        keys = key if isinstance(key, list) else [key]
         try:
             if "endpoint" in table:
-                _, schema = description.item(configured[name]["path"])
+                path = configured[name]["path"]
+                read = description.item if path in inventory else description.single
+                _, schema = read(path)
             elif "x-link" in table:
-                _, schema = description.item(configured[table["x-link"]["table"]]["path"])
+                path = configured[table["x-link"]["table"]]["path"]
+                read = description.item if path in inventory else description.single
+                _, schema = read(path)
             else:
                 schema = description.component(table["x-origin"])
         except KeyError as error:
             issues.append(f"{name}: {error.args[0]}")
             continue
         for column_name, column in table["columns"].items():
+            if "x-origin" not in column:
+                # The column marks a row to delete and comes from no property.
+                continue
             checked += 1
             where = f"{name}.{column_name} ({column['x-origin']})"
             if "x-parent" in column:
@@ -106,7 +116,15 @@ def main() -> None:
             elif "x-link" in table and column_name != next(iter(table["columns"])):
                 # The row exists for an element of the array, so only the element is checked.
                 array = description.property_of(schema, table["x-link"]["array"])
-                element = {"properties": {"element": {}}} if array is None else array.schema
+                element = {} if array is None else description.element(array.schema)
+                if "properties" not in element:
+                    # The array holds the ids themselves.
+                    expected = vendor.settings["scalars"].get(element.get("type"))
+                    if column["data_type"] != expected:
+                        issues.append(
+                            f"{where}: declared {column['data_type']}, the description has {expected}"
+                        )
+                    continue
                 element_column = {**column, "x-origin": "element.id"}
                 found = check_column(
                     where, element_column, description.element(element), description
@@ -114,7 +132,11 @@ def main() -> None:
                 # A row is only written for an element with an id, whatever the description allows.
                 issues += [issue for issue in found if "not null" not in issue]
             else:
-                issues += check_column(where, column, schema, description)
+                found = check_column(where, column, schema, description)
+                if column_name in keys:
+                    # A row without its key cannot be written, whatever the description allows.
+                    found = [issue for issue in found if "not null" not in issue]
+                issues += found
 
     for name, table in tables.items():
         for reference in table.get("x-references", []):

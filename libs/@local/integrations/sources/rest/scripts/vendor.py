@@ -16,6 +16,50 @@ import shared
 REST = Path(__file__).resolve().parents[1]
 
 
+def from_discovery(document: dict) -> dict:
+    """Return a Google Discovery document in the shape of an OpenAPI description.
+
+    Only what the scripts read is carried over: the `GET` methods with their parameters and the
+    schema of their answer, and the schemas. Google returns the document's keys in another order
+    on each download, so everything is put in the order of its names.
+    """
+
+    def schema(node: object) -> object:
+        if isinstance(node, list):
+            return [schema(child) for child in node]
+        if not isinstance(node, dict):
+            return node
+        converted = {key: schema(node[key]) for key in sorted(node)}
+        if isinstance(node.get("$ref"), str):
+            converted["$ref"] = f"#/components/schemas/{node['$ref']}"
+        return converted
+
+    paths: dict = {}
+
+    def methods(resources: dict) -> None:
+        for resource in resources.values():
+            for method in resource.get("methods", {}).values():
+                if method["httpMethod"] != "GET" or "response" not in method:
+                    continue
+                parameters = [
+                    {"name": name, "in": found["location"], "schema": {"type": found.get("type")}}
+                    for name, found in sorted(method.get("parameters", {}).items())
+                ]
+                answer = {"content": {"application/json": {"schema": schema(method["response"])}}}
+                paths["/" + method["path"]] = {
+                    "get": {"parameters": parameters, "responses": {"200": answer}}
+                }
+            methods(resource.get("resources", {}))
+
+    methods(document.get("resources", {}))
+    return {
+        "openapi": "3.0.3",
+        "info": {"title": document.get("title", ""), "version": document.get("revision", "")},
+        "paths": dict(sorted(paths.items())),
+        "components": {"schemas": schema(document.get("schemas", {}))},
+    }
+
+
 @dataclass(frozen=True)
 class Property:
     """What a description says about one property of an item."""
@@ -71,7 +115,9 @@ class Description:
             schema, _ = self.follow(content.get("schema", {}))
             selector = None
             properties = schema.get("properties", {})
-            if schema.get("type") == "object" and self.settings.get("wrapped_count") in properties:
+            count = self.settings.get("wrapped_count")
+            wrapped = self.settings.get("wrapped") == "any" or count in properties
+            if schema.get("type") == "object" and wrapped:
                 arrays = [
                     name
                     for name, declared in properties.items()
@@ -94,6 +140,13 @@ class Description:
                 name = items.get("$ref", "").split("/")[-1] or path
                 return name, self.follow(items)[0]
         raise KeyError(f"the description has no list at {path}")
+
+    def single(self, path: str) -> tuple[str, dict]:
+        """Return the name and the schema of the object that the `GET` at `path` returns."""
+        operation = self.spec["paths"][path]["get"]
+        answer, _ = self.follow(operation["responses"]["200"])
+        declared = answer["content"]["application/json"]["schema"]
+        return declared.get("$ref", "").split("/")[-1] or path, self.follow(declared)[0]
 
     def element(self, schema: dict) -> dict:
         """Return the schema to read a property from: an array's items, or the object of a choice."""
@@ -212,7 +265,10 @@ class Vendor:
         """Return the description that the vendor publishes right now."""
         response = requests.get(self.settings["description_url"], timeout=120)
         response.raise_for_status()
-        return Description(response.json(), self.settings)
+        document = response.json()
+        if self.settings.get("description_format") == "discovery":
+            document = from_discovery(document)
+        return Description(document, self.settings)
 
     def table_paths(self) -> list[str]:
         """The paths of the lists that are collected."""

@@ -27,10 +27,12 @@ def main() -> None:
     )
     inventory = {}
     for path, parameters, items, selector in description.lists():
-        sort_values = parameters.get(settings["sort_param"], {}).get("schema", {}).get("enum", [])
-        if settings["since_param"] in parameters:
+        sort_values = (
+            parameters.get(settings.get("sort_param"), {}).get("schema", {}).get("enum", [])
+        )
+        if settings.get("since_param") in parameters:
             changes = "since"
-        elif settings["sort_value"] in sort_values:
+        elif settings.get("sort_value") in sort_values:
             changes = "sort"
         else:
             changes = "none"

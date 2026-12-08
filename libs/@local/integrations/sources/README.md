@@ -4,7 +4,7 @@ Describes each pull-based source of an integration in files, and collects it wit
 
 A source such as Linear is described by a source file: its tables, their columns, keys and relations, and how each table is fetched. dlt runs the fetch, rejects rows that differ from the declared schema, and keeps a cursor per table. This folder holds the source files, the code that turns a source file into a dlt source, and the scripts that generate and check the files.
 
-GraphQL sources are in `graphql` and REST sources in `rest`. Linear is collected over GraphQL and GitHub over REST.
+GraphQL sources are in `graphql` and REST sources in `rest`. Linear is collected over GraphQL, and GitHub and Gmail over REST.
 
 The sections up to [REST sources](#rest-sources) describe a GraphQL source. A REST source has the same files and the same steps, with the differences that section lists.
 
@@ -28,6 +28,7 @@ rest/
     description.json
     inventory.json
     source.v1.yaml
+  gmail/
 ```
 
 ## The files of a vendor
@@ -214,9 +215,9 @@ uv run check_source.py linear --live --version 1
 
 ## REST sources
 
-A REST source differs from a GraphQL source in six ways.
+A REST source differs from a GraphQL source in eight ways.
 
-**The description.** The vendor's API description is an OpenAPI file. `pin_description.py` downloads it and keeps two things: `inventory.json`, with one entry per list of the API, and `description.json`, with the lists that are collected and every schema they refer to. GitHub's whole description is 14 MB, and the part kept is a few hundred KB.
+**The description.** The vendor's API description is an OpenAPI file, or a Google Discovery document, which the scripts read in the shape of an OpenAPI file. `pin_description.py` downloads it and keeps two things: `inventory.json`, with one entry per list of the API, and `description.json`, with the lists that are collected and every schema they refer to. GitHub's whole description is 14 MB, and the part kept is a few hundred KB.
 
 **The inventory.** An entry is a list, named by its path, and not an entity type:
 
@@ -237,6 +238,10 @@ A REST source differs from a GraphQL source in six ways.
 **The relations.** An OpenAPI description does not state relations. `vendor.yaml` declares them under `relations`, and `generate.py` copies them into the source file. A relation can use any column: a GitHub comment names its issue by the issue's address, so the relation is from `issue_comments.issue_url` to `issues.url`.
 
 **The fetch.** A table's `endpoint` is the configuration of dlt's `rest_api` source. dlt pages the lists, keeps the cursors, and reads a list with a parent once per collected row of the parent. `rest/source.py` fills the tenant's settings into the paths and turns each item of a response into rows of the declared columns.
+
+**Lists that return ids.** Gmail's list of messages returns ids. A list marked `fetch_only` in `vendor.yaml` is read and is not a table, and the path of one message is a table with that list as its parent.
+
+**A list from a Python function.** Where no setting describes how to find the rows that changed, a table names a function of a Python file in the vendor's folder. Gmail's `feed.py` reads the mailbox's history and yields the ids of the messages to read again and to delete. dlt reads each message by its id as for any other parent. `deletes` on a table names the list whose items say which rows to delete, and gives the table a `deleted` column that marks such a row.
 
 **Tables without a list of their own.** One response can fill several tables. A table with `x-embedded` is filled from objects inside the rows of other tables: GitHub's `users` holds every user object that an issue, a comment or a review carries. A table with `x-link` gets one row for every element of an array: `issue_labels` has one row per label of an issue, with the ids of both. Their rows have the vendor's ids as keys.
 
