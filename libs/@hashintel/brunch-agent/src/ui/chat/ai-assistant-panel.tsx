@@ -272,11 +272,11 @@ const ConversationAiAssistantPanel = ({
         panel.submitUserText(prompt, "message", true);
       }}
       onStop={() => {
-        // Through the runtime to `stopComposer`, which flags the deliberate
-        // stop, then aborts. The actual settling of the partial transcript and
-        // the "Response stopped" note happen in `onFinish`, once the SDK has
-        // fully unwound the stream — finalizing here would race the chunks the
-        // SDK is still flushing.
+        // Through the runtime to the controller's Stop, which flags the
+        // deliberate stop, then aborts. The actual settling of the partial
+        // transcript and the "Response stopped" note happen in `onFinish`, once
+        // the SDK has fully unwound the stream — finalizing here would race the
+        // chunks the SDK is still flushing.
         runtime.stop();
       }}
       onSubmit={() => {

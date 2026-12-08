@@ -2768,7 +2768,6 @@ export const usePanelConversation = ({
       onInputModeChange: selectInteractionMode,
       onInteractiveToolSubmit,
       status,
-      stopComposer,
       stopped,
       submitUserText,
       toolCallDeliveries,
