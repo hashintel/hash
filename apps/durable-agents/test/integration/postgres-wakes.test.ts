@@ -208,6 +208,7 @@ test("the storages due are those active or due now, in scope, not open here, and
     // Each storage is set up in turn.
     // eslint-disable-next-line no-await-in-loop
     const storage = await open(key, owner);
+    // eslint-disable-next-line no-await-in-loop
     await storage.recordWake(wake, storage.committedSeq());
   }
 
