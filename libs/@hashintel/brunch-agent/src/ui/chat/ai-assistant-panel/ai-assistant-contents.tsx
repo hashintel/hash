@@ -46,6 +46,8 @@ import type { OnInteractiveToolSubmit } from "./ai-assistant-contents/tool-list"
 import type { AiToolTarget } from "./tool-summaries";
 import type { PetrinautAiMessage } from "./types";
 
+export type { OnInteractiveToolSubmit };
+
 type AiAssistantStatus = "submitted" | "streaming" | "ready" | "error";
 
 const EMPTY_INTERACTIVE_TOOLS: readonly PetrinautAiInteractiveTool[] = [];
