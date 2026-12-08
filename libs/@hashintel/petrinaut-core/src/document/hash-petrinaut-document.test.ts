@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   hashPetrinautDocument,
+  isPetrinautDocumentHash,
   petrinautNonSemanticParts,
   type PetrinautNonSemanticPart,
 } from "./hash-petrinaut-document";
@@ -51,6 +52,29 @@ const renamed: SDCPN = {
   ...net,
   places: net.places.map((item) => ({ ...item, name: `${item.name}!` })),
 };
+
+describe("isPetrinautDocumentHash", () => {
+  it("accepts what hashPetrinautDocument returns", () => {
+    expect(isPetrinautDocumentHash(hashPetrinautDocument(net))).toBe(true);
+    expect(
+      isPetrinautDocumentHash(
+        hashPetrinautDocument(net, { exclude: petrinautNonSemanticParts }),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["uppercase hex", "A".repeat(64)],
+    ["63 digits", "a".repeat(63)],
+    ["65 digits", "a".repeat(65)],
+    ["a prefix", `sha256:${"a".repeat(64)}`],
+    ["a trailing newline", `${"a".repeat(64)}\n`],
+    ["free text", "revision-2"],
+    ["a number", 2],
+  ])("refuses %s", (_, value) => {
+    expect(isPetrinautDocumentHash(value)).toBe(false);
+  });
+});
 
 describe("hashPetrinautDocument", () => {
   it("ignores the order of object keys", () => {
