@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { use, useLayoutEffect, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   createJsonDocHandle,
@@ -95,6 +95,12 @@ const sessionFor = (
   interviewBudget: { enabled: false, level: "off", setLevel: () => {} },
   words: { enabled: false },
 });
+
+const sessionHandleOf = (session: BrunchProviderSession) => {
+  const handle = session.openDocument?.editor?.handle;
+  if (handle === undefined) throw new Error("The session has no editor.");
+  return handle;
+};
 
 const states: BrunchProviderState[] = [];
 const ErrorTracker = ({ children }: { children: ReactNode }) => (
@@ -281,6 +287,85 @@ test("no commit pairs the next net's editor with the previous net's assistant", 
   for (const { assistant } of secondCommits) {
     expect(assistant).not.toBe(firstAssistant);
   }
+});
+
+describe("a new session on the same document and editor", () => {
+  const voiceConfig = { available: true, connectionTimeoutMs: 5_000 };
+
+  const switchSessions = async (
+    before: BrunchProviderSession,
+    after: BrunchProviderSession,
+  ) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => Response.json(voiceConfig)),
+    );
+    const commits: {
+      session: BrunchProviderSession;
+      assistant: unknown;
+      voice: unknown;
+    }[] = [];
+    const CommitProbe = ({
+      session,
+      voice,
+    }: {
+      session: BrunchProviderSession;
+      voice: unknown;
+    }) => {
+      const assistant = use(BrunchAssistantContext)?.assistant;
+      useLayoutEffect(() => {
+        commits.push({ session, assistant, voice });
+      });
+      return null;
+    };
+    const handle = sessionHandleOf(before);
+    const withProbe = (session: BrunchProviderSession) => (
+      <ErrorTracker>
+        <BrunchProvider session={session}>
+          {(state) => (
+            <>
+              <BrunchContent handle={handle} />
+              <CommitProbe session={session} voice={state.openAIVoiceConfig} />
+            </>
+          )}
+        </BrunchProvider>
+      </ErrorTracker>
+    );
+
+    const view = render(withProbe(before));
+    await waitFor(() => {
+      expect(commits.at(-1)?.assistant).toBeTruthy();
+      expect(commits.at(-1)?.voice).toEqual(voiceConfig);
+    });
+    const previous = commits.at(-1);
+
+    view.rerender(withProbe(after));
+    await waitFor(() => expect(commits.at(-1)?.assistant).toBeTruthy());
+
+    const afterCommits = commits.filter(({ session }) => session === after);
+    expect(afterCommits[0]).toMatchObject({
+      assistant: null,
+      voice: undefined,
+    });
+    for (const { assistant } of afterCommits) {
+      expect(assistant).not.toBe(previous?.assistant);
+    }
+  };
+
+  test("a different actor gets none of the previous actor's assistant or Voice", async () => {
+    const handle = handleFor("net-1");
+    const before = sessionFor("net-1", handle);
+    await switchSessions(before, { ...before, actorKey: "other-owner" });
+  });
+
+  test("a different endpoint gets none of the previous endpoint's assistant or Voice", async () => {
+    const handle = handleFor("net-1");
+    const before = sessionFor("net-1", handle);
+    await switchSessions(before, {
+      ...before,
+      chatEndpoint: "/agents/petrinaut-next",
+    });
+  });
 });
 
 test("content on a handle that is not the session's editor does not show Brunch", () => {
