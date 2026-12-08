@@ -12,17 +12,37 @@ type JsonObject = NonNullable<
 >;
 type PartStatus = NonNullable<Extract<ThreadPart, { type: "text" }>["status"]>;
 type MessageStatus = NonNullable<ThreadMessageLike["status"]>;
+type ToolPart = Extract<ConversationMessagePart, { toolCallId: string }>;
 
-const toolNameOf = (
-  part: Extract<ConversationMessagePart, { toolCallId: string }>,
-) =>
+const toolNameOf = (part: ToolPart) =>
   part.type === "dynamic-tool"
     ? part.toolName
     : part.type.slice("tool-".length);
 
+/**
+ * The call's pending approval, when its entry awaits consent and its part has
+ * no output yet. Both the part's `approval` and its message's
+ * `requires-action` come from here, so one is never shown without the other.
+ */
+const pendingApprovalOf = (
+  part: ToolPart,
+  calls: ConversationView["calls"],
+) => {
+  const call = calls[part.toolCallId];
+  if (
+    call?.status !== "awaiting-consent" ||
+    part.state === "output-available" ||
+    part.state === "output-error" ||
+    part.state === "output-denied"
+  ) {
+    return undefined;
+  }
+  return call.approval;
+};
+
 const messageStatusOf = (
   message: ConversationMessage,
-  calls: readonly (ConversationCall | undefined)[],
+  calls: ConversationView["calls"],
 ): MessageStatus | undefined => {
   if (message.role === "user") {
     return undefined;
@@ -30,7 +50,10 @@ const messageStatusOf = (
   const { status } = message;
   switch (status.type) {
     case "running":
-      return calls.some((call) => call?.status === "awaiting-consent")
+      return message.parts.some(
+        (part) =>
+          "toolCallId" in part && pendingApprovalOf(part, calls) !== undefined,
+      )
         ? { type: "requires-action", reason: "tool-calls" }
         : { type: "running" };
     case "complete":
@@ -117,7 +140,7 @@ const toThreadPart = (
     return undefined;
   }
   const args = (part.input ?? {}) as JsonObject;
-  const call = calls[part.toolCallId];
+  const approval = pendingApprovalOf(part, calls);
   return {
     type: "tool-call",
     toolCallId: part.toolCallId,
@@ -134,26 +157,25 @@ const toThreadPart = (
     ...(part.state === "output-denied"
       ? { result: "Tool call denied", isError: true }
       : {}),
-    ...(part.state !== "output-denied" && call?.status === "awaiting-consent"
-      ? {
+    ...(approval === undefined
+      ? {}
+      : {
           approval: {
             id: part.toolCallId,
-            options: call.approval.options.map((kind) => ({
+            options: approval.options.map((kind) => ({
               id: kind,
               kind,
             })),
           },
-        }
-      : {}),
+        }),
   };
 };
 
 const toThreadMessage = (
   message: ConversationMessage,
   calls: ConversationView["calls"],
-  callsOfMessage: readonly (ConversationCall | undefined)[],
 ): ThreadMessageLike => {
-  const status = messageStatusOf(message, callsOfMessage);
+  const status = messageStatusOf(message, calls);
   const content: ThreadPart[] = [];
   message.parts.forEach((part, index) => {
     const mapped = toThreadPart(
@@ -218,7 +240,7 @@ export const toThreadMessages = (view: ConversationView): ThreadMessageLike[] =>
     ) {
       return cached.result;
     }
-    const result = toThreadMessage(message, view.calls, callsOfMessage);
+    const result = toThreadMessage(message, view.calls);
     cache.set(message, { calls: callsOfMessage, result });
     return result;
   });
