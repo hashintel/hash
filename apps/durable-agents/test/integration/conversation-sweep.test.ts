@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { Pool } from "pg";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 
 import {
   browserCallExtension,
@@ -38,6 +38,7 @@ import {
 import {
   type ClaimConversationStorage,
   conversationsSchema,
+  migrateConversationsSchema,
   type OpenConversationStorage,
   postgresConversationClaim,
   postgresConversationExists,
@@ -67,6 +68,8 @@ const admin = new Pool({ ...poolConfig, max: 1 });
 const origin = "http://durable.test";
 const schema = quoteIdentifier(conversationsSchema);
 
+// `startInstance` builds the server without `startDurableAgentsServer`, which would migrate the schema first.
+beforeAll(() => migrateConversationsSchema(admin));
 afterAll(() => admin.end());
 
 /** A key prefix of the test's own, so its sweeps see only its conversations. */
