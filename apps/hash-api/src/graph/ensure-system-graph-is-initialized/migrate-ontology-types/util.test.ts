@@ -1,8 +1,32 @@
 import { describe, expect, it } from "vitest";
 
-import { generateSystemEntityTypeSchema } from "./util";
+import { blockProtocolDataTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
+
+import {
+  generateSystemEntityTypeSchema,
+  generateSystemPropertyTypeSchema,
+} from "./util";
 
 import type { BaseUrl, VersionedUrl } from "@blockprotocol/type-system";
+
+describe("generateSystemPropertyTypeSchema", () => {
+  it("mixed array item types", () => {
+    const text = { $ref: blockProtocolDataTypes.text.dataTypeId };
+    const number = { $ref: blockProtocolDataTypes.number.dataTypeId };
+    const schema = generateSystemPropertyTypeSchema({
+      propertyTypeId: "https://hash.ai/@h/types/property-type/example/v/1",
+      title: "Example",
+      description: "An array of text and numbers.",
+      possibleValues: [
+        { type: "array", items: { oneOf: [text, number] }, minItems: 1 },
+      ],
+    });
+
+    expect(schema.oneOf).toEqual([
+      { type: "array", items: { oneOf: [text, number] }, minItems: 1 },
+    ]);
+  });
+});
 
 describe("generateSystemEntityTypeSchema", () => {
   it("preserves entity type metadata fields", () => {

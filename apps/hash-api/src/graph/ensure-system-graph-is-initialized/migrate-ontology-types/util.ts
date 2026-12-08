@@ -104,16 +104,20 @@ export type PropertyTypeDefinition = {
   propertyTypeId: VersionedUrl;
   title: string;
   description: string;
-  possibleValues: {
-    dataTypeId?: VersionedUrl;
-    primitiveDataType?: PrimitiveDataTypeKey;
-    propertyTypeObjectProperties?: Record<
-      string,
-      ValueOrArray<PropertyTypeReference>
-    >;
-    propertyTypeObjectRequiredProperties?: BaseUrl[];
-    array?: boolean | { minItems: number };
-  }[];
+  /** List alternatives under `items.oneOf` to allow mixed item types within a single array. */
+  possibleValues: (
+    | PropertyValueArray<OneOfSchema<PropertyValues>>
+    | {
+        dataTypeId?: VersionedUrl;
+        primitiveDataType?: PrimitiveDataTypeKey;
+        propertyTypeObjectProperties?: Record<
+          string,
+          ValueOrArray<PropertyTypeReference>
+        >;
+        propertyTypeObjectRequiredProperties?: BaseUrl[];
+        array?: boolean | { minItems: number };
+      }
+  )[];
 };
 
 /**
@@ -123,13 +127,19 @@ export const generateSystemPropertyTypeSchema = (
   params: PropertyTypeDefinition,
 ): PropertyType => {
   const possibleValues: PropertyValues[] = params.possibleValues.map(
-    ({
-      array,
-      dataTypeId,
-      primitiveDataType,
-      propertyTypeObjectProperties,
-      propertyTypeObjectRequiredProperties,
-    }) => {
+    (possibleValue) => {
+      if ("items" in possibleValue) {
+        return possibleValue;
+      }
+
+      const {
+        array,
+        dataTypeId,
+        primitiveDataType,
+        propertyTypeObjectProperties,
+        propertyTypeObjectRequiredProperties,
+      } = possibleValue;
+
       let inner: PropertyValues;
 
       if (dataTypeId) {

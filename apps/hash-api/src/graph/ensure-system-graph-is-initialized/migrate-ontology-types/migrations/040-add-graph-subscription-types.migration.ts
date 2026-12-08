@@ -166,8 +166,8 @@ const migrate: MigrationFunction = async ({
    * Step 3: Define the `Input Mapping` for flow subscriptions.
    *
    * Each mapping selects a change field or a property value for one flow input. The `properties` field supplies the
-   * entire property object after the change, while a `Property Path` selects one value within it. Paths follow
-   * property keys from the root and can select whole arrays but not individual elements.
+   * entire property object after the change, while a `Property Path` selects one value within it. Paths traverse
+   * object fields by property type base URL and array elements by zero-based index.
    *
    * The same mappings apply to every operation. A flow receives no value for an unresolved path and no
    * property-based inputs after deletion. The affected inputs must be optional whenever either case is possible.
@@ -199,12 +199,36 @@ const migrate: MigrationFunction = async ({
     possibleValues: [{ dataTypeId: changeFieldDataType.schema.$id }],
   });
 
+  const arrayIndexDataType = await createDataType({
+    allOf: [
+      {
+        $ref: getCurrentHashDataTypeId({
+          dataTypeKey: "integer",
+          migrationState,
+        }),
+      },
+    ],
+    title: "Array Index",
+    description: "The zero-based position of an element in an array.",
+    type: "number",
+    minimum: 0,
+  });
+
   const propertyPathPropertyType = await createPropertyType({
     title: "Property Path",
     description:
-      "The base URLs of the property types that lead to a value in an entity's properties, outermost first.",
+      "A sequence of property type base URLs and zero-based array indices from the root of an entity's properties to a value.",
     possibleValues: [
-      { dataTypeId: baseUrlDataType.schema.$id, array: { minItems: 1 } },
+      {
+        type: "array",
+        items: {
+          oneOf: [
+            { $ref: baseUrlDataType.schema.$id },
+            { $ref: arrayIndexDataType.schema.$id },
+          ],
+        },
+        minItems: 1,
+      },
     ],
   });
 
