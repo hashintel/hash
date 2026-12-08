@@ -16,6 +16,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   ConversationRuntimeProvider,
   useConversationExtras,
+  type ConversationExtras,
 } from "./conversation-runtime";
 
 import type {
@@ -134,7 +135,14 @@ test("wires the source's view and actions into the runtime", async () => {
   );
 
   expect(onRead).toHaveBeenLastCalledWith(
-    { ...view, actions: source.actions },
+    {
+      calls: view.calls,
+      stopPending: false,
+      outOfDate: false,
+      notice: undefined,
+      retrySend: source.actions.retrySend,
+      dismissNotice: source.actions.dismissNotice,
+    },
     false,
   );
 
@@ -146,6 +154,60 @@ test("wires the source's view and actions into the runtime", async () => {
     kind: "allow-always",
   });
 });
+
+test("extras hold only what the runtime does not expose, and keep their identity until that changes", () => {
+  const { source, setView } = settableSource(view);
+  const seen: ConversationExtras[] = [];
+  const Reader = ({ read }: { read: (extras: ConversationExtras) => void }) => {
+    read(useConversationExtras((extras) => extras));
+    return null;
+  };
+
+  render(
+    <ConversationRuntimeProvider source={source}>
+      <Reader read={(extras) => seen.push(extras)} />
+    </ConversationRuntimeProvider>,
+  );
+  const before = seen.at(-1);
+  for (const key of [
+    "messages",
+    "isRunning",
+    "mayStop",
+    "send",
+    "stop",
+    "respondToApproval",
+    "actions",
+  ]) {
+    expect(before).not.toHaveProperty(key);
+  }
+
+  act(() => {
+    setView({ ...view, messages: [], isRunning: false, mayStop: true });
+  });
+  expect(seen.at(-1)).toBe(before);
+
+  act(() => {
+    setView({ ...view, stopPending: true });
+  });
+  expect(seen.at(-1)).not.toBe(before);
+  expect(seen.at(-1)?.stopPending).toBe(true);
+});
+
+const readsOnlyExtras = (extras: ConversationExtras) => [
+  // @ts-expect-error the runtime already exposes the messages
+  extras.messages,
+  // @ts-expect-error the runtime already exposes whether a reply runs
+  extras.isRunning,
+  // @ts-expect-error the runtime's cancel capability says whether a reply may stop
+  extras.mayStop,
+  // @ts-expect-error a send goes through the composer
+  extras.send,
+  // @ts-expect-error a stop goes through the thread's cancel
+  extras.stop,
+  // @ts-expect-error an approval answer goes through the tool part
+  extras.respondToApproval,
+];
+void readsOnlyExtras;
 
 const BareApprovalCard: ToolCallMessagePartComponent = ({
   respondToApproval,
