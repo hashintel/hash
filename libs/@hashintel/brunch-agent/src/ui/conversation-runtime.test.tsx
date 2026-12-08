@@ -6,11 +6,12 @@ import {
   useAuiState,
   type DataMessagePartComponent,
   type ThreadMessage,
+  type ToolApprovalResponse,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   ConversationRuntimeProvider,
@@ -18,6 +19,7 @@ import {
 } from "./conversation-runtime";
 
 import type {
+  ApprovalOptionKind,
   ConversationActions,
   ConversationMessage,
   ConversationSource,
@@ -198,6 +200,133 @@ test("an approval without an option id falls back to allow-once or reject-once",
     toolCallId: "t1",
     kind: "reject-once",
   });
+});
+
+const answerCard = (
+  response: ToolApprovalResponse,
+  onError: (error: unknown) => void,
+): ToolCallMessagePartComponent => {
+  const AnswerCard: ToolCallMessagePartComponent = ({ respondToApproval }) => (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await respondToApproval(response);
+        } catch (error) {
+          onError(error);
+        }
+      }}
+    >
+      Answer
+    </button>
+  );
+  return AnswerCard;
+};
+
+const answer = async (
+  response: ToolApprovalResponse,
+  options: readonly ApprovalOptionKind[],
+) => {
+  const source = fixedSource({
+    ...view,
+    calls: { t1: { status: "awaiting-consent", approval: { options } } },
+  });
+  const onError = vi.fn<(error: unknown) => void>();
+  render(
+    <ConversationRuntimeProvider
+      source={source}
+      blocks={[
+        {
+          kind: "tool",
+          toolName: "setNetTitle",
+          render: answerCard(response, onError),
+        },
+      ]}
+    >
+      <ThreadPrimitive.Messages
+        components={{ AssistantMessage: Message, UserMessage: Message }}
+      />
+    </ConversationRuntimeProvider>,
+  );
+  await act(async () => {
+    screen.getByRole("button", { name: "Answer" }).click();
+  });
+  return { respondToApproval: source.actions.respondToApproval, onError };
+};
+
+const allOptions = ["allow-once", "allow-always", "reject-once"] as const;
+
+describe("an approval answer is checked against what the call offers", () => {
+  test("a refusal that names an allowing option throws and reaches no source", async () => {
+    const { respondToApproval, onError } = await answer(
+      { approved: false, optionId: "allow-always" },
+      allOptions,
+    );
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining(
+          'option "allow-always" decides approved: true',
+        ),
+      }),
+    );
+    expect(respondToApproval).not.toHaveBeenCalled();
+  });
+
+  test("an option the call does not offer throws and reaches no source", async () => {
+    const { respondToApproval, onError } = await answer(
+      { approved: true, optionId: "allow-always" },
+      ["allow-once", "reject-once"],
+    );
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(respondToApproval).not.toHaveBeenCalled();
+  });
+
+  test("a bare approval on a call that does not offer allow-once throws and reaches no source", async () => {
+    const { respondToApproval, onError } = await answer({ approved: true }, [
+      "allow-always",
+      "reject-once",
+    ]);
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('"allow-once"'),
+      }),
+    );
+    expect(respondToApproval).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { approved: true, optionId: "allow-once" },
+    { approved: true, optionId: "allow-always" },
+    { approved: false, optionId: "reject-once" },
+  ] as const)(
+    "a consistent answer $optionId reaches the source with its kind",
+    async (response) => {
+      const { respondToApproval, onError } = await answer(response, allOptions);
+      expect(onError).not.toHaveBeenCalled();
+      expect(respondToApproval).toHaveBeenCalledWith({
+        toolCallId: "t1",
+        kind: response.optionId,
+      });
+    },
+  );
+
+  test.each([
+    { approved: true, kind: "allow-once" },
+    { approved: false, kind: "reject-once" },
+  ] as const)(
+    "a bare answer of $approved reaches the source as $kind",
+    async ({ approved, kind }) => {
+      const { respondToApproval, onError } = await answer(
+        { approved },
+        allOptions,
+      );
+      expect(onError).not.toHaveBeenCalled();
+      expect(respondToApproval).toHaveBeenCalledWith({
+        toolCallId: "t1",
+        kind,
+      });
+    },
+  );
 });
 
 test("a view that may stop lets the thread cancel through actions.stop", async () => {
