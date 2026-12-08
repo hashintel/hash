@@ -3,12 +3,16 @@ import {
   getStorageProvider,
   resolvePayloadValue,
 } from "@local/hash-backend-utils/flows/payload-storage";
-import { getSimplifiedFlowActionInputs } from "@local/hash-isomorphic-utils/flows/action-definitions";
+import {
+  actionDefinitions,
+  getSimplifiedFlowActionInputs,
+} from "@local/hash-isomorphic-utils/flows/action-definitions";
 import {
   describePayloadValueProblem,
   validatePayloadValue,
 } from "@local/hash-isomorphic-utils/flows/payload-schemas";
 import { readEntityKinds } from "@local/hash-isomorphic-utils/flows/read-entity";
+import { getTypeArgument } from "@local/hash-isomorphic-utils/flows/types";
 import { StatusCode } from "@local/status";
 
 import { getFlowContext } from "../shared/get-flow-context.js";
@@ -45,7 +49,11 @@ export const readEntityAction: FlowActionActivity<"readEntity"> = async ({
     actionType: "readEntity",
   });
 
-  const payloadKind = readEntityKinds.find((kind) => kind === typeArguments?.T);
+  const payloadKind = getTypeArgument(
+    actionDefinitions.readEntity.typeParameters,
+    typeArguments,
+    "T",
+  );
 
   if (!payloadKind) {
     return invalidArgument(
