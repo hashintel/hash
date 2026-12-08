@@ -42,8 +42,8 @@ export type InputRequest = {
 export const chatRequestId = (messageId: string) =>
   `${serverIdPrefix}chat:${messageId}`;
 
-/** The message ID an input entry keeps; none for one admitted otherwise than by `POST /chat`, such as a `pi.user`. */
-export const inputRequestId = (
+/** The client's message ID an input entry keeps (`InputRequest`); none for one admitted otherwise than by `POST /chat`, such as a `pi.user`. */
+export const inputClientMessageId = (
   entry: Pick<EntryRecord, "data">,
 ): string | undefined => {
   const { data } = entry;

@@ -60,7 +60,7 @@ import { userWords } from "../../shared/brunch-user-entry";
 import { VersionLoadsDoc } from "../../shared/version-loads-doc";
 import {
   chatRequestId,
-  inputRequestId,
+  inputClientMessageId,
   isInputEntry,
 } from "./shared/input-entry";
 import { type QueuedInput, QueuedInputsDoc } from "./shared/queued-inputs-doc";
@@ -164,7 +164,7 @@ const inputMessage = (
   entry: EntryRecord,
   versionLoad: VersionLoad | undefined,
 ): UIMessage => ({
-  id: inputRequestId(entry) ?? userMessageId(entry.id),
+  id: inputClientMessageId(entry) ?? userMessageId(entry.id),
   role: "user",
   parts: inputParts(entry),
   ...someMetadata(versionLoad === undefined ? {} : { versionLoad }),
@@ -325,7 +325,7 @@ const allEntries = async (
 /**
  * Read the records `entries` need: the documents admission records in, and
  * the submissions, in one commit that writes nothing, so Pi stores nothing:
- * each input's, by the request ID its entry keeps, and each recorded queued
+ * each input's, by the client message ID its entry keeps, and each recorded queued
  * input's.
  */
 const historyRecords = async (
@@ -339,15 +339,17 @@ const historyRecords = async (
   ]);
   const recorded = queuedDoc?.inputs ?? [];
   const inputs = entries.flatMap((entry) => {
-    const requestId = isInputEntry(entry) ? inputRequestId(entry) : undefined;
-    return requestId === undefined ? [] : [{ entry: entry.id, requestId }];
+    const messageId = isInputEntry(entry)
+      ? inputClientMessageId(entry)
+      : undefined;
+    return messageId === undefined ? [] : [{ entry: entry.id, messageId }];
   });
   const [inputSubmissions, queuedSubmissions] = await root.commit(
     (tx) =>
       Promise.all([
         Promise.all(
-          inputs.map(({ requestId }) =>
-            tx.submissionByRequest(root.id, chatRequestId(requestId)),
+          inputs.map(({ messageId }) =>
+            tx.submissionByRequest(root.id, chatRequestId(messageId)),
           ),
         ),
         Promise.all(
