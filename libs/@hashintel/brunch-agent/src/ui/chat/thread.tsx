@@ -36,6 +36,7 @@ import { renderThreadMessage } from "./thread/thread-messages";
 import { isEmptyThread, showsWorkingRow } from "./thread/thread-rules";
 import {
   ThreadSettingsContext,
+  ToolStatusLabelContext,
   type ThreadCallbacks,
   type ThreadPieceProps,
 } from "./thread/thread-settings";
@@ -149,14 +150,9 @@ export const Thread = ({
   className,
   ...viewportProps
 }: ThreadProps) => {
-  // Seeded on the first render, which reads `toolStatusLabel` before any effect.
-  const callbacks = useRef<ThreadCallbacks>({
-    onRetry,
-    onCopyError,
-    toolStatusLabel,
-  });
+  const callbacks = useRef<ThreadCallbacks>({ onRetry, onCopyError });
   useLayoutEffect(() => {
-    callbacks.current = { onRetry, onCopyError, toolStatusLabel };
+    callbacks.current = { onRetry, onCopyError };
   });
   const offersRetry = onRetry !== undefined;
   const settings = useMemo(
@@ -170,27 +166,29 @@ export const Thread = ({
 
   return (
     <ThreadSettingsContext value={settings}>
-      <ThreadPrimitive.Viewport
-        {...viewportProps}
-        className={cx(viewportStyle, className)}
-        data-testid="ai-transcript"
-        scrollToBottomOnRunStart={false}
-      >
-        <FollowOwnSends />
-        {empty && <EmptyThread />}
-        <ThreadPrimitive.Messages>
-          {renderThreadMessage}
-        </ThreadPrimitive.Messages>
-        {working && (
-          <div
-            className={messageStyle({ role: "assistant" })}
-            data-role="assistant"
-          >
-            <ThreadWorkingRow label={workingLabel} />
-          </div>
-        )}
-        <ScrollToLatest />
-      </ThreadPrimitive.Viewport>
+      <ToolStatusLabelContext value={toolStatusLabel}>
+        <ThreadPrimitive.Viewport
+          {...viewportProps}
+          className={cx(viewportStyle, className)}
+          data-testid="ai-transcript"
+          scrollToBottomOnRunStart={false}
+        >
+          <FollowOwnSends />
+          {empty && <EmptyThread />}
+          <ThreadPrimitive.Messages>
+            {renderThreadMessage}
+          </ThreadPrimitive.Messages>
+          {working && (
+            <div
+              className={messageStyle({ role: "assistant" })}
+              data-role="assistant"
+            >
+              <ThreadWorkingRow label={workingLabel} />
+            </div>
+          )}
+          <ScrollToLatest />
+        </ThreadPrimitive.Viewport>
+      </ToolStatusLabelContext>
     </ThreadSettingsContext>
   );
 };

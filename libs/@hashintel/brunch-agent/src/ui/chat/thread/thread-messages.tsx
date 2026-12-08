@@ -27,7 +27,10 @@ import {
   tailStatusOf,
   textOf,
 } from "./thread-rules";
-import { ThreadSettingsContext } from "./thread-settings";
+import {
+  ThreadSettingsContext,
+  ToolStatusLabelContext,
+} from "./thread-settings";
 import { ThreadWorkingRow } from "./work-status";
 
 /**
@@ -122,14 +125,14 @@ const AnswerText = () => {
 
 /** Under an answer whose text is finished while its turn runs on: what still runs. */
 const AnswerTailStatus = () => {
-  const { workingLabel, callbacks } = use(ThreadSettingsContext);
+  const { workingLabel } = use(ThreadSettingsContext);
+  const toolStatusLabel = use(ToolStatusLabelContext);
   const label = useAuiState((state) => {
     const tail = tailStatusOf(state.message.content, state.message.status);
     if (tail === undefined) return undefined;
     return (
-      (tail === "working"
-        ? undefined
-        : callbacks.current.toolStatusLabel?.(tail.toolName)) ?? workingLabel
+      (tail === "working" ? undefined : toolStatusLabel?.(tail.toolName)) ??
+      workingLabel
     );
   });
   return label === undefined ? null : <ThreadWorkingRow label={label} tail />;
