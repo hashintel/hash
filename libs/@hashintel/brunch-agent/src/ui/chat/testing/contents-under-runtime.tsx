@@ -49,9 +49,9 @@ const noBrowserCalls: BridgeViewInputs["calls"] = {
 };
 
 /**
- * The bridge's inputs the props describe: a Stop is anchored to the turn's
- * response, as the panel anchors it to the last message it holds, and a
- * reply-less ending to the last assistant message.
+ * The bridge's inputs the props describe: a Stop and a failure are anchored to
+ * the turn's response, as the panel anchors a Stop to the last message it
+ * holds, and a reply-less ending to the last assistant message.
  */
 const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
   const response = props.messages[responseIndexOf(props.messages)];
@@ -63,7 +63,7 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
     isRunning: props.status === "submitted" || props.status === "streaming",
     stoppedMessageId: props.stopped ? (response?.id ?? null) : null,
     noReplyMessageId: props.noReply ? (lastAssistant?.id ?? null) : null,
-    lastTurnFailed: props.status === "error",
+    failedMessageId: props.status === "error" ? (response?.id ?? null) : null,
     sendingMessageId: null,
     unconfirmedMessageId: null,
     stopPending: false,
