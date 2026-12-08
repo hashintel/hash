@@ -1418,6 +1418,9 @@ export const usePanelConversation = ({
         return false;
       }
       if (!stopRequestedRef.current) {
+        // The follow-up begins a request, which can come after an error: an
+        // earlier failure is no longer the latest.
+        setFailedReplyId(null);
         // Left pending until the follow-up's own status change lands, so hosts
         // never observe the `ready` between this check and that request.
         continuedToolStepRef.current = {

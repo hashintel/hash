@@ -643,6 +643,115 @@ describe("usePanelConversation's refused Stop", () => {
   });
 });
 
+describe("usePanelConversation's layout consent after a failure", () => {
+  test("the answer's follow-up clears the earlier failure, so a refused Stop leaves the continued reply complete", async () => {
+    const stopFailure = new Error("Durable stop failed");
+    let finishFollowUp = () => {};
+    let refuseStop = (_error: Error) => {};
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            for (const chunk of [
+              { type: "start" },
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                toolCallId: "layout",
+                toolName: "applyAutoLayout",
+                input: { askUserFirst: true },
+              },
+              { type: "finish-step" },
+            ] satisfies UIMessageChunk[]) {
+              controller.enqueue(chunk);
+            }
+          },
+          pull(controller) {
+            controller.error(new Error("The stream was lost."));
+          },
+        }),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      requestStop: () =>
+        new Promise<never>((_resolve, reject) => {
+          refuseStop = reject;
+        }),
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Lay it out" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+    const reply = lastMessageOf(result);
+
+    sendMessages.mockImplementation(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start-step" });
+            finishFollowUp = () => {
+              for (const chunk of [
+                { type: "text-start", id: "after" },
+                { type: "text-delta", id: "after", delta: "Left as is." },
+                { type: "text-end", id: "after" },
+                { type: "finish-step" },
+                { type: "finish" },
+              ] satisfies UIMessageChunk[]) {
+                controller.enqueue(chunk);
+              }
+              controller.close();
+            };
+          },
+        }),
+    );
+    act(() => {
+      void result.current.panel.onInteractiveToolSubmit({
+        toolCallId: "layout",
+        toolName: "applyAutoLayout",
+        output: { applied: false },
+      });
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        id: reply?.id,
+        status: { type: "running" },
+      }),
+    );
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    act(() => {
+      finishFollowUp();
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        status: { type: "complete" },
+      }),
+    );
+
+    await act(async () => {
+      refuseStop(stopFailure);
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        stopFailure.message,
+      ),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      id: reply?.id,
+      status: { type: "complete" },
+    });
+  });
+});
+
 describe("usePanelConversation's retry", () => {
   test("retrySend resends the kept message under its id and keeps the draft", async () => {
     // A send the host never accepted may not have reached the record, so the
