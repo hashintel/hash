@@ -287,14 +287,25 @@ const answerCard = (
   return AnswerCard;
 };
 
+/**
+ * Renders a card that answers the call, then, if `callsWhenAnswered` is given,
+ * changes the source's view to them without notifying, so the answer goes
+ * through the handler assistant-ui installed for the rendered view.
+ */
 const answer = async (
   response: ToolApprovalResponse,
   options: readonly ApprovalOptionKind[],
+  callsWhenAnswered?: ConversationView["calls"],
 ) => {
-  const source = fixedSource({
+  let current: ConversationView = {
     ...view,
     calls: { t1: { status: "awaiting-consent", approval: { options } } },
-  });
+  };
+  const source: ConversationSource = {
+    subscribe: () => () => {},
+    getView: () => current,
+    actions: actionsSpy(),
+  };
   const onError = vi.fn<(message: string) => void>();
   render(
     <ConversationRuntimeProvider
@@ -312,6 +323,9 @@ const answer = async (
       />
     </ConversationRuntimeProvider>,
   );
+  if (callsWhenAnswered !== undefined) {
+    current = { ...current, calls: callsWhenAnswered };
+  }
   await act(async () => {
     screen.getByRole("button", { name: "Answer" }).click();
   });
@@ -327,17 +341,37 @@ describe("an approval answer is checked against what the call offers", () => {
       allOptions,
     );
     expect(onError.mock.lastCall?.[0]).toContain(
-      'option "allow-always" decides approved: true',
+      'answered with option "allow-always" and approved: false, but that option decides approved: true; it offers ["allow-once","allow-always","reject-once"]',
     );
     expect(respondToApproval).not.toHaveBeenCalled();
   });
 
-  test("an option the call does not offer throws and reaches no source", async () => {
+  test("an option withdrawn after the card rendered throws and reaches no source", async () => {
     const { respondToApproval, onError } = await answer(
       { approved: true, optionId: "allow-always" },
-      ["allow-once", "reject-once"],
+      allOptions,
+      {
+        t1: {
+          status: "awaiting-consent",
+          approval: { options: ["allow-once", "reject-once"] },
+        },
+      },
     );
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.lastCall?.[0]).toBe(
+      'Tool call "t1" was answered with option "allow-always" and approved: true, but it offers only ["allow-once","reject-once"]',
+    );
+    expect(respondToApproval).not.toHaveBeenCalled();
+  });
+
+  test("an answer to a call that ended after the card rendered throws and reaches no source", async () => {
+    const { respondToApproval, onError } = await answer(
+      { approved: true, optionId: "allow-once" },
+      allOptions,
+      { t1: { status: "done" } },
+    );
+    expect(onError.mock.lastCall?.[0]).toBe(
+      'Tool call "t1" was answered with option "allow-once" and approved: true, but it is not awaiting consent; its status is "done"',
+    );
     expect(respondToApproval).not.toHaveBeenCalled();
   });
 
@@ -346,7 +380,9 @@ describe("an approval answer is checked against what the call offers", () => {
       "allow-always",
       "reject-once",
     ]);
-    expect(onError.mock.lastCall?.[0]).toContain('"allow-once"');
+    expect(onError.mock.lastCall?.[0]).toBe(
+      'Tool call "t1" was answered with no option and approved: true, which stands for "allow-once", but it offers only ["allow-always","reject-once"]',
+    );
     expect(respondToApproval).not.toHaveBeenCalled();
   });
 
