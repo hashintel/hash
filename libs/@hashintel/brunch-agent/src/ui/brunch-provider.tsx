@@ -40,9 +40,26 @@ const noAssistant: BrunchAssistant = {
   openAIVoiceConfig: undefined,
 };
 
-/** What a session handed the provider, with the document it was run for. */
+/**
+ * What tells one session from another: what its Flue client is built for,
+ * the open document its conversation binds to, the actor and the endpoint.
+ */
+const sessionKeyOf = (
+  session: Pick<
+    BrunchProviderSession,
+    "openDocument" | "actorKey" | "legacyActorHeader" | "chatEndpoint"
+  >,
+): string =>
+  JSON.stringify([
+    session.openDocument?.documentId ?? null,
+    session.actorKey,
+    session.legacyActorHeader ?? false,
+    session.chatEndpoint,
+  ]);
+
+/** What a session handed the provider, with the session it was run for. */
 interface BrunchPublished extends BrunchAssistant {
-  readonly documentId: string | null;
+  readonly sessionKey: string;
 }
 
 /**
@@ -58,10 +75,10 @@ const BrunchSession = memo(
     onChange: (published: BrunchPublished | null) => void;
   }) => {
     const { assistant, openAIVoiceConfig } = useBrunchAssistant(input);
-    const documentId = input.openDocument?.documentId ?? null;
+    const sessionKey = sessionKeyOf(input);
     useLayoutEffect(() => {
-      onChange({ documentId, assistant, openAIVoiceConfig });
-    }, [documentId, assistant, openAIVoiceConfig, onChange]);
+      onChange({ sessionKey, assistant, openAIVoiceConfig });
+    }, [sessionKey, assistant, openAIVoiceConfig, onChange]);
     useLayoutEffect(() => () => onChange(null), [onChange]);
     return null;
   },
@@ -125,11 +142,10 @@ export const BrunchProvider = ({
     (shownOn.documentId === documentId || shownOn.handleId === handleId);
 
   const [published, setPublished] = useState<BrunchPublished | null>(null);
-  // What the session published for another document is not this session's:
-  // the new one publishes its own only in a layout effect after its first
-  // commit.
+  // What an earlier session published is not this one's: a new session
+  // publishes its own only in a layout effect after its first commit.
   const { assistant, openAIVoiceConfig } =
-    session !== null && published?.documentId === documentId
+    session !== null && published?.sessionKey === sessionKeyOf(session)
       ? published
       : noAssistant;
   const host = useMemo(() => ({ assistant, show }), [assistant, show]);
