@@ -44,7 +44,11 @@ describe("company outreach seeding", () => {
       const { query, variables } = JSON.parse(init.body) as {
         query: string;
         variables: {
-          request?: object;
+          request?: {
+            filter: {
+              all: { equal?: [{ path: string[] }, { parameter: unknown }] }[];
+            };
+          };
           definition?: { name: string };
           flowDefinitionEntityId?: string;
         };
@@ -78,7 +82,11 @@ describe("company outreach seeding", () => {
       } else if (query.includes("queryEntities")) {
         data = {
           queryEntities: {
-            entities: JSON.stringify(variables.request).includes(companyBaseUrl)
+            entities: variables.request?.filter.all.some(
+              ({ equal }) =>
+                equal?.[0].path.join(".") === "type.baseUrl" &&
+                equal[1].parameter === companyBaseUrl,
+            )
               ? companies.map(({ name }) => ({
                   properties: { [nameBaseUrl]: name },
                 }))
