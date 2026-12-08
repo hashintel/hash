@@ -187,7 +187,7 @@ test("a request from the earlier session rejects once the host stops passing a f
 
   view.rerender(element(sessionFor("net-1", handle), handle));
   await expect(earlierFetch("https://brunch.test/request")).rejects.toThrow(
-    "Brunch's host no longer passes a `fetch`",
+    "The Brunch session requires a host `fetch` for this request",
   );
   expect(hostFetch).not.toHaveBeenCalled();
 });
