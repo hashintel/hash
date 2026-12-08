@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-import { browserResultMetadataKey } from "../../client-tools/browser-tool-result";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {
@@ -358,33 +357,63 @@ describe("tool calls", () => {
     });
   });
 
-  test("a browser result's metadata becomes the part's artifact, beside the bare result", () => {
+  describe("a tool's output", () => {
     const metadata = { documentRevision: { before: "r1" }, marker: "kept" };
-    const { content } = only(
-      viewOf(
-        [
-          assistant({ type: "complete" }, [
-            {
-              type: "dynamic-tool",
-              toolName: "readNet",
-              toolCallId: "t1",
-              state: "output-available",
-              input: {},
-              // As Brunch's adapter maps a settled browser result.
-              output: { places: 3, [browserResultMetadataKey]: metadata },
-            },
-          ]),
-        ],
-        { t1: { status: "done" } },
-      ),
-    );
-    expect(content[0]).toEqual({
+    const callWith = (output: unknown) =>
+      only(
+        viewOf(
+          [
+            assistant({ type: "complete" }, [
+              {
+                type: "dynamic-tool",
+                toolName: "readNet",
+                toolCallId: "t1",
+                state: "output-available",
+                input: {},
+                output,
+              },
+            ]),
+          ],
+          { t1: { status: "done" } },
+        ),
+      ).content[0];
+    const call = {
       type: "tool-call",
       toolCallId: "t1",
       toolName: "readNet",
       args: {},
-      result: { places: 3 },
-      artifact: metadata,
+    };
+
+    test.for([
+      ["an object output", { places: 3 }],
+      ["a text output", "No compilation errors."],
+      ["an array output", [{ id: "p1" }]],
+    ] as const)(
+      "in a browser envelope with metadata gives %s as the result and the metadata as the artifact",
+      ([, output]) => {
+        expect(
+          callWith({ brunchBrowserResult: true, output, metadata }),
+        ).toStrictEqual({ ...call, result: output, artifact: metadata });
+      },
+    );
+
+    test("in a browser envelope with null metadata gives a null artifact", () => {
+      expect(
+        callWith({ brunchBrowserResult: true, output: "text", metadata: null }),
+      ).toStrictEqual({ ...call, result: "text", artifact: null });
+    });
+
+    test("in a browser envelope with no metadata gives the result and no artifact", () => {
+      expect(
+        callWith({ brunchBrowserResult: true, output: { places: 3 } }),
+      ).toStrictEqual({ ...call, result: { places: 3 } });
+    });
+
+    test("from a server tool is the result as it is, with no artifact", () => {
+      expect(callWith({ committed: true })).toStrictEqual({
+        ...call,
+        result: { committed: true },
+      });
     });
   });
 
