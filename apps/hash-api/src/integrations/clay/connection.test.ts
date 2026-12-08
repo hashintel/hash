@@ -1,16 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { connectClay, disconnectClay } from "./connection";
+import {
+  connectClay,
+  disconnectClay,
+  getClayConnectionSettings,
+} from "./connection";
 
 const mocks = vi.hoisted(() => ({
   createEntity: vi.fn(),
   createUserSecret: vi.fn(),
+  getClayConnection: vi.fn(),
   getClayIntegrations: vi.fn(),
   getSecretEntitiesForIntegration: vi.fn(),
 }));
 
 vi.mock("@local/hash-backend-utils/integrations/clay-integration", () => ({
   clayVaultRestOfPath: "api-key",
+  getClayConnection: mocks.getClayConnection,
   getClayIntegrations: mocks.getClayIntegrations,
 }));
 
@@ -55,7 +61,10 @@ type Reply = { status: number; body: unknown };
 
 /** Calls a handler as the user, or as nobody if `signedIn` is false, and returns what it replied. */
 const call = async (
-  handler: typeof connectClay | typeof disconnectClay,
+  handler:
+    | typeof connectClay
+    | typeof disconnectClay
+    | typeof getClayConnectionSettings,
   {
     body,
     enabledFeatureFlags = ["clayIntegration"],
@@ -99,14 +108,17 @@ const call = async (
 };
 
 const connect = (
-  apiKey: unknown,
+  body: Record<string, unknown>,
   options: Omit<Parameters<typeof call>[1], "body"> = {},
-) => call(connectClay, { ...options, body: { apiKey } });
+) => call(connectClay, { ...options, body });
+
+const validRoutineId = "function:t_0tl34l4vNGV6s6b3bUB";
 
 beforeEach(() => {
   events = [];
   vi.clearAllMocks();
   mocks.getClayIntegrations.mockResolvedValue([]);
+  mocks.getClayConnection.mockResolvedValue(null);
   mocks.createEntity.mockResolvedValue(entity("new-integration"));
 });
 
@@ -118,7 +130,12 @@ describe("connectClay", () => {
   ])(
     "refuses when %s, before reading or storing anything",
     async (_, options, status) => {
-      await expect(connect("key", options)).resolves.toMatchObject({ status });
+      await expect(
+        connect(
+          { apiKey: "key", enrichCompanyRoutineId: validRoutineId },
+          options,
+        ),
+      ).resolves.toMatchObject({ status });
 
       expect(mocks.getClayIntegrations).not.toHaveBeenCalled();
       expect(mocks.createEntity).not.toHaveBeenCalled();
@@ -126,20 +143,48 @@ describe("connectClay", () => {
     },
   );
 
-  it.each(["", "  ", undefined, 7])(
-    "refuses the key %j, which isn't one",
-    async (apiKey) => {
-      await expect(connect(apiKey)).resolves.toEqual({
-        status: 400,
-        body: { error: "The API key is empty." },
-      });
+  it.each([
+    [
+      "both fields are missing",
+      { apiKey: " ", enrichCompanyRoutineId: undefined },
+      "Enter a Clay API key or Enrich company routine ID.",
+    ],
+    [
+      "the API key is missing on initial connect",
+      { apiKey: "", enrichCompanyRoutineId: validRoutineId },
+      "The API key is empty.",
+    ],
+    [
+      "the routine ID is missing on initial connect",
+      { apiKey: "key-1", enrichCompanyRoutineId: " " },
+      "The Enrich company routine ID is empty.",
+    ],
+    [
+      "the routine ID lacks the function: prefix",
+      { apiKey: "key-1", enrichCompanyRoutineId: "t_123" },
+      "must start with function:",
+    ],
+    [
+      "the routine ID contains a path separator",
+      { apiKey: "key-1", enrichCompanyRoutineId: "function:t_123/../../other" },
+      "must start with function:",
+    ],
+  ])("refuses when %s", async (_, body, errorSnippet) => {
+    const reply = await connect(body);
 
-      expect(mocks.createUserSecret).not.toHaveBeenCalled();
-    },
-  );
+    expect(reply.status).toBe(400);
+    expect((reply.body as { error: string }).error).toContain(errorSnippet);
+    expect(mocks.createEntity).not.toHaveBeenCalled();
+    expect(mocks.createUserSecret).not.toHaveBeenCalled();
+  });
 
-  it("creates the user's integration in their web and stores the trimmed key as its secret", async () => {
-    await expect(connect(" key-1 ")).resolves.toEqual({
+  it("creates the user's integration in their web and stores the trimmed key and routine ID", async () => {
+    await expect(
+      connect({
+        apiKey: " key-1 ",
+        enrichCompanyRoutineId: ` ${validRoutineId} `,
+      }),
+    ).resolves.toEqual({
       status: 200,
       body: { connected: true },
     });
@@ -153,7 +198,10 @@ describe("connectClay", () => {
       expect.objectContaining({
         archiveExistingSecrets: true,
         restOfPath: "api-key",
-        secretData: { apiKey: "key-1" },
+        secretData: {
+          apiKey: "key-1",
+          routineIds: { enrichCompany: validRoutineId },
+        },
         service: "clay",
         sourceIntegrationEntityId: `${accountId}~new-integration`,
         userAccountId: accountId,
@@ -161,19 +209,119 @@ describe("connectClay", () => {
     );
   });
 
-  it("replaces the key of the integration the user already has, without creating another", async () => {
+  it("replaces only the API key when a connected user leaves the routine ID blank", async () => {
     mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
+    mocks.getClayConnection.mockResolvedValue({
+      apiKey: "old-key",
+      routineIds: { enrichCompany: validRoutineId },
+    });
 
-    await connect("key-2");
+    await expect(connect({ apiKey: "key-2" })).resolves.toEqual({
+      status: 200,
+      body: { connected: true },
+    });
 
     expect(mocks.createEntity).not.toHaveBeenCalled();
     expect(mocks.createUserSecret).toHaveBeenCalledWith(
       expect.objectContaining({
         archiveExistingSecrets: true,
-        secretData: { apiKey: "key-2" },
+        secretData: {
+          apiKey: "key-2",
+          routineIds: { enrichCompany: validRoutineId },
+        },
         sourceIntegrationEntityId: `${accountId}~integration`,
       }),
     );
+  });
+
+  it("updates only the routine ID when a connected user leaves the API key blank", async () => {
+    mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
+    mocks.getClayConnection.mockResolvedValue({
+      apiKey: "existing-key",
+      routineIds: { enrichCompany: validRoutineId },
+    });
+
+    await expect(
+      connect({ enrichCompanyRoutineId: "function:t_updated" }),
+    ).resolves.toEqual({
+      status: 200,
+      body: { connected: true },
+    });
+
+    expect(mocks.createEntity).not.toHaveBeenCalled();
+    expect(mocks.createUserSecret).toHaveBeenCalledWith(
+      expect.objectContaining({
+        secretData: {
+          apiKey: "existing-key",
+          routineIds: { enrichCompany: "function:t_updated" },
+        },
+      }),
+    );
+  });
+
+  it("does not read Vault when a connected user supplies both fields", async () => {
+    mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
+
+    await expect(
+      connect({
+        apiKey: "key-2",
+        enrichCompanyRoutineId: "function:t_updated",
+      }),
+    ).resolves.toEqual({
+      status: 200,
+      body: { connected: true },
+    });
+
+    expect(mocks.getClayConnection).not.toHaveBeenCalled();
+    expect(mocks.createUserSecret).toHaveBeenCalledWith(
+      expect.objectContaining({
+        secretData: {
+          apiKey: "key-2",
+          routineIds: { enrichCompany: "function:t_updated" },
+        },
+      }),
+    );
+  });
+});
+
+describe("getClayConnectionSettings", () => {
+  it("refuses a user without the feature flag, before reading Vault", async () => {
+    await expect(
+      call(getClayConnectionSettings, { enabledFeatureFlags: ["ai"] }),
+    ).resolves.toMatchObject({ status: 403 });
+
+    expect(mocks.getClayConnection).not.toHaveBeenCalled();
+  });
+
+  it("returns the saved routine ID but never the API key", async () => {
+    mocks.getClayConnection.mockResolvedValue({
+      apiKey: "secret-key",
+      routineIds: { enrichCompany: validRoutineId },
+    });
+
+    const reply = await call(getClayConnectionSettings);
+
+    expect(reply).toEqual({
+      status: 200,
+      body: { connected: true, enrichCompanyRoutineId: validRoutineId },
+    });
+    expect(JSON.stringify(reply.body)).not.toContain("secret-key");
+  });
+
+  it.each([
+    [
+      "a connection saved before routine IDs",
+      { apiKey: "secret-key", routineIds: {} },
+      { connected: true, enrichCompanyRoutineId: null },
+    ],
+    ["no connection", null, { connected: false }],
+  ])("reports %s", async (_, connection, body) => {
+    mocks.getClayConnection.mockResolvedValue(connection);
+
+    await expect(call(getClayConnectionSettings)).resolves.toEqual({
+      status: 200,
+      body,
+    });
   });
 });
 

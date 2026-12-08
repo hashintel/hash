@@ -1,18 +1,19 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getClayApiKey } from "@local/hash-backend-utils/integrations/clay-integration";
+import { getClayConnection } from "@local/hash-backend-utils/integrations/clay-integration";
 
 import { createCompanyEnrichment } from "./enrichment-provider.js";
 import { EnrichmentError } from "./run-enrichment.js";
 
 import type { EnrichmentProviderServices } from "./enrichment-provider.js";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
+import type { ClayConnection } from "@local/hash-backend-utils/integrations/clay-integration";
 
 vi.mock("@local/hash-backend-utils/integrations/clay-integration", () => ({
-  getClayApiKey: vi.fn(),
+  getClayConnection: vi.fn(),
 }));
 
-const connectedKey = vi.mocked(getClayApiKey);
+const connectedClay = vi.mocked(getClayConnection);
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -38,18 +39,23 @@ beforeAll(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   fetchMock.mockReset();
-  connectedKey.mockReset();
+  connectedClay.mockReset();
 });
 
-const configure = (routineId = "function:t_test") => {
-  vi.stubEnv("CLAY_ENRICH_COMPANY_ROUTINE_ID", routineId);
-};
-
 /**
- * The setting that once gave the worker a key for all of the instance's users, which a deployment may still have.
+ * Former instance-wide settings that a deployment may still have, which the worker must ignore.
  * Set from an object: code scanning reports a literal passed beside a name that contains "API_KEY" as a secret.
  */
-const formerSharedKey = { CLAY_API_KEY: "shared-key" };
+const formerSharedSettings = {
+  CLAY_API_KEY: "shared-key",
+  CLAY_ENRICH_COMPANY_ROUTINE_ID: "function:t_shared",
+};
+
+const stubFormerSharedSettings = () => {
+  for (const [name, value] of Object.entries(formerSharedSettings)) {
+    vi.stubEnv(name, value);
+  }
+};
 
 /* Not named for the user: code scanning reports a literal beside a name that contains "user" as a username. */
 const accountId = "account-of-flow" as ActorEntityUuid;
@@ -61,17 +67,22 @@ const withVault = {
 
 const withoutVault = { ...withVault, vaultClient: undefined };
 
-/** A lookup for the user, who connected `connected` as their key, on a worker with Vault unless `services` says not. */
+const defaultConnection: ClayConnection = {
+  apiKey: "user-key",
+  routineIds: { enrichCompany: "function:t_test" },
+};
+
+/** A lookup for the user, with `connected` as their Clay connection, on a worker with Vault unless `services` says not. */
 const lookupFor = ({
   connected = null,
   getUserAccountId = () => Promise.resolve(accountId),
   services = withVault,
 }: {
-  connected?: string | null;
+  connected?: ClayConnection | null;
   getUserAccountId?: () => Promise<ActorEntityUuid>;
   services?: EnrichmentProviderServices;
 } = {}) => {
-  connectedKey.mockResolvedValue(connected);
+  connectedClay.mockResolvedValue(connected);
 
   return createCompanyEnrichment({ ...services, getUserAccountId });
 };
@@ -82,32 +93,32 @@ const keysSent = () =>
     new Headers(init?.headers).get("clay-api-key"),
   );
 
-describe("the key a lookup is paid for with", () => {
-  it("is the one the user the flow runs as connected", async () => {
-    configure();
+describe("the connection a lookup uses", () => {
+  it("uses the API key and routine ID the user the flow runs as connected", async () => {
+    stubFormerSharedSettings();
     fetchMock.mockReturnValue(started());
 
     await expect(
-      lookupFor({ connected: "user-key" }).start("hash.ai"),
+      lookupFor({ connected: defaultConnection }).start("hash.ai"),
     ).resolves.toEqual({ runId: "run-1" });
 
-    expect(connectedKey).toHaveBeenCalledWith({
+    expect(connectedClay).toHaveBeenCalledWith({
       ...withVault,
       userAccountId: accountId,
     });
     expect(keysSent()).toEqual(["user-key"]);
+    expect(fetchMock.mock.calls[0]?.[0]).toMatch(
+      /\/routines\/function:t_test\/run$/,
+    );
   });
 
   it.each([
     ["the user connects Clay", withVault, "Settings > Integrations"],
     ["the worker has access to Vault", withoutVault, "no access to Vault"],
   ])(
-    "is missing, so nothing starts, until %s, whatever key the worker's environment has",
+    "is missing, so nothing starts, until %s, whatever settings the worker's environment has",
     async (_, services, explanation) => {
-      configure();
-      for (const [name, value] of Object.entries(formerSharedKey)) {
-        vi.stubEnv(name, value);
-      }
+      stubFormerSharedSettings();
 
       const error = await lookupFor({ services })
         .start("hash.ai")
@@ -120,10 +131,40 @@ describe("the key a lookup is paid for with", () => {
     },
   );
 
+  it("fails to start when the user's connection has no Enrich company routine ID, ignoring any env var", async () => {
+    stubFormerSharedSettings();
+
+    const error = await lookupFor({
+      connected: { apiKey: "user-key", routineIds: {} },
+    })
+      .start("hash.ai")
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(EnrichmentError);
+    expect(error).toMatchObject({ outcome: "notConfigured" });
+    expect((error as Error).message).toContain("Settings > Integrations");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("fails to start when the user's stored routine ID is invalid, without calling Clay", async () => {
+    const error = await lookupFor({
+      connected: {
+        apiKey: "user-key",
+        routineIds: { enrichCompany: "function:t_bad/../../other" },
+      },
+    })
+      .start("hash.ai")
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(EnrichmentError);
+    expect(error).toMatchObject({ outcome: "notConfigured" });
+    expect((error as Error).message).toContain("invalid");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("is missing, so nothing starts, when the user's connection can't be read", async () => {
-    configure();
     const lookup = lookupFor();
-    connectedKey.mockRejectedValue(new Error("Vault is sealed"));
+    connectedClay.mockRejectedValue(new Error("Vault is sealed"));
 
     await expect(lookup.start("hash.ai")).rejects.toMatchObject({
       outcome: "unavailable",
@@ -133,9 +174,8 @@ describe("the key a lookup is paid for with", () => {
   });
 
   it("is missing, so nothing starts, when the user the flow runs as can't be told", async () => {
-    configure();
     const lookup = lookupFor({
-      connected: "user-key",
+      connected: defaultConnection,
       getUserAccountId: () => Promise.reject(new Error("No workflow history")),
     });
 
@@ -143,14 +183,13 @@ describe("the key a lookup is paid for with", () => {
       outcome: "unavailable",
       message: expect.stringContaining("No workflow history") as string,
     });
-    expect(connectedKey).not.toHaveBeenCalled();
+    expect(connectedClay).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("is read once for a lookup, however often it is polled, and again after a failed read", async () => {
-    configure();
-    const lookup = lookupFor({ connected: "user-key" });
-    connectedKey.mockRejectedValueOnce(new Error("Vault is sealed"));
+    const lookup = lookupFor({ connected: defaultConnection });
+    connectedClay.mockRejectedValueOnce(new Error("Vault is sealed"));
     fetchMock.mockImplementation(() =>
       reply(202, { status: "in_progress", total: 1, finished: 0 }),
     );
@@ -161,33 +200,17 @@ describe("the key a lookup is paid for with", () => {
     await lookup.getRunState("run-1");
     await lookup.getRunState("run-1");
 
-    expect(connectedKey).toHaveBeenCalledTimes(2);
+    expect(connectedClay).toHaveBeenCalledTimes(2);
     expect(keysSent()).toEqual(["user-key", "user-key"]);
   });
 });
 
 describe("createCompanyEnrichment", () => {
-  it("fails to start, naming the routine setting, when the worker lacks it, without calling Clay", async () => {
-    configure(" ");
-
-    const error = await lookupFor({ connected: "user-key" })
-      .start("hash.ai")
-      .catch((thrown: unknown) => thrown);
-
-    expect(error).toBeInstanceOf(EnrichmentError);
-    expect(error).toMatchObject({ outcome: "notConfigured" });
-    expect((error as Error).message).toContain(
-      "CLAY_ENRICH_COMPANY_ROUTINE_ID",
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it("starts a run of the routine with one item", async () => {
-    configure();
     fetchMock.mockReturnValue(started());
 
     await expect(
-      lookupFor({ connected: "user-key" }).start("hash.ai"),
+      lookupFor({ connected: defaultConnection }).start("hash.ai"),
     ).resolves.toMatchObject({ runId: "run-1" });
 
     const [url, init] = fetchMock.mock.calls[0]!;
@@ -198,11 +221,10 @@ describe("createCompanyEnrichment", () => {
   });
 
   it("reports a refused request as rejected", async () => {
-    configure();
     fetchMock.mockReturnValue(reply(401, { message: "Invalid API key" }));
 
     await expect(
-      lookupFor({ connected: "user-key" }).start("hash.ai"),
+      lookupFor({ connected: defaultConnection }).start("hash.ai"),
     ).rejects.toMatchObject({
       outcome: "rejected",
       message: "Clay replied with HTTP 401: Invalid API key",
@@ -263,11 +285,10 @@ describe("createCompanyEnrichment", () => {
       { status: "failed", reason: "Provider timed out" },
     ],
   ])("reports %s", async (_, response, state) => {
-    configure();
     fetchMock.mockReturnValue(response);
 
     await expect(
-      lookupFor({ connected: "user-key" }).getRunState("run-1"),
+      lookupFor({ connected: defaultConnection }).getRunState("run-1"),
     ).resolves.toEqual(state);
   });
 });

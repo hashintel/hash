@@ -9,10 +9,14 @@ import {
   Typography,
 } from "@mui/material";
 import { NextSeo } from "next-seo";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { TextField } from "@hashintel/design-system";
-import { clayConnectionPath } from "@local/hash-isomorphic-utils/clay-integration";
+import {
+  clayConnectionPath,
+  invalidClayRoutineIdMessage,
+  isValidClayRoutineId,
+} from "@local/hash-isomorphic-utils/clay-integration";
 import { apiOrigin } from "@local/hash-isomorphic-utils/environment";
 
 import { Button } from "../../../shared/ui";
@@ -20,10 +24,10 @@ import { getSettingsLayout } from "../../shared/settings-layout";
 import { useEnabledFeatureFlags } from "../../shared/use-enabled-feature-flags";
 import { IntegrationIconTile } from "../integrations.page/integration-icon-tile";
 import { SettingsPageContainer } from "../shared/settings-page-container";
-import { useClayIntegration } from "./shared/use-clay-integration";
 
 import type { NextPageWithLayout } from "../../../shared/layout";
 import type {
+  ClayConnectionResponse,
   ConnectClayRequest,
   ConnectClayResponse,
   DisconnectClayResponse,
@@ -40,7 +44,7 @@ const changeClayConnection = async (
   const response = await fetch(`${apiOrigin}${clayConnectionPath}`, {
     method: connection ? "POST" : "DELETE",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: connection ? { "Content-Type": "application/json" } : undefined,
     body: connection ? JSON.stringify(connection) : undefined,
   }).catch(() => null);
 
@@ -57,56 +61,124 @@ const changeClayConnection = async (
   return { reason: reply && "error" in reply ? reply.error : undefined };
 };
 
+type ClayConnectionSettings = Exclude<
+  ClayConnectionResponse,
+  { error: string }
+>;
+
+/** The user's saved Clay connection, without its API key, or `null` if it couldn't be read. */
+const fetchClayConnection =
+  async (): Promise<ClayConnectionSettings | null> => {
+    const response = await fetch(`${apiOrigin}${clayConnectionPath}`, {
+      credentials: "include",
+    }).catch(() => null);
+
+    if (!response?.ok) {
+      return null;
+    }
+
+    return (await response
+      .json()
+      .catch(() => null)) as ClayConnectionSettings | null;
+  };
+
 const ClayIntegrationPage: NextPageWithLayout = () => {
   const { clayIntegration: enabled } = useEnabledFeatureFlags();
 
-  const { integrationEntityId, loading, refetch } = useClayIntegration();
-
-  const connected = !!integrationEntityId;
+  const [settings, setSettings] = useState<
+    ClayConnectionSettings | "loading" | "failed"
+  >("loading");
 
   const [apiKey, setApiKey] = useState("");
+  const [enrichCompanyRoutineId, setEnrichCompanyRoutineId] = useState("");
+
+  const loadSettings = useCallback(async () => {
+    const loaded = await fetchClayConnection();
+
+    setSettings(loaded ?? "failed");
+    setEnrichCompanyRoutineId(
+      loaded?.connected ? (loaded.enrichCompanyRoutineId ?? "") : "",
+    );
+  }, []);
+
+  useEffect(() => {
+    if (enabled) {
+      void loadSettings();
+    }
+  }, [enabled, loadSettings]);
+
+  const loading = settings === "loading";
+  const connected = typeof settings === "object" && settings.connected;
+  const savedRoutineId =
+    typeof settings === "object" && settings.connected
+      ? settings.enrichCompanyRoutineId
+      : null;
+
+  const routineIdChanged =
+    enrichCompanyRoutineId.trim() !== (savedRoutineId ?? "");
+  const isDirty = apiKey.trim() !== "" || routineIdChanged;
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [keyReplaced, setKeyReplaced] = useState(false);
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
 
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
 
-  // `connecting` is React state and lags a same-tick second submit
+  // React state lags a same-tick second submit
   const submittingRef = useRef(false);
 
-  const saveApiKey = async () => {
-    if (submittingRef.current) {
+  const saveConnection = async () => {
+    if (submittingRef.current || !isDirty) {
       return;
     }
 
     const trimmedApiKey = apiKey.trim();
+    const trimmedRoutineId = enrichCompanyRoutineId.trim();
 
-    if (!trimmedApiKey) {
+    if (!connected && !trimmedApiKey) {
       setErrorMessage("Please enter your Clay API key.");
       return;
     }
 
+    if (!connected && !trimmedRoutineId) {
+      setErrorMessage("Please enter your Clay Enrich company routine ID.");
+      return;
+    }
+
+    if (connected && !trimmedRoutineId) {
+      setErrorMessage("Please enter your Clay Enrich company routine ID.");
+      return;
+    }
+
+    if (trimmedRoutineId && !isValidClayRoutineId(trimmedRoutineId)) {
+      setErrorMessage(invalidClayRoutineIdMessage);
+      return;
+    }
+
     setErrorMessage(null);
-    setKeyReplaced(false);
     submittingRef.current = true;
     setConnecting(true);
 
     try {
-      const failure = await changeClayConnection({ apiKey: trimmedApiKey });
+      const payload: ConnectClayRequest = {
+        ...(trimmedApiKey ? { apiKey: trimmedApiKey } : {}),
+        ...(routineIdChanged
+          ? { enrichCompanyRoutineId: trimmedRoutineId }
+          : {}),
+      };
+      const failure = await changeClayConnection(payload);
 
       if (failure) {
         setErrorMessage(
           failure.reason ??
-            "Something went wrong saving the key. Please try again.",
+            "Something went wrong saving the connection. Please try again.",
         );
         return;
       }
 
       setApiKey("");
-      setKeyReplaced(connected);
 
-      await refetch();
+      await loadSettings();
     } finally {
       submittingRef.current = false;
       setConnecting(false);
@@ -114,8 +186,12 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
   };
 
   const removeConnection = async () => {
+    if (submittingRef.current) {
+      return;
+    }
+
     setErrorMessage(null);
-    setKeyReplaced(false);
+    submittingRef.current = true;
     setDisconnecting(true);
 
     try {
@@ -129,8 +205,9 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
         return;
       }
 
-      await refetch();
+      await loadSettings();
     } finally {
+      submittingRef.current = false;
       setDisconnecting(false);
       setConfirmingRemoval(false);
     }
@@ -149,9 +226,9 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
             Clay
           </>
         }
-        subHeading="Look companies up in your flows, with your own Clay account"
+        subHeading="Enrich companies in flows using your Clay account"
         sectionLabel={
-          !enabled || loading
+          !enabled || typeof settings !== "object"
             ? undefined
             : connected
               ? "Connected"
@@ -162,11 +239,12 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
             <Button
               variant="secondary"
               size="xs"
+              disabled={connecting}
               onClick={() => setConfirmingRemoval(true)}
               // match the heading's mt={-1} so flex centering aligns both
               sx={{ mt: -1 }}
             >
-              Remove connection
+              Remove
             </Button>
           ) : undefined
         }
@@ -180,14 +258,23 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
               The Clay integration isn't enabled for your account.
             </Typography>
           </Box>
-        ) : loading ? null : (
+        ) : loading ? null : settings === "failed" ? (
+          <Box px={5} py={4}>
+            <Typography
+              variant="smallTextParagraphs"
+              sx={({ palette }) => ({ color: palette.red[70] })}
+            >
+              Couldn't load your Clay connection. Refresh the page to try again.
+            </Typography>
+          </Box>
+        ) : (
           <Box
             component="form"
             px={5}
             py={4}
             onSubmit={(event) => {
               event.preventDefault();
-              void saveApiKey();
+              void saveConnection();
             }}
           >
             <Typography
@@ -199,73 +286,96 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
               })}
             >
               {connected
-                ? "Flows you run, and schedules you create, look companies up with your Clay API key, and Clay charges your account for each lookup. The key can't be shown again. To use a different one, enter it below."
-                : "Enter a Clay API key of yours to use the Enrich company step in flows you run and schedules you create. Clay charges your account for each lookup. You can create a key in Clay, under API and CLI → API keys."}
+                ? "Lookups use your Clay credits. Your saved API key isn't shown; leave it blank to keep it."
+                : "Lookups run on your Clay account and use your Clay credits."}
             </Typography>
-            <Box mb={2.5} maxWidth={480}>
+            <Stack gap={2.5} mb={2.5} maxWidth={480}>
               <TextField
                 fullWidth
                 type="password"
                 autoComplete="off"
-                label={connected ? "New API key" : "API key"}
-                placeholder="Your Clay API key"
+                label="API key"
+                placeholder={
+                  connected
+                    ? "Leave blank to keep current"
+                    : "Your Clay API key"
+                }
+                helperText={
+                  connected
+                    ? undefined
+                    : "Create one in Clay under API and CLI → API keys."
+                }
                 value={apiKey}
                 onChange={({ target }) => setApiKey(target.value)}
               />
-            </Box>
-            {errorMessage ? (
-              <Typography
-                variant="smallTextParagraphs"
-                sx={({ palette }) => ({
-                  color: palette.red[70],
-                  display: "block",
-                  mb: 2,
-                })}
+              <TextField
+                fullWidth
+                type="text"
+                autoComplete="off"
+                label="Enrich company routine ID"
+                placeholder="function:t_..."
+                helperText="From your Clay workspace, including the function: prefix."
+
+                value={enrichCompanyRoutineId}
+                onChange={({ target }) =>
+                  setEnrichCompanyRoutineId(target.value)
+                }
+              />
+            </Stack>
+            <Stack direction="row" spacing={2}>
+              <Button
+                type="submit"
+                loading={connecting}
+                disabled={!isDirty || connecting}
               >
+                {connected ? "Update" : "Connect"}
+              </Button>
+              {connected ? (
+                <Button
+                  type="button"
+                  variant="tertiary"
+                  disabled={!isDirty || connecting}
+                  onClick={() => {
+                    setApiKey("");
+                    setEnrichCompanyRoutineId(savedRoutineId ?? "");
+                    setErrorMessage(null);
+                  }}
+                >
+                  Discard
+                </Button>
+              ) : null}
+            </Stack>
+            {errorMessage ? (
+              <Typography sx={{ color: "red.60", mt: 1 }}>
                 {errorMessage}
               </Typography>
             ) : null}
-            <Stack direction="row" alignItems="center" gap={2}>
-              <Button
-                size="small"
-                type="submit"
-                loading={connecting}
-                disabled={connecting}
-              >
-                {connected ? "Replace key" : "Connect"}
-              </Button>
-              {keyReplaced ? (
-                <Typography
-                  variant="smallTextParagraphs"
-                  role="status"
-                  sx={({ palette }) => ({ color: palette.gray[70] })}
-                >
-                  Key replaced.
-                </Typography>
-              ) : null}
-            </Stack>
           </Box>
         )}
       </SettingsPageContainer>
 
       <Dialog
         open={confirmingRemoval}
-        onClose={() => setConfirmingRemoval(false)}
+        onClose={() => {
+          if (!disconnecting) {
+            setConfirmingRemoval(false);
+          }
+        }}
       >
         <DialogTitle variant="h5" sx={{ fontSize: 22 }}>
-          Remove your connection to Clay?
+          Remove Clay connection?
         </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            HASH will erase your Clay API key. Flows you run and schedules you
-            created will fail at any step that looks something up with Clay,
-            until you connect it again.
+            HASH will erase your saved Clay API key and routines configuration.
+            Flows using Clay steps will fail until you reconnect.
           </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ justifyContent: "space-between", px: 3, pb: 3 }}>
           <Button
             variant="secondary"
             size="small"
+            disabled={disconnecting}
             onClick={() => setConfirmingRemoval(false)}
           >
             Cancel

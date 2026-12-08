@@ -1,6 +1,6 @@
 /**
- * A user's connection to Clay: the `Clay Integration` entity in their web, and the API key of theirs that it uses,
- * which is in Vault. The API writes the connection and workers read the key from it.
+ * A user's connection to Clay: the `Clay Integration` entity in their web, and the API key and workspace routine IDs
+ * it uses, which are in Vault. The API writes the connection and workers read it.
  */
 import { type HashEntity, queryEntities } from "@local/hash-graph-sdk/entity";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
@@ -13,13 +13,43 @@ import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { GraphApi } from "@local/hash-graph-client";
 import type { ClayIntegration } from "@local/hash-isomorphic-utils/system-types/clayintegration";
 
+/** Clay routine IDs stored on a user's connection, keyed by the enrichment action they serve. */
+export type ClayRoutineIds = {
+  enrichCompany?: string;
+};
+
 /** What Vault holds for a user's connection to Clay. */
 export type ClayUserSecretData = {
   apiKey: string;
+  routineIds?: ClayRoutineIds;
+};
+
+/** A user's connected Clay credentials and workspace routine IDs. */
+export type ClayConnection = {
+  apiKey: string;
+  routineIds: ClayRoutineIds;
 };
 
 /** Where a user's Clay secret is in Vault, after the segments for the user and the service. */
 export const clayVaultRestOfPath = "api-key";
+
+const readRoutineIds = (value: unknown): ClayRoutineIds => {
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+
+  const record = value as Record<string, unknown>;
+  const routineIds: ClayRoutineIds = {};
+
+  if (typeof record.enrichCompany === "string") {
+    const trimmed = record.enrichCompany.trim();
+    if (trimmed) {
+      routineIds.enrichCompany = trimmed;
+    }
+  }
+
+  return routineIds;
+};
 
 /**
  * The user's Clay integrations, from their own web. A user has at most one, unless two requests connected Clay at
@@ -62,11 +92,12 @@ export const getClayIntegrations = async ({
 };
 
 /**
- * The Clay API key the user connected, or `null` if they haven't connected Clay.
+ * The Clay connection the user configured (API key and workspace routine IDs), or `null` if they haven't connected
+ * Clay.
  *
- * @throws if the user connected Clay but their key couldn't be read
+ * @throws if the user connected Clay but their secret couldn't be read or has no API key
  */
-export const getClayApiKey = async ({
+export const getClayConnection = async ({
   graphApiClient,
   userAccountId,
   vaultClient,
@@ -74,7 +105,7 @@ export const getClayApiKey = async ({
   graphApiClient: GraphApi;
   userAccountId: ActorEntityUuid;
   vaultClient: VaultClient;
-}): Promise<string | null> => {
+}): Promise<ClayConnection | null> => {
   const integrations = await getClayIntegrations({
     graphApiClient,
     userAccountId,
@@ -107,5 +138,8 @@ export const getClayApiKey = async ({
     throw new Error("The user's Clay secret holds no API key");
   }
 
-  return data.apiKey;
+  return {
+    apiKey: data.apiKey,
+    routineIds: readRoutineIds(data.routineIds),
+  };
 };

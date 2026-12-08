@@ -334,18 +334,17 @@ describe("enrichCompanyAction", () => {
     },
   );
 
-  it("fails with the worker's missing setting when it isn't set up", async () => {
+  it("fails with the configuration error when the connection isn't set up", async () => {
     start.mockRejectedValue(
       new EnrichmentError(
         "notConfigured",
-        "This HASH instance isn't set up to enrich companies: its integration worker needs CLAY_ENRICH_COMPANY_ROUTINE_ID.",
+        "The user this flow runs as hasn't connected Clay.",
       ),
     );
 
     await expect(run()).resolves.toEqual({
       code: StatusCode.FailedPrecondition,
-      message:
-        "This HASH instance isn't set up to enrich companies: its integration worker needs CLAY_ENRICH_COMPANY_ROUTINE_ID.",
+      message: "The user this flow runs as hasn't connected Clay.",
       contents: [],
     });
     expect(heartbeat).not.toHaveBeenCalled();

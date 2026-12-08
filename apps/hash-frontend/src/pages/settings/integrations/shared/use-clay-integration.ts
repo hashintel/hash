@@ -25,55 +25,54 @@ import type { EntityId } from "@blockprotocol/type-system";
 export const useClayIntegration = (): {
   /** The user's Clay integration, or `null` if they haven't connected Clay. */
   integrationEntityId: EntityId | null;
-  loading: boolean;
-  refetch: () => Promise<unknown>;
 } => {
   const { authenticatedUser } = useAuthenticatedUser();
   const { clayIntegration: enabled } = useEnabledFeatureFlags();
 
-  const { data, loading, refetch } = useQuery<
-    QueryEntitiesQuery,
-    QueryEntitiesQueryVariables
-  >(queryEntitiesQuery, {
-    variables: {
-      request: {
-        filter: {
-          all: [
-            {
-              equal: [
-                { path: ["type", "baseUrl"] },
-                {
-                  parameter:
-                    systemLinkEntityTypes.usesUserSecret.linkEntityTypeBaseUrl,
-                },
-              ],
-            },
-            {
-              equal: [
-                { path: ["leftEntity", "type", "baseUrl"] },
-                {
-                  parameter:
-                    systemEntityTypes.clayIntegration.entityTypeBaseUrl,
-                },
-              ],
-            },
-            {
-              equal: [
-                { path: ["webId"] },
-                { parameter: authenticatedUser.accountId },
-              ],
-            },
-            { equal: [{ path: ["archived"] }, { parameter: false }] },
-          ],
+  const { data } = useQuery<QueryEntitiesQuery, QueryEntitiesQueryVariables>(
+    queryEntitiesQuery,
+    {
+      variables: {
+        request: {
+          filter: {
+            all: [
+              {
+                equal: [
+                  { path: ["type", "baseUrl"] },
+                  {
+                    parameter:
+                      systemLinkEntityTypes.usesUserSecret
+                        .linkEntityTypeBaseUrl,
+                  },
+                ],
+              },
+              {
+                equal: [
+                  { path: ["leftEntity", "type", "baseUrl"] },
+                  {
+                    parameter:
+                      systemEntityTypes.clayIntegration.entityTypeBaseUrl,
+                  },
+                ],
+              },
+              {
+                equal: [
+                  { path: ["webId"] },
+                  { parameter: authenticatedUser.accountId },
+                ],
+              },
+              { equal: [{ path: ["archived"] }, { parameter: false }] },
+            ],
+          },
+          temporalAxes: currentTimeInstantTemporalAxes,
+          includeDrafts: false,
+          includePermissions: false,
         },
-        temporalAxes: currentTimeInstantTemporalAxes,
-        includeDrafts: false,
-        includePermissions: false,
       },
+      skip: !enabled,
+      fetchPolicy: "cache-and-network",
     },
-    skip: !enabled,
-    fetchPolicy: "cache-and-network",
-  });
+  );
 
   return useMemo(() => {
     const [usesUserSecretLink] = data
@@ -82,8 +81,6 @@ export const useClayIntegration = (): {
 
     return {
       integrationEntityId: usesUserSecretLink?.linkData?.leftEntityId ?? null,
-      loading,
-      refetch,
     };
-  }, [data, loading, refetch]);
+  }, [data]);
 };

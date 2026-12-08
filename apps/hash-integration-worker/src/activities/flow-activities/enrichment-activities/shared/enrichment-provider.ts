@@ -8,13 +8,15 @@ import {
   createClayClient,
   parseEnrichCompanyResult,
 } from "@local/hash-backend-utils/integrations/clay";
-import { getClayApiKey } from "@local/hash-backend-utils/integrations/clay-integration";
+import { getClayConnection } from "@local/hash-backend-utils/integrations/clay-integration";
+import { isValidClayRoutineId } from "@local/hash-isomorphic-utils/clay-integration";
 import { stringifyError } from "@local/hash-isomorphic-utils/stringify-error";
 
 import { EnrichmentError } from "./run-enrichment.js";
 
 import type { EnrichmentLookup } from "./run-enrichment.js";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
+import type { ClayRoutineIds } from "@local/hash-backend-utils/integrations/clay-integration";
 import type { VaultClient } from "@local/hash-backend-utils/vault";
 import type { GraphApi } from "@local/hash-graph-client";
 
@@ -53,24 +55,12 @@ export type EnrichedCompany = {
 /** A run has one item, as each step looks up one record. */
 const itemId = "item";
 
-/** Read on each use, not at startup, so that a worker without Clay settings still starts and runs other actions. */
-const readEnv = (name: string, purpose: string) => {
-  const value = process.env[name]?.trim();
-
-  if (!value) {
-    throw new EnrichmentError(
-      "notConfigured",
-      `This HASH instance isn't set up to ${purpose}: its integration worker needs ${name}.`,
-    );
-  }
-
-  return value;
-};
-
 /**
- * A Clay client with the API key the user connected under Settings > Integrations, which pays for what it looks up.
+ * A Clay client and workspace routine IDs from the connection the user saved under Settings > Integrations, which
+ * pays for what it looks up.
  *
- * There is no key that the instance's users share: their use of one would have to be metered first.
+ * There is no shared key or instance-wide routine ID: Clay keys and table-function routine IDs are workspace-scoped,
+ * and a shared paid key would have to be metered first.
  */
 const connect = async ({
   graphApiClient,
@@ -80,14 +70,14 @@ const connect = async ({
   if (!vaultClient) {
     throw new EnrichmentError(
       "notConfigured",
-      "This HASH instance can't read the Clay API keys its users connect: its integration worker has no access to Vault.",
+      "This HASH instance can't read the Clay connections its users save: its integration worker has no access to Vault.",
     );
   }
 
-  let apiKey;
+  let connection;
 
   try {
-    apiKey = await getClayApiKey({
+    connection = await getClayConnection({
       graphApiClient,
       userAccountId: await getUserAccountId(),
       vaultClient,
@@ -95,19 +85,22 @@ const connect = async ({
   } catch (error) {
     throw new EnrichmentError(
       "unavailable",
-      `The Clay API key of the user this flow runs as couldn't be read: ${stringifyError(error)}`,
+      `The Clay connection of the user this flow runs as couldn't be read: ${stringifyError(error)}`,
       { cause: error },
     );
   }
 
-  if (!apiKey) {
+  if (!connection) {
     throw new EnrichmentError(
       "notConfigured",
-      "The user this flow runs as hasn't connected Clay. Once the Clay integration is enabled for their account, they can add their Clay API key under Settings > Integrations.",
+      "The user this flow runs as hasn't connected Clay. Once the Clay integration is enabled for their account, they can add their Clay API key and routine ID under Settings > Integrations.",
     );
   }
 
-  return createClayClient({ apiKey });
+  return {
+    client: createClayClient({ apiKey: connection.apiKey }),
+    routineIds: connection.routineIds,
+  };
 };
 
 const toEnrichmentError = (error: unknown) =>
@@ -122,14 +115,13 @@ const toEnrichmentError = (error: unknown) =>
  */
 const createRoutineLookup =
   <Input, Result>({
-    purpose,
-    routineIdEnvName,
+    routineKey,
+    routineLabel,
     buildInputs,
     parseResult,
   }: {
-    /** Completes "This HASH instance isn't set up to …". */
-    purpose: string;
-    routineIdEnvName: string;
+    routineKey: keyof ClayRoutineIds;
+    routineLabel: string;
     buildInputs: (input: Input) => Record<string, unknown>;
     parseResult: (result: Record<string, unknown>) => Result | null;
   }) =>
@@ -148,9 +140,22 @@ const createRoutineLookup =
 
     return {
       start: async (input) => {
-        const routineId = readEnv(routineIdEnvName, purpose);
+        const { client, routineIds } = await getConnection();
+        const routineId = routineIds[routineKey];
 
-        const client = await getConnection();
+        if (!routineId) {
+          throw new EnrichmentError(
+            "notConfigured",
+            `The user this flow runs as hasn't configured a Clay ${routineLabel} routine ID. They can add it under Settings > Integrations > Clay.`,
+          );
+        }
+
+        if (!isValidClayRoutineId(routineId)) {
+          throw new EnrichmentError(
+            "notConfigured",
+            `The Clay ${routineLabel} routine ID of the user this flow runs as is invalid. They can update it under Settings > Integrations > Clay.`,
+          );
+        }
 
         try {
           return await client.submitRoutineRun(routineId, [
@@ -161,7 +166,7 @@ const createRoutineLookup =
         }
       },
       getRunState: async (runId) => {
-        const client = await getConnection();
+        const { client } = await getConnection();
 
         let results;
 
@@ -206,13 +211,13 @@ const createRoutineLookup =
     };
   };
 
-/** Makes a user's lookup of a company by its domain or LinkedIn URL, with Clay's Enrich Company routine. */
+/** Makes a user's lookup of a company by its domain or LinkedIn URL, with their Clay Enrich Company routine. */
 export const createCompanyEnrichment = createRoutineLookup<
   string,
   EnrichedCompany
 >({
-  purpose: "enrich companies",
-  routineIdEnvName: "CLAY_ENRICH_COMPANY_ROUTINE_ID",
+  routineKey: "enrichCompany",
+  routineLabel: "Enrich company",
   buildInputs: buildEnrichCompanyInputs,
   /* A `ClayCompany` has the same fields as an `EnrichedCompany`. */
   parseResult: parseEnrichCompanyResult,

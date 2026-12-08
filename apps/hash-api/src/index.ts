@@ -73,7 +73,11 @@ import { ensureSystemGraphIsInitialized } from "./graph/ensure-system-graph-is-i
 import { ensureHashSystemAccountExists } from "./graph/system-account";
 import { createApolloServer } from "./graphql/create-apollo-server";
 import { otelSetup } from "./instrument.mjs";
-import { connectClay, disconnectClay } from "./integrations/clay/connection";
+import {
+  connectClay,
+  disconnectClay,
+  getClayConnectionSettings,
+} from "./integrations/clay/connection";
 import { checkGoogleAccessToken } from "./integrations/google/check-access-token";
 import { getGoogleAccessToken } from "./integrations/google/get-access-token";
 import { googleOAuthCallback } from "./integrations/google/oauth-callback";
@@ -882,6 +886,7 @@ const main = async () => {
     checkGoogleAccessToken,
   );
 
+  app.get(clayConnectionPath, authRouteRateLimiter, getClayConnectionSettings);
   app.post(clayConnectionPath, authRouteRateLimiter, connectClay);
   app.delete(clayConnectionPath, authRouteRateLimiter, disconnectClay);
 

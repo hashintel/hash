@@ -263,9 +263,7 @@ During development, the dummy email transporter writes emails to a local folder.
 
 #### Enrichment
 
-The integration worker's **Enrich company** flow step looks companies up with [Clay](https://www.clay.com). Each lookup that finds a company uses Clay credits, from the account of the user the flow runs as: users with the `clayIntegration` feature flag connect Clay with an API key of their own, under Settings > Integrations. The key is kept in Vault, so the API and the integration worker both need the `HASH_VAULT_*` variables.
-
-- `CLAY_ENRICH_COMPANY_ROUTINE_ID`: the ID of Clay's Enrich Company routine, with its `function:` prefix. Without it, the step fails and everything else runs as usual
+The integration worker's **Enrich company** flow step looks companies up with [Clay](https://www.clay.com). Each lookup that finds a company uses Clay credits, from the account of the user the flow runs as: users with the `clayIntegration` feature flag connect Clay with their own API key and workspace routine ID (`function:t_...`), under Settings > Integrations. The connection is kept in Vault, so the API and the integration worker both need the `HASH_VAULT_*` variables.
 
 #### Postgres
 
