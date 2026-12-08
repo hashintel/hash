@@ -3,12 +3,14 @@
  * passes before any route reads it, in Brunch's HASH route's order.
  *
  * 1. Credentialed CORS for the exact origins configured, allowing
- *    `Content-Type` and the conversation and web headers, with preflights
- *    cached for ten minutes. It runs first, so the refusals after it are
- *    readable by the page.
+ *    `Content-Type` and the conversation and web headers and exposing
+ *    `Retry-After`, with preflights cached for ten minutes. It runs first, so
+ *    the refusals after it are readable by the page, and it answers
+ *    `serveNode`'s 413 too (`refuseTooLarge`).
  * 2. The session actor (`hashSessionActor`): 401 without a complete HASH
  *    account's session, 503 when hash-api cannot answer. The byte limit on
- *    bodies runs before all of this, in `serveNode`.
+ *    bodies runs before all of this, in `serveNode`, whose 413 carries the
+ *    entry's CORS headers.
  * 3. `GET /agents/hash/identity`, which answers the session's
  *    `{ actorKey }`, uncached, and needs no conversation.
  * 4. Ownership, on every route that names a conversation: the instance ID it
@@ -31,6 +33,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 
 import {
@@ -53,7 +56,6 @@ import type {
   ConversationSeed,
   OpenConversation,
 } from "../durable-agents-server";
-import type { Context, Hono, MiddlewareHandler } from "hono";
 
 /** Where the entry checks a request's session, and whose pages may send it. */
 export type HashEntryConfig = {
@@ -179,6 +181,8 @@ export const createHashEntry = ({
       brunchHeaders.conversation,
       brunchHeaders.web,
     ],
+    // A 429 or 503 says when to try again.
+    exposeHeaders: ["Retry-After"],
     credentials: true,
     maxAge: 600,
   });
@@ -233,7 +237,16 @@ export const createHashEntry = ({
     request.req.method === "POST" ? chatBodyOwnership(request, next) : next();
   const routeOwnership = ownership(async (request) => request.req.param("id"));
 
+  /** `serveNode`'s 413 for a body over its limit, with the entry's CORS headers. */
+  const tooLarge = new Hono();
+  tooLarge.use("*", entryCors);
+  tooLarge.all("*", (request) =>
+    request.json({ error: "request too large" }, 413),
+  );
+
   return {
+    /** The answer to a body over `serveNode`'s limit, given the request without its body: a 413 the page can read. */
+    refuseTooLarge: (request: Request) => tooLarge.fetch(request),
     /**
      * Mount the entry on `app`, before the routes it guards: every request
      * `app` serves passes it.

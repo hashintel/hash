@@ -7,7 +7,7 @@
  * creates nothing. `/health` alone answers without a session.
  */
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -37,6 +37,7 @@ import {
   startDurableAgentsServer,
 } from "../../src/server/start-durable-agents-server";
 import { ConversationActorDoc } from "../../src/server/start-durable-agents-server/hash-entry/conversation-actor-doc";
+import { defaultMaxBodyBytes } from "../../src/server/start-durable-agents-server/serve-node";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { fauxAssistantMessage, scriptedModel } from "../scripted-model";
 
@@ -84,6 +85,12 @@ const schemaExists = async (instanceId: string) =>
     ])
   ).rowCount === 1;
 
+const hashEntry = () => ({
+  apiOrigin: `http://127.0.0.1:${(hashApi.address() as AddressInfo).port}`,
+  allowedOrigins: [pageOrigin],
+  logWarning: () => {},
+});
+
 test("the health route answers without a session, ahead of HASH's entry", async () => {
   const pool = new Pool(poolConfig);
   const { models, model } = scriptedModel([]);
@@ -122,17 +129,60 @@ test("the health route answers without a session, ahead of HASH's entry", async 
   }
 });
 
+test("a body over the byte limit is answered 413 with HASH's CORS headers, before the session check", async () => {
+  const pool = new Pool(poolConfig);
+  const { models, model } = scriptedModel([]);
+  const server = await startDurableAgentsServer({
+    port: 0,
+    hostname: "127.0.0.1",
+    hashEntry: hashEntry(),
+    pool,
+    models,
+    model,
+  });
+  try {
+    const response = await new Promise<{
+      status: number | undefined;
+      headers: Record<string, unknown>;
+    }>((resolve, reject) => {
+      const request = httpRequest(
+        {
+          host: "127.0.0.1",
+          port: server.port,
+          path: "/chat",
+          method: "POST",
+          headers: {
+            origin: pageOrigin,
+            "content-type": "application/json",
+            "content-length": String(defaultMaxBodyBytes + 1),
+          },
+        },
+        (answer) => {
+          answer.resume();
+          resolve({ status: answer.statusCode, headers: answer.headers });
+          request.destroy();
+        },
+      ).on("error", reject);
+      // The declared length is refused before a byte of the body is sent.
+      request.flushHeaders();
+    });
+    expect(response.status).toBe(413);
+    expect(response.headers).toMatchObject({
+      "access-control-allow-origin": pageOrigin,
+      "access-control-allow-credentials": "true",
+      "access-control-expose-headers": "Retry-After",
+    });
+  } finally {
+    await server.close();
+    await pool.end();
+  }
+});
+
 type Caller = {
   readonly session: string;
   readonly conversation: string;
   readonly web: string;
 };
-
-const hashEntry = () => ({
-  apiOrigin: `http://127.0.0.1:${(hashApi.address() as AddressInfo).port}`,
-  allowedOrigins: [pageOrigin],
-  logWarning: () => {},
-});
 
 /** Requests from HASH's page to the server at `origin`, about Alice's conversation `conversationId`. */
 const pageRequests = async (origin: string, conversationId: string) => {

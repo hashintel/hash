@@ -41,7 +41,7 @@
  * A request that cannot get a pool connection within the pool's
  * `connectionTimeoutMillis` is answered 503 with `Retry-After`. A request
  * body over `serveNode`'s `defaultMaxBodyBytes` is answered 413 before it is
- * read, and before the entry, so without CORS headers.
+ * read, and before the entry's session check, with the entry's CORS headers.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
@@ -303,6 +303,7 @@ export const startDurableAgentsServer = async (
     trustProxy: options.trustProxy,
     // Nothing in front checks who calls, so only a request addressed to loopback is served.
     loopbackHostOnly: options.hashEntry === null && options.trustProxy !== true,
+    refuseTooLarge: entry?.refuseTooLarge,
     onError: options.onServeError,
   });
   return {
