@@ -1,4 +1,4 @@
-import { getFlowRunEntityById } from "@local/hash-backend-utils/flows";
+import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 import { temporalNamespace } from "@local/hash-backend-utils/temporal";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 
@@ -18,18 +18,18 @@ export const cancelFlow: ResolverFn<
   { flowRunEntityId },
   { authentication, dataSources, provenance, temporal, user },
 ) => {
-  const flow = await getFlowRunEntityById({
+  const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient: dataSources.graphApi,
+    temporalClient: temporal,
     userAuthentication: authentication,
   });
 
-  if (!flow) {
+  if (!flowRun) {
     throw Error.notFound(`Flow with id ${flowRunEntityId} not found`);
   }
 
-  const workflowId =
-    flow.properties["https://hash.ai/@h/types/property-type/workflow-id/"];
+  const { flowRunEntity: flow, workflowId } = flowRun;
 
   const userCanModify = await checkEntityPermission(
     { graphApi: dataSources.graphApi, provenance },

@@ -1,4 +1,4 @@
-import { getFlowRunEntityById } from "@local/hash-backend-utils/flows";
+import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 
 import type { GraphApi } from "../../graph/context-types";
 import type { User } from "../../graph/knowledge/system-types/user";
@@ -18,19 +18,18 @@ export const handleCancelInferEntitiesRequest = async ({
 }) => {
   const { flowRunEntityId } = message;
 
-  const flow = await getFlowRunEntityById({
+  const flowRun = await getFlowRunEntityWithWorkflowId({
     userAuthentication: { actorId: user.accountId },
     flowRunEntityId,
     graphApiClient,
+    temporalClient,
   });
 
-  if (!flow) {
+  if (!flowRun) {
     return;
   }
 
-  const workflowHandle = temporalClient.workflow.getHandle(
-    flow.properties["https://hash.ai/@h/types/property-type/workflow-id/"],
-  );
+  const workflowHandle = temporalClient.workflow.getHandle(flowRun.workflowId);
 
   void workflowHandle.cancel();
 };

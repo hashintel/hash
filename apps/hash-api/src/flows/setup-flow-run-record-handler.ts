@@ -1,5 +1,5 @@
 import { isEntityId } from "@blockprotocol/type-system";
-import { getFlowRunEntityById } from "@local/hash-backend-utils/flows";
+import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 import {
   FlowRunRecordNotFoundError,
   getStoredFlowRunRecordKey,
@@ -36,13 +36,14 @@ export const getFlowRunRecordUrl = async ({
   temporalClient: TemporalClient;
   userAuthentication: { actorId: ActorEntityUuid };
 }): Promise<FlowRunRecordUrl> => {
-  const flowRunEntity = await getFlowRunEntityById({
+  const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient,
+    temporalClient,
     userAuthentication,
   });
 
-  if (!flowRunEntity) {
+  if (!flowRun) {
     return { status: "notFound" };
   }
 
@@ -52,10 +53,7 @@ export const getFlowRunRecordUrl = async ({
     key = await getStoredFlowRunRecordKey({
       storageProvider,
       temporalClient,
-      workflowId:
-        flowRunEntity.properties[
-          "https://hash.ai/@h/types/property-type/workflow-id/"
-        ],
+      workflowId: flowRun.workflowId,
     });
   } catch (error) {
     if (error instanceof FlowRunRecordNotFoundError) {

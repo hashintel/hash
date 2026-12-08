@@ -1,7 +1,7 @@
 import proto from "@temporalio/proto";
 import Long from "long";
 
-import { getFlowRunEntityById } from "@local/hash-backend-utils/flows";
+import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 import { getFlowRunRecord } from "@local/hash-backend-utils/flows/run-record";
 import { correctFlowRunStatusFromRecord } from "@local/hash-backend-utils/flows/shared/save-flow-run-status";
 import { saveOpenInputRequests } from "@local/hash-backend-utils/flows/shared/save-open-input-requests";
@@ -25,18 +25,18 @@ export const resetFlow: ResolverFn<
   { flowRunEntityId, checkpointId, eventId },
   { authentication, dataSources, provenance, temporal },
 ) => {
-  const flow = await getFlowRunEntityById({
+  const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient: dataSources.graphApi,
+    temporalClient: temporal,
     userAuthentication: authentication,
   });
 
-  if (!flow) {
+  if (!flowRun) {
     throw Error.notFound(`Flow with id ${flowRunEntityId} not found`);
   }
 
-  const workflowId =
-    flow.properties["https://hash.ai/@h/types/property-type/workflow-id/"];
+  const { flowRunEntity: flow, workflowId } = flowRun;
 
   const userCanModify = await checkEntityPermission(
     { graphApi: dataSources.graphApi, provenance },

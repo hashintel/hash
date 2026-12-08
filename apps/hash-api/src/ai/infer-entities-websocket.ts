@@ -1,7 +1,7 @@
 import { WebSocketServer } from "ws";
 
 import {
-  getFlowRunEntityById,
+  getFlowRunEntityWithWorkflowId,
   getFlowRuns,
 } from "@local/hash-backend-utils/flows";
 import {
@@ -108,19 +108,18 @@ const inferEntitiesMessageHandler = async ({
     case "external-input-response": {
       const { flowRunEntityId, payload } = message;
 
-      const flow = await getFlowRunEntityById({
+      const flowRun = await getFlowRunEntityWithWorkflowId({
         userAuthentication: { actorId: user.accountId },
         flowRunEntityId,
         graphApiClient,
+        temporalClient,
       });
 
-      if (!flow) {
+      if (!flowRun) {
         return;
       }
 
-      const handle = temporalClient.workflow.getHandle(
-        flow.properties["https://hash.ai/@h/types/property-type/workflow-id/"],
-      );
+      const handle = temporalClient.workflow.getHandle(flowRun.workflowId);
       await handle.signal<[ExternalInputResponseSignal]>(
         externalInputResponseSignal,
         { ...payload, resolvedBy: user.accountId },

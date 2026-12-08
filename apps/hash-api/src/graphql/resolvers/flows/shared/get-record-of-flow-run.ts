@@ -1,4 +1,4 @@
-import { getFlowRunEntityById } from "@local/hash-backend-utils/flows";
+import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 import {
   getEndedFlowRunRecordHeader,
   getFlowRunRecord,
@@ -39,27 +39,27 @@ export const getRecordOfFlowRun = (
   }
 
   const record = (async () => {
-    const flowRunEntity = await getFlowRunEntityById({
+    const flowRunOfEntity = await getFlowRunEntityWithWorkflowId({
       flowRunEntityId: flowRun.flowRunEntityId,
       graphApiClient: context.dataSources.graphApi,
+      temporalClient: context.temporal,
       userAuthentication: context.authentication,
     });
 
-    if (!flowRunEntity) {
+    if (!flowRunOfEntity) {
       throw Error.notFound(
         `Flow run with id ${flowRun.flowRunEntityId} not found`,
       );
     }
+
+    const { flowRunEntity, workflowId } = flowRunOfEntity;
 
     const flowRunRecord = await getFlowRunRecord({
       recordsByWorkflowId: context.flowRunRecords,
       runningHistories: context.runningFlowRunHistories,
       storageProvider: context.dataSources.uploadProvider,
       temporalClient: context.temporal,
-      workflowId:
-        flowRunEntity.properties[
-          "https://hash.ai/@h/types/property-type/workflow-id/"
-        ],
+      workflowId,
     });
 
     await correctFlowRunStatusFromRecord({
@@ -85,25 +85,25 @@ export const getEndedRecordHeaderOfFlowRun = async (
   flowRun: FlowRunParent,
   context: Pick<GraphQLContext, "authentication" | "dataSources" | "temporal">,
 ): Promise<FlowRunRecordHeader | null> => {
-  const flowRunEntity = await getFlowRunEntityById({
+  const flowRunOfEntity = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId: flowRun.flowRunEntityId,
     graphApiClient: context.dataSources.graphApi,
+    temporalClient: context.temporal,
     userAuthentication: context.authentication,
   });
 
-  if (!flowRunEntity) {
+  if (!flowRunOfEntity) {
     throw Error.notFound(
       `Flow run with id ${flowRun.flowRunEntityId} not found`,
     );
   }
 
+  const { flowRunEntity, workflowId } = flowRunOfEntity;
+
   const header = await getEndedFlowRunRecordHeader({
     storageProvider: context.dataSources.uploadProvider,
     temporalClient: context.temporal,
-    workflowId:
-      flowRunEntity.properties[
-        "https://hash.ai/@h/types/property-type/workflow-id/"
-      ],
+    workflowId,
   });
 
   if (header) {

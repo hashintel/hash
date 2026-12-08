@@ -1,4 +1,4 @@
-import { getFlowRunEntityById } from "@local/hash-backend-utils/flows";
+import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/signals";
 
 import * as Error from "../../error";
@@ -19,20 +19,18 @@ export const submitExternalInputResponse: ResolverFn<
   { response, flowRunEntityId },
   { authentication, dataSources, temporal },
 ) => {
-  const flow = await getFlowRunEntityById({
+  const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient: dataSources.graphApi,
+    temporalClient: temporal,
     userAuthentication: authentication,
   });
 
-  if (!flow) {
+  if (!flowRun) {
     throw Error.notFound(`Flow with id ${flowRunEntityId} not found`);
   }
 
-  const workflowId =
-    flow.properties["https://hash.ai/@h/types/property-type/workflow-id/"];
-
-  const handle = temporal.workflow.getHandle(workflowId);
+  const handle = temporal.workflow.getHandle(flowRun.workflowId);
 
   await handle.signal(externalInputResponseSignal, response);
 
