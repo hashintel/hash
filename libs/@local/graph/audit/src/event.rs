@@ -134,7 +134,6 @@ impl fmt::Debug for AuditEvent {
             .field("outcome", &self.outcome)
             .field("action", &format_args!("{}", self.action_name()))
             .field("target", &self.target())
-            .field("details", &serde_fmt::to_debug(self.action.details()))
-            .finish()
+            .finish_non_exhaustive()
     }
 }

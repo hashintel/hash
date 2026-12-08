@@ -184,8 +184,9 @@ fn event_debug_shows_action() {
 
     assert!(
         debug.contains("action: user.delete, ")
-            && debug.contains("details: UserDeleted { entities_deleted: 3 } }"),
-        "the debug output should show the name and the details of the action: {debug}"
+            && debug.ends_with(", .. }")
+            && !debug.contains("entities_deleted"),
+        "the debug output should show the name of the action but not its details: {debug}"
     );
 }
 
