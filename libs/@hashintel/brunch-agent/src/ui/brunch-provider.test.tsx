@@ -245,6 +245,59 @@ test("the context carries the session's assistant once content is shown, and non
   expect(assistants.at(-1)).toBeNull();
 });
 
+test("no commit pairs the next net's editor with the previous net's assistant", async () => {
+  const first = handleFor("net-1");
+  const second = handleFor("net-2");
+  const commits: { handleId: string; assistant: unknown }[] = [];
+  /** Records what the context holds in every commit, as an editor plugin's effects would see it. */
+  const CommitProbe = ({ handle }: { handle: PetrinautDocHandle }) => {
+    const assistant = use(BrunchAssistantContext)?.assistant;
+    useLayoutEffect(() => {
+      commits.push({ handleId: handle.id, assistant });
+    });
+    return null;
+  };
+  const withProbe = (documentId: string, handle: PetrinautDocHandle) => (
+    <ErrorTracker>
+      <BrunchProvider session={sessionFor(documentId, handle)}>
+        <BrunchContent handle={handle} />
+        <CommitProbe handle={handle} />
+      </BrunchProvider>
+    </ErrorTracker>
+  );
+
+  const view = render(withProbe("net-1", first));
+  await waitFor(() => expect(commits.at(-1)?.assistant).toBeTruthy());
+  const firstAssistant = commits.at(-1)?.assistant;
+
+  // A loaded net replaces another with no loading commit between them.
+  view.rerender(withProbe("net-2", second));
+  await waitFor(() => expect(commits.at(-1)?.assistant).toBeTruthy());
+
+  const secondCommits = commits.filter(
+    ({ handleId }) => handleId === second.id,
+  );
+  expect(secondCommits.length).toBeGreaterThan(0);
+  for (const { assistant } of secondCommits) {
+    expect(assistant).not.toBe(firstAssistant);
+  }
+});
+
+test("content on a handle that is not the session's editor does not show Brunch", () => {
+  const sessionHandle = handleFor("net-1");
+  render(element(sessionFor("net-1", sessionHandle), handleFor("elsewhere")));
+  expect(lastState()?.shown).toBe(false);
+});
+
+test("content mounted before its session shows Brunch once the session arrives", () => {
+  const handle = handleFor("net-1");
+  const view = render(element(null, handle));
+  expect(lastState()?.shown).toBe(false);
+
+  view.rerender(element(sessionFor("net-1", handle), handle));
+  expect(lastState()?.shown).toBe(true);
+});
+
 test("no session leaves the children mounted with no assistant and no Voice", () => {
   const handle = handleFor("net-1");
   const view = render(element(sessionFor("net-1", handle), handle));

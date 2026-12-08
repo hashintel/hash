@@ -40,6 +40,11 @@ const noAssistant: BrunchAssistant = {
   openAIVoiceConfig: undefined,
 };
 
+/** What a session handed the provider, with the document it was run for. */
+interface BrunchPublished extends BrunchAssistant {
+  readonly documentId: string | null;
+}
+
 /**
  * Runs Brunch's assistant for one session and hands what it returns to the
  * provider. Memoised: its props come from the app's render, so the provider's
@@ -50,13 +55,14 @@ const BrunchSession = memo(
     onChange,
     ...input
   }: Parameters<typeof useBrunchAssistant>[0] & {
-    onChange: (assistant: BrunchAssistant) => void;
+    onChange: (published: BrunchPublished | null) => void;
   }) => {
     const { assistant, openAIVoiceConfig } = useBrunchAssistant(input);
+    const documentId = input.openDocument?.documentId ?? null;
     useLayoutEffect(() => {
-      onChange({ assistant, openAIVoiceConfig });
-    }, [assistant, openAIVoiceConfig, onChange]);
-    useLayoutEffect(() => () => onChange(noAssistant), [onChange]);
+      onChange({ documentId, assistant, openAIVoiceConfig });
+    }, [documentId, assistant, openAIVoiceConfig, onChange]);
+    useLayoutEffect(() => () => onChange(null), [onChange]);
     return null;
   },
 );
@@ -65,7 +71,10 @@ const BrunchSession = memo(
 interface BrunchShownOn {
   /** The editor handle the content shows Brunch on. */
   readonly handleId: string;
-  /** The session's open document when the content mounted. */
+  /**
+   * The session's open document when the content mounted on that document's
+   * editor, or `null` when it mounted on another handle or with no session.
+   */
   readonly documentId: string | null;
 }
 
@@ -84,48 +93,56 @@ export const BrunchProvider = ({
   children: ReactNode | ((state: BrunchProviderState) => ReactNode);
 }) => {
   const documentId = session?.openDocument?.documentId ?? null;
+  const handleId = session?.openDocument?.editor?.handle.id ?? null;
   // Read by `show` when the content mounts, which happens in a layout effect
   // that runs before this component's own; an insertion effect runs first.
-  const documentIdRef = useRef(documentId);
+  const openOnRef = useRef({ documentId, handleId });
   useInsertionEffect(() => {
-    documentIdRef.current = documentId;
-  }, [documentId]);
+    openOnRef.current = { documentId, handleId };
+  }, [documentId, handleId]);
 
   const [shownOn, setShownOn] = useState<BrunchShownOn | null>(null);
-  const show = useCallback((handleId: string) => {
-    setShownOn({ handleId, documentId: documentIdRef.current });
+  const show = useCallback((contentHandleId: string) => {
+    const openOn = openOnRef.current;
+    setShownOn({
+      handleId: contentHandleId,
+      documentId:
+        openOn.handleId === contentHandleId ? openOn.documentId : null,
+    });
     return () =>
       setShownOn((current) =>
-        current?.handleId === handleId ? null : current,
+        current?.handleId === contentHandleId ? null : current,
       );
   }, []);
-  // Brunch is shown for the document the content mounted on, not for the
-  // editor handle: a version load replaces the handle but keeps the document,
-  // and its new content marks itself shown only after that render, so keying
-  // on the handle would drop `selected` for a render and rebuild the session,
-  // losing the turn in progress.
+  // Brunch is shown while the content is on the session's editor, or on the
+  // document it mounted on: a version load replaces the handle but keeps the
+  // document, and its new content marks itself shown only after that render,
+  // so keying on the handle alone would drop `selected` for a render and
+  // rebuild the session, losing the turn in progress.
   const shown =
     shownOn !== null &&
     documentId !== null &&
-    shownOn.documentId === documentId;
+    (shownOn.documentId === documentId || shownOn.handleId === handleId);
 
-  const [{ assistant, openAIVoiceConfig }, setAssistant] =
-    useState<BrunchAssistant>(noAssistant);
-  const hasSession = session !== null;
-  const host = useMemo(
-    () => ({ assistant: hasSession ? assistant : null, show }),
-    [hasSession, assistant, show],
-  );
+  const [published, setPublished] = useState<BrunchPublished | null>(null);
+  // What the session published for another document is not this session's:
+  // the new one publishes its own only in a layout effect after its first
+  // commit.
+  const { assistant, openAIVoiceConfig } =
+    session !== null && published?.documentId === documentId
+      ? published
+      : noAssistant;
+  const host = useMemo(() => ({ assistant, show }), [assistant, show]);
 
   return (
     <BrunchAssistantContext value={host}>
       {session === null ? null : (
-        <BrunchSession {...session} selected={shown} onChange={setAssistant} />
+        <BrunchSession {...session} selected={shown} onChange={setPublished} />
       )}
       {typeof children === "function"
         ? children({
             shown,
-            openAIVoiceConfig: hasSession ? openAIVoiceConfig : null,
+            openAIVoiceConfig: session === null ? null : openAIVoiceConfig,
           })
         : children}
     </BrunchAssistantContext>
