@@ -9,15 +9,24 @@ import { print } from "../../browser-call/proof/server-process";
 
 type Exit = { readonly code: number | null; readonly signal: string | null };
 
-/** Run `script` with `args` under this process's runtime (`tsx`), echoing what it prints. */
-export const spawnServer = (script: string, label: string, args: string[]) => {
-  const child = spawn(
-    process.execPath,
-    [...process.execArgv, script, ...args],
-    {
-      stdio: ["ignore", "pipe", "inherit"],
-    },
-  );
+/**
+ * Run `script` with `args` under this process's runtime (`tsx`), echoing what
+ * it prints; `nodeArgs` and `cwd` replace that runtime's for a caller, such as
+ * a test worker, that does not run under `tsx` itself.
+ */
+export const spawnServer = (
+  script: string,
+  label: string,
+  args: string[],
+  {
+    nodeArgs = process.execArgv,
+    cwd,
+  }: { readonly nodeArgs?: readonly string[]; readonly cwd?: string } = {},
+) => {
+  const child = spawn(process.execPath, [...nodeArgs, script, ...args], {
+    cwd,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   const reports = new Map<string, unknown>();
   const waiting = new Map<string, (data: unknown) => void>();
   let exit: Exit | undefined;
