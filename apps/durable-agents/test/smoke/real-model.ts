@@ -56,7 +56,7 @@
  * per scenario and deletes the conversation's storage.
  */
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
@@ -96,6 +96,11 @@ import {
   flueConversationIdWeb,
 } from "@hashintel/brunch-agent";
 import { hashSessionCookie } from "@hashintel/brunch-agent/server";
+import {
+  hashPetrinautDocument,
+  petrinautNonSemanticParts,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
 
 import { createHashAgent } from "../../src/agent/hash-agent";
 import { createHostBinding } from "../../src/agent/host-binding";
@@ -503,10 +508,10 @@ const fakeBrowser = () => {
    * the net's structure after it; a change that did not, only `before`.
    */
   const revision = () =>
-    createHash("sha256")
-      .update(canonicalContent(read("full")))
-      .digest("hex")
-      .slice(0, 16);
+    // Not a canonical net: see the module comment.
+    hashPetrinautDocument(read("full").definition as unknown as SDCPN, {
+      exclude: petrinautNonSemanticParts,
+    });
   const answerWithMetadata = (
     toolName: string,
     input: unknown,
