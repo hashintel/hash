@@ -8,6 +8,7 @@ import {
 
 import {
   latestTurnChanges,
+  netElementLookupOf,
   projectLedger,
   type LedgerHistoryMessage,
   type LedgerTrace,
@@ -249,8 +250,12 @@ export const BrunchLedgerPane = ({
       : undefined;
   const trace = ledger && traceCanvasSelection(ledger, selection);
   const projection = ledger && projectLedger(ledger);
+  const openNetElements = openNet && netElementLookupOf(openNet);
   const notInThisVersion =
-    ledger && versionLoaded && openNet && reflectionsNotInNet(ledger, openNet);
+    ledger &&
+    versionLoaded &&
+    openNetElements &&
+    reflectionsNotInNet(ledger, openNetElements);
 
   useEffect(() => {
     if (!comments) return;
@@ -319,7 +324,7 @@ export const BrunchLedgerPane = ({
                 changed: changed ?? new Map(),
                 showReflections,
                 ...(notInThisVersion ? { notInThisVersion } : {}),
-                ...(openNet ? { openNet } : {}),
+                ...(openNetElements ? { openNetElements } : {}),
                 ...(onSelectNetElements ? { onSelectNetElements } : {}),
                 comments: {
                   pending: pending.comments,

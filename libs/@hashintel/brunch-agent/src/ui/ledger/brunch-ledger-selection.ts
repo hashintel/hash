@@ -1,10 +1,10 @@
 import {
-  lookUpNetElement,
   namesId,
   traceLedger,
   type LedgerState,
   type LedgerTrace,
   type NetElementAddress,
+  type NetElementLookup,
   type ReflectionRecord,
 } from "@hashintel/brunch-agent";
 import {
@@ -12,8 +12,6 @@ import {
   type SelectionItem,
   type SelectionItemType,
 } from "@hashintel/petrinaut-core/selection";
-
-import type { SDCPN } from "@hashintel/petrinaut-core";
 
 const selectable: ReadonlySet<string> = new Set(selectionItemTypes);
 
@@ -26,18 +24,19 @@ const isSelectionItemType = (kind: string): kind is SelectionItemType =>
  * the editor cannot select its kind.
  */
 export const netElementSelectionItem = (
-  net: SDCPN,
+  netElements: NetElementLookup,
   address: NetElementAddress,
 ): SelectionItem | undefined => {
-  const element = lookUpNetElement(net, address);
+  const element = netElements(address);
   return element && isSelectionItemType(element.kind)
     ? { type: element.kind, id: element.id }
     : undefined;
 };
 
 /**
- * Whether a net element address names a selected editor item. Element IDs are
- * unique across kinds, so the ID alone decides.
+ * Whether a net element address names a selected editor item. An address
+ * carries only an ID, so the ID decides: an item of another kind that holds
+ * the same ID is named too.
  */
 export const namesSelectionItem = (
   address: NetElementAddress,
@@ -72,15 +71,15 @@ export const tracedAddresses = (
   );
 
 /**
- * The editor items a reflection names in the open net, for selecting them on
- * the canvas; none without a net.
+ * The editor items a reflection names in the open net, found through that
+ * net's lookup, for selecting them on the canvas; none without a net.
  */
 export const reflectionSelection = (
   reflection: ReflectionRecord,
-  net: SDCPN | undefined,
+  openNetElements: NetElementLookup | undefined,
 ): SelectionItem[] =>
-  net === undefined
+  openNetElements === undefined
     ? []
     : (reflection.netElements ?? []).flatMap(
-        (address) => netElementSelectionItem(net, address) ?? [],
+        (address) => netElementSelectionItem(openNetElements, address) ?? [],
       );

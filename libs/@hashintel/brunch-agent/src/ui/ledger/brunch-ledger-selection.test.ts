@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { netElementLookupOf } from "@hashintel/brunch-agent";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import {
@@ -40,17 +41,23 @@ const net = {
   metrics: [{ id: toPetrinautId("wait"), name: "Wait", code: "return 0;" }],
 } satisfies SDCPN;
 
+const netElements = netElementLookupOf(net);
+
 test("an address becomes the selection of the element the net holds, by written or stored ID", () => {
   const selected = { type: "place", id: toPetrinautId("queue") };
-  expect(netElementSelectionItem(net, { id: "queue" })).toEqual(selected);
-  expect(netElementSelectionItem(net, { id: toPetrinautId("queue") })).toEqual(
+  expect(netElementSelectionItem(netElements, { id: "queue" })).toEqual(
     selected,
   );
+  expect(
+    netElementSelectionItem(netElements, { id: toPetrinautId("queue") }),
+  ).toEqual(selected);
 });
 
 test("kinds the editor cannot select, and elements the net lacks, have no selection", () => {
-  expect(netElementSelectionItem(net, { id: "wait" })).toBe(undefined);
-  expect(netElementSelectionItem(net, { id: "elsewhere" })).toBe(undefined);
+  expect(netElementSelectionItem(netElements, { id: "wait" })).toBe(undefined);
+  expect(netElementSelectionItem(netElements, { id: "elsewhere" })).toBe(
+    undefined,
+  );
 });
 
 test("a reflection selects the place and transition it names, and nothing without a net", () => {
@@ -61,7 +68,7 @@ test("a reflection selects the place and transition it names, and nothing withou
     claims: ["c1"],
     turn: "turn-1",
   };
-  expect(reflectionSelection(reflection, net)).toEqual([
+  expect(reflectionSelection(reflection, netElements)).toEqual([
     { type: "place", id: toPetrinautId("queue") },
     { type: "transition", id: toPetrinautId("serve") },
   ]);
