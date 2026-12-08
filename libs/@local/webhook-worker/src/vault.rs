@@ -53,6 +53,8 @@ pub enum VaultSignError {
     InvalidSecret,
     #[display("a secret path is not under the prefix of the job's subscription")]
     ForeignSecret,
+    #[display("the job names more previous secrets than a rotation keeps")]
+    TooManySecrets,
     #[display("Transit did not sign the message")]
     Transit,
 }
@@ -123,7 +125,7 @@ impl SecretPath {
         });
         if !in_subscription {
             return Err(Report::new(VaultSignError::ForeignSecret)
-                .attach(format!("path: {path}"))
+                .attach(format!("path: {path:?}"))
                 .attach(format!("subscription: {subscription_id}")));
         }
         Ok(Self(path.to_owned()))
@@ -196,27 +198,19 @@ impl Vault {
     ///
     /// # Errors
     ///
-    /// Returns [`VaultSignError::ForeignSecret`] if a secret path of `scheme` is not under the
-    /// subscription's prefix.
+    /// - [`VaultSignError::ForeignSecret`] if a secret path of `scheme` is not under the
+    ///   subscription's prefix
+    /// - [`VaultSignError::TooManySecrets`] if `scheme` names more than [`MAX_PREVIOUS_SECRETS`]
+    ///   different previous secrets
     pub fn signer(
         &self,
         subscription_id: EntityId,
         scheme: &WebhookSignatureScheme,
     ) -> Result<VaultSigner<'_>, Report<VaultSignError>> {
-        let keys = match scheme {
-            WebhookSignatureScheme::V1 {
-                secret_path,
-                previous_secret_paths,
-            } => Keys::V1 {
-                current: SecretPath::of(subscription_id, secret_path)?,
-                previous: previous_secret_paths
-                    .iter()
-                    .map(|path| SecretPath::of(subscription_id, path))
-                    .collect::<Result<_, _>>()?,
-            },
-            WebhookSignatureScheme::V2a => Keys::V2a,
-        };
-        Ok(VaultSigner { vault: self, keys })
+        Ok(VaultSigner {
+            vault: self,
+            keys: Keys::of(subscription_id, scheme)?,
+        })
     }
 
     fn transit_key_name(&self) -> String {
@@ -345,14 +339,51 @@ pub struct VaultSigner<'vault> {
     keys: Keys,
 }
 
+/// The most previous secrets that a `v1` delivery is signed with. Each one is a read from Vault
+/// before the attempt, and a rotation keeps one at a time.
+const MAX_PREVIOUS_SECRETS: usize = 3;
+
 /// The keys of a delivery: the paths of its `v1` secrets, or the Transit key of `v2a`.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 enum Keys {
     V1 {
         current: SecretPath,
+        /// Different from each other and from `current`.
         previous: Vec<SecretPath>,
     },
     V2a,
+}
+
+impl Keys {
+    /// The keys that `scheme` names for the subscription `subscription_id`, each path once.
+    fn of(
+        subscription_id: EntityId,
+        scheme: &WebhookSignatureScheme,
+    ) -> Result<Self, Report<VaultSignError>> {
+        let WebhookSignatureScheme::V1 {
+            secret_path,
+            previous_secret_paths,
+        } = scheme
+        else {
+            return Ok(Self::V2a);
+        };
+
+        let current = SecretPath::of(subscription_id, secret_path)?;
+        let mut previous = Vec::new();
+        for path in previous_secret_paths {
+            let path = SecretPath::of(subscription_id, path)?;
+            if path != current && !previous.contains(&path) {
+                previous.push(path);
+            }
+        }
+        if previous.len() > MAX_PREVIOUS_SECRETS {
+            return Err(Report::new(VaultSignError::TooManySecrets).attach(format!(
+                "{} previous secrets, at most {MAX_PREVIOUS_SECRETS}",
+                previous.len()
+            )));
+        }
+        Ok(Self::V1 { current, previous })
+    }
 }
 
 impl Signer for VaultSigner<'_> {
@@ -393,6 +424,7 @@ impl Signer for VaultSigner<'_> {
 
 #[cfg(test)]
 mod tests {
+    use hash_queue::queues::webhook_delivery::WebhookSignatureScheme;
     use rstest::rstest;
     use type_system::{
         knowledge::entity::{EntityId, id::EntityUuid},
@@ -400,7 +432,10 @@ mod tests {
     };
     use uuid::Uuid;
 
-    use super::{SecretPath, TransitSignature, TransitSignatureError, VaultSignError};
+    use super::{
+        Keys, MAX_PREVIOUS_SECRETS, SecretPath, TransitSignature, TransitSignatureError,
+        VaultSignError,
+    };
 
     const SUBSCRIPTION: &str =
         "00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002";
@@ -450,6 +485,47 @@ mod tests {
             VaultSignError::ForeignSecret,
             "{path}"
         );
+    }
+
+    fn v1(current: &str, previous: &[&str]) -> WebhookSignatureScheme {
+        WebhookSignatureScheme::V1 {
+            secret_path: format!("webhooks/{SUBSCRIPTION}/{current}"),
+            previous_secret_paths: previous
+                .iter()
+                .map(|name| format!("webhooks/{SUBSCRIPTION}/{name}"))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn keys_read_each_secret_once() {
+        let keys = Keys::of(subscription_id(), &v1("b", &["a", "b", "a", "c"]))
+            .expect("the scheme should name secrets of the subscription");
+
+        assert_eq!(
+            keys,
+            Keys::V1 {
+                current: SecretPath(format!("webhooks/{SUBSCRIPTION}/b")),
+                previous: vec![
+                    SecretPath(format!("webhooks/{SUBSCRIPTION}/a")),
+                    SecretPath(format!("webhooks/{SUBSCRIPTION}/c")),
+                ],
+            },
+            "a repeated path, or the current one among the previous, should be read once"
+        );
+    }
+
+    #[test]
+    fn keys_reject_more_previous_secrets_than_a_rotation_keeps() {
+        let previous: Vec<_> = (0..=MAX_PREVIOUS_SECRETS)
+            .map(|index| format!("previous-{index}"))
+            .collect();
+        let previous: Vec<_> = previous.iter().map(String::as_str).collect();
+
+        let report = Keys::of(subscription_id(), &v1("current", &previous))
+            .expect_err("more previous secrets than a rotation keeps should be rejected");
+
+        assert_eq!(*report.current_context(), VaultSignError::TooManySecrets);
     }
 
     #[test]

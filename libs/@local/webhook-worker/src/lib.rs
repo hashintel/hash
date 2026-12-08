@@ -147,7 +147,9 @@ impl WebhookWorker {
 fn sign_failure(report: Report<VaultSignError>) -> Report<DeliveryError> {
     let error = *report.current_context();
     let retry = match error {
-        VaultSignError::InvalidSecret | VaultSignError::ForeignSecret => Retry::Never,
+        VaultSignError::InvalidSecret
+        | VaultSignError::ForeignSecret
+        | VaultSignError::TooManySecrets => Retry::Never,
         VaultSignError::ReadSecret | VaultSignError::MissingSecret | VaultSignError::Transit => {
             Retry::Backoff
         }
