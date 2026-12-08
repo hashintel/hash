@@ -27,7 +27,7 @@ export type InputRequest = {
   readonly requestId?: string;
 };
 
-/** The request ID an input entry keeps; none for one admitted otherwise than by `POST /chat`, such as an old `pi.user`. */
+/** The request ID an input entry keeps; none for one admitted otherwise than by `POST /chat`, such as a `pi.user`. */
 export const inputRequestId = (
   entry: Pick<EntryRecord, "data">,
 ): string | undefined => {

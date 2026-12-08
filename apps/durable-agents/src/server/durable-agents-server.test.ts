@@ -705,11 +705,11 @@ describe("POST /chat admits a brunch.user input", () => {
     ]);
   });
 
-  test("an old pi.user envelope in the conversation is kept, and reaches the model as stored (H11)", async () => {
+  test("a pi.user input carrying the panel's envelope is kept, and reaches the model as stored (H11)", async () => {
     const ask = async () => {
       const { requests, responses } = recordedAnswers(2);
       const { server, transport } = openChat({ responses });
-      // As `POST /chat` admitted before `brunch.user`: the panel's body as a plain input.
+      // An input admitted otherwise than by `POST /chat`, carrying the panel's body as plain text.
       const conversation = await server.conversations.create(chatId);
       const old = await conversation.root.submit(
         {

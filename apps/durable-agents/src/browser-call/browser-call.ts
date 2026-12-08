@@ -157,9 +157,9 @@ export type BrowserCallRecord = {
   /**
    * The conversation's canonical editor binding when the call was issued
    * (`BrowserBindingDoc`); `claimBrowserCallAs` requires a claim to match it.
-   * Absent on calls issued before the claim rule, `null` when unbound.
+   * `null` when unbound.
    */
-  binding?: string | null;
+  binding: string | null;
   /** Who holds the capability, under `claimBrowserCallAs`. */
   claimant?: string;
   /**
@@ -173,8 +173,8 @@ export type BrowserCallRecord = {
    */
   expectedRevision?: string;
   /**
-   * The `pi.assistant` entry whose response issued the call. Absent on calls
-   * issued before it was recorded, and on a nested call, which no entry holds.
+   * The `pi.assistant` entry whose response issued the call. Absent on a
+   * nested call, which no entry holds.
    */
   issuedEntry?: EntryId;
   /**
@@ -190,7 +190,7 @@ export type BrowserCallRecord = {
    * The tool task that owns the call and its restart count when the
    * browser's outcome (`finished` or `failed`) was committed: restarts while
    * it waited, which the host's crash-loop guard does not charge. Absent
-   * before an outcome, and on calls answered before it was recorded.
+   * before an outcome.
    */
   ownerAtOutcome?: { task: TaskId; restarts: number };
 };
@@ -394,8 +394,7 @@ const nextHoldChange = (
  *
  * A call holds the turn by its record (`heldUntil`), or because its outcome
  * was delivered to a tool task that is still live, so Pi has not committed
- * its result, which it does in the commit that ends the task. A call
- * answered before `ownerAtOutcome` was recorded counts as delivered.
+ * its result, which it does in the commit that ends the task.
  */
 export const turnHeldUntil = async (
   harness: Harness,
@@ -419,11 +418,14 @@ const deliveredToLiveTool = async (
   context: Context,
 ) => {
   const owners = new Set<number>(
-    calls.flatMap((record) =>
-      isDelivered(record) && record.ownerAtOutcome !== undefined
-        ? [record.ownerAtOutcome.task]
-        : [],
-    ),
+    calls.flatMap((record) => {
+      if (!isDelivered(record)) return [];
+      if (record.ownerAtOutcome === undefined)
+        throw new Error(
+          `Browser call ${record.toolCallId} was delivered without its owner at outcome.`,
+        );
+      return [record.ownerAtOutcome.task];
+    }),
   );
   if (owners.size === 0) return false;
   const { tasks } = await harness.inspect(context);
@@ -961,9 +963,8 @@ export const claimBrowserCallAs = (
         toolCallId
       ];
       if (record === undefined) return { status: "not-issued" };
-      if (record.binding === undefined || record.binding === null)
+      if (record.binding === null || record.binding !== binding)
         return { status: "wrong-binding" };
-      if (record.binding !== binding) return { status: "wrong-binding" };
       const at = now();
       if (!isAdmittable(record, at)) return { status: "ended" };
       if (record.status === "claimed") {
@@ -1011,7 +1012,7 @@ const heldCall = (
 ): record is BrowserCallRecord =>
   record !== undefined &&
   record.capability === proof.capability &&
-  (record.binding ?? undefined) === proof.binding &&
+  record.binding === proof.binding &&
   isClaimLive(record, now);
 
 /**
@@ -1090,8 +1091,7 @@ export const carriesClaim = (
   record !== undefined &&
   record.capability === result.capability &&
   record.toolName === result.toolName &&
-  (result.binding === undefined ||
-    (record.binding ?? undefined) === result.binding) &&
+  (result.binding === undefined || record.binding === result.binding) &&
   JSON.stringify(record.input) === JSON.stringify(result.canonicalInput);
 
 /**

@@ -60,7 +60,7 @@ test.each([
     "",
   ],
   [
-    "an older pi.user entry, by its message",
+    "a pi.user entry, by its message",
     entry("pi.user", undefined, ["Add a dryer.", "Today."]),
     "Add a dryer. Today.",
   ],

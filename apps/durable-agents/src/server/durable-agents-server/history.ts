@@ -5,7 +5,7 @@
  * - An input entry is a user message named by its request ID, the message
  *   ID the client sent, so a reopened list holds the IDs the client sent and
  *   a resent message follows its first run; an input admitted otherwise
- *   (an old `pi.user`) is `durable:user:<entry ID>`. A `brunch.user` entry
+ *   (a `pi.user`) is `durable:user:<entry ID>`. A `brunch.user` entry
  *   shows the user's words, `data.userText`, never the host context the
  *   model read with them; a `brunch.ledger-comments` entry is a
  *   `data-brunch-ledger-comments` part with the entry's `data`; any other

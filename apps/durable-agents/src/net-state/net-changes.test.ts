@@ -30,6 +30,7 @@ const applied = (
   capability: null,
   claimed: true,
   leaseUntil: null,
+  binding: null,
   output: { applied: true },
   metadata: {
     documentRevision: { before: `${toolCallId}-0`, after: `${toolCallId}-1` },

@@ -24,9 +24,10 @@ export type BrunchUserData =
 
 /**
  * The user's own words an input entry keeps. A `brunch.user` entry keeps them
- * without the context the panel sent: its `data.userText`. An older `pi.user`
- * entry, or a `brunch.user` entry whose envelope did not parse, keeps them as
- * the text of its user message. Any other entry keeps none.
+ * without the context the panel sent: its `data.userText`. A `pi.user` entry
+ * (an input admitted otherwise than by `POST /chat`), or a `brunch.user`
+ * entry whose envelope did not parse, keeps them as the text of its user
+ * message. Any other entry keeps none.
  */
 export const userWords = (
   entry: Pick<EntryRecord, "kind" | "data" | "model"> | undefined,
