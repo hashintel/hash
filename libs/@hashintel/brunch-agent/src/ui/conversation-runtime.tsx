@@ -20,7 +20,6 @@ import type {
 } from "../client/conversation/conversation-view";
 import type { ConversationBlock } from "./conversation-runtime/conversation-block";
 
-/** What `useConversationExtras` reads: the view, plus its actions. */
 export type ConversationExtras = ConversationView & {
   readonly actions: ConversationActions;
 };
@@ -81,10 +80,8 @@ const noBlocks: readonly ConversationBlock[] = [];
 const keepMessage = (message: ThreadMessageLike) => message;
 
 /**
- * Builds assistant-ui's runtime over a `ConversationSource`, as decision record
- * 5.2 says, and mounts the host's blocks as tool and data UIs. The runtime
- * never runs a tool, edits, reloads or resumes. Its extras are the view plus
- * its actions, read through `useConversationExtras`.
+ * Builds assistant-ui's runtime over a `ConversationSource` and mounts the
+ * host's blocks as tool and data UIs.
  */
 export const ConversationRuntimeProvider = ({
   source,

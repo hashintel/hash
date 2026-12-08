@@ -147,8 +147,8 @@ const toThreadPart = (
     type: "tool-call",
     toolCallId: part.toolCallId,
     toolName: toolNameOf(part),
-    // The AI SDK parts carry no raw input text while input streams, so `argsText`
-    // is left to assistant-ui; how a block shows unfinished input is C2's call.
+    // The AI SDK parts carry no raw input text while input streams, so
+    // assistant-ui derives `argsText` from `args`.
     args,
     ...(part.state === "output-available" ? { result: part.output } : {}),
     ...(part.state === "output-error"
@@ -175,14 +175,14 @@ const toThreadMessage = (
   const status = messageStatusOf(message, calls);
   const content: ThreadPart[] = [];
   message.parts.forEach((part, index) => {
-    const mapped = toThreadPart(
+    const threadPart = toThreadPart(
       part,
       index === message.parts.length - 1,
       status,
       calls,
     );
-    if (mapped !== undefined) {
-      content.push(mapped);
+    if (threadPart !== undefined) {
+      content.push(threadPart);
     }
   });
   const custom: Record<string, unknown> = { ...message.metadata };
@@ -223,8 +223,8 @@ const cache = new WeakMap<
 
 /**
  * Brunch's view as assistant-ui's messages, every status set here, since the
- * runtime otherwise guesses one from `isRunning` (record 5.2). A message is
- * converted again only when it or one of its calls' entries changes.
+ * runtime otherwise guesses one from `isRunning`. A message is converted again
+ * only when it or one of its calls' entries changes.
  */
 export const toThreadMessages = (view: ConversationView): ThreadMessageLike[] =>
   view.messages.map((message) => {
