@@ -2,10 +2,10 @@
 
 The producer publishes `EntityEmbedding` jobs for random entities to `embedding.entity`. The consumer handles that queue and no other. A batch holds up to 500 jobs, or the jobs that arrived within 5 seconds of its first one. Handling a batch takes 2 seconds, which stands in for starting its embedding workflows.
 
-Start the broker from the repository root:
+Start the broker, which is part of the development services, from the repository root:
 
 ```bash
-docker compose -f libs/@local/queue/compose.yml up -d --wait
+yarn compose up rabbitmq --wait
 ```
 
 The consumer takes its consumer priority as its first argument, 0 if none is given. The producer takes the number of jobs, 1,100 if none is given.

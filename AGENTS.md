@@ -81,10 +81,12 @@ The compose stack and the graph take these, so a new dev server stays off them a
 | 4444, 4445 | Hydra public and admin API  |                                |
 | 4455       | Type fetcher                | `HASH_GRAPH_TYPE_FETCHER_PORT` |
 | 5432       | Postgres                    | `POSTGRES_PORT`                |
+| 5672       | RabbitMQ                    |                                |
 | 6379       | Redis                       |                                |
 | 7233       | Temporal server             | `HASH_TEMPORAL_SERVER_PORT`    |
 | 8200       | Vault                       | `HASH_VAULT_PORT`              |
 | 9000, 9001 | MinIO API and console       |                                |
+| 15672      | RabbitMQ management UI      |                                |
 
 The Brunch agent's `start` script and its production image listen on 3002; the dev pair uses 4321 and 4915.
 

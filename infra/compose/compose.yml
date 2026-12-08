@@ -3,6 +3,7 @@ name: hash
 volumes:
   hash-postgres-data:
   hash-vault-data:
+  hash-rabbitmq-data:
   logs:
   loki_data:
   tempo_data:
@@ -262,6 +263,28 @@ services:
       - no-new-privileges:true
     ports:
       - "6379:6379"
+
+  rabbitmq:
+    profiles:
+      - dev
+      - hash
+    image: rabbitmq:4.4-management
+    # RabbitMQ names its data directory after the node, which is named after the hostname.
+    hostname: rabbitmq
+    deploy:
+      restart_policy:
+        condition: on-failure
+    volumes:
+      - hash-rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      # Run as the broker's user: a check that runs as root before the broker has written its
+      # Erlang cookie writes one the broker cannot read, and the broker exits.
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 10
 
   temporal-migrate:
     profiles:
