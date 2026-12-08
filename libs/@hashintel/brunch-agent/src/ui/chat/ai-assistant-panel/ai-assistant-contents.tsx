@@ -63,6 +63,8 @@ export type AiAssistantContentsProps = {
   workingLabel?: string;
   /** Goes up each time this page's person sends; see `ThreadProps`. */
   sendCount?: number;
+  /** This page's send awaits its reply; see `ThreadProps`. */
+  awaitingReplyToSend?: boolean;
   clearMessagesDisabled?: boolean;
   composerControl?: ReactNode;
   composerStatus?: ReactNode;
@@ -272,6 +274,7 @@ export const AiAssistantContents = ({
   resolveToolPresentation,
   renderSystemMessage,
   sendCount,
+  awaitingReplyToSend,
   workingLabel,
 }: AiAssistantContentsProps) => {
   const panelId = useId();
@@ -446,6 +449,7 @@ export const AiAssistantContents = ({
             )}
             workingLabel={workingLabel}
             sendCount={sendCount}
+            awaitingReplyToSend={awaitingReplyToSend}
             onCopyError={() =>
               notifications.add(errorNotification("Could not copy the answer"))
             }

@@ -968,7 +968,10 @@ describe("the thread over usePanelConversation", () => {
       });
       return (
         <ConversationRuntimeProvider source={conversation.source}>
-          <Thread sendCount={conversation.panel.sendCount} />
+          <Thread
+            sendCount={conversation.panel.sendCount}
+            awaitingReplyToSend={conversation.panel.awaitingReplyToSend}
+          />
         </ConversationRuntimeProvider>
       );
     };
@@ -1559,34 +1562,32 @@ describe("usePanelConversation's response while a send is out", () => {
 });
 
 describe("usePanelConversation's endings while a run settles", () => {
-  /**
-   * Published views that show a reply after the last user message as ended
-   * while the run goes on and no Stop is pending: the thread would take them
-   * for a new turn whose message isn't shown yet.
-   */
-  const endedWhileRunningUnstopped = (
-    views: readonly ReturnType<
+  type Recorded = {
+    readonly view: ReturnType<
       ReturnType<
         typeof renderConversation
       >["result"]["current"]["source"]["getView"]
-    >[],
-  ) =>
-    views.filter((view) => {
-      const lastUserIndex = view.messages.findLastIndex(
-        (message) => message.role === "user",
-      );
-      return (
+    >;
+    readonly awaitingReplyToSend: boolean;
+  };
+
+  /**
+   * Published views that show this turn's reply ended while the send still
+   * counts as awaiting its reply: the thread would draw its working row
+   * under that ending. Each test here has one turn, so any ended reply is
+   * this turn's.
+   */
+  const endedWhileAwaitingReply = (records: readonly Recorded[]) =>
+    records.filter(
+      ({ view, awaitingReplyToSend }) =>
         view.isRunning &&
-        !view.stopPending &&
-        view.messages
-          .slice(lastUserIndex + 1)
-          .some(
-            (message) =>
-              message.role === "assistant" &&
-              message.status.type === "incomplete",
-          )
-      );
-    });
+        awaitingReplyToSend &&
+        view.messages.some(
+          (message) =>
+            message.role === "assistant" &&
+            message.status.type === "incomplete",
+        ),
+    );
 
   /** A reply that has started streaming text, and the means to end it. */
   const streamingReply = () => {
@@ -1614,6 +1615,11 @@ describe("usePanelConversation's endings while a run settles", () => {
           { type: "message-metadata", messageMetadata: { stopped: true } },
         ]);
       },
+      markFailed: () => {
+        write([
+          { type: "message-metadata", messageMetadata: { failed: true } },
+        ]);
+      },
       end: () => {
         write([{ type: "finish" }]);
         controls?.close();
@@ -1629,22 +1635,19 @@ describe("usePanelConversation's endings while a run settles", () => {
     };
   };
 
+  /** Each published view, with whether the send awaited its reply then. */
   const recorded = (
     aiAssistant: PetrinautAiAssistant,
-  ): ReturnType<typeof renderConversation> & {
-    views: ReturnType<
-      ReturnType<
-        typeof renderConversation
-      >["result"]["current"]["source"]["getView"]
-    >[];
-  } => {
+  ): ReturnType<typeof renderConversation> & { records: Recorded[] } => {
     const rendered = renderConversation(aiAssistant);
-    const views: ReturnType<typeof rendered.result.current.source.getView>[] =
-      [];
+    const records: Recorded[] = [];
     rendered.result.current.source.subscribe(() => {
-      views.push(rendered.result.current.source.getView());
+      records.push({
+        view: rendered.result.current.source.getView(),
+        awaitingReplyToSend: rendered.result.current.panel.awaitingReplyToSend,
+      });
     });
-    return { ...rendered, views };
+    return { ...rendered, records };
   };
 
   const settled = async (
@@ -1656,7 +1659,7 @@ describe("usePanelConversation's endings while a run settles", () => {
 
   test("a Stop the host accepts while a reply streams", async () => {
     const reply = streamingReply();
-    const { result, views } = recorded({
+    const { result, records } = recorded({
       transport: {
         reconnectToStream: async () => null,
         sendMessages: async () => reply.stream,
@@ -1674,12 +1677,12 @@ describe("usePanelConversation's endings while a run settles", () => {
     expect(lastMessageOf(result)).toMatchObject({
       status: { type: "incomplete", reason: "cancelled" },
     });
-    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
   });
 
   test("a Stop the host ends on the record while the reply streams", async () => {
     const reply = streamingReply();
-    const { result, views } = recorded({
+    const { result, records } = recorded({
       transport: {
         reconnectToStream: async () => null,
         sendMessages: async () => reply.stream,
@@ -1712,7 +1715,7 @@ describe("usePanelConversation's endings while a run settles", () => {
       status: { type: "incomplete", reason: "cancelled" },
     });
     expect(
-      views.some((view) => {
+      records.some(({ view }) => {
         const last = view.messages.at(-1);
         return (
           view.isRunning &&
@@ -1723,11 +1726,75 @@ describe("usePanelConversation's endings while a run settles", () => {
       }),
       "the record's ending shows while the run settles, under its pending Stop",
     ).toBe(true);
-    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
   });
 
+  test.each([
+    ["stopped", "cancelled", "markStopped"],
+    ["failed", "error", "markFailed"],
+  ] as const)(
+    "the host ends the reply %s on its own while the stream stays open",
+    async (_ending, reason, markEnded) => {
+      const reply = streamingReply();
+      const { result, records } = recorded({
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => reply.stream,
+        },
+      });
+      act(() => {
+        result.current.source.actions.send({ text: "Go" });
+      });
+      await waitFor(() =>
+        expect(lastMessageOf(result)?.role).toBe("assistant"),
+      );
+      expect(
+        result.current.panel.awaitingReplyToSend,
+        "the reply has begun",
+      ).toBe(false);
+      act(() => {
+        reply[markEnded]();
+      });
+      await waitFor(() =>
+        expect(lastMessageOf(result)).toMatchObject({
+          status: { type: "incomplete", reason },
+        }),
+      );
+      // The stream stays open past the AI SDK's 80 ms hold.
+      await act(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(resolve, 120);
+          }),
+      );
+      expect(result.current.source.getView()).toMatchObject({
+        isRunning: true,
+        stopPending: false,
+      });
+      expect(result.current.panel.awaitingReplyToSend).toBe(false);
+      act(() => {
+        reply.end();
+      });
+      await settled(result);
+      expect(
+        records.some(({ view, awaitingReplyToSend }) => {
+          const last = view.messages.at(-1);
+          return (
+            view.isRunning &&
+            !view.stopPending &&
+            !awaitingReplyToSend &&
+            last?.role === "assistant" &&
+            last.status.type === "incomplete"
+          );
+        }),
+        "the host's ending shows while the run stays open, with no Stop and no send awaiting",
+      ).toBe(true);
+      expect(endedWhileAwaitingReply(records)).toEqual([]);
+    },
+  );
+
   test("a Stop before any reply", async () => {
-    const { result, views } = recorded({
+    const { result, records } = recorded({
       transport: {
         reconnectToStream: async () => null,
         sendMessages: async () => new ReadableStream<UIMessageChunk>(),
@@ -1745,12 +1812,12 @@ describe("usePanelConversation's endings while a run settles", () => {
       role: "assistant",
       status: { type: "incomplete", reason: "cancelled" },
     });
-    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
   });
 
   test("a refused Stop, after which the reply finishes", async () => {
     const reply = streamingReply();
-    const { result, views } = recorded({
+    const { result, records } = recorded({
       transport: {
         reconnectToStream: async () => null,
         sendMessages: async () => reply.stream,
@@ -1774,11 +1841,11 @@ describe("usePanelConversation's endings while a run settles", () => {
       reply.finish();
     });
     await settled(result);
-    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
   });
 
   test("a failure that ends a reply", async () => {
-    const { result, views } = recorded({
+    const { result, records } = recorded({
       transport: {
         reconnectToStream: async () => null,
         sendMessages: async () => failingStream("The stream was lost."),
@@ -1794,6 +1861,6 @@ describe("usePanelConversation's endings while a run settles", () => {
       }),
     );
     await settled(result);
-    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
   });
 });
