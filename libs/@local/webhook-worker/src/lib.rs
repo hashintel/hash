@@ -2,11 +2,11 @@
 //!
 //! A [`WebhookWorker`] makes one attempt per job. A job is done once it is delivered or its
 //! endpoint is gone. Anything else fails the job, Vault failing included, and the queue retries it
-//! after the delay the endpoint asked for in `retry-after`, or its next delay without one, and
-//! parks it once every retry is used. A job whose URL is not a webhook URL, whose secret is not a
-//! `whsec_` secret, or whose secret path is not one of its subscription's, is parked at once,
-//! because no retry can fix it. Every attempt of a job carries the same message ID, derived from
-//! the job's ID, so the receiver can recognize a retry.
+//! after its next delay, or after the delay the endpoint asked for in `retry-after` but at least
+//! the queue's first delay, and parks it once every retry is used. A job that no retry can fix is
+//! parked at once: its URL is not a webhook URL, its change cannot be written as JSON, or its
+//! secret is not a `whsec_` secret or not one of its subscription's. Every attempt of a job
+//! carries the same message ID, derived from the job's ID, so the receiver can recognize a retry.
 //!
 //! The keys that sign live in Vault, as [`VaultSigner`] describes.
 //!
@@ -21,7 +21,9 @@ mod vault;
 use alloc::vec::Vec;
 
 use error_stack::Report;
-use hash_queue::{Broker, Job, QueueError, Retry, queues::webhook_delivery::WebhookDelivery};
+use hash_queue::{
+    Broker, Job, Queue as _, QueueError, Retry, queues::webhook_delivery::WebhookDelivery,
+};
 use hash_webhook_sender::{Endpoint, Message, Outcome, WebhookSender, WebhookUrl};
 use hash_webhooks::{EndpointId, MessageId};
 
@@ -35,6 +37,8 @@ pub use self::vault::{Vault, VaultConfig, VaultError, VaultSignError, VaultSigne
 pub enum DeliveryError {
     #[display("the job's URL is not a webhook URL")]
     InvalidUrl,
+    #[display("the change cannot be written as the body of a delivery")]
+    Payload,
     #[display("the message could not be signed: {_0}")]
     Sign(#[error(not(source))] VaultSignError),
     #[display("the endpoint did not accept the delivery: {_0:?}")]
@@ -103,7 +107,11 @@ impl WebhookWorker {
         };
         let message = Message {
             id: MessageId::from_uuid(job.id),
-            payload: payload::to_bytes(&delivery.event),
+            payload: payload::to_bytes(&delivery.event).map_err(|report| {
+                report
+                    .change_context(DeliveryError::Payload)
+                    .attach_opaque(Retry::Never)
+            })?,
         };
 
         let attempt = self
@@ -128,7 +136,15 @@ impl WebhookWorker {
             | Outcome::Rejected {
                 retry_after: Some(delay),
                 ..
-            } => Retry::After(*delay),
+            } => {
+                // `retry-after` only lengthens the wait, so an endpoint cannot make its retries
+                // come sooner than the queue's first delay.
+                let first_delay = WebhookDelivery::retry_delays()
+                    .first()
+                    .copied()
+                    .unwrap_or_default();
+                Retry::After((*delay).max(first_delay))
+            }
             Outcome::Throttled {
                 retry_after: None, ..
             }
