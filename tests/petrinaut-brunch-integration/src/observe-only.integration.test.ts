@@ -345,33 +345,34 @@ test("a first send into a new conversation settles for an observation opened bef
   expect(settlement.outcome).toBe("completed");
   expect(finalText(conversation)).toBe("Hello from the faux model.");
 
-  // Control: the same send with no refresh().
   const control = await conversationFor("first-send-no-refresh");
   await sleep(300);
+  const controlBefore = control.latest();
+  expect(controlBefore.phase).toBe("absent");
+  expect(controlBefore.conversation).toBeUndefined();
+
   faux.setResponses([fauxAssistantMessage([fauxText("Hello again.")])]);
   const controlAdmission = await control.client.send({
     message: user("Hello."),
     initialData: control.initialData,
   });
+  const controlReply = await control.client.read(controlAdmission);
+  expect(
+    controlReply.text,
+    "The server completes the control's turn, read without the observation",
+  ).toBe("Hello again.");
+  expect(
+    control.snapshots.filter((snapshot) => snapshot.conversation !== undefined),
+    "Without refresh(), an observation opened before a first send into an absent conversation shows none of it, from opening until the server's completed turn has been read",
+  ).toEqual([]);
+  expect(control.latest().conversation).toBeUndefined();
+
+  control.observation.refresh();
   const controlSettlement = await settled(
     control,
     controlAdmission.submissionId,
-    5_000,
-  ).then(
-    (entry) => entry.outcome,
-    () => "not seen within 5 s",
   );
-  expect(
-    controlSettlement,
-    "Without one refresh() after a send into an absent conversation, the observation never sees the conversation; the rule that the client refreshes once after such a send rests on this.",
-  ).toBe("not seen within 5 s");
-  // The server ran the control's turn; only the observation missed it.
-  control.observation.refresh();
-  const controlAfterRefresh = await settled(
-    control,
-    controlAdmission.submissionId,
-  );
-  expect(controlAfterRefresh.outcome).toBe("completed");
+  expect(controlSettlement.outcome).toBe("completed");
   expect(finalText(control)).toBe("Hello again.");
 }, 30_000);
 
