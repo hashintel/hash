@@ -132,6 +132,7 @@ const mount = (
   );
   return {
     ...result,
+    source,
     setView: (next: ConversationView) => act(() => set(next)),
     transcript: () => screen.getByTestId("ai-transcript"),
   };
@@ -940,6 +941,22 @@ describe("Thread", () => {
       };
 
       test("takes a reader scrolled up to the end when they send", async () => {
+        const { setView, geometry, rerender, source } = await mountScrolledUp(
+          viewOf(answered),
+        );
+        geometry.grow(120);
+        setView(viewOf([...answered, user("u2", "Next")]));
+        rerender(
+          <ConversationRuntimeProvider source={source}>
+            <Thread sendCount={1} />
+          </ConversationRuntimeProvider>,
+        );
+        await settle();
+        expect(geometry.scrollTop()).toBe(geometry.bottom());
+        expect(scrollToLatest()).toBeNull();
+      });
+
+      test("leaves a reader scrolled up where they are when a message appears marked sending without a send here", async () => {
         const { setView, geometry } = await mountScrolledUp(viewOf(answered));
         geometry.grow(120);
         setView(
@@ -954,8 +971,7 @@ describe("Thread", () => {
           ]),
         );
         await settle();
-        expect(geometry.scrollTop()).toBe(geometry.bottom());
-        expect(scrollToLatest()).toBeNull();
+        expect(geometry.scrollTop()).toBe(100);
       });
 
       test("leaves a reader scrolled up where they are when a run starts that they didn't send", async () => {
