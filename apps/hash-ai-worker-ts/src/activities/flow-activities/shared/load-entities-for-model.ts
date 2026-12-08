@@ -31,10 +31,12 @@ const failure = (code: StatusCode, message: string) => ({
  */
 export const loadEntitiesForModel = async ({
   entityIds,
+  propertyBaseUrls,
   webId,
   userAuthentication,
 }: {
   entityIds: EntityId[];
+  propertyBaseUrls?: ReadonlySet<string>;
   webId: WebId;
   userAuthentication: { actorId: UserId };
 }): Promise<{ entities: ModelEntity[] } | { failure: Status<never> }> => {
@@ -68,7 +70,7 @@ export const loadEntitiesForModel = async ({
   );
 
   const foundEntityIds = new Set(subgraph.roots.map(({ baseId }) => baseId));
-  const simpleEntities = getSimpleGraph(subgraph).entities;
+  const simpleEntities = getSimpleGraph(subgraph, propertyBaseUrls).entities;
 
   const missingEntityId = entityIds.find(
     (entityId) => !foundEntityIds.has(entityId),
