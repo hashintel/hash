@@ -31,12 +31,13 @@
  *  - `--dry-run`: print what would be created, and make no requests at all. Needs neither variable.
  *  - `--web-id <uuid>`: an org's web to seed instead of your own. Flows only find entities in the web they run in.
  *  - `--only <names>`: seed only the flows named, separated by commas. The types and companies are seeded either way.
- *  - `--replace-flow`: replace the definitions of flows the web already has, discarding edits made to them.
+ *  - `--replace-flow <entity-id>`: replace this same-name flow, discarding its edits. Requires `--only` with one name.
  *  - `--pause-ms <ms>`: how long to wait after each thing created, 2500 by default and at least 1000.
  *  - `--data <file>`: a JSON file of companies to seed instead of the committed ones, in the same shape.
  *
- * Types, companies (by name) and flows (by name) are each only created if the web doesn't have them yet, so the script
- * can be run again, for example after it stopped part way. It never starts a run or adds a schedule.
+ * Types and companies (by name) are only created if the web doesn't have them yet. A same-name flow stops the script:
+ * a name doesn't establish that this script created it. Replace a reviewed flow by its explicit entity ID, or use
+ * `--only` to seed the remaining flows. The script never starts a run or adds a schedule.
  *
  * Why it's slow: on 13 Nov 2026 an earlier seed script made about 100 writes to staging in under a minute, six at a
  * time. The graph starts an embeddings workflow on the AI worker for every entity and type created, the jobs arrived
@@ -52,6 +53,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { isEntityId } from "@blockprotocol/type-system";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { isIsoDate } from "@local/hash-isomorphic-utils/flows/datetime";
 import {
@@ -134,8 +136,14 @@ const getFlagValue = (flag: string) => {
   return value;
 };
 
-const valueFlags = ["--web-id", "--pause-ms", "--data", "--only"];
-const booleanFlags = ["--dry-run", "--replace-flow"];
+const valueFlags = [
+  "--web-id",
+  "--pause-ms",
+  "--data",
+  "--only",
+  "--replace-flow",
+];
+const booleanFlags = ["--dry-run"];
 
 type Company = {
   name: string;
@@ -917,7 +925,7 @@ const printDryRun = (
   }
   for (const flow of flows) {
     console.log(
-      `\nFlow "${flow.name}", only if the web has none of that name (or its definition replaced, with --replace-flow):`,
+      `\nFlow "${flow.name}", stopping on a name collision unless --replace-flow selects its entity ID:`,
     );
     console.log(
       `  - Input: ${flow.inputs.map(({ label, name }) => label ?? name).join(", ")}`,
@@ -998,13 +1006,13 @@ const seed = async ({
   companies,
   pauseMs,
   webIdFlag,
-  replaceFlow,
+  replaceFlowId,
   names,
 }: {
   companies: Company[];
   pauseMs: number;
   webIdFlag: string | undefined;
-  replaceFlow: boolean;
+  replaceFlowId: string | undefined;
   names: string[];
 }) => {
   const apiUrl = getApiUrl();
@@ -1299,13 +1307,27 @@ const seed = async ({
     names,
   )) {
     const { name } = definition;
-    const [existingFlow] = await queryEntitiesInWeb(
+    const matchingFlows = await queryEntitiesInWeb(
       webId,
       systemEntityTypes.flowDefinition.entityTypeBaseUrl,
       [{ equal: [{ path: ["properties", nameBaseUrl] }, { parameter: name }] }],
     );
+    const existingFlow = matchingFlows.find(
+      (flow) => flow.metadata.recordId.entityId === replaceFlowId,
+    );
 
-    let saved: FlowSaveResult | undefined;
+    if (replaceFlowId && !existingFlow) {
+      throw new Error(
+        `No flow named "${name}" with the selected entity ID was found in this web.`,
+      );
+    }
+    if (!replaceFlowId && matchingFlows.length > 0) {
+      throw new Error(
+        `Flow name collision: "${name}" already exists. Review it independently, then use --only "${name}" --replace-flow <entity-id> to replace that specific flow.`,
+      );
+    }
+
+    let saved: FlowSaveResult;
 
     if (!existingFlow) {
       saved = (
@@ -1322,7 +1344,7 @@ const seed = async ({
       ).createFlowDefinition;
 
       await wrote(`Created flow "${name}".`);
-    } else if (replaceFlow) {
+    } else {
       saved = (
         await graphql<{ updateFlowDefinition: FlowSaveResult }>(
           `
@@ -1349,13 +1371,9 @@ const seed = async ({
       ).updateFlowDefinition;
 
       await wrote(`Replaced the definition of flow "${name}".`);
-    } else {
-      console.log(
-        `The web already has flow "${name}": pass --replace-flow to replace its definition.`,
-      );
     }
 
-    if (saved && !saved.isRunnable) {
+    if (!saved.isRunnable) {
       console.warn(
         `Warning: flow "${name}" was saved, but the API says it can't run:\n${saved.diagnostics
           .filter(({ severity }) => severity === "error")
@@ -1364,11 +1382,8 @@ const seed = async ({
       );
     }
 
-    const flowEntityId =
-      existingFlow?.metadata.recordId.entityId ?? saved?.flowDefinitionEntityId;
-
     console.log(
-      `  Open it from the Flows page, or at /@<shortname>/flows/${flowEntityId?.split("~")[1]}/edit.`,
+      `  Open it from the Flows page, or at /@<shortname>/flows/${saved.flowDefinitionEntityId.split("~")[1]}/edit.`,
     );
   }
 
@@ -1439,6 +1454,16 @@ const main = async () => {
     );
   }
 
+  const replaceFlowId = getFlagValue("--replace-flow");
+  if (replaceFlowId !== undefined) {
+    if (!isEntityId(replaceFlowId)) {
+      throw new Error("--replace-flow needs a flow entity ID.");
+    }
+    if (onlyFlag === undefined || names.length !== 1) {
+      throw new Error("--replace-flow requires --only with one flow name.");
+    }
+  }
+
   if (args.includes("--dry-run")) {
     printDryRun(companies, pauseMs, names);
     return;
@@ -1448,7 +1473,7 @@ const main = async () => {
     companies,
     pauseMs,
     webIdFlag,
-    replaceFlow: args.includes("--replace-flow"),
+    replaceFlowId,
     names,
   });
 };
