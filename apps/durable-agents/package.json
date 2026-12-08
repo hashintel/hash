@@ -2,7 +2,7 @@
   "name": "@apps/durable-agents",
   "version": "0.0.0-private",
   "private": true,
-  "description": "Spike: Brunch agents on Pi Durable.",
+  "description": "Durable agents server for HASH's agent conversations, on Pi Durable.",
   "license": "AGPL-3.0",
   "type": "module",
   "scripts": {
