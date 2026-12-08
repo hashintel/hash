@@ -1,10 +1,15 @@
 import type {
+  ConversationAssistantMessage,
   ConversationCall,
   ConversationMessage,
   ConversationMessagePart,
+  ConversationUserMessagePart,
   ConversationView,
 } from "../../client/conversation/conversation-view";
-import type { ThreadMessageLike } from "@assistant-ui/react";
+import type {
+  ThreadMessageLike,
+  ThreadUserMessagePart,
+} from "@assistant-ui/react";
 
 type ThreadPart = Exclude<ThreadMessageLike["content"], string>[number];
 type JsonObject = NonNullable<
@@ -13,6 +18,8 @@ type JsonObject = NonNullable<
 type PartStatus = NonNullable<Extract<ThreadPart, { type: "text" }>["status"]>;
 type MessageStatus = NonNullable<ThreadMessageLike["status"]>;
 type ToolPart = Extract<ConversationMessagePart, { toolCallId: string }>;
+type FilePart = Extract<ConversationMessagePart, { type: "file" }>;
+type DataPart = Extract<ConversationMessagePart, { type: `data-${string}` }>;
 
 /** A tool part by its type, as the AI SDK tells one apart. */
 const isToolPart = (part: ConversationMessagePart): part is ToolPart =>
@@ -25,13 +32,12 @@ const toolNameOf = (part: ToolPart) =>
 
 /** A message requires action exactly when one of its parts has an approval from here. */
 const pendingApprovalOf = (
-  message: ConversationMessage,
+  message: ConversationAssistantMessage,
   part: ToolPart,
   calls: ConversationView["calls"],
 ) => {
   const call = calls[part.toolCallId];
   if (
-    message.role !== "assistant" ||
     message.status.type !== "running" ||
     call?.status !== "awaiting-consent" ||
     part.state === "output-available" ||
@@ -44,12 +50,9 @@ const pendingApprovalOf = (
 };
 
 const messageStatusOf = (
-  message: ConversationMessage,
+  message: ConversationAssistantMessage,
   calls: ConversationView["calls"],
-): MessageStatus | undefined => {
-  if (message.role === "user") {
-    return undefined;
-  }
+): MessageStatus => {
   const { status } = message;
   switch (status.type) {
     case "running":
@@ -75,9 +78,9 @@ const messageStatusOf = (
  */
 const textStatusOf = (
   isLast: boolean,
-  messageStatus: MessageStatus | undefined,
+  messageStatus: MessageStatus,
 ): PartStatus => {
-  if (!isLast || messageStatus === undefined) {
+  if (!isLast) {
     return { type: "complete" };
   }
   switch (messageStatus.type) {
@@ -93,11 +96,39 @@ const textStatusOf = (
   }
 };
 
-const toThreadPart = (
-  message: ConversationMessage,
+const filePartOf = (part: FilePart) => ({
+  type: "file" as const,
+  data: part.url,
+  mimeType: part.mediaType,
+  ...(part.filename === undefined ? {} : { filename: part.filename }),
+});
+
+const dataPartOf = (part: DataPart) => ({
+  type: "data" as const,
+  name: part.type.slice("data-".length),
+  data: part.data,
+  ...(part.id === undefined ? {} : { id: part.id }),
+});
+
+/** Every part a user message carries becomes one assistant-ui takes on a user message. */
+const toUserThreadPart = (
+  part: ConversationUserMessagePart,
+): Extract<ThreadPart, { type: ThreadUserMessagePart["type"] }> => {
+  switch (part.type) {
+    case "text":
+      return { type: "text", text: part.text, status: { type: "complete" } };
+    case "file":
+      return filePartOf(part);
+    default:
+      return dataPartOf(part);
+  }
+};
+
+const toAssistantThreadPart = (
+  message: ConversationAssistantMessage,
   part: ConversationMessagePart,
   isLast: boolean,
-  messageStatus: MessageStatus | undefined,
+  messageStatus: MessageStatus,
   calls: ConversationView["calls"],
 ): ThreadPart | undefined => {
   switch (part.type) {
@@ -126,22 +157,12 @@ const toThreadPart = (
         ...(part.filename === undefined ? {} : { filename: part.filename }),
       };
     case "file":
-      return {
-        type: "file",
-        data: part.url,
-        mimeType: part.mediaType,
-        ...(part.filename === undefined ? {} : { filename: part.filename }),
-      };
+      return filePartOf(part);
     case "step-start":
       return undefined;
   }
   if (part.type.startsWith("data-") && "data" in part) {
-    return {
-      type: "data",
-      name: part.type.slice("data-".length),
-      data: part.data,
-      ...("id" in part && part.id !== undefined ? { id: part.id } : {}),
-    };
+    return dataPartOf(part);
   }
   if (!isToolPart(part)) {
     return undefined;
@@ -173,14 +194,14 @@ const toThreadPart = (
   };
 };
 
-const toThreadMessage = (
-  message: ConversationMessage,
+const toAssistantThreadParts = (
+  message: ConversationAssistantMessage,
+  status: MessageStatus,
   calls: ConversationView["calls"],
-): ThreadMessageLike => {
-  const status = messageStatusOf(message, calls);
+) => {
   const content: ThreadPart[] = [];
   message.parts.forEach((part, index) => {
-    const threadPart = toThreadPart(
+    const threadPart = toAssistantThreadPart(
       message,
       part,
       index === message.parts.length - 1,
@@ -191,22 +212,34 @@ const toThreadMessage = (
       content.push(threadPart);
     }
   });
+  return content;
+};
+
+const toThreadMessage = (
+  message: ConversationMessage,
+  calls: ConversationView["calls"],
+): ThreadMessageLike => {
   const custom: Record<string, unknown> = { ...message.metadata };
-  if (message.role === "user" && message.sendState !== undefined) {
-    custom.sendState = message.sendState;
+  if (message.role === "user") {
+    if (message.sendState !== undefined) {
+      custom.sendState = message.sendState;
+    }
+    return {
+      id: message.id,
+      role: message.role,
+      content: message.parts.map(toUserThreadPart),
+      metadata: { custom },
+    };
   }
-  if (
-    message.role === "assistant" &&
-    message.status.type === "complete" &&
-    message.status.noReply
-  ) {
+  const status = messageStatusOf(message, calls);
+  if (message.status.type === "complete" && message.status.noReply) {
     custom.noReply = true;
   }
   return {
     id: message.id,
     role: message.role,
-    content,
-    ...(status === undefined ? {} : { status }),
+    content: toAssistantThreadParts(message, status, calls),
+    status,
     metadata: { custom },
   };
 };
