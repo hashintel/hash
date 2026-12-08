@@ -1,11 +1,13 @@
 /**
  * Abandoned turns: a conversation's running turn that no client stream (a
  * `POST /chat` answer or a reconnect) has followed for `timeoutMs` is
- * aborted, unless one of its calls holds it (`holdsTurn`): a browser holds
- * the call before it expires, or its outcome is committed and its tool has
- * not yet committed the result. A turn held so is checked again until it
- * is not. Every conversation this process opens
- * starts unwatched; the clock restarts whenever its last stream ends.
+ * aborted, unless one of its calls holds it (`turnHeldUntil`): an unclaimed
+ * call until it expires, a claimed or started one while its lease is live,
+ * or one whose outcome is committed until its tool commits the result. A
+ * turn held so is checked again when the hold could next end: at the
+ * earliest lease end or expiry that could change the answer, or shortly
+ * for an outcome on its way into the turn. Every conversation this process
+ * opens starts unwatched; the clock restarts whenever its last stream ends.
  *
  * Only a conversation this process still owns is checked: another owner
  * runs its own clock, and this one must not reopen it to abort it.
@@ -15,7 +17,7 @@ import { LiveDoc } from "@earendil-works/pi-durable";
 
 import {
   BrowserCallsDoc,
-  holdsTurn,
+  turnHeldUntil,
   withBrowserClaimDecision,
 } from "../../browser-call/browser-call";
 
@@ -34,12 +36,15 @@ export type AbandonedTurnsOptions = {
 
 /**
  * What an unwatched conversation's check finds: nothing to do, a turn
- * aborted, or a held call to check again.
+ * aborted, or a held call to check again `afterMs` from now.
  */
 type Check =
   | { readonly kind: "idle" }
   | { readonly kind: "aborted" }
-  | { readonly kind: "held" };
+  | { readonly kind: "held"; readonly afterMs: number };
+
+/** Bound the delay after a held outcome settles or a check fails transiently. */
+const recheckMs = 1_000;
 
 /** `stillDue` says, after every read, whether the turn may still be aborted. */
 const check = async (
@@ -54,18 +59,17 @@ const check = async (
   const calls =
     (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls ?? {};
   if (!stillDue()) return { kind: "idle" };
-  const held = await holdsTurn(harness, Object.values(calls), now(), context);
+  const at = now();
+  const held = await turnHeldUntil(harness, Object.values(calls), at, context);
   if (!stillDue()) return { kind: "idle" };
-  if (held) return { kind: "held" };
+  if (held === "settling") return { kind: "held", afterMs: recheckMs };
+  if (held !== undefined) return { kind: "held", afterMs: held - at };
   await root.abort(withAbortSignal(signal, context));
   return { kind: "aborted" };
 };
 
 /** The longest timeout Node's `setTimeout` takes. */
 const maxTimeoutMs = 2 ** 31 - 1;
-
-/** Bound the delay after a held call settles or a check fails transiently. */
-const recheckMs = 1_000;
 
 export const createAbandonedTurns = (options: AbandonedTurnsOptions) => {
   const { now } = options;
@@ -135,7 +139,7 @@ export const createAbandonedTurns = (options: AbandonedTurnsOptions) => {
       // it detaches, or from recovery on open, which calls `opened`. A
       // hand-edit report starts no run.
       if (found.kind === "held" && stillDue())
-        schedule(conversationId, recheckMs);
+        schedule(conversationId, found.afterMs);
     } catch {
       // An unknown outcome is not an idle conversation or confirmed ownership loss.
       if (stillDue()) schedule(conversationId, recheckMs);

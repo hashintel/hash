@@ -29,6 +29,7 @@ const applied = (
   doorbell: null,
   capability: null,
   claimed: true,
+  leaseUntil: null,
   output: { applied: true },
   metadata: {
     documentRevision: { before: `${toolCallId}-0`, after: `${toolCallId}-1` },

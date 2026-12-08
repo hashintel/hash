@@ -267,6 +267,7 @@ const query = (
         doorbell: null,
         capability: null,
         claimed: true,
+        leaseUntil: null,
         output: step.output as BrowserCallRecord["output"],
         metadata: step.metadata as BrowserCallRecord["metadata"],
         issuedEntry: entry as EntryId,
