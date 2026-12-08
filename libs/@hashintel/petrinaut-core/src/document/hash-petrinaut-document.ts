@@ -81,11 +81,6 @@ export type HashPetrinautDocumentOptions = {
   readonly exclude?: readonly PetrinautNonSemanticPart[];
 };
 
-/**
- * SHA-256 (hex) of the net's JSON with object keys sorted; equal to the hash
- * of its JSON round trip. `exclude: petrinautNonSemanticParts` hashes only
- * what the net simulates.
- */
 /** What `hashPetrinautDocument` returns: SHA-256 as 64 lowercase hex digits. */
 const petrinautDocumentHashPattern = /^[0-9a-f]{64}$/;
 
@@ -96,6 +91,11 @@ const petrinautDocumentHashPattern = /^[0-9a-f]{64}$/;
 export const isPetrinautDocumentHash = (value: unknown): value is string =>
   typeof value === "string" && petrinautDocumentHashPattern.test(value);
 
+/**
+ * SHA-256 (hex) of the net's JSON with object keys sorted; equal to the hash
+ * of its JSON round trip. `exclude: petrinautNonSemanticParts` hashes only
+ * what the net simulates.
+ */
 export const hashPetrinautDocument = (
   document: SDCPN,
   { exclude = [] }: HashPetrinautDocumentOptions = {},
