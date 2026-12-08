@@ -1449,6 +1449,172 @@ describe("Petrinaut core actions", () => {
     });
   });
 
+  describe("a name code reads", () => {
+    const queueing: SDCPN = {
+      ...emptySDCPN,
+      places: [
+        {
+          id: "place-queue",
+          name: "Queue",
+          colorId: "type-customer",
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+        {
+          id: "place-served",
+          name: "Served",
+          colorId: "type-customer",
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+      transitions: [
+        {
+          id: "transition-serve",
+          name: "Serve",
+          inputArcs: [{ placeId: "place-queue", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "place-served", weight: 1 }],
+          lambdaType: "stochastic",
+          lambdaCode: "return input.Queue[0].wait * parameters.service_rate;",
+          transitionKernelCode:
+            "return { Served: [{ wait: input.Queue[0].wait }] };",
+          x: 0,
+          y: 0,
+        },
+      ],
+      types: [
+        {
+          id: "type-customer",
+          name: "Customer",
+          iconSlug: "circle",
+          displayColor: "#1E90FF",
+          elements: [{ id: "element-wait", name: "wait", type: "real" }],
+        },
+      ],
+      parameters: [
+        {
+          id: "parameter-rate",
+          name: "service_rate",
+          type: "real",
+          defaultValue: "1",
+        },
+      ],
+      metrics: [
+        {
+          id: "metric-backlog",
+          name: "Backlog",
+          code: "return state.places.Queue.count;",
+        },
+      ],
+      scenarios: [
+        {
+          id: "scenario-rush",
+          name: "RushHour",
+          scenarioParameters: [
+            {
+              id: "sp-arrivals",
+              name: "arrivals",
+              type: "integer",
+              default: 10,
+            },
+          ],
+          parameterOverrides: { "parameter-rate": "scenario.arrivals / 5" },
+          initialState: { type: "per_place", content: {} },
+        },
+      ],
+    };
+    const codeOf = (instance: ReturnType<typeof createInstance>) => {
+      const { transitions, metrics, scenarios } = instance.definition.get();
+      return {
+        lambda: transitions[0]?.lambdaCode,
+        kernel: transitions[0]?.transitionKernelCode,
+        metric: metrics?.[0]?.code,
+        override: Object.values(scenarios?.[0]?.parameterOverrides ?? {})[0],
+      };
+    };
+
+    test("is rewritten in the code when a place, a parameter or an attribute is renamed", () => {
+      const instance = createInstance(queueing);
+
+      instance.mutations.updatePlace({
+        placeId: "place-queue",
+        update: { name: "Lobby" },
+      });
+      instance.mutations.updateParameter({
+        parameterId: "parameter-rate",
+        update: { name: "pace" },
+      });
+      instance.mutations.updateTypeElement({
+        typeId: "type-customer",
+        elementId: "element-wait",
+        update: { name: "waited" },
+      });
+
+      expect(codeOf(instance)).toEqual({
+        lambda: "return input.Lobby[0].waited * parameters.pace;",
+        kernel: "return { Served: [{ waited: input.Lobby[0].waited }] };",
+        metric: "return state.places.Lobby.count;",
+        override: "scenario.arrivals / 5",
+      });
+    });
+
+    test("is restored with the code by one undo", () => {
+      const instance = createInstance(queueing);
+      const written = codeOf(instance);
+
+      instance.mutations.updatePlace({
+        placeId: "place-queue",
+        update: { name: "Lobby" },
+      });
+      instance.handle.history!.undo();
+
+      expect(instance.definition.get().places[0]?.name).toBe("Queue");
+      expect(codeOf(instance)).toEqual(written);
+    });
+
+    test("is rewritten in a scenario when the edit replaces its parameters", () => {
+      const instance = createInstance(queueing);
+
+      // As the scenario form saves: the whole scenario, its code as written.
+      instance.mutations.updateScenario({
+        scenarioId: "scenario-rush",
+        update: {
+          scenarioParameters: [
+            {
+              id: "sp-arrivals",
+              name: "visitors",
+              type: "integer",
+              default: 10,
+            },
+          ],
+          parameterOverrides: { "parameter-rate": "scenario.arrivals / 5" },
+        },
+      });
+
+      expect(codeOf(instance).override).toBe("scenario.visitors / 5");
+    });
+
+    test("stays as written when the rename is refused, or changes another field", () => {
+      const instance = createInstance(queueing);
+      const written = codeOf(instance);
+
+      expect(() =>
+        instance.mutations.updatePlace({
+          placeId: "place-queue",
+          update: { name: "Served" },
+        }),
+      ).toThrow("`Served` would name 2 places of the net.");
+      instance.mutations.updatePlace({
+        placeId: "place-queue",
+        update: { title: "Waiting line" },
+      });
+
+      expect(codeOf(instance)).toEqual(written);
+    });
+  });
+
   test("preserves scenario-specific validation in action inputs", () => {
     const instance = createInstance();
 

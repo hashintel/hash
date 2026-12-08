@@ -120,7 +120,7 @@ Use the bottom toolbar to add nodes:
 - **Add Place** (shortcut: **N**) -- click the canvas to drop a place, or click and drag the button onto the canvas.
 - **Add Transition** (shortcut: **T**) -- click the canvas to drop a transition, or drag the button onto the canvas.
 
-New nodes are named automatically (Place1, Place2, Transition1, etc.). Rename them by selecting the node and editing the name in the properties panel. Places, transitions, component instances, and types can also carry an optional **Description**, edited in the same panel below the name.
+New nodes are named automatically (Place1, Place2, Transition1, etc.). Rename them by selecting the node and editing the name in the properties panel. Code follows a rename: when a place, a parameter, a token attribute, a component instance or a scenario parameter takes a new name, the code that reads it by the former name is rewritten in the same edit, and one undo restores both. Code that reaches a name another way, such as through a variable that holds `input`, stays as written, and **Diagnostics** reports it. Places, transitions, component instances, and types can also carry an optional **Description**, edited in the same panel below the name.
 
 <img width="160" height="58" alt="add-place-transition-toolbar" src="https://github.com/user-attachments/assets/9bb72c0b-6faa-4d17-a74d-ae6962087dab" />
 

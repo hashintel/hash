@@ -15,8 +15,10 @@ const idOf = toPetrinautId;
 /**
  * Code that never changes can still stop compiling when something it depends
  * on changes: a token element, a parameter name, a place name an arc keys
- * input by, or the arc itself. Each case here applies one canonical mutation
- * that does not touch any code and asserts the compiler reports it.
+ * input by, or the arc itself. Each case here applies one change that does
+ * not touch any code and asserts the compiler reports it. A rename through
+ * its mutation is no such change: it rewrites the code that reads the name,
+ * so those cases change the name in the document itself.
  */
 
 const errorsOf = (sdcpn: SDCPN) =>
@@ -97,50 +99,76 @@ const mutated = (
   return definition;
 };
 
+/** The clean net with one name changed in the document, its code as written. */
+const renamedInDocument = (change: (net: SDCPN) => void): SDCPN => {
+  const net = cleanNet();
+  change(net);
+  return net;
+};
+
 describe("dependency changes invalidate untouched code", () => {
   it("starts compiler-clean", () => {
     expect(errorsOf(cleanNet())).toEqual([]);
   });
 
-  it("renaming a token element dirties dynamics and transition code that read it", () => {
+  it("a token element under another name dirties dynamics and transition code that read it", () => {
     const errors = errorsOf(
-      mutated((mutations) =>
-        mutations.updateTypeElement({
-          typeId: "item",
-          elementId: "level",
-          update: { name: "quantity" },
-        }),
-      ),
+      renamedInDocument((net) => {
+        const [element] = net.types[0]!.elements;
+        element!.name = "quantity";
+      }),
     );
     expect(errors.length).toBeGreaterThanOrEqual(2);
     expect(errors.every((error) => /level/u.test(error.message))).toBe(true);
   });
 
-  it("renaming a parameter variable dirties dynamics that read it", () => {
+  it("a parameter under another name dirties dynamics that read it", () => {
     const errors = errorsOf(
-      mutated((mutations) =>
-        mutations.updateParameter({
-          parameterId: "decay",
-          update: { name: "pick_rate" },
-        }),
-      ),
+      renamedInDocument((net) => {
+        const [parameter] = net.parameters;
+        parameter!.name = "pick_rate";
+      }),
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]?.code).toBe(2339);
     expect(errors[0]?.message).toContain("decay_rate");
   });
 
-  it("renaming a place dirties transition code keyed by its name", () => {
+  it("a place under another name dirties transition code keyed by its name", () => {
     const errors = errorsOf(
-      mutated((mutations) =>
-        mutations.updatePlace({
-          placeId: "store",
-          update: { name: "Warehouse" },
-        }),
-      ),
+      renamedInDocument((net) => {
+        const [store] = net.places;
+        store!.name = "Warehouse";
+      }),
     );
     expect(errors.length).toBeGreaterThanOrEqual(2);
     expect(errors.every((error) => /Store/u.test(error.message))).toBe(true);
+  });
+
+  it("a rename through its mutation leaves the net compiler-clean", () => {
+    const renamed = mutated((mutations) => {
+      mutations.updateTypeElement({
+        typeId: "item",
+        elementId: "level",
+        update: { name: "quantity" },
+      });
+      mutations.updateParameter({
+        parameterId: "decay",
+        update: { name: "pick_rate" },
+      });
+      mutations.updatePlace({
+        placeId: "store",
+        update: { name: "Warehouse" },
+      });
+    });
+
+    expect(errorsOf(renamed)).toEqual([]);
+    expect(renamed.differentialEquations[0]?.code).toContain(
+      "({ quantity }, parameters)",
+    );
+    expect(renamed.transitions[0]?.lambdaCode).toBe(
+      "export default Lambda((input) => input.Warehouse[0].quantity > 0);",
+    );
   });
 
   it("removing an input arc dirties transition code that read its tokens", () => {

@@ -22,6 +22,7 @@ import {
   placeArcEndpoint,
 } from "../document/arc-endpoints";
 import { generateArcId } from "../document/arc-id";
+import { followNameChanges, readCodeNames } from "../document/code-names";
 import { toPetrinautId } from "../document/petrinaut-id";
 import {
   getPlaceDynamicsEquationIds,
@@ -975,16 +976,21 @@ export function createPetrinautActions(
    * name to one entity more of a namespace than had it before. A name the
    * document already shared outlives the edit, for the checks to report and
    * the user to repair.
+   *
+   * The code that read an entity by the name it had reads it by the name
+   * the edit gives it, in the same change.
    */
   const mutateNames = (fn: (sdcpn: SDCPN) => void): void => {
     mutateWithExtensionGuards((sdcpn) => {
       const sharedBefore = sharedEntityNames(sdcpn);
+      const namesBefore = readCodeNames(sdcpn);
       fn(sdcpn);
       for (const [key, { holders, refusal }] of sharedEntityNames(sdcpn)) {
         if (holders > (sharedBefore.get(key)?.holders ?? 1)) {
           throw new Error(refusal);
         }
       }
+      followNameChanges(sdcpn, namesBefore);
     });
   };
 
