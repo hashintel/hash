@@ -86,7 +86,7 @@ const nameStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  /* A parameter's row nests two lines, its name and its variable name; each
+  /* A row of an entity with a title nests two lines, its title and its name; each
      truncates the same way a plain name does. */
   "& *": {
     overflow: "hidden",

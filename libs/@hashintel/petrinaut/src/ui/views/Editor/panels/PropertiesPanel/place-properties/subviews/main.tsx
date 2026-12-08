@@ -24,6 +24,7 @@ import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { PropertyValue } from "../../property-value";
 import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { usePlacePropertiesContext } from "../context";
 import { placeTypeChange } from "./place-dynamics/compose-dynamics";
 import { PortDirectionField } from "./port-direction-field";
@@ -100,6 +101,14 @@ export const PlaceMainContent: React.FC = () => {
           }
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
+          }
+          monospace
+        />
+        <TitleField
+          sourceId={place.id}
+          sourceValue={place.title}
+          onCommit={(title) =>
+            updatePlace({ placeId: place.id, update: { title } })
           }
         />
         <DescriptionField
