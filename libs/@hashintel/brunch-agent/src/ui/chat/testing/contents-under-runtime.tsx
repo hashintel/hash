@@ -63,7 +63,7 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
     noReplyMessageId: props.noReply ? (response?.id ?? null) : null,
     failedMessageId: props.status === "error" ? (response?.id ?? null) : null,
     sendingMessageId: null,
-    sentMessageUnseen: false,
+    awaitingReplyToSend: false,
     unconfirmedMessageId: null,
     stopPending: false,
     calls: noBrowserCalls,
