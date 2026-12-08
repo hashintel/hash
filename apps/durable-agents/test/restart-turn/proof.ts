@@ -529,8 +529,15 @@ const drive = async (outcome?: "success" | "failure") => {
     show("Stored conversation", stored);
 
     print("\nCriteria");
+    /** Whether `part` is a tool part for `name`: the stream sends browser tools as `dynamic-tool` parts. */
+    const isToolPart = (
+      part: { readonly type: string; readonly toolName?: unknown } | undefined,
+      name: string,
+    ) =>
+      part?.type === `tool-${name}` ||
+      (part?.type === "dynamic-tool" && part.toolName === name);
     const toolPart = (parts: UIMessage["parts"] | undefined) =>
-      parts?.find(({ type }) => type === `tool-${toolName}`) as
+      parts?.find((part) => isToolPart(part, toolName)) as
         | { toolCallId: string; state: string; output?: unknown }
         | undefined;
     const contentParts = (message?.parts ?? []).filter(
@@ -538,7 +545,7 @@ const drive = async (outcome?: "success" | "failure") => {
     );
     const finalTool = toolPart(contentParts);
     const finalRead = contentParts.at(0) as
-      | { type: string; state?: string }
+      | { type: string; toolName?: unknown; state?: string }
       | undefined;
     const finalText = contentParts.at(2);
     const types = reconnected?.types() ?? [];
@@ -583,8 +590,8 @@ const drive = async (outcome?: "success" | "failure") => {
     check(
       "the final parts are the net read, exactly one tool part for the call (output-available, the browser's output) and the answer text",
       contentParts.length === 3 &&
-        finalRead?.type === `tool-${readToolName}` &&
-        finalRead.state === "output-available" &&
+        isToolPart(finalRead, readToolName) &&
+        finalRead?.state === "output-available" &&
         finalTool?.toolCallId === callId &&
         finalTool.state === "output-available" &&
         isDeepStrictEqual(finalTool.output, browserOutput) &&
