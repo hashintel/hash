@@ -194,10 +194,14 @@ const recordSetCookies = (page: Page, into: string[]) => {
       if (
         name.toLowerCase() === "set-cookie" &&
         value.startsWith(`${hashSessionCookie}=`)
-      )
+      ) {
+        // The attributes only: with no `;`, the cookie has none.
+        const delimiter = value.indexOf(";");
+        const attributes = delimiter === -1 ? "" : value.slice(delimiter);
         into.push(
-          `${new URL(response.url()).host}${new URL(response.url()).pathname}: ${hashSessionCookie}=<redacted>${value.slice(value.indexOf(";"))}`,
+          `${new URL(response.url()).host}${new URL(response.url()).pathname}: ${hashSessionCookie}=<redacted>${attributes}`,
         );
+      }
   });
 };
 
