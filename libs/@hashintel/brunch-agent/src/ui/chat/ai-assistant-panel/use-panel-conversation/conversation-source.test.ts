@@ -371,7 +371,7 @@ describe("the bridge's browser calls", () => {
           calls: { ...calls, deliveredHere: () => false },
         }),
       ).calls.t1,
-      "a call delivered to another page gets no entry, never held-elsewhere",
+      "an unsettled call not delivered to this page gets no entry, never held-elsewhere",
     ).toBeUndefined();
   });
 });

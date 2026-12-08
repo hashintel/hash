@@ -334,12 +334,11 @@ vi.mock("@hashintel/design-system", () => ({
  * what it was given and what its top-bar items would read.
  */
 vi.mock("@hashintel/petrinaut", async () => {
-  const core = await vi.importActual<typeof PetrinautCore>(
-    "@hashintel/petrinaut-core",
-  );
-  const { createContext } = await import("react");
-  const { TopBarContext } =
-    await import("./process-editor/petrinaut-editor/top-bar-context");
+  const [core, { createContext }, { TopBarContext }] = await Promise.all([
+    vi.importActual<typeof PetrinautCore>("@hashintel/petrinaut-core"),
+    import("react"),
+    import("./process-editor/petrinaut-editor/top-bar-context"),
+  ]);
   const ErrorTrackerContext = createContext<ErrorTracker>({
     captureException: () => {},
   });
@@ -452,9 +451,8 @@ vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => {
 
 /** Apollo's hooks over the fake graph; documents and SDK stay real. */
 vi.mock("@apollo/client", async (importOriginal) => {
-  const original = await importOriginal<typeof ApolloClient>();
-  const { useCallback, useEffect, useState, useSyncExternalStore } =
-    await import("react");
+  const [original, { useCallback, useEffect, useState, useSyncExternalStore }] =
+    await Promise.all([importOriginal<typeof ApolloClient>(), import("react")]);
 
   const queryKey = ({
     request: { filter },

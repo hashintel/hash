@@ -60,10 +60,10 @@ const brunchPluginMarker = vi.hoisted(() => ({ id: "brunch" }));
 vi.mock("@sentry/nextjs", () => sentry);
 
 vi.mock("@hashintel/petrinaut", async () => {
-  const core = await vi.importActual<typeof PetrinautCore>(
-    "@hashintel/petrinaut-core",
-  );
-  const { TopBarContext } = await import("./petrinaut-editor/top-bar-context");
+  const [core, { TopBarContext }] = await Promise.all([
+    vi.importActual<typeof PetrinautCore>("@hashintel/petrinaut-core"),
+    import("./petrinaut-editor/top-bar-context"),
+  ]);
   const errorTrackerContext = createContext<ErrorTracker>({
     captureException: () => {},
   });
