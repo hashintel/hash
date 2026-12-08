@@ -22,11 +22,8 @@ export interface BrunchConnection extends ActorHeaderOptions {
   readonly chatEndpoint: string;
   /**
    * Carries every request Brunch makes: Flue's, the browser calls' and the
-   * live-tool stream's. The global `fetch` when omitted.
-   * `useBrunchAssistant` and `BrunchProvider` keep the session when a new
-   * `fetch` identity arrives and send each request through the latest one; a
-   * direct caller of `createBrunchFlueClient` gets a client bound to the
-   * `fetch` it passed.
+   * live-tool stream's. The global `fetch` when omitted. A client keeps the
+   * `fetch` it was created with.
    */
   readonly fetch?: BrunchFetch;
 }

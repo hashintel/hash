@@ -90,9 +90,7 @@ const ConversationAiAssistantPanel = ({
   initialMessage,
   onInitialMessageConsumed,
 }: AiAssistantPanelProps) => {
-  // Kept out of the React Compiler, as before its controller moved into
-  // `usePanelConversation`: compiling the panel is FE-2029's change, not this
-  // extraction's.
+  // TODO(FE-2029): let the panel run under the React Compiler.
   "use no memo";
 
   // The panel owns open state. Voice runs inside the open panel; the plugin
@@ -226,7 +224,7 @@ const ConversationAiAssistantPanel = ({
 
   // The typed composer's Send and Stop go through the conversation runtime;
   // every other send (offered answers, chips, retries, Ledger comments, Voice,
-  // the initial message) stays a host path for now.
+  // the initial message) goes to the controller directly.
   const renderContents = (runtime: {
     send: (text: string) => void;
     stop: () => void;

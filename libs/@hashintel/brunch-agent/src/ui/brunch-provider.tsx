@@ -89,7 +89,6 @@ const BrunchSession = memo(
 
 /** Where Brunch's panel content says it is mounted. */
 interface BrunchShownOn {
-  /** The editor handle the content shows Brunch on. */
   readonly handleId: string;
   /**
    * The document of the last session whose editor the content was seen on,
@@ -109,7 +108,6 @@ export const BrunchProvider = ({
   session,
   children,
 }: {
-  /** Brunch's session, or `null` while the app offers no Brunch. */
   session: BrunchProviderSession | null;
   children: ReactNode | ((state: BrunchProviderState) => ReactNode);
 }) => {

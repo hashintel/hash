@@ -285,9 +285,8 @@ export const conversationViewOf = (
   messages: conversationMessagesOf(inputs),
   isRunning: inputs.isRunning,
   stopPending: inputs.stopPending,
-  // On the bridge the panel can't tell another tab's running turn from its
-  // own (its status comes only from its local stream), so it keeps today's
-  // Stop, shown whenever a reply runs. Telling them apart is the model's (C3).
+  // The panel can't tell another tab's running turn from its own (its status
+  // comes only from its local stream), so Stop shows whenever a reply runs.
   mayStop: inputs.isRunning,
   calls: conversationCallsOf(inputs.messages, inputs.calls),
   outOfDate: inputs.outOfDate,

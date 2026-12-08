@@ -97,18 +97,21 @@ describe("usePanelConversation's notice", () => {
       result.current.source.actions.dismissNotice();
     });
     expect(result.current.source.getView().notice).toBeUndefined();
-    // The failed reply keeps its ending: the dismissal hides only the notice.
-    expect(lastMessageOf(result)).toMatchObject({
+    expect(
+      lastMessageOf(result),
+      "the dismissal hides only the notice, not the failed reply's ending",
+    ).toMatchObject({
       role: "assistant",
       status: { type: "incomplete", reason: "error" },
     });
 
-    // `useChat` keeps its error until the next submit; Clear doesn't bring the
-    // dismissed notice back.
     act(() => {
       result.current.panel.onClearMessages();
     });
-    expect(result.current.source.getView().notice).toBeUndefined();
+    expect(
+      result.current.source.getView().notice,
+      "Clear brings no dismissed notice back while `useChat` keeps its error",
+    ).toBeUndefined();
 
     sendMessages.mockImplementation(async () =>
       failingStream("The stream was lost again."),

@@ -430,7 +430,6 @@ export const useBrunchAssistant = ({
     mutationApproval.coordinator,
     hostSave,
   );
-  // The same gate, read by the panel's conversation view.
   const toolApprovals = useMemo((): PetrinautAiToolApprovals => {
     const { coordinator } = mutationApproval;
     return {

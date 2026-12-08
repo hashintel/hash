@@ -1418,8 +1418,8 @@ export const usePanelConversation = ({
         return false;
       }
       if (!stopRequestedRef.current) {
-        // The follow-up begins a request, which can come after an error: an
-        // earlier failure is no longer the latest.
+        // The follow-up begins a request, which can come after an error, so
+        // that error's failure stops being the latest.
         setFailedReplyId(null);
         // Left pending until the follow-up's own status change lands, so hosts
         // never observe the `ready` between this check and that request.
@@ -2627,7 +2627,6 @@ export const usePanelConversation = ({
     });
   };
 
-  // The conversation view over this controller, for the conversation runtime.
   const displayMessages =
     aiAssistant.mapMessagesForDisplay?.(messages) ?? messages;
   const toolApprovals = aiAssistant.toolApprovals;

@@ -97,8 +97,10 @@ describe("the bridge's message statuses", () => {
     expect(fromRecord).toMatchObject({
       status: { type: "incomplete", reason: "cancelled" },
     });
-    // The envelope carries no ending in its metadata.
-    expect(fromRecord?.metadata).toEqual({});
+    expect(
+      fromRecord?.metadata,
+      "the envelope carries no ending in its metadata",
+    ).toEqual({});
   });
 
   test("a failed reply ends in error, from the latest turn or from the record", () => {
@@ -362,7 +364,6 @@ describe("the bridge's browser calls", () => {
         inputsOf({ messages: [callMessage("output-available")], calls }),
       ).calls.t1,
     ).toEqual({ status: "done" });
-    // A call another page was issued gets no entry, never held-elsewhere.
     expect(
       conversationViewOf(
         inputsOf({
@@ -370,6 +371,7 @@ describe("the bridge's browser calls", () => {
           calls: { ...calls, deliveredHere: () => false },
         }),
       ).calls.t1,
+      "a call delivered to another page gets no entry, never held-elsewhere",
     ).toBeUndefined();
   });
 });
@@ -444,8 +446,10 @@ describe("the bridge's source", () => {
     const second = store.source.getView();
     expect(second).not.toBe(first);
     expect(second.stopPending).toBe(true);
-    // An unchanged message keeps its envelope, so its conversion stays cached.
-    expect(second.messages[0]).toBe(first.messages[0]);
+    expect(
+      second.messages[0],
+      "an unchanged message keeps its envelope, so its conversion stays cached",
+    ).toBe(first.messages[0]);
   });
 
   test("publish tells subscribers once per new view", () => {

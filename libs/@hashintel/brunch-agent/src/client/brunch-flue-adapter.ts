@@ -66,7 +66,6 @@ export const createBrunchFlueAdapter = (
   const adapter = createFlueAiSdkAdapter<PetrinautAiMessage>({
     ...tools,
     ...reporting,
-    // A browser result's metadata stays beside its output, for a block to read.
     mapToolOutput: browserToolOutputWithMetadata,
     metadataSchema: petrinautMessageMetadataSchema,
     projectMetadata: projectBrunchMessageMetadata,
