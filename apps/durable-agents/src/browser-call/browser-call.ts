@@ -24,6 +24,12 @@
  * idempotent per claimant, and moves to another claimant only until the
  * holder calls `startBrowserCall`, immediately before it executes the call.
  *
+ * Either claim holds a lease of `claimLeaseMs`, which the holder renews
+ * (`renewBrowserCall`) while it works. A claim whose lease lapses before it
+ * started is free to claim again, and its capability no longer works; a
+ * started call stays its holder's, but stops holding the turn
+ * (`turnHeldUntil`) until a renewal.
+ *
  * The tool task itself holds an invocation while it waits: a built-in
  * `pi.tool` task cannot end its phase waiting. It is replay-safe so a restart
  * reruns it instead of answering `interrupted`.
@@ -72,6 +78,12 @@ import type { Context } from "@earendil-works/chord/context";
 
 /** Long enough that walking away is not a failure; the doorbell ends an unanswered call then. */
 export const callTtlMs = 24 * 60 * 60_000;
+
+/**
+ * How long a claim holds without renewal: Brunch's rendezvous lease
+ * (`browser-call-rendezvous.ts`). The browser library renews every 5 s.
+ */
+export const claimLeaseMs = 25_000;
 
 /**
  * The output bound of a tool that may show the net (H10): the largest example
@@ -135,6 +147,11 @@ export type BrowserCallRecord = {
   capability: string | null;
   /** Whether a browser has held the capability. */
   claimed: boolean;
+  /**
+   * Until when the current claim holds without a renewal (harness clock):
+   * set by a claim, a start and a renewal; `null` before any claim.
+   */
+  leaseUntil: number | null;
   output: JsonValue;
   metadata: JsonValue;
   /**
@@ -295,33 +312,112 @@ export const isAnsweredUncollected = (record: BrowserCallRecord) =>
 export const isAdmittable = (record: BrowserCallRecord, now: number) =>
   isAwaitingBrowser(record) && now < record.expiresAt;
 
+/** Whether the claim on `record` was taken or renewed recently enough to hold at `now`. */
+export const isLeaseLive = (record: BrowserCallRecord, now: number) =>
+  record.leaseUntil !== null && now < record.leaseUntil;
+
 /**
- * Whether an outcome may still reach the call's turn, so aborting the turn
- * would discard it: a browser holds the call before it expires, or its
- * outcome is committed and not yet delivered.
+ * A claim under the owner's rule whose holder neither started it nor
+ * renewed it in time: free to claim again, its capability void.
  */
+export const isLapsedClaim = (record: BrowserCallRecord, now: number) =>
+  record.status === "claimed" &&
+  record.started === false &&
+  !isLeaseLive(record, now);
+
+/** The lease a claim, start or renewal at `now` takes. */
+const leaseFrom = (now: number) => now + claimLeaseMs;
+
+/**
+ * Whether a renewal at `now` should commit a new lease: only once less than
+ * half the lease remains, so a holder renewing every 5 s writes about every
+ * 15 s rather than on each renewal.
+ */
+const renewalDue = (record: BrowserCallRecord, now: number) =>
+  record.leaseUntil === null || record.leaseUntil - now < claimLeaseMs / 2;
+
+/**
+ * Until when `record` holds its turn, as far as its own record says, or
+ * `undefined` when it does not hold it at `now`:
+ *
+ * - an unclaimed call until it expires;
+ * - a claimed or started call while its lease is live;
+ * - an outcome committed and not yet collected until its task collects it,
+ *   which has no deadline (`Infinity`).
+ */
+export const heldUntil = (
+  record: BrowserCallRecord,
+  now: number,
+): number | undefined => {
+  if (isAnsweredUncollected(record)) return Infinity;
+  if (!isAdmittable(record, now)) return undefined;
+  if (record.status === "pending") return record.expiresAt;
+  return isLeaseLive(record, now)
+    ? Math.min(record.leaseUntil!, record.expiresAt)
+    : undefined;
+};
+
+/** Whether `record` holds its turn at `now` (`heldUntil`). */
 export const isHeld = (record: BrowserCallRecord, now: number) =>
-  (record.status === "claimed" && now < record.expiresAt) ||
-  isAnsweredUncollected(record);
+  heldUntil(record, now) !== undefined;
 
 /** The task delivered the browser's outcome to the tool. */
 const isDelivered = (record: BrowserCallRecord) =>
   record.status === "settled" || record.status === "failure-settled";
 
 /**
- * Whether aborting the turn of `calls` would discard an outcome: one is
- * held (`isHeld`), or was delivered to a tool task that is still live, so
- * Pi has not committed its result, which it does in the commit that ends
- * the task. A call answered before `ownerAtOutcome` was recorded counts as
- * delivered.
+ * When a call of `calls` could next stop holding its turn: the earliest
+ * deadline of a held call (`heldUntil`), or, for an unclaimed call, the end
+ * of a lease a claim taken at `now` would hold, since a claim after this
+ * read moves its deadline there. `Infinity` when a held call has no deadline.
  */
-export const holdsTurn = async (
+const nextHoldChange = (
+  calls: readonly BrowserCallRecord[],
+  now: number,
+): number =>
+  Math.min(
+    ...calls.map((record) => {
+      const until = heldUntil(record, now);
+      if (until === undefined) return Infinity;
+      return record.status === "pending"
+        ? Math.min(until, leaseFrom(now))
+        : until;
+    }),
+  );
+
+/**
+ * Whether aborting the turn of `calls` would discard an outcome, and until
+ * when that answer can stand: `undefined` when nothing holds the turn; the
+ * earliest time a call's hold could end (`nextHoldChange`); or `"settling"`
+ * when a held outcome is on its way into the turn and ends its hold by
+ * itself, soon, at no deadline.
+ *
+ * A call holds the turn by its record (`heldUntil`), or because its outcome
+ * was delivered to a tool task that is still live, so Pi has not committed
+ * its result, which it does in the commit that ends the task. A call
+ * answered before `ownerAtOutcome` was recorded counts as delivered.
+ */
+export const turnHeldUntil = async (
   harness: Harness,
   calls: readonly BrowserCallRecord[],
   now: number,
   context: Context,
+): Promise<number | "settling" | undefined> => {
+  if (calls.some((record) => heldUntil(record, now) === Infinity))
+    return "settling";
+  const until = nextHoldChange(calls, now);
+  if (until !== Infinity) return until;
+  return (await deliveredToLiveTool(harness, calls, context))
+    ? "settling"
+    : undefined;
+};
+
+/** Whether an outcome of `calls` was delivered to a tool task that is still live. */
+const deliveredToLiveTool = async (
+  harness: Harness,
+  calls: readonly BrowserCallRecord[],
+  context: Context,
 ) => {
-  if (calls.some((record) => isHeld(record, now))) return true;
   const owners = new Set<number>(
     calls.flatMap((record) =>
       isDelivered(record) && record.ownerAtOutcome !== undefined
@@ -663,6 +759,7 @@ export const defineWaitingBrowserTool = <
             doorbell: null,
             capability: null,
             claimed: false,
+            leaseUntil: null,
             output: null,
             metadata: null,
             binding,
@@ -808,10 +905,12 @@ export const claimBrowserCall = (
       const record = (await tx.doc(BrowserCallsDoc, conversationId)).calls[
         toolCallId
       ];
-      if (record?.status !== "pending" || !isAdmittable(record, now()))
+      const at = now();
+      if (record?.status !== "pending" || !isAdmittable(record, at))
         return undefined;
       record.status = "claimed";
       record.claimed = true;
+      record.leaseUntil = leaseFrom(at);
       record.capability = randomBytes(32).toString("base64url");
       // Copies: the draft is unusable once the commit settles.
       return {
@@ -843,9 +942,10 @@ export type BrowserCallClaimOutcome =
 /**
  * Claim a call under the owner's claim rule: the claim names its claimant
  * and proves the tab's editor binding. A retried claim by the same claimant
- * returns the same capability, so a lost response does not strand the call.
- * Another claimant takes the call, with a fresh capability, only while it
- * has not started.
+ * returns the same capability and renews its lease, so a lost response does
+ * not strand the call. Another claimant takes the call, with a fresh
+ * capability, only while it has not started; so does the same claimant once
+ * its lease lapsed (`isLapsedClaim`), since that capability is void.
  */
 export const claimBrowserCallAs = (
   harness: Harness,
@@ -864,20 +964,28 @@ export const claimBrowserCallAs = (
       if (record.binding === undefined || record.binding === null)
         return { status: "wrong-binding" };
       if (record.binding !== binding) return { status: "wrong-binding" };
-      if (!isAdmittable(record, now())) return { status: "ended" };
+      const at = now();
+      if (!isAdmittable(record, at)) return { status: "ended" };
       if (record.status === "claimed") {
         // A single-shot claim (`started` absent) has no start step: it counts as started.
         if (record.started !== false) return { status: "started" };
-        if (record.claimant === claimant && record.capability !== null)
+        if (
+          record.claimant === claimant &&
+          record.capability !== null &&
+          !isLapsedClaim(record, at)
+        ) {
+          record.leaseUntil = leaseFrom(at);
           return {
             status: "claimed",
             claim: claimOf(record, record.capability),
           };
+        }
       }
       record.status = "claimed";
       record.claimed = true;
       record.started = false;
       record.claimant = claimant;
+      record.leaseUntil = leaseFrom(at);
       record.capability = randomBytes(32).toString("base64url");
       return { status: "claimed", claim: claimOf(record, record.capability) };
     }, context),
@@ -889,18 +997,27 @@ export type BrowserCallProof = {
   readonly binding: string;
 };
 
-/** The claimed call `proof` holds, if it holds one. */
+/** Whether `record`'s claim still works at `now`: admittable and not lapsed (`isLapsedClaim`). */
+const isClaimLive = (record: BrowserCallRecord, now: number) =>
+  record.status === "claimed" &&
+  isAdmittable(record, now) &&
+  !isLapsedClaim(record, now);
+
+/** The claimed call `proof` holds at `now`, if it holds one (`isClaimLive`). */
 const heldCall = (
   record: BrowserCallRecord | undefined,
   proof: BrowserCallProof,
+  now: number,
 ): record is BrowserCallRecord =>
-  record?.status === "claimed" &&
+  record !== undefined &&
   record.capability === proof.capability &&
-  (record.binding ?? undefined) === proof.binding;
+  (record.binding ?? undefined) === proof.binding &&
+  isClaimLive(record, now);
 
 /**
- * The holder says it is about to execute the call. Idempotent; after it the
- * call is never re-claimable. Refused unless `proof` holds the claim.
+ * The holder says it is about to execute the call, which renews its lease.
+ * Idempotent; after it the call is never re-claimable. Refused unless
+ * `proof` holds the claim.
  */
 export const startBrowserCall = (
   harness: Harness,
@@ -910,19 +1027,25 @@ export const startBrowserCall = (
   context: Context,
   now: () => number,
 ) =>
-  harness.commit(async (tx): Promise<"started" | "refused"> => {
-    const record = (await tx.doc(BrowserCallsDoc, conversationId)).calls[
-      toolCallId
-    ];
-    if (!heldCall(record, proof) || !isAdmittable(record, now()))
-      return "refused";
-    record.started = true;
-    return "started";
-  }, context);
+  withBrowserClaimDecision(harness, () =>
+    harness.commit(async (tx): Promise<"started" | "refused"> => {
+      const record = (await tx.doc(BrowserCallsDoc, conversationId)).calls[
+        toolCallId
+      ];
+      const at = now();
+      if (!heldCall(record, proof, at)) return "refused";
+      record.started = true;
+      record.leaseUntil = leaseFrom(at);
+      return "started";
+    }, context),
+  );
 
 /**
- * The holder is still working on the call. A call's expiry is the doorbell's
- * (`callTtlMs`), not a lease, so this only confirms the claim still holds.
+ * The holder is still working on the call: renew its lease. Refused unless
+ * `proof` holds the claim. A renewal commits only once less than half the
+ * lease remains (`renewalDue`); before then it confirms the claim holds.
+ * A started call whose lease lapsed is still its holder's, and a renewal
+ * makes it hold the turn again.
  */
 export const renewBrowserCall = async (
   harness: Harness,
@@ -935,7 +1058,19 @@ export const renewBrowserCall = async (
   const record = (
     await harness.snapshot(BrowserCallsDoc, conversationId, context)
   )?.calls[toolCallId];
-  return heldCall(record, proof) && isAdmittable(record, now());
+  if (!heldCall(record, proof, now())) return false;
+  if (!renewalDue(record, now())) return true;
+  return withBrowserClaimDecision(harness, () =>
+    harness.commit(async (tx) => {
+      const current = (await tx.doc(BrowserCallsDoc, conversationId)).calls[
+        toolCallId
+      ];
+      const at = now();
+      if (!heldCall(current, proof, at)) return false;
+      current.leaseUntil = leaseFrom(at);
+      return true;
+    }, context),
+  );
 };
 
 /** A browser's result for a call it claimed, as Brunch's panel posts it. */
@@ -1033,7 +1168,7 @@ export const finishBrowserCall = async (
         .calls[result.toolCallId];
       if (!carriesClaim(record, result)) return undefined;
       if (hasCommittedResult(record)) return null;
-      if (record.status === "claimed" && isAdmittable(record, now())) {
+      if (isClaimLive(record, now())) {
         record.status = "finished";
         record.output = (result.output ?? null) as JsonValue;
         record.metadata = (result.metadata ?? null) as JsonValue;
@@ -1073,7 +1208,7 @@ export const failBrowserCall = async (
         .calls[failure.toolCallId];
       if (!carriesClaim(record, failure)) return undefined;
       if (hasCommittedFailure(record)) return null;
-      if (record.status === "claimed" && isAdmittable(record, now())) {
+      if (isClaimLive(record, now())) {
         record.status = "failed";
         record.failure =
           record.started === true && failure.disposition !== "failed"

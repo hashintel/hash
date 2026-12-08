@@ -36,6 +36,7 @@ import {
   type BrowserCallStatus,
   claimBrowserCall,
   claimBrowserCallAs,
+  claimLeaseMs,
   failBrowserCall,
   finishBrowserCall,
   hasCommittedFailure,
@@ -44,6 +45,7 @@ import {
   isAnsweredUncollected,
   isAwaitingBrowser,
   isHeld,
+  isLapsedClaim,
   renewBrowserCall,
   startBrowserCall,
   withBrowserClaimDecision,
@@ -72,6 +74,8 @@ const recordIn = (status: BrowserCallStatus): BrowserCallRecord => ({
       ? null
       : capability,
   claimed: status !== "pending",
+  // A claim's lease runs to the deadline, so the table reads the deadline alone.
+  leaseUntil: status === "pending" ? null : expiresAt,
   output: null,
   metadata: null,
   binding,
@@ -290,10 +294,208 @@ test.each(statuses)("%s falls in the categories its readers ask", (status) => {
     awaiting: status === "pending" || status === "claimed",
     answeredUncollected: status === "finished" || status === "failed",
     admittable: [status === "pending" || status === "claimed", false],
+    // An unclaimed call holds its turn until it expires; a claim while its lease is live.
     held: [
-      status === "claimed" || status === "finished" || status === "failed",
+      status === "pending" ||
+        status === "claimed" ||
+        status === "finished" ||
+        status === "failed",
       status === "finished" || status === "failed",
     ],
+  });
+});
+
+describe("a claim's lease", () => {
+  /** A pending call, expiring well after several leases, claimed by `tab-1` at 0 through `claimBrowserCallAs`. */
+  const claimedAtZero = async () => {
+    const opened = await openWith("pending");
+    await opened.harness.commit(async (tx) => {
+      const { calls } = await tx.doc(BrowserCallsDoc, opened.conversationId);
+      calls[toolCallId]!.expiresAt = 100 * claimLeaseMs;
+    }, context);
+    const claimed = await claimBrowserCallAs(
+      opened.harness,
+      opened.conversationId,
+      toolCallId,
+      { claimant: "tab-1", binding },
+      context,
+      clocks.live,
+    );
+    if (claimed.status !== "claimed") throw new Error(claimed.status);
+    const record = async () =>
+      (await opened.harness.snapshot(
+        BrowserCallsDoc,
+        opened.conversationId,
+        context,
+      ))!.calls[toolCallId]!;
+    const holder = { capability: claimed.claim.capability, binding };
+    const answer = { toolName: "setNetTitle", canonicalInput: input, binding };
+    return { ...opened, holder, answer, record };
+  };
+  const lapsed = () => claimLeaseMs;
+
+  test("lapses unrenewed: the call is claimable again, and the old capability no longer starts, renews, finishes or fails it", async () => {
+    const { harness, conversationId, holder, answer, record } =
+      await claimedAtZero();
+    try {
+      expect((await record()).leaseUntil).toBe(claimLeaseMs);
+      expect(isLapsedClaim(await record(), claimLeaseMs - 1)).toBe(false);
+      expect(isLapsedClaim(await record(), claimLeaseMs)).toBe(true);
+      expect(isHeld(await record(), claimLeaseMs)).toBe(false);
+      expect(
+        await startBrowserCall(
+          harness,
+          conversationId,
+          toolCallId,
+          holder,
+          context,
+          lapsed,
+        ),
+      ).toBe("refused");
+      expect(
+        await renewBrowserCall(
+          harness,
+          conversationId,
+          toolCallId,
+          holder,
+          context,
+          lapsed,
+        ),
+      ).toBe(false);
+      expect(
+        await finishBrowserCall(
+          harness,
+          {
+            conversationId,
+            toolCallId,
+            ...answer,
+            ...holder,
+            output: { applied: true },
+          },
+          context,
+          lapsed,
+        ),
+      ).toBe("not-issued");
+      expect(
+        await failBrowserCall(
+          harness,
+          {
+            conversationId,
+            toolCallId,
+            ...answer,
+            ...holder,
+            disposition: "unstarted",
+          },
+          context,
+          lapsed,
+        ),
+      ).toBe("not-issued");
+      expect((await record()).status).toBe("claimed");
+
+      // The same tab claims afresh: a new capability, a new lease.
+      const reclaimed = await claimBrowserCallAs(
+        harness,
+        conversationId,
+        toolCallId,
+        { claimant: "tab-1", binding },
+        context,
+        lapsed,
+      );
+      expect(reclaimed.status).toBe("claimed");
+      expect(
+        reclaimed.status === "claimed" && reclaimed.claim.capability,
+      ).not.toBe(holder.capability);
+      expect((await record()).leaseUntil).toBe(2 * claimLeaseMs);
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test("is kept by renewals, which commit only once less than half of it remains", async () => {
+    const { harness, conversationId, holder, record } = await claimedAtZero();
+    const renewAt = (at: number) =>
+      renewBrowserCall(
+        harness,
+        conversationId,
+        toolCallId,
+        holder,
+        context,
+        () => at,
+      );
+    try {
+      // More than half remains: confirmed, not written.
+      expect(await renewAt(5_000)).toBe(true);
+      expect((await record()).leaseUntil).toBe(claimLeaseMs);
+      // Less than half remains: extended from the renewal.
+      expect(await renewAt(15_000)).toBe(true);
+      expect((await record()).leaseUntil).toBe(15_000 + claimLeaseMs);
+      // Renewed every 5 s, the claim outlives many leases.
+      for (let at = 20_000; at <= 4 * claimLeaseMs; at += 5_000)
+        // eslint-disable-next-line no-await-in-loop -- Each renewal follows the last, as a tab's do.
+        expect(await renewAt(at)).toBe(true);
+      expect(isLapsedClaim(await record(), 4 * claimLeaseMs + 1)).toBe(false);
+      expect(isHeld(await record(), 4 * claimLeaseMs + 1)).toBe(true);
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test("once started, a lapsed lease stops holding the turn but keeps the call its holder's", async () => {
+    const { harness, conversationId, holder, answer, record } =
+      await claimedAtZero();
+    try {
+      expect(
+        await startBrowserCall(
+          harness,
+          conversationId,
+          toolCallId,
+          holder,
+          context,
+          () => 1_000,
+        ),
+      ).toBe("started");
+      const afterLease = () => 1_000 + claimLeaseMs;
+      expect(isHeld(await record(), afterLease())).toBe(false);
+      expect(
+        (
+          await claimBrowserCallAs(
+            harness,
+            conversationId,
+            toolCallId,
+            { claimant: "tab-2", binding },
+            context,
+            afterLease,
+          )
+        ).status,
+      ).toBe("started");
+      expect(
+        await renewBrowserCall(
+          harness,
+          conversationId,
+          toolCallId,
+          holder,
+          context,
+          afterLease,
+        ),
+      ).toBe(true);
+      expect(isHeld(await record(), afterLease())).toBe(true);
+      expect(
+        await finishBrowserCall(
+          harness,
+          {
+            conversationId,
+            toolCallId,
+            ...answer,
+            ...holder,
+            output: { applied: true },
+          },
+          context,
+          () => 3 * claimLeaseMs,
+        ),
+      ).toBe("settled");
+    } finally {
+      await harness.close(context);
+    }
   });
 });
 

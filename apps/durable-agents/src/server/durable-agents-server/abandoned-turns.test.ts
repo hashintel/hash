@@ -22,7 +22,10 @@ import {
   BrowserCallsDoc,
   type BrowserCallStatus,
   claimBrowserCall,
+  claimBrowserCallAs,
+  claimLeaseMs,
   finishBrowserCall,
+  renewBrowserCall,
   setNetTitleTool,
 } from "../../browser-call/browser-call";
 import { createAbandonedTurns } from "./abandoned-turns";
@@ -97,6 +100,7 @@ const runDiscardingTurn = async (harness: Harness, root: Conversation) => {
 };
 
 const discardedCallId = "discarded-call";
+const seededBinding = "binding-1";
 
 /**
  * A conversation from the production registry on MemoryStorage whose turn is
@@ -203,8 +207,16 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
     return {
       turns,
       live: () => harness.snapshot(LiveDoc, root.id, context),
-      /** Record a browser call of the turn in `status`, expiring `expiresInMs` from now. */
-      seedCall: (status: BrowserCallStatus, expiresInMs: number) =>
+      /**
+       * Record a browser call of the turn in `status`, expiring `expiresInMs`
+       * from now; a claimed one with a lease of `leaseInMs` from now, started
+       * when `started` says so.
+       */
+      seedCall: (
+        status: BrowserCallStatus,
+        expiresInMs: number,
+        { leaseInMs, started }: { leaseInMs?: number; started?: boolean } = {},
+      ) =>
         harness.commit(async (tx) => {
           const { calls } = await tx.doc(BrowserCallsDoc, root.id);
           calls.seeded = {
@@ -216,12 +228,35 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
             expiresAt: Date.now() + expiresInMs,
             task: 0,
             doorbell: null,
-            capability: null,
+            capability: status === "claimed" ? "capability" : null,
             claimed: status !== "pending",
+            leaseUntil: leaseInMs === undefined ? null : Date.now() + leaseInMs,
             output: null,
             metadata: null,
+            binding: seededBinding,
+            ...(started === undefined ? {} : { started, claimant: "tab-1" }),
           };
         }, context),
+      /** Claim the seeded call as a tab would, under the owner's claim rule. */
+      claimSeeded: () =>
+        claimBrowserCallAs(
+          harness,
+          root.id,
+          "seeded",
+          { claimant: "tab-1", binding: seededBinding },
+          context,
+          Date.now,
+        ),
+      /** Renew the seeded call's lease with `capability`, as a tab does every 5 s. */
+      renewSeeded: (capability: string) =>
+        renewBrowserCall(
+          harness,
+          root.id,
+          "seeded",
+          { capability, binding: seededBinding },
+          context,
+          Date.now,
+        ),
       /** Whether the turn still runs, and why its last run failed, if it did. */
       outcome: async () => {
         const live = await harness.snapshot(LiveDoc, root.id, context);
@@ -266,10 +301,30 @@ test("an unwatched live turn is aborted", async () => {
   }
 });
 
+const liveLease = { leaseInMs: 60_000 };
+const lapsedLease = { leaseInMs: 0 };
+
 test.each([
-  { status: "pending", expiresInMs: 60_000, aborted: true },
-  { status: "claimed", expiresInMs: 60_000, aborted: false },
-  { status: "claimed", expiresInMs: 0, aborted: true },
+  // An unwatched, unclaimed call gets its full wait.
+  { status: "pending", expiresInMs: 60_000, aborted: false },
+  { status: "pending", expiresInMs: 0, aborted: true },
+  { status: "claimed", expiresInMs: 60_000, ...liveLease, aborted: false },
+  { status: "claimed", expiresInMs: 60_000, ...lapsedLease, aborted: true },
+  { status: "claimed", expiresInMs: 0, ...liveLease, aborted: true },
+  {
+    status: "claimed",
+    expiresInMs: 60_000,
+    ...lapsedLease,
+    started: true,
+    aborted: true,
+  },
+  {
+    status: "claimed",
+    expiresInMs: 60_000,
+    ...liveLease,
+    started: true,
+    aborted: false,
+  },
   { status: "finished", expiresInMs: 60_000, aborted: false },
   { status: "finished", expiresInMs: 0, aborted: false },
   { status: "failed", expiresInMs: 0, aborted: false },
@@ -279,11 +334,11 @@ test.each([
   { status: "expired", expiresInMs: 0, aborted: true },
   { status: "stopped", expiresInMs: 60_000, aborted: true },
 ] as const)(
-  "a $status call expiring in $expiresInMs ms leaves the unwatched turn aborted=$aborted",
-  async ({ status, expiresInMs, aborted }) => {
+  "a $status call (started=$started) expiring in $expiresInMs ms, leased for $leaseInMs ms, leaves the unwatched turn aborted=$aborted",
+  async ({ status, expiresInMs, aborted, ...lease }) => {
     const fixture = await openWaitingTurn();
     try {
-      await fixture.seedCall(status, expiresInMs);
+      await fixture.seedCall(status, expiresInMs, lease);
       fixture.turns.opened(chatId);
       await vi.advanceTimersByTimeAsync(timeoutMs * 4);
       expect((await fixture.outcome()).running).toBe(!aborted);
@@ -292,6 +347,87 @@ test.each([
     }
   },
 );
+
+test("an unclaimed call holds the unwatched turn until it expires, rechecked about once a lease", async () => {
+  const fixture = await openWaitingTurn();
+  try {
+    const expiresInMs = 4 * claimLeaseMs;
+    await fixture.seedCall("pending", expiresInMs);
+    fixture.turns.opened(chatId);
+    await vi.advanceTimersByTimeAsync(expiresInMs - timeoutMs);
+    expect((await fixture.outcome()).running).toBe(true);
+    // Not once a second: once a lease, the soonest a claim taken now could lapse.
+    expect(fixture.ownershipChecks()).toBeLessThanOrEqual(5);
+    await vi.advanceTimersByTimeAsync(claimLeaseMs);
+    expect(await fixture.outcome()).toEqual({
+      running: false,
+      failure: "aborted",
+    });
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("a dead tab's claim releases the unwatched turn once its lease lapses, without a check every second", async () => {
+  const fixture = await openWaitingTurn();
+  try {
+    await fixture.seedCall("pending", 24 * 60 * 60_000);
+    expect((await fixture.claimSeeded()).status).toBe("claimed");
+    fixture.turns.opened(chatId);
+    await vi.advanceTimersByTimeAsync(claimLeaseMs - timeoutMs);
+    expect((await fixture.outcome()).running).toBe(true);
+    await vi.advanceTimersByTimeAsync(2 * timeoutMs);
+    expect(await fixture.outcome()).toEqual({
+      running: false,
+      failure: "aborted",
+    });
+    expect(fixture.ownershipChecks()).toBeLessThanOrEqual(3);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("a claim taken after a check found the call unclaimed still releases the turn within two leases of the tab dying", async () => {
+  const fixture = await openWaitingTurn();
+  try {
+    await fixture.seedCall("pending", 24 * 60 * 60_000);
+    fixture.turns.opened(chatId);
+    await vi.advanceTimersByTimeAsync(timeoutMs * 2);
+    expect(fixture.ownershipChecks()).toBe(1);
+    expect((await fixture.claimSeeded()).status).toBe("claimed");
+    await vi.advanceTimersByTimeAsync(2 * claimLeaseMs);
+    expect(await fixture.outcome()).toEqual({
+      running: false,
+      failure: "aborted",
+    });
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("a renewed claim keeps holding the unwatched turn; once renewals stop, its lease lapses and the turn is aborted", async () => {
+  const fixture = await openWaitingTurn();
+  try {
+    await fixture.seedCall("pending", 24 * 60 * 60_000);
+    const claimed = await fixture.claimSeeded();
+    if (claimed.status !== "claimed") throw new Error(claimed.status);
+    fixture.turns.opened(chatId);
+    for (let renewal = 0; renewal < 12; renewal++) {
+      // eslint-disable-next-line no-await-in-loop -- Each renewal follows the last one's wait, as a tab's do.
+      await vi.advanceTimersByTimeAsync(5_000);
+      // eslint-disable-next-line no-await-in-loop
+      expect(await fixture.renewSeeded(claimed.claim.capability)).toBe(true);
+    }
+    expect((await fixture.outcome()).running).toBe(true);
+    await vi.advanceTimersByTimeAsync(claimLeaseMs + timeoutMs);
+    expect(await fixture.outcome()).toEqual({
+      running: false,
+      failure: "aborted",
+    });
+  } finally {
+    await fixture.close();
+  }
+});
 
 test("an unwatched turn after one aborted with an answered call is still aborted", async () => {
   const fixture = await openWaitingTurn({ afterDiscardingTurn: true });

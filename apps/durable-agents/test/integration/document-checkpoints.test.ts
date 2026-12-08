@@ -117,6 +117,7 @@ const callStages = (index: number): Partial<BrowserCallRecord>[] => [
     capability: `capability-${index}`,
     claimed: true,
     claimant: "tab-1",
+    leaseUntil: index + 25_000,
   },
   { started: true },
   {
@@ -154,6 +155,7 @@ const runBrowserCalls = async (harness: Harness) => {
           doorbell: null,
           capability: null,
           claimed: false,
+          leaseUntil: null,
           output: null,
           metadata: null,
           binding: "binding",

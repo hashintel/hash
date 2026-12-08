@@ -155,6 +155,7 @@ export const setNetTitleAsyncTool = defineTool({
         doorbell: null,
         capability: null,
         claimed: false,
+        leaseUntil: null,
         output: null,
         metadata: null,
       };

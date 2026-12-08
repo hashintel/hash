@@ -47,6 +47,7 @@ import {
   BrowserCallsDoc,
   browserToolName,
   claimBrowserCall,
+  claimLeaseMs,
   finishBrowserCall,
 } from "../browser-call/browser-call";
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
@@ -217,10 +218,22 @@ const openConversation = async (
   return conversation;
 };
 
-/** Claim the call as the panel does after `onToolCall`, retrying until it is issued. */
+/**
+ * Claim the call as the panel does after `onToolCall`, retrying until it is
+ * issued. With `leaseLeftMs`, the claim is taken as if a lease ago, so its
+ * lease ends that long from now: 0 for a tab that died at once.
+ */
 const claimAsBrowser = async (
   server: ReturnType<typeof openChat>["server"],
+  {
+    callId = toolCallId,
+    leaseLeftMs,
+  }: { callId?: string; leaseLeftMs?: number } = {},
 ) => {
+  const claimedAt =
+    leaseLeftMs === undefined
+      ? Date.now
+      : () => Date.now() - claimLeaseMs + leaseLeftMs;
   for (;;) {
     // The tool task issues the call after the assistant entry commits; Brunch's panel retries its 404 too.
     // eslint-disable-next-line no-await-in-loop
@@ -229,9 +242,9 @@ const claimAsBrowser = async (
     const claim = await claimBrowserCall(
       harness,
       root.id,
-      toolCallId,
+      callId,
       context,
-      Date.now,
+      claimedAt,
     );
     if (claim !== undefined) return { harness, root, claim };
     // eslint-disable-next-line no-await-in-loop
@@ -1283,6 +1296,8 @@ test.each([true, false])(
     }).catch(() => undefined);
     try {
       await accepted.promise;
+      // Unheld: the tab claimed the call and died, so its lease has lapsed.
+      if (!held) await claimAsBrowser(server, { leaseLeftMs: 0 });
       client.abort();
       await detached.promise;
       release.resolve();
@@ -1332,7 +1347,7 @@ test.each([true, false])(
   /* eslint-enable vitest/no-conditional-expect */
 );
 
-test("settling a held claim lets the sweep reconsider a later unclaimed call", async () => {
+test("settling a held claim lets the sweep reconsider a later call whose claim lapsed", async () => {
   const nextCall = "call-2";
   const { server, transport } = openChat({
     responses: [
@@ -1346,7 +1361,10 @@ test("settling a held claim lets the sweep reconsider a later unclaimed call", a
   });
   const stream = recorder(await send(transport));
   await stream.until(({ type }) => type === "tool-input-available");
-  const { harness, root, claim } = await claimAsBrowser(server);
+  // The sweep finds this claim held, and looks again when its lease ends, after it settles.
+  const { harness, root, claim } = await claimAsBrowser(server, {
+    leaseLeftMs: abandonedTurnMs * 6,
+  });
   await stream.cancel();
   await sleep(abandonedTurnMs * 2);
   await finishBrowserCall(
@@ -1362,6 +1380,7 @@ test("settling a held claim lets the sweep reconsider a later unclaimed call", a
     context,
     Date.now,
   );
+  await claimAsBrowser(server, { callId: nextCall, leaseLeftMs: 0 });
   await eventually(async () => {
     const call = (await harness.snapshot(BrowserCallsDoc, root.id, context))
       ?.calls[nextCall];
@@ -1385,10 +1404,21 @@ test("closing a live Harness interrupts its response rather than ending the subm
   ).toBe(false);
 });
 
-test("an unwatched turn whose call nobody claimed is aborted after the timeout", async () => {
+test("an unwatched turn whose call nobody claimed is held past the timeout", async () => {
   const { server, transport } = openChat({ limits: { abandonedTurnMs } });
   const stream = recorder(await send(transport));
   await stream.until(({ type }) => type === "tool-input-available");
+  await stream.cancel();
+
+  await sleep(abandonedTurnMs * 4);
+  expect((await liveOf(server))?.run).toBeDefined();
+});
+
+test("an unwatched turn whose call's claim lapsed is aborted after the timeout", async () => {
+  const { server, transport } = openChat({ limits: { abandonedTurnMs } });
+  const stream = recorder(await send(transport));
+  await stream.until(({ type }) => type === "tool-input-available");
+  await claimAsBrowser(server, { leaseLeftMs: 0 });
   await stream.cancel();
 
   const live = await eventually(async () => {
@@ -1499,6 +1529,8 @@ test("a HEAD request is refused before any route runs, so it follows no turn", a
   try {
     const stream = recorder(await send(transport));
     await stream.until(({ type }) => type === "tool-input-available");
+    // A tab claimed the call and died, so the call holds nothing.
+    await claimAsBrowser(server, { leaseLeftMs: 0 });
     await stream.cancel();
 
     const base = `http://127.0.0.1:${listener.port}`;
