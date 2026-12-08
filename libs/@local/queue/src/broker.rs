@@ -272,10 +272,17 @@ impl Broker {
         if let Some(report) = failure {
             self.retry_or_park::<Q, E>(delivery, report).await?;
         }
-        delivery
+        let acknowledged = delivery
             .ack(BasicAckOptions::default())
             .await
             .change_context(QueueError::Consume)?;
+        if !acknowledged {
+            tracing::warn!(
+                queue = Q::name(),
+                "acknowledgement not sent because the channel closed, the broker delivers the job \
+                 again"
+            );
+        }
         Ok(())
     }
 
