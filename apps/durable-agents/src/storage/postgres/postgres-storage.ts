@@ -510,6 +510,13 @@ export const claimPostgresStorage = (
 ): Promise<PostgresStorage | undefined> =>
   openStorage(options, { staleMs: options.staleMs });
 
+/**
+ * The key of a process's advisory lock in a schema, which its heartbeat, its release and a claim of a storage it owns
+ * take for their transaction, so a claim decides on the heartbeat that is there and none changes until it commits.
+ */
+export const processLockKey = (tables: PostgresTables, processId: string) =>
+  `${tables.durableProcesses} ${processId}`;
+
 /** `openPostgresStorage`, or with `claim` `claimPostgresStorage`. */
 const openStorage = async (
   options: OpenPostgresStorageOptions,
@@ -551,10 +558,17 @@ const openStorage = async (
           locked.owner_process !== null &&
           locked.owner_process !== ownerProcess
         ) {
+          // The owner's lock, which its heartbeat and release take too, so none lands between this check and the
+          // transfer, row or no row; the check reads what the last of them committed, by the clock once it is held.
+          await client.query(
+            `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+            [processLockKey(tables, locked.owner_process)],
+          );
           const live = await get<{ live: number }>(
             client,
             `SELECT 1 AS live FROM ${tables.durableProcesses}
-              WHERE process_id = $1 AND heartbeat_at > now() - make_interval(secs => $2::double precision / 1000)`,
+              WHERE process_id = $1
+                AND heartbeat_at > clock_timestamp() - make_interval(secs => $2::double precision / 1000)`,
             [locked.owner_process, claim.staleMs],
           );
           if (live !== undefined) return undefined;
@@ -678,7 +692,7 @@ const ignoreClientError = () => {};
  * Run `run` in one transaction on a pool client. `onCommit` runs as `COMMIT` is about to be sent: from then on the
  * transaction's outcome is unknown when the call rejects.
  */
-const inTransaction = async <T>(
+export const inTransaction = async <T>(
   pool: Pool,
   begin: string,
   run: (client: PoolClient) => Promise<T>,

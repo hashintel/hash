@@ -7,7 +7,11 @@ import { createPostgresTables } from "./postgres-migrations";
  * `durable_processes`. Another process passes over a storage whose owner's heartbeat is fresh, since opening it would
  * take ownership from a process that is still running it, and picks it up once that heartbeat is stale or gone.
  */
-import { migratePostgresSchema } from "./postgres-storage";
+import {
+  inTransaction,
+  migratePostgresSchema,
+  processLockKey,
+} from "./postgres-storage";
 
 import type { Pool } from "pg";
 
@@ -20,29 +24,46 @@ export type PostgresWakesOptions = {
   readonly keyPrefix: string;
 };
 
-/** A process's heartbeat row in `durable_processes`, which vouches for the storages it owns while it is fresh. */
+/**
+ * A process's heartbeat row in `durable_processes`, which vouches for the storages it owns while it is fresh.
+ *
+ * Each write takes the process's advisory lock (`processLockKey`), which a claim of one of its storages holds while it
+ * decides, so a renewal or release lands wholly before or after that decision.
+ */
 export const postgresProcessHeartbeat = (
   options: Pick<PostgresWakesOptions, "pool" | "schema" | "processId">,
 ) => {
   const { pool, schema, processId } = options;
   const tables = createPostgresTables(schema);
   return {
-    /** Record that this process is alive, now by the database's clock. */
+    /** Record that this process is alive, by the database's clock once its lock is held. */
     heartbeat: async () => {
       await migratePostgresSchema({ pool, schema });
-      await pool.query(
-        `INSERT INTO ${tables.durableProcesses} (process_id, heartbeat_at) VALUES ($1, now())
-          ON CONFLICT (process_id) DO UPDATE SET heartbeat_at = excluded.heartbeat_at`,
-        [processId],
-      );
+      await inTransaction(pool, "BEGIN", async (client) => {
+        await client.query(
+          `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+          [processLockKey(tables, processId)],
+        );
+        await client.query(
+          `INSERT INTO ${tables.durableProcesses} (process_id, heartbeat_at) VALUES ($1, clock_timestamp())
+              ON CONFLICT (process_id) DO UPDATE SET heartbeat_at = excluded.heartbeat_at`,
+          [processId],
+        );
+      });
     },
 
     /** Forget this process's heartbeat, once it has closed its storages, so others need not wait for it to go stale. */
     release: async () => {
-      await pool.query(
-        `DELETE FROM ${tables.durableProcesses} WHERE process_id = $1`,
-        [processId],
-      );
+      await inTransaction(pool, "BEGIN", async (client) => {
+        await client.query(
+          `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+          [processLockKey(tables, processId)],
+        );
+        await client.query(
+          `DELETE FROM ${tables.durableProcesses} WHERE process_id = $1`,
+          [processId],
+        );
+      });
     },
   };
 };
