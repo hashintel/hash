@@ -59,8 +59,13 @@ vi.mock("../shared/get-decision.js", () => ({ getDecision: vi.fn() }));
 const entityIdOf = (index: number) =>
   `${webId}~00000000-0000-4000-8000-${String(index).padStart(12, "0")}` as EntityId;
 
-/** Answers the graph query with these entities, each an Organization with a name. */
-const mockGraph = (entityIds: EntityId[]) => {
+/** Answers the graph query with these entities, each an Organization with a name unless given other properties. */
+const mockGraph = (
+  entityIds: EntityId[],
+  propertiesOf: (entityId: EntityId) => object = (entityId) => ({
+    Name: `Company ${entityId.slice(-2)}`,
+  }),
+) => {
   vi.mocked(queryEntitySubgraph).mockResolvedValueOnce({
     subgraph: { roots: entityIds.map((entityId) => ({ baseId: entityId })) },
   } as unknown as Awaited<ReturnType<typeof queryEntitySubgraph>>);
@@ -69,7 +74,7 @@ const mockGraph = (entityIds: EntityId[]) => {
     entities: entityIds.map((entityId) => ({
       entityId,
       entityTypes: ["Organization"],
-      properties: { Name: `Company ${entityId.slice(-2)}` },
+      properties: propertiesOf(entityId) as Record<string, string>,
       links: [],
       draft: false,
       webUuid: webId,
@@ -288,6 +293,64 @@ describe("classifyAction", () => {
       contents: [],
     });
     expect(queryEntitySubgraph).not.toHaveBeenCalled();
+    expect(getDecision).not.toHaveBeenCalled();
+  });
+
+  it("classifies entities that fill the limit exactly, and fails for one more character, without calling the model", async () => {
+    const entityIds = [entityIdOf(1), entityIdOf(2)];
+    const fixedCharacters =
+      "Which category do these entities belong in, taken together? Each is given as the titles of its types and its properties keyed by title."
+        .length + "PersonSomeone's own addressOrganisationOther".length;
+    const padding =
+      maxClassifyCharacters -
+      fixedCharacters -
+      JSON.stringify([
+        { entityTypes: ["Organization"], properties: { Name: "" } },
+        { entityTypes: ["Organization"], properties: { Name: "Company 02" } },
+      ]).length;
+    const padFirst = (extra: number) => (entityId: EntityId) => ({
+      Name:
+        entityId === entityIdOf(1)
+          ? "x".repeat(padding + extra)
+          : `Company ${entityId.slice(-2)}`,
+    });
+
+    mockGraph(entityIds, padFirst(0));
+    answerWith("Organisation", 0.9);
+
+    expect(await run({ entities: entityIds })).toMatchObject({
+      code: StatusCode.Ok,
+    });
+    expect(firstCall().input.length + fixedCharacters).toBe(
+      maxClassifyCharacters,
+    );
+
+    vi.mocked(getDecision).mockReset();
+    mockGraph(entityIds, padFirst(1));
+
+    expect(await run({ entities: entityIds })).toMatchObject({
+      code: StatusCode.InvalidArgument,
+      message: expect.stringContaining(
+        "at least 70,001 characters, but at most 70,000 fit",
+      ) as string,
+    });
+    expect(getDecision).not.toHaveBeenCalled();
+  });
+
+  it("stops encoding entities at the first that goes over the limit", async () => {
+    const entityIds = [entityIdOf(1), entityIdOf(2)];
+    const encodeSecond = vi.fn(() => ({}));
+
+    mockGraph(entityIds, (entityId) =>
+      entityId === entityIdOf(1)
+        ? { Name: "x".repeat(maxClassifyCharacters) }
+        : { toJSON: encodeSecond },
+    );
+
+    expect(await run({ entities: entityIds })).toMatchObject({
+      code: StatusCode.InvalidArgument,
+    });
+    expect(encodeSecond).not.toHaveBeenCalled();
     expect(getDecision).not.toHaveBeenCalled();
   });
 

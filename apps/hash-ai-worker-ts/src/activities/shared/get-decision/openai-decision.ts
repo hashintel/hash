@@ -5,7 +5,16 @@ import type { ChoiceQuestion, VendorDecision } from "./types.js";
 /** The only model the Decisions API supports. */
 export const openAiDecisionModel = "gpt-6-luna";
 
-const url = "https://api.openai.com/v1/decisions";
+/**
+ * The Decisions endpoint under `OPENAI_BASE_URL`, read as the OpenAI client reads it (an empty value falls back to the
+ * public API), so that a deployment's gateway or regional endpoint routes these calls too. One without the endpoint
+ * fails the step with its error response.
+ */
+const getUrl = () => {
+  const baseUrl = process.env.OPENAI_BASE_URL?.trim();
+
+  return `${baseUrl ? baseUrl.replace(/\/+$/, "") : "https://api.openai.com/v1"}/decisions`;
+};
 
 /** Decisions take about a second; one that takes this long has stalled, and is retried with the step. */
 const timeoutMs = 60_000;
@@ -67,7 +76,7 @@ export const getOpenAiDecision = async ({
     throw new DecisionCallError("OPENAI_API_KEY environment variable not set.");
   }
 
-  const response = await fetch(url, {
+  const response = await fetch(getUrl(), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

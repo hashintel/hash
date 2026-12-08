@@ -103,6 +103,21 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
     description,
   }));
 
+  const questionInstructions = (question: string) =>
+    instructions?.trim() ? `${question}\n\n${instructions}` : question;
+
+  const categoryCharacters = categories.reduce(
+    (count, { name, description }) =>
+      count + name.length + (description?.length ?? 0),
+    0,
+  );
+
+  const tooLong = (characterCount: string) =>
+    failure(
+      StatusCode.InvalidArgument,
+      `What there is to classify, with the instructions and categories, is too long: ${characterCount} characters, but at most ${maxClassifyCharacters.toLocaleString("en")} fit.`,
+    );
+
   let input: string;
   let question: string;
 
@@ -135,44 +150,53 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
       return loaded.failure;
     }
 
-    input = JSON.stringify(
-      loaded.entities.length === 1 ? loaded.entities[0] : loaded.entities,
-      null,
-      2,
-    );
-    question =
-      loaded.entities.length === 1
-        ? "Which category does this entity belong in? It's given as the titles of its types and its properties keyed by title."
-        : "Which category do these entities belong in, taken together? Each is given as the titles of its types and its properties keyed by title.";
+    const single = loaded.entities.length === 1;
+
+    question = single
+      ? "Which category does this entity belong in? It's given as the titles of its types and its properties keyed by title."
+      : "Which category do these entities belong in, taken together? Each is given as the titles of its types and its properties keyed by title.";
+
+    /*
+     * Encoded one at a time and compactly, stopping at the first that goes over, so that entities too large to send
+     * aren't all encoded only to be rejected. A list's brackets and commas are counted with them.
+     */
+    const budget =
+      maxClassifyCharacters -
+      questionInstructions(question).length -
+      categoryCharacters;
+    const encoded: string[] = [];
+    let characterCount = single ? 0 : 2;
+
+    for (const entity of loaded.entities) {
+      const entityJson = JSON.stringify(entity);
+      characterCount += entityJson.length + (encoded.length > 0 ? 1 : 0);
+
+      if (characterCount > budget) {
+        return tooLong(
+          `at least ${(characterCount + maxClassifyCharacters - budget).toLocaleString("en")}`,
+        );
+      }
+
+      encoded.push(entityJson);
+    }
+
+    input = single ? encoded.join("") : `[${encoded.join(",")}]`;
   } else {
     input = text!;
     question = "Which category does this text belong in?";
-  }
 
-  const questionInstructions = instructions?.trim()
-    ? `${question}\n\n${instructions}`
-    : question;
+    const characterCount =
+      input.length + questionInstructions(question).length + categoryCharacters;
 
-  const characterCount =
-    input.length +
-    questionInstructions.length +
-    categories.reduce(
-      (count, { name, description }) =>
-        count + name.length + (description?.length ?? 0),
-      0,
-    );
-
-  if (characterCount > maxClassifyCharacters) {
-    return failure(
-      StatusCode.InvalidArgument,
-      `What there is to classify, with the instructions and categories, is too long: ${characterCount.toLocaleString("en")} characters, but at most ${maxClassifyCharacters.toLocaleString("en")} fit.`,
-    );
+    if (characterCount > maxClassifyCharacters) {
+      return tooLong(characterCount.toLocaleString("en"));
+    }
   }
 
   const answer = await getDecision({
     input,
     question: {
-      instructions: questionInstructions,
+      instructions: questionInstructions(question),
       options: categories.map(({ name, description }) => ({
         value: name,
         description,

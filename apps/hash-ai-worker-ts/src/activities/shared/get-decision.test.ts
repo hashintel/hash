@@ -67,6 +67,8 @@ const decision = (answer: object) => ({
 describe("getDecision", () => {
   beforeEach(() => {
     vi.stubEnv("OPENAI_API_KEY", placeholderKey);
+    /* Empty, as the OpenAI client reads it, means the public API. */
+    vi.stubEnv("OPENAI_BASE_URL", "");
     vi.mocked(logger.info).mockReset();
     vi.mocked(logger.warn).mockReset();
   });
@@ -113,6 +115,20 @@ describe("getDecision", () => {
       ],
       prompt_cache_key: cachePartition,
     });
+  });
+
+  it("sends the question to the Decisions endpoint under a configured OPENAI_BASE_URL", async () => {
+    vi.stubEnv("OPENAI_BASE_URL", " https://gateway.example.com/openai/v1/ ");
+    const fetchMock = respondWith(
+      200,
+      decision(choiceAnswer("Person", [["Person", 1]])),
+    );
+
+    await getDecision({ input, question, cachePartition });
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://gateway.example.com/openai/v1/decisions",
+    );
   });
 
   it("returns the choice, each option's probability in the question's order, and how far the choice is ahead of the next option as its confidence", async () => {
