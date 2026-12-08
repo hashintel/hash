@@ -329,6 +329,35 @@ describe("tool calls", () => {
     expect(content[1]).not.toHaveProperty("approval");
   });
 
+  test("a denied call carries no approval, result or artifact, and its message keeps running", () => {
+    const message = only(
+      viewOf(
+        [
+          assistant({ type: "running" }, [
+            {
+              ...toolPart,
+              state: "output-denied",
+              approval: { id: "ap1", approved: false, reason: "no" },
+            },
+          ]),
+        ],
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      ),
+    );
+    expect(message.status).toEqual({ type: "running" });
+    expect(message.content[0]).toEqual({
+      type: "tool-call",
+      toolCallId: "t1",
+      toolName: "setNetTitle",
+      args: { title: "Net" },
+    });
+  });
+
   test("a browser result's metadata becomes the part's artifact, beside the bare result", () => {
     const metadata = { documentRevision: { before: "r1" }, marker: "kept" };
     const { content } = only(
