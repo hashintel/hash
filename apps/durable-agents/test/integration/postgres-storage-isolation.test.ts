@@ -5,8 +5,9 @@
  * head markers, tasks, submissions, documents of every scope with revisions, retirements and fork copies. Storage A
  * then runs the same workload, so every ID collides, with different contents (and B holds more rows besides). Every read
  * path on A is compared with the same reads on a reference storage that ran A's workload alone in a schema of its own:
- * a statement missing its `storage_id` predicate returns or counts B's rows, and the two differ. B's rows are compared
- * byte for byte before and after everything A does, takeover included.
+ * a statement missing its `storage_id` predicate returns or counts B's rows, and the two differ. A fork copy on A whose
+ * source only B holds is refused, as B's own copy of it is not. B's rows are compared byte for byte before and after
+ * everything A does, takeover included.
  */
 /* oxlint-disable eslint/no-await-in-loop -- Snapshots read their tables one at a time. */
 import { randomUUID } from "node:crypto";
@@ -22,6 +23,7 @@ import {
   type PostgresStorage,
 } from "../../src/storage/postgres/postgres-storage";
 import {
+  copyOfBOnlyDocument,
   entryId,
   entryRecord,
   readEverything,
@@ -137,6 +139,27 @@ describe("Postgres storages sharing one set of tables", () => {
         await partitionRows(reference),
       );
 
+      // A copy whose source only B holds is refused on A, as on the reference storage, and changes neither partition.
+      const refusal = async (storage: PostgresStorage) => {
+        try {
+          await commitWrites(storage, [copyOfBOnlyDocument], context);
+          return "stored";
+        } catch (error) {
+          // The refusal, and why: the source this storage could not read.
+          return error instanceof Error && error.cause instanceof Error
+            ? `${error.message}: ${error.cause.message}`
+            : String(error);
+        }
+      };
+      const beforeCopyA = await snapshot(shared, keyA);
+      const refusedA = await refusal(storageA);
+      expect(refusedA).toBe(
+        "Document copy 70 was rejected: Fork source document 66 cannot be read",
+      );
+      expect(refusedA).toBe(await refusal(expected));
+      expect(await snapshot(shared, keyA)).toEqual(beforeCopyA);
+      expect(await snapshot(shared, keyB)).toEqual(beforeB);
+
       // Taking A over fences A's earlier opener and leaves B's owner alone.
       const takeover = await openPostgresStorage({
         pool: poolConfig,
@@ -165,6 +188,9 @@ describe("Postgres storages sharing one set of tables", () => {
 
       expect(await snapshot(shared, keyB)).toEqual(beforeB);
       expect(await storageB.isOwner()).toBe(true);
+
+      // The same copy on B, which holds its source, is stored: A's refusal was for the source alone.
+      expect(await refusal(storageB)).toBe("stored");
     } finally {
       await Promise.all(opened.map((storage) => storage.close(context)));
     }

@@ -128,6 +128,27 @@ const latest = (value: number, owner: ConversationId): DocumentCreate => ({
   fork: "current",
 });
 
+/** A document only B holds, in the root conversation (`runWorkload`'s `extra`). */
+const bOnlyDocument: DocumentCreate = {
+  id: documentId(66),
+  kind: "status",
+  key: "b-only",
+  scope: { kind: "conversation", conversationId: root },
+  history: "latest",
+  fork: "current",
+};
+
+/** A copy of the document only B holds into the fork: a storage without that document refuses it. */
+export const copyOfBOnlyDocument: StorageWrite = {
+  type: "document.copy",
+  record: {
+    ...bOnlyDocument,
+    id: documentId(70),
+    scope: { kind: "conversation", conversationId: fork },
+  },
+  source: { id: bOnlyDocument.id, at: "current" },
+};
+
 /**
  * One storage's workload: the same IDs for every label, different contents. `extra` adds rows only B holds, so a scan
  * that reads B's rows returns more items. Returns each commit's seq.
@@ -306,6 +327,11 @@ export const runWorkload = async (
           key: "b-only",
           scope: { kind: "session" },
         },
+        content: { kind: "base", version: 1, value: { label } },
+      },
+      {
+        type: "document.create",
+        record: bOnlyDocument,
         content: { kind: "base", version: 1, value: { label } },
       },
     ]);
