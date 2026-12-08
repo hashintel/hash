@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {
+  ApprovalOptionKind,
   ConversationAssistantMessage,
   ConversationMessage,
   ConversationView,
@@ -310,12 +311,23 @@ describe("tool calls", () => {
 describe("caching", () => {
   test("reuses a message until it or its calls change", () => {
     const message = assistant({ type: "running" }, [toolPart]);
-    const first = toThreadMessages(
-      viewOf([message], { t1: { status: "running" } }),
-    );
-    const calls = { t1: { status: "running" } } as const;
-    const second = toThreadMessages(viewOf([message], calls));
-    expect(second[0]).not.toBe(first[0]);
-    expect(toThreadMessages(viewOf([message], calls))[0]).toBe(second[0]);
+    const offering = (options: ApprovalOptionKind[]) =>
+      ({ t1: { status: "awaiting-consent", approval: { options } } }) as const;
+    const onceOnly = offering(["allow-once", "reject-once"]);
+    const [first] = toThreadMessages(viewOf([message], onceOnly));
+    expect(toThreadMessages(viewOf([message], onceOnly))[0]).toBe(first);
+
+    const withAlways = offering(["allow-once", "allow-always", "reject-once"]);
+    const [second] = toThreadMessages(viewOf([message], withAlways));
+    expect(second?.content[0]).toMatchObject({
+      approval: {
+        options: [
+          { kind: "allow-once" },
+          { kind: "allow-always" },
+          { kind: "reject-once" },
+        ],
+      },
+    });
+    expect(toThreadMessages(viewOf([message], withAlways))[0]).toBe(second);
   });
 });
