@@ -54,7 +54,7 @@ export const nextDimensionName = (
  * another dimension already has it. `null` when the name can be committed.
  */
 export const dimensionNameError = (
-  elements: readonly Pick<Dimension, "elementId" | "name">[],
+  elements: readonly Pick<Dimension, "id" | "name">[],
   elementId: string,
   text: string,
 ): string | null => {
@@ -66,7 +66,7 @@ export const dimensionNameError = (
     return `${slug} is a reserved name`;
   }
   const taken = elements.some(
-    (element) => element.elementId !== elementId && element.name === slug,
+    (element) => element.id !== elementId && element.name === slug,
   );
   return taken ? `Another dimension is already named ${slug}` : null;
 };

@@ -2,6 +2,7 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   getDocumentUri,
   getPlaceDynamicsEquationIds,
+  isEntityName,
 } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../react/editing/use-is-read-only";
@@ -101,6 +102,7 @@ const PlaceBody: React.FC<{
           sourceId={place.id}
           value={place.name}
           aria-label="Place name"
+          isValid={(draft) => isEntityName("place", draft)}
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
           }
@@ -317,6 +319,7 @@ const TransitionBody: React.FC<{
           sourceId={transition.id}
           value={transition.name}
           aria-label="Transition name"
+          isValid={(draft) => isEntityName("transition", draft)}
           onCommit={(name) =>
             updateTransition({ transitionId: transition.id, update: { name } })
           }
@@ -398,6 +401,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
           sourceId={color.id}
           value={color.name}
           aria-label="Type name"
+          isValid={(draft) => isEntityName("type", draft)}
           onCommit={(name) =>
             updateType({ typeId: color.id, update: { name } })
           }
@@ -417,23 +421,20 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
       {color.elements.length > 0 ? (
         <div className={arcListStyle}>
           {color.elements.map((element) => (
-            <div
-              key={element.elementId}
-              className={cx(partLineStyle, cellLineStyle)}
-            >
+            <div key={element.id} className={cx(partLineStyle, cellLineStyle)}>
               <WidgetPart
                 parts={parts}
-                partId={`field-${element.elementId}`}
+                partId={`field-${element.id}`}
                 column={0}
               >
                 <PartTextField
-                  sourceId={element.elementId}
+                  sourceId={element.id}
                   value={element.name}
                   aria-label="Field name"
                   onCommit={(name) =>
                     updateTypeElement({
                       typeId: color.id,
-                      elementId: element.elementId,
+                      elementId: element.id,
                       update: { name },
                     })
                   }
@@ -442,7 +443,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
               <span>:</span>
               <WidgetPart
                 parts={parts}
-                partId={`field-${element.elementId}`}
+                partId={`field-${element.id}`}
                 column={1}
               >
                 <PartSelect
@@ -452,7 +453,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
                   onChange={(value) =>
                     updateTypeElement({
                       typeId: color.id,
-                      elementId: element.elementId,
+                      elementId: element.id,
                       update: { type: value as "real" | "integer" | "boolean" },
                     })
                   }
@@ -480,23 +481,25 @@ const ParameterBody: React.FC<{
           sourceId={parameter.id}
           value={parameter.name}
           aria-label="Parameter name"
+          isValid={(draft) => isEntityName("parameter", draft)}
           onCommit={(name) =>
             updateParameter({ parameterId: parameter.id, update: { name } })
           }
         />
       </FieldRow>
-      <FieldRow label="Variable name" parts={parts} partId="variable-name">
+      <FieldRow label="Title" parts={parts} partId="title">
         <PartTextField
           sourceId={parameter.id}
-          value={parameter.variableName}
-          aria-label="Variable name"
-          isValid={(draft) => /^[A-Za-z_$][\w$]*$/.test(draft)}
-          onCommit={(variableName) =>
+          value={parameter.title ?? ""}
+          aria-label="Parameter title"
+          onCommit={(draft) => {
+            // A title is optional free text: an emptied field removes it.
+            const title = draft.trim();
             updateParameter({
               parameterId: parameter.id,
-              update: { variableName },
-            })
-          }
+              update: { title: title === "" ? undefined : title },
+            });
+          }}
         />
       </FieldRow>
       <FieldRow label="Type" parts={parts} partId="type">
@@ -542,6 +545,7 @@ const EquationBody: React.FC<{
           sourceId={equation.id}
           value={equation.name}
           aria-label="Equation name"
+          isValid={(draft) => isEntityName("differentialEquation", draft)}
           onCommit={(name) =>
             updateDifferentialEquation({
               equationId: equation.id,

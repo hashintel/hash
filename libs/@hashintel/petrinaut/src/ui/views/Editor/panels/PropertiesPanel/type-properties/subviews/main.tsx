@@ -1,5 +1,5 @@
 import { Form, Tooltip } from "@hashintel/ds-components";
-import { validateDisplayName } from "@hashintel/petrinaut-core";
+import { validateEntityName } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
@@ -10,6 +10,7 @@ import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { useTypePropertiesContext } from "../context";
 import { DimensionsTable } from "./dimensions-table";
 
@@ -26,11 +27,23 @@ export const TypeMainContent: React.FC = () => {
           label="Name"
           sourceId={type.id}
           sourceValue={type.name}
-          validate={validateDisplayName}
+          validate={(value) => validateEntityName("type", value)}
           onCommit={(name) =>
             updateType({
               typeId: type.id,
               update: { name },
+            })
+          }
+          monospace
+        />
+
+        <TitleField
+          sourceId={type.id}
+          sourceValue={type.title}
+          onCommit={(title) =>
+            updateType({
+              typeId: type.id,
+              update: { title },
             })
           }
         />

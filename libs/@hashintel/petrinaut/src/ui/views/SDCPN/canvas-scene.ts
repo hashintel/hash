@@ -179,8 +179,6 @@ export type CanvasFusionLink = CanvasLinkEnds & {
   /** Unique per link: the fusion id and the member the link leads to. */
   id: string;
   fusionId: string;
-  /** The fusion's name, shown on the link when selected or hovered. */
-  name: string;
   selected: boolean;
   /** The worst of the fusion's problems, or `null` when it has none. */
   severity: ProblemSeverity | null;
@@ -269,7 +267,6 @@ const buildFusionLinks = ({
     return {
       id,
       fusionId: fusion.id,
-      name: fusion.name,
       sourceId: getArcEndpointNodeId(source),
       targetId: getArcEndpointNodeId(target),
       sourcePortId: portIdOf(source),

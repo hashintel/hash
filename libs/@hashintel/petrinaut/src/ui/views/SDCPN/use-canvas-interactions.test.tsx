@@ -44,7 +44,6 @@ const port = (
 /** Buffer is fused with the port of M1; Store, T and M2 stand alone. */
 const belt: Fusion = {
   id: "belt",
-  name: "Belt",
   members: [place("buffer"), port("m1")],
 };
 const itemTypes: Record<

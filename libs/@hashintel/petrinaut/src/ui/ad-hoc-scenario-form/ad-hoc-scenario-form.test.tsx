@@ -71,8 +71,8 @@ const context: AdHocSynthesisContext = {
   netParameters: [
     {
       id: "param-rate",
-      name: "Rate",
-      variableName: "rate",
+      title: "Rate",
+      name: "rate",
       type: "real",
       defaultValue: "1.5",
     },
@@ -104,8 +104,8 @@ const context: AdHocSynthesisContext = {
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "e1", name: "pressure", type: "real" },
-        { elementId: "e2", name: "worn", type: "boolean" },
+        { id: "e1", name: "pressure", type: "real" },
+        { id: "e2", name: "worn", type: "boolean" },
       ],
     },
   ],

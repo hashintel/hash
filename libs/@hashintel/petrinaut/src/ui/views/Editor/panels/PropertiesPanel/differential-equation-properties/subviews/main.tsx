@@ -12,7 +12,7 @@ import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
   placeUsesDifferentialEquation,
-  validateDisplayName,
+  validateEntityName,
 } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
@@ -22,6 +22,7 @@ import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { CodeTemplateMenu } from "../../code-template-menu";
 import { DraftFieldInput } from "../../draft-field-input";
 import { PropertyValue } from "../../property-value";
+import { TitleField } from "../../title-field";
 import { tokenCountLabel } from "../../token-count-label";
 import { useDiffEqPropertiesContext } from "../context";
 import { DifferentialEquationCodeField } from "./code-field";
@@ -156,11 +157,25 @@ export const DiffEqMainContent: React.FC = () => {
           label="Name"
           sourceId={differentialEquation.id}
           sourceValue={differentialEquation.name}
-          validate={validateDisplayName}
+          validate={(value) =>
+            validateEntityName("differentialEquation", value)
+          }
           onCommit={(name) =>
             updateDifferentialEquation({
               equationId: differentialEquation.id,
               update: { name },
+            })
+          }
+          monospace
+        />
+
+        <TitleField
+          sourceId={differentialEquation.id}
+          sourceValue={differentialEquation.title}
+          onCommit={(title) =>
+            updateDifferentialEquation({
+              equationId: differentialEquation.id,
+              update: { title },
             })
           }
         />

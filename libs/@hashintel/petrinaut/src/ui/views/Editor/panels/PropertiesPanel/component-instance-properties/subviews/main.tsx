@@ -12,6 +12,7 @@ import {
   componentKey,
   defaultImplementation,
   describeUnboundInstance,
+  entityLabel,
   isInterface,
   resolveComponent,
   resolveImplementation,
@@ -218,15 +219,16 @@ export const ComponentInstanceMainContent: React.FC = () => {
             {componentParameters.map((param) => (
               <Form.Field
                 key={param.id}
-                label={param.name}
-                labelTooltip={`Variable: ${param.variableName} (${param.type})`}
+                label={entityLabel(param)}
+                labelTooltip={`Name: ${param.name} (${param.type})`}
                 size="sm"
                 disabled={isDisabled}
                 className={paramFieldLabelStyle}
                 descriptionBottom={
-                  <span className={paramVarNameStyle}>
-                    {param.variableName}
-                  </span>
+                  // The name under a title: without one the label is the name.
+                  param.title === undefined ? undefined : (
+                    <span className={paramVarNameStyle}>{param.name}</span>
+                  )
                 }
               >
                 <Tooltip
