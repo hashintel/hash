@@ -182,7 +182,10 @@ describe("Composer", () => {
 
   test("Stop shows a pending state until the reply stops, and stays clickable", () => {
     const { source, set } = renderComposer(viewOf({ isRunning: true }));
-    expect(stopButton()?.getAttribute("data-pending")).toBeNull();
+    const stop = stopButton();
+    if (stop === null) throw new Error("Stop isn't drawn.");
+    expect(stop.getAttribute("data-pending")).toBeNull();
+    fireEvent.click(stop);
 
     set(viewOf({ isRunning: true, stopPending: true }));
     const pending = stopButton();
@@ -194,7 +197,7 @@ describe("Composer", () => {
     expect(
       source.actions.stop,
       "A second Stop still reaches the source.",
-    ).toHaveBeenCalledOnce();
+    ).toHaveBeenCalledTimes(2);
 
     set(viewOf());
     expect(stopButton()).toBeNull();
