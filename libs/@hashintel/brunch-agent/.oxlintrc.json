@@ -191,6 +191,23 @@
                 "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not the editor's tools, plugin or bridge, so a story can mount them without the editor."
               },
               {
+                "regex": "^(\\.\\./)+ui(\\.tsx?)?$",
+                "message": "The chat's components don't import the library's ui entry, which exports the panel, the editor plugin, the tools and the bridge, so a story can mount them without the editor."
+              },
+              {
+                "group": [
+                  "**/brunch-provider",
+                  "**/brunch-provider.tsx",
+                  "**/conversation/use-flue-chat-history",
+                  "**/conversation/use-flue-chat-history.ts"
+                ],
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not Brunch's provider or Flue's chat history, so a story can mount them without the editor or a backend."
+              },
+              {
+                "group": ["**/voice-session", "**/voice-session/**"],
+                "message": "The chat's components read Voice's state through Brunch's extras and their props, not the Voice session store, so a story can mount them without a Voice session."
+              },
+              {
                 "group": [
                   "**/ai-assistant-panel",
                   "**/ai-assistant-panel/**",
