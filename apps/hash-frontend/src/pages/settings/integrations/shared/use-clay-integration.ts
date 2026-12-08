@@ -29,7 +29,7 @@ export const useClayIntegration = (): {
   refetch: () => Promise<unknown>;
 } => {
   const { authenticatedUser } = useAuthenticatedUser();
-  const { flowIntegrations: enabled } = useEnabledFeatureFlags();
+  const { clayIntegration: enabled } = useEnabledFeatureFlags();
 
   const { data, loading, refetch } = useQuery<
     QueryEntitiesQuery,

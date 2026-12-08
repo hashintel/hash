@@ -58,7 +58,7 @@ const call = async (
   handler: typeof connectClay | typeof disconnectClay,
   {
     body,
-    enabledFeatureFlags = ["flowIntegrations"],
+    enabledFeatureFlags = ["clayIntegration"],
     signedIn = true,
     withVault = true,
   }: {

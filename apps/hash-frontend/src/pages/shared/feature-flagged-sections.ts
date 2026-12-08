@@ -72,7 +72,7 @@ export const featureFlaggedSections: Record<
     ],
   },
   clayIntegration: {
-    requiredFlags: ["flowIntegrations"],
+    requiredFlags: ["clayIntegration"],
     pathnames: ["/settings/integrations/clay"],
   },
 };

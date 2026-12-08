@@ -114,7 +114,7 @@ const connectableIntegrationsByName: Partial<
   >
 > = {
   Clay: {
-    enabledBy: { featureFlag: "flowIntegrations" },
+    enabledBy: { featureFlag: "clayIntegration" },
     getConnectHref: () => "/settings/integrations/clay",
   },
 };

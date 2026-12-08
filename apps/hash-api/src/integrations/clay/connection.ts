@@ -46,7 +46,7 @@ export const connectClay: RequestHandler<
     return;
   }
 
-  if (!user.enabledFeatureFlags.includes("flowIntegrations")) {
+  if (!user.enabledFeatureFlags.includes("clayIntegration")) {
     res
       .status(403)
       .send({ error: "The Clay integration is not enabled for this user." });

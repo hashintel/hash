@@ -58,7 +58,7 @@ const changeClayConnection = async (
 };
 
 const ClayIntegrationPage: NextPageWithLayout = () => {
-  const { flowIntegrations: enabled } = useEnabledFeatureFlags();
+  const { clayIntegration: enabled } = useEnabledFeatureFlags();
 
   const { integrationEntityId, loading, refetch } = useClayIntegration();
 

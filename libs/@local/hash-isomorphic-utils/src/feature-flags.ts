@@ -36,10 +36,10 @@ export const featureFlags = [
    */
   "dashboards",
   /**
-   * Whether the user can connect, under Settings > Integrations and with credentials of their own, the integrations
-   * that exist for flow steps to use, such as Clay
+   * Whether the user can connect Clay, under Settings > Integrations and with an API key of their own, for flow
+   * steps to look records up with
    */
-  "flowIntegrations",
+  "clayIntegration",
 ] as const;
 
 export type FeatureFlag = (typeof featureFlags)[number];
