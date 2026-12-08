@@ -22,7 +22,7 @@ const question: ChoiceQuestion = {
 
 const input = "ada@example.edu";
 
-const cachePartition = "00000000-0000-4000-8000-000000000001";
+const actorId = "00000000-0000-4000-8000-000000000001";
 
 const choiceAnswer = (
   choice: string,
@@ -90,7 +90,7 @@ describe("getDecision", () => {
       ),
     );
 
-    await getDecision({ input, question, cachePartition });
+    await getDecision({ input, question, actorId });
 
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://api.openai.com/v1/decisions");
@@ -113,7 +113,9 @@ describe("getDecision", () => {
           ],
         },
       ],
-      prompt_cache_key: cachePartition,
+      prompt_cache_options: { mode: "explicit" },
+      safety_identifier:
+        "7fabeb1edfc711d73a2b2fa97cf7cc1f495294d7450ca994bcb6de0983ba62c2",
     });
   });
 
@@ -126,7 +128,7 @@ describe("getDecision", () => {
       decision(choiceAnswer("Person", [["Person", 1]])),
     );
 
-    await getDecision({ input, question, cachePartition });
+    await getDecision({ input, question, actorId });
 
     expect(fetchMock.mock.calls[0]![0]).toBe(
       "https://gateway.example.com/openai/v1/decisions",
@@ -140,10 +142,25 @@ describe("getDecision", () => {
   it("rejects a plaintext gateway before sending the request", async () => {
     vi.stubEnv("OPENAI_BASE_URL", "http://gateway.example.com/v1");
     const fetchMock = respondWith(200, {});
-    await expect(
-      getDecision({ input, question, cachePartition }),
-    ).rejects.toThrow("HTTPS");
+    await expect(getDecision({ input, question, actorId })).rejects.toThrow(
+      "HTTPS",
+    );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a gateway query before fetch can trace it", async () => {
+    vi.stubEnv(
+      "OPENAI_BASE_URL",
+      "https://gateway.example.com/v1?route=private",
+    );
+    const fetchMock = respondWith(200, {});
+    await expect(getDecision({ input, question, actorId })).rejects.toThrow(
+      "OPENAI_BASE_URL must not contain a query string.",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(
+      "route=private",
+    );
   });
 
   it("returns the choice, each option's probability in the question's order, and how far the choice is ahead of the next option as its confidence", async () => {
@@ -158,7 +175,7 @@ describe("getDecision", () => {
       ),
     );
 
-    const answer = await getDecision({ input, question, cachePartition });
+    const answer = await getDecision({ input, question, actorId });
 
     expect(answer).toEqual({
       status: "ok",
@@ -204,9 +221,7 @@ describe("getDecision", () => {
         ),
       );
 
-      expect(
-        await getDecision({ input, question, cachePartition }),
-      ).toMatchObject({
+      expect(await getDecision({ input, question, actorId })).toMatchObject({
         status: "ok",
         confidence,
       });
@@ -216,7 +231,7 @@ describe("getDecision", () => {
   it("returns a refusal", async () => {
     respondWith(200, decision({ type: "refusal", name: "question" }));
 
-    expect(await getDecision({ input, question, cachePartition })).toEqual({
+    expect(await getDecision({ input, question, actorId })).toEqual({
       status: "refusal",
     });
   });
@@ -233,7 +248,7 @@ describe("getDecision", () => {
       ),
     );
 
-    expect(await getDecision({ input, question, cachePartition })).toEqual({
+    expect(await getDecision({ input, question, actorId })).toEqual({
       status: "error",
       message: "The model's choice isn't one of the options.",
     });
@@ -250,7 +265,7 @@ describe("getDecision", () => {
       ),
     );
 
-    expect(await getDecision({ input, question, cachePartition })).toEqual({
+    expect(await getDecision({ input, question, actorId })).toEqual({
       status: "error",
       message: "The model gave no probability for its choice.",
     });
@@ -269,7 +284,7 @@ describe("getDecision", () => {
       { "x-request-id": "req_123" },
     );
 
-    expect(await getDecision({ input, question, cachePartition })).toEqual({
+    expect(await getDecision({ input, question, actorId })).toEqual({
       status: "error",
       message:
         "OpenAI's Decisions API responded 400 (invalid_value), request req_123.",
@@ -281,7 +296,7 @@ describe("getDecision", () => {
       error: { code: `key for ${input}`, type: "invalid_request_error" },
     });
 
-    expect(await getDecision({ input, question, cachePartition })).toEqual({
+    expect(await getDecision({ input, question, actorId })).toEqual({
       status: "error",
       message: "OpenAI's Decisions API responded 401 (invalid_request_error).",
     });
@@ -292,9 +307,9 @@ describe("getDecision", () => {
     async (status) => {
       respondWith(status, `Try again later: ${input}`);
 
-      await expect(
-        getDecision({ input, question, cachePartition }),
-      ).rejects.toThrow(`OpenAI's Decisions API responded ${status}.`);
+      await expect(getDecision({ input, question, actorId })).rejects.toThrow(
+        `OpenAI's Decisions API responded ${status}.`,
+      );
 
       expect(logger.warn).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledWith(
@@ -328,7 +343,7 @@ describe("getDecision", () => {
         vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status })),
       );
 
-      const result = getDecision({ input, question, cachePartition });
+      const result = getDecision({ input, question, actorId });
       if (status === 200) {
         await expect(result).resolves.toMatchObject({ status: "error" });
       } else {
@@ -345,17 +360,15 @@ describe("getDecision", () => {
       200,
       JSON.stringify(decision({ type: "refusal" })).padEnd(1024 * 1024),
     );
-    await expect(
-      getDecision({ input, question, cachePartition }),
-    ).resolves.toEqual({ status: "refusal" });
+    await expect(getDecision({ input, question, actorId })).resolves.toEqual({
+      status: "refusal",
+    });
   });
 
   it("returns an error for a response without a choice answer", async () => {
     respondWith(200, decision({ type: "predicate", probability: 0.4 }));
 
-    expect(
-      await getDecision({ input, question, cachePartition }),
-    ).toMatchObject({
+    expect(await getDecision({ input, question, actorId })).toMatchObject({
       status: "error",
     });
   });
@@ -363,7 +376,7 @@ describe("getDecision", () => {
   it("returns an error for a non-JSON 200 response without retrying or logging its body", async () => {
     respondWith(200, `<html>${input}</html>`);
 
-    expect(await getDecision({ input, question, cachePartition })).toEqual({
+    expect(await getDecision({ input, question, actorId })).toEqual({
       status: "error",
       message: "OpenAI's Decisions API returned no choice answer.",
     });
@@ -381,7 +394,7 @@ describe("getDecision", () => {
     const { message, cause } = await getDecision({
       input,
       question,
-      cachePartition,
+      actorId,
     }).then(
       () => new Error("The call didn't throw."),
       (thrown: Error) => thrown,
@@ -411,9 +424,9 @@ describe("getDecision", () => {
       ),
     );
 
-    await expect(
-      getDecision({ input, question, cachePartition }),
-    ).rejects.toThrow("Couldn't reach OpenAI's Decisions API.");
+    await expect(getDecision({ input, question, actorId })).rejects.toThrow(
+      "Couldn't reach OpenAI's Decisions API.",
+    );
   });
 
   it("logs the model, latency and tokens of a call, but not its input", async () => {
@@ -428,7 +441,7 @@ describe("getDecision", () => {
       ),
     );
 
-    await getDecision({ input, question, cachePartition });
+    await getDecision({ input, question, actorId });
 
     expect(logger.info).toHaveBeenCalledTimes(1);
     const [, meta] = vi.mocked(logger.info).mock.calls[0]!;
@@ -456,7 +469,7 @@ describe("getDecision", () => {
       ],
     });
 
-    await getDecision({ input, question, cachePartition });
+    await getDecision({ input, question, actorId });
 
     const [, meta] = vi.mocked(logger.info).mock.calls[0]!;
     expect(meta).toEqual({
@@ -475,7 +488,7 @@ describe("getDecision", () => {
       model: subject,
     });
 
-    await getDecision({ input: subject, question, cachePartition });
+    await getDecision({ input: subject, question, actorId });
 
     expect(vi.mocked(logger.info).mock.calls[0]![1]).toMatchObject({
       model: "gpt-6-luna",

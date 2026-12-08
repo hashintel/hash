@@ -180,7 +180,7 @@ describe("classifyAction", () => {
           { value: "Other", description: undefined },
         ],
       },
-      cachePartition: webId,
+      actorId: "user",
     });
     expect(queryEntitySubgraph).not.toHaveBeenCalled();
   });

@@ -31,8 +31,7 @@ const unreachableMessage = "Couldn't reach OpenAI's Decisions API.";
  *
  * Logs the model, latency and tokens of each call, but not the input, which may be private.
  *
- * `cachePartition` says whose data the input is, e.g. a web's ID. A vendor that caches inputs reuses them only within
- * a partition, so that one web can't learn from a cache hit what another sent.
+ * `actorId` identifies the authenticated flow actor. The adapter sends a pseudonym for provider abuse attribution.
  *
  * Throws when the call might succeed if repeated, e.g. when rate limited, so that the activity calling it is retried.
  * An error the adapter didn't word itself, such as a network failure, is thrown as `unreachableMessage` instead, as
@@ -41,18 +40,18 @@ const unreachableMessage = "Couldn't reach OpenAI's Decisions API.";
 export const getDecision = async ({
   input,
   question,
-  cachePartition,
+  actorId,
 }: {
   input: string;
   question: ChoiceQuestion;
-  cachePartition: string;
+  actorId: string;
 }): Promise<ChoiceAnswer> => {
   const startedAt = Date.now();
 
   const decision = await getOpenAiDecision({
     input,
     question,
-    cachePartition,
+    actorId,
   }).catch((error: unknown) => {
     const failure =
       error instanceof DecisionCallError

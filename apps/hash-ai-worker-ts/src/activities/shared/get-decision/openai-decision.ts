@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { DecisionCallError } from "./types.js";
 
 import type { ChoiceQuestion, VendorDecision } from "./types.js";
@@ -19,6 +21,11 @@ const getUrl = () => {
   const url = new URL(baseUrl);
   if (url.protocol !== "https:") {
     throw new DecisionCallError("OPENAI_BASE_URL must use HTTPS.");
+  }
+  if (url.search) {
+    throw new DecisionCallError(
+      "OPENAI_BASE_URL must not contain a query string.",
+    );
   }
   url.pathname = `${url.pathname.replace(/\/+$/, "")}/decisions`;
   return url.href;
@@ -92,8 +99,7 @@ const describeErrorResponse = async (response: Response) => {
  * A rate limit, a server error, a timeout or a network failure throws, as it's likely to pass on a retry. Another
  * error response is returned as one: the request won't do better if repeated.
  *
- * `cachePartition` is sent as the prompt cache key, which OpenAI limits to 64 characters. A redirect is refused, as
- * following one would send the input to another address.
+ * A redirect is refused, as following one would send the input to another address.
  *
  * Only the errors thrown here as a `DecisionCallError` have a message that's safe to show. An error `fetch`
  * throws can quote the request: for an API key that isn't a valid header value, it quotes the key.
@@ -103,11 +109,11 @@ const describeErrorResponse = async (response: Response) => {
 export const getOpenAiDecision = async ({
   input,
   question,
-  cachePartition,
+  actorId,
 }: {
   input: string;
   question: ChoiceQuestion;
-  cachePartition: string;
+  actorId: string;
 }): Promise<VendorDecision> => {
   const apiKey = process.env.OPENAI_API_KEY;
 
@@ -139,7 +145,11 @@ export const getOpenAiDecision = async ({
           })),
         },
       ],
-      prompt_cache_key: cachePartition,
+      /* With no explicit breakpoints, the provider does not cache the input. */
+      prompt_cache_options: { mode: "explicit" },
+      safety_identifier: createHash("sha256")
+        .update(`openai-safety:${actorId}`)
+        .digest("hex"),
     }),
     redirect: "error",
     signal: AbortSignal.timeout(timeoutMs),
