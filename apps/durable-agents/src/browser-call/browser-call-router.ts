@@ -9,8 +9,10 @@
  *   commit before answering 404, and is refused with 429 and `Retry-After`
  *   while `maxIssueWaits` of its conversation's claims are waiting;
  * - `POST …/start` says the holder is executing it, with the lease body;
- * - `POST …/lease`, `…/result` and `…/fail` take the library's bodies. An
- *   outcome's proof (capability, binding, tool and the issued input it
+ * - `POST …/lease`, `…/result` and `…/fail` take the library's bodies. A
+ *   result whose `metadata.documentRevision` is not the editor's revisions
+ *   (`resultMetadataRefusal`) is refused with 400 before any storage is read.
+ *   An outcome's proof (capability, binding, tool and the issued input it
  *   echoes) is checked against the call's committed record before its
  *   result is walked, and a 409 answers one that does not hold it; a
  *   result's `output` and `metadata` are then walked within
@@ -21,10 +23,10 @@
  *   what a panel replays after a reload;
  * - `POST <id>/browser-calls/hand-edits` admits a panel's hand-edit report,
  *   with `handEditReportBodySchema`, as a stored note the model reads
- *   (`reportHandEdit`); a report `handEditRefusal` refuses is refused, with
- *   400 or 413, before any storage is read, a wrong binding with 409, and a
- *   new report while `maxUnreadHandEditReports` are unread with 429. It
- *   answers with the note's submission and is never streamed.
+ *   (`reportHandEdit`); a report `handEditRefusal` refuses is refused with
+ *   400 before any storage is read, a wrong binding with 409, and a new
+ *   report while `maxUnreadHandEditReports` are unread with 429. It answers
+ *   with the note's submission and is never streamed.
  *
  * The caller's ownership middleware runs before these routes; the capability
  * proves the claim, not the user.
@@ -62,6 +64,7 @@ import {
   renewBrowserCall,
   startBrowserCall,
 } from "./browser-call";
+import { resultMetadataRefusal } from "./document-revision";
 import { handEditRefusal, reportHandEdit } from "./hand-edit";
 
 /** The longest claimant, a tab's ID, a claim may name: it is stored on the call's record. */
@@ -155,6 +158,11 @@ const browserCallResultWireSchema = v.object({
   output: v.unknown(),
   metadata: v.optional(v.unknown()),
 });
+
+/** The schemas an outcome's body is checked with before its claim. */
+type OutcomeWireSchema =
+  | typeof browserCallResultWireSchema
+  | typeof browserCallFailureBodySchema;
 
 const claimStatusCodes = {
   "not-issued": 404,
@@ -349,18 +357,18 @@ export const createBrowserCallRouter = ({
   };
 
   /**
-   * The outcome a request addresses, once its proof holds its call's claim
-   * and a result's JSON is within `outcomeJsonBounds`, parsed with `schema`; else
+   * The outcome a request addresses, once `refuse`, if given, found nothing
+   * to refuse in its wire body, its proof holds its call's claim and a
+   * result's JSON is within `outcomeJsonBounds`, parsed with `schema`; else
    * the response that refuses it.
    */
   const claimedOutcome = async <Schema extends v.GenericSchema>(
     request: Context,
-    wireSchema:
-      | typeof browserCallResultWireSchema
-      | typeof browserCallFailureBodySchema,
+    wireSchema: OutcomeWireSchema,
     schema: Schema,
+    refuse?: (body: v.InferOutput<OutcomeWireSchema>) => Response | undefined,
   ) => {
-    const target = await addressed(request, wireSchema);
+    const target = await addressed(request, wireSchema, refuse);
     if ("response" in target) return { response: target.response };
     const { body } = target;
     if (!(await provesClaim(target.harness, target.toolCallId, body)))
@@ -421,7 +429,7 @@ export const createBrowserCallRouter = ({
           const refusal = handEditRefusal(body);
           return refusal === undefined
             ? undefined
-            : request.json({ error: refusal.error }, refusal.status);
+            : request.json({ error: refusal }, 400);
         },
       );
       if ("response" in target) return target.response;
@@ -526,6 +534,13 @@ export const createBrowserCallRouter = ({
       request,
       browserCallResultWireSchema,
       browserCallResultBodySchema,
+      (body) => {
+        const refusal =
+          "metadata" in body ? resultMetadataRefusal(body.metadata) : undefined;
+        return refusal === undefined
+          ? undefined
+          : request.json({ error: refusal }, 400);
+      },
     );
     if ("response" in target) return target.response;
     const { canonicalInput, ...body } = target.body;

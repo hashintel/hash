@@ -21,6 +21,7 @@ import {
 } from "@hashintel/brunch-agent/client";
 
 import { browserToolName } from "../../src/browser-call/browser-call";
+import { revisionOf } from "../document-revision";
 import { calls } from "../platform/support";
 import { fauxAssistantMessage } from "../scripted-model";
 import { drain, openPanelTransport, type PanelMessage } from "./panel-chat";
@@ -38,7 +39,7 @@ const idleMs = 10;
 
 /** The bound document as a list of revisions the user moves through by hand. */
 const handEditedDocument = () => {
-  let revision = "revision-1";
+  let revision = revisionOf("revision-1");
   const listeners = new Set<() => void>();
   return {
     document: {
@@ -143,19 +144,21 @@ test("an edit between turns reaches the next turn as a note in history", async (
   });
   const stop = reporter.start();
 
-  net.edit("revision-2");
+  net.edit(revisionOf("revision-2"));
   await vi.waitFor(() =>
     expect(panel.reports().map(({ status }) => status)).toEqual([200]),
   );
   await panel.chat("What changed?");
   stop();
 
-  expect(transcripts[0]).toContain('<hand-edit revision=\\"revision-2\\">');
+  expect(transcripts[0]).toContain(
+    `<hand-edit revision=\\"${revisionOf("revision-2")}\\">`,
+  );
   const messages = await panel.history();
   const [report] = panel.reports();
   const episode = (report?.body as { episode?: string } | undefined)?.episode;
   expect(notesOf(messages)).toEqual([
-    { id: `brunch.hand-edit:${episode}:0`, revision: "revision-2" },
+    { id: `brunch.hand-edit:${episode}:0`, revision: revisionOf("revision-2") },
   ]);
   expect(messages.map(({ role }) => role)).toEqual([
     "user",
@@ -184,7 +187,7 @@ test("a report sent again after its answer was lost leaves one note", async () =
   });
 
   panel.loseNextReportAnswer();
-  net.edit("revision-2");
+  net.edit(revisionOf("revision-2"));
   await vi.waitFor(() => expect(panel.reports()).toHaveLength(1));
   await reported.claim({
     toolName: browserToolName,
@@ -238,7 +241,7 @@ test("no report is sent while a Brunch call runs; the edit made during it is rep
     async () => ({ ok: true, title: "Queue" }),
   );
   await sleep(idleMs);
-  net.edit("revision-2");
+  net.edit(revisionOf("revision-2"));
   await sleep(idleMs * 5);
   release();
   await ran;
@@ -249,10 +252,12 @@ test("no report is sent while a Brunch call runs; the edit made during it is rep
   stop();
 
   expect(reportsWhileRunning).toBe(0);
-  expect(panel.reports()[0]?.body).toMatchObject({ revision: "revision-2" });
+  expect(panel.reports()[0]?.body).toMatchObject({
+    revision: revisionOf("revision-2"),
+  });
   await vi.waitFor(async () =>
     expect(notesOf(await panel.history())).toEqual([
-      expect.objectContaining({ revision: "revision-2" }),
+      expect.objectContaining({ revision: revisionOf("revision-2") }),
     ]),
   );
 });
@@ -267,7 +272,10 @@ const titledQueue = async (panel: Awaited<ReturnType<typeof openPanel>>) => {
     { ok: true, title: "Queue" },
     {
       metadata: {
-        documentRevision: { before: "revision-1", after: "revision-2" },
+        documentRevision: {
+          before: revisionOf("revision-1"),
+          after: revisionOf("revision-2"),
+        },
         readBack: { places: [], transitions: [], arcs: [] },
       },
     },
@@ -284,7 +292,7 @@ test("a panel opened after an edit no panel saw reports it at once, against the 
   ]);
   await titledQueue(panel);
   const net = handEditedDocument();
-  net.edit("revision-3");
+  net.edit(revisionOf("revision-3"));
 
   const reporter = createHandEditReporter({
     conversation: panel.conversation,
@@ -300,15 +308,19 @@ test("a panel opened after an edit no panel saw reports it at once, against the 
   await panel.chat("What changed?");
   stop();
 
-  expect(panel.reports()[0]?.body).toMatchObject({ revision: "revision-3" });
-  expect(transcripts[0]).toContain('<hand-edit revision=\\"revision-3\\">');
+  expect(panel.reports()[0]?.body).toMatchObject({
+    revision: revisionOf("revision-3"),
+  });
+  expect(transcripts[0]).toContain(
+    `<hand-edit revision=\\"${revisionOf("revision-3")}\\">`,
+  );
 });
 
 test("a panel opened on the net the model was last shown reports nothing", async () => {
   const panel = await openPanel([titleCall, fauxAssistantMessage("Titled.")]);
   await titledQueue(panel);
   const net = handEditedDocument();
-  net.edit("revision-2");
+  net.edit(revisionOf("revision-2"));
 
   const reporter = createHandEditReporter({
     conversation: panel.conversation,
@@ -348,9 +360,9 @@ test("a report against another document's binding is refused, and the panel stop
   });
   const stop = reporter.start();
 
-  net.edit("revision-2");
+  net.edit(revisionOf("revision-2"));
   await vi.waitFor(() => expect(refusals).toHaveLength(1));
-  net.edit("revision-3");
+  net.edit(revisionOf("revision-3"));
   await sleep(idleMs * 5);
   stop();
 
@@ -380,7 +392,7 @@ test("a report before the conversation exists is dropped, and the first chat ope
   });
   const stop = reporter.start();
 
-  net.edit("revision-2");
+  net.edit(revisionOf("revision-2"));
   await vi.waitFor(() =>
     expect(panel.reports().map(({ status }) => status)).toEqual([404]),
   );
