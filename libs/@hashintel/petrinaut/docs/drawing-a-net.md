@@ -303,7 +303,26 @@ From the top-bar menu (hamburger icon), under **Export**:
 - **YAML with imports inlined** / **JSON with imports inlined** -- offered when the net imports a library. Each component the net takes from a library is written into the file as a component of its own, so the file reads without the libraries. See [Composition](composition.md).
 - **TikZ** -- a `.tex` file with a structural diagram. This is a simplified view: only the place / transition / arc structure is included. Token types, dynamics, read/inhibitor arcs, scenarios, and metrics are **not** encoded. Intended for papers and presentations.
 
-**Import**: loads a net from a `.yaml`, `.yml`, or `.json` file -- the format is detected from the content, so files exported by any Petrinaut version load the same way. If node positions are missing, an automatic layout is applied on load.
+An exported file names its objects. No object carries an id, and an arc or any other link holds the name of what it points to:
+
+```yaml
+places:
+  - name: Queue
+    type: Ticket
+  - name: Served
+transitions:
+  - name: Serve
+    inputArcs:
+      - place: Queue
+    outputArcs:
+      - place: Served
+```
+
+To add a place by hand, give it a name, and write that name where an arc uses it. A link uses these keys: `place` on an arc, `type` on a place or a differential equation, `equation` in a place's `dynamics`, `component` and `implementation` on a component instance, `instance` and `port` on an arc or a fusion that reaches into a component, and `parameter` in a scenario. What a scenario sets for a place or a parameter is keyed by its name.
+
+A net in which a name breaks its rule, or two objects share a name, is exported with ids instead: there a name would not say which object is meant. What comes from a library keeps the id the library gives it.
+
+**Import**: loads a net from a `.yaml`, `.yml`, or `.json` file -- the format is detected from the content, so files exported by any Petrinaut version load the same way. A file may name its objects, give them ids, or mix the two. A link that names nothing in the file stops the import, and the message says which one. If node positions are missing, an automatic layout is applied on load.
 
 A net written before names had a rule is brought to it when it is opened or imported. A name written as free text takes the case of its kind, so `Waiting line` becomes `WaitingLine` and a parameter `arrivalRate` becomes `arrival_rate`. A name another object of the same net already has takes a number, as `Served2`. The name the object came with becomes its title, and the code that read the former name is rewritten. Arcs and every other link between objects stay as they were.
 

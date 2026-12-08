@@ -202,6 +202,17 @@ inside the simulation engine. The file-import path
 (`parseSDCPNFile`) validates; the handle path does not. See
 [Contract gaps](doc:core.handle/contract-gaps#validation-and-versioning).
 
+A file can leave the ids out. `serializeSDCPN` writes a document whose names
+all stand without an `id`, each reference holding a name under the key a file
+uses for one: `place`, `type`, `equation`, `instance`, `port`, `parameter`,
+and a component as its bare name. `parseSDCPNFile` reads that form, the form
+with ids, and a file that mixes them (`named-references.ts`). An object read
+without an `id` takes `toPetrinautId` of its net, its kind and its name, so
+the same file gives the same ids on every read, and a file written and read
+back holds the same net under other ids. A host that keeps something beside
+a document by entity id passes the document itself to the handle, which
+keeps its ids, and uses a file only to exchange a net.
+
 The reverse mapping is host-specific. It receives converted ids: store them
 as the host's keys, as below, or translate them back through a lookup from
 `toPetrinautId(hostKey)` to `hostKey`:

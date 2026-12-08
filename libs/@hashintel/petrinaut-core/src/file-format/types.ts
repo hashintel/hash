@@ -100,7 +100,8 @@ const differentialEquationSchema = z.object({
   ...currentDifferentialEquationSchema.shape,
   id: z.string(),
   name: z.string(),
-  colorId: z.string().nullable(),
+  // A file that names its objects leaves the key out for no type.
+  colorId: z.string().nullable().optional().default(null),
   /**
    * Files written before equations had an arity hold whole-place
    * `tokens.map(...)` code; they import as one-token equations, and the
