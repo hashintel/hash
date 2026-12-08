@@ -24,8 +24,9 @@
  * state decides.
  *
  * Each Harness is given `onWake` (`createWakeKeeper`): its value is recorded to
- * the storage, for a process without the conversation open to find, and a
- * timer for its `at` resumes the Harness, which arms none of its own.
+ * the storage, for a process without the conversation open to find, fenced
+ * by the commits the Harness has published (`observeCommits`), and a timer
+ * for its `at` resumes the Harness, which arms none of its own.
  */
 import {
   type AgentChange,
@@ -340,7 +341,13 @@ export const createConversationRegistry = (
       context,
     );
     harness.subscribeClose(wake.stop);
-    wake.bind(() => harness.wake());
+    // `open` resolved once its own commit was stored and published, and no commit can be stored before this line,
+    // which runs with no I/O in between: what the storage has stored, the Harness has published.
+    wake.bind(() => harness.wake(), storage.committedSeq?.() ?? 0);
+    harness.observeCommits({
+      advance: (publication) => wake.published(publication),
+      end: () => {},
+    });
     // Open schedules nothing, so no tool, hook or section runs before this.
     host.bind(harness);
     try {

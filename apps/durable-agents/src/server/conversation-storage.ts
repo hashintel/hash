@@ -23,11 +23,13 @@ export type OwnedStorage = Storage & {
   /**
    * Record when the conversation next needs a running process
    * (`HarnessOptions.onWake`), for a process that does not have it open to
-   * find; a storage that lost ownership records nothing. `wake` must be read
-   * after every commit the storage returned was adopted. Absent where nothing
-   * looks for it.
+   * find; a storage that lost ownership records nothing. `wake` reflects every
+   * commit through `seenSeq`, the last the Harness published. Absent, with
+   * `committedSeq`, where nothing looks for it.
    */
-  recordWake?(wake: Wake): Promise<WakeRecord>;
+  recordWake?(wake: Wake, seenSeq: number): Promise<WakeRecord>;
+  /** The seq of the newest commit the storage knows is stored. */
+  committedSeq?(): number;
 };
 
 /**

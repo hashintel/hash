@@ -100,7 +100,9 @@ const lockWaiters = async (count: number) => {
 test("a commit that writes a task marks the storage active, and only a wake read after that commit clears the mark", async () => {
   const key = "marked";
   const storage = await open(key);
-  expect(await storage.recordWake({ active: false })).toBe("recorded");
+  expect(
+    await storage.recordWake({ active: false }, storage.committedSeq()),
+  ).toBe("recorded");
   expect(await recorded(key)).toEqual({ active: false });
 
   // Nothing told the storage of a wake: the commit marks it, whatever the task's status.
@@ -114,8 +116,18 @@ test("a commit that writes a task marks the storage active, and only a wake read
   );
   expect(await recorded(key)).toEqual({ active: true });
 
-  // A wake read once the storage returned that commit clears it.
-  expect(await storage.recordWake({ active: false, at: 7 })).toBe("recorded");
+  // A wake that has not seen that commit, though the storage stored it, leaves the mark: a Harness publishes a commit
+  // after the storage stores it.
+  const stored = storage.committedSeq();
+  expect(await storage.recordWake({ active: false, at: 6 }, stored - 1)).toBe(
+    "superseded",
+  );
+  expect(await recorded(key)).toEqual({ active: true, at: 6 });
+
+  // A wake that has seen it clears it.
+  expect(await storage.recordWake({ active: false, at: 7 }, stored)).toBe(
+    "recorded",
+  );
   expect(await recorded(key)).toEqual({ active: false, at: 7 });
 
   // A wake read before a commit, landing after it, leaves the storage active.
@@ -129,7 +141,10 @@ test("a commit that writes a task marks the storage active, and only a wake read
     );
     const committing = commitWrites(storage, [task("sleeping")], context);
     await lockWaiters(1);
-    const recording = storage.recordWake({ active: false, at: 8 });
+    const recording = storage.recordWake(
+      { active: false, at: 8 },
+      storage.committedSeq(),
+    );
     await lockWaiters(2);
     await holder.query("COMMIT");
     await committing;
@@ -138,14 +153,23 @@ test("a commit that writes a task marks the storage active, and only a wake read
     holder.release();
   }
   expect(await recorded(key)).toEqual({ active: true, at: 8 });
-  expect(await storage.recordWake({ active: false, at: 9 })).toBe("recorded");
+  expect(
+    await storage.recordWake({ active: false, at: 9 }, storage.committedSeq()),
+  ).toBe("recorded");
   expect(await recorded(key)).toEqual({ active: false, at: 9 });
 
   // A storage that lost ownership records nothing.
   const successor = await open(key);
-  expect(await storage.recordWake({ active: true })).toBe("not_owner");
+  expect(
+    await storage.recordWake({ active: true }, storage.committedSeq()),
+  ).toBe("not_owner");
   expect(await recorded(key)).toEqual({ active: false, at: 9 });
-  expect(await successor.recordWake({ active: true, at: 10 })).toBe("recorded");
+  expect(
+    await successor.recordWake(
+      { active: true, at: 10 },
+      successor.committedSeq(),
+    ),
+  ).toBe("recorded");
   expect(await recorded(key)).toEqual({ active: true, at: 10 });
 });
 
@@ -183,7 +207,8 @@ test("the storages due are those active or due now, in scope, not open here, and
   for (const [key, owner, wake] of storages) {
     // Each storage is set up in turn.
     // eslint-disable-next-line no-await-in-loop
-    await (await open(key, owner)).recordWake(wake);
+    const storage = await open(key, owner);
+    await storage.recordWake(wake, storage.committedSeq());
   }
 
   // `due-open-here-lost` is in this process's open list but another process took it over.
