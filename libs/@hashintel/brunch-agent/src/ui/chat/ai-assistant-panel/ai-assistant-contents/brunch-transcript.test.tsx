@@ -86,9 +86,11 @@ const inputsOf = (
 const Harness = ({
   messages,
   isRunning,
+  renderSystemMessage,
 }: {
   messages: readonly PetrinautAiMessage[];
   isRunning: boolean;
+  renderSystemMessage?: (message: PetrinautAiMessage) => ReactNode;
 }) => {
   // The source takes its view while this renders, as the panel's bridge does.
   "use no memo";
@@ -114,6 +116,7 @@ const Harness = ({
         messages={messages}
         interactiveTools={noInteractiveTools}
         hiddenToolNames={noHiddenTools}
+        renderSystemMessage={renderSystemMessage}
         handlers={noHandlers}
       >
         <Thread HostPiece={BrunchTranscriptPiece} />
@@ -192,4 +195,32 @@ test("a host without a note of its own keeps a note's text parts a line apart", 
   const text = screen.getByRole("note").lastElementChild;
   expect(text?.textContent).toBe("Short interview\nAsk less");
   expect(text?.className).toContain("pre-line");
+});
+
+test("a note follows a change of the host's renderer alone", () => {
+  const note: PetrinautAiMessage[] = [
+    { id: "n1", role: "system", parts: [{ type: "text", text: "Short" }] },
+  ];
+  const { rerender } = render(
+    <Harness
+      messages={note}
+      isRunning={false}
+      renderSystemMessage={() => <span>Drawn by the first renderer</span>}
+    />,
+  );
+  expect(screen.getByRole("note").textContent).toBe(
+    "Drawn by the first renderer",
+  );
+  rerender(
+    <Harness
+      messages={note}
+      isRunning={false}
+      renderSystemMessage={() => <span>Drawn by the second renderer</span>}
+    />,
+  );
+  expect(screen.getByRole("note").textContent).toBe(
+    "Drawn by the second renderer",
+  );
+  rerender(<Harness messages={note} isRunning={false} />);
+  expect(screen.getByRole("note").textContent).toBe("Short");
 });
