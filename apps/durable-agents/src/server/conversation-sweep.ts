@@ -55,7 +55,9 @@ const maxRetryMs = 5_000;
  *   later commit.
  * - A commit that writes a task while the last recorded wake was inactive is
  *   recorded again, whether or not the Harness's wake changed, since the
- *   commit marked the storage active.
+ *   commit marked the storage active. So is an inactive record that settles
+ *   after the Harness published such a commit it had not seen: the commit
+ *   may have marked the storage active after the record landed.
  * - A record that fails is reported and retried, after `firstRetryMs` and
  *   then twice as long each time up to `maxRetryMs`, until one lands or the
  *   keeper stops; a change sends one at once.
@@ -75,6 +77,8 @@ export const createWakeKeeper = (options: {
   let current: (() => Wake) | undefined;
   /** The seq of the last commit the Harness published, from `bind` on. */
   let publishedSeq: number | undefined;
+  /** The seq of the last commit that writes a task the Harness published. */
+  let taskPublishedSeq: number | undefined;
   let resume: (() => void) | undefined;
   let stopped = false;
   let at: number | undefined;
@@ -171,6 +175,8 @@ export const createWakeKeeper = (options: {
       if (publishedSeq > seenSeq) again = true;
       else supersededAt = seenSeq;
     }
+    // A task commit published while this record was in flight skipped its refresh, for the wake recorded before.
+    if (!wake.active && (taskPublishedSeq ?? 0) > seenSeq) again = true;
     if (again) schedule(0);
   };
 
@@ -196,13 +202,16 @@ export const createWakeKeeper = (options: {
       readonly changes: readonly { readonly type: string }[];
     }) => {
       publishedSeq = Math.max(publishedSeq ?? 0, publication.seq);
+      const writesTask = publication.changes.some(
+        (change) => change.type === "task",
+      );
+      if (writesTask) {
+        taskPublishedSeq = Math.max(taskPublishedSeq ?? 0, publication.seq);
+      }
       if (supersededAt !== undefined && publication.seq > supersededAt) {
         supersededAt = undefined;
         schedule(0);
-      } else if (
-        recorded?.active !== true &&
-        publication.changes.some((change) => change.type === "task")
-      ) {
+      } else if (recorded?.active !== true && writesTask) {
         schedule(0);
       }
     },
