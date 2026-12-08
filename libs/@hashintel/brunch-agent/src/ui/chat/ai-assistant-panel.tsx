@@ -222,9 +222,8 @@ const ConversationAiAssistantPanel = ({
       .map(({ toolName }) => toolName),
   );
 
-  // The typed composer's Send and Stop go through the conversation runtime;
-  // every other send (offered answers, chips, retries, Ledger comments, Voice,
-  // the initial message) goes to the controller directly.
+  // Only the typed composer's Send and Stop go through the conversation
+  // runtime; every other send goes to the controller directly.
   const renderContents = (runtime: {
     send: (text: string) => void;
     stop: () => void;
@@ -272,11 +271,6 @@ const ConversationAiAssistantPanel = ({
         panel.submitUserText(prompt, "message", true);
       }}
       onStop={() => {
-        // Through the runtime to the controller's Stop, which flags the
-        // deliberate stop, then aborts. The actual settling of the partial
-        // transcript and the "Response stopped" note happen in `onFinish`, once
-        // the SDK has fully unwound the stream — finalizing here would race the
-        // chunks the SDK is still flushing.
         runtime.stop();
       }}
       onSubmit={() => {
