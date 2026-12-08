@@ -341,29 +341,42 @@ describe("a new session on the same document and editor", () => {
     view.rerender(withProbe(after));
     await waitFor(() => expect(commits.at(-1)?.assistant).toBeTruthy());
 
-    const afterCommits = commits.filter(({ session }) => session === after);
-    expect(afterCommits[0]).toMatchObject({
-      assistant: null,
-      voice: undefined,
-    });
-    for (const { assistant } of afterCommits) {
-      expect(assistant).not.toBe(previous?.assistant);
-    }
+    return {
+      previousAssistant: previous?.assistant,
+      afterCommits: commits.filter(({ session }) => session === after),
+    };
   };
 
   test("a different actor gets none of the previous actor's assistant or Voice", async () => {
     const handle = handleFor("net-1");
     const before = sessionFor("net-1", handle);
-    await switchSessions(before, { ...before, actorKey: "other-owner" });
+    const { previousAssistant, afterCommits } = await switchSessions(before, {
+      ...before,
+      actorKey: "other-owner",
+    });
+    expect(afterCommits[0]).toMatchObject({
+      assistant: null,
+      voice: undefined,
+    });
+    for (const { assistant } of afterCommits) {
+      expect(assistant).not.toBe(previousAssistant);
+    }
   });
 
   test("a different endpoint gets none of the previous endpoint's assistant or Voice", async () => {
     const handle = handleFor("net-1");
     const before = sessionFor("net-1", handle);
-    await switchSessions(before, {
+    const { previousAssistant, afterCommits } = await switchSessions(before, {
       ...before,
       chatEndpoint: "/agents/petrinaut-next",
     });
+    expect(afterCommits[0]).toMatchObject({
+      assistant: null,
+      voice: undefined,
+    });
+    for (const { assistant } of afterCommits) {
+      expect(assistant).not.toBe(previousAssistant);
+    }
   });
 });
 
