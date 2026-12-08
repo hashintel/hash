@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { useSyncExternalStore } from "react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { maxCategories } from "@local/hash-isomorphic-utils/flows/category";
@@ -37,19 +45,31 @@ const renderField = (categories: Category[]) => {
     ],
   });
 
-  render(
-    <CategoriesField
-      actionDefinition={classify}
-      editor={editor}
-      flowDefinition={editor.getState().flowDefinition}
-      input={categoriesInput}
-      source={source}
-      stepId={stepId}
-      problems={[]}
-      onSelectStart={() => {}}
-    />,
-  );
+  const Field = () => {
+    const state = useSyncExternalStore(editor.subscribe, editor.getState);
+    const step = state.flowDefinition.steps[0];
+    return (
+      <CategoriesField
+        actionDefinition={classify}
+        editor={editor}
+        flowDefinition={state.flowDefinition}
+        input={categoriesInput}
+        source={step?.kind === "action" ? step.inputs.categories : undefined}
+        stepId={stepId}
+        problems={[]}
+        onSelectStart={() => {}}
+      />
+    );
+  };
+
+  render(<Field />);
+  return editor;
 };
+
+beforeAll(() => {
+  /* JSDOM has no layout or scrolling. */
+  HTMLElement.prototype.scrollIntoView = () => {};
+});
 
 afterEach(cleanup);
 
@@ -59,6 +79,42 @@ describe("CategoriesField", () => {
 
     expect(screen.getByRole("textbox")).toBeTruthy();
     expect(screen.queryByText("Choose new categories")).toBeNull();
+  });
+
+  it("keeps an attempted category at the limit and lets it replace a removed category", async () => {
+    const editor = renderField(
+      Array.from({ length: maxCategories }, (_, index) => ({
+        name: `Category ${index}`,
+      })),
+    );
+    const textbox = () => screen.getByRole<HTMLInputElement>("textbox");
+    expect(textbox().getAttribute("aria-required")).toBe("true");
+    expect(screen.getByText(/20-category limit is reached/)).toBeTruthy();
+
+    await act(() => {
+      textbox().focus();
+      return Promise.resolve();
+    });
+    fireEvent.input(textbox(), { target: { value: "Replacement" } });
+    fireEvent.keyDown(textbox(), { key: "Enter" });
+    expect(textbox().value).toBe("Replacement");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Category 0" }));
+    fireEvent.keyDown(textbox(), { key: "Enter" });
+    await waitFor(() => expect(textbox().value).toBe(""));
+    const step = editor.getState().flowDefinition.steps[0];
+    expect(step?.kind === "action" && step.inputs.categories).toEqual({
+      kind: "constant",
+      payload: {
+        kind: "Category",
+        value: [
+          ...Array.from({ length: maxCategories - 1 }, (_, index) => ({
+            name: `Category ${index + 1}`,
+          })),
+          { name: "Replacement" },
+        ],
+      },
+    });
   });
 
   it("shows categories as they were saved, to be replaced but not changed, when one has a description", () => {

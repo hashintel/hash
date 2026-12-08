@@ -109,9 +109,21 @@ export const getDecision = async ({
     };
   }
 
+  if (
+    probabilitiesByValue.size !== decision.probabilities.length ||
+    probabilitiesByValue.size !== question.options.length ||
+    question.options.some(({ value }) => !probabilitiesByValue.has(value))
+  ) {
+    return {
+      status: "error",
+      message: "The model must give exactly one probability for each option.",
+    };
+  }
+
   const probabilities = question.options.map(({ value }) => ({
     value,
-    probability: probabilitiesByValue.get(value) ?? 0,
+    /* Every requested option was checked above; no missing competitor is treated as zero. */
+    probability: probabilitiesByValue.get(value)!,
   }));
 
   return {

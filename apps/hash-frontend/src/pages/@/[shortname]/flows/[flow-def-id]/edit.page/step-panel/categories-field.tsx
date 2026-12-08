@@ -79,9 +79,15 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
       layout="block"
       label={label}
       errors={errors.length > 0 ? errors : undefined}
-      descriptionBottom='The step always picks one category. Add an "Other" category to catch the rest.'
+      descriptionBottom={
+        saved.length === maxCategories
+          ? `The ${maxCategories}-category limit is reached. Remove a category to add another.`
+          : 'The step always picks one category. Add an "Other" category to catch the rest.'
+      }
     >
       <TagsInput
+        required={input.required}
+        maxItems={maxCategories}
         value={saved.map(({ name }) => name)}
         placeholder="Add a category…"
         overflow="truncate"
