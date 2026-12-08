@@ -118,10 +118,18 @@ impl fmt::Display for QueryError {
 impl Error for QueryError {}
 
 /// The diagnostics of a query that failed, the primary diagnostic first.
-#[derive(Debug)]
 struct FailedQuery {
     severity: Critical,
     diagnostics: Diagnostics,
+}
+
+impl fmt::Debug for FailedQuery {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt.debug_struct("FailedQuery")
+            .field("severity", &self.severity)
+            .field("diagnostics", &self.diagnostics.len())
+            .finish()
+    }
 }
 
 impl fmt::Display for FailedQuery {
