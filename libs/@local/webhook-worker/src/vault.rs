@@ -86,7 +86,8 @@ where
 {
     let answer = match (&error, status(&error)) {
         (ClientError::APIError { errors, .. }, Some(code)) => {
-            Some(format!("Vault answered {code}: {}", errors.join("; ")))
+            // Escaped, so that the text Vault sends cannot change what the log shows.
+            Some(format!("Vault answered {code}: {errors:?}"))
         }
         (_, Some(code)) => Some(format!("Vault answered {code}")),
         (_, None) => None,
@@ -161,28 +162,38 @@ impl SecretPath {
     }
 }
 
-/// The client that reads `v1` secrets, with the TLS settings that `vaultrs` resolved for
-/// `settings`: it trusts the same CA certificates and presents the same client certificate as the
-/// client that signs with Transit. It does not follow redirects, which would hand the token to
-/// another host.
-fn secrets_client(
+/// The HTTP client of both the Transit requests and the key-value reads, with the settings that
+/// `vaultrs` resolved: the CA certificates, the client certificate and the proxy.
+///
+/// Configured CA certificates replace the platform's roots, as in Vault's own client, so that no
+/// other issuer is trusted for Vault. The client does not follow redirects, which would hand the
+/// token to another host.
+fn http_client(
     settings: &VaultClientSettings,
     timeout: Duration,
 ) -> Result<Client, Report<VaultError>> {
     let mut builder = Client::builder().redirect(Policy::none()).timeout(timeout);
-    if settings.address.scheme() == "https" {
-        for path in &settings.ca_certs {
-            let pem = std::fs::read(path)
+    let mut certificates = Vec::new();
+    for path in &settings.ca_certs {
+        let pem = std::fs::read(path)
+            .change_context(VaultError::Setup)
+            .attach_with(|| format!("CA certificate: {path}"))?;
+        certificates.extend(
+            reqwest::Certificate::from_pem_bundle(&pem)
                 .change_context(VaultError::Setup)
-                .attach_with(|| format!("CA certificate: {path}"))?;
-            let certificates = reqwest::Certificate::from_pem_bundle(&pem)
-                .change_context(VaultError::Setup)
-                .attach_with(|| format!("CA certificate: {path}"))?;
-            builder = builder.tls_certs_merge(certificates);
-        }
+                .attach_with(|| format!("CA certificate: {path}"))?,
+        );
+    }
+    if settings.address.scheme() != "https" || !certificates.is_empty() {
+        // Plain HTTP needs no roots, which `vaultrs` handles the same way.
+        builder = builder.tls_certs_only(certificates);
     }
     if let Some(identity) = &settings.identity {
         builder = builder.identity(identity.clone());
+    }
+    if let Some(proxy) = &settings.proxy {
+        builder =
+            builder.proxy(reqwest::Proxy::all(proxy.as_str()).change_context(VaultError::Setup)?);
     }
     builder.build().change_context(VaultError::Setup)
 }
@@ -227,9 +238,10 @@ struct StoredSecret<'body> {
 pub struct Vault {
     #[debug(skip)]
     client: VaultClient,
-    /// Reads `v1` secrets, which `client` would copy into buffers that are never zeroed.
+    /// Reads `v1` secrets itself, because `client` would copy them into buffers that are never
+    /// zeroed. `client` sends its Transit requests through it as well.
     #[debug(skip)]
-    secrets_client: Client,
+    http: Client,
     address: Url,
     token: Pin<Box<Secret<str>>>,
     secret_mount: String,
@@ -258,10 +270,13 @@ impl Vault {
             .verify(true)
             .build()
             .change_context(VaultError::Setup)?;
-        let client = VaultClient::new(settings).change_context(VaultError::Setup)?;
+        let mut client = VaultClient::new(settings).change_context(VaultError::Setup)?;
+        let http = http_client(&client.settings, config.timeout)?;
+        client.http =
+            rustify::clients::reqwest::Client::new(client.settings.address.as_str(), http.clone());
         let vault = Self {
-            secrets_client: secrets_client(&client.settings, config.timeout)?,
             client,
+            http,
             address: config.address,
             token: config.token,
             secret_mount: config.secret_mount,
@@ -343,7 +358,7 @@ impl Vault {
         token.set_sensitive(true);
 
         let response = self
-            .secrets_client
+            .http
             .get(url)
             .header("x-vault-token", token)
             // Vault Proxy can require this header, as protection against forged requests.
