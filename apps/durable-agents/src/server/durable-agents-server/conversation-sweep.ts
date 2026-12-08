@@ -271,12 +271,16 @@ export const startProcessHeartbeat = async (options: {
   const { heartbeat, onError } = options;
   await heartbeat.heartbeat();
   let closed = false;
-  // The heartbeat in flight, so `close()` releases only after it has landed.
-  let beating = Promise.resolve();
+  // Every heartbeat in flight, so `close()` releases only once none can land after it: a slow one outlasts the next.
+  const beating = new Set<Promise<void>>();
   const beats = setInterval(() => {
-    beating = heartbeat.heartbeat().catch((error: unknown) => {
-      if (!closed) onError(error);
-    });
+    const beat = heartbeat
+      .heartbeat()
+      .catch((error: unknown) => {
+        if (!closed) onError(error);
+      })
+      .finally(() => beating.delete(beat));
+    beating.add(beat);
   }, options.heartbeatMs);
   beats.unref();
   return {
@@ -284,7 +288,7 @@ export const startProcessHeartbeat = async (options: {
       if (closed) return;
       closed = true;
       clearInterval(beats);
-      await beating;
+      await Promise.all(beating);
       await heartbeat.release().catch(onError);
     },
   };
