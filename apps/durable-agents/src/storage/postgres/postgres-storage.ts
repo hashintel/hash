@@ -450,21 +450,7 @@ export const migratePostgresSchema = (options: {
   return migrating;
 };
 
-/**
- * Open (creating if needed) the storage `key` in the Postgres schema `schema`, which holds every storage's rows in one
- * set of tables. Given a `PoolConfig`, the storage owns a `pg` pool built from it and ends it on `close()`; given a
- * `Pool`, it shares that pool and leaves ending it to the caller. Dropping the schema, or a storage's rows, is the
- * caller's business.
- *
- * One storage owns a key at a time. Opening takes ownership from whichever storage held it: that storage's next commit
- * fails, which fails its Session, so a process that lost the key stops writing instead of corrupting it. `readOnly`
- * opens without taking ownership, for a read-only Harness; its commits fail the same way.
- *
- * Pi Durable fails the Session on any error a Storage method throws, so the storage retries its own transient failures
- * for up to `transientRetryMs` after the first one: every read, and a commit that failed before `COMMIT` was sent.
- * Opening is not retried.
- */
-export const openPostgresStorage = async (options: {
+export type OpenPostgresStorageOptions = {
   readonly pool: PoolConfig | Pool;
   /** The Postgres schema holding the shared tables. */
   readonly schema: string;
@@ -479,79 +465,156 @@ export const openPostgresStorage = async (options: {
   readonly ownerProcess?: string;
   /** `defaultTransientRetryMs` when absent. */
   readonly transientRetryMs?: number;
-}): Promise<PostgresStorage> => {
+};
+
+/**
+ * Open (creating if needed) the storage `key` in the Postgres schema `schema`, which holds every storage's rows in one
+ * set of tables. Given a `PoolConfig`, the storage owns a `pg` pool built from it and ends it on `close()`; given a
+ * `Pool`, it shares that pool and leaves ending it to the caller. Dropping the schema, or a storage's rows, is the
+ * caller's business.
+ *
+ * One storage owns a key at a time. Opening takes ownership from whichever storage held it: that storage's next commit
+ * fails, which fails its Session, so a process that lost the key stops writing instead of corrupting it. `readOnly`
+ * opens without taking ownership, for a read-only Harness; its commits fail the same way. `claimPostgresStorage` takes
+ * ownership only from an owner that is gone.
+ *
+ * Pi Durable fails the Session on any error a Storage method throws, so the storage retries its own transient failures
+ * for up to `transientRetryMs` after the first one: every read, and a commit that failed before `COMMIT` was sent.
+ * Opening is not retried.
+ */
+export const openPostgresStorage = async (
+  options: OpenPostgresStorageOptions,
+): Promise<PostgresStorage> => {
+  const storage = await openStorage(options, undefined);
+  if (storage === undefined) {
+    throw new Error(
+      `Durable Postgres storage ${JSON.stringify(options.key)} is missing`,
+    );
+  }
+  return storage;
+};
+
+/**
+ * Open the existing storage `key` as `openPostgresStorage` does, but take ownership only while no live process holds
+ * it: when it has no owning process, this one owns it, or its owner's heartbeat in `durable_processes` is missing or
+ * older than `staleMs`. Decided under the storage row's lock, in the transaction that takes ownership, so an opener that
+ * took the storage after a caller found it unowned keeps it. `undefined` when a live process owns it, or it does not
+ * exist; then nothing is written.
+ */
+export const claimPostgresStorage = (
+  options: Omit<OpenPostgresStorageOptions, "readOnly" | "ownerProcess"> & {
+    readonly ownerProcess: string;
+    readonly staleMs: number;
+  },
+): Promise<PostgresStorage | undefined> =>
+  openStorage(options, { staleMs: options.staleMs });
+
+/** `openPostgresStorage`, or with `claim` `claimPostgresStorage`. */
+const openStorage = async (
+  options: OpenPostgresStorageOptions,
+  claim: { readonly staleMs: number } | undefined,
+): Promise<PostgresStorage | undefined> => {
   const tables = createPostgresTables(options.schema);
   const ownsPool = !(options.pool instanceof Pool);
   const pool =
     options.pool instanceof Pool ? options.pool : new Pool(options.pool);
   const ownerToken = options.readOnly === true ? undefined : randomUUID();
+  const ownerProcess = options.ownerProcess ?? null;
   if (ownsPool) {
     // An idle client's connection error removes that client from the pool; the next query surfaces a lasting failure.
     pool.on("error", () => {});
   }
   try {
     await migratePostgresSchema({ pool, schema: options.schema });
-    const { storageId, nextId, committedSeq } = await inTransaction(
-      pool,
-      "BEGIN",
-      async (client) => {
-        let storage: { storage_id: string } | undefined;
-        if (ownerToken === undefined) {
-          await client.query(
-            `INSERT INTO ${tables.durableStorages} (storage_key) VALUES ($1) ON CONFLICT (storage_key) DO NOTHING`,
-            [options.key],
-          );
-          storage = await get<{ storage_id: string }>(
+    const opened = await inTransaction(pool, "BEGIN", async (client) => {
+      let storage: { storage_id: string } | undefined;
+      if (ownerToken === undefined) {
+        await client.query(
+          `INSERT INTO ${tables.durableStorages} (storage_key) VALUES ($1) ON CONFLICT (storage_key) DO NOTHING`,
+          [options.key],
+        );
+        storage = await get<{ storage_id: string }>(
+          client,
+          `SELECT storage_id FROM ${tables.durableStorages} WHERE storage_key = $1`,
+          [options.key],
+        );
+      } else if (claim !== undefined) {
+        // The row lock waits out an opener taking it now; each later statement reads what that opener committed.
+        const locked = await get<{
+          storage_id: string;
+          owner_process: string | null;
+        }>(
+          client,
+          `SELECT storage_id, owner_process FROM ${tables.durableStorages} WHERE storage_key = $1 FOR UPDATE`,
+          [options.key],
+        );
+        if (locked === undefined) return undefined;
+        if (
+          locked.owner_process !== null &&
+          locked.owner_process !== ownerProcess
+        ) {
+          const live = await get<{ live: number }>(
             client,
-            `SELECT storage_id FROM ${tables.durableStorages} WHERE storage_key = $1`,
-            [options.key],
+            `SELECT 1 AS live FROM ${tables.durableProcesses}
+              WHERE process_id = $1 AND heartbeat_at > now() - make_interval(secs => $2::double precision / 1000)`,
+            [locked.owner_process, claim.staleMs],
           );
-        } else {
-          // Waits for the storage row's lock, so a commit of the previous owner lands before or fails after this.
-          storage = await get<{ storage_id: string }>(
-            client,
-            `INSERT INTO ${tables.durableStorages} (storage_key, owner_token, owner_process) VALUES ($1, $2, $3)
-              ON CONFLICT (storage_key) DO UPDATE SET owner_token = excluded.owner_token,
-                owner_process = excluded.owner_process
-              RETURNING storage_id`,
-            [options.key, ownerToken, options.ownerProcess ?? null],
-          );
-        }
-        if (storage === undefined) {
-          throw new Error(
-            `Durable Postgres storage ${JSON.stringify(options.key)} is missing`,
-          );
+          if (live !== undefined) return undefined;
         }
         await client.query(
-          `INSERT INTO ${tables.durableMetadata} (storage_id, next_id, next_seq) VALUES ($1, 2, 1)
-            ON CONFLICT (storage_id) DO NOTHING`,
-          [storage.storage_id],
+          `UPDATE ${tables.durableStorages} SET owner_token = $2, owner_process = $3 WHERE storage_id = $1`,
+          [locked.storage_id, ownerToken, ownerProcess],
         );
-        const metadata = await get<{ next_id: string; next_seq: string }>(
+        storage = locked;
+      } else {
+        // Waits for the storage row's lock, so a commit of the previous owner lands before or fails after this.
+        storage = await get<{ storage_id: string }>(
           client,
-          `SELECT next_id, next_seq FROM ${tables.durableMetadata} WHERE storage_id = $1`,
-          [storage.storage_id],
+          `INSERT INTO ${tables.durableStorages} (storage_key, owner_token, owner_process) VALUES ($1, $2, $3)
+            ON CONFLICT (storage_key) DO UPDATE SET owner_token = excluded.owner_token,
+              owner_process = excluded.owner_process
+            RETURNING storage_id`,
+          [options.key, ownerToken, ownerProcess],
         );
-        if (metadata === undefined) {
-          throw new Error("Durable Postgres metadata is missing");
-        }
-        return {
-          storageId: storage.storage_id,
-          nextId: Number(metadata.next_id),
-          committedSeq: Number(metadata.next_seq) - 1,
-        };
-      },
-    );
+      }
+      if (storage === undefined) {
+        throw new Error(
+          `Durable Postgres storage ${JSON.stringify(options.key)} is missing`,
+        );
+      }
+      await client.query(
+        `INSERT INTO ${tables.durableMetadata} (storage_id, next_id, next_seq) VALUES ($1, 2, 1)
+          ON CONFLICT (storage_id) DO NOTHING`,
+        [storage.storage_id],
+      );
+      const metadata = await get<{ next_id: string; next_seq: string }>(
+        client,
+        `SELECT next_id, next_seq FROM ${tables.durableMetadata} WHERE storage_id = $1`,
+        [storage.storage_id],
+      );
+      if (metadata === undefined) {
+        throw new Error("Durable Postgres metadata is missing");
+      }
+      return {
+        storageId: storage.storage_id,
+        nextId: Number(metadata.next_id),
+        committedSeq: Number(metadata.next_seq) - 1,
+      };
+    });
+    if (opened === undefined) {
+      if (ownsPool) await pool.end();
+      return undefined;
+    }
     return new PostgresStorage(
       pool,
       tables,
-      storageId,
+      opened.storageId,
       options.key,
-      nextId,
+      opened.nextId,
       ownerToken,
       ownsPool,
       options.transientRetryMs ?? defaultTransientRetryMs,
-      committedSeq,
+      opened.committedSeq,
     );
   } catch (error) {
     if (ownsPool) {

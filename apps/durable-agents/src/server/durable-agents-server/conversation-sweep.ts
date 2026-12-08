@@ -22,6 +22,9 @@
  * heartbeat is fresh, so during a rolling deploy the new process does not
  * take a running conversation from the old one, which would cut its work and
  * replay it; it picks the conversation up once the old process has stopped.
+ * It decides twice: the query that finds due conversations leaves those out,
+ * and its open claims each one only while its owner is still gone, under the
+ * storage row's lock, so a process that took it over in between keeps it.
  * Requests still take ownership wherever they arrive.
  */
 import type { WakeRecord } from "../../storage/postgres/postgres-storage";
@@ -225,8 +228,15 @@ const sweepConcurrency = 4;
 export const startConversationSweep = async (options: {
   readonly wakes: ConversationWakes;
   readonly conversations: {
-    /** Opens the conversation if it is not open here and owned, which resumes its work. */
-    acquire(conversationId: string): Promise<unknown>;
+    /**
+     * Opens the conversation, which resumes its work, unless it is open here
+     * and owned, or another process whose heartbeat is younger than `staleMs`
+     * owns it.
+     */
+    claim(
+      conversationId: string,
+      options: { readonly staleMs: number },
+    ): Promise<unknown>;
     /** Conversations open here. */
     openConversationIds(): string[];
   };
@@ -258,7 +268,9 @@ export const startConversationSweep = async (options: {
         try {
           // One conversation after another in each opener.
           // eslint-disable-next-line no-await-in-loop
-          await conversations.acquire(conversationId);
+          await conversations.claim(conversationId, {
+            staleMs: intervals.staleMs,
+          });
         } catch (error) {
           onError(error, conversationId);
         }

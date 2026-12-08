@@ -78,6 +78,7 @@ import {
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
 import { isPoolConnectTimeout } from "../storage/postgres/postgres-config";
 import {
+  postgresConversationClaim,
   postgresConversationExists,
   postgresConversationHeartbeat,
   postgresConversationStorage,
@@ -264,6 +265,7 @@ export const startDurableAgentsServer = async (
       undefined,
       processId,
     ),
+    claimStorage: postgresConversationClaim(options.pool, processId),
     storageExists: postgresConversationExists(options.pool),
     // Each conversation's Harness gets the agent's extensions over its own host binding.
     createRegistry: (host) => {
