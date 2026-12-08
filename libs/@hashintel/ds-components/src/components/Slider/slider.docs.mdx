@@ -1,0 +1,909 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+import { useState } from "react";
+
+import { noop } from "../../util/noop";
+import { DemoState } from "../../../docs/blocks/demo-state";
+import { DoList, DontList } from "../../../docs/blocks/do-dont-list";
+import { PropsTable } from "../../../docs/blocks/props-table";
+import { ReferenceLinks } from "../../../docs/blocks/reference-links";
+import { Stage } from "../../../docs/blocks/stage";
+import { Icon } from "../Icon/icon";
+import { Slider, SliderMarkDoc } from "./slider";
+
+<Meta title="Docs/Slider" />
+
+export const meta = {
+  title: "Slider",
+  description:
+    "Lets users pick a value from a bounded range by dragging along a track.",
+  alternativeNames: ["Range", "RangeInput"],
+  links: {
+    source:
+      "https://github.com/hashintel/hash/blob/main/libs/@hashintel/ds-components/src/components/Slider/slider.tsx",
+    stories:
+      "https://tokens.hash.design/?path=/story/components-slider--default",
+  },
+  referenceLinks: {
+    apg: "https://www.w3.org/WAI/ARIA/apg/patterns/slider/",
+    ark: "https://ark-ui.com/docs/components/slider",
+    mdn: "https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/range",
+  },
+  related: ["NumberInput", "SegmentedControl", "Form"],
+};
+
+# Slider
+
+Lets users pick a value from a bounded range by dragging along a track.
+
+<ReferenceLinks
+  links={[
+    { label: "Source", href: meta.links.source, iconName: "code" },
+    { label: "Stories", href: meta.links.stories },
+  ]}
+/>
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      type="dot"
+      value={50}
+      width="sm"
+      aria-label="Response style"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={70}
+      tone="brand"
+      showThumbLabel="always"
+      width="sm"
+      aria-label="Confidence threshold"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      type="range"
+      value={[20, 60]}
+      step={10}
+      marks
+      width="sm"
+      aria-label="Price range"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+## Installation
+
+1. Install the package.
+
+```sh
+npm install @hashintel/ds-components
+```
+
+2. Import the component.
+
+```tsx
+import { useState } from "react";
+
+import { Slider } from "@hashintel/ds-components";
+
+export const ConfidenceThresholdSlider = () => {
+  const [threshold, setThreshold] = useState(70);
+
+  return (
+    <Slider
+      aria-label="Confidence threshold"
+      value={threshold}
+      onChange={setThreshold}
+    />
+  );
+};
+```
+
+### When to use
+
+<DoList
+  items={[
+    "Use Slider to pick an approximate value from a bounded range, where the position in the range matters more than the exact figure — zoom, opacity, a confidence threshold.",
+    "Use it where the result is visible while the thumb moves — a live preview makes dragging faster than typing.",
+    "Use it with marks to pick from a short ordered scale, such as quality levels, where the order matters as much as the names.",
+    "Use a range slider to bound a filter at both ends — a price band, a confidence window.",
+  ]}
+/>
+
+### When not to use
+
+<DontList
+  items={[
+    "Don't use Slider when the exact number matters or the range has no upper bound — use NumberInput.",
+    "Don't use it to choose between unordered options — use SegmentedControl or RadioGroup, which show every option at once.",
+    "Don't use it as the only way to set a precise value — pair it with a NumberInput bound to the same state.",
+  ]}
+/>
+
+## Examples
+
+### Basic
+
+Slider is always controlled: `value` holds the number, and `onChange` receives the new one once the user settles on it — on release after a drag, and on each key press (see Installation for the state wiring). Without `min` and `max` the range runs from 0 to 100.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider value={40} width="sm" aria-label="Node opacity" onChange={noop} />
+  </DemoState>
+</Stage>
+
+### Disabled
+
+A disabled slider keeps its value visible but can't be moved or focused. Explain the constraint nearby — the dimmed control alone doesn't say why it's locked.
+
+<Stage>
+  <Slider
+    disabled
+    value={40}
+    width="sm"
+    aria-label="Sync frequency"
+    onChange={noop}
+  />
+</Stage>
+
+### Invalid
+
+Set `invalid` when validation rejects the current value — it turns the filled track and the thumb's border red, in place of the `tone`, and sets `aria-invalid`. Pair it with visible error text that says which values are allowed.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      invalid
+      value={30}
+      width="sm"
+      aria-label="Confidence threshold"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+### Range and step
+
+`min` and `max` bound the range; `step` sets the interval between selectable values, counted from `min`. When `step` doesn't divide the range evenly, the values above the last full step can't be selected, so choose a `step` that does. Use a fractional `step` for decimal values, or `step="any"` when every value in the range is valid, such as a position in a recording.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={8}
+      min={1}
+      max={64}
+      step={1}
+      width="sm"
+      aria-label="vCPU limit"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={0.8}
+      min={0}
+      max={2}
+      step={0.1}
+      width="sm"
+      aria-label="Sampling temperature"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+### Marks
+
+`marks` shows a tick at each step, which suits a coarse `step`. Pass an array instead to choose where the marks sit and to label them.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={40}
+      step={10}
+      marks
+      width="sm"
+      aria-label="Image quality"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={40}
+      marks={[
+        { value: 0, label: "0%" },
+        { value: 50, label: "50%" },
+        { value: 100, label: "100%" },
+      ]}
+      width="sm"
+      aria-label="Node opacity"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+Set `showTick` to `false` on a mark to show its label without a tick.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={40}
+      marks={[
+        { value: 0, label: "0%", showTick: false },
+        { value: 50, label: "50%", showTick: false },
+        { value: 100, label: "100%", showTick: false },
+      ]}
+      width="sm"
+      aria-label="Node opacity"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+### Stepping by marks
+
+Set `step="marks"` to make the marks the only selectable values. Use it for a short named scale, or for values that aren't evenly spaced. Pair named marks with a `formatValue` function (see Formatting the value) so screen readers announce the name too.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={1}
+      max={3}
+      step="marks"
+      marks={[
+        { value: 0, label: "Draft" },
+        { value: 1, label: "Standard" },
+        { value: 2, label: "High" },
+        { value: 3, label: "Lossless" },
+      ]}
+      width="sm"
+      aria-label="Export quality"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={256}
+      max={1024}
+      step="marks"
+      marks={[
+        { value: 0, label: "Off" },
+        { value: 128, label: "128" },
+        { value: 256, label: "256" },
+        { value: 512, label: "512" },
+        { value: 1024, label: "1024" },
+      ]}
+      width="sm"
+      aria-label="Cache size in megabytes"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+Only marks between `min` and `max` can be selected. To make `min` or `max` itself selectable, give it a mark.
+
+### Thumb label
+
+`showThumbLabel` shows the value beside the thumb: `"onDrag"` while the thumb is dragged or has keyboard focus, `"always"` at all times. Use it when the exact figure matters and there is no readout elsewhere.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={40}
+      showThumbLabel="onDrag"
+      width="sm"
+      aria-label="Node opacity"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={70}
+      showThumbLabel="always"
+      width="sm"
+      aria-label="Confidence threshold"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+### Formatting the value
+
+`formatValue` turns the number into the text people read: it fills the thumb label and is what screen readers announce. Pass [`Intl.NumberFormat` options](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat#options) for units, percentages and currencies.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={150}
+      min={25}
+      max={400}
+      step={25}
+      showThumbLabel="always"
+      formatValue={{ style: "unit", unit: "percent" }}
+      width="sm"
+      aria-label="Graph zoom"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={1200}
+      max={5000}
+      step={100}
+      showThumbLabel="always"
+      formatValue={{
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0,
+      }}
+      width="sm"
+      aria-label="Monthly budget"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+Pass a function instead when the text isn't a formatted number, such as the name of a mark.
+
+export const formatValueCode = `import { useState } from "react";
+
+import { Slider } from "@hashintel/ds-components";
+
+const qualities = ["Draft", "Standard", "High", "Lossless"];
+
+export const ExportQualitySlider = () => {
+  const [quality, setQuality] = useState(1);
+
+  return (
+    <Slider
+      aria-label="Export quality"
+      max={3}
+      step="marks"
+      marks={qualities.map((label, value) => ({ value, label }))}
+      formatValue={(value) => qualities[value] ?? ""}
+      width="sm"
+      value={quality}
+      onChange={setQuality}
+    />
+  );
+};`;
+
+export const FormatValueDemo = () => {
+  const qualities = ["Draft", "Standard", "High", "Lossless"];
+  const [quality, setQuality] = useState(1);
+  return (
+    <Slider
+      aria-label="Export quality"
+      max={3}
+      step="marks"
+      marks={qualities.map((label, value) => ({ value, label }))}
+      formatValue={(value) => qualities[value] ?? ""}
+      width="sm"
+      value={quality}
+      onChange={setQuality}
+    />
+  );
+};
+
+<Stage code={formatValueCode}>
+  <FormatValueDemo />
+</Stage>
+
+### Min and max labels
+
+`minLabel` and `maxLabel` put content above the two ends of the track, such as words that name the extremes. Either works alone.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={1}
+      min={0.5}
+      max={2}
+      step={0.25}
+      minLabel="Slower"
+      maxLabel="Faster"
+      width="sm"
+      aria-label="Playback speed"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+Set either to `true` to show the bound itself, formatted with `formatValue` so it matches the thumb label.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={1200}
+      max={5000}
+      step={100}
+      minLabel
+      maxLabel
+      showThumbLabel="onDrag"
+      formatValue={{
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0,
+      }}
+      width="md"
+      aria-label="Monthly budget"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+Set `labelPosition="inline"` to put them beside the track instead. The track shrinks to make room and the slider stays one line tall, which suits a pair of icons.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={150}
+      min={25}
+      max={400}
+      step={25}
+      minLabel={<Icon name="zoomOut" size="sm" />}
+      maxLabel={<Icon name="zoomIn" size="sm" />}
+      labelPosition="inline"
+      width="sm"
+      aria-label="Graph zoom"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+To label the ends below the track, give `marks` an entry at `min` and at `max` (see Marks).
+
+### Live values
+
+`onChange` waits for the user to settle, which suits saving a setting or refetching data. `onDrag` is called with every value on the way, including each key press — use it for a readout or preview that follows the thumb. At least one of the two is required. To keep one piece of state in step with the thumb, pass its setter to `onDrag` alone: the last value it receives is the settled one.
+
+export const liveValuesCode = `import { useState } from "react";
+
+import { Slider } from "@hashintel/ds-components";
+
+export const ConfidenceThresholdSetting = ({
+  savedThreshold,
+  onSave,
+}: {
+  savedThreshold: number;
+  onSave: (threshold: number) => void;
+}) => {
+  const [liveThreshold, setLiveThreshold] = useState(savedThreshold);
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <Slider
+        aria-label="Confidence threshold"
+        width="sm"
+        value={savedThreshold}
+        onChange={onSave}
+        onDrag={setLiveThreshold}
+      />
+      <span style={{ minWidth: "3ch", fontVariantNumeric: "tabular-nums" }}>
+        {liveThreshold}
+      </span>
+    </div>
+  );
+};`;
+
+export const LiveValuesDemo = () => {
+  const [saved, setSaved] = useState(70);
+  const [live, setLive] = useState(70);
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 12,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <Slider
+          aria-label="Confidence threshold"
+          width="sm"
+          value={saved}
+          onChange={setSaved}
+          onDrag={setLive}
+        />
+        <span style={{ minWidth: "3ch", fontVariantNumeric: "tabular-nums" }}>
+          {live}
+        </span>
+      </div>
+      <span style={{ fontVariantNumeric: "tabular-nums" }}>
+        Saved threshold: {saved}
+      </span>
+    </div>
+  );
+};
+
+<Stage code={liveValuesCode}>
+  <LiveValuesDemo />
+</Stage>
+
+### Limiting a drag
+
+Return a number from `onDrag` to move the thumb there instead, or nothing to accept the value. It applies to every way of changing the value, so a limit can't be passed by dragging, pressing the track or using the keyboard.
+
+export const limitCode = `import { useState } from "react";
+
+import { Slider } from "@hashintel/ds-components";
+
+export const MemoryAllocationSlider = ({
+  availableGigabytes,
+}: {
+  availableGigabytes: number;
+}) => {
+  const [allocation, setAllocation] = useState(16);
+
+  return (
+    <Slider
+      aria-label="Memory allocation in gigabytes"
+      max={64}
+      width="sm"
+      marks={[{ value: availableGigabytes, label: "Available" }]}
+      value={allocation}
+      onChange={setAllocation}
+      onDrag={(next) => Math.min(next, availableGigabytes)}
+    />
+  );
+};`;
+
+export const LimitDemo = () => {
+  const [allocation, setAllocation] = useState(16);
+  return (
+    <Slider
+      aria-label="Memory allocation in gigabytes"
+      max={64}
+      width="sm"
+      marks={[{ value: 48, label: "Available" }]}
+      value={allocation}
+      onChange={setAllocation}
+      onDrag={(next) => Math.min(next, 48)}
+    />
+  );
+};
+
+<Stage code={limitCode}>
+  <LimitDemo />
+</Stage>
+
+### Dot
+
+Set `type="dot"` when the value is a position between two ends rather than an amount — a balance, or a lean toward one of two options. The track stays unfilled and the thumb takes the color of the `tone`, or red when `invalid`.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      type="dot"
+      value={50}
+      minLabel="Precise"
+      maxLabel="Creative"
+      width="sm"
+      aria-label="Response style"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      type="dot"
+      value={30}
+      tone="brand"
+      width="sm"
+      aria-label="Search weighting"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+### Range
+
+Set `type="range"` to select a span with two thumbs. `value` is then the lower and upper values, and `onChange` and `onDrag` receive the pair. `minDistance` keeps the thumbs at least that far apart.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      type="range"
+      value={[20, 60]}
+      width="sm"
+      aria-label="Price range"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      type="range"
+      value={[30, 70]}
+      minDistance={10}
+      tone="brand"
+      showThumbLabel="always"
+      width="sm"
+      aria-label="Confidence window"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+Hold the pair in state as a tuple.
+
+```tsx
+import { useState } from "react";
+
+import { Slider } from "@hashintel/ds-components";
+
+export const PriceRangeSlider = () => {
+  const [priceRange, setPriceRange] = useState<[number, number]>([20, 60]);
+
+  return (
+    <Slider
+      type="range"
+      aria-label="Price range"
+      value={priceRange}
+      onChange={setPriceRange}
+    />
+  );
+};
+```
+
+### Thumb collisions
+
+`thumbCollisionBehavior` sets what a dragged thumb does on reaching the other one. `none` (the default) stops it there, `push` moves the other thumb along, and `swap` lets it pass and carry on as the other thumb.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      type="range"
+      value={[30, 70]}
+      thumbCollisionBehavior="none"
+      width="sm"
+      aria-label="None"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      type="range"
+      value={[30, 70]}
+      thumbCollisionBehavior="push"
+      width="sm"
+      aria-label="Push"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      type="range"
+      value={[30, 70]}
+      thumbCollisionBehavior="swap"
+      width="sm"
+      aria-label="Swap"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+### Vertical
+
+Set `orientation="vertical"` for levels and other values people read bottom to top. A vertical slider fills its container's height, so give the container one.
+
+<Stage>
+  <div style={{ height: 160 }}>
+    <DemoState data-harness>
+      <Slider
+        orientation="vertical"
+        value={40}
+        aria-label="Channel level"
+        onChange={noop}
+      />
+    </DemoState>
+  </div>
+  <div style={{ height: 160 }}>
+    <DemoState data-harness>
+      <Slider
+        orientation="vertical"
+        value={2}
+        max={3}
+        step="marks"
+        marks={[
+          { value: 0, label: "Draft" },
+          { value: 1, label: "Standard" },
+          { value: 2, label: "High" },
+          { value: 3, label: "Lossless" },
+        ]}
+        aria-label="Export quality"
+        onChange={noop}
+      />
+    </DemoState>
+  </div>
+</Stage>
+
+A vertical slider ignores `labelPosition`: `maxLabel` sits above the track and `minLabel` below it.
+
+### Tones
+
+`tone` colors the filled part of the track: `neutral` (default) for everyday settings, `brand` for a page's primary control, `success` when a higher value means healthier or more complete.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider
+      value={40}
+      tone="neutral"
+      width="sm"
+      aria-label="Neutral"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={40}
+      tone="brand"
+      width="sm"
+      aria-label="Brand"
+      onChange={noop}
+    />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={40}
+      tone="success"
+      width="sm"
+      aria-label="Success"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+### Sizes
+
+`md` is the default. Use `xxs`–`sm` in dense chrome such as toolbars and panel rows, `lg` where the slider is the main control and on touch-first layouts. Each size is proportioned to sit beside an input of the same `size`. `minLabel` and `maxLabel` use the text size of a `Form.Field` label at that size, and mark labels are a step smaller.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider value={40} size="xxs" width="xs" aria-label="xxs" onChange={noop} />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider value={40} size="xs" width="xs" aria-label="xs" onChange={noop} />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider value={40} size="sm" width="xs" aria-label="sm" onChange={noop} />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider value={40} size="md" width="xs" aria-label="md" onChange={noop} />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider value={40} size="lg" width="xs" aria-label="lg" onChange={noop} />
+  </DemoState>
+</Stage>
+
+### Widths
+
+`fullWidth` (the default) stretches to the container. The `xs`, `sm`, `md` and `lg` presets match the other inputs' widths, so a slider lines up with the fields around it.
+
+<Stage>
+  <DemoState data-harness>
+    <Slider value={40} width="xs" aria-label="xs" onChange={noop} />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider value={40} width="sm" aria-label="sm" onChange={noop} />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider value={40} width="md" aria-label="md" onChange={noop} />
+  </DemoState>
+  <DemoState data-harness>
+    <Slider
+      value={40}
+      width="fullWidth"
+      aria-label="fullWidth"
+      onChange={noop}
+    />
+  </DemoState>
+</Stage>
+
+### In forms
+
+Inside `Form.Field`, the field's label names the slider and focuses it when clicked — no `aria-label` needed. A hidden input submits the value under `name` with a native form; a `range` submits two values under that name.
+
+```tsx
+import { useState } from "react";
+
+import { Form, Slider } from "@hashintel/ds-components";
+
+export const SamplingTemperatureField = () => {
+  const [temperature, setTemperature] = useState(0.8);
+
+  return (
+    <Form.Field
+      label="Sampling temperature"
+      description="Higher values produce more varied output."
+    >
+      <Slider
+        name="temperature"
+        min={0}
+        max={2}
+        step={0.1}
+        value={temperature}
+        onChange={setTemperature}
+      />
+    </Form.Field>
+  );
+};
+```
+
+A `range` slider has two thumbs, so give its field `as="legend"`. The label then names the group around them.
+
+```tsx
+<Form.Field label="Confidence window" as="legend">
+  <Slider
+    type="range"
+    value={confidenceWindow}
+    onChange={setConfidenceWindow}
+  />
+</Form.Field>
+```
+
+Outside a field, point a `<label htmlFor>` at the id passed as `htmlForId`.
+
+## Behavior
+
+- If `value` isn't updated in response, the thumb returns to it on release.
+- From the keyboard a thumb never pushes or swaps: it stops at the other thumb, or `minDistance` short of it.
+- `marks` set to `true` shows nothing when the range has more than 100 steps.
+- On a vertical slider, mark labels sit to the right of the track and count towards its width. The thumb label sits to the left and does not take up layout space — leave room for it.
+
+## Accessibility
+
+Slider implements the [WAI-ARIA slider pattern](https://www.w3.org/WAI/ARIA/apg/patterns/slider/).
+
+### What Slider provides
+
+- The thumb is a `<button>` with `role="slider"`, and the focusable element; `inputRef` points at it.
+- A `<label>` whose `htmlFor` is the thumb's id names the thumb and focuses it when clicked, as it would a native input. `Form.Field` connects its label this way.
+- In a `range`, the two thumbs are named "Minimum" and "Maximum", and the slider's name goes on a group around them. The name comes from `aria-label`, from `aria-labelledby`, or from a `Form.Field` with `as="legend"`. Each thumb reports how far it can currently travel through `aria-valuemin` and `aria-valuemax`.
+- `aria-valuemin` and `aria-valuemax` are the lowest and highest values the thumb can select. They fall inside `min` and `max` when the step or the marks stop short of them.
+- `formatValue` sets the thumb's `aria-valuetext`, which screen readers announce in place of the number.
+- `invalid` sets `aria-invalid` on the thumb.
+- Marks, the thumb label, `minLabel` and `maxLabel` are decorative and hidden from assistive technology, which reads the value from the thumb.
+
+### What you must do
+
+- Give every slider a name: either a wrapping `Form.Field` label, a `<label htmlFor>`, `aria-labelledby` pointing at visible text, or `aria-label` when there is none.
+- Give the `Form.Field` around a `range` slider `as="legend"`, so that its label names the group. With the default `as="label"`, the label only focuses the first thumb.
+- Set `formatValue` whenever the bare number is ambiguous — a unit, a percentage, or a mark with a name. Mark labels are not announced, so a scale of named marks needs a `formatValue` function that returns those names. `minLabel` and `maxLabel` are not announced either, so don't make them the only place a unit appears.
+- Show the value as text when the figure matters, with `showThumbLabel` or a readout beside the slider — the thumb's position is only approximate.
+- Prefer explaining a constraint over `disabled` — a disabled slider has reduced contrast and doesn't say why it's locked.
+
+### Keyboard
+
+Slider follows the pattern's keys in both orientations, with one addition. With `step="marks"`, a step is one mark; with `step="any"`, a hundredth of the track. In a `range`, each thumb is its own tab stop.
+
+| Key                    | Action                                                          |
+| ---------------------- | --------------------------------------------------------------- |
+| `Page Up`, `Page Down` | Moves the value by a tenth of the range, and at least one step. |
+| `Shift` + arrow key    | Moves the value by ten steps.                                   |
+
+## API reference
+
+<PropsTable
+  of={Slider}
+  defaults={{
+    min: "0",
+    max: "100",
+    step: "1",
+    type: '"bar"',
+    minDistance: "0",
+    thumbCollisionBehavior: '"none"',
+    orientation: '"horizontal"',
+    showThumbLabel: "false",
+    labelPosition: '"top"',
+    size: '"md"',
+    tone: '"neutral"',
+    width: '"fullWidth"',
+  }}
+/>
+
+### SliderMark
+
+<PropsTable of={SliderMarkDoc} defaults={{ showTick: "true" }} />

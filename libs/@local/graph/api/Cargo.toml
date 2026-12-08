@@ -43,6 +43,7 @@ harpc-system                   = { workspace = true }
 harpc-tower                    = { workspace = true }
 harpc-types                    = { workspace = true }
 hash-codec                     = { workspace = true, features = ["numeric", "serde", "utoipa"] }
+hash-doc-mermaid               = { workspace = true }
 hash-graph-store               = { workspace = true, features = ["utoipa"] }
 hash-graph-temporal-versioning = { workspace = true }
 hash-graph-validation          = { workspace = true }
@@ -80,7 +81,6 @@ semver               = { workspace = true, features = ["serde"] }
 sentry               = { workspace = true }
 serde                = { workspace = true, features = ['derive'] }
 serde_json           = { workspace = true, features = ["raw_value"] }
-simple-mermaid       = { workspace = true }
 stacker              = { workspace = true }
 time                 = { workspace = true }
 tokio                = { workspace = true, features = ["rt", "time"] }

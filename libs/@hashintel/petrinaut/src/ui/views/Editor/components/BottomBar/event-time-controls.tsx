@@ -1,13 +1,17 @@
 import { use } from "react";
 
-import { Icon } from "@hashintel/ds-components";
+import { Icon, Slider } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { EventPlaybackContext } from "../../../../../react/event-playback/context";
 import { useEventPlaybackFrame } from "../../../../../react/event-playback/use-event-playback-frame";
 import { SimulationContext } from "../../../../../react/simulation/context";
 import { usePetrinautPresentation } from "../../../../presentation/presentation-context";
-import { formatRunPosition, stepAt } from "../../shared/run-position";
+import {
+  describeRunPosition,
+  formatRunPosition,
+  stepAt,
+} from "../../shared/run-position";
 import { ToolbarButton } from "./toolbar-button";
 import { ToolbarDivider } from "./toolbar-divider";
 
@@ -69,38 +73,12 @@ const totalTimeStyle = css({
   color: "neutral.s95",
 });
 
-const sliderStyle = cva({
+const scrubberStyle = cva({
   base: {
     width: "[clamp(140px, 24vw, 420px)]",
     flex: "[1 1 auto]",
     minWidth: "[96px]",
     maxWidth: "[100%]",
-    height: "[4px]",
-    appearance: "none",
-    background: "neutral.s30",
-    borderRadius: "[2px]",
-    outline: "none",
-    cursor: "pointer",
-    "&:disabled": {
-      opacity: "[0.5]",
-      cursor: "not-allowed",
-    },
-    "&::-webkit-slider-thumb": {
-      appearance: "none",
-      width: "[12px]",
-      height: "[12px]",
-      borderRadius: "[50%]",
-      background: "blue.s90",
-      cursor: "pointer",
-    },
-    "&::-moz-range-thumb": {
-      width: "[12px]",
-      height: "[12px]",
-      borderRadius: "[50%]",
-      background: "blue.s90",
-      cursor: "pointer",
-      border: "none",
-    },
   },
   variants: {
     compact: {
@@ -136,12 +114,15 @@ export const EventTimeControls: React.FC<{
 }> = ({ disabled, showEventSteppers = true }) => {
   const presentation = usePetrinautPresentation();
   const { clock, continuity } = use(SimulationContext);
-  const { coveredTime, setTime, stepToEvent } = use(EventPlaybackContext);
+  const { coveredTime, playbackStore, setTime, stepToEvent } =
+    use(EventPlaybackContext);
   const { time, hasPreviousEvent, hasNextEvent } = useEventPlaybackFrame();
   const inSteps = clock === "steps";
   const elapsed = formatRunPosition(clock, time);
   const total = formatRunPosition(clock, coveredTime);
   const wording = WORDING[clock];
+  // Between two steps the thumb stays on the one reached, as the readout does.
+  const thumbAt = (position: number) => (inSteps ? stepAt(position) : position);
 
   return (
     <>
@@ -186,32 +167,36 @@ export const EventTimeControls: React.FC<{
         </span>
       </div>
 
-      <input
-        type="range"
-        min="0"
-        max={coveredTime}
-        step={inSteps ? 1 : "any"}
-        // Between two steps the thumb stays on the one reached, as the
-        // readout does.
-        value={inSteps ? stepAt(time) : time}
-        disabled={disabled || coveredTime === 0}
-        onChange={(event) => setTime(Number(event.target.value))}
-        onKeyDown={(event) => {
-          // An arrow key moves a range by a share of its span, which in a
-          // discrete run may reach no event. It moves to the next one.
-          const direction = arrowDirection(event.key);
-          if (
-            direction !== null &&
-            showEventSteppers &&
-            continuity === "discrete"
-          ) {
-            event.preventDefault();
-            stepToEvent(direction);
-          }
-        }}
-        aria-label={wording.slider}
-        className={sliderStyle({ compact: presentation.compactControls })}
-      />
+      <div className={scrubberStyle({ compact: presentation.compactControls })}>
+        <Slider
+          aria-label={wording.slider}
+          type="dot"
+          size="xs"
+          tone="brand"
+          min={0}
+          max={coveredTime}
+          step={inSteps ? 1 : "any"}
+          value={thumbAt(time)}
+          disabled={disabled || coveredTime === 0}
+          formatValue={(position) => describeRunPosition(clock, position)}
+          onDrag={(position) => {
+            setTime(position);
+            return thumbAt(playbackStore.get().time);
+          }}
+          onKeyDown={(event) => {
+            // A fixed jump may reach no event in a discrete run
+            const direction = arrowDirection(event.key);
+            if (
+              direction !== null &&
+              showEventSteppers &&
+              continuity === "discrete"
+            ) {
+              event.preventDefault();
+              stepToEvent(direction);
+            }
+          }}
+        />
+      </div>
 
       <ToolbarDivider />
     </>

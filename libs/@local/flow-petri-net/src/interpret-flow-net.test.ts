@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyActualModeTransitionFiring,
+  checkComposition,
+  findFusionWithMember,
   getArcEndpoint,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
@@ -20,7 +22,9 @@ import {
   failedStepRunsPlaceKey,
   generateDonePortKey,
   generateInstanceKey,
+  generateOutputValueKey,
   generatePendingPlaceKey,
+  generateValuePlaceKey,
 } from "./flow-net-keys.js";
 import {
   flowNetPathKey,
@@ -33,6 +37,7 @@ import {
   forEachFlowDefinition,
   hardcodedFlowDefinitions,
   ifPathsFlowDefinition,
+  sharedOutputFlowDefinition,
 } from "./testing/flow-definitions.js";
 
 import type { FlowNetMetadata } from "./flow-net-metadata.js";
@@ -197,9 +202,21 @@ const attemptEnds = (
 
 /**
  * Checks each firing takes from the places its transition's standard arcs point at, reads from those its read arcs
- * point at, and puts a token where each output arc points.
+ * point at, and puts a token where each output arc points: for a port fused with a place of the root net, that place.
  */
 const expectFiringsFollowArcs = (net: SDCPN, run: FlowNetRun) => {
+  const anchorKeys = new Map(
+    (net.fusions ?? []).flatMap(({ members }) => {
+      const anchor = members.find(({ kind }) => kind === "place");
+
+      return members.flatMap((member) =>
+        member.kind === "componentPort" && anchor?.kind === "place"
+          ? [[flowNetPathKey(endpointPath(member)), anchor.placeId] as const]
+          : [],
+      );
+    }),
+  );
+
   for (const firing of run.firings) {
     const { transitionPath } = firing;
 
@@ -223,12 +240,15 @@ const expectFiringsFollowArcs = (net: SDCPN, run: FlowNetRun) => {
       );
     }
 
-    const pathKeyOf = (endpoint: ArcEndpoint) =>
-      flowNetPathKey(
+    const pathKeyOf = (endpoint: ArcEndpoint) => {
+      const key = flowNetPathKey(
         instance && endpoint.kind === "place"
           ? [instance.id, endpoint.placeId]
           : endpointPath(endpoint),
       );
+
+      return anchorKeys.get(key) ?? key;
+    };
 
     const arcsOfType = (type: "standard" | "read") =>
       transition.inputArcs
@@ -385,6 +405,12 @@ describe("flow net paths", () => {
   });
 });
 
+/** The hardcoded flows, and a test flow with an output that is both consumed and read, so a `copyOutput` runs. */
+const flowDefinitionsThatRunToEnd = [
+  ...hardcodedFlowDefinitions,
+  ["sharedOutputFlowDefinition", sharedOutputFlowDefinition] as const,
+];
+
 describe("startFlowNetRun", () => {
   it("starts a step once its inputs are there, and holds its attempt's end", async () => {
     const net = await compileFlowDefinition(fileFlowDefinition);
@@ -414,7 +440,7 @@ describe("startFlowNetRun", () => {
     );
   });
 
-  it("puts an action's outputs in its instance's output ports, and a signal in its Done port", async () => {
+  it("puts an action's output in the place its port is fused with, and a signal in its Done port", async () => {
     const net = await compileFlowDefinition(fileFlowDefinition);
     const run = startFlowNetRun(net, { flowInputNames: ["url"] });
 
@@ -429,10 +455,11 @@ describe("startFlowNetRun", () => {
 
     const fileOutput = flowOutputPath(net, "file");
 
-    expect(fileOutput).toEqual([
-      toPetrinautId(generateInstanceKey("get")),
-      expect.any(String),
-    ]);
+    expect(fileOutput).toEqual(
+      placeAt(
+        generateValuePlaceKey(generateOutputValueKey("get", "fileEntity")),
+      ),
+    );
     expect(tokensAt(run, fileOutput)).toEqual([
       {
         kind: "value",
@@ -476,10 +503,39 @@ describe("startFlowNetRun", () => {
 
     expect(
       run.fire({ role: "giveUp", stepRun }).map(({ role }) => role),
-    ).toEqual(["giveUp", "recordStepFailure"]);
+    ).toEqual(["giveUp"]);
     expect(run.held()).toEqual([]);
     expect(tokensAt(run, placeAt(failedStepRunsPlaceKey))).toEqual([
       { kind: "stepFailure", stepId: "get", itemPath: [] },
+    ]);
+    expectFiringsFollowArcs(net, run);
+    expectActualModeReplays(run);
+  });
+
+  it("records each item of a forEach step that gives up", async () => {
+    const net = await compileFlowDefinition(forEachFlowDefinition);
+    const run = startFlowNetRun(net, { flowInputNames: ["urls"] });
+
+    run.fire({
+      role: "startForEach",
+      stepRun: { stepId: "each", itemPath: [] },
+      itemCount: 2,
+    });
+
+    for (const index of [1, 0]) {
+      const stepRun = { stepId: "get", itemPath: [index] };
+
+      run.fire({ role: "failAttempt", stepRun });
+
+      expect(
+        run.fire({ role: "giveUp", stepRun }).map(({ role }) => role),
+      ).toEqual(["giveUp"]);
+    }
+
+    expect(run.held()).toEqual([]);
+    expect(tokensAt(run, placeAt(failedStepRunsPlaceKey))).toEqual([
+      { kind: "stepFailure", stepId: "get", itemPath: [1] },
+      { kind: "stepFailure", stepId: "get", itemPath: [0] },
     ]);
     expectFiringsFollowArcs(net, run);
     expectActualModeReplays(run);
@@ -660,10 +716,83 @@ describe("startFlowNetRun", () => {
       "startAttempt",
     ]);
 
-    const [startStep] = run.firings;
+    const [startStep, startAttempt] = run.firings;
 
-    expect(startStep?.read).toHaveLength(2);
-    expect(new Set(startStep?.read.map(({ token }) => token)).size).toBe(1);
+    /* One arc reads the value for both inputs: a transition can't reach a fused place twice. */
+    expect(startStep?.read).toHaveLength(1);
+    expect(run.attemptInputs(startAttempt!).inputs).toMatchObject({
+      url: { kind: "flowInput", inputName: "url" },
+      description: { kind: "flowInput", inputName: "url" },
+    });
+    expectFiringsFollowArcs(net, run);
+    expectActualModeReplays(run);
+  });
+
+  it("starts a step whose inputs read the same fused step output", async () => {
+    const net = await compileFlowDefinition(
+      defineFlow(
+        {
+          flowDefinitionId: "get-summarized-file",
+          name: "Get summarized file",
+          description: "Get a file, described by a summary of its page",
+          inputs: { url: flowInput("Text") },
+        },
+        ({ inputs, step }) => {
+          const summarize = step("summarize", actions.getWebPageSummary, {
+            description: "Summarize the page",
+            inputs: { url: inputs.url },
+          });
+          const getFile = step("get", actions.getFileFromUrl, {
+            description: "Retrieve the file, described by its page's summary",
+            inputs: {
+              url: inputs.url,
+              description: summarize.outputs.summary,
+              displayName: summarize.outputs.summary,
+            },
+          });
+
+          return { outputs: { file: getFile.outputs.fileEntity } };
+        },
+      ).flowDefinition,
+    );
+    const summaryPlaceId = toPetrinautId(
+      generateValuePlaceKey(generateOutputValueKey("summarize", "summary")),
+    );
+
+    expect(
+      findFusionWithMember(net, { kind: "place", placeId: summaryPlaceId }),
+    ).toBeDefined();
+    expect(
+      checkComposition(net).filter(({ severity }) => severity !== "info"),
+    ).toEqual([]);
+
+    const run = startFlowNetRun(net, { flowInputNames: ["url"] });
+
+    const [succeedAttempt, startStep, startAttempt] = run.fire({
+      role: "succeedAttempt",
+      stepRun: { stepId: "summarize", itemPath: [] },
+      outputNames: actions.getWebPageSummary.outputs.map(({ name }) => name),
+    });
+
+    expect(
+      [succeedAttempt, startStep, startAttempt].map((firing) => firing?.role),
+    ).toEqual(["succeedAttempt", "startStep", "startAttempt"]);
+    expect(
+      startStep?.read.filter(({ path }) =>
+        isSameFlowNetPath(path, [summaryPlaceId]),
+      ),
+    ).toHaveLength(1);
+
+    const summary = {
+      kind: "stepOutput",
+      stepId: "summarize",
+      outputName: "summary",
+    };
+
+    expect(run.attemptInputs(startAttempt!).inputs).toMatchObject({
+      description: summary,
+      displayName: summary,
+    });
     expectFiringsFollowArcs(net, run);
     expectActualModeReplays(run);
   });
@@ -1153,6 +1282,8 @@ describe("startFlowNetRun", () => {
 
   describe("a step whose properties are built from several values", () => {
     const nameUrl = "https://example.com/types/property-type/name/";
+    const displayNameUrl =
+      "https://example.com/types/property-type/display-name/";
     const bioUrl = "https://example.com/types/property-type/bio/";
     const textId = "https://example.com/types/data-type/text/v/1";
 
@@ -1195,6 +1326,15 @@ describe("startFlowNetRun", () => {
               values: [
                 {
                   propertyBaseUrl: nameUrl,
+                  dataTypeId: textId,
+                  from: {
+                    kind: "flow-input",
+                    inputName: "nickname",
+                    whenMissing: "skip",
+                  },
+                },
+                {
+                  propertyBaseUrl: displayNameUrl,
                   dataTypeId: textId,
                   from: {
                     kind: "flow-input",
@@ -1249,7 +1389,8 @@ describe("startFlowNetRun", () => {
         inputName: "properties",
         parts: {
           0: { kind: "flowInput", inputName: "nickname" },
-          1: {
+          1: { kind: "flowInput", inputName: "nickname" },
+          2: {
             kind: "stepOutput",
             stepId: "answer",
             outputName: "explanation",
@@ -1275,7 +1416,7 @@ describe("startFlowNetRun", () => {
     });
   });
 
-  describe.each(hardcodedFlowDefinitions)(
+  describe.each(flowDefinitionsThatRunToEnd)(
     "the %s flow",
     (_, flowDefinition) => {
       const flowInputNames = flowDefinition.inputs.map(({ name }) => name);

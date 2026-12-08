@@ -10,7 +10,9 @@ graph TD
     %% ---> : Build dependency
     0[hash-integrations]
     class 0 root
-    1[<a href="../hash_telemetry/index.html">hash-telemetry</a>]
-    2[<a href="../error_stack/index.html">error-stack</a>]
-    0 --> 1
-    1 --> 2
+    1[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
+    2[<a href="../hash_telemetry/index.html">hash-telemetry</a>]
+    3[<a href="../error_stack/index.html">error-stack</a>]
+    0 --> 2
+    2 --> 1
+    2 --> 3

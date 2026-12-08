@@ -19,7 +19,7 @@ import {
 } from "../flow-net-keys.js";
 import { generateActionSubnet } from "./generate-action-subnet.js";
 
-import type { Component } from "@hashintel/petrinaut-core";
+import type { Component, Place } from "@hashintel/petrinaut-core";
 import type {
   ActionDefinition,
   FlowActionDefinitionId,
@@ -85,30 +85,37 @@ describe("generateActionSubnet", () => {
         resolvedKinds,
       );
 
-      it("has a port per input and output, and ones it succeeds and gives up through", async () => {
+      it("has an in port per input, and an out port per output and for succeeding and giving up", async () => {
         const subnet = await generateActionSubnet(
           actionDefinition,
           resolvedKinds,
         );
 
+        const portDirections = (
+          places: readonly Pick<Place, "id" | "portDirection">[],
+        ) =>
+          Object.fromEntries(
+            places.map(({ id, portDirection }) => [id, portDirection]),
+          );
+
         expect(
-          subnet.places
-            .filter(({ isPort }) => isPort)
-            .map(({ id }) => id)
-            .sort(),
+          portDirections(subnet.places.filter(({ isPort }) => isPort)),
         ).toEqual(
-          [
+          portDirections([
             ...(actionDefinition.inputs.length > 0
               ? actionDefinition.inputs.map(({ name }) =>
                   generateInputPortKey(subnetName, name),
                 )
-              : [generateStartPortKey(subnetName)]),
-            ...actionDefinition.outputs.map(({ name }) =>
-              generateOutputPortKey(subnetName, name),
-            ),
-            generateDonePortKey(subnetName),
-            generateGaveUpPortKey(subnetName),
-          ].sort(),
+              : [generateStartPortKey(subnetName)]
+            ).map((id) => ({ id, portDirection: "in" as const })),
+            ...[
+              ...actionDefinition.outputs.map(({ name }) =>
+                generateOutputPortKey(subnetName, name),
+              ),
+              generateDonePortKey(subnetName),
+              generateGaveUpPortKey(subnetName),
+            ].map((id) => ({ id, portDirection: "out" as const })),
+          ]),
         );
       });
 
