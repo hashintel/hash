@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
+import { withBareBrowserOutputs } from "../chat/ai-assistant-panel/with-bare-browser-outputs";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {
@@ -704,5 +706,52 @@ describe("user messages", () => {
       [toolPart],
     ];
     expect(parts).toHaveLength(3);
+  });
+});
+
+describe("a recorded browser result, from reopened history to the thread and the panel", () => {
+  test("keeps a text output's revision metadata as the artifact, and the panel sees the bare text", () => {
+    const text = "No compilation errors.";
+    const metadata = { documentRevision: { before: "r1" } };
+    const [reopened] = canonicalBrunchFlueAdapter.reopen({
+      messages: [
+        {
+          id: "assistant-1",
+          role: "assistant",
+          purpose: "assistant",
+          display: "visible",
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolCallId: "t1",
+              toolName: "getNetCompilationErrors",
+              state: "output-available",
+              input: {},
+              output: { brunchBrowserResult: true, output: text, metadata },
+            },
+          ],
+        },
+      ],
+    });
+    if (reopened?.role !== "assistant") {
+      throw new Error("Expected the history to reopen as an assistant message");
+    }
+
+    const { content } = only(
+      viewOf([assistant({ type: "complete" }, reopened.parts)], {
+        t1: { status: "done" },
+      }),
+    );
+    expect(content[0]).toStrictEqual({
+      type: "tool-call",
+      toolCallId: "t1",
+      toolName: "getNetCompilationErrors",
+      args: {},
+      result: text,
+      artifact: metadata,
+    });
+
+    const [shown] = withBareBrowserOutputs([reopened]);
+    expect(shown?.parts[0]).toMatchObject({ output: text });
   });
 });
