@@ -1619,7 +1619,7 @@ export class PostgresStorage implements Storage {
     if (fresh.length > 0) {
       await executor.query(
         `INSERT INTO ${this.tables.recordIds} (storage_id, id, record_type)
-          SELECT $1, * FROM unnest($2::bigint[], $3::text[])`,
+          SELECT $1, * FROM ROWS FROM (pg_catalog.unnest($2::bigint[]), pg_catalog.unnest($3::text[]))`,
         [
           this.storageId,
           fresh.map(([id]) => id),
