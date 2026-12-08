@@ -156,8 +156,8 @@ export const BrunchProvider = ({
     shownOn.documentId === documentId;
 
   const [published, setPublished] = useState<BrunchPublished | null>(null);
-  // What an earlier session published is not this one's: a new session
-  // publishes its own only in a layout effect after its first commit.
+  // A publication counts only while its key matches the session's: a session
+  // with a new key publishes only in a layout effect after its first commit.
   const { assistant, openAIVoiceConfig } =
     session !== null && published?.sessionKey === sessionKeyOf(session)
       ? published
