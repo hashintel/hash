@@ -3,7 +3,8 @@
  * declares no Node adapter package, and its requests are small JSON bodies,
  * so a request body is read whole, up to `maxBodyBytes`: a body that declares
  * or reaches more is answered 413 (`refuseTooLarge`) before any of it is held
- * past the limit, and the handler never sees it. A response body streams,
+ * past the limit, and the handler never sees it. A request `refuseUnread`
+ * refuses, from its headers alone, is answered before any of its body is read. A response body streams,
  * chunk by chunk, no faster than the client reads it, and a client that
  * disconnects cancels it, which is no error.
  *
@@ -68,42 +69,44 @@ const readBody = (
   });
 };
 
-/** The request, or, for a body over the limit, the request without its body. */
-const toRequest = async (
+/** The request without its body, which a refusal before reading is given. */
+const bodilessRequest = (
   request: IncomingMessage,
   origin: string,
-  maxBodyBytes: number,
   signal: AbortSignal,
-): Promise<{ readonly request: Request; readonly tooLarge: boolean }> => {
+) => {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
     if (value === undefined) continue;
     for (const item of Array.isArray(value) ? value : [value])
       headers.append(name, item);
   }
-  const method = request.method ?? "GET";
-  const body =
-    method === "GET" || method === "HEAD"
-      ? undefined
-      : await readBody(request, maxBodyBytes);
-  const url = new URL(request.url ?? "/", origin);
+  return new Request(new URL(request.url ?? "/", origin), {
+    method: request.method ?? "GET",
+    headers,
+    signal,
+  });
+};
+
+/** `bodiless` with the body `incoming` sends, read whole; `tooLarge` for a body over the limit. */
+const withBody = async (
+  bodiless: Request,
+  incoming: IncomingMessage,
+  maxBodyBytes: number,
+): Promise<Request | typeof tooLarge> => {
+  if (bodiless.method === "GET" || bodiless.method === "HEAD") return bodiless;
+  const body = await readBody(incoming, maxBodyBytes);
   return body === tooLarge
-    ? {
-        request: new Request(url, { method, headers, signal }),
-        tooLarge: true,
-      }
-    : {
-        request: new Request(url, { method, headers, body, signal }),
-        tooLarge: false,
-      };
+    ? tooLarge
+    : new Request(bodiless, { method: bodiless.method, body });
 };
 
 /** The 413 a body over the limit gets when the server names no other. */
 const defaultTooLargeResponse = () =>
   Response.json({ error: "request too large" }, { status: 413 });
 
-/** Answer `response` to a body over the limit and close the connection, so the rest of the body is never read. */
-const writeTooLarge = async (
+/** Answer `response` to a request refused before its body is read, and close the connection, so the rest of the body is never read. */
+const writeRefusal = async (
   response: Response,
   incoming: IncomingMessage,
   outgoing: ServerResponse,
@@ -184,6 +187,16 @@ export type ServeNodeOptions = {
    */
   readonly refuseTooLarge?: (request: Request) => Response | Promise<Response>;
   /**
+   * The answer to a request before its body is read, given the request
+   * without its body, such as a 415 for a body of a type the server never
+   * reads; `undefined` to read the body and serve the request. The
+   * connection closes after a refusal, as after a 413. None is refused when
+   * absent.
+   */
+  readonly refuseUnread?: (
+    request: Request,
+  ) => Response | undefined | Promise<Response | undefined>;
+  /**
    * Whether a proxy in front sets `Host` and `X-Forwarded-Proto`, so a
    * request's URL may name them. Off, the URL names the listener.
    */
@@ -204,6 +217,7 @@ export const serveNode = async (
     hostname = "127.0.0.1",
     maxBodyBytes = defaultMaxBodyBytes,
     refuseTooLarge = defaultTooLargeResponse,
+    refuseUnread,
     trustProxy = false,
     onError,
   }: ServeNodeOptions,
@@ -223,14 +237,19 @@ export const serveNode = async (
       if (!outgoing.writableFinished) aborted.abort();
     });
     void (async () => {
-      const { request, tooLarge: overLimit } = await toRequest(
+      const bodiless = bodilessRequest(
         incoming,
         originOf(incoming),
-        maxBodyBytes,
         aborted.signal,
       );
-      if (overLimit) {
-        await writeTooLarge(await refuseTooLarge(request), incoming, outgoing);
+      const refusal = await refuseUnread?.(bodiless);
+      if (refusal !== undefined) {
+        await writeRefusal(refusal, incoming, outgoing);
+        return;
+      }
+      const request = await withBody(bodiless, incoming, maxBodyBytes);
+      if (request === tooLarge) {
+        await writeRefusal(await refuseTooLarge(bodiless), incoming, outgoing);
         return;
       }
       await writeResponse(await handler(request), outgoing, aborted.signal);

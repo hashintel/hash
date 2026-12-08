@@ -45,7 +45,9 @@
  * A request that cannot get a pool connection within the pool's
  * `connectionTimeoutMillis` is answered 503 with `Retry-After`. A request
  * body over `serveNode`'s `defaultMaxBodyBytes` is answered 413 before it is
- * read, and before the entry's session check, with the entry's CORS headers.
+ * read, and a POST that is not JSON 415 before any of its body is read
+ * (`refuseNonJsonPost`), both before the entry's session check and with the
+ * entry's CORS headers.
  */
 import { randomUUID } from "node:crypto";
 
@@ -72,6 +74,7 @@ import {
   bindBrowserDocument,
 } from "../browser-call/browser-call";
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
+import { refuseNonJsonPost } from "../shared/json-post-only";
 import { isPoolConnectTimeout } from "../storage/postgres/postgres-config";
 import {
   migrateConversationsSchema,
@@ -358,6 +361,7 @@ export const startDurableAgentsServer = async (
     hostname: options.hostname,
     trustProxy: options.trustProxy,
     refuseTooLarge: entry?.refuseTooLarge,
+    refuseUnread: entry?.refuseUnread ?? refuseNonJsonPost,
     onError: options.onServeError,
   }).catch(async (error: unknown) => {
     await sweep?.close();

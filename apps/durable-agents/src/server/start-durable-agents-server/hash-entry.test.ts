@@ -37,20 +37,23 @@ beforeEach(() => {
     [`${hashSessionCookie}=${alice.cookie}`, "web-alice"],
     [`${hashSessionCookie}=${bob.cookie}`, "web-bob"],
   ]);
-  vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
-    const account = accounts.get(
-      new Headers(init?.headers).get("cookie") ?? "",
-    );
-    return Response.json(
-      account === undefined
-        ? { data: null, errors: [{ extensions: { code: "FORBIDDEN" } }] }
-        : {
-            data: {
-              sessionAccount: { webId: account, accountSignupComplete: true },
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_input: unknown, init?: RequestInit) => {
+      const account = accounts.get(
+        new Headers(init?.headers).get("cookie") ?? "",
+      );
+      return Response.json(
+        account === undefined
+          ? { data: null, errors: [{ extensions: { code: "FORBIDDEN" } }] }
+          : {
+              data: {
+                sessionAccount: { webId: account, accountSignupComplete: true },
+              },
             },
-          },
-    );
-  });
+      );
+    }),
+  );
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -236,6 +239,81 @@ describe("HASH entry", () => {
         });
       }
       expect(reached).toEqual([]);
+    } finally {
+      await listener.close();
+    }
+  });
+
+  test("a POST that is not JSON is refused over HTTP with a 415 the page can read, before its body is read or the session, the body's ID or the size checked", async () => {
+    const { app, entry, reached } = openEntry();
+    const sessionChecks = vi.mocked(fetch).mock.calls.length;
+    const listener = await serveNode(app.fetch, {
+      port: 0,
+      maxBodyBytes: 1024,
+      refuseTooLarge: entry.refuseTooLarge,
+      refuseUnread: entry.refuseUnread,
+    });
+    const own = await instanceOf(alice.actorKey);
+    /** The answer to a plain-text POST from the page, whose JSON body names `id` under `binding`, padded to `size` bytes. */
+    const answer = (
+      path: string,
+      chat: { id: unknown; binding?: string },
+      size: number,
+    ) =>
+      new Promise<{ response: IncomingMessage; body: string }>(
+        (resolve, reject) => {
+          const json = JSON.stringify({
+            ...chat,
+            ...(chat.binding === undefined
+              ? {}
+              : { binding: { conversationId: chat.binding } }),
+            messages: [],
+          });
+          const request = httpRequest(
+            {
+              host: "127.0.0.1",
+              port: listener.port,
+              path,
+              method: "POST",
+              headers: { ...headersOf({}), "content-type": "text/plain" },
+            },
+            (response) => {
+              const chunks: Buffer[] = [];
+              response.on("data", (chunk: Buffer) => chunks.push(chunk));
+              response.on("end", () =>
+                resolve({ response, body: Buffer.concat(chunks).toString() }),
+              );
+            },
+          ).on("error", reject);
+          request.write(json.padEnd(size, " "));
+          request.end();
+        },
+      );
+    try {
+      const refused = [
+        // Over the byte limit: 415, not 413.
+        await answer("/chat", { id: own }, 4096),
+        // A malformed body ID (400) and a binding naming another conversation (403).
+        await answer(
+          "/chat",
+          { id: "not\u0000an-instance", binding: "conversation-2" },
+          0,
+        ),
+        await answer("/chat", { id: "not-an-instance" }, 0),
+        await answer(`/chat/${own}/abort`, { id: own }, 4096),
+      ];
+      for (const { response, body } of refused) {
+        expect(response.statusCode).toBe(415);
+        expect(body).toBe("A POST must have Content-Type application/json.");
+        expect(response.headers).toMatchObject({
+          "access-control-allow-origin": pageOrigin,
+          "access-control-allow-credentials": "true",
+          "access-control-expose-headers": "Retry-After",
+          connection: "close",
+        });
+      }
+      expect(reached).toEqual([]);
+      expect(vi.mocked(fetch).mock.calls.length).toBe(sessionChecks);
     } finally {
       await listener.close();
     }

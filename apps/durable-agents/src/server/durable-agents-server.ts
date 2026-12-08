@@ -71,6 +71,7 @@ import { HTTPException } from "hono/http-exception";
 
 import { withSseHeartbeat } from "@hashintel/brunch-agent/server";
 
+import { refuseNonJsonPost } from "../shared/json-post-only";
 import {
   invalidConversationId,
   parseStoredId,
@@ -286,10 +287,6 @@ const userInput = (
 
 const unknownConversation = "Unknown conversation.";
 
-/** Whether a `Content-Type` names JSON (`application/json`, with any parameters). */
-const isJsonMediaType = (contentType: string | undefined) =>
-  contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
-
 /** What a 503 tells the client to wait before it tries again, in seconds. */
 export const unavailableRetryAfterSeconds = 1;
 
@@ -329,12 +326,7 @@ export const createDurableAgentsServer = (
   );
 
   // Only a JSON POST, which no cross-origin page sends without the CORS preflight a route never answers.
-  app.use("*", async (ctx, next) =>
-    ctx.req.method === "POST" &&
-    !isJsonMediaType(ctx.req.header("content-type"))
-      ? ctx.text("A POST must have Content-Type application/json.", 415)
-      : next(),
-  );
+  app.use("*", async (ctx, next) => refuseNonJsonPost(ctx.req.raw) ?? next());
 
   const reportStopError =
     options.onStopError ??

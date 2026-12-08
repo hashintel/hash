@@ -247,6 +247,69 @@ test("a body over the byte limit gets the answer `refuseTooLarge` gives for the 
   );
 });
 
+test("a request `refuseUnread` refuses gets its answer before any of the body is read, even a body over the limit, on a closed connection", async () => {
+  const received: string[] = [];
+  const listener = await serveNode(
+    async (request) => {
+      received.push(await request.text());
+      return new Response("served");
+    },
+    {
+      port: 0,
+      maxBodyBytes: 1024,
+      refuseUnread: (request) => {
+        expect(request.body).toBeNull();
+        return request.headers.get("content-type") === "application/json"
+          ? undefined
+          : new Response("refused", { status: 415 });
+      },
+    },
+  );
+  listeners.push(listener);
+  const answer = (contentType: string, size: number) =>
+    new Promise<{ status?: number; connection?: string; body: string }>(
+      (resolve, reject) => {
+        const request = httpRequest(
+          {
+            host: "127.0.0.1",
+            port: listener.port,
+            path: "/",
+            method: "POST",
+            headers: { "content-type": contentType },
+          },
+          (response) => {
+            const chunks: Buffer[] = [];
+            response.on("data", (chunk: Buffer) => chunks.push(chunk));
+            response.on("end", () =>
+              resolve({
+                status: response.statusCode,
+                connection: response.headers.connection,
+                body: Buffer.concat(chunks).toString(),
+              }),
+            );
+          },
+        ).on("error", reject);
+        request.write(new Uint8Array(size));
+        request.end();
+      },
+    );
+  expect(await answer("text/plain", 4096)).toEqual({
+    status: 415,
+    connection: "close",
+    body: "refused",
+  });
+  expect(await answer("text/plain", 16)).toMatchObject({ status: 415 });
+  expect(received).toEqual([]);
+  expect(await answer("application/json", 16)).toMatchObject({
+    status: 200,
+    body: "served",
+  });
+  expect(await answer("application/json", 4096)).toMatchObject({
+    status: 413,
+  });
+  expect(received).toEqual(["\u0000".repeat(16)]);
+});
+
 test("a client that disconnects while its stream waits to drain is no error", async () => {
   const told: unknown[] = [];
   const cancelled = Promise.withResolvers<void>();

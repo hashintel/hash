@@ -6,7 +6,9 @@
  *    `Content-Type` and the conversation and web headers and exposing
  *    `Retry-After`, with preflights cached for ten minutes. It runs first, so
  *    the refusals after it are readable by the page, and it answers
- *    `serveNode`'s 413 too (`refuseTooLarge`).
+ *    `serveNode`'s refusals before a body is read too: the 413 for a body
+ *    over the limit (`refuseTooLarge`) and the 415 for a POST that is not
+ *    JSON (`refuseUnread`), so neither body is read.
  * 2. The session actor (`hashSessionActor`): 401 without a complete HASH
  *    account's session, 503 when hash-api cannot answer. The byte limit on
  *    bodies runs before all of this, in `serveNode`, whose 413 carries the
@@ -49,6 +51,7 @@ import {
   type TurnWindows,
 } from "@hashintel/brunch-agent/server";
 
+import { refuseNonJsonPost } from "../../shared/json-post-only";
 import { parseStoredId } from "../../shared/stored-id";
 import { ConversationActorDoc } from "./hash-entry/conversation-actor-doc";
 
@@ -214,16 +217,25 @@ export const createHashEntry = ({
     request.req.method === "POST" ? chatBodyOwnership(request, next) : next();
   const routeOwnership = ownership(async (request) => request.req.param("id"));
 
-  /** `serveNode`'s 413 for a body over its limit, with the entry's CORS headers. */
-  const tooLarge = new Hono();
-  tooLarge.use("*", entryCors);
-  tooLarge.all("*", (request) =>
-    request.json({ error: "request too large" }, 413),
-  );
+  /** `serveNode`'s refusals of a request before its route reads its body, each with the entry's CORS headers. */
+  const refusals = new Hono<{ Bindings: { readonly refusal: Response } }>();
+  refusals.use("*", entryCors);
+  refusals.all("*", (request) => request.env.refusal);
+  const withCors = async (request: Request, refusal: Response) =>
+    refusals.fetch(request, { refusal });
 
   return {
     /** The answer to a body over `serveNode`'s limit, given the request without its body: a 413 the page can read. */
-    refuseTooLarge: (request: Request) => tooLarge.fetch(request),
+    refuseTooLarge: (request: Request) =>
+      withCors(
+        request,
+        Response.json({ error: "request too large" }, { status: 413 }),
+      ),
+    /** `serveNode`'s refusal of a POST that is not JSON before it reads the body (`refuseNonJsonPost`): a 415 the page can read. */
+    refuseUnread: async (request: Request) => {
+      const refusal = refuseNonJsonPost(request);
+      return refusal === undefined ? undefined : withCors(request, refusal);
+    },
     /**
      * Mount the entry on `app`, before the routes it guards: every request
      * `app` serves passes it.
