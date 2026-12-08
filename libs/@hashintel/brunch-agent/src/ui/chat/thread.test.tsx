@@ -210,7 +210,10 @@ describe("Thread", () => {
     expect(latest).toHaveLength(1);
     expect(latest[0]?.hasAttribute("data-answer-actions")).toBe(true);
     expect(latest[0]?.parentElement).toBe(
-      container.querySelectorAll('[data-role="assistant"]')[1],
+      found(
+        container.querySelectorAll('[data-role="assistant"]')[1],
+        "second assistant row",
+      ),
     );
   });
 
