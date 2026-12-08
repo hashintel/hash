@@ -8,6 +8,22 @@ GraphQL sources are in `graphql` and REST sources in `rest`. Linear is collected
 
 The sections up to [REST sources](#rest-sources) describe a GraphQL source. A REST source has the same files and the same steps, with the differences that section lists.
 
+## The flow
+
+Every source is made in the same order:
+
+1. A person writes the vendor's settings.
+2. A script downloads the vendor's API description into the vendor's folder.
+3. A script writes the inventory: everything the API offers, and how each part is reached.
+4. A person chooses what to collect. For a REST source, a person also declares the relations.
+5. A script generates the source file.
+6. A script checks the source file against the description in the folder, or against the vendor's live description.
+7. A script collects with the source file and checks the data.
+
+The source file is the result. It can be checked in three ways: against the vendor's description, row by row by dlt during a collection, and against the collected tables. [What is checked](#what-is-checked) lists the checks.
+
+How much a person decides depends on the vendor's API. Each vendor's README lists its steps and who does them: [Linear](graphql/linear/README.md), [GitHub](rest/github/README.md) and [Gmail](rest/gmail/README.md).
+
 ## Layout
 
 ```text
