@@ -281,7 +281,7 @@ test("a send while a reply runs does not reach actions.send", async () => {
   expect(source.actions.send).not.toHaveBeenCalled();
 });
 
-test("a view change that leaves a message alone keeps its thread message", () => {
+test("a view change keeps an unchanged message's thread message and converts a changed one", () => {
   const { source, setView } = settableSource(view);
   const seen: (ThreadMessage | undefined)[] = [];
   const Reader = ({
@@ -310,17 +310,22 @@ test("a view change that leaves a message alone keeps its thread message", () =>
   expect(seen.at(-1)).toBe(before);
 
   const [message] = view.messages;
-  if (message?.role !== "assistant") {
-    throw new Error("expected the fixture's assistant message");
+  const [part] = message?.parts ?? [];
+  if (message?.role !== "assistant" || part?.type !== "tool-setNetTitle") {
+    throw new Error("expected the fixture's assistant message and tool part");
   }
   act(() => {
     setView({
       ...view,
-      messages: [{ ...message, parts: [...message.parts] }],
+      messages: [
+        { ...message, parts: [{ ...part, input: { title: "Renamed" } }] },
+      ],
     });
   });
-  expect(seen.at(-1)).toBeDefined();
-  expect(seen.at(-1)).not.toBe(before);
+  expect(seen.at(-1)?.content[0]).toMatchObject({
+    type: "tool-call",
+    args: { title: "Renamed" },
+  });
 });
 
 const ChartBlock: DataMessagePartComponent = ({ data }) => {
