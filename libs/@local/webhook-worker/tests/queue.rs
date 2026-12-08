@@ -28,7 +28,7 @@ use hash_queue::{
     },
 };
 use hash_webhook_sender::{SenderConfig, TrustedCertificates, WebhookSender};
-use hash_webhook_worker::{Vault, VaultConfig, WebhookWorker};
+use hash_webhook_worker::{MAX_RETRY_PAUSE, Vault, VaultConfig, WebhookWorker};
 use hash_webhooks::SymmetricSecret;
 use http::{HeaderMap, StatusCode, header::RETRY_AFTER};
 use similar_asserts::assert_eq;
@@ -95,7 +95,8 @@ impl Listener for TlsListener {
 
 /// A receiver that serves HTTPS on `127.0.0.1` with a certificate of its own, records every
 /// request, and answers `410` at `/gone`, `500` at `/failing`, `429` with `retry-after: 8` at
-/// `/throttled`, `429` with `retry-after: 0` at `/impatient`, and `200` anywhere else. It stops
+/// `/throttled`, `429` with `retry-after: 0` at `/impatient`, `429` with `retry-after: 120` at
+/// `/patient`, and `200` anywhere else. It stops
 /// accepting connections when it is dropped.
 struct Receiver {
     address: SocketAddr,
@@ -140,6 +141,10 @@ impl Receiver {
             .route(
                 "/impatient",
                 post(|| async { (StatusCode::TOO_MANY_REQUESTS, [(RETRY_AFTER, "0")]) }),
+            )
+            .route(
+                "/patient",
+                post(|| async { (StatusCode::TOO_MANY_REQUESTS, [(RETRY_AFTER, "120")]) }),
             )
             .fallback(|| async { StatusCode::OK })
             .layer(middleware::from_fn_with_state(
@@ -582,6 +587,26 @@ async fn waits_at_least_the_first_delay_despite_retry_after() {
     assert!(
         waited >= first_delay.saturating_sub(Duration::from_millis(500)),
         "`retry-after: 0` should not make the retry come sooner than {first_delay:?}, but it came \
+         after {waited:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn waits_at_most_the_longest_pause_despite_retry_after() {
+    let setup = Setup::start().await;
+
+    setup.publish(&setup.job("patient", v1())).await;
+
+    let [first, second] = setup
+        .receiver
+        .wait_for(2)
+        .await
+        .try_into()
+        .expect("two attempts should arrive");
+    let waited = second.at.duration_since(first.at);
+    assert!(
+        waited <= MAX_RETRY_PAUSE + Duration::from_secs(2),
+        "`retry-after: 120` should not delay the retry past {MAX_RETRY_PAUSE:?}, but it came \
          after {waited:?}"
     );
 }

@@ -7,7 +7,7 @@ use error_stack::{Report, ResultExt as _};
 use hash_crypto::Secret;
 use hash_queue::Broker;
 use hash_webhook_sender::{SenderConfig, WebhookSender};
-use hash_webhook_worker::{Vault, VaultConfig, WebhookWorker};
+use hash_webhook_worker::{ATTEMPT_TIMEOUT, Vault, VaultConfig, WebhookWorker};
 use tracing_subscriber::{EnvFilter, filter::LevelFilter};
 use url::Url;
 
@@ -85,7 +85,11 @@ async fn main() -> Result<(), Report<WorkerError>> {
     let broker = Broker::connect(&args.rabbitmq_url)
         .await
         .change_context(WorkerError)?;
-    let sender = WebhookSender::new(SenderConfig::default()).change_context(WorkerError)?;
+    let sender = WebhookSender::new(SenderConfig {
+        timeout: ATTEMPT_TIMEOUT,
+        ..SenderConfig::default()
+    })
+    .change_context(WorkerError)?;
 
     WebhookWorker::new(broker, sender, vault)
         .run()

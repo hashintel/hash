@@ -75,18 +75,9 @@ impl Queue for WebhookDelivery {
         "webhook.delivery"
     }
 
-    /// The example schedule of Standard Webhooks, which spans about three days.
+    /// Short, so that every attempt of a delivery happens within a minute of the relay checking
+    /// the subscription and its permissions, which the job does not do again.
     fn retry_delays() -> Vec<Duration> {
-        vec![
-            Duration::from_secs(5),
-            Duration::from_mins(5),
-            Duration::from_mins(30),
-            Duration::from_hours(2),
-            Duration::from_hours(5),
-            Duration::from_hours(10),
-            Duration::from_hours(14),
-            Duration::from_hours(20),
-            Duration::from_hours(24),
-        ]
+        vec![Duration::from_secs(2), Duration::from_secs(8)]
     }
 }

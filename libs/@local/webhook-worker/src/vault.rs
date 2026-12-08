@@ -215,8 +215,8 @@ impl Vault {
     ///
     /// - [`VaultSignError::ForeignSecret`] if a secret path of `scheme` is not under the
     ///   subscription's prefix
-    /// - [`VaultSignError::TooManySecrets`] if `scheme` names more than [`MAX_PREVIOUS_SECRETS`]
-    ///   different previous secrets
+    /// - [`VaultSignError::TooManySecrets`] if `scheme` names more than three different previous
+    ///   secrets
     pub fn signer(
         &self,
         subscription_id: EntityId,

@@ -2,11 +2,20 @@
 //!
 //! A [`WebhookWorker`] makes one attempt per job. A job is done once it is delivered or its
 //! endpoint is gone. Anything else fails the job, Vault failing included, and the queue retries it
-//! after its next delay, or after the delay the endpoint asked for in `retry-after` but at least
-//! the queue's first delay, and parks it once every retry is used. A job that no retry can fix is
-//! parked at once: its URL is not a webhook URL, its change cannot be written as JSON, or its
-//! secret is not a `whsec_` secret or not one of its subscription's. Every attempt of a job
-//! carries the same message ID, derived from the job's ID, so the receiver can recognize a retry.
+//! after its next delay, or after the delay the endpoint asked for in `retry-after` within the
+//! queue's first delay and [`MAX_RETRY_PAUSE`], and parks it once every retry is used. A job that
+//! no retry can fix is parked at once: its URL is not a webhook URL, its change cannot be written
+//! as JSON, or its secret is not a `whsec_` secret or not one of its subscription's. Every attempt
+//! of a job carries the same message ID, derived from the job's ID, so the receiver can recognize
+//! a retry.
+//!
+//! The relay checks a subscription and its permissions when it creates the job, and the job is not
+//! checked again. Every attempt of a job therefore happens within a minute of that check. In the
+//! worst case every attempt runs for [`ATTEMPT_TIMEOUT`], and every endpoint asks for the longest
+//! pause, so each pause takes the longer of its queue delay and [`MAX_RETRY_PAUSE`]. With two
+//! delays, that is two pauses of 10 seconds and three attempts of 10 seconds, 50 seconds in all.
+//! Time a job waits in the queue for a free worker comes on top. A job that is not delivered by
+//! then is parked.
 //!
 //! The keys that sign live in Vault, as [`VaultSigner`] describes.
 //!
@@ -19,6 +28,7 @@ mod payload;
 mod vault;
 
 use alloc::vec::Vec;
+use core::time::Duration;
 
 use error_stack::Report;
 use hash_queue::{
@@ -28,6 +38,13 @@ use hash_webhook_sender::{Endpoint, Message, Outcome, WebhookSender, WebhookUrl}
 use hash_webhooks::{EndpointId, MessageId};
 
 pub use self::vault::{Vault, VaultConfig, VaultError, VaultSignError, VaultSigner};
+
+/// How long an attempt may take. The worker's [`WebhookSender`] should be set up with it, so that
+/// every attempt of a job happens within a minute of the relay's check.
+pub const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The longest pause before a retry that an endpoint's `retry-after` can ask for.
+pub const MAX_RETRY_PAUSE: Duration = Duration::from_secs(10);
 
 /// Why a job was not delivered.
 ///
@@ -137,13 +154,13 @@ impl WebhookWorker {
                 retry_after: Some(delay),
                 ..
             } => {
-                // `retry-after` only lengthens the wait, so an endpoint cannot make its retries
-                // come sooner than the queue's first delay.
+                // An endpoint cannot make its retries come sooner than the queue's first delay, or
+                // later than the minute after the relay's check allows.
                 let first_delay = WebhookDelivery::retry_delays()
                     .first()
                     .copied()
                     .unwrap_or_default();
-                Retry::After((*delay).max(first_delay))
+                Retry::After((*delay).max(first_delay).min(MAX_RETRY_PAUSE))
             }
             Outcome::Throttled {
                 retry_after: None, ..
@@ -174,4 +191,30 @@ fn sign_failure(report: Report<VaultSignError>) -> Report<DeliveryError> {
     report
         .change_context(DeliveryError::Sign(error))
         .attach_opaque(retry)
+}
+
+#[cfg(test)]
+mod tests {
+    use core::time::Duration;
+
+    use hash_queue::{Queue as _, queues::webhook_delivery::WebhookDelivery};
+
+    use super::{ATTEMPT_TIMEOUT, MAX_RETRY_PAUSE};
+
+    /// Fails when the queue's delays, the pause cap or the attempt timeout grow past the minute.
+    #[test]
+    fn every_attempt_within_a_minute_of_the_check() {
+        let delays = WebhookDelivery::retry_delays();
+        let pauses: Duration = delays
+            .iter()
+            .map(|delay| (*delay).max(MAX_RETRY_PAUSE))
+            .sum();
+        let attempts = u32::try_from(delays.len() + 1).expect("the attempts should fit `u32`");
+
+        assert!(
+            pauses + ATTEMPT_TIMEOUT * attempts < Duration::from_mins(1),
+            "the pauses ({pauses:?}) and {attempts} attempts of {ATTEMPT_TIMEOUT:?} should take \
+             less than a minute"
+        );
+    }
 }
