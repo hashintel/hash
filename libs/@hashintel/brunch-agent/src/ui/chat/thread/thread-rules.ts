@@ -72,7 +72,7 @@ export type ThreadAnswers = {
   readonly latestAnswerId: string | undefined;
   /**
    * The text of the user message each assistant message replied to, for those
-   * a user message comes before.
+   * whose user message has text a send can use.
    */
   readonly retryPrompts: ReadonlyMap<string, string>;
 };
@@ -94,7 +94,9 @@ export const answersOf = (messages: readonly ThreadMessage[]) => {
   const retryPrompts = new Map<string, string>();
   for (const message of messages) {
     if (message.role === "user") {
-      prompt = textOf(message.content);
+      const text = textOf(message.content);
+      // A send refuses blank text, so Retry would do nothing with it.
+      prompt = text.trim() === "" ? undefined : text;
     } else if (message.role === "assistant") {
       if (prompt !== undefined) retryPrompts.set(message.id, prompt);
       if (hasAnswer(message)) latestAnswerId = message.id;
