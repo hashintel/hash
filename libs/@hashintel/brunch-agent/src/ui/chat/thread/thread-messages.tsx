@@ -19,13 +19,11 @@ import {
 } from "./styles";
 import {
   answerFinished,
-  followsUserMessage,
+  answersOf,
   isActive,
   isFailed,
   isPlaceholder,
   isStopped,
-  latestAnswerIdOf,
-  retryPromptFor,
   tailStatusOf,
   textOf,
 } from "./thread-rules";
@@ -148,11 +146,14 @@ const AnswerActions = ({
 }) => {
   const { offersRetry, callbacks } = use(ThreadSettingsContext);
   const aui = useAui();
+  const latestAnswer = useAuiState(
+    (state) => answersOf(state.thread.messages).latestAnswerId === messageId,
+  );
   const retryable = useAuiState(
     (state) =>
       offersRetry &&
       !state.thread.isRunning &&
-      followsUserMessage(state.thread.messages, messageId),
+      answersOf(state.thread.messages).retryPrompts.has(messageId),
   );
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -161,7 +162,11 @@ const AnswerActions = ({
     return () => window.clearTimeout(timer);
   }, [copied]);
   return (
-    <div className={answerActionsStyle} data-answer-actions>
+    <div
+      className={answerActionsStyle}
+      data-answer-actions
+      data-latest-answer={latestAnswer || undefined}
+    >
       <Button
         size="xs"
         variant="ghost"
@@ -187,10 +192,9 @@ const AnswerActions = ({
           tooltip="Retry as a new turn"
           prefix={<HashIcon name="rotate" size={14} />}
           onClick={() => {
-            const prompt = retryPromptFor(
+            const prompt = answersOf(
               aui.thread().getState().messages,
-              messageId,
-            );
+            ).retryPrompts.get(messageId);
             if (prompt) callbacks.current.onRetry?.(prompt);
           }}
         />
@@ -210,9 +214,6 @@ const AssistantMessage = () => {
     (state) => state.message.metadata.custom.noReply === true,
   );
   const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
-  const latestAnswer = useAuiState(
-    (state) => latestAnswerIdOf(state.thread.messages) === state.message.id,
-  );
   const textIndices = content.flatMap((part, index) =>
     part.type === "text" ? [index] : [],
   );
@@ -234,7 +235,6 @@ const AssistantMessage = () => {
       <div
         className={messageStyle({ role: "assistant" })}
         data-role="assistant"
-        data-latest-answer={latestAnswer || undefined}
         data-voice-origin={voice || undefined}
       >
         {hostPiece("before-answer")}

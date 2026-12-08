@@ -84,6 +84,8 @@ const hostPieces = [
   "SystemNotePiece",
 ];
 const markdown = ["ModelMarkdown"];
+/** A finished answer's Copy and Retry, which show whether it is the latest and whether Retry is offered. */
+const answerActions = ["AnswerActions"];
 const shell = "AiAssistantContents";
 /** The part of the shell that reads the composer's text, so renders on a keystroke. */
 const composerSide = "DockedComposer";
@@ -176,6 +178,14 @@ const finishedIds = [
   "voice-reply:voice-turn",
 ];
 
+/** The finished conversation's written answers, each with its actions. */
+const finishedAnswerIds = finishedMessages()
+  .filter(({ role }) => role === "assistant")
+  .map(({ id }) => id);
+
+/** The latest answer until the late reply writes its first text. */
+const previousAnswerId = "answer-ledger";
+
 /** A Voice history holding one admitted spoken turn and its spoken reply. */
 const voiceHistoryWithOneTurn = () => {
   const voice = new VoiceMediationHistory("finished-messages");
@@ -187,22 +197,24 @@ const voiceHistoryWithOneTurn = () => {
 
 /** A transport whose one reply streams the chunks the test pushes. */
 const controlledTransport = () => {
-  let push: ((chunk: UIMessageChunk) => void) | undefined;
+  let stream: ReadableStreamDefaultController<UIMessageChunk> | undefined;
   const transport: PetrinautAiAssistant["transport"] = {
     reconnectToStream: async () => null,
     sendMessages: async () =>
       new ReadableStream<UIMessageChunk>({
         start(controller) {
-          push = (chunk) => controller.enqueue(chunk);
+          stream = controller;
         },
       }),
   };
+  const streaming = () => {
+    if (stream === undefined) throw new Error("No reply is streaming yet");
+    return stream;
+  };
   return {
     transport,
-    push: (chunk: UIMessageChunk) => {
-      if (push === undefined) throw new Error("No reply is streaming yet");
-      push(chunk);
-    },
+    push: (chunk: UIMessageChunk) => streaming().enqueue(chunk),
+    close: () => streaming().close(),
   };
 };
 
@@ -235,7 +247,12 @@ const mountPanel = (aiAssistant: PetrinautAiAssistant) => {
 const finishedRenders = () => {
   const counts: Record<string, Record<string, number>> = {};
   for (const id of finishedIds) {
-    for (const component of [...threadRows, ...hostPieces, ...markdown]) {
+    for (const component of [
+      ...threadRows,
+      ...hostPieces,
+      ...markdown,
+      ...answerActions,
+    ]) {
       const count = renders.rendersOf(component, id);
       if (count > 0) (counts[id] ??= {})[component] = count;
     }
@@ -248,9 +265,16 @@ const textbox = () =>
     name: "Message AI assistant",
   });
 
-test("typing and a streamed reply leave finished messages untouched", async () => {
+test("typing and a streamed reply leave finished messages untouched but for their actions", async () => {
   renders.watch(
-    [...threadRows, ...hostPieces, ...markdown, shell, composerSide],
+    [
+      ...threadRows,
+      ...hostPieces,
+      ...markdown,
+      ...answerActions,
+      shell,
+      composerSide,
+    ],
     [...finishedIds, lateReplyId],
   );
   const voice = voiceHistoryWithOneTurn();
@@ -270,6 +294,7 @@ test("typing and a streamed reply leave finished messages untouched", async () =
   expect(renders.rendersOf("AssistantMessage", "answer-5")).toBeGreaterThan(0);
   expect(renders.rendersOf("BeforeAnswerPiece", "answer-5")).toBeGreaterThan(0);
   expect(renders.rendersOf("ModelMarkdown", "answer-5")).toBeGreaterThan(0);
+  expect(renders.rendersOf("AnswerActions", "answer-5")).toBeGreaterThan(0);
   expect(renders.rendersOf("UserMessage", "ledger-comments")).toBeGreaterThan(
     0,
   );
@@ -301,7 +326,7 @@ test("typing and a streamed reply leave finished messages untouched", async () =
       reply.push({ type: "text-delta", id: "late-text", delta });
     });
     await waitFor(() =>
-      expect(screen.getByText(new RegExp(shown, "u"))).not.toBeNull(),
+      expect(screen.getByText(shown, { exact: true })).not.toBeNull(),
     );
   };
   act(() => {
@@ -309,16 +334,43 @@ test("typing and a streamed reply leave finished messages untouched", async () =
     reply.push({ type: "start-step" });
     reply.push({ type: "text-start", id: "late-text" });
   });
-  await pushText("Streaming", "^Streaming$");
 
+  // From before the reply's first text until its turn settles, with typing
+  // while it streams.
   renders.reset();
-  await pushText(" one", "^Streaming one$");
-  await pushText(" two", "^Streaming one two$");
-  await pushText(" three", "^Streaming one two three$");
+  await pushText("Streaming", "Streaming");
+  fireEvent.change(textbox(), { target: { value: "N" } });
+  await pushText(" one", "Streaming one");
+  fireEvent.change(textbox(), { target: { value: "Ne" } });
+  await pushText(" two", "Streaming one two");
+  act(() => {
+    reply.push({ type: "text-end", id: "late-text" });
+    reply.push({ type: "finish-step" });
+    reply.push({ type: "finish" });
+    reply.close();
+  });
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole("button", { name: "Retry answer" }),
+    ).toHaveLength(finishedAnswerIds.length + 1),
+  );
+
+  // A finished answer's actions are all that draw again: the previous answer's
+  // once its "latest" mark moves to the new reply, and every answer's once the
+  // turn settles and offers Retry again.
+  const actionsOnly = Object.fromEntries(
+    finishedAnswerIds.map((id) => [
+      id,
+      { AnswerActions: id === previousAnswerId ? 2 : 1 },
+    ]),
+  );
   expect
-    .soft(finishedRenders(), "Streaming rendered finished messages.")
-    .toEqual({});
-  // The counter sees a chunk's work, so the zeros above are real.
+    .soft(
+      finishedRenders(),
+      "Streaming to settlement rendered finished messages beyond their actions.",
+    )
+    .toEqual(actionsOnly);
+  // The counter sees a chunk's work, so the counts above are real.
   expect(
     renders.rendersOf("ModelMarkdown", lateReplyId),
     "The counter saw the streaming reply's Markdown render.",
