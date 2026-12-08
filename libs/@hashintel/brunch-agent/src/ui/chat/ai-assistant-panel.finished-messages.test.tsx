@@ -288,16 +288,20 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     transport: reply.transport,
   });
 
-  // The counter sees the transcript: every kind of finished message drew.
   expect(screen.getByText("Spoken reply")).not.toBeNull();
   expect(screen.getByText(/Comments on the Ledger/u)).not.toBeNull();
-  expect(renders.rendersOf("AssistantMessage", "answer-5")).toBeGreaterThan(0);
-  expect(renders.rendersOf("BeforeAnswerPiece", "answer-5")).toBeGreaterThan(0);
-  expect(renders.rendersOf("ModelMarkdown", "answer-5")).toBeGreaterThan(0);
-  expect(renders.rendersOf("AnswerActions", "answer-5")).toBeGreaterThan(0);
-  expect(renders.rendersOf("UserMessage", "ledger-comments")).toBeGreaterThan(
-    0,
-  );
+  for (const [component, messageId] of [
+    ["AssistantMessage", "answer-5"],
+    ["BeforeAnswerPiece", "answer-5"],
+    ["ModelMarkdown", "answer-5"],
+    ["AnswerActions", "answer-5"],
+    ["UserMessage", "ledger-comments"],
+  ] as const) {
+    expect(
+      renders.rendersOf(component, messageId),
+      `The counter saw ${component} draw ${messageId}.`,
+    ).toBeGreaterThan(0);
+  }
   expect(renders.rendersOf("UserPiece", "voice-turn")).toBeGreaterThan(0);
   expect(renders.rendersOf(shell)).toBeGreaterThan(0);
 
@@ -312,10 +316,9 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     .soft(finishedRenders(), "Typing rendered finished messages.")
     .toEqual({});
   expect.soft(renders.rendersOf(shell), "Typing rendered the shell.").toBe(0);
-  // The counter sees a keystroke's work, so the zeros above are real.
   expect(
     renders.rendersOf(composerSide),
-    "The counter saw the composer render on a keystroke.",
+    "The counter saw the composer render on a keystroke, so the zeros above are real.",
   ).toBeGreaterThan(0);
 
   fireEvent.change(textbox(), { target: { value: "Go on" } });
@@ -370,10 +373,9 @@ test("typing and a streamed reply leave finished messages untouched but for thei
       "Streaming to settlement rendered finished messages beyond their actions.",
     )
     .toEqual(actionsOnly);
-  // The counter sees a chunk's work, so the counts above are real.
   expect(
     renders.rendersOf("ModelMarkdown", lateReplyId),
-    "The counter saw the streaming reply's Markdown render.",
+    "The counter saw the streaming reply's Markdown render, so the counts above are real.",
   ).toBeGreaterThan(0);
 });
 

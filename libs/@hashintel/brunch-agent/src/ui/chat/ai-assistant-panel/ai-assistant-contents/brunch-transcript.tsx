@@ -1,6 +1,6 @@
 /**
- * The pieces of Brunch's transcript the thread can't draw from the runtime
- * yet: the Activity fold (reasoning, tool rows and approvals), cards, what
+ * The pieces of Brunch's transcript the thread doesn't draw from the
+ * runtime: the Activity fold (reasoning, tool rows and approvals), cards, what
  * earlier Voice turns left, and the host's system notes. The thread places
  * them by message id; they read the panel's own messages through a host
  * store, which keeps each message's entry while that message is unchanged, so
@@ -353,7 +353,7 @@ const AfterAnswerPiece = ({ messageId }: { messageId: string }) => {
   );
 };
 
-/** The thread's `HostPiece`: today's components, placed by the thread. */
+/** The thread's `HostPiece`: Brunch's component for each place. */
 export const BrunchTranscriptPiece = memo(
   ({ messageId, place, active, stopped }: ThreadPieceProps) => {
     switch (place) {

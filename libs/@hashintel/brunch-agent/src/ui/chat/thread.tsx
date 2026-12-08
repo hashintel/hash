@@ -1,7 +1,7 @@
 /**
  * Brunch's chat transcript on assistant-ui's primitives. It reads the thread
  * from assistant-ui's state alone, under `ConversationRuntimeProvider`, and
- * places what it can't draw from the runtime yet (the Activity fold, cards,
+ * places what it doesn't draw from the runtime (the Activity fold, cards,
  * what earlier Voice turns left, a host's system notes) as pieces a host
  * draws.
  */
@@ -60,8 +60,8 @@ export type ThreadProps = Omit<
   "children" | "onScroll"
 > & {
   /**
-   * Draws what the thread places but can't draw from the runtime yet. Must be
-   * a stable component: the thread draws nothing in those places without it.
+   * Draws what the thread places but doesn't draw itself. Must be a stable
+   * component: the thread draws nothing in those places without it.
    */
   readonly HostPiece?: ComponentType<ThreadPieceProps>;
   /** Offers "Retry answer"; called with the text of the user message the answer replied to. */

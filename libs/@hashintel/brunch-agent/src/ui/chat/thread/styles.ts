@@ -1,6 +1,5 @@
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-/** The transcript's scrolling column. */
 export const viewportStyle = css({
   display: "flex",
   flexDirection: "column",

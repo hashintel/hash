@@ -2704,9 +2704,9 @@ export const usePanelConversation = ({
     },
     refuseBusySend: () => setStreamError(busySubmissionRefusal()),
     // The composer cleared its text when it sent, so the bridge doesn't clear
-    // it again once the send is accepted: today that clear runs in the same
-    // tick, but if accepting ever became asynchronous it would wipe text
-    // typed in between. A failed send still restores the text.
+    // it again once the send is accepted: were accepting asynchronous, a
+    // second clear would wipe text typed in between. A failed send still
+    // restores the text.
     submitTypedText: (text) => submitUserText(text, "auto", true),
     stop: () => {
       void stopComposer();

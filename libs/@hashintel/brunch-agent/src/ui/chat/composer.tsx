@@ -221,7 +221,7 @@ export const Composer = ({
         {textEntry && (
           <ComposerPrimitive.Input
             asChild
-            // Escape and focus stay as they were before assistant-ui's composer.
+            // Escape keeps the draft, and the field takes focus only when the panel gives it.
             cancelOnEscape={false}
             unstable_focusOnRunStart={false}
             unstable_focusOnScrollToBottom={false}
