@@ -794,8 +794,8 @@ const buildOutreachRoutingFlow = (urls: FlowTypeUrls): FlowDefinition => {
       inputs: {
         companies: flowInput("EntityId", {
           array: true,
-          label: "Companies",
-          description: `The companies to write to: the first ${maxForEachItems} are used`,
+          label: "Companies (contact emails sent to OpenAI)",
+          description: `The companies to write to: the first ${maxForEachItems} are used. Classify sends each contact email to OpenAI, and each draft sends the company's details to Anthropic`,
         }),
       },
     },
