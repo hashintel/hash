@@ -39,9 +39,9 @@ import type {
 
 /**
  * One plugin's `api`: a new object only when its settings snapshot changes.
- * Its family objects come from the host's editor, so they never change while
- * the host is mounted. The cast erases the type the manifest gives it, for the
- * hook's erased parameter.
+ * Its family objects come from the host's editor, one set per plugin, so they
+ * never change while the host is mounted. The cast erases the type the
+ * manifest gives it, for the hook's erased parameter.
  */
 const usePluginApi = (
   manifest: PetrinautPluginManifest,
@@ -51,7 +51,10 @@ const usePluginApi = (
   // It calls no hook, which `infer` mode would skip.
   "use memo";
   const errors = editor.errorsFor(manifest.id);
-  const access = accessApi(editor.families, manifest.access ?? {});
+  const access = accessApi(
+    editor.familiesFor(manifest.id),
+    manifest.access ?? {},
+  );
 
   return {
     errors,

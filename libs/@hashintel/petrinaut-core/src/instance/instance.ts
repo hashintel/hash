@@ -22,6 +22,7 @@ import {
   sanitizeSDCPNForExtensions,
   stripDisabledExtensionData,
 } from "../extensions/extensions";
+import { describedCalls, type Mutate } from "./described-calls";
 import {
   commandRefusal,
   enforceHostRules,
@@ -34,7 +35,12 @@ import type {
   PetrinautExtensionSettings,
   ResolvedPetrinautHandleCapabilities,
 } from "../extensions/extensions";
-import type { PetrinautDocHandle, PetrinautPatch } from "../handle";
+import type {
+  ChangeAuthor,
+  ChangeDetails,
+  PetrinautDocHandle,
+  PetrinautPatch,
+} from "../handle";
 import type { EventStream, ReadableStore } from "../store";
 import type { SDCPN } from "../types/sdcpn";
 
@@ -48,6 +54,13 @@ const EMPTY_SDCPN: SDCPN = {
 
 export type PetrinautMutations = MutationHelperFunctions;
 export type PetrinautCommands = CommandHelperFunctions;
+
+/** Who the changes of an attributed view are by, and the group they join. */
+export type PetrinautAttribution = {
+  readonly author: ChangeAuthor;
+  /** See {@link ChangeDetails.group}. */
+  readonly group?: string;
+};
 
 /**
  * The live document instance. Owns the handle, mutations, commands, and
@@ -89,6 +102,17 @@ export type Petrinaut = {
 
   /** Composite host operations (clipboard paste, auto-layout, ...). */
   readonly commands: PetrinautCommands;
+
+  /**
+   * The mutations and commands, with each change recorded as made by
+   * `attribution.author` and joining `attribution.group`. Those of
+   * `mutations` and `commands` are recorded as a user's. Each change also
+   * records the mutation or command that made it, with its input.
+   */
+  attributedTo(
+    this: void,
+    attribution: PetrinautAttribution,
+  ): Pick<Petrinaut, "mutations" | "commands">;
 
   readonly readonly: boolean;
 
@@ -296,34 +320,47 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
   const shouldSanitizeAfterMutation =
     capabilities.disabledExtensions.length > 0;
 
-  const mutate = (fn: (draft: SDCPN) => void) => {
-    if (capabilities.readonly) {
-      return;
-    }
-    handle.change((draft) => {
-      fn(draft);
-      if (shouldSanitizeAfterMutation) {
-        stripDisabledExtensionData(draft, capabilities.extensions);
+  const mutateWith =
+    (details: ChangeDetails): Mutate =>
+    (fn) => {
+      if (capabilities.readonly) {
+        return;
       }
-    });
-  };
+      handle.change((draft) => {
+        fn(draft);
+        if (shouldSanitizeAfterMutation) {
+          stripDisabledExtensionData(draft, capabilities.extensions);
+        }
+      }, details);
+    };
 
-  const mutations = enforceHostRules(
+  const buildMutations = (mutate: Mutate) =>
     createPetrinautActions(mutate, capabilities.extensions, {
       sanitizeAfterMutation: false,
       libraries: () => resolvedLibraries(imports.get()),
-    }),
-    rules,
-    libraries,
-  );
-  const commands = enforceHostRulesOnCommands(
+    });
+  const buildCommands = (mutate: Mutate) =>
     createPetrinautCommands(
       mutate,
       () => definition.get(),
       capabilities.extensions,
-    ),
-    rules,
-  );
+    );
+
+  const attributedTo = ({ author, group }: PetrinautAttribution) => {
+    const details = group === undefined ? { author } : { author, group };
+    return {
+      mutations: enforceHostRules(
+        describedCalls(buildMutations, mutateWith, details),
+        rules,
+        libraries,
+      ),
+      commands: enforceHostRulesOnCommands(
+        describedCalls(buildCommands, mutateWith, details),
+        rules,
+      ),
+    };
+  };
+  const { mutations, commands } = attributedTo({ author: { kind: "user" } });
 
   return {
     handle,
@@ -333,6 +370,7 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
     extensions: capabilities.extensions,
     mutations,
     commands,
+    attributedTo,
     readonly: capabilities.readonly,
     imports,
     libraries,

@@ -599,6 +599,53 @@ describe("PetrinautDocHandle history", () => {
     expect(handle.history?.currentIndex.get()).toBe(3);
   });
 
+  it("joins changes in a row with the same group into one entry, undone together", () => {
+    const handle = createJsonDocHandle({ initial: empty() });
+    const typeIds = () => handle.doc()?.types.map((type) => type.id);
+
+    handle.change(addType("Color1"), { group: "turn-1" });
+    handle.change(addType("Color2"), { group: "turn-1" });
+    handle.change(addType("Color3"), { group: "turn-2" });
+    handle.change(addType("Color4"));
+    handle.change(addType("Color5"), { group: "turn-2" });
+
+    expect(
+      handle.history?.entries
+        .get()
+        .map((entry) => entry.changes?.map((change) => change.group)),
+    ).toEqual([
+      undefined,
+      ["turn-1", "turn-1"],
+      ["turn-2"],
+      [undefined],
+      ["turn-2"],
+    ]);
+
+    handle.history?.goToIndex(1);
+    expect(typeIds()).toEqual(["Color1", "Color2"]);
+    handle.history?.undo();
+    expect(typeIds()).toEqual([]);
+    handle.history?.redo();
+    expect(typeIds()).toEqual(["Color1", "Color2"]);
+  });
+
+  it("starts a new entry for a change of the group after an undo", () => {
+    const handle = createJsonDocHandle({ initial: empty() });
+
+    handle.change(addType("Color1"), { group: "turn-1" });
+    handle.change(addType("Color2"), { group: "turn-1" });
+    handle.history?.undo();
+    handle.history?.redo();
+    handle.change(addType("Color3"), { group: "turn-1" });
+    handle.history?.undo();
+
+    expect(handle.history?.entries.get()).toHaveLength(3);
+    expect(handle.doc()?.types.map((type) => type.id)).toEqual([
+      "Color1",
+      "Color2",
+    ]);
+  });
+
   it("supports goToIndex jumping forward and backward", () => {
     const handle = createJsonDocHandle({ initial: empty() });
     handle.change(addType("Color1"));
