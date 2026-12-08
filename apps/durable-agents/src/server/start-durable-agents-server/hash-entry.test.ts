@@ -416,6 +416,18 @@ describe("HASH entry", () => {
       // One request after another.
       // eslint-disable-next-line no-await-in-loop
       expect((await chat(id)).status, JSON.stringify(id)).toBe(400);
+    // A malformed ID and a binding naming another conversation: the malformed ID is refused first.
+    const foreignBinding = await app.request("/chat", {
+      method: "POST",
+      headers: headersOf({}),
+      body: JSON.stringify({
+        id: "not\u0000an-instance",
+        binding: { conversationId: "conversation-2" },
+        messages: [],
+        trigger: "submit-message",
+      }),
+    });
+    expect(foreignBinding.status).toBe(400);
     expect(reached).toEqual([]);
   });
 

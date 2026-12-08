@@ -87,9 +87,6 @@ const maxHeaderLength = 256;
 const unauthorized = { error: "unauthorized" } as const;
 const forbidden = { error: "forbidden" } as const;
 
-/** What an ownership check's instance reader answers for a request that names another conversation than its header. */
-const foreignInstance = Symbol("foreign instance");
-
 /**
  * The entry's configuration from the process environment, both required:
  * `API_ORIGIN`, hash-api's origin, and `BRUNCH_HASH_CORS_ALLOWED_ORIGINS`,
@@ -170,11 +167,15 @@ export const createHashEntry = ({
       : credentialedCors(request, next);
 
   /**
-   * Ownership of the instance `instanceOf` reads from the request, which is
-   * `foreignInstance` when the request names another conversation otherwise.
+   * Ownership of the instance `instanceOf` reads from the request, `foreign`
+   * when the request names another conversation than its header otherwise.
    */
   const ownership =
-    (instanceOf: (request: Context) => Promise<unknown>): MiddlewareHandler =>
+    (
+      instanceOf: (
+        request: Context,
+      ) => Promise<{ readonly id: unknown; readonly foreign: boolean }>,
+    ): MiddlewareHandler =>
     async (request, next) => {
       const actorKey = request.get("hashSessionActorKey");
       const conversationId = headerOf(request, brunchHeaders.conversation);
@@ -186,13 +187,15 @@ export const createHashEntry = ({
         webId.length > maxHeaderLength
       )
         return request.json({ error: "invalid-header" }, 400);
-      const instanceId = await instanceOf(request);
-      if (instanceId === foreignInstance) return request.json(forbidden, 403);
-      // Checked before it is compared: a malformed ID is a bad request, not another instance.
-      const parsed = parseStoredId(instanceId);
+      const instance = await instanceOf(request);
+      // Checked before anything is compared: a malformed ID is a bad request, not another instance.
+      const parsed = parseStoredId(instance.id);
       if (parsed === undefined)
         return request.json({ error: "invalid-conversation-id" }, 400);
-      if (!ownsFlueInstance({ actorKey, conversationId }, parsed))
+      if (
+        instance.foreign ||
+        !ownsFlueInstance({ actorKey, conversationId }, parsed)
+      )
         return request.json(forbidden, 403);
       return next();
     };
@@ -204,18 +207,22 @@ export const createHashEntry = ({
       .json()
       .catch(() => undefined);
     const bound = boundConversationOf(body);
-    if (
-      bound !== undefined &&
-      bound !== headerOf(request, brunchHeaders.conversation)
-    )
-      return foreignInstance;
-    return typeof body === "object" && body !== null && "id" in body
-      ? body.id
-      : undefined;
+    return {
+      id:
+        typeof body === "object" && body !== null && "id" in body
+          ? body.id
+          : undefined,
+      foreign:
+        bound !== undefined &&
+        bound !== headerOf(request, brunchHeaders.conversation),
+    };
   });
   const chatOwnership: MiddlewareHandler = (request, next) =>
     request.req.method === "POST" ? chatBodyOwnership(request, next) : next();
-  const routeOwnership = ownership(async (request) => request.req.param("id"));
+  const routeOwnership = ownership(async (request) => ({
+    id: request.req.param("id"),
+    foreign: false,
+  }));
 
   /** `serveNode`'s refusals of a request before its route reads its body, each with the entry's CORS headers. */
   const refusals = new Hono<{ Bindings: { readonly refusal: Response } }>();
