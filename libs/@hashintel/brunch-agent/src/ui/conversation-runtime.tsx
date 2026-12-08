@@ -20,9 +20,17 @@ import type {
 } from "../client/conversation/conversation-view";
 import type { ConversationBlock } from "./conversation-runtime/conversation-block";
 
-export type ConversationExtras = ConversationView & {
-  readonly actions: ConversationActions;
-};
+/**
+ * What a component reads beside the runtime: the parts of the view and the
+ * actions that assistant-ui has no place for. The messages, whether a reply
+ * runs or may stop, and sending, stopping and answering an approval go
+ * through the runtime itself.
+ */
+export type ConversationExtras = Pick<
+  ConversationView,
+  "calls" | "stopPending" | "outOfDate" | "notice"
+> &
+  Pick<ConversationActions, "retrySend" | "dismissNotice">;
 
 /** Each kind's decision, against which a response's `approved` is checked. */
 const approvedByKind: Record<ApprovalOptionKind, boolean> = {
@@ -109,9 +117,18 @@ export const ConversationRuntimeProvider = ({
 }) => {
   const view = useSyncExternalStore(source.subscribe, source.getView);
   const { actions } = source;
+  const { calls, stopPending, outOfDate, notice } = view;
+  const { retrySend, dismissNotice } = actions;
   const extras = useMemo(
-    (): ConversationExtras => ({ ...view, actions }),
-    [view, actions],
+    (): ConversationExtras => ({
+      calls,
+      stopPending,
+      outOfDate,
+      notice,
+      retrySend,
+      dismissNotice,
+    }),
+    [calls, stopPending, outOfDate, notice, retrySend, dismissNotice],
   );
   const messages = useMemo(() => toThreadMessages(view), [view]);
   const runtime = useExternalStoreRuntime({
