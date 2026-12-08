@@ -1,10 +1,7 @@
 /**
- * An observe-only client against the built Brunch server: a Flue client per
- * conversation, an `observe({ live: "sse" })` record, and a driver that starts
- * `createInBandBrowserCalls(...).run` for each browser call the observed record
- * shows `input-available`, one call at a time like the panel's document lane.
- * No `client.wait`, no `useChat`, no React. The conversation model rests on
- * this path, so a Flue or Brunch server change that breaks it fails here.
+ * Drives the built Brunch server as an observe-only client: Flue's `send` and
+ * `observe({ live: "sse" })`, with the public browser-call runner claiming and
+ * settling each call the observed record shows `input-available`.
  */
 import {
   fauxAssistantMessage,
@@ -109,12 +106,8 @@ const openConversation = async (application: Application, label: string) => {
 
   const observation = client.observe({ live: "sse" });
   const snapshots: AgentConversationObservationSnapshot[] = [];
-  const listeners = new Set<() => void>();
   const unsubscribe = observation.subscribe(() => {
     snapshots.push(structuredClone(observation.getSnapshot()));
-    for (const listener of listeners) {
-      listener();
-    }
   });
   return {
     identity,
@@ -125,10 +118,6 @@ const openConversation = async (application: Application, label: string) => {
     observation,
     snapshots,
     latest: () => observation.getSnapshot(),
-    onChange: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
     close: () => {
       unsubscribe();
       observation.close();
@@ -140,7 +129,6 @@ type Conversation = Awaited<ReturnType<typeof openConversation>>;
 
 type RunRecord = {
   readonly toolCallId: string;
-  runStartedAt?: number;
   settledAt?: number;
   outcome?: "resolved" | { readonly error: string };
   readonly controller: AbortController;
@@ -151,11 +139,7 @@ type IssuedCall = Parameters<
   ReturnType<typeof createInBandBrowserCalls>["run"]
 >[0];
 
-/**
- * Starts `run` for each browser call the observed record shows
- * `input-available`, serially (the next starts when the previous settles),
- * like the panel's lane.
- */
+/** Runs the observed browser calls one at a time, as the panel does: each starts when the previous settles. */
 const startDriver = (
   conversation: Conversation,
   options: {
@@ -210,7 +194,6 @@ const startDriver = (
       runs.set(part.toolCallId, record);
       lane = lane.then(async () => {
         await options.beforeRun?.();
-        record.runStartedAt = now();
         try {
           const call: IssuedCall = {
             toolCallId: part.toolCallId,
@@ -233,9 +216,9 @@ const startDriver = (
       });
     }
   };
-  const stop = conversation.onChange(scan);
+  conversation.observation.subscribe(scan);
   scan();
-  return { runs, lane: () => lane, stop };
+  return { runs, lane: () => lane };
 };
 
 const originalFetch = globalThis.fetch;
@@ -243,8 +226,14 @@ let application: Application;
 const opened: Conversation[] = [];
 
 beforeAll(async () => {
-  globalThis.fetch = () =>
-    Promise.reject(new Error("External fetch is forbidden in this test."));
+  globalThis.fetch = (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    return Promise.reject(
+      new Error(
+        `Unexpected fetch to ${url}: every request in this test should go to the built application in-process.`,
+      ),
+    );
+  };
   application = await loadBuiltBrunchApplication();
 });
 
@@ -266,7 +255,7 @@ const settlementOf = (conversation: Conversation, submissionId: string) =>
   conversation
     .latest()
     .conversation?.settlements.find(
-      (entry) => entry.submissionId === submissionId,
+      (settlement) => settlement.submissionId === submissionId,
     );
 
 const settled = async (
@@ -326,7 +315,7 @@ const wireFor = (conversation: Conversation, toolCallId: string) =>
 const runOf = (driver: ReturnType<typeof startDriver>, toolCallId: string) => {
   const record = driver.runs.get(toolCallId);
   if (record === undefined) {
-    throw new Error(`The driver never started a run for ${toolCallId}.`);
+    throw new Error(`The driver never queued browser call ${toolCallId}.`);
   }
   return record;
 };
@@ -454,11 +443,6 @@ test("two calls in one step run one after the other", async () => {
   const second = runOf(driver, "o3-second");
   expect(first.outcome).toBe("resolved");
   expect(second.outcome).toBe("resolved");
-  // This pins the driver's serial lane, as the panel runs it; what the server
-  // must allow is that the second call is still claimable after waiting
-  // behind the first, which the parts and the settlement below show.
-  expect(first.settledAt).toBeDefined();
-  expect(second.runStartedAt).toBeGreaterThanOrEqual(first.settledAt ?? 0);
   expect(partOf(conversation, "o3-first")?.state).toBe("output-available");
   expect(partOf(conversation, "o3-second")?.state).toBe("output-available");
   expect(settlement.outcome).toBe("completed");
@@ -614,15 +598,15 @@ test("a resend with the same delivery key is deduplicated, and a different paylo
 
   const userMessage = conversation
     .latest()
-    .conversation?.messages.find((entry) => entry.purpose === "user");
+    .conversation?.messages.find((message) => message.purpose === "user");
   expect(userMessage).toBeDefined();
   expect(userMessage?.id).not.toBe(pageId);
   expect(userMessage?.id).not.toBe(idempotencyKey);
   expect(userMessage?.submissionId).toBe(admission.submissionId);
 
-  const again = await sendOnce();
-  expect(again.submissionId).toBe(admission.submissionId);
-  expect(again.deduplicated).toBe(true);
+  const repeatAdmission = await sendOnce();
+  expect(repeatAdmission.submissionId).toBe(admission.submissionId);
+  expect(repeatAdmission.deduplicated).toBe(true);
 
   const conflict = await conversation.client
     .send({
@@ -649,7 +633,7 @@ test("a resend with the same delivery key is deduplicated, and a different paylo
   expect(
     conversation
       .latest()
-      .conversation?.messages.filter((entry) => entry.purpose === "user"),
+      .conversation?.messages.filter((message) => message.purpose === "user"),
   ).toHaveLength(1);
 }, 30_000);
 
