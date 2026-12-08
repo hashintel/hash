@@ -8,8 +8,9 @@
  *   as a `brunch.user` or `brunch.ledger-comments` input (`brunchUserInput`),
  *   recording a new version load it carries for the `version_load` section
  *   in the same commit (`version-load.ts`), and answers with
- *   that submission's UI message stream; 409 when the message id is the
- *   request ID of a submission other than an input. It is the only
+ *   that submission's UI message stream. The submission's request ID is
+ *   the message id in the chat namespace (`chatRequestId`); 409 when that
+ *   names a submission other than an input. It is the only
  *   route that creates a conversation, and only when `admitNewConversation`
  *   lets the request.
  * - `GET /chat/:id/stream` (the transport's `reconnectToStream`) answers 204
@@ -65,7 +66,11 @@ import { HTTPException } from "hono/http-exception";
 
 import { withSseHeartbeat } from "@hashintel/brunch-agent/server";
 
-import { invalidConversationId, parseStoredId } from "../shared/stored-id";
+import {
+  invalidConversationId,
+  parseStoredId,
+  storedIdRefusal,
+} from "../shared/stored-id";
 import { createAbandonedTurns } from "./durable-agents-server/abandoned-turns";
 import {
   type AcquireOptions,
@@ -80,6 +85,10 @@ import { queuedInputRecorder } from "./durable-agents-server/queued-input";
 import { createRequestSlots } from "./durable-agents-server/request-slots";
 import { endedByCrashes } from "./durable-agents-server/shared/crash-ending";
 import {
+  chatRequestId,
+  type InputRequest,
+} from "./durable-agents-server/shared/input-entry";
+import {
   followSubmission,
   replayCrashEnding,
 } from "./durable-agents-server/submission-stream";
@@ -88,8 +97,6 @@ import {
   type ChatInput,
 } from "./durable-agents-server/user-input";
 import { recordVersionLoad } from "./durable-agents-server/version-load";
-
-import type { InputRequest } from "./durable-agents-server/shared/input-entry";
 
 export type {
   ConversationScope,
@@ -103,9 +110,6 @@ export type ChatRefusal = {
   readonly status: 400 | 404 | 409 | 413;
   readonly error: string;
 };
-
-/** The longest message id a chat request may send: the request ID its input is admitted under. */
-const maxRequestIdLength = 256;
 
 /** The most text a chat request's message may carry, across its text parts, in UTF-16 code units. */
 const maxUserTextLength = 100_000;
@@ -238,9 +242,9 @@ const partText = (part: unknown): TextUIPart["text"] | undefined =>
  * The user message a submit-message request sends: the last message, its
  * text parts joined, as an input. Only what this reads of the last message is
  * checked: it is refused when it is not a user message, or is one without a
- * string `id` and a list of `parts`, with 400; when its id is longer than
- * `maxRequestIdLength`, with 400; and when its text is longer than
- * `maxUserTextLength`, with 413.
+ * string `id` and a list of `parts`, with 400; when its id is not one the
+ * storage keeps as it is (`parseStoredId`), with 400; and when its text is
+ * longer than `maxUserTextLength`, with 413.
  */
 const userInput = (
   messages: readonly unknown[],
@@ -263,11 +267,8 @@ const userInput = (
       status: 400,
       error: "The last message must have a string id and a list of parts.",
     };
-  if (message.id.length > maxRequestIdLength)
-    return {
-      status: 400,
-      error: `The last message's id must be at most ${maxRequestIdLength} characters.`,
-    };
+  if (parseStoredId(message.id) === undefined)
+    return { status: 400, error: storedIdRefusal("The last message's id") };
   const parts: readonly unknown[] = message.parts;
   const text = parts.flatMap((part) => partText(part) ?? []).join("");
   if (text.length > maxUserTextLength)
@@ -440,8 +441,9 @@ export const createDurableAgentsServer = (
       const { harness, root } = conversation;
       // A repeated message id finds its original submission and records no version load.
       // Admission deliberately does not use the response's cancellation signal.
+      const requestId = chatRequestId(input.requestId);
       const submissionId = await root.commit(async (tx) => {
-        const existing = await tx.submissionByRequest(root.id, input.requestId);
+        const existing = await tx.submissionByRequest(root.id, requestId);
         // Pi refuses a request ID of another submission type with an untyped error; this is its check.
         if (existing !== undefined)
           return existing.type === "input" ? existing.id : undefined;
@@ -450,9 +452,9 @@ export const createDurableAgentsServer = (
         const submitted = await root.admit(tx, {
           type: "input",
           content: input.content,
-          // The entry keeps its request ID, which history names its message by.
+          // The entry keeps the message ID as the client sent it, which history names its message by.
           entry: { ...input.entry, data: { ...input.entry.data, ...request } },
-          requestId: input.requestId,
+          requestId,
           whenBusy: "followUp",
         });
         await recordVersionLoad(tx, root.id, input, submitted);

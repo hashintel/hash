@@ -54,12 +54,14 @@ import {
   finishBrowserCall,
 } from "../browser-call/browser-call";
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
+import { handEditWrite } from "../browser-call/hand-edit";
 import { VersionLoadsDoc } from "../shared/version-loads-doc";
 import {
   createDurableAgentsServer,
   type DurableAgentsServerLimits,
   type DurableAgentsServerOptions,
 } from "./durable-agents-server";
+import { chatRequestId } from "./durable-agents-server/shared/input-entry";
 import { brunchUserInput } from "./durable-agents-server/user-input";
 import { browserCallsPrefix } from "./start-durable-agents-server";
 import { serveNode } from "./start-durable-agents-server/serve-node";
@@ -811,7 +813,7 @@ describe("POST /chat admits a brunch.user input", () => {
     const { harness, root } = await openConversation(server);
     // The client's message id is still `durable:<input entry ID>` of the first admission.
     const firstSubmission = await harness.commit(
-      async (tx) => tx.submissionByRequest(root.id, "user-1"),
+      async (tx) => tx.submissionByRequest(root.id, chatRequestId("user-1")),
       context,
     );
     expect(startMessageId(late.chunks)).toBe(
@@ -986,7 +988,7 @@ describe("POST /chat records a version load for the version_load section (fold 2
     const submissions = await Promise.all(
       ["user-1", "user-3"].map((requestId) =>
         root.commit(
-          (tx) => tx.submissionByRequest(root.id, requestId),
+          (tx) => tx.submissionByRequest(root.id, chatRequestId(requestId)),
           context,
         ),
       ),
@@ -1204,16 +1206,18 @@ describe("POST /chat reads only the last message's id, role and text parts", () 
     },
   );
 
-  test.each([
-    [
-      "an id longer than 256 characters",
-      {
-        id: "u".repeat(257),
-        role: "user",
-        parts: [{ type: "text", text: "Hi" }],
-      },
+  test.each<[string, unknown, number]>([
+    ...[
+      ["an id longer than 256 characters", "u".repeat(257)],
+      ["an empty id", ""],
+      ["a NUL in its id", "user\u00001"],
+      ["a C1 control (NEL) in its id", "user\u00851"],
+      ["a lone surrogate in its id", "user-\uD83D"],
+    ].map(([name = "", id]): [string, unknown, number] => [
+      name,
+      { id, role: "user", parts: [{ type: "text", text: "Hi" }] },
       400,
-    ],
+    ]),
     [
       "text longer than 100,000 characters across its parts",
       {
@@ -1258,7 +1262,12 @@ describe("POST /chat reads only the last message's id, role and text parts", () 
     const { server } = openChat({ responses });
     const text = "x".repeat(100_000);
     const response = await post(server, [
-      { id: "u".repeat(256), role: "user", parts: [{ type: "text", text }] },
+      // 254 code units and an astral character, two more: at the cap.
+      {
+        id: `${"u".repeat(254)}😀`,
+        role: "user",
+        parts: [{ type: "text", text }],
+      },
     ]);
     expect(response.status).toBe(200);
     await response.text();
@@ -1769,7 +1778,7 @@ test.each([true, false])(
       if (!held) {
         const { harness, root } = await openConversation(server);
         expect((await harness.inspect(context)).submissions).toEqual([
-          expect.objectContaining({ requestId: userMessage.id }),
+          expect.objectContaining({ requestId: chatRequestId(userMessage.id) }),
         ]);
         expect((await liveOf(server))?.run).toBeDefined();
         await eventually(async () => {
@@ -2083,4 +2092,85 @@ test("a watched turn outlives the timeout", async () => {
   await actAsBrowser(server);
   await stream.drain();
   await expectFlueTurn(stream.chunks);
+});
+
+describe("chat messages and hand-edit reports have their own request IDs", () => {
+  const history = async (server: ReturnType<typeof openChat>["server"]) =>
+    (await (
+      await server.app.request(`${origin}/chat/${chatId}/messages`)
+    ).json()) as UIMessage[];
+
+  const reportHandEditNote = async (
+    server: ReturnType<typeof openChat>["server"],
+    seq: number,
+  ) => {
+    const { harness, root } = await openConversation(server);
+    return harness.commit(
+      async (tx) =>
+        root.admit(
+          tx,
+          handEditWrite(
+            { binding: "binding-1", episode: "episode-1", seq, revision: "r" },
+            Date.now(),
+          ),
+        ),
+      context,
+    );
+  };
+
+  test("a chat message whose id is a hand-edit report's ID, or its note's request ID, is stored and replayed beside the note", async () => {
+    const { responses } = recordedAnswers(2);
+    const { server, transport } = openChat({ responses });
+    // The report ID of episode-1's first report, as the panel sends it.
+    const sameRaw = "episode-1:0";
+    // The request ID the second report's note is admitted under.
+    const sameStored = "brunch.hand-edit:episode-1:1";
+    for (const id of [sameRaw, sameStored]) {
+      // Each turn ends before the next message.
+      // eslint-disable-next-line no-await-in-loop
+      await recorder(
+        // eslint-disable-next-line no-await-in-loop
+        await send(transport, {
+          message: { id, role: "user", parts: [{ type: "text", text: id }] },
+        }),
+      ).drain();
+    }
+    const notes = [
+      await reportHandEditNote(server, 0),
+      await reportHandEditNote(server, 1),
+    ];
+
+    const { harness, root } = await openConversation(server);
+    const [chats, reports] = await harness.commit(
+      async (tx) =>
+        Promise.all([
+          Promise.all(
+            [sameRaw, sameStored].map((id) =>
+              tx.submissionByRequest(root.id, chatRequestId(id)),
+            ),
+          ),
+          Promise.all(
+            ["episode-1:0", "episode-1:1"].map((reportId) =>
+              tx.submissionByRequest(root.id, `brunch.hand-edit:${reportId}`),
+            ),
+          ),
+        ]),
+      context,
+    );
+    expect(chats.map((submission) => submission?.type)).toEqual([
+      "input",
+      "input",
+    ]);
+    expect(reports.map((submission) => submission?.id)).toEqual(notes);
+    expect(
+      (await history(server))
+        .filter(({ role }) => role === "user")
+        .map(({ id }) => id),
+    ).toEqual([
+      sameRaw,
+      sameStored,
+      "brunch.hand-edit:episode-1:0",
+      "brunch.hand-edit:episode-1:1",
+    ]);
+  });
 });

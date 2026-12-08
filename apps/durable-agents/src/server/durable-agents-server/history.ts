@@ -58,7 +58,11 @@ import { handEditRequestId } from "../../browser-call/hand-edit";
 import { handEditEntryKind } from "../../net-state/visible-net-view";
 import { userWords } from "../../shared/brunch-user-entry";
 import { VersionLoadsDoc } from "../../shared/version-loads-doc";
-import { inputRequestId, isInputEntry } from "./shared/input-entry";
+import {
+  chatRequestId,
+  inputRequestId,
+  isInputEntry,
+} from "./shared/input-entry";
 import { type QueuedInput, QueuedInputsDoc } from "./shared/queued-inputs-doc";
 import {
   handEditPartId,
@@ -343,7 +347,7 @@ const historyRecords = async (
       Promise.all([
         Promise.all(
           inputs.map(({ requestId }) =>
-            tx.submissionByRequest(root.id, requestId),
+            tx.submissionByRequest(root.id, chatRequestId(requestId)),
           ),
         ),
         Promise.all(

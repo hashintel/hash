@@ -17,6 +17,7 @@ import {
   handEditEntryKind,
   renderHandEditNote,
 } from "../net-state/visible-net-view";
+import { parseStoredId, storedIdRefusal } from "../shared/stored-id";
 import { BrowserBindingDoc } from "./browser-call";
 
 import type { Context } from "@earendil-works/chord/context";
@@ -35,13 +36,24 @@ import type { HandEditReportBody } from "@hashintel/brunch-agent";
  */
 export const maxHandEditRevisionLength = 100_000;
 
-/** Why `report` is refused before it is admitted, if it is: a revision longer than `maxHandEditRevisionLength`. */
-export const handEditRefusal = ({
-  revision,
-}: Pick<HandEditReportBody, "revision">): string | undefined =>
-  revision.length > maxHandEditRevisionLength
-    ? `The revision must be at most ${maxHandEditRevisionLength} characters.`
-    : undefined;
+/**
+ * Why `report` is refused before it is admitted, if it is: with 400, a report
+ * ID (`handEditReportId`) the storage would not keep as it is
+ * (`parseStoredId`); with 413, a revision longer than
+ * `maxHandEditRevisionLength`.
+ */
+export const handEditRefusal = (
+  report: Pick<HandEditReportBody, "episode" | "seq" | "revision">,
+): { readonly status: 400 | 413; readonly error: string } | undefined => {
+  if (parseStoredId(handEditReportId(report)) === undefined)
+    return { status: 400, error: storedIdRefusal("A hand-edit report's ID") };
+  if (report.revision.length > maxHandEditRevisionLength)
+    return {
+      status: 413,
+      error: `The revision must be at most ${maxHandEditRevisionLength} characters.`,
+    };
+  return undefined;
+};
 
 /** The note entry's `data`. */
 export type HandEditData = {

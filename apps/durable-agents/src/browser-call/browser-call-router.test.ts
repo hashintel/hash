@@ -57,6 +57,7 @@ import {
 import {
   type BrowserCallView,
   createBrowserCallRouter,
+  type ResolveHarness,
 } from "./browser-call-router";
 import { maxHandEditRevisionLength } from "./hand-edit";
 import { createHashBrowserToolsExtension } from "./hash-browser-tools";
@@ -943,6 +944,27 @@ describe("browser-call router: hand-edit reports", () => {
       await harness.close(context);
     }
   });
+
+  test.each([
+    ["a NUL in its episode", "episode\u00001", 0],
+    ["a C1 control (NEL) in its episode", "episode\u00851", 0],
+    ["a lone surrogate in its episode", "episode-\uD83D", 0],
+  ])(
+    "a report with %s is refused with 400 before its conversation is resolved",
+    async (_, episode, seq) => {
+      const resolveHarness = vi.fn<ResolveHarness>(() => undefined);
+      const app = new Hono().route(
+        routePrefix,
+        createBrowserCallRouter({ now: Date.now, resolveHarness }),
+      );
+      const refused = await postHandEdit(
+        app,
+        report(episode, seq, "revision-2"),
+      );
+      expect(refused.status).toBe(400);
+      expect(resolveHarness).not.toHaveBeenCalled();
+    },
+  );
 
   test("a retried report admits nothing more and returns the first submission", async () => {
     const { harness, root, app } = await openNoteConversation({

@@ -48,6 +48,7 @@ import {
   type DurableAgentsServerLimits,
   type DurableAgentsServerOptions,
 } from "../durable-agents-server";
+import { chatRequestId } from "./shared/input-entry";
 
 import type { OwnedStorage } from "../conversation-storage";
 
@@ -514,9 +515,12 @@ test("a follow-up queued behind a run that fails ends its stream with an error",
   expect(faux.state.callCount).toBe(1);
 });
 
-test("a chat whose message ID is a write's request ID is refused, not followed", async () => {
+test("a chat whose message ID is another submission's request ID is admitted under its own, and one that names a write in the chat namespace is refused", async () => {
   const { server, transport } = openChat({
-    responses: [fauxAssistantMessage("Answered.")],
+    responses: [
+      fauxAssistantMessage("Answered."),
+      fauxAssistantMessage("Answered again."),
+    ],
   });
   await drain(
     await send(transport, userMessage("user-first")),
@@ -534,17 +538,33 @@ test("a chat whose message ID is a write's request ID is refused, not followed",
     context,
   );
 
-  const response = await server.app.request(`${origin}/chat`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      id: chatId,
-      messages: [userMessage(requestId)],
-      trigger: "submit-message",
-    }),
-  });
-  await response.body?.cancel();
-  expect(response.status).toBe(409);
+  const post = (messageId: string) =>
+    server.app.request(`${origin}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: chatId,
+        messages: [userMessage(messageId)],
+        trigger: "submit-message",
+      }),
+    });
+  // The pruning write's request ID, sent as a message ID: a chat message's own.
+  const admitted = await post(requestId);
+  expect(admitted.status).toBe(200);
+  await admitted.text();
+
+  // A write in the chat namespace, as no host code admits one: the message ID names it, so the chat is refused.
+  await conversation.root.submit(
+    {
+      type: "write",
+      requestId: chatRequestId("user-write"),
+      entry: { kind: pruneEntryKind, data: { assistant: 1 }, edits: [] },
+    },
+    context,
+  );
+  const refused = await post("user-write");
+  await refused.body?.cancel();
+  expect(refused.status).toBe(409);
 });
 
 test("replaying a completed turn whose terminating tool round wrote results after the answer includes those tool results", async () => {
