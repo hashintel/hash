@@ -5,15 +5,18 @@
  */
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import {
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
 import { afterEach, beforeEach, vi } from "vitest";
 
 import * as Client from "./Client.js";
 import { ClientError } from "./ClientError.js";
 import * as Expression from "./Program/Expression.js";
 import { program } from "./Program/index.js";
-
-import type { HttpClientRequest } from "effect/http";
 
 const query = program(
   Expression.Structural.tuple([
@@ -175,6 +178,33 @@ describe("run", () => {
       ).toBe(
         '{"inputs":{"count":{"#literal":18446744073709551616},"ratio":{"#literal":1.0}},"query":{"#tuple":[["::kernel::special_form::input","count","::kernel::type::Integer"],["::kernel::special_form::input","ratio","::kernel::type::Number"]]}}',
       );
+    }),
+  );
+
+  it.effect(
+    "redacted_session_token",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+
+      const printed: string[] = [];
+      const httpClient = HttpClient.make((request) => {
+        printed.push(JSON.stringify(request.headers));
+
+        return Effect.succeed(HttpClientResponse.fromWeb(request, output()));
+      }).pipe(
+        HttpClient.mapRequest(
+          HttpClientRequest.setHeader("X-Session-Token", "secret"),
+        ),
+      );
+
+      yield* Client.runWith(Client.makeWith({ httpClient, baseUrl }))(
+        query,
+        values,
+      );
+
+      expect(printed).toHaveLength(1);
+      expect(printed[0]).toContain('"x-session-token":"<redacted>"');
+      expect(printed[0]).not.toContain("secret");
     }),
   );
 

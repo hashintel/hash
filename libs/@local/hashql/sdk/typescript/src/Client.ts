@@ -295,7 +295,10 @@ export const runPromise = <
     Effect.provide(
       Layer.merge(
         Layer.provide(layer({ baseUrl }), FetchHttpClient.layer),
-        Layer.succeed(FetchHttpClient.RequestInit, requestInit),
+        Layer.succeed(FetchHttpClient.RequestInit, {
+          ...requestInit,
+          redirect: requestInit.redirect ?? "error",
+        }),
       ),
     ),
     // `Effect.runPromise` rejects an interrupted run with an error of its own. The defect makes that the reason of the signal, which is what `fetch` rejects with.
