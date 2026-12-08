@@ -137,7 +137,7 @@ describe("action type parameters", () => {
       ).toEqual([]);
 
       for (const output of definition.outputs) {
-        if (!("typeParameter" in output)) {
+        if (output.typeParameter === undefined) {
           continue;
         }
 

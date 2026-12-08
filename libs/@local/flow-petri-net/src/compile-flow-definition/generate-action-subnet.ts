@@ -46,7 +46,7 @@ const portColor = (
     | ActionDefinition<FlowActionDefinitionId>["outputs"][number],
   resolvedKinds: ResolvedKinds,
 ): Color => {
-  if ("kindFrom" in definition) {
+  if ("kindFrom" in definition && definition.kindFrom !== undefined) {
     const kind = resolvedKinds[definition.kindFrom];
 
     if (kind === undefined) {
@@ -58,7 +58,7 @@ const portColor = (
     return createPayloadColor(kind, definition.array);
   }
 
-  if ("payloadKind" in definition) {
+  if ("payloadKind" in definition && definition.payloadKind !== undefined) {
     return createPayloadColor(definition.payloadKind, definition.array);
   }
 

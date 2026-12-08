@@ -566,7 +566,8 @@ export const getTypeArgument = (
 
 /**
  * An action's output: a fixed kind, the kind connected to one of its inputs (see `KindFrom`), or the kind a step gives
- * one of the action's type parameters (see `TypeParameterKind`). A flow's outputs are `FlowOutputDefinition`s.
+ * one of the action's type parameters (see `TypeParameterKind`). Exactly one of the three, so code that reads them in
+ * different orders agrees. A flow's outputs are `FlowOutputDefinition`s.
  */
 export type OutputDefinition<
   IsArray extends boolean = boolean,
@@ -576,7 +577,11 @@ export type OutputDefinition<
   description?: string;
   array: IsArray;
   required: boolean;
-} & ({ payloadKind: Kind } | KindFrom | TypeParameterKind);
+} & (
+  | { payloadKind: Kind; kindFrom?: never; typeParameter?: never }
+  | (KindFrom & { payloadKind?: never; typeParameter?: never })
+  | (TypeParameterKind & { payloadKind?: never; kindFrom?: never })
+);
 
 /**
  * A check an action needs beyond the shapes of its inputs, e.g. that a constant fits the kind of another input.

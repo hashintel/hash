@@ -182,7 +182,7 @@ export const createStepShapeResolver = (
       return null;
     }
 
-    if ("payloadKind" in output) {
+    if (output.payloadKind !== undefined) {
       return {
         payloadKind: output.payloadKind,
         array: output.array,
@@ -190,7 +190,7 @@ export const createStepShapeResolver = (
       };
     }
 
-    if ("typeParameter" in output) {
+    if (output.typeParameter !== undefined) {
       const payloadKind = getTypeArgument(
         actionDefinition?.typeParameters,
         step.typeArguments,
