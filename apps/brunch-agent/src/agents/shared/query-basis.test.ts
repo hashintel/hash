@@ -136,7 +136,7 @@ const queueReflection = committed(
       "reflection/create",
       {
         text: "The Queue place holds waiting cases.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ id: "queue" }],
         claims: ["c1"],
       },
     ],
@@ -203,7 +203,7 @@ test("query_basis returns the reflection naming an element, what it rests on, an
       {
         id: "r1",
         text: "The Queue place holds waiting cases.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ id: "queue" }],
         claims: ["c1"],
         turn: "user-1",
       },
@@ -306,7 +306,7 @@ test("query_basis matches a reflection that names an arc by Petrinaut's generate
         "reflection/create",
         {
           text: "Serving takes the oldest waiting case.",
-          netElements: [{ kind: "arc", id: "$A_place:queue___serve" }],
+          netElements: [{ id: "$A_place:queue___serve" }],
           claims: ["c1"],
         },
       ],
@@ -534,7 +534,7 @@ test("query_basis reads the calls and reflections recorded before a component wa
         "reflection/create",
         {
           text: "One net stands for every desk.",
-          netElements: [{ kind: "subnet", id: "desk" }],
+          netElements: [{ id: "desk" }],
           claims: ["c1"],
         },
       ],

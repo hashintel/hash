@@ -1,7 +1,7 @@
 import {
   type ArcElement,
   type CanonicalPetrinautCall,
-  type NetElementAddress,
+  type NetElement as DocumentNetElement,
   browserToolEnvelopeOf,
   browserToolFacts,
   generatedArcId,
@@ -18,7 +18,8 @@ import { netResultView } from "./net-view.ts";
 import type { FlueConversationSnapshot } from "@flue/sdk";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
-export type NetElement = NetElementAddress & { readonly arc?: ArcElement };
+/** A net element by its kind and stored ID, and an arc also by its endpoints. */
+export type NetElement = DocumentNetElement & { readonly arc?: ArcElement };
 
 export interface NetCall {
   readonly toolCallId: string;

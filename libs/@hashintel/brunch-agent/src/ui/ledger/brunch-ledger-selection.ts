@@ -1,6 +1,6 @@
 import {
+  lookUpNetElement,
   namesId,
-  storedNetElementId,
   traceLedger,
   type LedgerState,
   type LedgerTrace,
@@ -13,27 +13,36 @@ import {
   type SelectionItemType,
 } from "@hashintel/petrinaut-core/selection";
 
+import type { SDCPN } from "@hashintel/petrinaut-core";
+
 const selectable: ReadonlySet<string> = new Set(selectionItemTypes);
 
 const isSelectionItemType = (kind: string): kind is SelectionItemType =>
   selectable.has(kind);
 
 /**
- * The editor selection a net element address stands for, with its ID as the
- * document stores it; absent for kinds the editor cannot select.
+ * The editor selection a net element address stands for in the net, with its
+ * kind and ID as the net holds them; absent when the net lacks the element or
+ * the editor cannot select its kind.
  */
 export const netElementSelectionItem = (
+  net: SDCPN,
   address: NetElementAddress,
-): SelectionItem | undefined =>
-  isSelectionItemType(address.kind)
-    ? { type: address.kind, id: storedNetElementId(address) }
+): SelectionItem | undefined => {
+  const element = lookUpNetElement(net, address);
+  return element && isSelectionItemType(element.kind)
+    ? { type: element.kind, id: element.id }
     : undefined;
+};
 
-/** Whether a net element address names a selected editor item. */
+/**
+ * Whether a net element address names a selected editor item. Element IDs are
+ * unique across kinds, so the ID alone decides.
+ */
 export const namesSelectionItem = (
   address: NetElementAddress,
   item: SelectionItem,
-): boolean => address.kind === item.type && namesId(address.id, item.id);
+): boolean => namesId(address.id, item.id);
 
 /** The Ledger behind the editor's selection; absent while nothing is selected. */
 export const traceCanvasSelection = (
@@ -62,10 +71,16 @@ export const tracedAddresses = (
         ].map(({ address }) => address),
   );
 
-/** The editor items a reflection names, for selecting them on the canvas. */
+/**
+ * The editor items a reflection names in the open net, for selecting them on
+ * the canvas; none without a net.
+ */
 export const reflectionSelection = (
   reflection: ReflectionRecord,
+  net: SDCPN | undefined,
 ): SelectionItem[] =>
-  (reflection.netElements ?? []).flatMap(
-    (address) => netElementSelectionItem(address) ?? [],
-  );
+  net === undefined
+    ? []
+    : (reflection.netElements ?? []).flatMap(
+        (address) => netElementSelectionItem(net, address) ?? [],
+      );

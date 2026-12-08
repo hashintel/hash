@@ -103,7 +103,7 @@ const reflected = [
           "reflection/create",
           {
             text: "The Reservoir place stands in for the stored volume.",
-            netElements: [{ kind: "place", id: "reservoir" }],
+            netElements: [{ id: "reservoir" }],
             claims: ["$1"],
           },
         ],
@@ -283,6 +283,7 @@ test("shows reflections under their entities only when switched on, and selects 
     <BrunchLedgerPane
       messages={reflected}
       onSelectNetElements={onSelectNetElements}
+      openNet={earlierVersion}
     />,
   );
   const document = screen.getByTestId("brunch-ledger-document");
@@ -299,6 +300,32 @@ test("shows reflections under their entities only when switched on, and selects 
   expect(onSelectNetElements).toHaveBeenCalledWith([reservoirPlace]);
 });
 
+test("offers no selection for a reflection whose element no open net holds", async () => {
+  const { rerender } = render(
+    <BrunchLedgerPane messages={reflected} onSelectNetElements={vi.fn()} />,
+  );
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+  );
+  await waitFor(() =>
+    expect(
+      screen
+        .getByTestId("brunch-ledger-document")
+        .querySelector('[data-ledger-address="r1"]'),
+    ).not.toBeNull(),
+  );
+  expect(screen.queryByRole("button", { name: "Show in net" })).toBeNull();
+
+  rerender(
+    <BrunchLedgerPane
+      messages={reflected}
+      onSelectNetElements={vi.fn()}
+      openNet={{ ...earlierVersion, places: [] }}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "Show in net" })).toBeNull();
+});
+
 /** The reflected turn, plus a reflection on an arc and one on a place only a later version has. */
 const reflectedAcrossVersions = [
   ...reflected,
@@ -313,7 +340,6 @@ const reflectedAcrossVersions = [
             text: "The draw arc takes supply out of the reservoir.",
             netElements: [
               {
-                kind: "arc",
                 id: `$A_${toPetrinautId("draw")}___place:${toPetrinautId("reservoir")}`,
               },
             ],
@@ -324,10 +350,7 @@ const reflectedAcrossVersions = [
           "reflection/create",
           {
             text: "The Overflow place holds what the reservoir sheds.",
-            netElements: [
-              { kind: "place", id: "reservoir" },
-              { kind: "place", id: "overflow" },
-            ],
+            netElements: [{ id: "reservoir" }, { id: "overflow" }],
             entities: ["e1"],
           },
         ],
@@ -386,10 +409,20 @@ test("marks reflections on elements the open version lacks, and leaves the recor
   const before = document.textContent;
   expect(before).not.toContain("not in this version");
 
+  // The open net alone marks nothing until another saved version is loaded.
   rerender(
     <BrunchLedgerPane
       messages={reflectedAcrossVersions}
-      loadedVersionNet={earlierVersion}
+      openNet={earlierVersion}
+    />,
+  );
+  expect(document.textContent).toBe(before);
+
+  rerender(
+    <BrunchLedgerPane
+      messages={reflectedAcrossVersions}
+      openNet={earlierVersion}
+      versionLoaded
     />,
   );
   const marked = (address: string) =>
@@ -403,6 +436,80 @@ test("marks reflections on elements the open version lacks, and leaves the recor
   expect(document.textContent.match(/not in this version/g)).toHaveLength(1);
   // Entities and claims read as before; only the mark is added.
   expect(document.textContent.replace(" not in this version", "")).toBe(before);
+});
+
+test("renders a history recorded with kinded addresses, without the commits it loses", () => {
+  const messages = [
+    user("user-1", "The reservoir holds a day of supply."),
+    assistant(
+      commit(
+        "ledger-1",
+        {},
+        [
+          reservoir,
+          [
+            "claim/create",
+            {
+              text: "The reservoir holds a day of supply.",
+              entities: ["$0"],
+              origin: "stated",
+              status: "confirmed",
+            },
+          ],
+          [
+            "reflection/create",
+            {
+              text: "The Reservoir place stands in for the stored volume.",
+              netElements: [{ kind: "place", id: "reservoir" }],
+              claims: ["$1"],
+            },
+          ],
+        ],
+        ["e1", "c1", "r1"],
+      ),
+      commit(
+        "ledger-2",
+        {},
+        [
+          [
+            "reflection/create",
+            {
+              text: "The draw empties the reservoir.",
+              netElements: [{ id: "draw" }],
+              claims: ["c1"],
+            },
+          ],
+        ],
+        ["r2"],
+      ),
+      commit(
+        "ledger-3",
+        {},
+        [
+          [
+            "entity/create",
+            {
+              name: "Overflow channel",
+              kind: "resource",
+              origin: "stated",
+              status: "confirmed",
+            },
+          ],
+        ],
+        ["e2"],
+      ),
+    ),
+  ];
+  render(
+    <BrunchLedgerPane
+      messages={messages}
+      openNet={earlierVersion}
+      versionLoaded
+    />,
+  );
+  const document = screen.getByTestId("brunch-ledger-document");
+  expect(document.textContent).toContain("Overflow channel");
+  expect(document.textContent).not.toContain("Hillcrest service reservoir");
 });
 
 const selectText = (element: Element) => {

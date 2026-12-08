@@ -148,11 +148,14 @@ const basisContent = (trace: LedgerTrace) => ({
   turns: trace.turns,
 });
 
-/** Whether a reflection's net element address names the target, as the document or the model wrote it. */
+/**
+ * Whether a reflection's net element address names the target, as the
+ * document or the model wrote it. Element IDs are unique across kinds, so the
+ * ID alone decides.
+ */
 const namesTarget =
-  (kind: Selector["kind"], target: Omit<NetElement, "kind">) =>
-  (address: NetElementAddress) =>
-    address.kind === kind && namesId(address.id, target.id);
+  (target: Omit<NetElement, "kind">) => (address: NetElementAddress) =>
+    namesId(address.id, target.id);
 
 /** The Ledger revision current when a call was made. */
 const ledgerRevisionAt = (
@@ -239,7 +242,7 @@ export const queryBasis = (input: {
     ledgerRevision: ledgerRevisionAt(input.snapshot, call),
   }));
   const trace = traceLedger(foldCommits(input.snapshot).state, {
-    netElement: namesTarget(input.query.kind, target),
+    netElement: namesTarget(target),
   });
   const declared = trace.reflections.length > 0;
   return {

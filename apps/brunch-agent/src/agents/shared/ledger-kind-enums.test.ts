@@ -13,7 +13,6 @@ import {
   type LedgerAppend,
   type LedgerHistory,
   type LedgerHistoryMessage,
-  netElementKinds,
   prepareAppend,
   projectLedger,
   renderLedgerMarkdown,
@@ -147,7 +146,7 @@ test("one mixed append batch yields queue-aligned IDs and resolved references", 
       "reflection/create",
       {
         text: "The place represents available dryer capacity.",
-        netElements: [{ kind: "place", id: "p-dryer" }],
+        netElements: [{ id: "p-dryer" }],
         entities: ["$0"],
         claims: ["$1"],
       },
@@ -1328,7 +1327,9 @@ test("Flue's tool schema carries entity kind, origin and status descriptions", (
                     netElements: {
                       type: "array",
                       items: {
-                        properties: { kind: { enum: netElementKinds } },
+                        properties: { id: { type: "string" } },
+                        required: ["id"],
+                        additionalProperties: false,
                       },
                     },
                     claims: { type: "array" },
@@ -1365,6 +1366,55 @@ test("Flue's tool schema carries entity kind, origin and status descriptions", (
       },
     },
   });
+});
+
+/** The value at a path through nested objects and arrays, if there is one. */
+const valueAt = (value: unknown, path: readonly (string | number)[]) =>
+  path.reduce<unknown>(
+    (current, key) =>
+      typeof current === "object" && current !== null
+        ? Object.entries(current).find(([name]) => name === String(key))?.[1]
+        : undefined,
+    value,
+  );
+
+test("Flue's tool schema asks for a reflection's net elements by ID, not kind", () => {
+  const variants = valueAt(flueParameters(ledgerAppendSchema), [
+    "properties",
+    "entries",
+    "items",
+    "anyOf",
+  ]);
+  const routes: readonly unknown[] = Array.isArray(variants) ? variants : [];
+  const reflection = routes.find(
+    (variant) =>
+      valueAt(variant, ["items", 0, "const"]) === "reflection/create",
+  );
+  const address = valueAt(reflection, [
+    "items",
+    1,
+    "properties",
+    "netElements",
+    "items",
+    "properties",
+  ]);
+  expect(address).toBeDefined();
+  expect(Object.keys(address ?? {})).toEqual(["id"]);
+});
+
+test("a net element address with a kind is refused", () => {
+  const reflection = (netElements: unknown[]) => ({
+    entries: [["reflection/create", { text: "Why.", netElements }]],
+  });
+  expect(
+    v.safeParse(ledgerAppendSchema, reflection([{ id: "queue" }])).success,
+  ).toBe(true);
+  expect(
+    v.safeParse(
+      ledgerAppendSchema,
+      reflection([{ kind: "place", id: "queue" }]),
+    ).success,
+  ).toBe(false);
 });
 
 const live = process.env.BRUNCH_LIVE_MODEL_TESTS === "1";
@@ -1593,7 +1643,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
           `name Available dryer, and one capacity token. ` +
           `This change addresses the USER's dryer-capacity assertion. ` +
           `In the same ledger_commit call, record at least one reflection that ` +
-          `references the created place in netElements by kind and ID, ` +
+          `references the created place in netElements by ID, ` +
           `links the addressed claims and the dryer entity with $index references, ` +
           `and explains the representation. ` +
           `Batch hold/release wiring has not been added; note that consequential omission in reflection text.`,
@@ -1612,9 +1662,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     );
     expect(dryer).toBeDefined();
     const placeReflections = recorded.reflections.filter((reflection) =>
-      (reflection.netElements ?? []).some(
-        ({ kind, id }) => kind === "place" && id === placeId,
-      ),
+      (reflection.netElements ?? []).some(({ id }) => id === placeId),
     );
     expect(placeReflections).not.toHaveLength(0);
     expect(
