@@ -41,8 +41,11 @@ const noAssistant: BrunchAssistant = {
 };
 
 /**
- * What tells one session from another: what its Flue client is built for,
- * the open document its conversation binds to, the actor and the endpoint.
+ * What the provider tells sessions apart by: the open document, the actor,
+ * the actor header and the endpoint. The session's client also depends on the
+ * conversation its hook binds, which the provider can't see, so a change of
+ * conversation alone keeps the key and its first commit still has the
+ * previous conversation's assistant.
  */
 const sessionKeyOf = (
   session: Pick<
@@ -89,8 +92,9 @@ interface BrunchShownOn {
   /** The editor handle the content shows Brunch on. */
   readonly handleId: string;
   /**
-   * The session's document, once the content is seen on that document's
-   * editor; `null` while it is on another handle or there is no session.
+   * The document of the last session whose editor the content was seen on,
+   * kept when the handle changes or the session goes; `null` until the
+   * content is seen on a session's editor.
    */
   readonly documentId: string | null;
 }
