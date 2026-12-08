@@ -7,6 +7,7 @@ import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/gra
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { getSecretEntitiesForIntegration } from "../user-secret.js";
+import { createUserSecretPath } from "../vault.js";
 
 import type { VaultClient } from "../vault.js";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
@@ -32,6 +33,19 @@ export type ClayConnection = {
 
 /** Where a user's Clay secret is in Vault, after the segments for the user and the service. */
 export const clayVaultRestOfPath = "api-key";
+
+/**
+ * The one Vault path a user's Clay secret is written to.
+ *
+ * Read and erase the secret here, never at a `vault-path` read from the graph: someone who can see a user's Clay
+ * integration can link a secret of their own to it, naming another of the user's Vault paths.
+ */
+export const getClayVaultPath = (userAccountId: ActorEntityUuid) =>
+  createUserSecretPath({
+    accountId: userAccountId,
+    restOfPath: clayVaultRestOfPath,
+    service: "clay",
+  });
 
 const readRoutineIds = (value: unknown): ClayRoutineIds => {
   if (!value || typeof value !== "object") {
@@ -121,16 +135,12 @@ export const getClayConnection = async ({
     ),
   );
 
-  const userSecret = secretsByIntegration.flat()[0]?.userSecret;
-
-  if (!userSecret) {
+  if (secretsByIntegration.flat().length === 0) {
     return null;
   }
 
   const { data } = await vaultClient.read<Partial<ClayUserSecretData>>({
-    path: userSecret.properties[
-      "https://hash.ai/@h/types/property-type/vault-path/"
-    ],
+    path: getClayVaultPath(userAccountId),
     userAccountId,
   });
 

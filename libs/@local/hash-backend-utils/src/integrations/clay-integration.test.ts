@@ -25,7 +25,7 @@ const graphApiClient = {} as GraphApi;
 const read = vi.fn();
 const vaultClient = { read } as unknown as VaultClient;
 
-const stubLinkedSecret = () => {
+const stubLinkedSecret = (linkedVaultPath = vaultPath) => {
   mocks.queryEntities.mockResolvedValue({
     entities: [{ metadata: { recordId: { entityId: `${accountId}~clay` } } }],
   });
@@ -33,7 +33,7 @@ const stubLinkedSecret = () => {
     {
       userSecret: {
         properties: {
-          "https://hash.ai/@h/types/property-type/vault-path/": vaultPath,
+          "https://hash.ai/@h/types/property-type/vault-path/": linkedVaultPath,
         },
       },
     },
@@ -76,6 +76,22 @@ describe("getClayConnection", () => {
     ).resolves.toEqual({
       apiKey: "clay-key",
       routineIds: { enrichCompany: "function:t_123" },
+    });
+  });
+
+  it("reads the Clay key's path, not another path a linked secret names", async () => {
+    stubLinkedSecret(`users/${accountId}/google/token`);
+    read.mockResolvedValue({ data: { apiKey: "clay-key" } });
+
+    await getClayConnection({
+      graphApiClient,
+      userAccountId: accountId,
+      vaultClient,
+    });
+
+    expect(read).toHaveBeenCalledWith({
+      path: vaultPath,
+      userAccountId: accountId,
     });
   });
 

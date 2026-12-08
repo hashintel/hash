@@ -1,11 +1,11 @@
 import {
   clayVaultRestOfPath,
   getClayConnection,
+  getClayVaultPath,
   getClayIntegrations,
 } from "@local/hash-backend-utils/integrations/clay-integration";
 import { getMachineIdByIdentifier } from "@local/hash-backend-utils/machine-actors";
 import { getSecretEntitiesForIntegration } from "@local/hash-backend-utils/user-secret";
-import { createUserSecretPath } from "@local/hash-backend-utils/vault";
 import {
   invalidClayRoutineIdMessage,
   isValidClayRoutineId,
@@ -276,28 +276,14 @@ export const disconnectClay: RequestHandler<
    * The key is erased before the entities that lead to it are archived, so that a failure to erase it leaves the
    * connection in place to be removed again, not a key that nothing points to.
    *
-   * The path Clay keys are written to is erased even when no secret links to it: connecting writes the key to Vault
-   * before it creates the secret and its link, so a failed connection can leave a key that no link leads to.
+   * Only the one path Clay keys are written to is erased. It is erased even when no secret links to it, as
+   * connecting writes the key before it creates the secret and its link, and never at a path a linked secret names,
+   * which anyone who can see the integration could link.
    */
-  const vaultPaths = new Set([
-    createUserSecretPath({
-      accountId: user.accountId,
-      restOfPath: clayVaultRestOfPath,
-      service: "clay",
-    }),
-    ...secrets.map(
-      ({ userSecret }) =>
-        userSecret.properties[
-          "https://hash.ai/@h/types/property-type/vault-path/"
-        ],
-    ),
-  ]);
-
-  await Promise.all(
-    [...vaultPaths].map((path) =>
-      vaultClient.delete({ path, userAccountId: user.accountId }),
-    ),
-  );
+  await vaultClient.delete({
+    path: getClayVaultPath(user.accountId),
+    userAccountId: user.accountId,
+  });
 
   /* Links first, so that a failure part of the way leaves no link to an archived entity, which nothing could read. */
   await Promise.all(

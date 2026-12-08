@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@local/hash-backend-utils/integrations/clay-integration", () => ({
   clayVaultRestOfPath: "api-key",
+  getClayVaultPath: (userAccountId: string) =>
+    `users/${userAccountId}/clay/api-key`,
   getClayConnection: mocks.getClayConnection,
   getClayIntegrations: mocks.getClayIntegrations,
 }));
@@ -399,11 +401,23 @@ describe("disconnectClay", () => {
     expect(events).toEqual([`erase ${vaultPath}`, "archive integration"]);
   });
 
-  it("erases the key's path once when a secret links to it", async () => {
-    connected();
+  it("erases only the Clay key's path, not another path a linked secret names", async () => {
+    const otherPath = `users/${accountId}/google/token`;
+
+    mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
+    mocks.getSecretEntitiesForIntegration.mockResolvedValue([
+      {
+        usesUserSecretLink: entity("forged-link"),
+        userSecret: entity("forged-secret", {
+          "https://hash.ai/@h/types/property-type/vault-path/": otherPath,
+        }),
+      },
+    ]);
+    storedVaultPaths.add(vaultPath).add(otherPath);
 
     await call(disconnectClay);
 
+    expect(storedVaultPaths).toEqual(new Set([otherPath]));
     expect(vault.delete).toHaveBeenCalledTimes(1);
   });
 
