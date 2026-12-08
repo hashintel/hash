@@ -9,6 +9,7 @@ test.each([
   "/flows",
   "/flows/triggers",
   "/workers",
+  "/@/[shortname]/workers/[run-id]",
   "/@/[shortname]/flows/[flow-def-id]",
   "/@/[shortname]/flows/[flow-def-id]/edit",
 ])("%s requires the workers flag", (pathname) => {

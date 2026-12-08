@@ -36,6 +36,7 @@ export const featureFlaggedSections: Record<
       "/flows",
       "/flows/triggers",
       "/workers",
+      "/@/[shortname]/workers/[run-id]",
       "/@/[shortname]/flows/[flow-def-id]",
       "/@/[shortname]/flows/[flow-def-id]/edit",
     ],
