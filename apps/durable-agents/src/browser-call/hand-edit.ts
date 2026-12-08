@@ -1,10 +1,12 @@
+import { isPetrinautDocumentHash } from "@hashintel/petrinaut-core";
+
 /**
  * A panel's report that the user edited the net by hand, admitted as a
  * stored `brunch.hand-edit` note the model reads (Lu's decision 3).
  *
  * The panel decides what counts: it reports only consequential edits, the
- * ones that move its semantic revision, and the server treats revisions as
- * opaque strings. Each report has its own identity, `<episode>:<seq>`:
+ * ones that move its semantic revision, which the server admits only in the
+ * form the editor computes it (`document-revision.ts`). Each report has its own identity, `<episode>:<seq>`:
  * a retry reuses it, and an edit that recurs after a later view comes under
  * a new episode, so de-duplication is by report, never by revision.
  *
@@ -19,6 +21,7 @@ import {
 } from "../net-state/visible-net-view";
 import { parseStoredId, storedIdRefusal } from "../shared/stored-id";
 import { BrowserBindingDoc } from "./browser-call";
+import { invalidDocumentRevision } from "./document-revision";
 
 import type { Context } from "@earendil-works/chord/context";
 import type {
@@ -31,27 +34,16 @@ import type {
 import type { HandEditReportBody } from "@hashintel/brunch-agent";
 
 /**
- * The longest revision a report may carry: the panel's revisions are opaque
- * strings the model reads, so they get the bound a user's chat text gets.
- */
-export const maxHandEditRevisionLength = 100_000;
-
-/**
- * Why `report` is refused before it is admitted, if it is: with 400, a report
- * ID (`handEditReportId`) the storage would not keep as it is
- * (`parseStoredId`); with 413, a revision longer than
- * `maxHandEditRevisionLength`.
+ * Why `report` is refused before it is admitted, if it is: a report ID
+ * (`handEditReportId`) the storage would not keep as it is (`parseStoredId`),
+ * or a revision that is not a Petrinaut document hash.
  */
 export const handEditRefusal = (
   report: Pick<HandEditReportBody, "episode" | "seq" | "revision">,
-): { readonly status: 400 | 413; readonly error: string } | undefined => {
+): string | undefined => {
   if (parseStoredId(handEditReportId(report)) === undefined)
-    return { status: 400, error: storedIdRefusal("A hand-edit report's ID") };
-  if (report.revision.length > maxHandEditRevisionLength)
-    return {
-      status: 413,
-      error: `The revision must be at most ${maxHandEditRevisionLength} characters.`,
-    };
+    return storedIdRefusal("A hand-edit report's ID");
+  if (!isPetrinautDocumentHash(report.revision)) return invalidDocumentRevision;
   return undefined;
 };
 

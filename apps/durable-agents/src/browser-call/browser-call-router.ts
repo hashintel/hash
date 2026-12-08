@@ -8,14 +8,16 @@
  *   claim for a call not yet issued waits up to `issueWaitMs` for its issue
  *   commit before answering 404;
  * - `POST …/start` says the holder is executing it, with the lease body;
- * - `POST …/lease`, `…/result` and `…/fail` take the library's bodies;
+ * - `POST …/lease`, `…/result` and `…/fail` take the library's bodies; a
+ *   result whose `metadata.documentRevision` is not the editor's revisions
+ *   (`resultMetadataRefusal`) is refused with 400 before any storage is read;
  * - `GET <id>/browser-calls` reads every call's committed record, without its
  *   capability, with its expiry and whether a browser may still act on it:
  *   what a panel replays after a reload;
  * - `POST <id>/browser-calls/hand-edits` admits a panel's hand-edit report,
  *   with `handEditReportBodySchema`, as a stored note the model reads
- *   (`reportHandEdit`); a report `handEditRefusal` refuses is refused, with
- *   400 or 413, before any storage is read, and a wrong binding with 409. It answers with
+ *   (`reportHandEdit`); a report `handEditRefusal` refuses is refused with
+ *   400 before any storage is read, and a wrong binding with 409. It answers with
  *   the note's submission and is never streamed.
  *
  * The caller's ownership middleware runs before these routes; the capability
@@ -54,6 +56,7 @@ import {
   renewBrowserCall,
   startBrowserCall,
 } from "./browser-call";
+import { resultMetadataRefusal } from "./document-revision";
 import { handEditRefusal, reportHandEdit } from "./hand-edit";
 
 /** The longest claimant, a tab's ID, a claim may name: it is stored on the call's record. */
@@ -297,7 +300,7 @@ export const createBrowserCallRouter = ({
           const refusal = handEditRefusal(body);
           return refusal === undefined
             ? undefined
-            : request.json({ error: refusal.error }, refusal.status);
+            : request.json({ error: refusal }, 400);
         },
       );
       if ("response" in target) return target.response;
@@ -382,7 +385,16 @@ export const createBrowserCallRouter = ({
   });
 
   router.post(`${callRoute}/result`, async (request) => {
-    const target = await addressed(request, browserCallResultBodySchema);
+    const target = await addressed(
+      request,
+      browserCallResultBodySchema,
+      ({ metadata }) => {
+        const refusal = resultMetadataRefusal(metadata);
+        return refusal === undefined
+          ? undefined
+          : request.json({ error: refusal }, 400);
+      },
+    );
     if ("response" in target) return target.response;
     const { canonicalInput, ...body } = target.body;
     return (await finishBrowserCall(

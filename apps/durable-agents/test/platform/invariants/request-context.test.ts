@@ -65,6 +65,7 @@ import {
 import { createBrowserCallRouter } from "../../../src/browser-call/browser-call-router";
 import { createDurableAgentsServer } from "../../../src/server/durable-agents-server";
 import { browserCallsPrefix } from "../../../src/server/start-durable-agents-server";
+import { revisionOf } from "../../document-revision";
 import { drain } from "../server";
 import { allEntries, calls, context, textOf } from "../support";
 
@@ -573,15 +574,15 @@ test("I1 and I2 hold for every request: reads and changes, a pruning round, a ha
   // As `admitBinding` does after the binding's commit.
   await hashAgent.installBoundSave(created, context);
   const answers = new Map<string, BrowserAnswer>([
-    ["read-1", read("R0")],
-    ["c0", changed("R0", "R1")],
-    ["c1", changed("R1", "R2")],
+    ["read-1", read(revisionOf("R0"))],
+    ["c0", changed(revisionOf("R0"), revisionOf("R1"))],
+    ["c1", changed(revisionOf("R1"), revisionOf("R2"))],
     // Its new revision reaches `details` and the record only.
-    ["c2", detailsOnly("R2", "R3")],
-    ["c3", changed("R2", "R4")],
-    ["read-2", read("R5")],
-    ["c5", changed("R5", "R6")],
-    ["c6", changed("R6", "R7")],
+    ["c2", detailsOnly(revisionOf("R2"), revisionOf("R3"))],
+    ["c3", changed(revisionOf("R2"), revisionOf("R4"))],
+    ["read-2", read(revisionOf("R5"))],
+    ["c5", changed(revisionOf("R5"), revisionOf("R6"))],
+    ["c6", changed(revisionOf("R6"), revisionOf("R7"))],
     ["s1", saved],
   ]);
   const browser = scriptedBrowser(created.harness, created.root.id, answers);
@@ -596,7 +597,7 @@ test("I1 and I2 hold for every request: reads and changes, a pruning round, a ha
   );
   await ask("Add a dryer, a washer and a press.");
   // The user edits by hand while idle: a note, placed at once.
-  await reportHandEdit("R5", "episode-1");
+  await reportHandEdit(revisionOf("R5"), "episode-1");
   // c4 is refused against the stale view; the model reads, then changes.
   model.script(
     calls(addPlace("c4")),
@@ -620,16 +621,16 @@ test("I1 and I2 hold for every request: reads and changes, a pruning round, a ha
   const { requests } = model;
   await expectI1(root, requests);
   expect(await expectI2(harness, root, requests)).toEqual({
-    c0: "R0",
-    c1: "R1",
-    c2: "R1",
+    c0: revisionOf("R0"),
+    c1: revisionOf("R1"),
+    c2: revisionOf("R1"),
     // Not R3, which only c2's details name.
-    c3: "R2",
+    c3: revisionOf("R2"),
     c4: "stale",
-    c5: "R5",
+    c5: revisionOf("R5"),
     // From the `net_view` section alone.
-    c6: "R6",
-    s1: "R7",
+    c6: revisionOf("R6"),
+    s1: revisionOf("R7"),
   });
 
   // The scenario covered what the invariants are claimed over.
@@ -639,7 +640,7 @@ test("I1 and I2 hold for every request: reads and changes, a pruning round, a ha
     requests.some((messages) =>
       messages.some((message) =>
         contentTexts(message).some((text) =>
-          text.startsWith('<hand-edit revision="R5">'),
+          text.startsWith(`<hand-edit revision="${revisionOf("R5")}">`),
         ),
       ),
     ),
@@ -650,7 +651,7 @@ test("I1 and I2 hold for every request: reads and changes, a pruning round, a ha
   expect(lead?.role).toBe("system");
   expect(
     lead?.role === "system" ? lead.sections?.net_view : undefined,
-  ).toContain('<net-view revision="R6">');
+  ).toContain(`<net-view revision="${revisionOf("R6")}">`);
   expect(
     afterCompaction.some(
       (message) => message.role === "toolResult" && message.toolCallId === "c5",
@@ -679,8 +680,8 @@ test.each([
       harness,
       root.id,
       new Map([
-        ["old-read", read("R1")],
-        ["reread", read("R2", "Drying station")],
+        ["old-read", read(revisionOf("R1"))],
+        ["reread", read(revisionOf("R2"), "Drying station")],
       ]),
     );
     try {
@@ -726,7 +727,7 @@ test.each([
         target: { id: "place-dryer", name: "Dryer" },
         basis: { reflections: [{ id: "r1" }] },
       });
-      await reportHandEdit("R2", "rename-dryer");
+      await reportHandEdit(revisionOf("R2"), "rename-dryer");
       model.script(fauxAssistantMessage("OK."));
       await ask("Continue.");
       compaction.keepRecentTokens = keepsEdit ? 300 : 1;

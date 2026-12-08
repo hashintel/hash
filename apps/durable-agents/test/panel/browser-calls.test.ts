@@ -20,6 +20,7 @@ import {
   browserToolName,
   callTtlMs,
 } from "../../src/browser-call/browser-call";
+import { revisionOf } from "../document-revision";
 import { calls } from "../platform/support";
 import { fauxAssistantMessage } from "../scripted-model";
 import { openPanelChat, textOf } from "./panel-chat";
@@ -279,7 +280,10 @@ test("a result whose answer is lost after it committed is sent again and settles
 
 test("a reloaded tab reads a settled call back with its output and metadata, and never runs it again", async () => {
   const server = await openServer([titleCall, fauxAssistantMessage("Titled.")]);
-  const documentRevision = { before: "r-1", after: "r-2" };
+  const documentRevision = {
+    before: revisionOf("r-1"),
+    after: revisionOf("r-2"),
+  };
   const tab = openTab(server, {
     claimant: "tab-1",
     metadataFor: () => ({ documentRevision }),
