@@ -18,7 +18,12 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const ledger = process.env.SMOKE_REQUEST_LEDGER;
 const budget = Number(process.env.SMOKE_REQUEST_BUDGET ?? 0);
-const providerHosts = new Set([
+/**
+ * The provider API hosts the meter counts. A driver refuses, before any
+ * request, a model whose API is elsewhere: the meter would let its requests
+ * through uncounted, so a dry run would spend.
+ */
+export const meteredProviderHosts: ReadonlySet<string> = new Set([
   "api.anthropic.com",
   "api.openai.com",
   "openrouter.ai",
@@ -82,7 +87,7 @@ if (ledger !== undefined) {
   const original = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = urlOf(input);
-    if (!providerHosts.has(url.hostname)) return original(input, init);
+    if (!meteredProviderHosts.has(url.hostname)) return original(input, init);
     const used = sent(ledger);
     if (used >= budget) {
       record(ledger, {

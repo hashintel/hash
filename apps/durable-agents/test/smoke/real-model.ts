@@ -122,12 +122,15 @@ const noReadProbe = process.env.SMOKE_PROBE === "no-read-change";
 /** Smoke round 4's estimate is about 25 requests (`hash-agent-port.md` §6). */
 const budget = dryRun ? 0 : 25;
 const turnTimeoutMs = dryRun ? 20_000 : 4 * 60_000;
-/** One ledger per model, so a new model's round starts at 0. */
+/**
+ * One ledger per model reference, provider included, so a new model's round
+ * starts at 0 and one model's requests never count against another's.
+ */
 const ledgerPath = join(
   tmpdir(),
   dryRun
     ? `durable-agents-smoke-dry-${randomUUID()}.jsonl`
-    : `durable-agents-smoke-requests-${model.split("/").at(-1)}.jsonl`,
+    : `durable-agents-smoke-requests-${encodeURIComponent(model)}.jsonl`,
 );
 const preload = fileURLToPath(
   new URL("count-provider-requests.ts", import.meta.url),
@@ -135,7 +138,27 @@ const preload = fileURLToPath(
 // This process sends the compaction's summary request: count and bound it on the same ledger.
 process.env.SMOKE_REQUEST_LEDGER = ledgerPath;
 process.env.SMOKE_REQUEST_BUDGET = String(budget);
-await import(pathToFileURL(preload).href);
+const { meteredProviderHosts } = (await import(
+  pathToFileURL(preload).href
+)) as typeof import("./count-provider-requests");
+// Before any request: a model whose API the meter does not count would spend uncounted, dry run included.
+{
+  const separator = model.indexOf("/");
+  const resolved =
+    separator > 0
+      ? builtinModels().getModel(
+          model.slice(0, separator),
+          model.slice(separator + 1),
+        )
+      : undefined;
+  if (resolved === undefined)
+    throw new Error(`SMOKE_MODEL names no known model: ${model}.`);
+  const host = new URL(resolved.baseUrl).hostname;
+  if (!meteredProviderHosts.has(host))
+    throw new Error(
+      `SMOKE_MODEL ${model} calls ${host}, which the request meter does not count; it counts ${[...meteredProviderHosts].join(", ")}.`,
+    );
+}
 const appDirectory = fileURLToPath(new URL("../..", import.meta.url));
 const context = BACKGROUND_CONTEXT;
 const poolConfig = postgresConfigFromEnvironment();
