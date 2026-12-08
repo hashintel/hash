@@ -370,6 +370,28 @@ describe("Brunch destructive edit approval", () => {
     expect(fresh.hasPending("delete-3")).toBe(false);
   });
 
+  test("a save refuses Always allow: it keeps waiting and grants no standing consent", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const save = coordinator.request({
+      toolCallId: "save-1",
+      toolName: brunchTools.appSaveNet,
+      signal: new AbortController().signal,
+    });
+    expect(coordinator.resolve("save-1", "allow-always")).toBe(false);
+    expect(coordinator.approvalState("save-1")).toBe("awaiting");
+
+    void coordinator.request({
+      toolCallId: "remove-1",
+      toolName: "removePlace",
+      signal: new AbortController().signal,
+    });
+    expect(coordinator.hasPending("remove-1")).toBe(true);
+
+    expect(coordinator.resolve("save-1", "allow-once")).toBe(true);
+    await expect(save).resolves.toEqual({ decision: "allow" });
+    coordinator.close();
+  });
+
   test("approval state reports waiting and refused calls, not allowed ones", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const request = (

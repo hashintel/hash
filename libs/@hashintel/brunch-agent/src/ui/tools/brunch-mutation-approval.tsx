@@ -206,7 +206,8 @@ export const createBrunchMutationApprovalCoordinator =
       },
       resolve: (toolCallId, kind) => {
         const approval = pending.get(toolCallId);
-        if (!approval || closed) return false;
+        if (!approval || closed || !offers(approval.toolName, kind))
+          return false;
         if (kind === "allow-always") alwaysAllow = true;
         return settle(
           toolCallId,
