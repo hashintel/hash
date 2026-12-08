@@ -302,6 +302,61 @@ describe("getRoutineRunResults", () => {
     expect(queries.every((query) => query.get("limit") === "100")).toBe(true);
   });
 
+  it("reports a complete item without an object result as failed, keeping an empty result as complete", async () => {
+    const stub = createFetchStub([
+      reply(200, {
+        routine_run_id: runId,
+        status: "complete",
+        total: 5,
+        finished: 5,
+        data: [
+          { id: "empty", status: "complete", result: {} },
+          { id: "missing", status: "complete" },
+          { id: "null", status: "complete", result: null },
+          { id: "list", status: "complete", result: [] },
+          { id: "text", status: "complete", result: "done" },
+        ],
+      }),
+    ]);
+    const client = createClayClient({ apiKey: "test-key", fetch: stub.fetch });
+
+    const results = await client.getRoutineRunResults(runId);
+
+    expect(results.status === "complete" && results.items).toEqual(
+      new Map([
+        ["empty", { status: "complete", result: {} }],
+        [
+          "missing",
+          {
+            status: "failed",
+            errorMessage: expect.stringContaining("no result") as string,
+          },
+        ],
+        [
+          "null",
+          {
+            status: "failed",
+            errorMessage: expect.stringContaining("(null)") as string,
+          },
+        ],
+        [
+          "list",
+          {
+            status: "failed",
+            errorMessage: expect.stringContaining("(an array)") as string,
+          },
+        ],
+        [
+          "text",
+          {
+            status: "failed",
+            errorMessage: expect.stringContaining("(a string)") as string,
+          },
+        ],
+      ]),
+    );
+  });
+
   it("returns failed items with Clay's error message", async () => {
     const stub = createFetchStub([
       reply(200, {

@@ -133,11 +133,24 @@ const isRawResultItem = (value: unknown): value is RawRoutineRunResultItem =>
   typeof value.id === "string" &&
   typeof value.status === "string";
 
+/**
+ * A complete item keeps its result only if it is an object: an empty one is how a routine reports finding nothing, so
+ * a missing or malformed result is reported as a failed item rather than as a miss.
+ */
 const toItemResult = (
   item: RawRoutineRunResultItem,
 ): ClayRoutineRunItemResult =>
   item.status === "complete"
-    ? { status: "complete", result: isObject(item.result) ? item.result : {} }
+    ? isObject(item.result)
+      ? { status: "complete", result: item.result }
+      : {
+          status: "failed",
+          errorMessage: `Clay reported the item as complete with ${
+            item.result === undefined
+              ? "no result"
+              : `a result that isn't an object (${Array.isArray(item.result) ? "an array" : item.result === null ? "null" : `a ${typeof item.result}`})`
+          }`,
+        }
     : {
         status: "failed",
         errorMessage:
