@@ -33,36 +33,63 @@ import type { Wake } from "@earendil-works/pi-durable";
 /** The longest delay `setTimeout` takes; a longer one fires at once. */
 const maxTimerMs = 2 ** 31 - 1;
 
-/** How long to wait before recording again a wake a commit superseded, so the commit is seen first. */
-const supersededRetryMs = 10;
+/** The delay before retrying a wake record that failed, doubling with each failure in a row up to `maxRetryMs`. */
+const firstRetryMs = 100;
+const maxRetryMs = 5_000;
 
 /**
  * One open Harness's wake: `onWake` for its options, `bind` once the Harness
- * is open, `start` once the registry has resumed it, `stop` once it closes.
+ * is open, `published` for each commit it publishes (`observeCommits`),
+ * `start` once the registry has resumed it, `stop` once it closes.
  *
  * Each change schedules a record of the Harness's wake as it is when the
- * record is sent, read from `Harness.wake()` a macrotask later, once every
- * commit the storage has returned has been adopted. Records go one at a time,
- * so an older value never lands after a newer one. A record a commit
- * superseded (the commit marked the storage active after the wake was read)
- * is sent again.
+ * record is sent, read from `Harness.wake()` a macrotask later, with the seq
+ * of the last commit the Harness had published then: the storage clears the
+ * mark a commit that writes a task leaves only for a wake that has seen that
+ * commit. A commit is stored before it is published, so the storage's own seq
+ * can be ahead of what `wake()` reflects. Records go one at a time, so an
+ * older value never lands after a newer one.
+ *
+ * - A record a commit superseded (the commit marked the storage active after
+ *   the Harness last published) is sent again once the Harness publishes a
+ *   later commit.
+ * - A commit that writes a task while the last recorded wake was inactive is
+ *   recorded again, whether or not the Harness's wake changed, since the
+ *   commit marked the storage active.
+ * - A record that fails is reported and retried, after `firstRetryMs` and
+ *   then twice as long each time up to `maxRetryMs`, until one lands or the
+ *   keeper stops; a change sends one at once.
+ * - A storage another owner took records nothing more.
  */
 export const createWakeKeeper = (options: {
   /** The Harness clock, which `at` is on. */
   readonly now: () => number;
-  /** Records a wake to the conversation's storage; nothing is recorded when absent. */
-  readonly record?: (wake: Wake) => Promise<WakeRecord>;
+  /**
+   * Records `wake`, which reflects every commit through `seenSeq`, to the
+   * conversation's storage; nothing is recorded when absent.
+   */
+  readonly record?: (wake: Wake, seenSeq: number) => Promise<WakeRecord>;
   /** A record that failed, or a `resume()` that threw. */
   readonly onError: (error: unknown) => void;
 }) => {
   let current: (() => Wake) | undefined;
+  /** The seq of the last commit the Harness published, from `bind` on. */
+  let publishedSeq: number | undefined;
   let resume: (() => void) | undefined;
   let stopped = false;
   let at: number | undefined;
   let timer: NodeJS.Timeout | undefined;
-  let scheduled = false;
+  /** The record scheduled, and whether it is a retry, which a change may bring forward. */
+  let pending: NodeJS.Timeout | undefined;
+  let pendingRetry = false;
   let recording = false;
   let again = false;
+  let failures = 0;
+  /** The last wake recorded. */
+  let recorded: Wake | undefined;
+  /** A record was superseded with this seq: record again once a later commit is published. */
+  let supersededAt: number | undefined;
+  let lost = false;
 
   /** Arm the timer for `at`, only once started: the registry's own `resume()` starts scheduling. */
   const arm = () => {
@@ -91,33 +118,60 @@ export const createWakeKeeper = (options: {
     timer.unref();
   };
 
+  const schedule = (delayMs: number, retry = false) => {
+    again = false;
+    if (stopped || lost) return;
+    if (pending !== undefined) {
+      // A record is already due; only a change brings a retry's forward.
+      if (!pendingRetry || retry) return;
+      clearTimeout(pending);
+    }
+    pendingRetry = retry;
+    pending = setTimeout(() => {
+      pending = undefined;
+      void record();
+    }, delayMs);
+    pending.unref();
+  };
+
   const record = async () => {
-    scheduled = false;
-    if (stopped || options.record === undefined) return;
-    if (recording || current === undefined) {
+    if (stopped || lost || options.record === undefined) return;
+    if (recording || current === undefined || publishedSeq === undefined) {
       // After the record in flight, or once the Harness is bound.
       again = true;
       return;
     }
     recording = true;
-    let superseded = false;
+    const wake = current();
+    const seenSeq = publishedSeq;
+    let outcome: WakeRecord | undefined;
     try {
-      superseded = (await options.record(current())) === "superseded";
+      outcome = await options.record(wake, seenSeq);
     } catch (error) {
       options.onError(error);
     }
     recording = false;
-    if (superseded) schedule(supersededRetryMs);
-    else if (again) schedule(0);
-  };
-
-  const schedule = (delayMs: number) => {
-    again = false;
-    if (scheduled || stopped) return;
-    scheduled = true;
-    setTimeout(() => {
-      void record();
-    }, delayMs).unref();
+    if (outcome === undefined) {
+      failures++;
+      if (again) schedule(0);
+      else
+        schedule(
+          Math.min(maxRetryMs, firstRetryMs * 2 ** (failures - 1)),
+          true,
+        );
+      return;
+    }
+    failures = 0;
+    if (outcome === "not_owner") {
+      lost = true;
+      return;
+    }
+    recorded = wake;
+    if (outcome === "superseded") {
+      if (publishedSeq > seenSeq) again = true;
+      else supersededAt = seenSeq;
+    }
+    if (again) schedule(0);
   };
 
   return {
@@ -127,10 +181,30 @@ export const createWakeKeeper = (options: {
       arm();
       schedule(0);
     },
-    /** The Harness is open: records read its wake. */
-    bind: (wake: () => Wake) => {
+    /**
+     * The Harness is open: records read its wake, with `publishedSeq` the seq
+     * of the last commit it has published until `published` says otherwise.
+     */
+    bind: (wake: () => Wake, seq: number) => {
       current = wake;
+      publishedSeq = seq;
       if (again) schedule(0);
+    },
+    /** `CommitObserver.advance`: the Harness published this commit, and its `wake()` reflects it. */
+    published: (publication: {
+      readonly seq: number;
+      readonly changes: readonly { readonly type: string }[];
+    }) => {
+      publishedSeq = Math.max(publishedSeq ?? 0, publication.seq);
+      if (supersededAt !== undefined && publication.seq > supersededAt) {
+        supersededAt = undefined;
+        schedule(0);
+      } else if (
+        recorded?.active !== true &&
+        publication.changes.some((change) => change.type === "task")
+      ) {
+        schedule(0);
+      }
     },
     /** The Harness's scheduling has started: from now on a due `at` calls `resumeHarness`. */
     start: (resumeHarness: () => void) => {
@@ -141,6 +215,8 @@ export const createWakeKeeper = (options: {
       stopped = true;
       clearTimeout(timer);
       timer = undefined;
+      clearTimeout(pending);
+      pending = undefined;
     },
   };
 };

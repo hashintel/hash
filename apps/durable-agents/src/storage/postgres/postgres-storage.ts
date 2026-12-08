@@ -89,8 +89,8 @@ export type WakeRecord =
   /** The wake as given. */
   | "recorded"
   /**
-   * The wake, but the storage stays active: a commit this storage had not seen when the wake was read marked it, so
-   * the wake may predate it. Record again once that commit is seen.
+   * The wake, but the storage stays active: a commit after the wake's `seenSeq` marked it, so the wake may predate it.
+   * Record again once that commit is seen.
    */
   | "superseded"
   /** Nothing: another storage owns the key now. */
@@ -727,7 +727,7 @@ export class PostgresStorage implements Storage {
     private readonly ownsPool: boolean,
     private readonly transientRetryMs: number,
     /** The newest seq this storage knows committed: at open, the storage's; then each of its own commits. */
-    private committedSeq: number,
+    private storedSeq: number,
   ) {}
 
   /**
@@ -757,7 +757,7 @@ export class PostgresStorage implements Storage {
       this.nextId = Math.max(this.nextId, candidateNextId);
       const last = seqs.at(-1);
       if (last !== undefined) {
-        this.committedSeq = Math.max(this.committedSeq, Number(last));
+        this.storedSeq = Math.max(this.storedSeq, Number(last));
       }
       // `COMMIT` returned: the stored batches are durable.
       for (const [index, seq] of seqs.entries()) {
@@ -1305,21 +1305,29 @@ export class PostgresStorage implements Storage {
   }
 
   /**
+   * The seq of the newest commit this storage knows is stored: the storage's at open, then each of its own. A Session
+   * publishes a commit after storing it, so a Harness's `wake()` can lag it (`recordWake`).
+   */
+  committedSeq(): number {
+    return this.storedSeq;
+  }
+
+  /**
    * Record when this storage next needs a running process (`Harness.wake()`), for a process that does not have it open
    * to find (`postgres-wakes.ts`). Fenced like a commit: a storage that lost ownership writes nothing, and the new
    * owner's Harness records its own.
    *
-   * `wake` must be read from a Harness that has seen every commit this storage has made. A commit that writes a task
-   * marks the storage active with its seq (`commitOnce`); the wake clears that mark only when this storage had seen that
-   * commit when the call began, so a wake read before it, landing after it, leaves the storage active (`superseded`).
-   * The `UPDATE` waits for a commit's lock on the storage row and then reads the row that commit left.
+   * `wake` reflects every commit of this storage through `seenSeq`: for a Harness, the last commit it had published
+   * (`CommitPublication.seq`) when `wake` was read, which can be behind the last one stored. A commit that writes a task
+   * marks the storage active with its seq (`commitOnce`); the wake clears that mark only when `seenSeq` reaches that
+   * commit, so a wake that has not seen it, landing after it, leaves the storage active (`superseded`). The `UPDATE`
+   * waits for a commit's lock on the storage row and then reads the row that commit left.
    *
    * Not retried. A closed storage records nothing.
    */
-  async recordWake(wake: Wake): Promise<WakeRecord> {
+  async recordWake(wake: Wake, seenSeq: number): Promise<WakeRecord> {
     const ownerToken = this.ownerToken;
     if (ownerToken === undefined || this.closed) return "not_owner";
-    const seenSeq = this.committedSeq;
     return this.admit(async () => {
       const row = await get<{ superseded: boolean }>(
         this.pool,
