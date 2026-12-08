@@ -8,7 +8,7 @@
  * @module
  */
 import { Context, Effect, Layer } from "effect";
-import { HttpApiClient } from "effect/http-api";
+import { HttpApi, HttpApiClient } from "effect/http-api";
 
 import * as internal from "./internal/hashql-client.js";
 
@@ -65,6 +65,10 @@ export interface MakeWithOptions<E, R> {
   readonly baseUrl?: string | undefined;
 }
 
+const HashqlApi = internal.HashqlApi.annotate(HttpApi.RedactedNames, {
+  headers: ["X-Session-Token"],
+});
+
 /**
  * Builds the value of a {@link Client} around the `HttpClient` of the context.
  *
@@ -76,7 +80,7 @@ export interface MakeWithOptions<E, R> {
 export const make = (
   options?: Options,
 ): Effect.Effect<Client.Shape, never, HttpClient.HttpClient> =>
-  HttpApiClient.make(internal.HashqlApi, options).pipe(
+  HttpApiClient.make(HashqlApi, options).pipe(
     Effect.map((api) => Client.of({ [Api]: api })),
   );
 
@@ -93,7 +97,7 @@ export const makeWith = <E, R>(
 ): Effect.Effect<
   Client.Shape<Exclude<E, HttpClientError.HttpClientError>, R>
 > =>
-  HttpApiClient.makeWith(internal.HashqlApi, options).pipe(
+  HttpApiClient.makeWith(HashqlApi, options).pipe(
     Effect.map((api) => ({ [Api]: api })),
   );
 
