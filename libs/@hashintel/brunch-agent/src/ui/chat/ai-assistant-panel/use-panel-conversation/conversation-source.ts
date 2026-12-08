@@ -51,8 +51,8 @@ export type BridgeViewInputs = {
   readonly stoppedMessageId: string | null;
   /** The message a reply-less ending is anchored to, likewise. */
   readonly noReplyMessageId: string | null;
-  /** The latest turn failed, so the last assistant message ended in error. */
-  readonly lastTurnFailed: boolean;
+  /** The reply the latest turn's failure ended, or null when it ended none. */
+  readonly failedMessageId: string | null;
   /** This page's user message not yet admitted. */
   readonly sendingMessageId: string | null;
   /** This page's user message kept after a failure that may not have reached the record. */
@@ -89,7 +89,7 @@ const assistantStatusOf = (
   if (message.metadata?.stopped || message.id === inputs.stoppedMessageId) {
     return cancelledStatus;
   }
-  if (message.metadata?.failed || (isLast && inputs.lastTurnFailed)) {
+  if (message.metadata?.failed || message.id === inputs.failedMessageId) {
     return errorStatus;
   }
   if (isLast && inputs.isRunning) {

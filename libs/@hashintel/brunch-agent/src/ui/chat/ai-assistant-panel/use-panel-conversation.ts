@@ -714,6 +714,10 @@ export const usePanelConversation = ({
   const [unconfirmedUserMessageId, setUnconfirmedUserMessageId] = useState<
     string | null
   >(null);
+  // The failure of a send whose message was dropped as definitely refused:
+  // that send ended no reply. Kept by identity, since `useChat` reports the
+  // same error until the next one replaces it.
+  const [refusedSendError, setRefusedSendError] = useState<Error | null>(null);
   const liveHostTransport = useMemo<PetrinautAiTransport>(
     () => ({
       sendMessages: async (options) => {
@@ -1445,6 +1449,7 @@ export const usePanelConversation = ({
         admissionOutcome(chatError.failure) === "not-admitted";
       setUnconfirmedUserMessageId(notAdmitted ? null : unadmittedUserMessageId);
       if (unadmittedUserMessageId !== null && notAdmitted) {
+        setRefusedSendError(submissionError);
         setMessages((currentMessages) =>
           currentMessages.filter(
             (message) =>
@@ -2611,6 +2616,16 @@ export const usePanelConversation = ({
   const lastTurnFailed =
     // eslint-disable-next-line react/refs -- the termination is read while rendering the view, as above; this hook opts out of the compiler.
     chatStatus === "error" || (status === "error" && automaticToolTurnFailed());
+  // A failed turn keeps its own messages, so its reply, if it has one, ends
+  // the transcript; a refused send's message was dropped, and the reply that
+  // then ends it belongs to an earlier turn. Read before display adds notes.
+  const lastMessage = messages.at(-1);
+  const failedMessageId =
+    lastTurnFailed &&
+    !(chatStatus === "error" && error === refusedSendError) &&
+    lastMessage?.role === "assistant"
+      ? lastMessage.id
+      : null;
   const shownError = streamError ?? error;
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
   const candidateView = conversationViewOf({
@@ -2618,7 +2633,7 @@ export const usePanelConversation = ({
     isRunning: status === "submitted" || status === "streaming",
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
     noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
-    lastTurnFailed,
+    failedMessageId,
     sendingMessageId: sendingUserMessageId,
     unconfirmedMessageId: unconfirmedUserMessageId,
     stopPending,
