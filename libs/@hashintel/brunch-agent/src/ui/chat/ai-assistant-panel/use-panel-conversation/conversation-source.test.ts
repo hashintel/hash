@@ -146,10 +146,11 @@ describe("the bridge's message statuses", () => {
       failedMessageId: "a1",
     });
     expect(statusOf(underNote, "a1")).toEqual(failedStatus);
-    expect(conversationViewOf(underNote).messages.map(({ id }) => id)).toEqual([
-      "u1",
-      "a1",
-    ]);
+    expect(conversationViewOf(underNote).messages.at(-1)).toEqual({
+      id: "note",
+      role: "system",
+      parts: note.parts,
+    });
 
     const underSpoken = inputsOf({
       messages: [user("u1"), assistant("a1"), spoken],
