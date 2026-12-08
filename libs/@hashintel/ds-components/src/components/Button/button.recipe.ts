@@ -55,6 +55,12 @@ export const styles = sva({
     iconText: {},
   },
   variants: {
+    // The shared form sizes already give the Figma Design System heights: 24,
+    // 26, 30 and 34px for xs to lg. The Figma button sets smaller text than
+    // the shared scale from sm up (12, 13 and 14px, where the scale has 14,
+    // 15.5 and 17.5px), and 12, 13 and 14px icons. Those sizes override the
+    // text, the padding that makes up the height, and the icon size here, so
+    // that only Button moves. xxs and xs use the shared values as they are.
     size: {
       xxs: {
         button: {
@@ -78,27 +84,46 @@ export const styles = sva({
         button: {
           ...formSizes.variants.sizes.sm,
           ...formInlineElements.variants.sizes.sm,
-          paddingX: "2",
+          // The xs text style, as in xs buttons, with 4px above and below
+          textStyle: "xs",
+          "--form-line-height": "16px",
+          "--form-padding-y": "spacing.1",
+          "--form-inline-size": "12px",
+          paddingX: "2.5",
           borderRadius: "lg",
-          "--button-icon-margin": "var(--spacing-1\\.5)",
+          "--button-icon-margin": "var(--spacing-1)",
         },
       },
       md: {
         button: {
           ...formSizes.variants.sizes.md,
           ...formInlineElements.variants.sizes.md,
+          // 13px text on a 16px line, 6px above and below. No text style
+          // has this size, so it is set directly on top of `sm`.
+          textStyle: "sm",
+          fontSize: "[13px]",
+          lineHeight: "[round(16px * var(--leading-factor, 1), 2px)]",
+          "--form-line-height": "16px",
+          "--form-padding-y": "spacing.1.5",
+          "--form-inline-size": "13px",
           paddingX: "3",
           borderRadius: "lg",
-          "--button-icon-margin": "var(--spacing-2)",
+          "--button-icon-margin": "var(--spacing-1)",
         },
       },
       lg: {
         button: {
           ...formSizes.variants.sizes.lg,
           ...formInlineElements.variants.sizes.lg,
-          paddingX: "4",
+          // 14px text on an 18px line, 7px above and below
+          textStyle: "sm",
+          "--form-line-height": "18px",
+          "--form-padding-y":
+            "calc((var(--spacing-1\\.5) + var(--spacing-2)) / 2)",
+          "--form-inline-size": "14px",
+          paddingX: "3.5",
           borderRadius: "xl",
-          "--button-icon-margin": "var(--spacing-2)",
+          "--button-icon-margin": "var(--spacing-1\\.5)",
         },
       },
     },
@@ -267,6 +292,22 @@ export const styles = sva({
       },
     },
     {
+      size: "sm",
+      hasIconLeft: true,
+      isIconOnly: false,
+      css: {
+        button: { paddingLeft: "2" },
+      },
+    },
+    {
+      size: "sm",
+      hasIconRight: true,
+      isIconOnly: false,
+      css: {
+        button: { paddingRight: "2" },
+      },
+    },
+    {
       size: "md",
       hasIconLeft: true,
       isIconOnly: false,
@@ -287,7 +328,7 @@ export const styles = sva({
       hasIconLeft: true,
       isIconOnly: false,
       css: {
-        button: { paddingLeft: "2.5" },
+        button: { paddingLeft: "3" },
       },
     },
     {
@@ -295,7 +336,7 @@ export const styles = sva({
       hasIconRight: true,
       isIconOnly: false,
       css: {
-        button: { paddingRight: "2.5" },
+        button: { paddingRight: "3" },
       },
     },
     {
