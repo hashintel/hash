@@ -19,10 +19,7 @@ const toolNameOf = (part: ToolPart) =>
     ? part.toolName
     : part.type.slice("tool-".length);
 
-/**
- * A part carries an approval, and its message requires action, only while the
- * message runs.
- */
+/** A message requires action exactly when one of its parts has an approval from here. */
 const pendingApprovalOf = (
   message: ConversationMessage,
   part: ToolPart,
