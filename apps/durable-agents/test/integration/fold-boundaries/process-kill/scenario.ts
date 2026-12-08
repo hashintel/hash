@@ -19,6 +19,7 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import { postgresConfigFromEnvironment } from "../../../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../../../src/storage/postgres/postgres-storage";
 import {
+  changeToolName,
   fauxAssistantMessage,
   filler,
   ok,
@@ -72,8 +73,8 @@ export const compactInput = "Add a dryer.";
 /** The history's model responses. */
 export const historyScript = () =>
   [
-    call("change", "c0", ok("R1")),
-    call("change", "c1", ok("R2")),
+    call(changeToolName, "c0", ok("R1")),
+    call(changeToolName, "c1", ok("R2")),
     fauxAssistantMessage(filler("Done.")),
   ] as const;
 

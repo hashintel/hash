@@ -28,6 +28,7 @@ import { describe, expect, test } from "vitest";
 import { allEntries, call, calls, holdTool, kindsOf } from "../support";
 import {
   answers,
+  changeToolName,
   committedContextBefore,
   compactionHead,
   context,
@@ -89,8 +90,8 @@ const open = async (
 /** Two change rounds (R1, then R2) and a long answer: c0's read-back is pruned, c1's is the view. */
 const history = async (probe: Probe) => {
   probe.model.script(
-    call("change", "c0", ok("R1")),
-    call("change", "c1", ok("R2")),
+    call(changeToolName, "c0", ok("R1")),
+    call(changeToolName, "c1", ok("R2")),
     fauxAssistantMessage(filler("Done.")),
   );
   await probe.ask("Add a dryer, then a washer.");
@@ -303,7 +304,7 @@ describe("U0c: the net_view section under compaction modes", () => {
     /** A round [c2 → R3, hold]: c2's read-back makes c1's prunable; the hold keeps the round open. */
     const sharedRound = (probe: Probe) =>
       probe.model.script(
-        calls(["change", "c2", ok("R3")], ["hold", "h1"]),
+        calls([changeToolName, "c2", ok("R3")], ["hold", "h1"]),
         fauxAssistantMessage("Done again."),
       );
 

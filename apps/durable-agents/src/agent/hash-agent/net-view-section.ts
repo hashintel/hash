@@ -82,7 +82,7 @@ const entryBefore = async (
   ).items[0]?.id;
 
 /** The section's text for `conversation`'s current context, if it restores a view. */
-const restoredView = async (
+export const restoredView = async (
   conversation: Conversation,
   context: Context,
 ): Promise<string | undefined> => {
