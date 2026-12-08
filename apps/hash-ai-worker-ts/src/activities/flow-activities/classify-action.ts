@@ -85,22 +85,14 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
 
   const { userAuthentication, webId, workflowId } = await getFlowContext();
 
-  const storageProvider = getStorageProvider();
-
-  const givenCategories = await resolvePayloadValue(
-    { storageProvider, workflowId },
-    "Category",
-    categoriesInput,
-  );
-
-  const categoriesError = validateCategories(givenCategories);
+  const categoriesError = validateCategories(categoriesInput);
 
   if (categoriesError) {
     return failure(StatusCode.InvalidArgument, categoriesError);
   }
 
   /* Trimmed once, so that the model is asked for, and the step outputs, the name a later step compares it with. */
-  const categories = givenCategories.map(({ name, description }) => ({
+  const categories = categoriesInput.map(({ name, description }) => ({
     name: name.trim(),
     description,
   }));
@@ -124,6 +116,7 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
   let question: string;
 
   if (entitiesInput) {
+    const storageProvider = getStorageProvider();
     /* A stored list of entity IDs, or one item of one (e.g. a for-each item, wrapped into a list), is a reference. */
     const entityIds = [
       ...new Set(

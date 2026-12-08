@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { storePayload } from "@local/hash-backend-utils/flows/payload-storage";
+import {
+  getStorageProvider,
+  storePayload,
+} from "@local/hash-backend-utils/flows/payload-storage";
 import { getSimpleGraph } from "@local/hash-backend-utils/simplified-graph";
 import { queryEntitySubgraph } from "@local/hash-graph-sdk/entity";
 import { StatusCode } from "@local/status";
@@ -45,7 +48,7 @@ vi.mock(
   "@local/hash-backend-utils/flows/payload-storage",
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    getStorageProvider: () => storageProvider,
+    getStorageProvider: vi.fn(() => storageProvider),
   }),
 );
 vi.mock("@local/hash-graph-sdk/entity", () => ({
@@ -159,9 +162,13 @@ describe("classifyAction", () => {
     vi.mocked(getDecision).mockReset();
     vi.mocked(queryEntitySubgraph).mockReset();
     vi.mocked(getSimpleGraph).mockReset();
+    vi.mocked(getStorageProvider).mockReset().mockReturnValue(storageProvider);
   });
 
-  it("classifies text into the category picked, with its confidence", async () => {
+  it("classifies text without configured storage, with the category and confidence", async () => {
+    vi.mocked(getStorageProvider).mockImplementation(() => {
+      throw new Error("Storage is not configured");
+    });
     answerWith("Organisation", 0.82);
 
     expect(await run({ text: "ada@example.edu" })).toEqual({
@@ -490,7 +497,7 @@ describe("classifyAction", () => {
     ).toMatchObject({
       code: StatusCode.InvalidArgument,
       message:
-        'Give each category a different name: "Person" and "person" are the same.',
+        "Give each category a different name: categories 1 and 2 are the same.",
     });
     expect(getDecision).not.toHaveBeenCalled();
   });

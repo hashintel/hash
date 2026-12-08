@@ -1564,6 +1564,7 @@ describe("validateFlowDefinition", () => {
     it("accepts text or entities, with constant categories or ones from elsewhere", () => {
       for (const inputs of [
         { text, categories: twoCategories },
+        { entities, entityProperties: text, categories: twoCategories },
         {
           entities,
           entityProperties: {
@@ -1575,6 +1576,63 @@ describe("validateFlowDefinition", () => {
       ]) {
         expect(errorsOf(inputs)).toEqual([]);
       }
+    });
+
+    it.each([0, 20, 21])(
+      "checks the constant entity count %i when saving",
+      (count) => {
+        const errors = errorsOf({
+          entities: {
+            kind: "constant",
+            payload: {
+              kind: "EntityId",
+              value: Array.from(
+                { length: count },
+                (_, index) =>
+                  `00000000-0000-4000-8000-000000000001~00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+              ),
+            },
+          },
+          entityProperties: {
+            kind: "constant",
+            payload: { kind: "Text", value: "*" },
+          },
+          categories: twoCategories,
+        });
+        expect(errors).toEqual(
+          count === 20
+            ? []
+            : [
+                expect.objectContaining({
+                  path: ["steps", 0, "inputs", "entities"],
+                }),
+              ],
+        );
+      },
+    );
+
+    it("bounds raw category names before trimming and keeps diagnostics short", () => {
+      expect(
+        errorsOf({
+          text,
+          categories: constantCategories([
+            { name: "a".repeat(200) },
+            { name: "Other" },
+          ]),
+        }),
+      ).toEqual([]);
+      const errors = errorsOf({
+        text,
+        categories: constantCategories([
+          { name: `A${" ".repeat(200)}` },
+          { name: "a" },
+        ]),
+      });
+      expect(errors).toEqual([
+        expect.objectContaining({
+          message: "Give each category a name of at most 200 characters.",
+        }),
+      ]);
     });
 
     it.each([
@@ -1664,7 +1722,7 @@ describe("validateFlowDefinition", () => {
           { name: " organisation" },
         ],
         message:
-          'Give each category a different name: "Organisation" and " organisation" are the same.',
+          "Give each category a different name: categories 2 and 3 are the same.",
       },
     ])("rejects $name", ({ categories, message }) => {
       expect(
