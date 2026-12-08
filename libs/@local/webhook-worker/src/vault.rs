@@ -55,6 +55,8 @@ pub enum VaultSignError {
     ForeignSecret,
     #[display("the job names more previous secrets than a rotation keeps")]
     TooManySecrets,
+    #[display("a secret path is longer than a request to Vault can carry")]
+    LongSecretPath,
     #[display("Transit did not sign the message")]
     Transit,
 }
@@ -92,6 +94,10 @@ where
     }
 }
 
+/// The longest secret path, far above any `webhooks/<webId>/<entityUuid>/<name>`. `vaultrs` panics
+/// on a path that makes the request URL too long, so a longer one is rejected before.
+const MAX_SECRET_PATH_LENGTH: usize = 512;
+
 /// A path in the key-value engine under the prefix of one subscription,
 /// `webhooks/<webId>/<entityUuid>/`, so a job can only sign with the secrets of its own
 /// subscription.
@@ -103,10 +109,19 @@ impl SecretPath {
     ///
     /// # Errors
     ///
-    /// Returns [`VaultSignError::ForeignSecret`] if `path` is not under the subscription's prefix,
-    /// or a segment after it is empty, `.` or `..`, or holds a character other than an ASCII
-    /// letter, digit, `-`, `_` or `.`.
+    /// - [`VaultSignError::LongSecretPath`] if `path` is longer than [`MAX_SECRET_PATH_LENGTH`]
+    ///   bytes
+    /// - [`VaultSignError::ForeignSecret`] if `path` is not under the subscription's prefix, or a
+    ///   segment after it is empty, `.` or `..`, or holds a character other than an ASCII letter,
+    ///   digit, `-`, `_` or `.`
     fn of(subscription_id: EntityId, path: &str) -> Result<Self, Report<VaultSignError>> {
+        if path.len() > MAX_SECRET_PATH_LENGTH {
+            return Err(Report::new(VaultSignError::LongSecretPath).attach(format!(
+                "{} bytes, at most {MAX_SECRET_PATH_LENGTH}",
+                path.len()
+            )));
+        }
+
         let prefix = format!(
             "webhooks/{}/{}/",
             subscription_id.web_id, subscription_id.entity_uuid
@@ -372,15 +387,15 @@ impl Keys {
         let mut previous = Vec::new();
         for path in previous_secret_paths {
             let path = SecretPath::of(subscription_id, path)?;
-            if path != current && !previous.contains(&path) {
-                previous.push(path);
+            if path == current || previous.contains(&path) {
+                continue;
             }
-        }
-        if previous.len() > MAX_PREVIOUS_SECRETS {
-            return Err(Report::new(VaultSignError::TooManySecrets).attach(format!(
-                "{} previous secrets, at most {MAX_PREVIOUS_SECRETS}",
-                previous.len()
-            )));
+            // Fails on the first path over the limit, so `previous` never outgrows it.
+            if previous.len() == MAX_PREVIOUS_SECRETS {
+                return Err(Report::new(VaultSignError::TooManySecrets)
+                    .attach(format!("more than {MAX_PREVIOUS_SECRETS} previous secrets")));
+            }
+            previous.push(path);
         }
         Ok(Self::V1 { current, previous })
     }
@@ -433,8 +448,8 @@ mod tests {
     use uuid::Uuid;
 
     use super::{
-        Keys, MAX_PREVIOUS_SECRETS, SecretPath, TransitSignature, TransitSignatureError,
-        VaultSignError,
+        Keys, MAX_PREVIOUS_SECRETS, MAX_SECRET_PATH_LENGTH, SecretPath, TransitSignature,
+        TransitSignatureError, VaultSignError,
     };
 
     const SUBSCRIPTION: &str =
@@ -485,6 +500,19 @@ mod tests {
             VaultSignError::ForeignSecret,
             "{path}"
         );
+    }
+
+    #[test]
+    fn secret_path_too_long_for_vault() {
+        let path = format!(
+            "webhooks/{SUBSCRIPTION}/{}",
+            "a".repeat(MAX_SECRET_PATH_LENGTH)
+        );
+
+        let report = SecretPath::of(subscription_id(), &path)
+            .expect_err("a path too long for a request to Vault should be rejected");
+
+        assert_eq!(*report.current_context(), VaultSignError::LongSecretPath);
     }
 
     fn v1(current: &str, previous: &[&str]) -> WebhookSignatureScheme {

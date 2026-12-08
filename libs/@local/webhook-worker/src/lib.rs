@@ -149,7 +149,8 @@ fn sign_failure(report: Report<VaultSignError>) -> Report<DeliveryError> {
     let retry = match error {
         VaultSignError::InvalidSecret
         | VaultSignError::ForeignSecret
-        | VaultSignError::TooManySecrets => Retry::Never,
+        | VaultSignError::TooManySecrets
+        | VaultSignError::LongSecretPath => Retry::Never,
         VaultSignError::ReadSecret | VaultSignError::MissingSecret | VaultSignError::Transit => {
             Retry::Backoff
         }
