@@ -1,3 +1,5 @@
+import { request as httpRequest, type IncomingMessage } from "node:http";
+
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   createRegistry,
@@ -19,6 +21,7 @@ import {
 
 import { scriptedModel } from "../../../test/scripted-model";
 import { createHashEntry, hashEntryFromEnvironment } from "./hash-entry";
+import { serveNode } from "./serve-node";
 
 const context = BACKGROUND_CONTEXT;
 const apiOrigin = "https://hash-api.test";
@@ -194,6 +197,50 @@ describe("HASH entry", () => {
     expect(reached).toEqual([]);
   });
 
+  test("a body over the byte limit is refused over HTTP with a 413 the page can read", async () => {
+    const { app, entry, reached } = openEntry();
+    const listener = await serveNode(app.fetch, {
+      port: 0,
+      maxBodyBytes: 1024,
+      refuseTooLarge: entry.refuseTooLarge,
+    });
+    /** The answer to a POST /chat from the page whose body declares or streams more than the limit. */
+    const answer = (declared: boolean) =>
+      new Promise<IncomingMessage>((resolve, reject) => {
+        const request = httpRequest(
+          {
+            host: "127.0.0.1",
+            port: listener.port,
+            path: "/chat",
+            method: "POST",
+            headers: {
+              ...headersOf({}),
+              ...(declared ? { "content-length": "2048" } : {}),
+            },
+          },
+          (response) => {
+            response.resume();
+            resolve(response);
+          },
+        ).on("error", reject);
+        request.write(new Uint8Array(declared ? 2048 : 1500));
+        request.end();
+      });
+    try {
+      for (const response of [await answer(true), await answer(false)]) {
+        expect(response.statusCode).toBe(413);
+        expect(response.headers).toMatchObject({
+          "access-control-allow-origin": pageOrigin,
+          "access-control-allow-credentials": "true",
+          "access-control-expose-headers": "Retry-After",
+        });
+      }
+      expect(reached).toEqual([]);
+    } finally {
+      await listener.close();
+    }
+  });
+
   test("a request without a session is refused with 401 the page can read, before any route", async () => {
     const { app, reached } = openEntry();
     const id = await instanceOf(alice.actorKey);
@@ -205,6 +252,10 @@ describe("HASH entry", () => {
       );
       expect(response.headers.get("access-control-allow-credentials")).toBe(
         "true",
+      );
+      // So the page can read a 429's or a 503's hint.
+      expect(response.headers.get("access-control-expose-headers")).toBe(
+        "Retry-After",
       );
     }
     expect(reached).toEqual([]);

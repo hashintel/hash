@@ -193,6 +193,60 @@ test("a body over the byte limit is refused with 413 before the handler runs, wh
   expect(received).toEqual([1024]);
 });
 
+test("a body over the byte limit gets the answer `refuseTooLarge` gives for the request without its body, on a closed connection", async () => {
+  const refused: { method: string; url: string; origin: string | null }[] = [];
+  const listener = await serveNode(() => new Response("served"), {
+    port: 0,
+    maxBodyBytes: 1024,
+    refuseTooLarge: async (request) => {
+      refused.push({
+        method: request.method,
+        url: new URL(request.url).pathname,
+        origin: request.headers.get("origin"),
+      });
+      expect(request.body).toBeNull();
+      return Response.json(
+        { error: "too large for the page" },
+        { status: 413, headers: { "access-control-allow-origin": "*" } },
+      );
+    },
+  });
+  listeners.push(listener);
+  const answer = (chunks: readonly Uint8Array[], headers = {}) =>
+    new Promise<IncomingMessage>((resolve, reject) => {
+      const request = httpRequest(
+        {
+          host: "127.0.0.1",
+          port: listener.port,
+          path: "/path",
+          method: "POST",
+          headers: { origin: "https://page.test", ...headers },
+        },
+        (response) => {
+          response.resume();
+          resolve(response);
+        },
+      ).on("error", reject);
+      for (const chunk of chunks) request.write(chunk);
+      request.end();
+    });
+  for (const response of [
+    await answer([new Uint8Array(1025)], { "content-length": "1025" }),
+    await answer([new Uint8Array(600), new Uint8Array(600)]),
+  ]) {
+    expect(response.statusCode).toBe(413);
+    expect(response.headers["access-control-allow-origin"]).toBe("*");
+    expect(response.headers.connection).toBe("close");
+  }
+  expect(refused).toEqual(
+    Array(2).fill({
+      method: "POST",
+      url: "/path",
+      origin: "https://page.test",
+    }),
+  );
+});
+
 test("a request's URL names the listener, not the client's Host, unless the proxy in front is trusted", async () => {
   const echoUrl = (request: Request) => new Response(request.url);
   const direct = await serveNode(echoUrl, { port: 0 });

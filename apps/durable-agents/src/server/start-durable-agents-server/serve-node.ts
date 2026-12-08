@@ -2,10 +2,10 @@
  * Serve a fetch handler (a Hono app's `fetch`) on Node's `http`. The app
  * declares no Node adapter package, and its requests are small JSON bodies,
  * so a request body is read whole, up to `maxBodyBytes`: a body that declares
- * or reaches more is answered 413 before any of it is held past the limit,
- * and the handler never sees it. A response body streams, chunk by chunk,
- * no faster than the client reads it, and a client that disconnects cancels
- * it.
+ * or reaches more is answered 413 (`refuseTooLarge`) before any of it is held
+ * past the limit, and the handler never sees it. A response body streams,
+ * chunk by chunk, no faster than the client reads it, and a client that
+ * disconnects cancels it.
  *
  * A request's URL names the listener, so nothing a client sends in `Host`
  * reaches it; behind a trusted proxy (`trustProxy`) it names the `Host` and
@@ -68,12 +68,13 @@ const readBody = (
   });
 };
 
+/** The request, or, for a body over the limit, the request without its body. */
 const toRequest = async (
   request: IncomingMessage,
   origin: string,
   maxBodyBytes: number,
   signal: AbortSignal,
-): Promise<Request | typeof tooLarge> => {
+): Promise<{ readonly request: Request; readonly tooLarge: boolean }> => {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
     if (value === undefined) continue;
@@ -85,25 +86,34 @@ const toRequest = async (
     method === "GET" || method === "HEAD"
       ? undefined
       : await readBody(request, maxBodyBytes);
-  if (body === tooLarge) return tooLarge;
-  return new Request(new URL(request.url ?? "/", origin), {
-    method,
-    headers,
-    body,
-    signal,
-  });
+  const url = new URL(request.url ?? "/", origin);
+  return body === tooLarge
+    ? {
+        request: new Request(url, { method, headers, signal }),
+        tooLarge: true,
+      }
+    : {
+        request: new Request(url, { method, headers, body, signal }),
+        tooLarge: false,
+      };
 };
 
-/** Answer 413 and close the connection, so the rest of the body is never read. */
-const refuseTooLarge = (
+/** The 413 a body over the limit gets when the server names no other. */
+const defaultTooLargeResponse = () =>
+  Response.json({ error: "request too large" }, { status: 413 });
+
+/** Answer `response` to a body over the limit and close the connection, so the rest of the body is never read. */
+const writeTooLarge = async (
+  response: Response,
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ) => {
-  outgoing.writeHead(413, {
-    "content-type": "application/json",
+  const body = Buffer.from(await response.arrayBuffer());
+  outgoing.writeHead(response.status, response.statusText, {
+    ...Object.fromEntries(response.headers),
     connection: "close",
   });
-  outgoing.end(JSON.stringify({ error: "request too large" }), () => {
+  outgoing.end(body, () => {
     incoming.destroy();
   });
 };
@@ -160,6 +170,12 @@ export type ServeNodeOptions = {
   /** The largest request body served; `defaultMaxBodyBytes` when absent. */
   readonly maxBodyBytes?: number;
   /**
+   * The answer to a body over the limit, given the request without its body,
+   * such as a 413 with the server's CORS headers, so a page can read it; a
+   * JSON 413 when absent. The connection closes after it either way.
+   */
+  readonly refuseTooLarge?: (request: Request) => Response | Promise<Response>;
+  /**
    * Whether a proxy in front sets `Host` and `X-Forwarded-Proto`, so a
    * request's URL may name them. Off, the URL names the listener.
    */
@@ -179,6 +195,7 @@ export const serveNode = async (
     port,
     hostname = "127.0.0.1",
     maxBodyBytes = defaultMaxBodyBytes,
+    refuseTooLarge = defaultTooLargeResponse,
     trustProxy = false,
     onError,
   }: ServeNodeOptions,
@@ -198,14 +215,14 @@ export const serveNode = async (
       if (!outgoing.writableFinished) aborted.abort();
     });
     void (async () => {
-      const request = await toRequest(
+      const { request, tooLarge: overLimit } = await toRequest(
         incoming,
         originOf(incoming),
         maxBodyBytes,
         aborted.signal,
       );
-      if (request === tooLarge) {
-        refuseTooLarge(incoming, outgoing);
+      if (overLimit) {
+        await writeTooLarge(await refuseTooLarge(request), incoming, outgoing);
         return;
       }
       await writeResponse(await handler(request), outgoing, aborted.signal);
