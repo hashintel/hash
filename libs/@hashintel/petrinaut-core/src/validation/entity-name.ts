@@ -244,6 +244,38 @@ export const uniqueEntityName = (
   }
 };
 
+/**
+ * The name each of `entities` takes where they share one namespace, in their
+ * order. An entity keeps a name that is a name of its kind and that no
+ * entity before it has. Every other takes what `uniqueEntityName` gives its
+ * name. Those that keep their name are settled first, so a numbered name
+ * never takes the one another entity came with.
+ *
+ * `taken` holds the names the namespace already has, and gains each name
+ * given.
+ */
+export const settleEntityNames = (
+  entities: readonly { kind: EntityNameKind; name: string }[],
+  taken: Set<string> = new Set(),
+): string[] => {
+  const settled = entities.map(({ kind, name }) => {
+    if (!isEntityName(kind, name) || taken.has(name)) {
+      return undefined;
+    }
+    taken.add(name);
+    return name;
+  });
+  return settled.map((name, index) => {
+    if (name !== undefined) {
+      return name;
+    }
+    const { kind, name: desired } = entities[index]!;
+    const unique = uniqueEntityName(kind, desired, taken);
+    taken.add(unique);
+    return unique;
+  });
+};
+
 /** The name a new entity of `kind` starts with: `Place1`, `parameter_1`. */
 export const newEntityName = (
   kind: EntityNameKind,

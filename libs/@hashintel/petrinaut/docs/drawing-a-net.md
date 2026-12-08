@@ -198,7 +198,7 @@ With a selection, you can:
 - **Move** -- drag selected nodes to reposition them.
 - **Delete** -- press **Backspace** or **Delete**.
 - **Copy** -- **Cmd+C** (Mac) / **Ctrl+C** (Windows/Linux).
-- **Paste** -- **Cmd+V** / **Ctrl+V**.
+- **Paste** -- **Cmd+V** / **Ctrl+V**. A pasted object whose name the net already has takes the name with a number, as `Queue2`. The code pasted with it follows, so a copied transition reads the copy of its place.
 
 Whether a node must be fully inside or only partially inside the selection box is configurable in [visual settings](visual-settings.md).
 
@@ -304,6 +304,8 @@ From the top-bar menu (hamburger icon), under **Export**:
 - **TikZ** -- a `.tex` file with a structural diagram. This is a simplified view: only the place / transition / arc structure is included. Token types, dynamics, read/inhibitor arcs, scenarios, and metrics are **not** encoded. Intended for papers and presentations.
 
 **Import**: loads a net from a `.yaml`, `.yml`, or `.json` file -- the format is detected from the content, so files exported by any Petrinaut version load the same way. If node positions are missing, an automatic layout is applied on load.
+
+A net written before names had a rule is brought to it when it is opened or imported. A name written as free text takes the case of its kind, so `Waiting line` becomes `WaitingLine` and a parameter `arrivalRate` becomes `arrival_rate`. A name another object of the same net already has takes a number, as `Served2`. The name the object came with becomes its title, and the code that read the former name is rewritten. Arcs and every other link between objects stay as they were.
 
 ## Auto-layout
 

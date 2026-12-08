@@ -49,7 +49,10 @@ reference goes by `id`. A caller that changes names reads them first with
 `followNameChanges`, which compares the two by id and rewrites the code that
 read a former name. It changes the document it is given, in place and only
 where a piece of code changes: an action runs it on the draft of its edit, so
-the rename and the rewritten code are one change.
+the rename and the rewritten code are one change. The loaders of
+[the file format](layer:core.file-format) call it after they settle the names
+of an older document, and a paste calls it on the copied entities before they
+reach the net.
 
 `rewriteCodeReferences` works on the tokens of the code, with no parser: the
 TypeScript compiler is not loaded where a document is opened. It follows

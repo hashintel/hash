@@ -7,6 +7,7 @@ import {
   formatEntityName,
   isEntityName,
   newEntityName,
+  settleEntityNames,
   uniqueEntityName,
   validateEntityName,
 } from "./entity-name";
@@ -201,6 +202,60 @@ describe("uniqueEntityName", () => {
     const name = uniqueEntityName("place", long, new Set([long]));
     expect(name).toBe(`${"A".repeat(ENTITY_NAME_MAX_LENGTH - 1)}2`);
     expect(isEntityName("place", name)).toBe(true);
+  });
+});
+
+describe("settleEntityNames", () => {
+  it("keeps the names that follow the rule and brings the others to it", () => {
+    expect(
+      settleEntityNames([
+        { kind: "place", name: "Queue" },
+        { kind: "transition", name: "serve customer" },
+        { kind: "parameter", name: "arrivalRate" },
+      ]),
+    ).toEqual(["Queue", "ServeCustomer", "arrival_rate"]);
+  });
+
+  it("numbers the later of two entities with one name", () => {
+    expect(
+      settleEntityNames([
+        { kind: "place", name: "Queue" },
+        { kind: "transition", name: "Queue" },
+        { kind: "place", name: "Queue" },
+      ]),
+    ).toEqual(["Queue", "Queue2", "Queue3"]);
+  });
+
+  it("settles the names that stand before it numbers one", () => {
+    // `Queue2` is the name of the third entity, so the second cannot take it.
+    expect(
+      settleEntityNames([
+        { kind: "place", name: "Queue" },
+        { kind: "place", name: "Queue" },
+        { kind: "place", name: "Queue2" },
+      ]),
+    ).toEqual(["Queue", "Queue3", "Queue2"]);
+  });
+
+  it("counts the names the namespace already has, and adds the ones it gives", () => {
+    const taken = new Set(["Queue"]);
+
+    expect(
+      settleEntityNames(
+        [
+          { kind: "place", name: "Queue" },
+          { kind: "place", name: "Served" },
+        ],
+        taken,
+      ),
+    ).toEqual(["Queue2", "Served"]);
+    expect([...taken]).toEqual(["Queue", "Served", "Queue2"]);
+  });
+
+  it("gives a reserved word a number", () => {
+    expect(settleEntityNames([{ kind: "parameter", name: "not" }])).toEqual([
+      "not_2",
+    ]);
   });
 });
 
