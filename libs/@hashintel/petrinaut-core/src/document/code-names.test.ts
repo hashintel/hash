@@ -1,0 +1,450 @@
+/* eslint-disable no-param-reassign -- each test edits the document it is handed, as an action edits its draft */
+import { describe, expect, it } from "vitest";
+
+import { followNameChanges, readCodeNames } from "./code-names";
+
+import type { SDCPN } from "../types/sdcpn";
+
+/** A queue served into a typed place, in a root net that uses a component. */
+const createNet = (): SDCPN => ({
+  places: [
+    {
+      id: "place-queue",
+      name: "Queue",
+      colorId: "type-customer",
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+    {
+      id: "place-served",
+      name: "Served",
+      colorId: "type-customer",
+      dynamicsEnabled: true,
+      dynamics: [{ differentialEquationId: "equation-ageing" }],
+      visualizerCode:
+        "return <b>{tokens[0].wait * parameters.service_rate}</b>;",
+      x: 0,
+      y: 0,
+    },
+    {
+      id: "place-parcels",
+      name: "Parcels",
+      colorId: "type-parcel",
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+  ],
+  transitions: [
+    {
+      id: "transition-serve",
+      name: "Serve",
+      inputArcs: [{ placeId: "place-queue", weight: 1, type: "standard" }],
+      outputArcs: [
+        { placeId: "place-served", weight: 1 },
+        {
+          endpoint: {
+            kind: "componentPort",
+            componentInstanceId: "instance-desk",
+            portPlaceId: "place-in",
+          },
+          weight: 1,
+        },
+      ],
+      lambdaType: "stochastic",
+      lambdaCode:
+        "return input.Queue[0].wait > 2 ? parameters.service_rate : 0;",
+      transitionKernelCode:
+        'return { Served: [{ wait: input.Queue[0].wait }], "Desk1::In": [{}] };',
+      x: 0,
+      y: 0,
+    },
+    {
+      id: "transition-sort",
+      name: "Sort",
+      inputArcs: [
+        { placeId: "place-queue", weight: 1, type: "standard" },
+        { placeId: "place-parcels", weight: 1, type: "standard" },
+      ],
+      outputArcs: [],
+      lambdaType: "predicate",
+      lambdaCode: "return input.Queue[0].wait > input.Parcels[0].wait;",
+      transitionKernelCode: "return {};",
+      x: 0,
+      y: 0,
+    },
+  ],
+  types: [
+    {
+      id: "type-customer",
+      name: "Customer",
+      iconSlug: "circle",
+      displayColor: "#000000",
+      elements: [{ id: "attribute-wait", name: "wait", type: "real" }],
+    },
+    {
+      id: "type-parcel",
+      name: "Parcel",
+      iconSlug: "square",
+      displayColor: "#111111",
+      elements: [{ id: "attribute-parcel-wait", name: "wait", type: "real" }],
+    },
+  ],
+  differentialEquations: [
+    {
+      id: "equation-ageing",
+      name: "Ageing",
+      colorId: "type-customer",
+      code: "return { wait: parameters.service_rate };",
+      arity: 1,
+    },
+  ],
+  parameters: [
+    {
+      id: "parameter-rate",
+      name: "service_rate",
+      type: "real",
+      defaultValue: "1",
+    },
+  ],
+  metrics: [
+    {
+      id: "metric-backlog",
+      name: "Backlog",
+      code: "return state.places.Queue.count * parameters.service_rate;",
+    },
+  ],
+  scenarios: [
+    {
+      id: "scenario-rush",
+      name: "RushHour",
+      scenarioParameters: [
+        { id: "sp-arrivals", name: "arrivals", type: "integer", default: 10 },
+      ],
+      parameterOverrides: { "parameter-rate": "scenario.arrivals / 5" },
+      initialState: {
+        type: "per_place",
+        content: { "place-queue": "scenario.arrivals" },
+      },
+    },
+  ],
+  components: [
+    {
+      id: "component-desk",
+      name: "Desk",
+      places: [
+        {
+          id: "place-in",
+          name: "In",
+          colorId: null,
+          dynamicsEnabled: false,
+          isPort: true,
+          x: 0,
+          y: 0,
+        },
+      ],
+      transitions: [
+        {
+          id: "transition-take",
+          name: "Take",
+          inputArcs: [{ placeId: "place-in", weight: 1, type: "standard" }],
+          outputArcs: [],
+          lambdaType: "stochastic",
+          lambdaCode: "return input.In.count * parameters.speed;",
+          transitionKernelCode: "return {};",
+          x: 0,
+          y: 0,
+        },
+      ],
+      types: [],
+      differentialEquations: [],
+      parameters: [
+        {
+          id: "parameter-speed",
+          name: "speed",
+          type: "real",
+          defaultValue: "1",
+        },
+      ],
+    },
+  ],
+  componentInstances: [
+    {
+      id: "instance-desk",
+      name: "Desk1",
+      component: { id: "component-desk" },
+      parameterValues: { "parameter-speed": "2" },
+      x: 0,
+      y: 0,
+    },
+  ],
+});
+
+/** `edit` applied to the net, with the code following the names it changed. */
+const rename = (edit: (sdcpn: SDCPN) => void, sdcpn = createNet()) => {
+  const before = readCodeNames(sdcpn);
+  edit(sdcpn);
+  return { sdcpn, effects: followNameChanges(sdcpn, before) };
+};
+
+describe("followNameChanges", () => {
+  it("leaves a document no name of which changed as it is", () => {
+    const untouched = createNet();
+    const { sdcpn, effects } = rename((net) => {
+      net.places[0]!.title = "Waiting room";
+    });
+    untouched.places[0]!.title = "Waiting room";
+    expect(sdcpn).toEqual(untouched);
+    expect(effects).toEqual({ code: 0, unrewritten: [] });
+  });
+
+  it("carries the name of a place into the code of its net, the metrics and the scenarios", () => {
+    const { sdcpn, effects } = rename((net) => {
+      net.places[0]!.name = "Lobby";
+      net.scenarios![0]!.initialState = {
+        type: "code",
+        content: "return { Queue: scenario.arrivals };",
+      };
+    });
+    const [serve, sort] = sdcpn.transitions;
+    expect(serve!.lambdaCode).toBe(
+      "return input.Lobby[0].wait > 2 ? parameters.service_rate : 0;",
+    );
+    expect(serve!.transitionKernelCode).toBe(
+      'return { Served: [{ wait: input.Lobby[0].wait }], "Desk1::In": [{}] };',
+    );
+    expect(sort!.lambdaCode).toBe(
+      "return input.Lobby[0].wait > input.Parcels[0].wait;",
+    );
+    expect(sdcpn.metrics![0]!.code).toBe(
+      "return state.places.Lobby.count * parameters.service_rate;",
+    );
+    expect(sdcpn.scenarios![0]!.initialState.content).toBe(
+      "return { Lobby: scenario.arrivals };",
+    );
+    // The arcs and the per-place state of a scenario go by id.
+    expect(serve!.inputArcs[0]!.placeId).toBe("place-queue");
+    expect(effects).toEqual({ code: 5, unrewritten: [] });
+  });
+
+  it("carries the name of a parameter into every code of its net", () => {
+    const { sdcpn } = rename((net) => {
+      net.parameters[0]!.name = "pace";
+    });
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      "return input.Queue[0].wait > 2 ? parameters.pace : 0;",
+    );
+    expect(sdcpn.places[1]!.visualizerCode).toBe(
+      "return <b>{tokens[0].wait * parameters.pace}</b>;",
+    );
+    expect(sdcpn.differentialEquations[0]!.code).toBe(
+      "return { wait: parameters.pace };",
+    );
+    expect(sdcpn.metrics![0]!.code).toBe(
+      "return state.places.Queue.count * parameters.pace;",
+    );
+    // A component reads its own parameters.
+    expect(sdcpn.components![0]!.transitions[0]!.lambdaCode).toBe(
+      "return input.In.count * parameters.speed;",
+    );
+  });
+
+  it("carries the name of a parameter of a component into that component alone", () => {
+    const { sdcpn } = rename((net) => {
+      net.components![0]!.parameters[0]!.name = "pace";
+    });
+    expect(sdcpn.components![0]!.transitions[0]!.lambdaCode).toBe(
+      "return input.In.count * parameters.pace;",
+    );
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      createNet().transitions[0]!.lambdaCode,
+    );
+  });
+
+  it("carries the names of an instance and of a port into `<instance>::<port>`", () => {
+    const instance = rename((net) => {
+      net.componentInstances![0]!.name = "FrontDesk";
+    });
+    expect(instance.sdcpn.transitions[0]!.transitionKernelCode).toBe(
+      'return { Served: [{ wait: input.Queue[0].wait }], "FrontDesk::In": [{}] };',
+    );
+
+    const port = rename((net) => {
+      net.components![0]!.places[0]!.name = "Inbox";
+    });
+    expect(port.sdcpn.transitions[0]!.transitionKernelCode).toBe(
+      'return { Served: [{ wait: input.Queue[0].wait }], "Desk1::Inbox": [{}] };',
+    );
+    expect(port.sdcpn.components![0]!.transitions[0]!.lambdaCode).toBe(
+      "return input.Inbox.count * parameters.speed;",
+    );
+  });
+
+  it("carries the name of a token attribute into the code its tokens reach", () => {
+    const { sdcpn, effects } = rename((net) => {
+      net.types[0]!.elements[0]!.name = "waited";
+    });
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      "return input.Queue[0].waited > 2 ? parameters.service_rate : 0;",
+    );
+    expect(sdcpn.transitions[0]!.transitionKernelCode).toBe(
+      'return { Served: [{ waited: input.Queue[0].waited }], "Desk1::In": [{}] };',
+    );
+    expect(sdcpn.places[1]!.visualizerCode).toBe(
+      "return <b>{tokens[0].waited * parameters.service_rate}</b>;",
+    );
+    expect(sdcpn.differentialEquations[0]!.code).toBe(
+      "return { waited: parameters.service_rate };",
+    );
+    // Tokens of two types reach `Sort`, and only one of them renames `wait`.
+    expect(sdcpn.transitions[1]!.lambdaCode).toBe(
+      createNet().transitions[1]!.lambdaCode,
+    );
+    expect(effects.unrewritten).toEqual([
+      {
+        itemId: "transition-sort",
+        part: "lambda",
+        reason:
+          "Tokens of more than one type reach this code, and `wait` is not the same attribute in each, so the code was left as it is.",
+        names: [{ from: "wait", to: "waited" }],
+      },
+    ]);
+  });
+
+  it("follows an attribute into code two types reach when both rename it alike", () => {
+    const { sdcpn, effects } = rename((net) => {
+      net.types[0]!.elements[0]!.name = "waited";
+      net.types[1]!.elements[0]!.name = "waited";
+    });
+    expect(sdcpn.transitions[1]!.lambdaCode).toBe(
+      "return input.Queue[0].waited > input.Parcels[0].waited;",
+    );
+    expect(effects.unrewritten).toEqual([]);
+  });
+
+  it("carries the name of a scenario parameter into the code of its scenario", () => {
+    const { sdcpn } = rename((net) => {
+      net.scenarios![0]!.scenarioParameters[0]!.name = "visitors";
+    });
+    const [scenario] = sdcpn.scenarios!;
+    expect(scenario!.parameterOverrides).toEqual({
+      "parameter-rate": "scenario.visitors / 5",
+    });
+    expect(scenario!.initialState.content).toEqual({
+      "place-queue": "scenario.visitors",
+    });
+  });
+
+  it("follows the expressions and the shared columns of an ad-hoc scenario", () => {
+    const { sdcpn } = rename((net) => {
+      net.scenarios![0]!.initialState = {
+        type: "adhoc",
+        content: {
+          variables: [
+            {
+              name: "batch",
+              type: "integer",
+              expression: "parameters.service_rate * 2",
+              optimize: null,
+            },
+          ],
+          netParameters: [],
+          places: {
+            "place-queue": {
+              kind: "coloured",
+              variables: [],
+              rows: [
+                {
+                  kind: "template",
+                  count: { expression: "scenario.arrivals", optimize: null },
+                  cells: [{ expression: "i", optimize: null }],
+                },
+              ],
+              sharedColumns: { wait: { expression: "3", optimize: null } },
+            },
+          },
+        },
+      };
+      net.parameters[0]!.name = "pace";
+      net.scenarios![0]!.scenarioParameters[0]!.name = "visitors";
+      net.types[0]!.elements[0]!.name = "waited";
+    });
+    expect(sdcpn.scenarios![0]!.initialState.content).toEqual({
+      variables: [
+        {
+          name: "batch",
+          type: "integer",
+          expression: "parameters.pace * 2",
+          optimize: null,
+        },
+      ],
+      netParameters: [],
+      places: {
+        "place-queue": {
+          kind: "coloured",
+          variables: [],
+          rows: [
+            {
+              kind: "template",
+              count: { expression: "scenario.visitors", optimize: null },
+              cells: [{ expression: "i", optimize: null }],
+            },
+          ],
+          sharedColumns: { waited: { expression: "3", optimize: null } },
+        },
+      },
+    });
+  });
+
+  it("follows two names that trade places in one edit", () => {
+    const { sdcpn } = rename((net) => {
+      net.places[0]!.name = "Served";
+      net.places[1]!.name = "Queue";
+    });
+    expect(sdcpn.transitions[0]!.transitionKernelCode).toBe(
+      'return { Queue: [{ wait: input.Served[0].wait }], "Desk1::In": [{}] };',
+    );
+  });
+
+  it("does not follow a name that named more than one entity", () => {
+    const shared = createNet();
+    shared.places[1]!.name = "Queue";
+    const { sdcpn, effects } = rename((net) => {
+      net.places[1]!.name = "Lobby";
+    }, shared);
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      createNet().transitions[0]!.lambdaCode,
+    );
+    expect(effects.code).toBe(0);
+  });
+
+  it("does not follow an entity that takes a new id", () => {
+    const { sdcpn } = rename((net) => {
+      net.places[0] = { ...net.places[0]!, id: "place-lobby", name: "Lobby" };
+    });
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      createNet().transitions[0]!.lambdaCode,
+    );
+  });
+
+  it("lists code it cannot read to its end, and leaves it whole", () => {
+    const broken = createNet();
+    broken.transitions[0]!.lambdaCode = "return input.Queue[0].wait > `2";
+    const { sdcpn, effects } = rename((net) => {
+      net.places[0]!.name = "Lobby";
+    }, broken);
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      "return input.Queue[0].wait > `2",
+    );
+    expect(effects.unrewritten).toEqual([
+      {
+        itemId: "transition-serve",
+        part: "lambda",
+        reason:
+          "The code could not be read to its end, so it was left as it is.",
+        names: [{ from: "Queue", to: "Lobby" }],
+      },
+    ]);
+  });
+});

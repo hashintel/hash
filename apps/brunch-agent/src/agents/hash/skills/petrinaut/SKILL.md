@@ -103,7 +103,7 @@ Validate every code-writing change. After the step that writes code — lambda, 
 
 A `name` is what code reads, so it is an identifier of at most 32 characters, in the case of its kind. A place, transition, token type, differential equation, component, component instance, metric and scenario take PascalCase: a capital letter, then letters and digits (`TankLevel`, `Bay2`; never `Tank_Level` or `Last reading`). A parameter, a token type's element and a scenario parameter take snake_case (`arrival_rate`, `cut_out_level_m`). A change that carries any other name is refused. Text for a reader, with spaces and punctuation, goes in the optional `title`, which every one of these takes except an element and a scenario parameter; lists and charts show the title where there is one.
 
-Lambdas/kernels read `input.PlaceName`, metrics read `state.places.PlaceName.count`, and scenario code-mode initial state keys are place names. Renaming a place via `petrinaut_update_place` requires updating every dependent lambda, kernel, dynamics, metric, visualizer, and scenario in the same batch — otherwise you will silently break references.
+Lambdas/kernels read `input.PlaceName`, metrics read `state.places.PlaceName.count`, and scenario code-mode initial state keys are place names. A name is unique in its net, whatever the kind of the entity. Renaming a place, a parameter, a token attribute, a component instance or a scenario parameter through its `petrinaut_update_*` tool rewrites the code that reads it, in the same change: do not also rewrite that code for the rename. Removing an entity to add it again under another name loses that, and the code keeps the former name.
 
 ## Finishing a change
 
