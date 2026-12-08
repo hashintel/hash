@@ -93,7 +93,7 @@ const uncataloguedIntegrations: DisplayedIntegration[] = [
   {
     name: "Clay",
     summaryHtml:
-      "Company data for the enrichment steps of your flows, from your own Clay account",
+      "Company and person data for the enrichment steps of your flows, from your own Clay account",
     availability: "Available",
   },
 ];
