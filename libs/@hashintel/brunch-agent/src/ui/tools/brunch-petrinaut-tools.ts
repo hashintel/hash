@@ -26,8 +26,8 @@ import { summarizeApplyAutoLayout } from "../chat/ai-assistant-panel/tool-summar
 import {
   type DocumentRevision,
   documentRevisionOf,
-  type PositionedRevision,
-  positionedRevisionOf,
+  type WholeNetRevision,
+  wholeNetRevisionOf,
 } from "./shared/document-revision";
 
 import type { PetrinautAiAutomaticTool } from "../chat/ai-automatic-tool";
@@ -98,13 +98,11 @@ const currentRevision = (
   return definition === undefined ? undefined : documentRevisionOf(definition);
 };
 
-const currentPositionedRevision = (
+const currentWholeNetRevision = (
   handle: PetrinautDocHandle,
-): PositionedRevision | undefined => {
+): WholeNetRevision | undefined => {
   const definition = handle.doc();
-  return definition === undefined
-    ? undefined
-    : positionedRevisionOf(definition);
+  return definition === undefined ? undefined : wholeNetRevisionOf(definition);
 };
 
 /**
@@ -172,26 +170,26 @@ export const createCanonicalPetrinautHostTools = (
   input: CanonicalPetrinautHostToolsInput,
 ) => {
   const before = new Map<string, DocumentRevision>();
-  const positionedBefore = new Map<string, PositionedRevision>();
+  const wholeNetBefore = new Map<string, WholeNetRevision>();
   const stampBefore = (toolCallId: string, handle: PetrinautDocHandle) => {
     const revision = currentRevision(handle);
     if (revision === undefined) before.delete(toolCallId);
     else before.set(toolCallId, revision);
-    const positioned = currentPositionedRevision(handle);
-    if (positioned === undefined) positionedBefore.delete(toolCallId);
-    else positionedBefore.set(toolCallId, positioned);
+    const whole = currentWholeNetRevision(handle);
+    if (whole === undefined) wholeNetBefore.delete(toolCallId);
+    else wholeNetBefore.set(toolCallId, whole);
   };
   /**
-   * The net, positions included, as the model's last applied change left it,
-   * while the model has built it from empty in this page session with nothing
-   * else changing it in between. Unset otherwise; replay seeds nothing, since
+   * The whole net, positions and descriptions included, as the model's last
+   * applied change left it, while the model has built it from empty in this
+   * page session with nothing else changing it in between. Unset otherwise; replay seeds nothing, since
    * history records no positions.
    */
-  let modelBuiltNet: PositionedRevision | undefined;
+  let modelBuiltNet: WholeNetRevision | undefined;
   /** Whether the net had no nodes when each prepared call started. */
   const emptyBefore = new Map<string, boolean>();
   /**
-   * The document's changes while a prepared call runs, positions included,
+   * The document's changes while a prepared call runs, as whole-net revisions,
    * so the call's own commit can be told from anyone else's. One call at a
    * time changes the net, so a new one stops any watch left by a call that
    * failed before it reported.
@@ -199,7 +197,7 @@ export const createCanonicalPetrinautHostTools = (
   let watch:
     | {
         readonly toolCallId: string;
-        readonly changes: PositionedRevision[];
+        readonly changes: WholeNetRevision[];
         readonly stop: () => void;
       }
     | undefined;
@@ -214,9 +212,9 @@ export const createCanonicalPetrinautHostTools = (
   };
   const watchChanges = (toolCallId: string, handle: PetrinautDocHandle) => {
     stopWatch();
-    const changes: PositionedRevision[] = [];
+    const changes: WholeNetRevision[] = [];
     const stop = handle.subscribe(({ next }) => {
-      changes.push(positionedRevisionOf(next));
+      changes.push(wholeNetRevisionOf(next));
     });
     watch = { toolCallId, changes, stop };
   };
@@ -235,14 +233,14 @@ export const createCanonicalPetrinautHostTools = (
     readonly toolCallId: string;
     readonly toolName: string | undefined;
     readonly output: unknown;
-    readonly changes: readonly PositionedRevision[] | undefined;
+    readonly changes: readonly WholeNetRevision[] | undefined;
   }) => {
-    const from = positionedBefore.get(toolCallId);
+    const from = wholeNetBefore.get(toolCallId);
     // Never started on the net (declined, or replayed): nothing to record.
     if (from === undefined) return;
     if (changes === undefined) {
       // Unwatched: nothing can tell its change from anyone else's.
-      if (currentPositionedRevision(input.handle) !== from)
+      if (currentWholeNetRevision(input.handle) !== from)
         modelBuiltNet = undefined;
       return;
     }
@@ -428,7 +426,7 @@ export const createCanonicalPetrinautHostTools = (
     },
     /**
      * Whether the model built the net from empty in this page session and it
-     * is, node positions included, exactly as the model's last applied change
+     * is, positions, descriptions and appearance included, exactly as the model's last applied change
      * left it. False until the model starts a net from empty here, and while
      * anything else's change stands; an undo or redo that brings the net back
      * to exactly the model's makes it true again. A model change on top of
@@ -437,7 +435,7 @@ export const createCanonicalPetrinautHostTools = (
      */
     netIsAsModelBuiltIt: (): boolean =>
       modelBuiltNet !== undefined &&
-      currentPositionedRevision(input.handle) === modelBuiltNet,
+      currentWholeNetRevision(input.handle) === modelBuiltNet,
     /**
      * Forgets the model's changes, so the net counts as not built by the
      * model until it builds one from empty again.

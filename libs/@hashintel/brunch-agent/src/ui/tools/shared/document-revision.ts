@@ -14,12 +14,10 @@ export const documentRevisionOf = (definition: SDCPN): DocumentRevision =>
   hashPetrinautDocument(definition, { exclude: petrinautNonSemanticParts });
 
 /**
- * Content hash of a net definition with its layout but without descriptions,
- * appearance or metadata, so moving a node changes it.
+ * Content hash of the whole net definition, so any change to it changes it:
+ * a move, a description, a colour or metadata as much as a new node.
  */
-export type PositionedRevision = string;
+export type WholeNetRevision = string;
 
-export const positionedRevisionOf = (definition: SDCPN): PositionedRevision =>
-  hashPetrinautDocument(definition, {
-    exclude: petrinautNonSemanticParts.filter((part) => part !== "layout"),
-  });
+export const wholeNetRevisionOf = (definition: SDCPN): WholeNetRevision =>
+  hashPetrinautDocument(definition);

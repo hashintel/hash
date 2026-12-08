@@ -426,6 +426,33 @@ describe("whether the model built the net from empty, with nothing else since", 
     expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
+  test.each<{
+    part: string;
+    change: (definition: SDCPN) => void;
+  }>([
+    {
+      part: "a description",
+      change: (definition) => {
+        for (const netPlace of definition.places) {
+          netPlace.description = "Customers waiting to be served.";
+        }
+      },
+    },
+    {
+      part: "how a node looks",
+      change: (definition) => {
+        for (const netPlace of definition.places) {
+          netPlace.showAsInitialState = true;
+        }
+      },
+    },
+  ])("is false after the person only changes $part", ({ change }) => {
+    const net = setup();
+    addByModel(net, "create");
+    net.instance.handle.change(change);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
   test("stays false when the model changes the net after the person has", () => {
     const net = setup();
     addByModel(net, "create");

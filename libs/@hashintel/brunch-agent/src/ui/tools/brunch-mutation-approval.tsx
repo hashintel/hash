@@ -277,7 +277,7 @@ const asksBeforeLayout = (input: unknown): boolean =>
  * Whether the user approves a call first: every call of a tool that removes
  * what the user built; an auto layout the agent asks about first, or one on
  * a net the agent didn't build from empty in this page session or that
- * anything else has changed since, positions included;
+ * anything else has changed since, moves and descriptions included;
  * and a call of an update that would take arcs or fusion memberships off
  * `definition`, the open document. With none open there is nothing to take.
  */
@@ -511,8 +511,8 @@ const saveNotStarted = (reason: string): HashSaveOutcome => ({
  * settle the same way without a card. `readDefinition` reads the open
  * document as the call's turn finds it, which says what an update would take
  * with it; `netIsAsModelBuiltIt` says whether the agent built the net from
- * empty in this page session with nothing else changing it, positions
- * included. A refused auto layout, denied or stopped, calls
+ * empty in this page session with nothing else changing it, moves and
+ * descriptions included. A refused auto layout, denied or stopped, calls
  * `forgetModelChange`, so every later one asks until the agent builds a net
  * from empty again.
  */
