@@ -79,10 +79,6 @@ const noBlocks: readonly ConversationBlock[] = [];
  */
 const keepMessage = (message: ThreadMessageLike) => message;
 
-/**
- * Builds assistant-ui's runtime over a `ConversationSource` and mounts the
- * host's blocks as tool and data UIs.
- */
 export const ConversationRuntimeProvider = ({
   source,
   blocks = noBlocks,

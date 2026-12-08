@@ -261,7 +261,7 @@ test("sending from the composer reaches actions.send with its text", async () =>
   expect(source.actions.send).toHaveBeenCalledWith({ text: "Hello" });
 });
 
-test("a send while a reply runs does not reach actions.send", async () => {
+test("a composer send while a reply runs does not reach actions.send", async () => {
   const source = fixedSource({
     ...view,
     messages: [],
