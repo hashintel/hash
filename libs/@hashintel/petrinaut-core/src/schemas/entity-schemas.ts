@@ -206,7 +206,7 @@ export const colorElementSchema = z
 export const placeSchema = z
   .strictObject({
     id: idSchema,
-    name: entityNameSchema.meta({
+    name: entityNameSchema("place").meta({
       description:
         "PascalCase identifier used DIRECTLY in user code: lambdas and kernels reference input/output places as `input.PlaceName` and `{ PlaceName: [...] }`, metrics access them as `state.places.PlaceName.count`, scenario code-mode initial state keys are place names, and visualizer scope is implicitly per-place. Renaming a place breaks every code reference, so rename only when you also update dependent lambda/kernel/dynamics/metric/visualizer/scenario code in the same batch.",
     }),
@@ -455,7 +455,7 @@ export const componentReferenceSchema = z
 export const componentInstanceSchema = z
   .strictObject({
     id: idSchema,
-    name: entityNameSchema.meta({
+    name: entityNameSchema("componentInstance").meta({
       description:
         "PascalCase name for the component instance (e.g. MainProcessor, Ward2). Used as a code-level identifier.",
     }),

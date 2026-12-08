@@ -187,7 +187,7 @@ export const ComponentInstanceMainContent: React.FC = () => {
           label="Name"
           sourceId={instance.id}
           sourceValue={instance.name}
-          validate={validateEntityName}
+          validate={(value) => validateEntityName("componentInstance", value)}
           onCommit={(name) =>
             updateComponentInstance({
               instanceId: instance.id,

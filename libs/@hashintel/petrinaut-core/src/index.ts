@@ -840,7 +840,22 @@ export {
   displayNameSchema,
   validateDisplayName,
 } from "./validation/display-name";
-export { entityNameSchema, validateEntityName } from "./validation/entity-name";
+export {
+  ENTITY_NAME_MAX_LENGTH,
+  entityNameCases,
+  entityNameKindLabel,
+  entityNameKinds,
+  entityNameSchema,
+  formatEntityName,
+  isEntityName,
+  isReservedEntityName,
+  newEntityName,
+  uniqueEntityName,
+  validateEntityName,
+  type EntityNameCase,
+  type EntityNameKind,
+  type EntityNameValidation,
+} from "./validation/entity-name";
 export {
   cloneUserKeyedRecord,
   createUserKeyedRecord,
