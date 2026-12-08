@@ -106,6 +106,7 @@ export const ConversationRuntimeProvider = ({
     messages,
     convertMessage: keepMessage,
     isRunning: view.isRunning,
+    isSendDisabled: view.isRunning,
     onNew: async (message) => actions.send({ text: textOf(message) }),
     onCancel: view.mayStop ? async () => actions.stop() : undefined,
     onRespondToToolApproval: (response) =>
