@@ -119,7 +119,6 @@ export interface BrunchHostSave {
 }
 
 type ApprovalPolicy<Kind extends ApprovalOptionKind = ApprovalOptionKind> = {
-  /** The answers a call of the tool offers. */
   readonly options: readonly Kind[];
   readonly stoppedReason: string;
   readonly deniedReason: string;
