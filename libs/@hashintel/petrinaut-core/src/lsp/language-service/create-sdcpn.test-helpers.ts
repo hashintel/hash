@@ -36,7 +36,7 @@ export function createSDCPN(options?: {
       iconSlug: type.iconSlug ?? "circle",
       displayColor: type.displayColor ?? "#FF0000",
       elements: (type.elements ?? []).map((el, elIndex) => ({
-        elementId: el.elementId ?? `element_${elIndex + 1}`,
+        id: el.id ?? `element_${elIndex + 1}`,
         name: el.name ?? `element${elIndex + 1}`,
         type: el.type ?? "real",
       })),
@@ -73,8 +73,7 @@ export function createSDCPN(options?: {
     })),
     parameters: parameters.map((param, index) => ({
       id: param.id ?? `param_${index + 1}`,
-      name: param.name ?? `Param${index + 1}`,
-      variableName: param.variableName ?? `param${index + 1}`,
+      name: param.name ?? `param${index + 1}`,
       type: param.type ?? "real",
       defaultValue: param.defaultValue ?? "0",
     })),

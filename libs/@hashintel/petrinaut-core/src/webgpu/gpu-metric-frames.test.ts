@@ -115,7 +115,7 @@ describe("toGpuMetricSpecs", () => {
 
     expect(result).toMatchObject({ ok: false });
     expect(result.ok ? "" : result.reason).toMatch(
-      /^Metric "Average machine damage" cannot be translated to WGSL: `\.concat` joins the tokens of two places, which the shader reads one place at a time\.$/,
+      /^Metric "AverageMachineDamage" cannot be translated to WGSL: `\.concat` joins the tokens of two places, which the shader reads one place at a time\.$/,
     );
   });
 
@@ -128,7 +128,7 @@ describe("toGpuMetricSpecs", () => {
     expect(result).toStrictEqual({
       ok: false,
       reason:
-        'Metric "Infected Fraction" was compiled without its HIR tree, which the GPU shader is generated from; compile with includeHir.',
+        'Metric "InfectedFraction" was compiled without its HIR tree, which the GPU shader is generated from; compile with includeHir.',
     });
   });
 
@@ -153,7 +153,7 @@ describe("toGpuMetricSpecs", () => {
     expect(result).toStrictEqual({
       ok: false,
       reason:
-        'The GPU backend does not aggregate metrics over time yet; metric "Infected Fraction" uses a time aggregation.',
+        'The GPU backend does not aggregate metrics over time yet; metric "InfectedFraction" uses a time aggregation.',
     });
   });
 
@@ -197,7 +197,7 @@ describe("toGpuMetricFrames", () => {
     expect(frames).toStrictEqual([
       {
         metricId: "metric__infected_fraction",
-        label: "Infected Fraction",
+        label: "InfectedFraction",
         outputType: "distribution",
         frameNumber: 3,
         time: 1.5,

@@ -139,7 +139,8 @@ export const productionMachines: { title: string; petriNetDefinition: SDCPN } =
       transitions: [
         {
           id: "transition__76f23aa1-404a-4696-ac14-5a634af01221",
-          name: "Production Success",
+          name: "ProductionSuccess",
+          title: "Production Success",
           description:
             "The batch completes once transformation progress reaches 100%: a good product ships and the machine returns to the available pool, keeping its wear.",
           inputArcs: [
@@ -176,7 +177,8 @@ return {
         },
         {
           id: "transition__b524484d-263e-4065-b8b2-7a8e49529260",
-          name: "Machine Fail",
+          name: "MachineFail",
+          title: "Machine Fail",
           description:
             "A producing machine breaks down, ruining the batch. The hazard is the damage ratio raised to the 100th power, so failure is rare until a machine is badly worn.",
           inputArcs: [
@@ -216,7 +218,8 @@ return {
         },
         {
           id: "transition__c4b30ba4-da08-4407-b97b-41e2db5d6879",
-          name: "Start Production",
+          name: "StartProduction",
+          title: "Start Production",
           description:
             "Pairs one unit of raw material with an idle machine and starts a batch, resetting the machine's transformation progress to zero.",
           inputArcs: [
@@ -256,7 +259,8 @@ return {
         },
         {
           id: "transition__cc61df1f-00f3-456f-8a80-03e8b68f3007",
-          name: "Finish Repair",
+          name: "FinishRepair",
+          title: "Finish Repair",
           description:
             "Once the repair dynamics have driven a machine's damage to zero, it returns to the available pool fully repaired.",
           inputArcs: [
@@ -288,7 +292,8 @@ return {
         },
         {
           id: "transition__11f0b21a-d0f2-4bd5-b4c1-d23627f921c5",
-          name: "Call Technician",
+          name: "CallTechnician",
+          title: "Call Technician",
           description:
             "Dispatches a technician for a broken machine (starting 10 distance units away) and queues the machine for repair.",
           inputArcs: [
@@ -325,7 +330,8 @@ return {
         },
         {
           id: "transition__514730c0-7ac5-47d5-8def-91446a248a83",
-          name: "Technician Ready",
+          name: "TechnicianReady",
+          title: "Technician Ready",
           description:
             "A travelling technician arrives on site (remaining distance zero) and becomes available for repair work.",
           inputArcs: [
@@ -356,7 +362,8 @@ return {
         },
         {
           id: "transition__0efcd1bf-b1ff-466f-8a8f-c329ddce0ce8",
-          name: "Start Repair",
+          name: "StartRepair",
+          title: "Start Repair",
           description:
             "Pairs an available technician with a waiting machine and begins working its damage back down.",
           inputArcs: [
@@ -403,7 +410,7 @@ return {
           displayColor: "#3b82f6",
           elements: [
             {
-              elementId: "element__1762560152725_3",
+              id: "element__1762560152725_3",
               name: "machine_damage_ratio",
               type: "real",
             },
@@ -411,19 +418,20 @@ return {
         },
         {
           id: "type__1762560154179",
-          name: "Machine Producing Product",
+          name: "MachineProducingProduct",
+          title: "Machine Producing Product",
           description:
             "A machine mid-batch: its damage ratio plus the batch's transformation progress (complete at 1).",
           iconSlug: "circle",
           displayColor: "#733bf6ff",
           elements: [
             {
-              elementId: "element__1762560154179_2",
+              id: "element__1762560154179_2",
               name: "machine_damage_ratio",
               type: "real",
             },
             {
-              elementId: "element__1762560154179_3",
+              id: "element__1762560154179_3",
               name: "transformation_progress",
               type: "real",
             },
@@ -438,7 +446,7 @@ return {
           displayColor: "#3bf689ff",
           elements: [
             {
-              elementId: "element__1762560159263_2",
+              id: "element__1762560159263_2",
               name: "distance_to_site",
               type: "real",
             },
@@ -448,7 +456,8 @@ return {
       differentialEquations: [
         {
           id: "5bfea547-faaf-4626-8662-6400d07c049e",
-          name: "Reparation Dynamics",
+          name: "ReparationDynamics",
+          title: "Reparation Dynamics",
           colorId: "type__1762560152725",
           arity: 1,
           code: `// Applies to machines in the MachinesBeingRepaired place. Dynamics return the
@@ -460,7 +469,8 @@ return {
         },
         {
           id: "ca26e5e2-0373-46a9-920e-a6eacadd92e8",
-          name: "Production Dynamics",
+          name: "ProductionDynamics",
+          title: "Production Dynamics",
           colorId: "type__1762560154179",
           arity: 1,
           code: `// Applies to machines actively producing (the MachinesProducing place).
@@ -475,7 +485,8 @@ return {
         },
         {
           id: "887245c3-183c-4dac-a1aa-d602d21b6450",
-          name: "Technician Travel Dynamics",
+          name: "TechnicianTravelDynamics",
+          title: "Technician Travel Dynamics",
           colorId: "type__1762560159263",
           arity: 1,
           code: `// Applies to technicians in the TechniciansComing place. They close the gap
@@ -489,15 +500,15 @@ return {
       parameters: [
         {
           id: "param__damage_per_second",
-          name: "Damage Per Second",
-          variableName: "damage_per_second",
+          name: "damage_per_second",
+          title: "Damage Per Second",
           type: "real",
           defaultValue: "0.05",
         },
         {
           id: "param__damage_reparation_per_second",
-          name: "Damage Reparation Per Second",
-          variableName: "damage_reparation_per_second",
+          name: "damage_reparation_per_second",
+          title: "Damage Reparation Per Second",
           type: "real",
           defaultValue: "0.333",
         },
@@ -505,13 +516,15 @@ return {
       metrics: [
         {
           id: "metric__good_products",
-          name: "Good products",
+          name: "GoodProducts",
+          title: "Good products",
           description: "Cumulative count of products that passed and shipped.",
           code: `return state.places.GoodProduct.count;`,
         },
         {
           id: "metric__defective_products",
-          name: "Defective products",
+          name: "DefectiveProducts",
+          title: "Defective products",
           description: "Cumulative count of products that came out defective.",
           code: `return state.places.BadProduct.count;`,
         },
@@ -527,7 +540,8 @@ return total === 0 ? 1 : good / total;`,
         },
         {
           id: "metric__machines_down",
-          name: "Machines down",
+          name: "MachinesDown",
+          title: "Machines down",
           description:
             "Machines that are broken, waiting for a technician, or being repaired (i.e. not producing).",
           code: `return (
@@ -538,7 +552,8 @@ return total === 0 ? 1 : good / total;`,
         },
         {
           id: "metric__average_machine_damage",
-          name: "Average machine damage",
+          name: "AverageMachineDamage",
+          title: "Average machine damage",
           description:
             "Mean damage ratio across machines that are available or currently producing.",
           code: `const fleet = state.places.AvailableMachines.tokens.concat(
@@ -551,13 +566,29 @@ return fleet.reduce((sum, m) => sum + m.machine_damage_ratio, 0) / fleet.length;
       scenarios: [
         {
           id: "scenario__default_production",
-          name: "Default Production",
+          name: "DefaultProduction",
+          title: "Default Production",
           description:
             "Configurable raw material, machine count, and initial machine damage.",
           scenarioParameters: [
-            { type: "integer", identifier: "raw_material", default: 10 },
-            { type: "integer", identifier: "machines_count", default: 3 },
-            { type: "ratio", identifier: "initial_machine_damage", default: 0 },
+            {
+              id: "scenario__default_production__param__raw_material",
+              type: "integer",
+              name: "raw_material",
+              default: 10,
+            },
+            {
+              id: "scenario__default_production__param__machines_count",
+              type: "integer",
+              name: "machines_count",
+              default: 3,
+            },
+            {
+              id: "scenario__default_production__param__initial_machine_damage",
+              type: "ratio",
+              name: "initial_machine_damage",
+              default: 0,
+            },
           ],
           parameterOverrides: {},
           initialState: {

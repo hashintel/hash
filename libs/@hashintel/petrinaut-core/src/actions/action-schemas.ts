@@ -81,7 +81,7 @@ export const colorUpdateSchema = colorSchema
   });
 
 export const colorElementUpdateSchema = colorElementSchema
-  .omit({ elementId: true })
+  .omit({ id: true })
   .partial()
   .meta({
     description:
@@ -158,16 +158,6 @@ export const componentUpdateSchema = componentSchema
   .meta({
     description:
       "Fields to assign to an existing component. Omitted fields are left unchanged.",
-  });
-
-export const fusionUpdateSchema = fusionSchema
-  .omit({ id: true, members: true })
-  .partial()
-  // A fusion always has a name: an update changes it or leaves it out.
-  .extend({ name: fusionSchema.shape.name.exactOptional() })
-  .meta({
-    description:
-      "Fields to assign to an existing fusion. Members change through `addFusionMember`, `removeFusionMember` and `replaceFusionMember`.",
   });
 
 const targetComponentIdSchema = idSchema.nullable().optional().meta({
@@ -494,7 +484,7 @@ export const mutationActionInputSchemas = {
   addScenario: simulationScenarioSchema.meta({
     description: [
       "Add a simulation scenario.",
-      "Include `scenarioParameters` for key user-tunable assumptions (reference them in expressions as `scenario.<identifier>`).",
+      "Include `scenarioParameters` for key user-tunable assumptions (reference them in expressions as `scenario.<name>`).",
       "`parameterOverrides` keys MUST be existing net-level parameter IDs; omit the field entirely when nothing is overridden.",
       "`initialState.content` keys are place IDs when `type` is `per_place`, but place NAMES when `type` is `code` (note the asymmetry).",
       "Never author `initialState.type` `adhoc` — that variant belongs to the in-app form; use `per_place` or `code`.",
@@ -565,23 +555,10 @@ export const mutationActionInputSchemas = {
     })
     .meta({ description: "Remove a component instance." }),
   addFusion: fusionSchema
-    .extend({
-      name: fusionSchema.shape.name.optional(),
-      targetComponentId: targetComponentIdSchema,
-    })
+    .extend({ targetComponentId: targetComponentIdSchema })
     .meta({
       description:
-        "Fuse a place of the net with ports of its component instances, or ports with each other, so they are one place in simulation. Without a `name`, the fusion is named `Fusion N`, with the lowest number no fusion of the net uses. A member already in another fusion of the same net brings that fusion's members along, and that fusion is removed.",
-    }),
-  updateFusion: z
-    .strictObject({
-      fusionId: idSchema,
-      update: fusionUpdateSchema,
-      targetComponentId: targetComponentIdSchema,
-    })
-    .meta({
-      description:
-        "Rename a fusion or change its description. A fusion keeps a name: an empty one is refused.",
+        "Fuse a place of the net with ports of its component instances, or ports with each other, so they are one place in simulation. A member already in another fusion of the same net brings that fusion's members along, and that fusion is removed.",
     }),
   removeFusion: z
     .strictObject({

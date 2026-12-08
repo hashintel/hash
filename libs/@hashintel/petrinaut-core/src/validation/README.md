@@ -5,11 +5,19 @@ role: Structural validators and record-key guards for user-authored SDCPN identi
 
 # validation/
 
-Structural integrity validators for SDCPN entities. These enforce naming
-conventions (PascalCase for places/transitions, lower_snake_case for parameter
-variable names) using Zod schemas with pure-function wrappers.
+Structural integrity validators for SDCPN entities.
 
-Currently used by the property-panel UI components to validate on blur.
+`entity-name.ts` holds the rule for the `name` of each kind of object: PascalCase
+for places, transitions, component instances, token types, differential
+equations, components, metrics and scenarios, and snake_case for parameters,
+token attributes and scenario parameters, 32 characters at most. `validateEntityName`
+checks a text, `formatEntityName` and `uniqueEntityName` turn any text into a
+free name, and `entityNameSchema` is the Zod schema the entity schemas use, so
+an action refuses a name that breaks the rule. The property panels call the
+same functions on blur.
+
+`title.ts` holds the optional free text a reader sees in place of the name,
+and `entityLabel`, which gives the title or, without one, the name.
 
 `record-keys.ts` guards records keyed by user-authored strings: the
 `DANGEROUS_RECORD_KEYS` list (`Object.prototype` member names), prototype-free
@@ -19,6 +27,5 @@ file-import and simulation boundaries use to reject hostile identifiers.
 [Untrusted names](doc:core.validation/untrusted-names) says what a hostile
 name does to a plain object and where each guard sits.
 
-**@todo FE-521:** These validators should also be enforced in `MutationProvider`
-(as a safety net) and surfaced in the Diagnostics tab (so that files
-loaded with pre-existing invalid names show warnings).
+**@todo FE-521:** A file loaded with a name that breaks the rule should show a
+warning in the Diagnostics tab.

@@ -67,7 +67,7 @@ const createSDCPN = (
       name: "Token",
       iconSlug: "circle",
       displayColor: "#808080",
-      elements: [{ elementId: "element-1", name: "x", type: "real" }],
+      elements: [{ id: "element-1", name: "x", type: "real" }],
     },
   ],
   differentialEquations: [],
@@ -155,7 +155,7 @@ const createComponentPortSDCPN = (
           name: "Token",
           iconSlug: "circle",
           displayColor: "#808080",
-          elements: [{ elementId: "element-1", name: "x", type: "real" }],
+          elements: [{ id: "element-1", name: "x", type: "real" }],
         },
       ],
       differentialEquations: [],
@@ -580,7 +580,6 @@ describe("transition logic availability", () => {
       fusions: [
         {
           id: "fusion-1",
-          name: "Fusion-1",
           members: [
             { kind: "place", placeId: "place-1" },
             {
@@ -627,7 +626,7 @@ const tokenType: SDCPN["types"][number] = {
   name: "Token",
   iconSlug: "circle",
   displayColor: "#808080",
-  elements: [{ elementId: "element-1", name: "x", type: "real" }],
+  elements: [{ id: "element-1", name: "x", type: "real" }],
 };
 
 const placeOf = (
@@ -750,7 +749,6 @@ const createComposedSDCPN = (): SDCPN => ({
   fusions: [
     {
       id: "fusion-1",
-      name: "Fusion",
       members: [
         { kind: "place", placeId: "typed" },
         {

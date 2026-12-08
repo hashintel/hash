@@ -318,9 +318,7 @@ describe("normalizeSDCPN composition fields", () => {
       transitions: [],
       components: [],
       componentInstances: [],
-      fusions: [
-        { id: "f", name: "F", members: [{ kind: "place", placeId: "p" }] },
-      ],
+      fusions: [{ id: "f", members: [{ kind: "place", placeId: "p" }] }],
       implementations: [
         { interface: { id: "stage" }, component: { id: "fast" } },
       ],
@@ -337,7 +335,6 @@ describe("normalizeSDCPN composition fields", () => {
     expect(result.fusions).toEqual([
       {
         id: toPetrinautId("f"),
-        name: "F",
         members: [{ kind: "place", placeId: toPetrinautId("p") }],
       },
     ]);

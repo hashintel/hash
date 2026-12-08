@@ -78,7 +78,6 @@ const sourceDocument = {
       fusions: [
         {
           id: "fusion2",
-          name: "Fusion 2",
           members: [
             { kind: "place", placeId: "inner1" },
             {
@@ -103,7 +102,6 @@ const sourceDocument = {
   fusions: [
     {
       id: "fusion1",
-      name: "Fusion 1",
       members: [
         { kind: "place", placeId: "p1" },
         {
@@ -142,6 +140,97 @@ describe("serializeSDCPN", () => {
     if (!reimported.ok) return;
     expect(reimported.sdcpn).toEqual(sdcpn);
     expect(reimported.hadMissingPositions).toBe(false);
+  });
+
+  it("keeps the title of each kind of object through a file", () => {
+    const titled = <Item extends object>(item: Item, title: string) => ({
+      ...item,
+      title,
+    });
+    const parsed = parseSDCPNFile({
+      ...sourceDocument,
+      places: sourceDocument.places.map((place) => titled(place, "A place")),
+      transitions: sourceDocument.transitions.map((transition) =>
+        titled(transition, "A transition"),
+      ),
+      types: [
+        titled(
+          {
+            id: "type1",
+            name: "Part",
+            iconSlug: "circle",
+            displayColor: "#FF0000",
+            elements: [{ id: "element1", name: "mass", type: "real" }],
+          },
+          "A type",
+        ),
+      ],
+      differentialEquations: [
+        titled(
+          { id: "equation1", name: "Cooling", colorId: "type1", code: "" },
+          "An equation",
+        ),
+      ],
+      parameters: [
+        titled(
+          { id: "parameter1", name: "rate", type: "real", defaultValue: "1" },
+          "A parameter",
+        ),
+      ],
+      components: sourceDocument.components.map((component) =>
+        titled(component, "A component"),
+      ),
+      componentInstances: sourceDocument.componentInstances.map((instance) =>
+        titled(instance, "An instance"),
+      ),
+      scenarios: [
+        titled(
+          {
+            id: "scenario1",
+            name: "Baseline",
+            scenarioParameters: [],
+            parameterOverrides: {},
+            initialState: { type: "per_place", content: {} },
+          },
+          "A scenario",
+        ),
+      ],
+      metrics: [
+        titled({ id: "metric1", name: "Stock", code: "return 1;" }, "A metric"),
+      ],
+    });
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+
+    const reimported = parseSDCPNDocument(
+      serializeSDCPN({ petriNetDefinition: parsed.sdcpn, title: "Test Net" }),
+    );
+
+    expect(reimported.ok && reimported.sdcpn).toEqual(parsed.sdcpn);
+    expect(
+      [
+        parsed.sdcpn.places,
+        parsed.sdcpn.transitions,
+        parsed.sdcpn.types,
+        parsed.sdcpn.differentialEquations,
+        parsed.sdcpn.parameters,
+        parsed.sdcpn.components ?? [],
+        parsed.sdcpn.componentInstances ?? [],
+        parsed.sdcpn.scenarios ?? [],
+        parsed.sdcpn.metrics ?? [],
+      ].map((items) => items[0]?.title),
+    ).toEqual([
+      "A place",
+      "A transition",
+      "A type",
+      "An equation",
+      "A parameter",
+      "A component",
+      "An instance",
+      "A scenario",
+      "A metric",
+    ]);
   });
 
   it("serializes to JSON on request and round-trips through parseSDCPNDocument", () => {
@@ -267,19 +356,17 @@ describe("serializeSDCPN", () => {
     expect(parsed.ok).toBe(true);
   });
 
-  it("refuses a fusion without a name", () => {
+  it("reads a fusion an older build wrote with a name, and drops the name", () => {
     const parsed = parseSDCPNFile({
       ...sourceDocument,
-      fusions: sourceDocument.fusions.map(
-        ({ name: _name, ...unnamed }) => unnamed,
-      ),
+      fusions: sourceDocument.fusions.map((fusion) => ({
+        ...fusion,
+        name: "Belt",
+        description: "Carries parts between stages",
+      })),
     });
 
-    expect(parsed).toEqual({
-      ok: false,
-      error:
-        "Invalid SDCPN file: fusions.0.name: Invalid input: expected string, received undefined",
-    });
+    expect(parsed).toEqual(parseSDCPNFile(sourceDocument));
   });
 
   it("reads a fusion the editor would refuse, for the checks to report", () => {

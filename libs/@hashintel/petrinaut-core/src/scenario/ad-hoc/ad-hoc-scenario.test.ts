@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { scenarioParameterIdFromName } from "../../document/petrinaut-id";
 import { walkHir } from "../../hir/hir";
 import { lowerScenarioToHir } from "../../hir/scenario";
 import { scenarioSchema } from "../../schemas/scenario-schema";
@@ -44,15 +45,15 @@ const context: AdHocSynthesisContext = {
   netParameters: [
     {
       id: "param-rate",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1.5",
     },
     {
       id: "param-lanes",
-      name: "Lanes",
-      variableName: "lanes",
+      name: "lanes",
+      title: "Lanes",
       type: "integer",
       defaultValue: "4",
     },
@@ -82,8 +83,8 @@ const context: AdHocSynthesisContext = {
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "e1", name: "pressure", type: "real" },
-        { elementId: "e2", name: "worn", type: "boolean" },
+        { id: "e1", name: "pressure", type: "real" },
+        { id: "e2", name: "worn", type: "boolean" },
       ],
     },
   ],
@@ -597,7 +598,7 @@ describe("synthesizeAdHocOptimization", () => {
     }
 
     const identifiers = outcome.output.scenario.scenarioParameters
-      .map((parameter) => parameter.identifier)
+      .map((parameter) => parameter.name)
       .sort();
     expect(identifiers).toEqual([
       "adhoc_Pumps_r0_pressure",
@@ -681,7 +682,7 @@ describe("synthesizeAdHocOptimization", () => {
     }
     const byName = new Map(
       outcome.output.scenario.scenarioParameters.map((parameter) => [
-        parameter.identifier,
+        parameter.name,
         parameter.default,
       ]),
     );
@@ -715,7 +716,7 @@ describe("synthesizeAdHocOptimization", () => {
       return;
     }
     const identifiers = outcome.output.scenario.scenarioParameters.map(
-      (parameter) => parameter.identifier,
+      (parameter) => parameter.name,
     );
     expect(identifiers).toContain("adhoc_Pumps_col_pressure");
     expect(identifiers).not.toContain("adhoc_Pumps_r0_pressure");
@@ -840,7 +841,7 @@ describe("synthesizeAdHocOptimization", () => {
     }
     // rate defaults to 1.5, so the expression evaluates to 4.5.
     const parameter = outcome.output.scenario.scenarioParameters.find(
-      (candidate) => candidate.identifier === "adhoc_count_Queue",
+      (candidate) => candidate.name === "adhoc_count_Queue",
     );
     expect(parameter?.default).toBe(5);
   });
@@ -853,7 +854,7 @@ describe("synthesizeAdHocOptimization", () => {
           ...context.types[0]!,
           elements: [
             ...context.types[0]!.elements,
-            { elementId: "e3", name: "label", type: "string" },
+            { id: "e3", name: "label", type: "string" },
           ],
         },
       ],
@@ -1195,7 +1196,12 @@ describe("exposed variables", () => {
     state.variables = [{ ...state.variables[0]!, exposed: true }];
     const outcome = synthesizeAdHocScenario(state, context);
     expect(scenarioOf(outcome).scenarioParameters).toEqual([
-      { type: "real", identifier: "base_pressure", default: 3 },
+      {
+        type: "real",
+        id: scenarioParameterIdFromName("base_pressure"),
+        name: "base_pressure",
+        default: 3,
+      },
     ]);
     const byDefault = compiled(outcome);
     expect(byDefault.initialState["place-pumps"]).toEqual([
@@ -1243,14 +1249,12 @@ describe("exposed variables", () => {
     }
     expect(
       optimization.output.scenario.scenarioParameters.map(
-        (parameter) => parameter.identifier,
+        (parameter) => parameter.name,
       ),
     ).toEqual(["adhoc_var_net_basePressure"]);
     const plain = synthesizeAdHocScenario(state, context);
     expect(
-      scenarioOf(plain).scenarioParameters.map(
-        (parameter) => parameter.identifier,
-      ),
+      scenarioOf(plain).scenarioParameters.map((parameter) => parameter.name),
     ).toEqual(["base_pressure"]);
   });
 
@@ -1323,7 +1327,7 @@ describe("persisted ad-hoc scenarios", () => {
     }
     return {
       id: "scenario-adhoc",
-      name: "Persisted ad-hoc",
+      name: "PersistedAdHoc",
       scenarioParameters: synthesized.scenario.scenarioParameters,
       parameterOverrides: synthesized.scenario.parameterOverrides,
       initialState: { type: "adhoc", content: state },
@@ -1474,7 +1478,12 @@ describe("ratio Variables", () => {
       synthesizeAdHocScenario(withFill({ exposed: true }), context),
     );
     expect(scenario.scenarioParameters).toEqual([
-      { type: "ratio", identifier: "fill", default: 0.25 },
+      {
+        type: "ratio",
+        id: scenarioParameterIdFromName("fill"),
+        name: "fill",
+        default: 0.25,
+      },
     ]);
   });
 
@@ -1604,7 +1613,12 @@ describe("constant evaluation", () => {
       context,
     );
     expect(scenarioOf(outcome).scenarioParameters).toEqual([
-      { type: "real", identifier: "scaled", default: 4 },
+      {
+        type: "real",
+        id: scenarioParameterIdFromName("scaled"),
+        name: "scaled",
+        default: 4,
+      },
     ]);
   });
 
@@ -1638,7 +1652,12 @@ describe("constant evaluation", () => {
       context,
     );
     expect(scenarioOf(outcome).scenarioParameters).toEqual([
-      { type: "real", identifier: "population", default: 1_000_000 },
+      {
+        type: "real",
+        id: scenarioParameterIdFromName("population"),
+        name: "population",
+        default: 1_000_000,
+      },
     ]);
   });
 
@@ -1653,7 +1672,12 @@ describe("constant evaluation", () => {
       context,
     );
     expect(scenarioOf(outcome).scenarioParameters).toEqual([
-      { type: "real", identifier: "wrapped", default: 4 },
+      {
+        type: "real",
+        id: scenarioParameterIdFromName("wrapped"),
+        name: "wrapped",
+        default: 4,
+      },
     ]);
   });
 });

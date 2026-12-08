@@ -28,7 +28,7 @@ const type1: Color = {
   name: "Type1",
   iconSlug: "circle",
   displayColor: "#FF0000",
-  elements: [{ elementId: "e1", name: "x", type: "real" }],
+  elements: [{ id: "e1", name: "x", type: "real" }],
 };
 
 const type2: Color = {
@@ -37,8 +37,8 @@ const type2: Color = {
   iconSlug: "square",
   displayColor: "#00FF00",
   elements: [
-    { elementId: "e1", name: "x", type: "real" },
-    { elementId: "e2", name: "y", type: "real" },
+    { id: "e1", name: "x", type: "real" },
+    { id: "e2", name: "y", type: "real" },
   ],
 };
 

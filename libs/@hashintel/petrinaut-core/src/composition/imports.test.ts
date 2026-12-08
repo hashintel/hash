@@ -89,7 +89,7 @@ describe("describeImports", () => {
             parameters: [
               expect.objectContaining({
                 id: toPetrinautId("rate"),
-                variableName: "rate",
+                name: "rate",
               }),
             ],
           },

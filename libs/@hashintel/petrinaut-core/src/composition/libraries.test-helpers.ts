@@ -2,8 +2,8 @@ import type { Library, LibraryParameter, LibraryTokenType } from "./libraries";
 
 const rate: LibraryParameter = {
   id: "rate",
-  name: "Rate",
-  variableName: "rate",
+  name: "rate",
+  title: "Rate",
   type: "real",
   defaultValue: "1",
 };
@@ -135,7 +135,7 @@ export const tankLibrary = (
             name: "Fluid",
             iconSlug: "circle",
             displayColor: "#1E90FF",
-            elements: [{ elementId: "amount", ...element }],
+            elements: [{ id: "amount", ...element }],
           },
         ],
         differentialEquations: [

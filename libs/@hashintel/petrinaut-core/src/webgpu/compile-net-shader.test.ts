@@ -252,7 +252,7 @@ describe("compileNetShader", () => {
           name: "Item",
           iconSlug: "circle",
           displayColor: "#0f0",
-          elements: [{ elementId: "v", name: "v", type: "real" }],
+          elements: [{ id: "v", name: "v", type: "real" }],
         },
       ],
       places: [
@@ -608,7 +608,7 @@ describe("state layout offsets", () => {
         name: "Tank",
         iconSlug: "circle",
         displayColor: "#3366ff",
-        elements: [{ elementId: "el__level", name: "level", type: "real" }],
+        elements: [{ id: "el__level", name: "level", type: "real" }],
       },
     ],
     places: sir.places.map((place, index) =>

@@ -97,7 +97,7 @@ export const cloneUserKeyedRecord = <T>(
 ): Record<string, T> => Object.assign(createUserKeyedRecord<T>(), source);
 
 export type DangerousSdcpnKey = {
-  /** Human-readable location, e.g. `transition id` or `parameter variable name`. */
+  /** Human-readable location, e.g. `transition id` or `parameter name`. */
   location: string;
   key: string;
 };
@@ -138,7 +138,7 @@ const collectNetKeys = (
   }
   for (const parameter of net.parameters) {
     check(found, `${scope}parameter id`, parameter.id);
-    check(found, `${scope}parameter variable name`, parameter.variableName);
+    check(found, `${scope}parameter name`, parameter.name);
   }
   for (const instance of net.componentInstances ?? []) {
     check(found, `${scope}component instance id`, instance.id);
@@ -146,7 +146,7 @@ const collectNetKeys = (
 };
 
 /**
- * Collects every identity string of an SDCPN (ids, parameter variable names,
+ * Collects every identity string of an SDCPN (ids, parameter names,
  * colour element names) that would collide with `Object.prototype` when used
  * as a record key. Empty result means the definition is safe to key records
  * by.
@@ -162,7 +162,7 @@ export const findDangerousSdcpnKeys = (sdcpn: SDCPN): DangerousSdcpnKey[] => {
   for (const scenario of sdcpn.scenarios ?? []) {
     check(found, "scenario id", scenario.id);
     for (const parameter of scenario.scenarioParameters) {
-      check(found, "scenario parameter identifier", parameter.identifier);
+      check(found, "scenario parameter name", parameter.name);
     }
   }
   for (const component of sdcpn.components ?? []) {

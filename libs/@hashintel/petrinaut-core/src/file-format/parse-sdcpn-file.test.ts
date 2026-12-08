@@ -89,8 +89,8 @@ describe("parseSDCPNFile", () => {
           parameters: [
             {
               id: "parameter",
-              name: "Parameter",
-              variableName: "parameter",
+              name: "parameter",
+              title: "Parameter",
               type,
               defaultValue,
             },
@@ -612,7 +612,7 @@ describe("parseSDCPNFile", () => {
           {
             id: "c1",
             name: "Color",
-            elements: [{ elementId: "e1", name: "val", type: "real" }],
+            elements: [{ id: "e1", name: "val", type: "real" }],
           },
         ],
       });
@@ -629,7 +629,7 @@ describe("parseSDCPNFile", () => {
           {
             id: "c1",
             name: "Color",
-            elements: [{ elementId: "e1", name: "val", type: "real" }],
+            elements: [{ id: "e1", name: "val", type: "real" }],
           },
         ],
       });
@@ -750,7 +750,7 @@ describe("parseSDCPNFile", () => {
           {
             id: "c1",
             name: "Colour 1",
-            elements: [{ elementId: "e1", name: "constructor", type: "real" }],
+            elements: [{ id: "e1", name: "constructor", type: "real" }],
           },
         ],
       });
@@ -767,7 +767,7 @@ describe("parseSDCPNFile", () => {
           {
             id: "c1",
             name: "Colour 1",
-            elements: [{ elementId: "e1", name: "constructor", type: "real" }],
+            elements: [{ id: "e1", name: "constructor", type: "real" }],
           },
         ],
       });

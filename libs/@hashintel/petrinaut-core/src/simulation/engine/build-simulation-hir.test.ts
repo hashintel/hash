@@ -22,9 +22,9 @@ const sdcpn: SDCPN = {
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [
-        { elementId: "e1", name: "x", type: "real" },
-        { elementId: "e2", name: "v", type: "real" },
-        { elementId: "e3", name: "generation", type: "integer" },
+        { id: "e1", name: "x", type: "real" },
+        { id: "e2", name: "v", type: "real" },
+        { id: "e3", name: "generation", type: "integer" },
       ],
     },
   ],
@@ -42,15 +42,15 @@ const sdcpn: SDCPN = {
   parameters: [
     {
       id: "param1",
-      name: "Spring constant",
-      variableName: "k",
+      name: "k",
+      title: "Spring constant",
       type: "real",
       defaultValue: "2",
     },
     {
       id: "param2",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "5",
     },

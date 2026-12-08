@@ -107,8 +107,8 @@ describe("checkSDCPN", () => {
           },
         ],
         parameters: [
-          { id: "p1", variableName: "alpha", type: "real" },
-          { id: "p2", variableName: "enabled", type: "boolean" },
+          { id: "p1", name: "alpha", type: "real" },
+          { id: "p2", name: "enabled", type: "boolean" },
         ],
         differentialEquations: [
           {
@@ -251,7 +251,7 @@ describe("checkSDCPN", () => {
             elements: [{ name: "x", type: "real" }],
           },
         ],
-        parameters: [{ id: "p1", variableName: "alpha", type: "real" }],
+        parameters: [{ id: "p1", name: "alpha", type: "real" }],
         differentialEquations: [
           {
             colorId: "color1",
@@ -651,7 +651,7 @@ return [{ v: b.x - a.x }];`),
                 name: "Component Color",
                 iconSlug: "circle",
                 displayColor: "#ff0000",
-                elements: [{ elementId: "x", name: "x", type: "real" }],
+                elements: [{ id: "x", name: "x", type: "real" }],
               },
             ],
             places: [
@@ -914,7 +914,7 @@ return [{ v: b.x - a.x }];`),
           { id: "place1", name: "Source", colorId: "color1" },
           { id: "place2", name: "Target", colorId: "color1" },
         ],
-        parameters: [{ id: "p1", variableName: "multiplier", type: "real" }],
+        parameters: [{ id: "p1", name: "multiplier", type: "real" }],
         transitions: [
           {
             id: "t1",
@@ -1125,7 +1125,7 @@ return [{ v: b.x - a.x }];`),
                 name: "Component Color",
                 iconSlug: "circle",
                 displayColor: "#ff0000",
-                elements: [{ elementId: "x", name: "x", type: "real" }],
+                elements: [{ id: "x", name: "x", type: "real" }],
               },
             ],
             places: [
@@ -1672,8 +1672,8 @@ return [{ v: b.x - a.x }];`),
         parameters: [
           {
             id: "param1",
-            name: "Rate",
-            variableName: "rate",
+            name: "rate",
+            title: "Rate",
             type: "real",
             defaultValue: "1",
           },
@@ -1715,8 +1715,8 @@ return { Target: [{ x: source.x + parameters.rate }] };`,
         parameters: [
           {
             id: "param1",
-            name: "Rate",
-            variableName: "rate",
+            name: "rate",
+            title: "Rate",
             type: "real",
             defaultValue: "1",
           },
@@ -1845,7 +1845,7 @@ return true;`;
         places: [
           { id: "place1", name: "Space", colorId: "color1", visualizerCode },
         ],
-        parameters: [{ id: "p1", variableName: "radius", type: "real" }],
+        parameters: [{ id: "p1", name: "radius", type: "real" }],
       });
 
     it("passes a visualizer that draws the place's tokens with its parameters", () => {

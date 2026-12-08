@@ -11,7 +11,7 @@ import type { PhysicalKind } from "./type-policies";
 type ColorElement = Color["elements"][number];
 
 const element = (type: ColorElementType): ColorElement => ({
-  elementId: `${type}_element`,
+  id: `${type}_element`,
   name: `${type}_element`,
   type,
 });

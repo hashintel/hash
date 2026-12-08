@@ -3,7 +3,7 @@ import { remapPlaceDynamics } from "../document/place-dynamics";
 import { createUserKeyedRecord, getOwn } from "../validation/record-keys";
 import { applyFusions, type FusionGroup } from "./apply-fusions";
 import { checkImplementation, indexImplementation } from "./check-interfaces";
-import { equationKey, fusionMemberIssues } from "./fusions";
+import { equationKey, fusionLabel, fusionMemberIssues } from "./fusions";
 import {
   bindingKey,
   describeMissingComponent,
@@ -70,10 +70,10 @@ const deriveInstanceParameterValues = (
   parameters: readonly Parameter[],
   parameterValuesById: Record<ID, string>,
 ): ParameterValues => {
-  // Keyed by parameter variable names from the net definition: no prototype.
+  // Keyed by parameter names from the net definition: no prototype.
   const values: ParameterValues = createUserKeyedRecord();
   for (const parameter of parameters) {
-    values[parameter.variableName] = coerceParameterValue(
+    values[parameter.name] = coerceParameterValue(
       parameter,
       getOwn(parameterValuesById, parameter.id),
     );
@@ -349,16 +349,17 @@ const collectFusionGroups = ({
   // anchors, into one place.
   const fusedEndpoints = new Set<string>();
   for (const fusion of net.fusions ?? []) {
-    const label = `\`${fusion.name}\``;
+    const name = fusionLabel(ctx.source, net, fusion) ?? "";
+    const label = `The fusion of \`${name}\``;
     if (fusionMemberIssues(fusion.members).multipleAnchors) {
       throw new Error(
-        `Fusion ${label} holds more than one place of its net: they would become one place.`,
+        `${label} holds more than one place of its net: they would become one place.`,
       );
     }
     for (const key of new Set(fusion.members.map(getArcEndpointKey))) {
       if (fusedEndpoints.has(key)) {
         throw new Error(
-          `Fusion ${label} shares a member with another fusion of its net: a place or port belongs to one fusion.`,
+          `${label} shares a member with another fusion of its net: a place or port belongs to one fusion.`,
         );
       }
       fusedEndpoints.add(key);
@@ -370,18 +371,18 @@ const collectFusionGroups = ({
           net,
           path,
           endpoint: member,
-          referrer: `Fusion ${label}`,
+          referrer: label,
         }).placeId;
       }
       const placeId = placeIdMap.get(member.placeId);
       if (placeId === undefined) {
         throw new Error(
-          `Fusion ${label} references place ID \`${member.placeId}\` which does not exist in its net.`,
+          `${label} references place ID \`${member.placeId}\` which does not exist in its net.`,
         );
       }
       return placeId;
     });
-    ctx.fusionGroups.push({ name: fusion.name, placeIds });
+    ctx.fusionGroups.push({ name, placeIds });
   }
 };
 
@@ -509,7 +510,7 @@ const flattenNet = ({
     // The instance's values are keyed by the declared component's parameter
     // ids, and a parameter it leaves alone has the declared default: what the
     // instance's properties show. The running component's parameters of the
-    // same variable names take them, and its other parameters keep their own.
+    // same names take them, and its other parameters keep their own.
     const runningParameterValues = Object.fromEntries(
       declared.parameters.map((parameter) => [
         parameterId(parameter.id),

@@ -30,6 +30,7 @@ export {
   generatePetrinautId,
   isPetrinautId,
   petrinautIdSchema,
+  scenarioParameterIdFromName,
   toPetrinautId,
 } from "./document/petrinaut-id";
 export {
@@ -252,6 +253,7 @@ export {
   findFusionWithMember,
   fusionAnchor,
   fusionHub,
+  fusionLabel,
   resolveFusionMember,
 } from "./composition/fusions";
 export type { FusionNet, ResolvedFusionMember } from "./composition/fusions";
@@ -837,10 +839,6 @@ export type {
 
 // --- Validation: core.validation ---
 export {
-  displayNameSchema,
-  validateDisplayName,
-} from "./validation/display-name";
-export {
   ENTITY_NAME_MAX_LENGTH,
   entityNameCases,
   entityNameKindLabel,
@@ -866,7 +864,7 @@ export {
   isDangerousRecordKey,
   type DangerousSdcpnKey,
 } from "./validation/record-keys";
-export { validateVariableName } from "./validation/variable-name";
+export { entityLabel, titleSchema } from "./validation/title";
 
 // --- AI prompt and tool schemas, also the `./ai` entry: core ---
 export {

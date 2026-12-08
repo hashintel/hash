@@ -9,6 +9,7 @@ import type { Scenario, SDCPN } from "../types/sdcpn";
 const outbreakScenario = ({
   id,
   name,
+  title,
   description,
   population,
   initiallyInfected,
@@ -17,6 +18,7 @@ const outbreakScenario = ({
 }: {
   id: string;
   name: string;
+  title?: string;
   description: string;
   population: number;
   initiallyInfected: number;
@@ -25,12 +27,19 @@ const outbreakScenario = ({
 }): Scenario => ({
   id,
   name,
+  ...(title === undefined ? {} : { title }),
   description,
   scenarioParameters: [
-    { type: "integer", identifier: "population", default: population },
     {
+      id: `${id}__param__population`,
       type: "integer",
-      identifier: "initially_infected",
+      name: "population",
+      default: population,
+    },
+    {
+      id: `${id}__param__initially_infected`,
+      type: "integer",
+      name: "initially_infected",
       default: initiallyInfected,
     },
   ],
@@ -171,15 +180,15 @@ return parameters.gamma * input.Infected.count;`,
       parameters: [
         {
           id: "param__beta",
-          name: "Infection rate constant (beta)",
-          variableName: "beta",
+          name: "beta",
+          title: "Infection rate constant (beta)",
           type: "real",
           defaultValue: "0.003",
         },
         {
           id: "param__gamma",
-          name: "Recovery rate constant (gamma)",
-          variableName: "gamma",
+          name: "gamma",
+          title: "Recovery rate constant (gamma)",
           type: "real",
           defaultValue: "0.1",
         },
@@ -197,7 +206,8 @@ return parameters.gamma * input.Infected.count;`,
         }),
         outbreakScenario({
           id: "scenario__below_threshold",
-          name: "Below threshold",
+          name: "BelowThreshold",
+          title: "Below threshold",
           description:
             "R₀ = 0.8: each case infects fewer than one other, so the outbreak fades out.",
           population: 100,
@@ -215,7 +225,8 @@ return parameters.gamma * input.Infected.count;`,
         },
         {
           id: "metric__attack_rate",
-          name: "Attack rate",
+          name: "AttackRate",
+          title: "Attack rate",
           description: "Share of the population infected so far.",
           code: `const s = state.places.Susceptible.count;
 const total = s + state.places.Infected.count + state.places.Recovered.count;

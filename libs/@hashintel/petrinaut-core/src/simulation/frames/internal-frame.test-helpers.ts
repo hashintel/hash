@@ -27,7 +27,7 @@ export type ColorElement = Color["elements"][number];
 
 /** Shorthand for `real` elements with the given names. */
 export const realElements = (...names: string[]): ColorElement[] =>
-  names.map((name) => ({ elementId: name, name, type: "real" as const }));
+  names.map((name) => ({ id: name, name, type: "real" as const }));
 
 /**
  * One place's fixture: either a coloured place with token records, or an

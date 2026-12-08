@@ -7,8 +7,8 @@ sidebar_order: 10
 import { Lanes } from "@diagrams/lanes";
 import { Sequence } from "@diagrams/sequence";
 
-Every identity string in a net is user-authored: parameter variable names,
-colour element names, scenario parameter identifiers, and entity ids.
+Every identity string in a net is user-authored: parameter names,
+colour element names, scenario parameter names, and entity ids.
 Imported `.petrinaut` files, hosts and assistants can supply any string as an
 id. Loading converts each id to a UUID with `canonicalizePetrinautIds`, so an
 id such as `__proto__` is replaced before any record is keyed by it. Names are
@@ -60,7 +60,7 @@ Two concrete failures this caused before the guards existed:
         },
         {
           label: "Editor validators",
-          note: "`variableNameSchema`, colour element and scenario identifier schemas",
+          note: "`entityNameSchema` refuses a reserved name for every kind of object",
           accent: "ui",
         },
       ],

@@ -1,6 +1,7 @@
 import { canonicalizePetrinautIds } from "../document/petrinaut-id";
 import { migrateLegacyComponentKeys } from "./legacy/migrate-legacy-component-keys";
 import { migrateLegacyDynamics } from "./legacy/migrate-legacy-dynamics";
+import { migrateLegacyNameKeys } from "./legacy/migrate-legacy-name-keys";
 
 import type {
   ArcEndpoint,
@@ -64,6 +65,7 @@ export type SDCPNInput = {
 export type SDCPNPlaceInput = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   x: number;
   y: number;
@@ -109,6 +111,7 @@ export type SDCPNOutputArcInput = SDCPNArcEndpointInput & {
 export type SDCPNTransitionInput = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   metadata?: Transition["metadata"];
   inputArcs: SDCPNInputArcInput[];
@@ -154,15 +157,19 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  * current shape first ({@link migrateLegacyDynamics}): stored data may still
  * link an equation from the place and omit the equation's arity. So is one
  * saved before its components went by that name
- * ({@link migrateLegacyComponentKeys}).
+ * ({@link migrateLegacyComponentKeys}), and one saved before a parameter's
+ * `variableName` was its `name` ({@link migrateLegacyNameKeys}).
  */
 export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
-  const input = migrateLegacyDynamics(migrateLegacyComponentKeys(rawInput));
+  const input = migrateLegacyDynamics(
+    migrateLegacyNameKeys(migrateLegacyComponentKeys(rawInput)),
+  );
   const result: SDCPN = {
     places: input.places.map((place) => {
       const normalized: SDCPN["places"][number] = {
         id: place.id,
         name: place.name,
+        ...(place.title === undefined ? {} : { title: place.title }),
         colorId: place.colorId ?? null,
         dynamicsEnabled: place.dynamicsEnabled ?? false,
         x: place.x,
@@ -195,6 +202,7 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
       const normalized: SDCPN["transitions"][number] = {
         id: transition.id,
         name: transition.name,
+        ...(transition.title === undefined ? {} : { title: transition.title }),
         inputArcs: transition.inputArcs.map((arc): InputArc => ({
           ...arcEndpointFields(arc),
           weight: arc.weight ?? 1,

@@ -161,8 +161,8 @@ export type ComponentIndex = {
   ports: () => readonly Place[];
   /** The id of its port of each name: of two ports with one name, the last. */
   portIdsByName: () => ReadonlyMap<string, ID>;
-  /** The id of its parameter of each variable name: of two with one, the last. */
-  parameterIdsByVariableName: () => ReadonlyMap<string, ID>;
+  /** The id of its parameter of each name: of two with one, the last. */
+  parameterIdsByName: () => ReadonlyMap<string, ID>;
 };
 
 export const indexComponent = (component: Component): ComponentIndex => {
@@ -175,14 +175,8 @@ export const indexComponent = (component: Component): ComponentIndex => {
     portIdsByName: once(
       () => new Map(ports().map(({ name, id }) => [name, id])),
     ),
-    parameterIdsByVariableName: once(
-      () =>
-        new Map(
-          component.parameters.map(({ variableName, id }) => [
-            variableName,
-            id,
-          ]),
-        ),
+    parameterIdsByName: once(
+      () => new Map(component.parameters.map(({ name, id }) => [name, id])),
     ),
   };
 };
@@ -385,15 +379,15 @@ export const mapInterfacePorts = (
 ): Map<ID, ID> =>
   matchIds(iface.ports(), implementation.portIdsByName(), ({ name }) => name);
 
-/** The implementation's parameter for each of the interface's, matched by variable name. */
+/** The implementation's parameter for each of the interface's, matched by name. */
 export const mapInterfaceParameters = (
   iface: Pick<Component, "parameters">,
-  implementation: Pick<ComponentIndex, "parameterIdsByVariableName">,
+  implementation: Pick<ComponentIndex, "parameterIdsByName">,
 ): Map<ID, ID> =>
   matchIds(
     iface.parameters,
-    implementation.parameterIdsByVariableName(),
-    ({ variableName }) => variableName,
+    implementation.parameterIdsByName(),
+    ({ name }) => name,
   );
 
 /**

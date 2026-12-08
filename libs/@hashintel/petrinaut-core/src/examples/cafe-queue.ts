@@ -180,22 +180,22 @@ return {
     parameters: [
       {
         id: "param__arrival_rate",
-        name: "Arrival Rate",
-        variableName: "arrival_rate",
+        name: "arrival_rate",
+        title: "Arrival Rate",
         type: "real",
         defaultValue: "1.2",
       },
       {
         id: "param__begin_rate",
-        name: "Begin Service Rate",
-        variableName: "begin_rate",
+        name: "begin_rate",
+        title: "Begin Service Rate",
         type: "real",
         defaultValue: "0.4",
       },
       {
         id: "param__service_rate",
-        name: "Service Rate",
-        variableName: "service_rate",
+        name: "service_rate",
+        title: "Service Rate",
         type: "real",
         defaultValue: "0.5",
       },
@@ -203,12 +203,23 @@ return {
     scenarios: [
       {
         id: "scenario__morning_rush",
-        name: "Morning Rush",
+        name: "MorningRush",
+        title: "Morning Rush",
         description:
           "A backlog of 12 customers hits 3 staff at the default rates. Sweep arrival_rate against service_rate to find where the queue stops growing.",
         scenarioParameters: [
-          { type: "real", identifier: "arrival_rate", default: 1.2 },
-          { type: "real", identifier: "service_rate", default: 0.5 },
+          {
+            id: "scenario__morning_rush__param__arrival_rate",
+            type: "real",
+            name: "arrival_rate",
+            default: 1.2,
+          },
+          {
+            id: "scenario__morning_rush__param__service_rate",
+            type: "real",
+            name: "service_rate",
+            default: 0.5,
+          },
         ],
         parameterOverrides: {
           param__arrival_rate: "scenario.arrival_rate",

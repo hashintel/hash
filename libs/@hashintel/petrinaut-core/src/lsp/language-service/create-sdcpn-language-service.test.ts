@@ -103,8 +103,8 @@ describe("SDCPNLanguageServer completions", () => {
       { id: "place2", name: "Target", colorId: "color1" },
     ],
     parameters: [
-      { id: "p1", variableName: "alpha", type: "real" as const },
-      { id: "p2", variableName: "enabled", type: "boolean" as const },
+      { id: "p1", name: "alpha", type: "real" as const },
+      { id: "p2", name: "enabled", type: "boolean" as const },
     ],
     transitions: [
       {
@@ -435,9 +435,7 @@ describe("SDCPNLanguageServer completions", () => {
           elements: [{ name: "velocity", type: "real" as const }],
         },
       ],
-      parameters: [
-        { id: "p1", variableName: "gravity", type: "real" as const },
-      ],
+      parameters: [{ id: "p1", name: "gravity", type: "real" as const }],
       differentialEquations: [
         {
           id: "de1",

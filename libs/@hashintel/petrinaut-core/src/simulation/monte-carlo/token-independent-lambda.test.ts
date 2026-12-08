@@ -23,7 +23,7 @@ const sdcpn: SDCPN = {
       name: "Item",
       iconSlug: "circle",
       displayColor: "#00FF00",
-      elements: [{ elementId: "v", name: "v", type: "real" }],
+      elements: [{ id: "v", name: "v", type: "real" }],
     },
   ],
   places: [
@@ -69,8 +69,8 @@ const sdcpn: SDCPN = {
   parameters: [
     {
       id: "rate",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "2",
     },
