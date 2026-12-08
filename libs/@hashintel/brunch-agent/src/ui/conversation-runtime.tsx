@@ -24,29 +24,48 @@ export type ConversationExtras = ConversationView & {
   readonly actions: ConversationActions;
 };
 
-const approvalOptionKinds: readonly string[] = [
-  "allow-once",
-  "allow-always",
-  "reject-once",
-] satisfies readonly ApprovalOptionKind[];
+/** Each kind's decision, against which a response's `approved` is checked. */
+const approvedByKind: Record<ApprovalOptionKind, boolean> = {
+  "allow-once": true,
+  "allow-always": true,
+  "reject-once": false,
+};
 
-const isApprovalOptionKind = (value: string): value is ApprovalOptionKind =>
-  approvalOptionKinds.includes(value);
-
-/** `toThreadMessages` gives each approval the call's id and each option its kind as id. */
-const toApprovalResponse = ({
-  approvalId,
-  approved,
-  optionId,
-}: RespondToToolApprovalOptions) => ({
-  toolCallId: approvalId,
-  kind:
-    optionId !== undefined && isApprovalOptionKind(optionId)
-      ? optionId
-      : approved
-        ? ("allow-once" as const)
-        : ("reject-once" as const),
-});
+/**
+ * Resolves a response to one of the options its call offers, or throws.
+ * `toThreadMessages` gives each approval the call's id and each option its kind
+ * as id. A response without an option id stands for `allow-once` or
+ * `reject-once`, which the call must also offer.
+ */
+const toApprovalResponse = (
+  calls: ConversationView["calls"],
+  { approvalId, approved, optionId }: RespondToToolApprovalOptions,
+) => {
+  const call = calls[approvalId];
+  if (call?.status !== "awaiting-consent") {
+    throw new Error(
+      `Tool call "${approvalId}" is not awaiting consent; its status is ${call?.status ?? "absent"}`,
+    );
+  }
+  const { options } = call.approval;
+  const answered = optionId ?? (approved ? "allow-once" : "reject-once");
+  const kind = options.find((offered) => offered === answered);
+  if (kind === undefined) {
+    throw new Error(
+      `Tool call "${approvalId}" offers ${JSON.stringify(options)}, but was answered ${
+        optionId === undefined
+          ? `approved: ${approved} with no option, which stands for "${answered}"`
+          : `with option "${answered}"`
+      }`,
+    );
+  }
+  if (approvedByKind[kind] !== approved) {
+    throw new Error(
+      `Tool call "${approvalId}" was answered approved: ${approved}, but its option "${kind}" decides approved: ${approvedByKind[kind]}`,
+    );
+  }
+  return { toolCallId: approvalId, kind };
+};
 
 const textOf = (message: AppendMessage) =>
   message.content
@@ -103,7 +122,7 @@ export const ConversationRuntimeProvider = ({
     onNew: async (message) => actions.send({ text: textOf(message) }),
     onCancel: view.mayStop ? async () => actions.stop() : undefined,
     onRespondToToolApproval: (response) =>
-      actions.respondToApproval(toApprovalResponse(response)),
+      actions.respondToApproval(toApprovalResponse(view.calls, response)),
     extras,
   });
   return (
