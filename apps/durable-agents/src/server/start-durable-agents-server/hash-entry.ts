@@ -15,7 +15,7 @@
  *    `{ actorKey }`, uncached, and needs no conversation.
  * 4. Ownership, on every route that names a conversation: the instance ID it
  *    names (`POST /chat`'s body `id`, else the `:id` of `/chat/:id/…` and of
- *    the browser-call routes) must be `flueConversationIdWeb` of the
+ *    the browser-call routes) must be `flueConversationId` of the
  *    session's actor and the raw conversation ID in `brunchHeaders.conversation`,
  *    and `brunchHeaders.web` must name a web. 401 without either header, 400
  *    for one longer than 256 characters, 403 for another instance; a chat
@@ -30,20 +30,17 @@
  * recorded one, or a conversation with none recorded (`admitConversation`),
  * before the request watches it or an open recovers or resumes its work.
  */
-import { timingSafeEqual } from "node:crypto";
-
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 
+import { brunchHeaders, brunchRoutes } from "@hashintel/brunch-agent";
 import {
-  brunchHeaders,
-  brunchRoutes,
-  flueConversationIdWeb,
-} from "@hashintel/brunch-agent";
-import {
+  exactHttpOrigin,
   hashSessionActor,
   hashTurnLimit,
+  ownsFlueInstance,
+  parseCorsAllowedOrigins,
   type SessionActorCache,
   type SessionCheckWarning,
   type TurnWindows,
@@ -83,65 +80,33 @@ const maxHeaderLength = 256;
 const unauthorized = { error: "unauthorized" } as const;
 const forbidden = { error: "forbidden" } as const;
 
-// Exact origins only, checked before WHATWG URL parsing forgives a malformed one.
-const exactHttpOriginPattern =
-  /^https?:\/\/(?:\[[0-9a-f:.]+\]|[^\s:/?#@\\*]+)(?::[0-9]+)?\/?$/iu;
-
-/** `value` as an HTTP(S) origin; `undefined` when it is anything more or less. */
-const originOf = (value: string): string | undefined => {
-  if (!exactHttpOriginPattern.test(value)) return undefined;
-  try {
-    const url = new URL(value);
-    return url.username === "" && url.password === "" && url.origin !== "null"
-      ? url.origin
-      : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 /**
  * The entry's configuration from the process environment, both required:
  * `API_ORIGIN`, hash-api's origin, and `BRUNCH_HASH_CORS_ALLOWED_ORIGINS`,
- * comma-separated exact HTTP(S) origins (no wildcards, as Brunch's HASH
- * route reads them). Anything else throws.
+ * comma-separated exact HTTP(S) origins, parsed as Brunch's HASH route parses
+ * them (`parseCorsAllowedOrigins`, no wildcards). Brunch's route reads a
+ * blank list as no cross-origin access; this server has no other callers, so
+ * it requires one. Anything else throws.
  */
 export const hashEntryFromEnvironment = (
   environment: Environment,
 ): HashEntryConfig => {
-  const apiOrigin = originOf(environment[variables.apiOrigin]?.trim() ?? "");
+  const apiOrigin = exactHttpOrigin(
+    environment[variables.apiOrigin]?.trim() ?? "",
+  );
   if (apiOrigin === undefined)
     throw new Error(
       `Set ${variables.apiOrigin} to hash-api's HTTP(S) origin; HASH's entry checks sessions there.`,
     );
-  const entries = (environment[variables.allowedOrigins] ?? "")
-    .split(",")
-    .map((entry) => entry.trim());
-  const allowedOrigins = entries.map(originOf);
-  if (
-    entries.every((entry) => entry === "") ||
-    allowedOrigins.some((origin) => origin === undefined)
-  )
+  const allowedOrigins = parseCorsAllowedOrigins(
+    environment[variables.allowedOrigins],
+    { variable: variables.allowedOrigins, wildcards: false },
+  );
+  if (allowedOrigins.length === 0)
     throw new Error(
       `Set ${variables.allowedOrigins} to comma-separated exact HTTP(S) origins: the HASH pages that may call with their session.`,
     );
-  return {
-    apiOrigin,
-    allowedOrigins: [...new Set(allowedOrigins as string[])],
-  };
-};
-
-/** Whether `instanceId` is the instance of `conversationId` for `actorKey`, compared in constant time. */
-const ownsInstance = async (
-  actorKey: string,
-  conversationId: string,
-  instanceId: string,
-) => {
-  const expected = Buffer.from(
-    await flueConversationIdWeb({ actorKey, conversationId }),
-  );
-  const named = Buffer.from(instanceId);
-  return named.length === expected.length && timingSafeEqual(named, expected);
+  return { apiOrigin, allowedOrigins };
 };
 
 /** A header's trimmed value; `undefined` when absent or blank. */
@@ -211,7 +176,7 @@ export const createHashEntry = ({
       const instanceId = await instanceOf(request);
       if (
         typeof instanceId !== "string" ||
-        !(await ownsInstance(actorKey, conversationId, instanceId))
+        !ownsFlueInstance({ actorKey, conversationId }, instanceId)
       )
         return request.json(forbidden, 403);
       return next();

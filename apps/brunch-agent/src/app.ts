@@ -20,6 +20,7 @@ import {
 import {
   hashSessionActor,
   hashTurnLimit,
+  parseCorsAllowedOrigins,
   type TurnWindows,
 } from "@hashintel/brunch-agent/server";
 import { getLatestNetDefinitionToolName } from "@hashintel/petrinaut-core";
@@ -39,10 +40,7 @@ import {
 import { healthHandler } from "./server/health.ts";
 import { assetHandler } from "./server/http/assets.ts";
 import { createBrowserCallRouter } from "./server/http/browser-calls.ts";
-import {
-  createAgentCors,
-  parseCorsAllowedOrigins,
-} from "./server/http/cors.ts";
+import { createAgentCors } from "./server/http/cors.ts";
 import { agentOwnershipGuard } from "./server/http/ownership.ts";
 import { logger } from "./server/logger.ts";
 import { createModelCallScope } from "./server/model-call-scope.ts";
@@ -297,7 +295,10 @@ const app = new Hono();
 // The website's agents answer its browsers' JavaScript without credentials;
 // the HASH agent answers only HASH's origins, which send the user's session.
 const agentCors = createAgentCors(
-  parseCorsAllowedOrigins(process.env[brunchEnv.corsAllowedOrigins]),
+  parseCorsAllowedOrigins(process.env[brunchEnv.corsAllowedOrigins], {
+    variable: brunchEnv.corsAllowedOrigins,
+    wildcards: true,
+  }),
 );
 const hashCors = createAgentCors(
   parseCorsAllowedOrigins(process.env[brunchEnv.hashCorsAllowedOrigins], {
