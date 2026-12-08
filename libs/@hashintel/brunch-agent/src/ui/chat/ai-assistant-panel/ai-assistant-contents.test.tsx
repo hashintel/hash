@@ -2770,6 +2770,77 @@ describe("AiAssistantContents", () => {
     window.requestAnimationFrame = originalRequestAnimationFrame;
   });
 
+  test("takes a reader scrolled up to the end when they type an answer a pending question takes", async () => {
+    const question = definePetrinautAiInteractiveTool({
+      toolName: "askQuestion",
+      inputParser: { parse: (raw: unknown) => raw as { question: string } },
+      outputParser: { parse: (raw: unknown) => raw as { answer: string } },
+      fromComposerText: ({ text }) => ({ answer: text }),
+      component: ({ input }) => <span>{input.question}</span>,
+    });
+    const onSubmit = vi.fn();
+    render(
+      <AiAssistantContents
+        interactiveTools={[question]}
+        messages={[
+          {
+            id: "user-1",
+            role: "user",
+            parts: [{ type: "text", text: "Model the clinic" }],
+          },
+          {
+            id: "assistant-1",
+            role: "assistant",
+            parts: [
+              { type: "text", state: "done", text: "One question first." },
+              {
+                type: "dynamic-tool",
+                toolName: "askQuestion",
+                toolCallId: "question-1",
+                state: "input-available",
+                input: { question: "How many doctors?" },
+              },
+            ],
+          },
+        ]}
+        onStop={noop}
+        onSubmit={onSubmit}
+        status="ready"
+      />,
+    );
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+    });
+    const transcript = screen.getByTestId("ai-transcript");
+    Object.defineProperties(transcript, {
+      clientHeight: { configurable: true, value: 400 },
+      scrollHeight: { configurable: true, value: 1000 },
+    });
+    transcript.scrollTo = ((options?: ScrollToOptions) => {
+      transcript.scrollTop = Math.min(options?.top ?? 0, 600);
+    }) as typeof transcript.scrollTo;
+    for (const scrollTop of [600, 100]) {
+      transcript.scrollTop = scrollTop;
+      fireEvent.scroll(transcript);
+    }
+    expect(screen.getByText("Waiting for your decision")).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Scroll to latest" }),
+    ).not.toBeNull();
+
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Message AI assistant" }),
+      { target: { value: "Three" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await act(async () => {});
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(transcript.scrollTop).toBe(600);
+  });
+
   test("keeps following while its smooth scroll trails content that grew mid-animation", async () => {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- Saved only for restoration.
     const originalScrollTo = window.HTMLElement.prototype.scrollTo;
