@@ -6,6 +6,7 @@ import type {
   ApprovalOptionKind,
   ConversationAssistantMessage,
   ConversationMessage,
+  ConversationUserMessage,
   ConversationView,
 } from "../../client/conversation/conversation-view";
 
@@ -365,5 +366,36 @@ describe("caching", () => {
       },
     });
     expect(toThreadMessages(viewOf([message], withAlways))[0]).toBe(second);
+  });
+});
+
+describe("user messages", () => {
+  test("text, file and data parts convert to the parts a user message takes", () => {
+    const { content } = only(
+      viewOf([
+        {
+          id: "u1",
+          role: "user",
+          parts: [
+            { type: "text", text: "hi" },
+            { type: "file", url: "data:,x", mediaType: "text/plain" },
+            { type: "data-note", data: { body: "n" } },
+          ],
+        },
+      ]),
+    );
+    expect(content.map((part) => part.type)).toEqual(["text", "file", "data"]);
+  });
+
+  test("a user message takes no reasoning, source or tool part", () => {
+    const parts: ConversationUserMessage["parts"][] = [
+      // @ts-expect-error assistant-ui rejects a reasoning part on a user message
+      [{ type: "reasoning", text: "thinking" }],
+      // @ts-expect-error assistant-ui rejects a source part on a user message
+      [{ type: "source-url", sourceId: "s1", url: "https://example.com" }],
+      // @ts-expect-error assistant-ui rejects a tool part on a user message
+      [toolPart],
+    ];
+    expect(parts).toHaveLength(3);
   });
 });

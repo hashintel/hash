@@ -4,10 +4,21 @@ import type {
 } from "../../ui/chat/ai-assistant-panel/types";
 import type {
   MessageStatus,
+  ThreadUserMessagePart,
   ToolApprovalOptionKind,
 } from "@assistant-ui/react";
 
 export type ConversationMessagePart = PetrinautAiMessage["parts"][number];
+
+/**
+ * The parts a user message may carry: those that keep their type in
+ * assistant-ui's user message, and data parts, which become its `data` part.
+ * assistant-ui throws on any other part in a user message.
+ */
+export type ConversationUserMessagePart = Extract<
+  ConversationMessagePart,
+  { type: ThreadUserMessagePart["type"] | `data-${string}` }
+>;
 
 type IncompleteMessageStatus = Extract<MessageStatus, { type: "incomplete" }>;
 
@@ -40,13 +51,12 @@ export type ConversationMessageMetadata = Omit<
 type ConversationMessageBase = {
   /** For this page's own send, the page's id for the life of the source. */
   readonly id: string;
-  /** Live tool input is already laid in as a tool part in its `input-streaming` state. */
-  readonly parts: readonly ConversationMessagePart[];
   readonly metadata?: ConversationMessageMetadata;
 };
 
 export type ConversationUserMessage = ConversationMessageBase & {
   readonly role: "user";
+  readonly parts: readonly ConversationUserMessagePart[];
   /**
    * Set while the record does not show this page's send yet: `sending` until
    * it does, `unconfirmed` once its admission is lost and a retry is offered.
@@ -56,6 +66,8 @@ export type ConversationUserMessage = ConversationMessageBase & {
 
 export type ConversationAssistantMessage = ConversationMessageBase & {
   readonly role: "assistant";
+  /** Live tool input is already laid in as a tool part in its `input-streaming` state. */
+  readonly parts: readonly ConversationMessagePart[];
   readonly status: ConversationMessageStatus;
 };
 
