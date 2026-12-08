@@ -15,7 +15,10 @@ import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
-import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
+import {
+  migratePostgresSchema,
+  openPostgresStorage,
+} from "../../src/storage/postgres/postgres-storage";
 
 const poolConfig = postgresConfigFromEnvironment();
 const admin = new Pool({ ...poolConfig, max: 1 });
@@ -110,6 +113,30 @@ describe("PostgresStorage's JSON checks", () => {
       ).rejects.toThrow(/check constraint/u);
     } finally {
       await storage.close(BACKGROUND_CONTEXT);
+    }
+  });
+});
+
+describe("migratePostgresSchema", () => {
+  it("refuses a version table without its version row", async () => {
+    const versionless = `${schema}_versionless`;
+    // A pool of its own for each migration: a pool migrates a schema once.
+    const migrate = async () => {
+      const pool = new Pool({ ...poolConfig, max: 1 });
+      try {
+        await migratePostgresSchema({ pool, schema: versionless });
+      } finally {
+        await pool.end();
+      }
+    };
+    try {
+      await migrate();
+      await admin.query(`DELETE FROM "${versionless}".durable_host_schema`);
+      await expect(migrate()).rejects.toThrow(
+        `"${versionless}".durable_host_schema has no version row`,
+      );
+    } finally {
+      await admin.query(`DROP SCHEMA IF EXISTS "${versionless}" CASCADE`);
     }
   });
 });
