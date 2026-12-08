@@ -4,6 +4,8 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
+
 import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { usePanelConversation } from "./use-panel-conversation";
 
@@ -119,6 +121,123 @@ describe("usePanelConversation's notice", () => {
         "The stream was lost again.",
       ),
     );
+  });
+});
+
+describe("usePanelConversation's failed turn", () => {
+  /** Sends one turn the host answers in full, then returns the reply's view. */
+  const completeOneTurn = async (
+    result: ReturnType<typeof renderConversation>["result"],
+  ) => {
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "complete" },
+      }),
+    );
+    const reply = lastMessageOf(result);
+    if (reply === undefined) throw new Error("The first turn left no reply.");
+    return reply;
+  };
+
+  test("a refused send leaves the earlier reply complete and shows the notice", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+    const reply = await completeOneTurn(result);
+
+    const refusal = new FlueChatAdmissionError({
+      kind: "rejected",
+      status: 403,
+    });
+    sendMessages.mockImplementation(() => Promise.reject(refusal));
+    act(() => {
+      result.current.source.actions.send({ text: "Refused" });
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        refusal.message,
+      ),
+    );
+
+    const { messages } = result.current.source.getView();
+    // The refused message is dropped, so the earlier reply ends the list.
+    expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+    expect(messages.at(-1)).toMatchObject({
+      id: reply.id,
+      status: { type: "complete" },
+    });
+  });
+
+  test("a failure in the middle of a reply marks that reply failed", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+    const earlier = await completeOneTurn(result);
+
+    sendMessages.mockImplementation(async () =>
+      failingStream("The stream was lost."),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "Second" });
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        "The stream was lost.",
+      ),
+    );
+
+    const assistants = result.current.source
+      .getView()
+      .messages.filter(({ role }) => role === "assistant");
+    expect(assistants).toHaveLength(2);
+    expect(assistants[0]).toMatchObject({
+      id: earlier.id,
+      status: { type: "complete" },
+    });
+    expect(assistants[1]).toMatchObject({
+      status: { type: "incomplete", reason: "error" },
+    });
+  });
+
+  test("a failure before any reply marks no earlier reply", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+    const reply = await completeOneTurn(result);
+
+    // The host may have taken this one, so the panel keeps its message.
+    sendMessages.mockImplementation(() =>
+      Promise.reject(new FlueChatAdmissionError({ kind: "ambiguous" })),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "Maybe" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "user",
+        sendState: "unconfirmed",
+      }),
+    );
+
+    expect(result.current.source.getView().notice).toBeDefined();
+    expect(
+      result.current.source
+        .getView()
+        .messages.find((message) => message.id === reply.id),
+    ).toMatchObject({ status: { type: "complete" } });
   });
 });
 

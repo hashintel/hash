@@ -23,7 +23,7 @@ const inputsOf = (overrides: Partial<BridgeViewInputs>): BridgeViewInputs => ({
   isRunning: false,
   stoppedMessageId: null,
   noReplyMessageId: null,
-  lastTurnFailed: false,
+  failedMessageId: null,
   sendingMessageId: null,
   unconfirmedMessageId: null,
   stopPending: false,
@@ -106,7 +106,7 @@ describe("the bridge's message statuses", () => {
       statusOf(
         inputsOf({
           messages: [user("u1"), assistant("a1")],
-          lastTurnFailed: true,
+          failedMessageId: "a1",
         }),
         "a1",
       ),
@@ -119,12 +119,12 @@ describe("the bridge's message statuses", () => {
         "a1",
       ),
     ).toEqual({ type: "incomplete", reason: "error" });
-    // A failure of the latest turn is the last message's, not an earlier one's.
+    // A failure is the reply's it names, not the last message's.
     expect(
       statusOf(
         inputsOf({
-          messages: [user("u1"), assistant("a1"), user("u2")],
-          lastTurnFailed: true,
+          messages: [user("u1"), assistant("a1")],
+          failedMessageId: null,
         }),
         "a1",
       ),
