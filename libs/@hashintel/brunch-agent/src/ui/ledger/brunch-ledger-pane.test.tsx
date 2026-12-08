@@ -438,7 +438,7 @@ test("marks reflections on elements the open version lacks, and leaves the recor
   expect(document.textContent.replace(" not in this version", "")).toBe(before);
 });
 
-test("renders a history recorded with kinded addresses, without the commits it loses", () => {
+test("renders a history recorded with kinded addresses with all of its records", async () => {
   const messages = [
     user("user-1", "The reservoir holds a day of supply."),
     assistant(
@@ -509,7 +509,18 @@ test("renders a history recorded with kinded addresses, without the commits it l
   );
   const document = screen.getByTestId("brunch-ledger-document");
   expect(document.textContent).toContain("Overflow channel");
-  expect(document.textContent).not.toContain("Hillcrest service reservoir");
+  expect(document.textContent).toContain("Hillcrest service reservoir");
+  expect(document.textContent).toContain(
+    "The reservoir holds a day of supply.",
+  );
+
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+  );
+  await waitFor(() =>
+    expect(document.querySelector('[data-ledger-address="r1"]')).not.toBeNull(),
+  );
+  expect(document.querySelector('[data-ledger-address="r2"]')).not.toBeNull();
 });
 
 const selectText = (element: Element) => {

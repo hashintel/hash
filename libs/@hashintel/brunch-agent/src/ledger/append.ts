@@ -150,3 +150,48 @@ export const ledgerAppendSchema = ledgerAppendSchemaWith({
 });
 
 export type LedgerAppend = v.InferOutput<typeof ledgerAppendSchema>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
+const readRecordedAddress = (address: unknown): unknown => {
+  if (!isRecord(address)) {
+    return address;
+  }
+  const { kind: _kind, ...rest } = address;
+  return rest;
+};
+
+const readRecordedEntry = (entry: unknown): unknown => {
+  if (!isList(entry)) {
+    return entry;
+  }
+  const [route, payload, ...rest] = entry;
+  return route === "reflection/create" &&
+    isRecord(payload) &&
+    isList(payload.netElements)
+    ? [
+        route,
+        {
+          ...payload,
+          netElements: payload.netElements.map(readRecordedAddress),
+        },
+        ...rest,
+      ]
+    : entry;
+};
+
+/**
+ * A batch as a conversation recorded it, with each net element its
+ * reflections name addressed by ID alone. Conversations recorded while an
+ * address also carried the element's kind still fold: the kind is dropped
+ * here, before the batch meets {@link ledgerAppendSchema}, which refuses it.
+ * Takes whatever was recorded, so it reads no more of the shape than those
+ * addresses and leaves the rest for the schema to judge.
+ */
+export const readRecordedLedgerAppend = (input: unknown): unknown =>
+  isRecord(input) && isList(input.entries)
+    ? { ...input, entries: input.entries.map(readRecordedEntry) }
+    : input;
