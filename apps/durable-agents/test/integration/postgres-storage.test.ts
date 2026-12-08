@@ -72,6 +72,64 @@ describe("PostgresStorage.isOwner", () => {
   });
 });
 
+describe("openPostgresStorage with readOnly", () => {
+  const storageRow = async (key: string) =>
+    (
+      await admin.query<{ row: unknown }>(
+        `SELECT to_jsonb(storages) AS row FROM "${schema}".durable_storages storages WHERE storage_key = $1`,
+        [key],
+      )
+    ).rows[0]?.row;
+
+  it("refuses a storage that does not exist, and creates none", async () => {
+    const key = randomUUID();
+    await expect(
+      openPostgresStorage({ pool: poolConfig, schema, key, readOnly: true }),
+    ).rejects.toThrow(
+      `Durable Postgres storage ${JSON.stringify(key)} is missing`,
+    );
+    expect(await storageRow(key)).toBeUndefined();
+  });
+
+  it("reads a storage without writing its row: no owner, process or wake changes", async () => {
+    const key = randomUUID();
+    const owner = await openPostgresStorage({
+      pool: poolConfig,
+      schema,
+      key,
+      ownerProcess: randomUUID(),
+    });
+    try {
+      const before = await storageRow(key);
+      const metadata = async () =>
+        (
+          await admin.query<{ row: unknown }>(
+            `SELECT to_jsonb(metadata) AS row FROM "${schema}".durable_metadata metadata
+              JOIN "${schema}".durable_storages storages USING (storage_id) WHERE storage_key = $1`,
+            [key],
+          )
+        ).rows[0]?.row;
+      const metadataBefore = await metadata();
+      const reader = await openPostgresStorage({
+        pool: poolConfig,
+        schema,
+        key,
+        readOnly: true,
+      });
+      try {
+        expect(await reader.isOwner()).toBe(false);
+      } finally {
+        await reader.close(BACKGROUND_CONTEXT);
+      }
+      expect(await storageRow(key)).toEqual(before);
+      expect(await metadata()).toEqual(metadataBefore);
+      expect(await owner.isOwner()).toBe(true);
+    } finally {
+      await owner.close(BACKGROUND_CONTEXT);
+    }
+  });
+});
+
 describe("PostgresStorage's JSON checks", () => {
   it("store the escapes `JSON.stringify` writes, and refuse text that is not JSON", async () => {
     const key = randomUUID();

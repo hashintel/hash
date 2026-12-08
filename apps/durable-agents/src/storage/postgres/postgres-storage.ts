@@ -475,7 +475,8 @@ export type OpenPostgresStorageOptions = {
  *
  * One storage owns a key at a time. Opening takes ownership from whichever storage held it: that storage's next commit
  * fails, which fails its Session, so a process that lost the key stops writing instead of corrupting it. `readOnly`
- * opens without taking ownership, for a read-only Harness; its commits fail the same way. `claimPostgresStorage` takes
+ * opens an existing storage without taking ownership or writing anything, for a read-only Harness; its commits fail the
+ * same way, and a storage that does not exist is refused rather than created. `claimPostgresStorage` takes
  * ownership only from an owner that is gone.
  *
  * Pi Durable fails the Session on any error a Storage method throws, so the storage retries its own transient failures
@@ -529,10 +530,7 @@ const openStorage = async (
     const opened = await inTransaction(pool, "BEGIN", async (client) => {
       let storage: { storage_id: string } | undefined;
       if (ownerToken === undefined) {
-        await client.query(
-          `INSERT INTO ${tables.durableStorages} (storage_key) VALUES ($1) ON CONFLICT (storage_key) DO NOTHING`,
-          [options.key],
-        );
+        // A reader writes nothing: no storage row, metadata, owner or wake.
         storage = await get<{ storage_id: string }>(
           client,
           `SELECT storage_id FROM ${tables.durableStorages} WHERE storage_key = $1`,
@@ -582,11 +580,13 @@ const openStorage = async (
           `Durable Postgres storage ${JSON.stringify(options.key)} is missing`,
         );
       }
-      await client.query(
-        `INSERT INTO ${tables.durableMetadata} (storage_id, next_id, next_seq) VALUES ($1, 2, 1)
-          ON CONFLICT (storage_id) DO NOTHING`,
-        [storage.storage_id],
-      );
+      if (ownerToken !== undefined) {
+        await client.query(
+          `INSERT INTO ${tables.durableMetadata} (storage_id, next_id, next_seq) VALUES ($1, 2, 1)
+            ON CONFLICT (storage_id) DO NOTHING`,
+          [storage.storage_id],
+        );
+      }
       const metadata = await get<{ next_id: string; next_seq: string }>(
         client,
         `SELECT next_id, next_seq FROM ${tables.durableMetadata} WHERE storage_id = $1`,
