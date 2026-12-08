@@ -263,7 +263,7 @@ describe.each(["result", "failure"] as const)(
           ),
         ).toEqual({
           status: outcome === "failure" ? "failed" : "finished",
-          task: expect.stringMatching(/^(?:sleeping|running)$/),
+          task: expect.stringMatching(/^(?:sleeping|running)$/) as unknown,
           marked: false,
         });
         first.server.kill("SIGKILL");
