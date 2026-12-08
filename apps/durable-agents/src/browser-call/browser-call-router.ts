@@ -13,7 +13,8 @@
  *   what a panel replays after a reload;
  * - `POST <id>/browser-calls/hand-edits` admits a panel's hand-edit report,
  *   with `handEditReportBodySchema`, as a stored note the model reads
- *   (`reportHandEdit`); a wrong binding is refused with 409. It answers with
+ *   (`reportHandEdit`); a revision longer than `maxHandEditRevisionLength`
+ *   is refused with 413, and a wrong binding with 409. It answers with
  *   the note's submission and is never streamed.
  *
  * The caller's ownership middleware runs before these routes; the capability
@@ -53,7 +54,7 @@ import {
   renewBrowserCall,
   startBrowserCall,
 } from "./browser-call";
-import { reportHandEdit } from "./hand-edit";
+import { handEditRefusal, reportHandEdit } from "./hand-edit";
 
 /** A start: the claim's proof, as the lease body carries it. */
 export const browserCallStartBodySchema = browserCallLeaseBodySchema;
@@ -225,6 +226,8 @@ export const createBrowserCallRouter = ({
       request.header("Cache-Control", "no-store");
       const target = await addressed(request, handEditReportBodySchema);
       if ("response" in target) return target.response;
+      const refusal = handEditRefusal(target.body);
+      if (refusal !== undefined) return request.json({ error: refusal }, 413);
       const outcome = await reportHandEdit(
         target.harness,
         conversationId,
