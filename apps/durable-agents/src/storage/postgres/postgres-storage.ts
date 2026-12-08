@@ -517,6 +517,14 @@ export const claimPostgresStorage = (
 export const processLockKey = (tables: PostgresTables, processId: string) =>
   `${tables.durableProcesses} ${processId}`;
 
+/**
+ * The bound on a write a closing process waits for, a wake record or a heartbeat, while it waits on a lock: the pool's
+ * `connectionTimeoutMillis`, which bounds the wait for a connection, as a `statement_timeout` for its transaction.
+ * None when the pool sets none.
+ */
+export const boundedWriteTimeout = (pool: Pool) =>
+  String(pool.options.connectionTimeoutMillis ?? 0);
+
 /** `openPostgresStorage`, or with `claim` `claimPostgresStorage`. */
 const openStorage = async (
   options: OpenPostgresStorageOptions,
@@ -1337,23 +1345,29 @@ export class PostgresStorage implements Storage {
    * commit, so a wake that has not seen it, landing after it, leaves the storage active (`superseded`). The `UPDATE`
    * waits for a commit's lock on the storage row and then reads the row that commit left.
    *
-   * Not retried. A closed storage records nothing.
+   * Not retried. A closed storage records nothing. A record waiting on a lock fails after the pool's connection
+   * timeout (`boundedWriteTimeout`), so `close()`, which waits for it, does too.
    */
   async recordWake(wake: Wake, seenSeq: number): Promise<WakeRecord> {
     const ownerToken = this.ownerToken;
     if (ownerToken === undefined || this.closed) return "not_owner";
-    return this.admit(async () => {
-      const row = await get<{ superseded: boolean }>(
-        this.pool,
-        `UPDATE ${this.tables.durableStorages}
-          SET wake_active = $3 OR wake_seq > $2, wake_at = $4
-          WHERE storage_id = $1 AND owner_token = $5
-          RETURNING wake_seq > $2 AS superseded`,
-        [this.storageId, seenSeq, wake.active, wake.at ?? null, ownerToken],
-      );
-      if (row === undefined) return "not_owner";
-      return row.superseded ? "superseded" : "recorded";
-    });
+    return this.admit(() =>
+      inTransaction(this.pool, "BEGIN", async (client) => {
+        await client.query(`SELECT set_config('statement_timeout', $1, true)`, [
+          boundedWriteTimeout(this.pool),
+        ]);
+        const row = await get<{ superseded: boolean }>(
+          client,
+          `UPDATE ${this.tables.durableStorages}
+            SET wake_active = $3 OR wake_seq > $2, wake_at = $4
+            WHERE storage_id = $1 AND owner_token = $5
+            RETURNING wake_seq > $2 AS superseded`,
+          [this.storageId, seenSeq, wake.active, wake.at ?? null, ownerToken],
+        );
+        if (row === undefined) return "not_owner";
+        return row.superseded ? "superseded" : "recorded";
+      }),
+    );
   }
 
   /** Run one operation; `close()` waits for admitted operations so none reaches an ended pool. */

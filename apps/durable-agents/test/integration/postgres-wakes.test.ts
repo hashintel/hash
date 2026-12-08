@@ -16,8 +16,9 @@ import {
 } from "@earendil-works/pi-durable";
 import { commitWrites } from "@earendil-works/pi-durable/testing";
 import { Pool, type PoolClient } from "pg";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
+import { startProcessHeartbeat } from "../../src/server/conversation-sweep";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import {
   claimPostgresStorage,
@@ -45,9 +46,13 @@ afterAll(async () => {
   await pool.end();
 });
 
-const open = async (key: string, ownerProcess?: string) => {
+const open = async (
+  key: string,
+  ownerProcess?: string,
+  storagePool: Pool = pool,
+) => {
   const storage = await openPostgresStorage({
-    pool,
+    pool: storagePool,
     schema,
     key,
     ownerProcess,
@@ -342,3 +347,68 @@ test.each(["stale", "absent"] as const)(
     }
   },
 );
+
+test("closing a storage or a heartbeat does not wait indefinitely for a write held on a lock", async () => {
+  // Writes waiting on a lock fail after the pool's connection timeout.
+  const boundedPool = new Pool({
+    ...postgresConfigFromEnvironment(),
+    connectionTimeoutMillis: 500,
+  });
+  const processId = `closing-${randomUUID()}`;
+  const onError = vi.fn<(error: unknown) => void>();
+  try {
+    const storage = await open("closing", processId, boundedPool);
+    const heartbeat = await startProcessHeartbeat({
+      heartbeat: postgresProcessHeartbeat({
+        pool: boundedPool,
+        schema,
+        processId,
+      }),
+      heartbeatMs: 50,
+      onError,
+    });
+    /** The wake record's failure, caught as it happens. */
+    let recordFailure: Promise<unknown> | undefined;
+    await holding(async (holder) => {
+      await holder.query(
+        `SELECT 1 FROM "${schema}".durable_storages WHERE storage_key = $1 FOR UPDATE`,
+        ["closing"],
+      );
+      await holder.query(
+        `LOCK TABLE "${schema}".durable_processes IN SHARE MODE`,
+      );
+      recordFailure = storage
+        .recordWake({ active: true }, storage.committedSeq())
+        .then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+      await lockWaiters(storagesStatements, 1);
+      await lockWaiters(processesStatements, 1);
+
+      // Both close, with the holder's locks still held.
+      const waiting = new AbortController();
+      const outcome = await Promise.race([
+        Promise.all([storage.close(context), heartbeat.close()]).then(
+          () => "closed",
+        ),
+        sleep(5_000, "waiting", { signal: waiting.signal }),
+      ]);
+      waiting.abort();
+      expect(outcome).toBe("closed");
+    });
+    expect(String(await recordFailure)).toMatch(/statement timeout/);
+    // The release, held by the lock too, failed and was reported.
+    expect(
+      onError.mock.calls.some(([error]) =>
+        /statement timeout/.test(String(error)),
+      ),
+    ).toBe(true);
+  } finally {
+    await pool.query(
+      `DELETE FROM "${schema}".durable_processes WHERE process_id = $1`,
+      [processId],
+    );
+    await boundedPool.end();
+  }
+});
