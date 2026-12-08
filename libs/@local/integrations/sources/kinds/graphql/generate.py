@@ -139,6 +139,11 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
         "name": settings["name"],
         "x-version": 1,
         "x-api": "graphql",
+        "x-generated-from": source_file.digests([
+            vendor.folder / "vendor.yaml",
+            schema_path(vendor),
+            vendor.inventory_path,
+        ]),
         "client": {key: settings[key] for key in ("url", "auth", "changed_since", "page_size")},
         "resources": tables,
     }

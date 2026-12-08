@@ -192,11 +192,9 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
             "x-origin": item_name,
             "primary_key": key,
             "endpoint": endpoint_of(table, entry, settings),
+            **({"x-parent-table": table["parent"]["table"]} if "parent" in table else {}),
             **(
-                {
-                    "x-parent-table": table["parent"]["table"],
-                    "include_from_parent": list(table["from_parent"].values()),
-                }
+                {"include_from_parent": list(table["from_parent"].values())}
                 if "from_parent" in table
                 else {}
             ),
@@ -292,6 +290,11 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
         "name": settings["name"],
         "x-version": 1,
         "x-api": "rest",
+        "x-generated-from": source_file.digests([
+            vendor.folder / "vendor.yaml",
+            description_path(vendor),
+            vendor.inventory_path,
+        ]),
         "client": {
             "base_url": settings["url"],
             **({"headers": settings["headers"]} if "headers" in settings else {}),

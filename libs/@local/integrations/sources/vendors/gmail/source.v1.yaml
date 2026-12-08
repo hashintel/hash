@@ -2,6 +2,10 @@
 name: gmail
 x-version: 1
 x-api: rest
+x-generated-from:
+  vendor.yaml: sha256:385df47493e74aa77f419d45d8f2fa07a05a35328c4a59f87ee7b895373fa234
+  description.json: sha256:4eac690c5c7852da2ec81d163cdc60325795699295825c16f70d6f65e4be2893
+  inventory.json: sha256:ad6d6f997bed51368b121cd09abf57d879fcf21c4c10ed7217919f665140dbd2
 client:
   base_url: https://gmail.googleapis.com
   auth:
@@ -84,6 +88,7 @@ resources:
           action: ignore
       params:
         format: metadata
+    x-parent-table: message_ids
     columns:
       classification_label_values:
         data_type: json

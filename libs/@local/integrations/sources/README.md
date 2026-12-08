@@ -85,6 +85,10 @@ This is the `issues` table of `vendors/linear/source.v1.yaml`, shortened:
 name: linear
 x-version: 1
 x-api: graphql
+x-generated-from:
+  vendor.yaml: sha256:f90b1ee7...
+  schema.graphql: sha256:25ad8d76...
+  inventory.json: sha256:c85ba475...
 client:
   url: https://api.linear.app/graphql
   auth:
@@ -133,7 +137,7 @@ The file has three kinds of keys:
 - `graphql` says how the table is fetched: the list to page through, the field that holds the time of the last change, the page size and the arguments of the list. `client` holds what all tables share.
 - `auth` in `client` is the `auth` setting of dlt's REST source, without the secret: it says how a tenant's key or token is sent. The fetcher is given the secret when data is collected. A GraphQL and a REST source file use the same setting.
 
-`x-version` is the version of the file, the same number as in its name. `x-api` names the kind of API, and with it the fetcher that reads the file.
+`x-version` is the version of the file, the same number as in its name. `x-api` names the kind of API, and with it the fetcher that reads the file. `x-generated-from` holds the SHA-256 digest of each file the version was generated from, so a version can be traced to its input in git. The digests are not compared when two versions are compared: an edit of `vendor.yaml` that changes nothing in the source file writes no new version.
 
 The fetcher builds one dlt resource per table. It builds the query from the columns' origins, so `Issue.assignee.id` becomes `assignee { id }`, follows the pages of the list, and reads each column's value at its origin.
 
@@ -276,13 +280,15 @@ A REST source differs from a GraphQL source in nine ways.
 
 **The relations.** An OpenAPI description does not state relations. `vendor.yaml` declares them under `relations`, and `generate` copies them into the source file. A relation can use any column: a GitHub comment names its issue by the issue's address, so the relation is from `issue_comments.issue_url` to `issues.url`.
 
-**The fetch.** A table's `endpoint` is the configuration of dlt's `rest_api` source. dlt pages the lists, keeps the cursors, and reads a list with a parent once per collected row of the parent. The fetcher gives dlt the tenant's values as parameters, from which dlt fills the placeholders of the paths, and turns each item of a response into rows of the declared columns.
+**The fetch.** A table's `endpoint` is the configuration of dlt's `rest_api` source. dlt pages the lists, keeps the cursors, and reads a list with a parent once per collected row of the parent. Such a table names its parent under `x-parent-table`. The fetcher gives dlt the tenant's values as parameters, from which dlt fills the placeholders of the paths, and turns each item of a response into rows of the declared columns.
 
 **Lists that return ids.** Gmail's list of messages returns ids. A list marked `fetch_only` in `vendor.yaml` is read and is not a table, and the path of one message is a table with that list as its parent.
 
 **A list from a Python function.** Where no setting describes how to find the rows that changed, a table names a function of a Python file in the vendor's folder. Gmail's `feed.py` reads the mailbox's history and yields the ids of the messages to read again and to delete. dlt reads each message by its id as for any other parent. `deletes` on a table names the list whose items say which rows to delete, and gives the table a `deleted` column that marks such a row.
 
 **Tables without a list of their own.** One response can fill several tables. A table with `x-embedded` is filled from objects inside the rows of other tables: GitHub's `users` holds every user object that an issue, a comment or a review carries. A table with `x-link` gets one row for every element of an array: `issue_labels` has one row per label of an issue, with the ids of both. Their rows have the vendor's ids as keys.
+
+So the source file states for every table how it is filled: from its own list, from a list that is read per row of `x-parent-table`, or from the rows of other tables (`x-embedded`, `x-link`).
 
 ```yaml
   - name: issues

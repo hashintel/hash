@@ -1,5 +1,6 @@
 """A source file: its versions, what differs between two versions, and what a tenant fills in."""
 
+import hashlib
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -12,7 +13,7 @@ SECRET_FIELD = {"bearer": "token", "api_key": "api_key"}
 # The keys of a table that are compared one by one when two source files are compared.
 COMPARED_AS_TABLE = {"name", "primary_key", "columns", "x-references"}
 # The keys of a source file that say nothing about what is collected.
-NOT_COMPARED = {"resources", "x-version"}
+NOT_COMPARED = {"resources", "x-version", "x-generated-from"}
 
 
 class Indented(yaml.SafeDumper):
@@ -28,6 +29,15 @@ def auth_with(auth: Mapping[str, str], secret: str) -> dict[str, str]:
     A source file holds the `auth` setting of dlt's REST source without its secret.
     """
     return {**auth, SECRET_FIELD[auth["type"]]: secret}
+
+
+def digests(paths: list[Path]) -> dict[str, str]:
+    """Return the SHA-256 digest of each file, by the file's name.
+
+    A source file records the digests of the files it was generated from. They change with any
+    edit of those files, also with one that changes nothing in the source file.
+    """
+    return {path.name: "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
 
 
 def path_values(spec: dict) -> list[str]:

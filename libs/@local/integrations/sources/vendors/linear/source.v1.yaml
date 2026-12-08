@@ -2,6 +2,10 @@
 name: linear
 x-version: 1
 x-api: graphql
+x-generated-from:
+  vendor.yaml: sha256:f90b1ee79966e6bd8114e73b2c534270855625d61acd00dde3bdf0416bbc05e5
+  schema.graphql: sha256:25ad8d7659e21ab085d8ebd05d1321e20dd125bfbfef3aa3bf618d55bb92d98c
+  inventory.json: sha256:c85ba47578e5e0e44158fae038a75fa6f4d9cb9db4fcbaf560523b75fa018069
 client:
   url: https://api.linear.app/graphql
   auth:

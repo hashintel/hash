@@ -2,6 +2,10 @@
 name: github
 x-version: 1
 x-api: rest
+x-generated-from:
+  vendor.yaml: sha256:1bafefc123c323f7a7c356aaefccb4b2410b55d51ee4cba402c7187ed6879dfa
+  description.json: sha256:7dc2a60253d8ed49562d11db27d4175a4a1d4df88de64a1ba113e2f813495536
+  inventory.json: sha256:a8d0570598cee3fc5f0807904d7a002a930008c47bf79ebf0f6d843a393a0e31
 client:
   base_url: https://api.github.com
   headers:
@@ -1082,6 +1086,7 @@ resources:
       response_actions:
         - status_code: 404
           action: ignore
+    x-parent-table: pull_requests
     columns:
       id:
         data_type: bigint
@@ -1432,6 +1437,7 @@ resources:
         - status_code: 404
           action: ignore
       data_selector: jobs
+    x-parent-table: workflow_runs
     columns:
       id:
         data_type: bigint
