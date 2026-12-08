@@ -2,7 +2,7 @@
 
 Only the source file is read: `vendor.yaml` is not. The source file names the kind of API, and
 that kind's fetcher builds the dlt source. After the first collection the tables are checked: no
-key repeats, and for each relation the values that have no row in the referenced table are
+key repeats, and for each reference the values that have no row in the referenced table are
 counted. The second collection shows what the cursors leave to fetch. Without a data folder the
 collected data is deleted when the step ends.
 """

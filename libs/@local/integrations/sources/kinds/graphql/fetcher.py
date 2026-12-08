@@ -101,7 +101,7 @@ def table_resource(
         name=str(table["name"]),
         primary_key=table["primary_key"],
         columns=columns,
-        # A row with a column the file does not declare, or of another type, fails the run.
+        # A value of another type than the file declares fails the run.
         schema_contract={"columns": "freeze", "data_type": "freeze"},
     )
     def rows(
@@ -124,7 +124,7 @@ def table_resource(
                 return
             after = page_info["endCursor"]
 
-    # dlt keeps one `references` entry per referenced table, so relations travel as an annotation.
+    # dlt's own `references` keeps one entry per referenced table, so they travel as an annotation.
     annotations = {key: value for key, value in table.items() if key.startswith("x-")}
     rows.apply_hints(additional_table_hints=annotations)
     return rows

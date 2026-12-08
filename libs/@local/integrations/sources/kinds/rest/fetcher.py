@@ -152,7 +152,7 @@ def shaped(parent: DltResource, table: Mapping[str, Json], name: str, rows: Rows
         # A row of another type than the file declares fails the run.
         schema_contract=FREEZE,
     )
-    # dlt keeps one `references` entry per referenced table, so relations travel as an annotation.
+    # dlt's own `references` keeps one entry per referenced table, so they travel as an annotation.
     annotations = {key: value for key, value in table.items() if key.startswith("x-")}
     resource.apply_hints(additional_table_hints=annotations)
     return resource

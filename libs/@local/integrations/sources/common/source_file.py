@@ -12,6 +12,8 @@ SECRET_FIELD = {"bearer": "token", "api_key": "api_key"}
 
 # The keys of a table that are compared one by one when two source files are compared.
 COMPARED_AS_TABLE = {"name", "primary_key", "columns", "x-references"}
+# The keys of a column that are compared one by one.
+COMPARED_AS_COLUMN = {"data_type", "nullable", "x-origin"}
 # The keys of a source file that say nothing about what is collected.
 NOT_COMPARED = {"resources", "x-version", "x-generated-from"}
 
@@ -64,7 +66,7 @@ def source_versions(folder: Path) -> list[int]:
 def source_path(folder: Path, version: int | None = None) -> Path:
     """Return the source file of `version` in `folder`, or of the newest version when none is given.
 
-    A source file holds the tables that are collected, with their columns, relations and fetch
+    A source file holds the tables that are collected, with their columns, references and fetch
     settings. A version is never changed after it is written: a change is a new file.
     """
     if version is None:
@@ -76,7 +78,7 @@ def source_path(folder: Path, version: int | None = None) -> Path:
 
 
 def table_changes(name: str, old: dict, new: dict) -> list[tuple[str, str]]:
-    """Return what differs in the key, the columns and the relations of one table."""
+    """Return what differs in the key, the columns and the references of one table."""
     changes: list[tuple[str, str]] = []
     if old["primary_key"] != new["primary_key"]:
         changes.append(("breaking", f"{name}: primary key changed"))
@@ -103,16 +105,21 @@ def table_changes(name: str, old: dict, new: dict) -> list[tuple[str, str]]:
                 "additive",
                 f"{name}.{column} is now read from {now.get('x-origin')}",
             ))
-    relations_before = {relation["label"]: relation for relation in old.get("x-references", [])}
-    relations_after = {relation["label"]: relation for relation in new.get("x-references", [])}
+        changes += [
+            ("additive", f"{name}.{column}: {key} changed")
+            for key in sorted((was.keys() | now.keys()) - COMPARED_AS_COLUMN)
+            if was.get(key) != now.get(key)
+        ]
+    references_before = {reference["label"]: reference for reference in old.get("x-references", [])}
+    references_after = {reference["label"]: reference for reference in new.get("x-references", [])}
     changes += [
-        ("additive", f"{name}: relation {label} added")
-        for label in sorted(relations_after.keys() - relations_before.keys())
+        ("additive", f"{name}: reference {label} added")
+        for label in sorted(references_after.keys() - references_before.keys())
     ]
     changes += [
-        ("breaking", f"{name}: relation {label} removed or changed")
-        for label in sorted(relations_before.keys())
-        if relations_after.get(label) != relations_before[label]
+        ("breaking", f"{name}: reference {label} removed or changed")
+        for label in sorted(references_before.keys())
+        if references_after.get(label) != references_before[label]
     ]
     return changes
 
@@ -121,7 +128,7 @@ def changes_between(previous: dict, source: dict) -> list[tuple[str, str]]:
     """Return what differs between two source files, each as `additive` or `breaking`.
 
     A change is additive when rows collected under the previous file still fit the new one: a new
-    table, a new column that can be null, a new relation, or another way to fetch. Any other
+    table, a new column that can be null, a new reference, or another way to fetch. Any other
     change is breaking. An entry without columns is a list that is read and is not a table.
     """
     changes: list[tuple[str, str]] = []

@@ -4,7 +4,7 @@ Collects a Linear workspace over Linear's GraphQL API. Each table holds one Line
 
 Every table is read from its own top-level list and asks only for the rows whose `updatedAt` is newer than the last collection. Archived rows are included.
 
-This describes `source.v1.yaml`: 29 tables, 633 columns and 103 relations.
+This describes `source.v1.yaml`: 29 tables, 633 columns and 103 references.
 
 | Table                | Linear type      | Columns | Refers to                                                                               |
 | -------------------- | ---------------- | ------- | --------------------------------------------------------------------------------------- |
@@ -42,21 +42,28 @@ This describes `source.v1.yaml`: 29 tables, 633 columns and 103 relations.
 
 `inventory.json` lists the other 91 entity types of Linear's schema, which are not collected.
 
-## How the files are made
+## What a person wrote
 
-| Step                                 | Done by     | Result                                                                                                  |
-| ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------- |
-| 1. Write `vendor.yaml`               | a person    | The settings Linear's schema does not state                                                             |
-| 2. Download the schema               | `pin`       | `schema.graphql`                                                                                        |
-| 3. List every entity type            | `inventory` | `inventory.json`: 120 types, each with how it is reached and whether its list can be asked for changes  |
-| 4. Choose the tables to leave out    | a person    | `skip` in `vendor.yaml`: the names of the tables. It is empty today                                     |
-| 5. Generate the tables               | `generate`  | `source.v1.yaml`: a table for each of the 29 types with its own list and a filter on `updatedAt`        |
-| 6. Check the file against the schema | `check`     | A report of the columns and relations the schema does not support                                       |
-| 7. Collect and check the data        | `run`       | A local DuckDB file, and the counts of repeated ids and of relations without a row                      |
+`vendor.yaml` holds:
 
-A person decides two things:
+- **The connection:** the API address and how the key is sent.
+- **How changes are found:** the field `updatedAt`, and how a list is filtered by it.
+- **The limits:** the page size, and Linear's limit on the cost of one query.
+- **The types:** the dlt type of each scalar of the schema.
+- **What to leave out:** `skip`, which is empty today.
 
-- **The settings in `vendor.yaml`:** the API address and how the key is sent, the field that holds the time of the last change, how a list is filtered by it, the page size, and the dlt type of each scalar.
-- **Which tables to leave out,** also in `vendor.yaml`.
+## What is generated
 
-Everything else comes from Linear's schema. The schema names the type each field refers to, so the script writes every column, key and relation, and none of the 103 relations is declared by hand.
+Everything else comes from Linear's schema. The schema names the type each field refers to, so every table, column, key and reference is generated, and none of the 103 references is declared by hand. A table is written for each of the 29 types that has its own list and a filter on `updatedAt`.
+
+## Commands
+
+```sh
+uv run sources.py pin linear
+uv run sources.py inventory linear
+uv run sources.py generate linear
+uv run sources.py check linear
+LINEAR_API_KEY=... uv run sources.py run linear --secret-from LINEAR_API_KEY
+```
+
+The [main README](../../README.md) says what each step does.

@@ -1,10 +1,36 @@
-"""Checks of collected data against the source file it was collected with."""
+"""Checks of collected data against the source file it was collected with.
+
+The checks are SQL statements on the collected tables, so they do not depend on where the rows
+came from.
+"""
+
+from collections.abc import Callable
+
+Execute = Callable[[str], list[tuple]]
+"""Runs a SQL statement on the collected data and returns its rows."""
 
 
-def check_data(spec: dict, loaded: list[str], execute, dataset: str) -> None:  # ruff: ignore[missing-type-function-argument]
-    """Print the tables with a repeated key and the relations with values that have no row.
+def repeated_keys(spec: dict, tables: set[str], execute: Execute) -> list[str]:
+    """Return the tables whose key holds a value more than once."""
+    repeated = []
+    for table in spec["resources"]:
+        name = table["name"]
+        if name not in tables:
+            continue
+        key = table["primary_key"]
+        columns = f"({', '.join(key)})" if isinstance(key, list) else key
+        if execute(f"select count(*) - count(distinct {columns}) from {name}")[0][0]:
+            repeated.append(name)
+    return repeated
 
-    `execute` runs a SQL statement on the collected data and returns its rows.
+
+def check_data(spec: dict, loaded: list[str], execute: Execute, dataset: str) -> None:
+    """Print what the collected data says about the keys and the references of `spec`.
+
+    No key may hold a value twice. A reference is resolved when every value finds a row of the
+    referenced table. It is not exercised when it has no
+    value to test: such a reference is unproven, not confirmed. A reference with a table that
+    was not collected in this run is left out.
     """
     existing = {
         row[0]
@@ -12,38 +38,42 @@ def check_data(spec: dict, loaded: list[str], execute, dataset: str) -> None:  #
             f"select table_name from information_schema.tables where table_schema = '{dataset}'"
         )
     }
-    keys = {}
-    for table in spec["resources"]:
-        if "primary_key" not in table:
-            continue
-        key = table["primary_key"]
-        keys[table["name"]] = f"({', '.join(key)})" if isinstance(key, list) else key
-    repeated = [
-        name
-        for name in loaded
-        if name in existing
-        and execute(f"select count(*) - count(distinct {keys[name]}) from {name}")[0][0]
-    ]
-    print("tables with a repeated key:", repeated or "none")
-    checked = with_row = without_row = not_checked = 0
+    collected = set(loaded)
+    print(
+        "tables with a repeated key:", repeated_keys(spec, collected & existing, execute) or "none"
+    )
+
+    resolved = values_with_row = left_out = 0
+    without_row: list[str] = []
+    not_exercised: list[str] = []
     for table in spec["resources"]:
         for reference in table.get("x-references", []):
-            target, column = reference["referenced_table"], reference["columns"][0]
-            target_column = reference["referenced_columns"][0]
-            if table["name"] not in existing or target not in existing:
-                not_checked += 1
+            name, target = table["name"], reference["referenced_table"]
+            column, target_column = reference["columns"][0], reference["referenced_columns"][0]
+            label = f"{name}.{column} -> {target}.{target_column}"
+            if name not in collected or target not in collected:
+                left_out += 1
+                continue
+            # A table without rows is not created at the destination.
+            if name not in existing or target not in existing:
+                not_exercised.append(label)
                 continue
             values, missing = execute(
                 f"select count({column}), count(*) filter (where {column} is not null "
-                f"and {column} not in (select {target_column} from {target})) from {table['name']}"
+                f"and {column} not in (select {target_column} from {target})) from {name}"
             )[0]
-            checked += 1
-            with_row += values - missing
-            without_row += missing
-            if missing:
-                print(
-                    f"  {table['name']}.{column} -> {target}.{target_column}: "
-                    f"{missing} of {values} values have no row"
-                )
-    print(f"relations checked: {checked}, values with a row: {with_row}, without: {without_row}")
-    print(f"relations not checked, because a table has no rows or failed: {not_checked}")
+            if not values:
+                not_exercised.append(label)
+            elif missing:
+                without_row.append(f"{label}: {missing} of {values} values have no row")
+            else:
+                resolved += 1
+                values_with_row += values
+    print(f"references resolved: {resolved}, with {values_with_row} values")
+    print(f"references with values that have no row: {len(without_row)}")
+    for line in without_row:
+        print(f"  {line}")
+    print(f"references not exercised, because no value was collected: {len(not_exercised)}")
+    for line in not_exercised:
+        print(f"  {line}")
+    print(f"references left out, because a table was not collected in this run: {left_out}")

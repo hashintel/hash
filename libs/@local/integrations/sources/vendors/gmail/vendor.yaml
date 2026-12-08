@@ -63,8 +63,8 @@ tables:
 # Tables that are defined below and are not collected.
 skip: []
 
-# The relations that the description does not state.
-relations:
+# The references that the description does not state.
+references:
   - table: messages
     label: thread
     columns: [thread_id]

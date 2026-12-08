@@ -25,7 +25,7 @@ from kinds.graphql.schema import (
 )
 
 # The ways to reach a type, best first.
-RANK = {"list": 0, "scope": 1, "shared": 2, "single": 3, "parent": 4, "id": 5}
+RANK = {"list": 0, "shared": 1, "single": 2, "parent": 3, "id": 4}
 CHANGES_RANK = {"filter": 0, "sort": 1, "none": 2}
 
 
@@ -53,9 +53,9 @@ def item_types(schema: GraphQLSchema, item: GraphQLNamedType) -> tuple[list[str]
     return [item.name], True
 
 
-def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
+def build(vendor: Vendor, schema: GraphQLSchema) -> dict[str, dict[str, str]]:
+    """Return the inventory of `schema`: one entry per entity type."""
     settings = vendor.settings
-    schema = pinned_schema(vendor)
     entities = entity_types(schema)
     found: dict[str, dict[str, str]] = {}
     order_of: dict[str, tuple[int, ...]] = {}
@@ -69,30 +69,22 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
             found[type_name] = entry
             order_of[type_name] = order
 
-    def offer_lists(owner: GraphQLObjectType, prefix: str, access: str) -> None:
-        """Offer every type that a paged list of `owner` holds."""
-        for name, field in owner.fields.items():
-            named = get_named_type(field.type)
-            if field.deprecation_reason or needs_arguments(field) or not is_connection(named):
-                continue
-            names, one_type = item_types(schema, get_named_type(named.fields["nodes"].type))
-            entry = {"via": prefix + name, "changes": changes_of(field, settings)}
-            for type_name in names:
-                offer(type_name, {"access": access if one_type else "shared", **entry})
+    # Every type that a top-level paged list holds.
+    for name, field in schema.query_type.fields.items():
+        named = get_named_type(field.type)
+        if field.deprecation_reason or needs_arguments(field) or not is_connection(named):
+            continue
+        names, one_type = item_types(schema, get_named_type(named.fields["nodes"].type))
+        entry = {"via": name, "changes": changes_of(field, settings)}
+        for type_name in names:
+            offer(type_name, {"access": "list" if one_type else "shared", **entry})
 
-    offer_lists(schema.query_type, "", "list")
     for name, field in schema.query_type.fields.items():
         named, _, is_list = shape(field.type)
         usable = not field.deprecation_reason and not needs_arguments(field)
         if usable and isinstance(named, GraphQLObjectType) and not is_connection(named):
             access = "list" if is_list else "single"
             offer(named.name, {"access": access, "via": name, "changes": "none"})
-
-    # A scope is entered with arguments that name one object of the tenant, such as a repository.
-    for scope in settings.get("scopes", []):
-        scope_type = get_named_type(schema.query_type.fields[scope].type)
-        offer(scope_type.name, {"access": "scope", "via": scope, "changes": "none"})
-        offer_lists(scope_type, f"{scope}.", "scope")
 
     # A parent that is itself listed comes before one that is only reached through a parent, and
     # a paged list of children before a single field.
@@ -117,19 +109,20 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
         for type_name in entities:
             offer(type_name, {"access": "id", "via": "node", "changes": "none"})
 
+    missing = {"access": "none", "via": "", "changes": "none"}
+    return {type_name: dict(found.get(type_name, missing)) for type_name in entities}
+
+
+def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
     previous = (
         json.loads(vendor.inventory_path.read_text()) if vendor.inventory_path.exists() else {}
     )
-    inventory = {}
-    for type_name in entities:
-        inventory[type_name] = dict(
-            found.get(type_name, {"access": "none", "via": "", "changes": "none"})
-        )
+    inventory = build(vendor, pinned_schema(vendor))
     vendor.inventory_path.write_text(json.dumps(inventory, indent=2) + "\n")
 
     counts: dict[str, int] = {}
     for entry in inventory.values():
-        listed = entry["access"] in {"list", "scope"}
+        listed = entry["access"] == "list"
         key = entry["access"] + (f", changes by {entry['changes']}" if listed else "")
         counts[key] = counts.get(key, 0) + 1
     print(f"{len(inventory)} entity types")

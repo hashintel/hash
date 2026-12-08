@@ -4,7 +4,7 @@ Collects a GitHub repository and its organization over GitHub's REST API. Each t
 
 The repository is named by the settings `owner` and `repo`, and the organization by `org`.
 
-This describes `source.v1.yaml`: 20 tables, 522 columns and 39 relations.
+This describes `source.v1.yaml`: 20 tables, 523 columns and 39 references.
 
 ## Tables read from a list
 
@@ -47,7 +47,7 @@ GitHub has no list of everyone who appears in a repository. `users` holds the us
 
 ## Notes
 
-GitHub's issues list also returns pull requests, so `issues` holds a row for every pull request as well. A comment and a pull request name their issue by its address, so their relation is from `issue_url` to `issues.url`.
+GitHub's issues list also returns pull requests, so `issues` holds a row for every pull request as well. A comment and a pull request name their issue by its address, so their reference is from `issue_url` to `issues.url`.
 
 `workflow_runs` is read from the time a run was created. A run that was still in progress when it was collected keeps that state.
 
@@ -55,34 +55,38 @@ A label or an assignee that is removed from an issue keeps its row in `issue_lab
 
 `inventory.json` lists all 332 lists of GitHub's REST API.
 
-## How the files are made
+## What a person wrote
 
-| Step                              | Done by         | Result                                                                                                 |
-| --------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
-| 1. Write the settings             | a person        | The top of `vendor.yaml`, with `tables` still empty: what GitHub's description does not state          |
-| 2. Download the description       | `pin`           | `description.whole.json`: GitHub's whole description, which git does not keep                          |
-| 3. List every list                | `inventory`     | `inventory.json`: 332 lists, each with the schema of its items and whether it can be asked for changes |
-| 4. Choose the tables              | a person        | `tables` in `vendor.yaml`: 20 tables, and `skip` for the ones to leave out                             |
-| 5. Declare the relations          | a person        | `relations` in `vendor.yaml`: 9 relations                                                              |
-| 6. Cut the pinned part            | `pin --cached`  | `description.json`: the chosen lists and every schema they refer to                                    |
-| 7. Generate the tables            | `generate`      | `source.v1.yaml`: 522 columns, the fetch settings of each table, and 30 more relations                 |
-| 8. Check against the description  | `check`         | A report of the columns and relations the description does not support                                 |
-| 9. Collect and check the data     | `run`           | A local DuckDB file, and the counts of repeated keys and of relations without a row                    |
+An OpenAPI description states neither which lists matter nor how they relate, so `vendor.yaml` holds more than for a GraphQL source:
 
-A person decides more here than for a GraphQL source, because an OpenAPI description states neither which lists matter nor how they relate.
+- **The connection:** the API address, the headers, how the token is sent, and how lists are paged.
+- **How changes are found:** the field `updated_at`, and the parameters that ask a list for changed rows or sort it by change time.
+- **The 20 tables.** For each one:
+  - the list it is read from and its parameters, such as `state: all`
+  - the parent, where a list exists once per row of another table, and the field of the parent that fills the address
+  - the key, where `id` alone does not name a row
+  - the cursor, where the description names no way to ask for changes
+  - the objects and arrays inside a row that become tables of their own
+- **8 references** that connect the lists. Three go by address, because the row holds no id: a comment and a pull request name their issue by `issue_url`, and a review comment names its pull request by `pull_request_url`.
+- **What to leave out:** `skip`, which is empty today. A skipped table stays defined and is not generated.
 
-For each table a person chooses:
+## What is generated
 
-- **The list** it is read from and its parameters, such as `state: all`.
-- **The parent**, where a list exists once per row of another table, and the field of the parent that fills the path. Reviews are read per pull request.
-- **The key**, where `id` alone does not name a row. A sub-issue is keyed by its parent's id and its own.
-- **The cursor**, where the inventory names no way to ask for changes. `issue_events` and `workflow_runs` have one.
-- **The objects and arrays inside a row** that become tables of their own: `users` and `labels`, and the link tables `issue_labels` and `issue_assignees`.
+- **The 523 columns,** with their types and whether they can be null, from the schema of each list's items.
+- **How changed rows are found,** for a list that takes `since` or can be sorted by change time.
+- **31 of the 39 references:** to `users` from every column that holds a user, to the parent, and both sides of a link table. A review gets the id of the pull request it was read for, so its reference points at the key.
 
-A person also declares the 9 relations that connect the lists, such as a comment to its issue by the issue's address.
+## Commands
 
-The script writes the rest:
+```sh
+uv run sources.py pin github
+uv run sources.py inventory github
+uv run sources.py generate github
+uv run sources.py check github
+GITHUB_TOKEN=... uv run sources.py run github --secret-from GITHUB_TOKEN \
+  --set owner=hashintel --set repo=hash --set org=hashintel --since 2026-11-23T00:00:00Z
+```
 
-- **The columns** of each table, with their types and whether they can be null, from the schema of the list's items.
-- **How changed rows are found**, for a list that the inventory marks as taking `since` or as sortable by change time.
-- **The relations that follow from how a table is filled**, 30 of the 39: to `users` from every column that holds a user, to the parent, and both sides of a link table.
+`pin` downloads GitHub's whole description into `description.whole.json`, which git does not keep, and cuts `description.json` from it: the lists of the tables and every schema they refer to. After a table is added to `vendor.yaml`, `pin --cached` cuts it again without a download.
+
+The [main README](../../README.md) says what each step does.

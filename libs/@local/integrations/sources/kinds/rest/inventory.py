@@ -9,16 +9,12 @@ import json
 
 from common.vendor import Vendor
 
-from kinds.rest.description import whole
+from kinds.rest.description import Description, whole
 
 
-def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
+def build(vendor: Vendor, description: Description) -> dict[str, dict[str, str]]:
+    """Return the inventory of `description`: one entry per list."""
     settings = vendor.settings
-    description = whole(vendor)
-
-    previous = (
-        json.loads(vendor.inventory_path.read_text()) if vendor.inventory_path.exists() else {}
-    )
     inventory = {}
     for path, parameters, items, selector in description.lists():
         sort_values = (
@@ -34,6 +30,15 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
         if selector:
             entry["selector"] = selector
         inventory[path] = entry
+    return inventory
+
+
+def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
+    description = whole(vendor)
+    previous = (
+        json.loads(vendor.inventory_path.read_text()) if vendor.inventory_path.exists() else {}
+    )
+    inventory = build(vendor, description)
     vendor.inventory_path.write_text(json.dumps(inventory, indent=2) + "\n")
 
     counts: dict[str, int] = {}

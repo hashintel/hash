@@ -2,7 +2,7 @@
 
 A table is written for every table that `vendor.yaml` names and does not list under `skip`. A
 table gets a column for every plain property of its items and an id column for every object with
-an id. Its relations are the ones `vendor.yaml` declares and the ones that follow from how the
+an id. Its references are the ones `vendor.yaml` declares and the ones that follow from how the
 tables are filled.
 """
 
@@ -14,6 +14,8 @@ from common import source_file
 from common.vendor import Vendor
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 
+from kinds.rest import description as description_of
+from kinds.rest import inventory as inventory_of
 from kinds.rest.description import Description, description_path, pinned
 
 # dlt writes a column under this form of its name, so the file names it the same way.
@@ -108,13 +110,13 @@ def collected(settings: dict) -> dict[str, dict]:
     return tables
 
 
-def add_declared_relations(settings: dict, tables: dict[str, dict]) -> int:
-    """Add the relations that `vendor.yaml` declares and return how many refer to a skipped table.
+def add_declared_references(settings: dict, tables: dict[str, dict]) -> int:
+    """Add the references that `vendor.yaml` declares and return how many refer to a skipped table.
 
-    A relation from or to a skipped table is left out. The column that holds the id stays.
+    A reference from or to a skipped table is left out. The column that holds the id stays.
     """
     without_table = 0
-    for declared in settings.get("relations", []):
+    for declared in settings.get("references", []):
         if declared["table"] not in tables:
             continue
         if declared["referenced_table"] not in tables:
@@ -126,7 +128,7 @@ def add_declared_relations(settings: dict, tables: dict[str, dict]) -> int:
     return without_table
 
 
-def relation(label: str, column: str, table: str, referenced: str = "id") -> dict:
+def reference(label: str, column: str, table: str, referenced: str = "id") -> dict:
     return {
         "label": label,
         "columns": [column],
@@ -135,10 +137,11 @@ def relation(label: str, column: str, table: str, referenced: str = "id") -> dic
     }
 
 
-def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
+def build(
+    vendor: Vendor, description: Description, inventory: dict[str, dict]
+) -> tuple[dict, dict[str, int]]:
+    """Return the source file for `description`, and the counts of what was left out."""
     settings = vendor.settings
-    description = pinned(vendor)
-    inventory = json.loads(vendor.inventory_path.read_text())
     configured = collected(settings)
 
     tables: dict[str, dict] = {}
@@ -179,14 +182,14 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
                 # A row without its key cannot be written, whatever the description allows.
                 origin = columns[column].pop("x-origin")
                 columns[column] = {**columns[column], "nullable": False, "x-origin": origin}
-        relations = []
+        references = []
         for column, parent_column in table.get("from_parent", {}).items():
             parent = table["parent"]["table"]
             columns = {
                 column: {**tables[parent]["columns"][parent_column], "x-parent": parent_column},
                 **columns,
             }
-            relations.append(relation(parent.removesuffix("s"), column, parent, parent_column))
+            references.append(reference(parent.removesuffix("s"), column, parent, parent_column))
         tables[name] = {
             "name": name,
             "x-origin": item_name,
@@ -199,7 +202,7 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
                 else {}
             ),
             "columns": columns,
-            "x-references": relations,
+            "x-references": references,
         }
         for reason in left_out.values():
             reasons[reason] = reasons.get(reason, 0) + 1
@@ -222,7 +225,7 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
                 places.append({"table": other, "path": property_name})
                 if snake(f"{property_name}_id") in tables[other]["columns"]:
                     tables[other]["x-references"].append(
-                        relation(snake(property_name), snake(f"{property_name}_id"), name)
+                        reference(snake(property_name), snake(f"{property_name}_id"), name)
                     )
         tables[name] = {
             "name": name,
@@ -267,8 +270,8 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
                 },
             },
             "x-references": [
-                relation(link["table"].removesuffix("s"), link["left"], link["table"]),
-                relation(link["to"].removesuffix("s"), link["right"], link["to"]),
+                reference(link["table"].removesuffix("s"), link["left"], link["table"]),
+                reference(link["to"].removesuffix("s"), link["right"], link["to"]),
             ],
         }
 
@@ -278,7 +281,7 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
             tables[name]["x-deletes"] = table["deletes"]
             tables[name]["columns"]["deleted"] = {"data_type": "bool", "hard_delete": True}
 
-    without_table = add_declared_relations(settings, tables)
+    without_table = add_declared_references(settings, tables)
     resources = []
     for name in configured:
         table = tables[name]
@@ -312,6 +315,24 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
         ),
         "resources": resources,
     }
+    return source, {**reasons, "references to a skipped table": without_table}
+
+
+def current(vendor: Vendor, *, live: bool = False, secret_from: str | None = None) -> dict:  # ruff: ignore[unused-function-argument]
+    """Return the source file that the step would write now.
+
+    It is generated from the description in the vendor's folder, or with `live` from the one
+    that the vendor publishes right now. A vendor's description needs no key.
+    """
+    if live:
+        description = description_of.live(vendor)
+        return build(vendor, description, inventory_of.build(vendor, description))[0]
+    return build(vendor, pinned(vendor), json.loads(vendor.inventory_path.read_text()))[0]
+
+
+def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
+    source, left_out = build(vendor, pinned(vendor), json.loads(vendor.inventory_path.read_text()))
+    resources = source["resources"]
     header = (
         f"# Generated by the generate step from vendor.yaml, {description_path(vendor).name} and "
         f"{vendor.inventory_path.name}. Do not edit by hand.\n"
@@ -320,7 +341,6 @@ def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
 
     loaded = [table for table in resources if "columns" in table]
     column_count = sum(len(table["columns"]) for table in loaded)
-    relation_count = sum(len(table.get("x-references", [])) for table in loaded)
-    print(f"{len(loaded)} tables, {column_count} columns, {relation_count} relations")
-    print("properties left out:", reasons or "none")
-    print(f"relations left out, because their table is skipped: {without_table}")
+    reference_count = sum(len(table.get("x-references", [])) for table in loaded)
+    print(f"{len(loaded)} tables, {column_count} columns, {reference_count} references")
+    print("left out:", left_out)

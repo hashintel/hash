@@ -1,340 +1,181 @@
 # HASH Integration Sources
 
-Describes each pull-based source of an integration in files, and collects it with [dlt](https://dlthub.com).
+Describes each pull-based source of an integration in one file, and collects it with [dlt](https://dlthub.com).
 
-A source such as Linear is described by a source file: its tables, their columns, keys and relations, and how each table is fetched. dlt runs the fetch, rejects rows that differ from the declared schema, and keeps a cursor per table. This folder holds the source files, the code that turns a source file into a dlt source, and the steps that generate and check the files.
+A source such as Linear is described by a **source file**: its tables, their columns, keys and references, and how each table is fetched. The source file is generated. A person writes one file per vendor, `vendor.yaml`, and the steps below make everything else from it and from the vendor's own API description.
 
-There are two kinds of API: GraphQL and REST. Linear is collected over GraphQL, and GitHub and Gmail over REST. The steps, the commands and the shape of a source file are the same for both.
+Vendors today: [Linear](vendors/linear/README.md) over GraphQL, and [GitHub](vendors/github/README.md) and [Gmail](vendors/gmail/README.md) over REST. Each vendor's README lists its tables and what its `vendor.yaml` holds.
 
-The sections up to [REST sources](#rest-sources) use a GraphQL source as the example. That section lists what differs for a REST source.
+## Adding a source
 
-## The flow
+Every step is a command of `sources.py` and is the same for every vendor. Run it from this folder. `uv run` installs what it needs.
 
-Every source is made in the same order:
+| Step         | Done by  | Command                                          | Result                                                           |
+| ------------ | -------- | ------------------------------------------------ | ---------------------------------------------------------------- |
+| 1. Settings  | a person |                                                  | `vendors/<name>/vendor.yaml`                                     |
+| 2. Pin       | script   | `uv run sources.py pin <name>`                   | The vendor's API description, in the vendor's folder             |
+| 3. Inventory | script   | `uv run sources.py inventory <name>`             | `inventory.json`: everything the API offers                      |
+| 4. Choose    | a person |                                                  | `vendor.yaml`: what to collect and what to leave out             |
+| 5. Generate  | script   | `uv run sources.py generate <name>`              | `source.v1.yaml`                                                 |
+| 6. Check     | script   | `uv run sources.py check <name>`                 | A report of what differs from the vendor's description           |
+| 7. Run       | script   | `uv run sources.py run <name> --secret-from VAR` | Two collections into a local DuckDB file, and checks of the data |
 
-| Step         | Done by  | Reads                                           | Writes                 |
-| ------------ | -------- | ----------------------------------------------- | ---------------------- |
-| 1. Settings  | a person | The vendor's documentation                      | `vendor.yaml`          |
-| 2. Pin       | `pin`    | The vendor's live API description               | The pinned description |
-| 3. Inventory | `inventory` | The pinned description                       | `inventory.json`       |
-| 4. Choose    | a person | `inventory.json`                                | `vendor.yaml`          |
-| 5. Generate  | `generate` | `vendor.yaml`, the pinned description, the inventory | `source.vN.yaml` |
-| 6. Check     | `check`  | The source file, the pinned or the live description | A report            |
-| 7. Run       | `run`    | The source file and what a tenant brings        | Tables                 |
+Steps 2 to 6 need no key. Step 7 calls the vendor's API with a real key and runs locally.
 
-`vendor.yaml` is the one file of a vendor that a person writes, and only steps 2 to 6 read it. In step 4 a person names what to leave out, and for a REST source the tables and the relations. Step 7 reads the source file and what a tenant brings: a secret, the values that fill the placeholders of the paths, and where to start.
+Three rules hold for every vendor:
 
-Every step is a command of `sources.py` and takes the vendor's name:
+- **`vendor.yaml` is the only file a person writes.** It holds the API address, how the key is sent, how changes are found, and the choices of step 4. A vendor whose changes no setting can describe also has one Python file, as Gmail does.
+- **Everything else in the folder is generated** and is never edited by hand.
+- **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
 
-```sh
-uv run sources.py generate linear
-```
+In step 4 a person names the tables to leave out under `skip`. For a REST source a person also names the tables and declares the references, because an OpenAPI description states neither. The vendor's README says what was chosen.
 
-The source file is the result. It can be checked in three ways: against the vendor's description, row by row by dlt during a collection, and against the collected tables. [What is checked](#what-is-checked) lists the checks.
+## What dlt does and what this folder adds
 
-How much a person decides depends on the vendor's API. Each vendor's README lists its steps and who does them: [Linear](vendors/linear/README.md), [GitHub](vendors/github/README.md) and [Gmail](vendors/gmail/README.md).
+| Part                                                            | Done by                                |
+| --------------------------------------------------------------- | -------------------------------------- |
+| Requests, paging, retries, sending the key                      | dlt                                    |
+| Reading a list once per row of a parent, for REST               | dlt                                    |
+| Cursors: where the last collection stopped                      | dlt                                    |
+| Refusing a value of another type, or a null where none may be   | dlt                                    |
+| Merging rows by key, deleting rows, writing to the destination  | dlt                                    |
+| Fetching over REST                                              | dlt's REST source                      |
+| Fetching over GraphQL                                           | this folder, from dlt's building parts |
+| The source file: declared columns, references, versions          | this folder                            |
+| Generating the source file from the vendor's description        | this folder                            |
+| Checking the source file against the description                | this folder                            |
+| Turning a response into rows of exactly the declared columns    | this folder                            |
+| Checking collected data: repeated keys, references without a row | this folder                            |
 
-## Layout
-
-```text
-sources.py           the one command: pin, inventory, generate, check, run
-common/              the same for every source
-  vendor.py          a vendor's folder and its settings
-  source_file.py     versions of a source file, what differs between two, what a tenant fills in
-  connection.py      what a tenant brings: secret, path values, start
-  checks.py          checks of collected data
-  run.py             the run step
-kinds/               one folder per kind of API, each with the same five parts
-  graphql/
-    pin.py  inventory.py  generate.py  check.py  fetcher.py
-    schema.py        reads a GraphQL schema
-  rest/
-    pin.py  inventory.py  generate.py  check.py  fetcher.py
-    description.py   reads an OpenAPI description or a Google Discovery document
-vendors/             one folder per vendor
-  linear/
-    vendor.yaml  schema.graphql  inventory.json  source.v1.yaml
-  github/
-    vendor.yaml  description.json  inventory.json  source.v1.yaml
-  gmail/
-    vendor.yaml  description.json  inventory.json  source.v1.yaml  feed.py
-```
-
-`vendor.yaml` names the vendor's kind of API under `api`, and the source file under `x-api`. `sources.py` hands the first four steps to that kind's file of the same name. The `run` step is the same for every source: it asks the kind's `fetcher.py` for a dlt source and lets dlt collect.
-
-A fetcher turns a source file and a connection into a dlt source. That is the one interface of this folder, and a new kind of API means writing the five parts.
-
-## The files of a vendor
-
-| File             | Holds                                                               | Written by       |
-| ---------------- | ------------------------------------------------------------------- | ---------------- |
-| `vendor.yaml`    | Settings the schema does not state, and what is left out            | a person         |
-| `schema.graphql` | The vendor's schema, as its live endpoint returns it                | `pin`            |
-| `inventory.json` | Every entity type of the schema and how it is reached               | `inventory`      |
-| `source.v1.yaml` | The tables that are collected: columns, relations, fetch settings   | `generate`       |
-
-Each file is made from the ones above it. Only the source file is read when data is collected.
-
-The folder keeps every version of the source file: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed after it is written, so an integration that still collects with an older version keeps a file that describes its tables.
+Left alone, dlt writes every field a response holds, adds columns as new fields appear, and gives a nested object such as an issue's labels a table with keys that dlt invents. The fetchers of this folder give dlt rows of the declared columns only, with the vendor's ids as keys. That is what makes the declared references hold.
 
 ## The source file
 
-This is the `issues` table of `vendors/linear/source.v1.yaml`, shortened:
+A table of `vendors/linear/source.v1.yaml`, shortened:
 
 ```yaml
 name: linear
 x-version: 1
 x-api: graphql
-x-generated-from:
-  vendor.yaml: sha256:f90b1ee7...
-  schema.graphql: sha256:25ad8d76...
-  inventory.json: sha256:c85ba475...
 client:
   url: https://api.linear.app/graphql
-  auth:
-    type: api_key
-    name: Authorization
-    location: header
-  changed_since: 'filter: { {cursor}: { gte: "{value}" } }'
-  page_size: 250
+  auth: { type: api_key, name: Authorization, location: header }
 resources:
   - name: issues
     x-origin: Issue
     primary_key: id
-    graphql:
-      field: issues
-      cursor: updatedAt
-      page_size: 250
-      arguments:
-        includeArchived: true
+    graphql: { field: issues, cursor: updatedAt }
     columns:
-      id:
-        data_type: text
-        nullable: false
-        x-origin: Issue.id
-      assignee_id:
-        data_type: text
-        x-origin: Issue.assignee.id
-      updated_at:
-        data_type: timestamp
-        nullable: false
-        x-origin: Issue.updatedAt
+      id: { data_type: text, nullable: false, x-origin: Issue.id }
+      assignee_id: { data_type: text, x-origin: Issue.assignee.id }
     x-references:
-      - label: assignee
-        columns:
-          - assignee_id
-        referenced_table: users
-        referenced_columns:
-          - id
+      - { label: assignee, columns: [assignee_id], referenced_table: users, referenced_columns: [id] }
 ```
 
-The file has three kinds of keys:
+- **`columns` and `primary_key`** are dlt's own schema vocabulary. Every column is declared with its type and whether it can be null.
+- **`client.auth`** is the `auth` setting of dlt's REST source, without the secret.
+- **`graphql`, or `endpoint` for REST,** says how the table is fetched. `endpoint` is the configuration of dlt's REST source.
+- **Keys that start with `x-`** are this folder's additions. dlt copies them into its schema and does not read them.
+  - `x-origin`: the type or field of the vendor's description that a table or column comes from.
+  - `x-references`: the [references](#references) of a table. dlt's own `references` key keeps one per referenced table, and an issue refers to users twice.
+  - `x-api`: the kind of API, which selects the fetcher.
+  - `x-generated-from`: the SHA-256 digest of each file the version was generated from.
+  - `x-parent-table`, `x-embedded`, `x-link`: how a REST table is filled when it has no list of its own. See [GraphQL and REST](#graphql-and-rest).
 
-- `columns` and `primary_key` are dlt's own schema vocabulary. Every column is declared with its type and whether it can be null, so dlt does not infer the schema from the data.
-- Keys that start with `x-` are annotations. dlt copies them into its schema and does not read them.
-  - `x-origin` names the type or field of the vendor's schema that a table or column comes from. `Issue.assignee.id` is the `id` of the `assignee` of an `Issue`.
-  - `x-references` lists the relations of a table: which column holds the key of which other table. dlt has a `references` field of its own, which keeps one relation per referenced table. An issue refers to users as assignee and as creator, so relations are an annotation.
-- `graphql` says how the table is fetched: the list to page through, the field that holds the time of the last change, the page size and the arguments of the list. `client` holds what all tables share.
-- `auth` in `client` is the `auth` setting of dlt's REST source, without the secret: it says how a tenant's key or token is sent. The fetcher is given the secret when data is collected. A GraphQL and a REST source file use the same setting.
+A folder keeps every version: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed after it is written, so an integration that still collects with an older version keeps a file that describes its tables. `generate` writes the next version only when the content differs, and prints each difference as breaking or additive.
 
-`x-version` is the version of the file, the same number as in its name. `x-api` names the kind of API, and with it the fetcher that reads the file. `x-generated-from` holds the SHA-256 digest of each file the version was generated from, so a version can be traced to its input in git. The digests are not compared when two versions are compared: an edit of `vendor.yaml` that changes nothing in the source file writes no new version.
+## References
 
-The fetcher builds one dlt resource per table. It builds the query from the columns' origins, so `Issue.assignee.id` becomes `assignee { id }`, follows the pages of the list, and reads each column's value at its origin.
+A reference says that a column of one table holds the key of a row of another table: `issues.assignee_id` holds a `users.id`. Links between entities are built from references, so they are checked on two levels.
 
-## The inventory
+**Without data, by `check`.** This calls no API:
 
-`inventory.json` has one entry per entity type of the vendor's schema. An entity type is a type that implements the `Node` interface.
+- The referenced table exists in the file.
+- The column on each side exists in its table.
+- Both columns have the same type.
 
-```json
-{
-  "Issue": {
-    "access": "list",
-    "via": "issues",
-    "changes": "filter"
-  }
-}
-```
+A reference that names a column that is not there, or two columns that cannot be joined, fails the check.
 
-- `access` says how the type is reached:
-  - `list`: its own top-level list.
-  - `scope`: its own list below a scope. A scope is a top-level field that takes arguments naming one object of the tenant, such as GitHub's `repository`. `vendor.yaml` lists the scopes.
-  - `shared`: a list it shares with other types.
-  - `single`: one top-level object.
-  - `parent`: a field of another entity type.
-  - `id`: only the top-level field that returns any entity for its id.
-  - `none`: the script found no way.
-- `via` names the field to read it from. Where a type can be reached in several ways, the script keeps one of the best, which is not always the one to collect from: GitHub's `Repository` is listed with `repository.forks`.
-- `changes` says whether the list can be asked for changed rows only: `filter` when it takes a filter on the time of the last change, `sort` when it can be sorted by that time, and `none` otherwise.
+**On collected data, by `run`:**
 
-The inventory is generated and holds nothing a person wrote. An entity type is collected when the newest source file has a table for it, skipped when `vendor.yaml` names its table under `skip`, and available otherwise. A type the vendor adds appears as available the next time the inventory is written.
+- Every value of a referencing column finds a row of the referenced table.
 
-## Adding or updating a vendor
+The run step reports each reference as one of four:
 
-Run `sources.py` from this folder. It declares its dependencies in its header, so `uv run` needs no project.
+| Report                  | Meaning                                                              |
+| ----------------------- | -------------------------------------------------------------------- |
+| Resolved                | Every value found a row                                              |
+| Values without a row    | Some values point at nothing, with the count                         |
+| Not exercised           | No value was collected, so the reference is unproven, not confirmed  |
+| Left out                | One of the two tables was not collected in this run                  |
 
-1. Write `vendor.yaml` in a new folder of `vendors`, named after the vendor.
-2. Download the schema:
+A collection that starts at a date, or that leaves tables out, misses rows that older rows point at. To test references, run without `--since`.
 
-   ```sh
-   uv run sources.py pin linear
-   ```
+Where a reference comes from depends on the kind of API. For GraphQL every reference is generated from the schema. For REST some follow from how the tables are filled, and the rest are declared in `vendor.yaml`. A declared reference can use any column: a GitHub comment names its issue by the issue's address, so the reference is from `issue_comments.issue_url` to `issues.url`.
 
-3. Write the inventory:
+## What is checked
 
-   ```sh
-   uv run sources.py inventory linear
-   ```
+- **`check`** generates the source file again in memory and compares it with the version. A breaking difference means the version relies on something the description no longer supports: a field that is gone or deprecated, another type, another nullability. An additive difference is something the next version would take over. With `--live` the file is generated from what the vendor publishes now, which shows what the vendor changed since the description was pinned. It also checks the [references](#references) without data. The check is the same code for every kind of API.
+- **dlt** refuses a value of another type than declared, and a null in a column declared not null.
+- **`run`** checks the collected tables: no key repeats, and the [references](#references) resolve. The second collection shows that the cursors leave only changed rows to fetch, and each collection prints the requests it made.
 
-4. Under `skip` in `vendor.yaml`, name each table that is not to be collected. A comment can say why.
-5. Generate the source file:
-
-   ```sh
-   uv run sources.py generate linear
-   ```
-
-6. Check the source file against the schema. This step calls no API:
-
-   ```sh
-   uv run sources.py check linear
-   ```
-
-7. Collect from the live API into a local DuckDB file and check the data. `--secret-from` names the environment variable that holds the key:
-
-   ```sh
-   LINEAR_API_KEY=... uv run sources.py run linear --secret-from LINEAR_API_KEY
-   ```
-
-   `--tables` limits the collection to some tables, `--since` sets where the first collection starts, and `--data-dir` keeps the collected data.
-
-## How a table is generated
-
-The `generate` step writes a table for every entity type with `access` `list` and `changes` `filter` whose table `vendor.yaml` does not name under `skip`. For each field of the type:
-
-- A reference to another entity type becomes an id column. When the referenced type has a table, the reference also becomes a relation.
-- A plain field becomes a column. A scalar gets the dlt type that `vendor.yaml` gives it, an enum is text, and a list is JSON.
-- A list of children is left out, because the table of the child type holds the reference back to its parent.
-- A deprecated field, a field that needs an argument and an object without an id are left out.
-- A plain field such as `issueId` beside a reference `issue` is left out, because both give the same column.
-
-The step prints how many fields it left out for each reason.
-
-## When the vendor's schema changes
-
-To see whether the vendor has changed anything that the source file depends on, check the file against the vendor's live schema:
+## When a vendor changes its API
 
 ```sh
 uv run sources.py check linear --live
 ```
 
-The step downloads the schema, says whether the schema in the folder is older, and reports every column that the live schema no longer supports. It changes no file.
-
-To take a change over, run the steps again, starting with `pin`. Each step reports its part of the change:
-
-- `check` reports every column of the current source file that the new schema no longer supports: a field that is gone, deprecated, of another type, or of another nullability.
-- `inventory` prints the entity types that are new and the ones that are gone since the last inventory.
-- `generate` compares the file it generates with the newest version. When they differ, it writes the next version beside it and prints each difference as breaking or additive. When they are the same, it writes nothing.
-
-A change is additive when rows collected under the previous file still fit the new one: a new table, a new column that can be null, a new relation, or another way to fetch. A removed table or column, a changed type, a changed nullability, a changed key and a removed relation are breaking.
-
-For example, a schema in which `Issue.estimate` is gone, `Issue.title` can be null and `Issue.simulatedField` is new gives:
+This changes no file. It lists what the vendor's live description no longer supports, and what is new:
 
 ```text
-wrote source.v2.yaml: 2 breaking and 1 additive changes
+source.v1.yaml: 633 columns of 29 tables against what the vendor publishes now: 2 breaking and 1 additive differences, 0 issues
   breaking  issues.estimate removed
   breaking  issues.title can now be null
   additive  issues.simulated_field added
 ```
 
-`check` and `run` use the newest version. `--version` selects another one. Checking an older version against the live schema shows whether the integrations that still collect with it are affected by a change:
+To take a change over, run the steps again from `pin`. `generate` then writes the next version and prints the same list.
 
-```sh
-uv run sources.py check linear --live --version 1
+A change is additive when rows collected with the previous version still fit: a new table, a new column that can be null, a new reference, another way to fetch. Everything else is breaking. `check` and `run` take `--version` for an older version.
+
+## GraphQL and REST
+
+The steps, the commands and the shape of the source file are the same. This differs:
+
+|                          | GraphQL                                                           | REST                                                               |
+| ------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------ |
+| The vendor's description | The schema, by introspection                                      | An OpenAPI file or a Google Discovery document                     |
+| Which tables             | Every type with its own list and a filter for changes             | The lists that `vendor.yaml` names                                 |
+| References                | All from the schema                                               | Declared in `vendor.yaml`, plus those that follow from the tables  |
+| How a table is filled    | From its own list                                                 | From its own list, per row of a parent, or from other tables' rows |
+| Fetching                 | A query built from the declared columns                           | dlt's REST source                                                  |
+| Collecting               | Each table by itself, so one refused table does not stop the rest | All tables together                                                |
+
+A REST table is filled in one of three ways, and the source file states which:
+
+- **Its own list:** it has an `endpoint` and no parent.
+- **Once per row of a parent:** the address holds the parent's id, and `x-parent-table` names the parent. GitHub's reviews are read per pull request.
+- **From the rows of other tables:** `x-embedded` takes objects that sit inside other responses, such as the user inside an issue. `x-link` makes one row per element of an array, such as the labels of an issue.
+
+## Layout
+
+```text
+sources.py      the one command: pin, inventory, generate, check, run
+common/         the same for every source
+kinds/          one folder per kind of API, each with the same four parts
+  graphql/      pin, inventory, generate, fetcher
+  rest/         pin, inventory, generate, fetcher
+vendors/        one folder per vendor: vendor.yaml and what is generated from it
 ```
 
-## What is checked
+`vendor.yaml` names the vendor's kind under `api`. `sources.py` hands `pin`, `inventory` and `generate` to that kind's file of the same name. `check` and `run` are the same code for every kind. A fetcher turns a source file and what a tenant brings into a dlt source, and from there dlt collects.
 
-- `check` checks each column against the schema: the field exists, is not deprecated, and has the declared type and nullability. It checks that each relation names a table and a column of the file.
-- dlt checks each row during a collection. A null in a column that is declared not null, or a value of another type, fails the collection.
-- `run` checks the collected tables. No id may repeat in a table. For each relation it counts the ids that have no row in the referenced table. A second collection shows that the cursors leave only changed rows to fetch, and each collection prints the requests it made.
+## Open
 
-## REST sources
-
-A REST source differs from a GraphQL source in nine ways.
-
-**The description.** The vendor's API description is an OpenAPI file, or a Google Discovery document, which the code reads in the shape of an OpenAPI file. `pin` downloads it and writes two files. `description.whole.json` is the whole description, which the `inventory` step reads and git does not keep: GitHub's is several MB. `description.json` is the pinned part: the lists that `vendor.yaml` names as tables and every schema they refer to. After a table is added to `vendor.yaml`, `pin --cached` cuts the pinned part again from the whole description in the folder, so the description does not change on the way.
-
-**The inventory.** An entry is a list, named by its path, and not an entity type:
-
-```json
-{
-  "/repos/{owner}/{repo}/issues": {
-    "item": "issue",
-    "changes": "since"
-  }
-}
-```
-
-`item` names the schema of the list's items. `changes` is `since` when the list takes a parameter for the rows changed since a time, `sort` when it can be sorted by change time, and `none` otherwise. The path shows what a list needs: a placeholder is a value of the tenant, such as `owner`, or the id of a row of another list, such as `issue_number`. `selector` names the array of the rows where the API wraps a list in an object.
-
-**The tables.** `vendor.yaml` names the lists to collect under `tables`, each with its path and parameters. An OpenAPI description does not say which lists matter, and one entity appears in several lists. A table that `skip` names stays defined and is not generated. A table that is filled from a skipped table has to be skipped with it, and a relation to a skipped table is left out.
-
-**The relations.** An OpenAPI description does not state relations. `vendor.yaml` declares them under `relations`, and `generate` copies them into the source file. A relation can use any column: a GitHub comment names its issue by the issue's address, so the relation is from `issue_comments.issue_url` to `issues.url`.
-
-**The fetch.** A table's `endpoint` is the configuration of dlt's `rest_api` source. dlt pages the lists, keeps the cursors, and reads a list with a parent once per collected row of the parent. Such a table names its parent under `x-parent-table`. The fetcher gives dlt the tenant's values as parameters, from which dlt fills the placeholders of the paths, and turns each item of a response into rows of the declared columns.
-
-**Lists that return ids.** Gmail's list of messages returns ids. A list marked `fetch_only` in `vendor.yaml` is read and is not a table, and the path of one message is a table with that list as its parent.
-
-**A list from a Python function.** Where no setting describes how to find the rows that changed, a table names a function of a Python file in the vendor's folder. Gmail's `feed.py` reads the mailbox's history and yields the ids of the messages to read again and to delete. dlt reads each message by its id as for any other parent. `deletes` on a table names the list whose items say which rows to delete, and gives the table a `deleted` column that marks such a row.
-
-**Tables without a list of their own.** One response can fill several tables. A table with `x-embedded` is filled from objects inside the rows of other tables: GitHub's `users` holds every user object that an issue, a comment or a review carries. A table with `x-link` gets one row for every element of an array: `issue_labels` has one row per label of an issue, with the ids of both. Their rows have the vendor's ids as keys.
-
-So the source file states for every table how it is filled: from its own list, from a list that is read per row of `x-parent-table`, or from the rows of other tables (`x-embedded`, `x-link`).
-
-```yaml
-  - name: issues
-    x-origin: issue
-    primary_key: id
-    endpoint:
-      path: /repos/{owner}/{repo}/issues
-      params:
-        state: all
-        sort: updated
-        direction: asc
-        since:
-          type: incremental
-          cursor_path: updated_at
-          initial_value: "1970-01-01T00:00:00Z"
-    columns:
-      user_id:
-        data_type: bigint
-        x-origin: issue.user.id
-```
-
-The steps:
-
-```sh
-uv run sources.py pin github
-uv run sources.py inventory github
-uv run sources.py generate github
-uv run sources.py check github
-GITHUB_TOKEN=... uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash --set org=hashintel --since 2026-11-23T00:00:00Z
-```
-
-`run` reads the names to give with `--set` from the placeholders of the source file's paths.
-
-**How tables are collected together.** All tables of a REST source are collected in one dlt pipeline, because one response fills several tables and a child is read from its parent's rows. Each table of a GraphQL source has its own list and its own pipeline, so a table that the key cannot read is reported and the others still load.
-
-## Scope
-
-This folder collects into a local DuckDB file to try a source. It does not yet write the Delta tables that the ledger captures from.
-
-Open:
-
+- This folder collects into a local DuckDB file to try a source. It does not yet write the Delta tables that the ledger captures from.
+- A tenant cannot yet choose which tables to collect, beyond `--tables` of the run step.
 - The folder is not a member of the repository's uv workspace, and its code is not covered by the lint tasks.
-- A vendor's Python file, such as Gmail's `feed.py`, is code like the fetchers: it has no version, and every version of the source file uses it.
-- Entity types without their own top-level list that can be filtered by change time have no table. The GraphQL `generate` step and fetcher do not handle a list below a scope, a list that can only be sorted by change time, or a type reached through a parent.
-- A relation that the schema does not state, such as Linear's `labelIds`, has no place to be declared by hand.
-- A table without rows is not created at the destination, so its relations are not counted.
-- For a REST source, nothing compares the responses with the source file: a property that the API returns and the file does not declare is dropped without a report.
+- For Linear, only types with their own list and a filter for changes have a table.
+- A property that a REST API returns and the source file does not declare is dropped without a report.
 - A row of a link table is not removed when the element leaves the array.
-- Three Linear tables depend on the key and the workspace: `audit_entries` and `usage_alerts` need permissions, and `jira_projects` needs a feature to be enabled.
+- A vendor's Python file has no version. Every version of the source file uses the same one.

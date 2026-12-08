@@ -82,6 +82,7 @@ tables:
   pull_request_reviews:
     path: /repos/{owner}/{repo}/pulls/{pull_number}/reviews
     parent: { table: pull_requests, pull_number: number }
+    from_parent: { pull_request_id: id }
   pull_request_commits:
     path: /repos/{owner}/{repo}/pulls/{pull_number}/commits
     parent: { table: pull_requests, pull_number: number }
@@ -122,11 +123,11 @@ tables:
 # Tables that are defined below and are not collected.
 skip: []
 
-# The relations that the description does not state. A comment names its issue
-# by the issue's address, not by its id. A relation to a table that is filled
+# The references that the description does not state. A comment names its issue
+# by the issue's address, not by its id. A reference to a table that is filled
 # from embedded objects, and one that `from_parent` or a `link` implies, is
 # generated.
-relations:
+references:
   - table: issue_comments
     label: issue
     columns: [issue_url]
@@ -152,11 +153,6 @@ relations:
     columns: [pull_request_review_id]
     referenced_table: pull_request_reviews
     referenced_columns: [id]
-  - table: pull_request_reviews
-    label: pull_request
-    columns: [pull_request_url]
-    referenced_table: pull_requests
-    referenced_columns: [url]
   - table: workflow_runs
     label: workflow
     columns: [workflow_id]

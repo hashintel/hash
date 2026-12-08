@@ -15,15 +15,16 @@
     uv run sources.py check github
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
 
-`pin`, `inventory`, `generate` and `check` are done by the code for the vendor's kind of API,
-which `vendor.yaml` names. `run` reads the source file and not `vendor.yaml`.
+`pin`, `inventory` and `generate` are done by the code for the vendor's kind of API, which
+`vendor.yaml` names. `check` generates again and compares, for every kind. `run` reads the source
+file and not `vendor.yaml`.
 """
 
 import argparse
 import importlib
 from pathlib import Path
 
-from common import run
+from common import check, run
 from common.vendor import Vendor
 
 SECRET = {"metavar": "VARIABLE", "help": "the environment variable that holds a key or token"}
@@ -81,6 +82,9 @@ def main() -> None:
         run.main(arguments)
         return
     vendor = Vendor.load(arguments.vendor)
+    if arguments.step == "check":
+        check.main(vendor, arguments)
+        return
     importlib.import_module(f"kinds.{vendor.kind}.{arguments.step}").main(vendor, arguments)
 
 
