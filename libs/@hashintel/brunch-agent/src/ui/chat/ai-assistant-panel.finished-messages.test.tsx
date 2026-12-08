@@ -321,7 +321,10 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     "The counter saw the composer render on a keystroke, so the zeros above are real.",
   ).toBeGreaterThan(0);
 
+  // From before Send until the reply's turn settles, with typing while the
+  // reply streams.
   fireEvent.change(textbox(), { target: { value: "Go on" } });
+  renders.reset();
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await waitFor(() => expect(screen.getByText("Go on")).not.toBeNull());
   const pushText = async (delta: string, shown: string) => {
@@ -338,9 +341,6 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     reply.push({ type: "text-start", id: "late-text" });
   });
 
-  // From before the reply's first text until its turn settles, with typing
-  // while it streams.
-  renders.reset();
   await pushText("Streaming", "Streaming");
   fireEvent.change(textbox(), { target: { value: "N" } });
   await pushText(" one", "Streaming one");
@@ -358,13 +358,14 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     ).toHaveLength(finishedAnswerIds.length + 1),
   );
 
-  // A finished answer's actions are all that draw again: the previous answer's
-  // once its "latest" mark moves to the new reply, and every answer's once the
-  // turn settles and offers Retry again.
+  // A finished answer's actions are all that draw again: every answer's when
+  // the run starts and withdraws Retry and when the turn settles and offers it
+  // again, and the previous answer's once more when its "latest" mark moves to
+  // the new reply.
   const actionsOnly = Object.fromEntries(
     finishedAnswerIds.map((id) => [
       id,
-      { AnswerActions: id === previousAnswerId ? 2 : 1 },
+      { AnswerActions: id === previousAnswerId ? 3 : 2 },
     ]),
   );
   expect
