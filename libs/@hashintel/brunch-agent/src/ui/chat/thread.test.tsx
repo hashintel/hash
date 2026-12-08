@@ -263,12 +263,14 @@ describe("Thread", () => {
         ),
       );
       expect(working()).toBeNull();
-      setView(
-        viewOf(
+      // The record shows the reply stopped while its Stop is still pending.
+      setView({
+        ...viewOf(
           [user("u1", "Model the clinic"), assistant("a1", stopped)],
           true,
         ),
-      );
+        stopPending: true,
+      });
       expect(working()).toBeNull();
     });
 
@@ -277,6 +279,25 @@ describe("Thread", () => {
       expect(working()?.textContent).toBe("Working…");
       expect(screen.queryByText("No reply received")).toBeNull();
       expect(screen.queryByText("Response stopped")).toBeNull();
+    });
+
+    test("shows for a new turn under a previous answer that was stopped, and leaves its note", () => {
+      mount(viewOf([user("u1", "Go"), assistant("a1", stopped)], true));
+      expect(working()?.textContent).toBe("Working…");
+      expect(screen.getByText("Response stopped")).not.toBeNull();
+    });
+
+    test("shows for a new turn under a previous answer that failed", () => {
+      mount(viewOf([user("u1", "Go"), assistant("a1", failed)], true));
+      expect(working()?.textContent).toBe("Working…");
+    });
+
+    test("is absent under a reply its pending Stop has ended", () => {
+      mount({
+        ...viewOf([user("u1", "Go"), assistant("a1", stopped)], true),
+        stopPending: true,
+      });
+      expect(working()).toBeNull();
     });
 
     test("is absent while nothing runs", () => {

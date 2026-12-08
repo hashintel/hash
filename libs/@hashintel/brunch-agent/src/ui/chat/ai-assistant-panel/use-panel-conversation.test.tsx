@@ -1470,3 +1470,243 @@ describe("usePanelConversation's response while a send is out", () => {
     expect(result.current.panel.sendCount, "Clear is no send").toBe(2);
   });
 });
+
+describe("usePanelConversation's endings while a run settles", () => {
+  /**
+   * Published views that show a reply after the last user message as ended
+   * while the run goes on and no Stop is pending: the thread would take them
+   * for a new turn whose message isn't shown yet.
+   */
+  const endedWhileRunningUnstopped = (
+    views: readonly ReturnType<
+      ReturnType<
+        typeof renderConversation
+      >["result"]["current"]["source"]["getView"]
+    >[],
+  ) =>
+    views.filter((view) => {
+      const lastUserIndex = view.messages.findLastIndex(
+        (message) => message.role === "user",
+      );
+      return (
+        view.isRunning &&
+        !view.stopPending &&
+        view.messages
+          .slice(lastUserIndex + 1)
+          .some(
+            (message) =>
+              message.role === "assistant" &&
+              message.status.type === "incomplete",
+          )
+      );
+    });
+
+  /** A reply that has started streaming text, and the means to end it. */
+  const streamingReply = () => {
+    let controls: ReadableStreamDefaultController<UIMessageChunk> | undefined;
+    const stream = new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        controls = controller;
+        for (const chunk of [
+          { type: "start" },
+          { type: "start-step" },
+          { type: "text-start", id: "reply" },
+          { type: "text-delta", id: "reply", delta: "Working" },
+        ] satisfies UIMessageChunk[]) {
+          controller.enqueue(chunk);
+        }
+      },
+    });
+    const write = (chunks: UIMessageChunk[]) => {
+      for (const chunk of chunks) controls?.enqueue(chunk);
+    };
+    return {
+      stream,
+      markStopped: () => {
+        write([
+          { type: "message-metadata", messageMetadata: { stopped: true } },
+        ]);
+      },
+      end: () => {
+        write([{ type: "finish" }]);
+        controls?.close();
+      },
+      finish: () => {
+        write([
+          { type: "text-end", id: "reply" },
+          { type: "finish-step" },
+          { type: "finish" },
+        ]);
+        controls?.close();
+      },
+    };
+  };
+
+  const recorded = (
+    aiAssistant: PetrinautAiAssistant,
+  ): ReturnType<typeof renderConversation> & {
+    views: ReturnType<
+      ReturnType<
+        typeof renderConversation
+      >["result"]["current"]["source"]["getView"]
+    >[];
+  } => {
+    const rendered = renderConversation(aiAssistant);
+    const views: ReturnType<typeof rendered.result.current.source.getView>[] =
+      [];
+    rendered.result.current.source.subscribe(() => {
+      views.push(rendered.result.current.source.getView());
+    });
+    return { ...rendered, views };
+  };
+
+  const settled = async (
+    result: ReturnType<typeof renderConversation>["result"],
+  ) =>
+    waitFor(() =>
+      expect(result.current.source.getView().isRunning).toBe(false),
+    );
+
+  test("a Stop the host accepts while a reply streams", async () => {
+    const reply = streamingReply();
+    const { result, views } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => reply.stream,
+      },
+      requestStop: async () => "stop-requested",
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("assistant"));
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    await settled(result);
+    expect(lastMessageOf(result)).toMatchObject({
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+  });
+
+  test("a Stop the host ends on the record while the reply streams", async () => {
+    const reply = streamingReply();
+    const { result, views } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => reply.stream,
+      },
+      requestStop: async () => "already-settled",
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("assistant"));
+    await act(async () => {
+      result.current.source.actions.stop();
+      await Promise.resolve();
+    });
+    // The record marks the reply stopped before its stream ends.
+    act(() => {
+      reply.markStopped();
+    });
+    await act(
+      () =>
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 120);
+        }),
+    );
+    act(() => {
+      reply.end();
+    });
+    await settled(result);
+    expect(lastMessageOf(result)).toMatchObject({
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(
+      views.some((view) => {
+        const last = view.messages.at(-1);
+        return (
+          view.isRunning &&
+          view.stopPending &&
+          last?.role === "assistant" &&
+          last.status.type === "incomplete"
+        );
+      }),
+      "the record's ending shows while the run settles, under its pending Stop",
+    ).toBe(true);
+    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+  });
+
+  test("a Stop before any reply", async () => {
+    const { result, views } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => new ReadableStream<UIMessageChunk>(),
+      },
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("user"));
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    await settled(result);
+    expect(lastMessageOf(result)).toMatchObject({
+      role: "assistant",
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+  });
+
+  test("a refused Stop, after which the reply finishes", async () => {
+    const reply = streamingReply();
+    const { result, views } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => reply.stream,
+      },
+      requestStop: () => Promise.reject(new Error("Durable stop failed")),
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("assistant"));
+    await act(async () => {
+      result.current.source.actions.stop();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        "Durable stop failed",
+      ),
+    );
+    act(() => {
+      reply.finish();
+    });
+    await settled(result);
+    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+  });
+
+  test("a failure that ends a reply", async () => {
+    const { result, views } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => failingStream("The stream was lost."),
+      },
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+    await settled(result);
+    expect(endedWhileRunningUnstopped(views)).toEqual([]);
+  });
+});
