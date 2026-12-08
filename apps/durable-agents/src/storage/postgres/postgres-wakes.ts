@@ -42,15 +42,16 @@ export const postgresProcessHeartbeat = (
     heartbeat: async () => {
       await migratePostgresSchema({ pool, schema });
       await inTransaction(pool, "BEGIN", async (client) => {
-        await client.query(`SELECT set_config('statement_timeout', $1, true)`, [
-          boundedWriteTimeout(pool),
-        ]);
         await client.query(
-          `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+          `SELECT pg_catalog.set_config('statement_timeout'::text, $1::text, true)`,
+          [boundedWriteTimeout(pool)],
+        );
+        await client.query(
+          `SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1::text, 0::bigint))`,
           [processLockKey(tables, processId)],
         );
         await client.query(
-          `INSERT INTO ${tables.durableProcesses} (process_id, heartbeat_at) VALUES ($1, clock_timestamp())
+          `INSERT INTO ${tables.durableProcesses} (process_id, heartbeat_at) VALUES ($1, pg_catalog.clock_timestamp())
               ON CONFLICT (process_id) DO UPDATE SET heartbeat_at = excluded.heartbeat_at`,
           [processId],
         );
@@ -60,11 +61,12 @@ export const postgresProcessHeartbeat = (
     /** Forget this process's heartbeat, once it has closed its storages, so others need not wait for it to go stale. */
     release: async () => {
       await inTransaction(pool, "BEGIN", async (client) => {
-        await client.query(`SELECT set_config('statement_timeout', $1, true)`, [
-          boundedWriteTimeout(pool),
-        ]);
         await client.query(
-          `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+          `SELECT pg_catalog.set_config('statement_timeout'::text, $1::text, true)`,
+          [boundedWriteTimeout(pool)],
+        );
+        await client.query(
+          `SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1::text, 0::bigint))`,
           [processLockKey(tables, processId)],
         );
         await client.query(
@@ -97,7 +99,7 @@ export const postgresWakes = (options: PostgresWakesOptions) => {
       const { rows } = await pool.query<{ storage_key: string }>(
         `SELECT storages.storage_key FROM ${tables.durableStorages} AS storages
           WHERE (storages.wake_active OR storages.wake_at <= $5)
-            AND starts_with(storages.storage_key, $1)
+            AND pg_catalog.starts_with(storages.storage_key, $1::text)
             AND NOT (storages.owner_process IS NOT DISTINCT FROM $2 AND storages.storage_key = ANY($3::text[]))
             AND (
               storages.owner_process IS NULL
@@ -105,7 +107,7 @@ export const postgresWakes = (options: PostgresWakesOptions) => {
               OR NOT EXISTS (
                 SELECT 1 FROM ${tables.durableProcesses} AS processes
                 WHERE processes.process_id = storages.owner_process
-                  AND processes.heartbeat_at > now() - make_interval(secs => $4::double precision / 1000)
+                  AND processes.heartbeat_at > pg_catalog.now() - pg_catalog.make_interval(secs => $4::double precision / 1000)
               )
             )
           ORDER BY storages.storage_id`,
