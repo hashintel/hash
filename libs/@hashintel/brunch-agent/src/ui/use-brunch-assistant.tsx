@@ -32,7 +32,6 @@ import {
   canonicalPetrinautClientToolNames,
 } from "../client/tools/brunch-client-tools";
 import { createInBandBrowserCalls } from "../client/tools/in-band-browser-call";
-import { useLatest } from "./chat/ai-assistant-panel/use-latest";
 import { browserConversationPointer } from "./conversation/browser-conversation-pointer";
 import { useFlueChatHistory } from "./conversation/use-flue-chat-history";
 import {
@@ -60,6 +59,7 @@ import { showLedgerComments } from "./ledger/brunch-ledger-comment-messages";
 import { BrunchLedgerCommentsBar } from "./ledger/brunch-ledger-comments-bar";
 import { foldBrunchLedgerHistory } from "./ledger/brunch-ledger-history";
 import { BrunchLedgerTab } from "./ledger/brunch-ledger-tab";
+import { useLatest } from "./shared/use-latest";
 import {
   createBrunchDraftExperimentInteractiveTool,
   resolveDraftAuthorityFromHistory,

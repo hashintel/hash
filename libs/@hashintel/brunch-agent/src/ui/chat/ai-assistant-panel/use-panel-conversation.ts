@@ -48,6 +48,7 @@ import {
 import { hashPetrinautPrimaryOperation } from "../../../hash/petrinaut-tools";
 import { browserToolFacts } from "../../../petrinaut/browser-executed-tools";
 import { withRequestInputMode } from "../../../shared/request-input-mode";
+import { useLatest } from "../../shared/use-latest";
 import { useTemporaryEditRefusal } from "../../temporary-editor-compat";
 import { readUserGuidePage } from "../docs/user-guide";
 import { VoiceSessionContext } from "../voice-session/context";
@@ -69,7 +70,6 @@ import {
   toBlockedOutput,
   toPetrinautAiToolOutput,
 } from "./tool-summaries";
-import { useLatest } from "./use-latest";
 import {
   type BridgeHandlers,
   conversationViewOf,
@@ -88,7 +88,7 @@ import type {
   PetrinautAiVoiceSessionState,
 } from "../ai-assistant-composer-control";
 import type { PetrinautAiAssistant } from "../petrinaut";
-import type { OnInteractiveToolSubmit } from "./ai-assistant-contents/tool-list";
+import type { OnInteractiveToolSubmit } from "./ai-assistant-contents";
 import type { AiAssistantEditorApi } from "./editor-api";
 import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
 
