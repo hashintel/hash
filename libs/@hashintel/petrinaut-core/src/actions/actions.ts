@@ -1055,7 +1055,7 @@ export function createPetrinautActions(
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const transition of net.transitions) {
           if (transition.id === parsed.transitionId) {
-            Object.assign(transition, parsed.update);
+            assignUpdate(transition, parsed.update);
             sanitizeTransition(transition, net, sdcpn);
             transitionSchema.parse(transition);
             break;
@@ -1253,7 +1253,7 @@ export function createPetrinautActions(
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
-            Object.assign(type, parsed.update);
+            assignUpdate(type, parsed.update);
             colorSchema.parse(type);
             break;
           }
@@ -1428,7 +1428,7 @@ export function createPetrinautActions(
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const equation of net.differentialEquations) {
           if (equation.id === parsed.equationId) {
-            Object.assign(equation, parsed.update);
+            assignUpdate(equation, parsed.update);
             differentialEquationSchema.parse(equation);
             for (const place of net.places) {
               if (placeUsesDifferentialEquation(place, equation.id)) {
@@ -1482,7 +1482,7 @@ export function createPetrinautActions(
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const parameter of net.parameters) {
           if (parameter.id === parsed.parameterId) {
-            Object.assign(parameter, parsed.update);
+            assignUpdate(parameter, parsed.update);
             parameterSchema.parse(parameter);
             break;
           }
@@ -1518,7 +1518,7 @@ export function createPetrinautActions(
       mutateWithExtensionGuards((sdcpn) => {
         for (const scenario of sdcpn.scenarios ?? []) {
           if (scenario.id === parsed.scenarioId) {
-            Object.assign(scenario, parsed.update);
+            assignUpdate(scenario, parsed.update);
             scenarioSchema.parse(scenario);
             break;
           }
@@ -1555,7 +1555,7 @@ export function createPetrinautActions(
       mutateWithExtensionGuards((sdcpn) => {
         for (const metric of sdcpn.metrics ?? []) {
           if (metric.id === parsed.metricId) {
-            Object.assign(metric, parsed.update);
+            assignUpdate(metric, parsed.update);
             metricSchema.parse(metric);
             break;
           }
