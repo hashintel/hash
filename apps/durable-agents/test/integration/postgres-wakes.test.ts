@@ -20,10 +20,14 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import {
+  claimPostgresStorage,
   openPostgresStorage,
   type PostgresStorage,
 } from "../../src/storage/postgres/postgres-storage";
-import { postgresWakes } from "../../src/storage/postgres/postgres-wakes";
+import {
+  postgresProcessHeartbeat,
+  postgresWakes,
+} from "../../src/storage/postgres/postgres-wakes";
 import { dropSchema } from "../postgres-storages";
 
 const context = BACKGROUND_CONTEXT;
@@ -81,8 +85,10 @@ const task = (
   } as Extract<StorageWrite, { type: "task" }>["value"],
 });
 
-/** Statements on this schema's storages. */
+/** Statements on this schema's tables, and advisory lock requests (whose text names no table). */
 const storagesStatements = `%"${schema}".durable_storages%`;
+const processesStatements = `%"${schema}".durable_processes%`;
+const advisoryLocks = "%pg_advisory_xact_lock%";
 
 /**
  * Wait until `count` statements whose text is like `pattern` wait for a lock, or `until` settles first; fail after
@@ -285,3 +291,54 @@ test("the storages due are those active or due now, in scope, not open here, and
     expect.arrayContaining(["due-live-owner"]),
   );
 });
+
+test.each(["stale", "absent"] as const)(
+  "a claim decides only once the owner's heartbeat renewal in flight has landed, and backs off: %s heartbeat",
+  async (heartbeatState) => {
+    const owner = `owner-${randomUUID()}`;
+    const key = `claim-${heartbeatState}`;
+    const ownerHeartbeat = postgresProcessHeartbeat({
+      pool,
+      schema,
+      processId: owner,
+    });
+    await ownerHeartbeat.heartbeat();
+    const storage = await open(key, owner);
+    await pool.query(
+      heartbeatState === "stale"
+        ? `UPDATE "${schema}".durable_processes SET heartbeat_at = now() - interval '2 minutes' WHERE process_id = $1`
+        : `DELETE FROM "${schema}".durable_processes WHERE process_id = $1`,
+      [owner],
+    );
+
+    let renewing: Promise<unknown> | undefined;
+    let claiming: Promise<PostgresStorage | undefined> | undefined;
+    try {
+      await holding(async (holder) => {
+        // The renewal starts and is held at its write, as one that has not landed yet.
+        await holder.query(
+          `LOCK TABLE "${schema}".durable_processes IN SHARE MODE`,
+        );
+        renewing = ownerHeartbeat.heartbeat();
+        await lockWaiters(processesStatements, 1);
+        claiming = claimPostgresStorage({
+          pool,
+          schema,
+          key,
+          ownerProcess: `claimer-${randomUUID()}`,
+          staleMs: 60_000,
+        });
+        // The claim waits for the renewal, rather than deciding on the heartbeat before it.
+        await lockWaiters(advisoryLocks, 1, claiming);
+        await holder.query("COMMIT");
+      });
+      await renewing;
+      const claimed = await claiming;
+      if (claimed !== undefined) opened.push(claimed);
+      expect(claimed).toBeUndefined();
+      expect(await storage.isOwner()).toBe(true);
+    } finally {
+      await Promise.allSettled([renewing, claiming]);
+    }
+  },
+);
