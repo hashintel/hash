@@ -25,8 +25,8 @@ import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import { createPostgresTables } from "../../src/storage/postgres/postgres-migrations";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
-import { createPostgresTables } from "../../src/storage/postgres/postgres-storage/migrations";
 import { dropSchema, quoteIdentifier } from "../postgres-storages";
 import {
   entryRecord,

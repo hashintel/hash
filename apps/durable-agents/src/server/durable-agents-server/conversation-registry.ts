@@ -48,7 +48,7 @@ import {
 
 import { createHostBinding, type HostBinding } from "../../agent/host-binding";
 import { bindBrowserDocument } from "../../browser-call/browser-call";
-import { createWakeKeeper } from "./conversation-sweep";
+import { createWakeKeeper } from "../conversation-sweep";
 
 import type {
   ClaimConversationStorage,

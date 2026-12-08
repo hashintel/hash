@@ -27,7 +27,7 @@
  * storage row's lock, so a process that took it over in between keeps it.
  * Requests still take ownership wherever they arrive.
  */
-import type { WakeRecord } from "../../storage/postgres/postgres-storage";
+import type { WakeRecord } from "../storage/postgres/postgres-storage";
 import type { Wake } from "@earendil-works/pi-durable";
 
 /** The longest delay `setTimeout` takes; a longer one fires at once. */

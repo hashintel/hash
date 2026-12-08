@@ -1,3 +1,4 @@
+import { createPostgresTables } from "./postgres-migrations";
 /**
  * The storages in a Postgres schema that need a running process, for a process that does not have them open: those
  * whose recorded wake (`PostgresStorage.recordWake()`) is active or due, and whose owning process is gone.
@@ -7,7 +8,6 @@
  * take ownership from a process that is still running it, and picks it up once that heartbeat is stale or gone.
  */
 import { migratePostgresSchema } from "./postgres-storage";
-import { createPostgresTables } from "./postgres-storage/migrations";
 
 import type { Pool } from "pg";
 
