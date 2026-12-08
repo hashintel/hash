@@ -32,6 +32,11 @@
  *   options; 404 for an unknown conversation.
  * - Any `HEAD` request is answered 405, on these routes and on any mounted
  *   on `app` later.
+ * - Any `POST` whose `Content-Type` is not `application/json` is answered
+ *   415 before its body is read, on these routes and on any mounted on `app`
+ *   later, the browser-call routes among them: a page of another origin can
+ *   send a plain-text or form POST without a preflight, but not a JSON one,
+ *   so with no HASH entry in front of the listener none reaches a route.
  *
  * Each SSE stream (`POST /chat`'s and a reconnect's) carries a comment
  * heartbeat after `sseHeartbeatMs` without a byte, between events, so the
@@ -281,6 +286,10 @@ const userInput = (
 
 const unknownConversation = "Unknown conversation.";
 
+/** Whether a `Content-Type` names JSON (`application/json`, with any parameters). */
+const isJsonMediaType = (contentType: string | undefined) =>
+  contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
+
 /** What a 503 tells the client to wait before it tries again, in seconds. */
 export const unavailableRetryAfterSeconds = 1;
 
@@ -317,6 +326,14 @@ export const createDurableAgentsServer = (
   // Hono answers HEAD with the GET route, which would follow a turn or open a conversation; no HEAD route matches.
   app.use("*", async (ctx, next) =>
     ctx.req.method === "HEAD" ? ctx.body(null, 405) : next(),
+  );
+
+  // Only a JSON POST, which no cross-origin page sends without the CORS preflight a route never answers.
+  app.use("*", async (ctx, next) =>
+    ctx.req.method === "POST" &&
+    !isJsonMediaType(ctx.req.header("content-type"))
+      ? ctx.text("A POST must have Content-Type application/json.", 415)
+      : next(),
   );
 
   const reportStopError =

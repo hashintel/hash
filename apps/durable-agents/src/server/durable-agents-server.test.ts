@@ -493,6 +493,7 @@ test("stop while a browser call is pending ends the stream with an abort", async
 
   const stopped = await server.app.request(`${origin}/chat/${chatId}/abort`, {
     method: "POST",
+    headers: { "content-type": "application/json" },
   });
   expect(stopped.status).toBe(204);
   await stream.drain();
@@ -558,6 +559,7 @@ describe("a stop answers once it is durable, not once the work unwinds", () => {
         (
           await chat.server.app.request(`${origin}/chat/${chatId}/abort`, {
             method: "POST",
+            headers: { "content-type": "application/json" },
           })
         ).status)();
       return Promise.race([
@@ -1299,41 +1301,83 @@ describe("POST /chat reads only the last message's id, role and text parts", () 
   });
 });
 
-describe("a conversation ID the storage would not keep as it is is refused with 400, before any storage access", () => {
-  /** A server with its storage watched, and the browser-call routes mounted as the production server mounts them. */
-  const openWatched = () => {
-    const { models, model, state } = scriptedModel([]);
-    const storage = memoryConversations();
-    const storageExists = vi.fn<typeof storage.storageExists>(
-      storage.storageExists,
-    );
-    const openStorage = vi.fn<typeof storage.openStorage>(storage.openStorage);
-    const server = createDurableAgentsServer({
-      now: Date.now,
-      storageExists,
-      openStorage,
-      createRegistry,
-      models,
-      agent: { model },
-      clientToolNames: new Set<string>(),
-      // A new conversation is refused, so an accepted ID reaches storage and creates nothing.
-      admitNewConversation: () => ({ status: 409, error: "Not here." }),
-      context,
-    });
-    servers.push(server);
-    server.app.route(
-      browserCallsPrefix,
-      createBrowserCallRouter({
-        resolveHarness: async (conversationId) =>
-          (await server.conversations.acquire(conversationId))?.harness,
-        now: server.now,
-      }),
-    );
-    const storageCalls = () =>
-      storageExists.mock.calls.length + openStorage.mock.calls.length;
-    return { app: server.app, storageCalls, state };
-  };
+/** A server with its storage watched, and the browser-call routes mounted as the production server mounts them. */
+const openWatched = () => {
+  const { models, model, state } = scriptedModel([]);
+  const storage = memoryConversations();
+  const storageExists = vi.fn<typeof storage.storageExists>(
+    storage.storageExists,
+  );
+  const openStorage = vi.fn<typeof storage.openStorage>(storage.openStorage);
+  const server = createDurableAgentsServer({
+    now: Date.now,
+    storageExists,
+    openStorage,
+    createRegistry,
+    models,
+    agent: { model },
+    clientToolNames: new Set<string>(),
+    // A new conversation is refused, so an accepted ID reaches storage and creates nothing.
+    admitNewConversation: () => ({ status: 409, error: "Not here." }),
+    context,
+  });
+  servers.push(server);
+  server.app.route(
+    browserCallsPrefix,
+    createBrowserCallRouter({
+      resolveHarness: async (conversationId) =>
+        (await server.conversations.acquire(conversationId))?.harness,
+      now: server.now,
+    }),
+  );
+  const storageCalls = () =>
+    storageExists.mock.calls.length + openStorage.mock.calls.length;
+  return { app: server.app, storageCalls, state };
+};
 
+describe("a POST that is not JSON is refused with 415, before its body is read or any storage access", () => {
+  test.each([
+    ["no Content-Type", undefined],
+    ["text/plain, as a cross-origin form may send", "text/plain"],
+    ["a URL-encoded form", "application/x-www-form-urlencoded"],
+    ["a multipart form", "multipart/form-data; boundary=b"],
+    ["JSON's name as a parameter only", "text/plain; type=application/json"],
+  ])("with %s, on each class of POST route", async (_, contentType) => {
+    const { app, storageCalls } = openWatched();
+    const routes = [
+      "/chat",
+      `/chat/${chatId}/abort`,
+      `${browserCallsPrefix}/${chatId}/${brunchRoutes.browserCalls}/call-1`,
+      `${browserCallsPrefix}/${chatId}/${brunchRoutes.browserCalls}/${brunchRoutes.handEdits}`,
+    ];
+    for (const path of routes) {
+      // One route after another.
+      const request = new Request(`${origin}${path}`, {
+        method: "POST",
+        body: JSON.stringify({ id: chatId, messages: [userMessage] }),
+      });
+      // A string body sets text/plain unless the request names another type.
+      if (contentType === undefined) request.headers.delete("content-type");
+      else request.headers.set("content-type", contentType);
+      // eslint-disable-next-line no-await-in-loop
+      const response = await app.request(request);
+      expect(response.status, path).toBe(415);
+      expect(request.bodyUsed, path).toBe(false);
+    }
+    expect(storageCalls()).toBe(0);
+  });
+
+  test("a JSON POST with parameters, in any case, passes", async () => {
+    const { app } = openWatched();
+    const response = await app.request(`${origin}/chat/${chatId}/abort`, {
+      method: "POST",
+      headers: { "content-type": "Application/JSON; charset=utf-8" },
+    });
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("a conversation ID the storage would not keep as it is is refused with 400, before any storage access", () => {
   const chat = (app: Hono, id: unknown) =>
     app.request(`${origin}/chat`, {
       method: "POST",
@@ -1469,6 +1513,7 @@ test("routes other than POST /chat find an unknown conversation absent and creat
   expect(stream.status).toBe(404);
   const abort = await server.app.request(`${origin}/chat/${unknown}/abort`, {
     method: "POST",
+    headers: { "content-type": "application/json" },
   });
   expect(abort.status).toBe(404);
   expect(await server.conversations.acquire(unknown)).toBeUndefined();
@@ -1596,7 +1641,7 @@ test("a new conversation's seed records in its creating commit, and every route 
     server.app.request(`${origin}/chat/${chatId}/messages`, as("bob")),
     server.app.request(`${origin}/chat/${chatId}/abort`, {
       method: "POST",
-      ...as("bob"),
+      headers: { "content-type": "application/json", "x-owner": "bob" },
     }),
   ]);
   expect(refused.map(({ status }) => status)).toEqual([403, 403, 403, 403]);

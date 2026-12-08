@@ -45,7 +45,11 @@ const abortConversation = async (
   const { abort } = await successorEndpoints(conversation);
   const response = await (conversation.fetch ?? globalThis.fetch)(abort, {
     method: "POST",
-    headers: successorHeaders(conversation),
+    // The server takes only JSON POSTs, a body or none, which a cross-origin form cannot send.
+    headers: {
+      ...successorHeaders(conversation),
+      "content-type": "application/json",
+    },
     credentials: "include",
   });
   // An unknown conversation has nothing running to stop.

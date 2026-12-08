@@ -1243,6 +1243,7 @@ describe("browser-call router: hand-edit reports through the server", () => {
             `/conversations/unknown/${brunchRoutes.browserCalls}/${brunchRoutes.handEdits}`,
             {
               method: "POST",
+              headers: { "content-type": "application/json" },
               body: JSON.stringify(
                 report("episode-1", 0, revisionOf("revision-2")),
               ),
