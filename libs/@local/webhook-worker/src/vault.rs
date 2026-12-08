@@ -102,15 +102,24 @@ impl SecretPath {
     /// # Errors
     ///
     /// Returns [`VaultSignError::ForeignSecret`] if `path` is not under the subscription's prefix,
-    /// or has an empty, `.` or `..` segment after it.
+    /// or a segment after it is empty, `.` or `..`, or holds a character other than an ASCII
+    /// letter, digit, `-`, `_` or `.`.
     fn of(subscription_id: EntityId, path: &str) -> Result<Self, Report<VaultSignError>> {
         let prefix = format!(
             "webhooks/{}/{}/",
             subscription_id.web_id, subscription_id.entity_uuid
         );
+        // `vaultrs` puts the path into the request URL segment by segment, and the URL parser
+        // drops tabs and newlines and resolves `..`, so only plain names are allowed.
         let in_subscription = path.strip_prefix(&prefix).is_some_and(|name| {
-            name.split('/')
-                .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+            name.split('/').all(|segment| {
+                segment != "."
+                    && segment != ".."
+                    && !segment.is_empty()
+                    && segment.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
+                    })
+            })
         });
         if !in_subscription {
             return Err(Report::new(VaultSignError::ForeignSecret)
@@ -154,6 +163,8 @@ impl Vault {
             .address(config.address)
             .token(config.token.expose())
             .timeout(Some(config.timeout))
+            // `vaultrs` skips verifying Vault's certificate when `VAULT_SKIP_VERIFY` is set.
+            .verify(true)
             .build()
             .change_context(VaultError::Setup)?;
         let vault = Self {
@@ -427,6 +438,9 @@ mod tests {
     #[case::prefix_alone(&format!("webhooks/{SUBSCRIPTION}/"))]
     #[case::parent(&format!("webhooks/{SUBSCRIPTION}/../00000000-0000-0000-0000-000000000003/current"))]
     #[case::empty_segment(&format!("webhooks/{SUBSCRIPTION}//current"))]
+    #[case::parent_with_tab(&format!(
+        "webhooks/{SUBSCRIPTION}/.\t./.\t./00000000-0000-0000-0000-000000000003/current"
+    ))]
     fn secret_path_outside_subscription(#[case] path: &str) {
         let report = SecretPath::of(subscription_id(), path)
             .expect_err("a path outside the subscription's prefix should be rejected");

@@ -21,7 +21,8 @@ struct Args {
     #[arg(
         long,
         default_value = "amqp://localhost:5672",
-        env = "HASH_RABBITMQ_URL"
+        env = "HASH_RABBITMQ_URL",
+        hide_env_values = true
     )]
     rabbitmq_url: String,
 
