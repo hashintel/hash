@@ -3,7 +3,7 @@
  * dropping a throwaway schema. Each removes only what its caller names.
  */
 import { conversationsSchema } from "../src/server/conversation-storage";
-import { createPostgresTables } from "../src/storage/postgres/postgres-storage/migrations";
+import { createPostgresTables } from "../src/storage/postgres/postgres-migrations";
 
 import type { Pool, PoolClient } from "pg";
 

@@ -1,7 +1,7 @@
 /**
  * Pi Durable `Storage` over Postgres: a port of 1.6.1's `SqliteStorage` (`dist/storage/sqlite/storage.js`) onto `pg`.
  * Every storage in a Postgres schema shares one set of Pi Durable's tables, partitioned by `storage_id`, and one
- * storage's rows are exactly what one Pi Durable SQLite database holds (`postgres-storage/migrations.ts`). Every
+ * storage's rows are exactly what one Pi Durable SQLite database holds (`postgres-migrations.ts`). Every
  * statement on those tables names this storage's `storage_id`. The ID and sequence bookkeeping and the document rules
  * follow SQLite's; where the two differ the comment says why.
  *
@@ -65,7 +65,7 @@ import {
   durableMigrations,
   hostMigrations,
   type PostgresTables,
-} from "./postgres-storage/migrations";
+} from "./postgres-migrations";
 
 type StoredTask = NonNullable<Awaited<ReturnType<Storage["task"]>>>;
 type StoredEntry = NonNullable<Awaited<ReturnType<Storage["entry"]>>>;

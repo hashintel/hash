@@ -45,11 +45,11 @@ import {
   postgresConversationStorage,
   postgresConversationWakes,
 } from "../../src/server/conversation-storage";
-import { createDurableAgentsServer } from "../../src/server/durable-agents-server";
 import {
   type ConversationWakes,
   startConversationSweep,
-} from "../../src/server/durable-agents-server/conversation-sweep";
+} from "../../src/server/conversation-sweep";
+import { createDurableAgentsServer } from "../../src/server/durable-agents-server";
 import { startDurableAgentsServer } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { deleteStorage, quoteIdentifier } from "../postgres-storages";

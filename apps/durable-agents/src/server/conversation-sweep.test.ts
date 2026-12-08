@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { createWakeKeeper, startProcessHeartbeat } from "./conversation-sweep";
 
-import type { WakeRecord } from "../../storage/postgres/postgres-storage";
+import type { WakeRecord } from "../storage/postgres/postgres-storage";
 import type { Wake } from "@earendil-works/pi-durable";
 
 beforeEach(() => {

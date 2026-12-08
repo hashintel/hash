@@ -1,3 +1,4 @@
+import { createPostgresTables } from "../storage/postgres/postgres-migrations";
 /**
  * Where a conversation's Harness keeps its state: one storage per
  * conversation, which can say whether it still owns what it opened.
@@ -8,7 +9,6 @@ import {
   openPostgresStorage,
   type WakeRecord,
 } from "../storage/postgres/postgres-storage";
-import { createPostgresTables } from "../storage/postgres/postgres-storage/migrations";
 import {
   postgresProcessHeartbeat,
   postgresWakes,

@@ -33,11 +33,11 @@ import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
-import { migratePostgresSchema } from "../../src/storage/postgres/postgres-storage";
 import {
   createPostgresTables,
   durableMigrations,
-} from "../../src/storage/postgres/postgres-storage/migrations";
+} from "../../src/storage/postgres/postgres-migrations";
+import { migratePostgresSchema } from "../../src/storage/postgres/postgres-storage";
 import { dropSchema } from "../postgres-storages";
 
 type Column = {

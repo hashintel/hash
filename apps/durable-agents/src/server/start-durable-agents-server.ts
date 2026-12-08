@@ -78,6 +78,13 @@ import {
   postgresConversationWakes,
 } from "./conversation-storage";
 import {
+  type ConversationSweep,
+  defaultSweepIntervals,
+  type SweepIntervals,
+  startConversationSweep,
+  startProcessHeartbeat,
+} from "./conversation-sweep";
+import {
   type ChatRefusal,
   type ConversationSeed,
   createDurableAgentsServer,
@@ -85,13 +92,6 @@ import {
   type DurableAgentsServerOptions,
   type OpenConversation,
 } from "./durable-agents-server";
-import {
-  type ConversationSweep,
-  defaultSweepIntervals,
-  type SweepIntervals,
-  startConversationSweep,
-  startProcessHeartbeat,
-} from "./durable-agents-server/conversation-sweep";
 import {
   createHashEntry,
   type HashEntryOptions,
