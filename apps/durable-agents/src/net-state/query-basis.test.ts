@@ -264,7 +264,6 @@ const query = (
         issuedAt: 0,
         expiresAt: 0,
         task: 0,
-        doorbell: null,
         capability: null,
         claimed: true,
         leaseUntil: null,

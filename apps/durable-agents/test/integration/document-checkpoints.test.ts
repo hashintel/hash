@@ -152,7 +152,6 @@ const runBrowserCalls = async (harness: Harness) => {
           issuedAt: index,
           expiresAt: index + 60_000,
           task: index,
-          doorbell: null,
           capability: null,
           claimed: false,
           leaseUntil: null,

@@ -3,8 +3,7 @@
  * deadline, against each browser event, with what the event returns and the
  * status it leaves. Then the parked tool's own events: parking, a wake by an
  * outcome signalled before or after the park, a crash after the outcome,
- * expiry, collecting a failed call, an abort while parked, and a call from a
- * store created before parking.
+ * expiry, collecting a failed call, and an abort while parked.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -13,11 +12,9 @@ import {
   type ConversationId,
   createRegistry,
   defineExtension,
-  defineTask,
   defineTool,
   type Extension,
   Harness,
-  type JsonObject,
   MemoryStorage,
   type TaskId,
   type ToolRegistration,
@@ -44,7 +41,6 @@ import {
   claimBrowserCall,
   claimBrowserCallAs,
   claimLeaseMs,
-  endPreParkingBrowserCalls,
   failBrowserCall,
   finishBrowserCall,
   hasCommittedFailure,
@@ -55,7 +51,6 @@ import {
   isHeld,
   isLapsedClaim,
   renewBrowserCall,
-  setNetTitleDefinition,
   setNetTitleTool,
   startBrowserCall,
   withBrowserClaimDecision,
@@ -1156,174 +1151,6 @@ test.each(["finish", "fail"] as const)(
       expect((await record())?.status).not.toBe("claimed");
     } finally {
       await harness.close(context);
-    }
-  },
-);
-
-// A store created before parking: the call's `BrowserCall` task waits on a
-// sleeping `Doorbell`, and the tool waits on the `BrowserCall`. These are the
-// shapes of the definitions that wrote such stores, kept only to seed one.
-
-const preParkingDoorbell = defineTask<
-  { until: number },
-  { phase: "sleep" } | { phase: "expire" },
-  "expired"
->({
-  name: "brunch.browser-call.doorbell",
-  version: 1,
-  initial: () => ({ phase: "sleep" }),
-  phases: {
-    sleep: (task, runtime, taskContext) =>
-      runtime.sleepUntil(task.input.until, { phase: "expire" }, taskContext),
-    expire: (_task, runtime, taskContext) =>
-      runtime.commit(
-        () => ({
-          status: "terminal",
-          outcome: { status: "completed", result: "expired" },
-        }),
-        taskContext,
-      ),
-  },
-  abort: (_task, runtime, taskContext) =>
-    runtime.commit(
-      () => ({ status: "terminal", outcome: { status: "aborted" } }),
-      taskContext,
-    ),
-});
-
-const preParkingBrowserCall = defineTask<
-  { until: number },
-  { phase: "arm" } | { phase: "collect" },
-  null
->({
-  name: "brunch.browser-call",
-  version: 1,
-  initial: () => ({ phase: "arm" }),
-  phases: {
-    arm: (task, runtime, taskContext) =>
-      runtime.commit(async (tx) => {
-        const doorbell = await tx.createTask(
-          preParkingDoorbell,
-          { until: task.input.until },
-          { ownership: { kind: "task", taskId: task.id } },
-        );
-        return {
-          status: "waiting",
-          on: [doorbell],
-          policy: "allSettled",
-          checkpoint: { phase: "collect" },
-        };
-      }, taskContext),
-    collect: (_task, runtime, taskContext) =>
-      runtime.commit(
-        () => ({
-          status: "terminal",
-          outcome: { status: "completed", result: null },
-        }),
-        taskContext,
-      ),
-  },
-  abort: (_task, runtime, taskContext) =>
-    runtime.commit(
-      () => ({ status: "terminal", outcome: { status: "aborted" } }),
-      taskContext,
-    ),
-});
-
-/** `setNetTitle` as it issued calls before parking: a `BrowserCall` task per call, waited on. */
-const preParkingTool: ToolRegistration = defineTool({
-  ...setNetTitleDefinition,
-  replay: "safe",
-  execute: async (args, api, toolContext) => {
-    const task = await api.commit(async (tx) => {
-      const { calls } = await tx.doc(BrowserCallsDoc, api.conversationId);
-      const existing = calls[api.callId];
-      if (existing !== undefined) return existing.task as TaskId;
-      const issuedAt = api.now();
-      const created = await tx.createTask(
-        preParkingBrowserCall,
-        { until: issuedAt + callTtlMs },
-        { ownership: { kind: "task", taskId: api.taskId } },
-      );
-      calls[api.callId] = {
-        toolCallId: api.callId,
-        toolName: "setNetTitle",
-        input: args as JsonObject,
-        status: "pending",
-        issuedAt,
-        expiresAt: issuedAt + callTtlMs,
-        task: created,
-        doorbell: null,
-        capability: null,
-        claimed: false,
-        leaseUntil: null,
-        output: null,
-        metadata: null,
-        binding: null,
-      };
-      return created;
-    }, toolContext);
-    await api.waitForTask(task, toolContext);
-    throw new Error("A pre-parking call should not be collected in this test.");
-  },
-});
-
-test.each([
-  ["unclaimed", false, browserCallUnstartedRefusal],
-  [
-    "claimed single-shot, so maybe run",
-    true,
-    browserCallEndedWithoutResult("stopped", "setNetTitle"),
-  ],
-] as const)(
-  "a call waiting in a store created before parking ends stopped when the store reopens (%s)",
-  async (_, claim, text) => {
-    const storage = Object.assign(new MemoryStorage(), {
-      close: async () => {},
-    });
-    const first = await openWaitingCall({
-      storage,
-      extension: standIn(preParkingTool, [
-        preParkingBrowserCall,
-        preParkingDoorbell,
-      ]),
-    });
-    await vi.waitFor(async () => {
-      const { tasks } = await first.harness.inspect(context);
-      expect(
-        tasks.map(({ record, state }) => [record.kind, state.kind]),
-      ).toContainEqual(["brunch.browser-call.doorbell", "sleeping"]);
-    });
-    if (claim)
-      await claimBrowserCall(
-        first.harness,
-        first.root.id,
-        toolCallId,
-        context,
-        Date.now,
-      );
-
-    const registry = createRegistry();
-    registry.install(browserCallExtension);
-    const harness = await Harness.open(
-      storage,
-      { models: first.models, registry },
-      context,
-    );
-    try {
-      await endPreParkingBrowserCalls(harness, first.root.id, context);
-      harness.resume();
-      const submission = await harness.submission(first.submission.id, context);
-      expect((await submission!.wait(context)).status).toBe("done");
-      expect(await first.recordIn(harness)).toMatchObject({
-        status: "stopped",
-        capability: null,
-      });
-      expect(await first.resultTextIn(harness)).toEqual([text]);
-      expect((await harness.inspect(context)).tasks).toEqual([]);
-    } finally {
-      await harness.close(context);
-      await first.harness.close(context);
     }
   },
 );

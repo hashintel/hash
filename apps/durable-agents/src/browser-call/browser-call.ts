@@ -144,13 +144,8 @@ export type BrowserCallRecord = {
   /** Harness clock. */
   issuedAt: number;
   expiresAt: number;
-  /**
-   * The `pi.tool` task that issued the call and parks on its outcome. On a
-   * call issued before parking, its `BrowserCall` task instead.
-   */
+  /** The `pi.tool` task that issued the call and parks on its outcome. */
   task: number;
-  /** Migration for stores created before parking: the call's `Doorbell` task, once armed. */
-  doorbell?: number | null;
   capability: string | null;
   /** Whether a browser has held the capability. */
   claimed: boolean;
@@ -372,9 +367,8 @@ const nextHoldChange = (
  * the commit that ends the task. Either holds only while the tool task is live:
  * Pi Durable runs no `cancel` for a call it ends with `restart_limit`, so a
  * call left `claimed`, `finished` or `failed` then would hold the turn until
- * it expires, or forever. A call issued before parking (a `doorbell` key)
- * has no tool task in `task` and keeps the rule it had before parking, and
- * a held call whose task this store does not hold holds as its record says.
+ * it expires, or forever. A held call whose task this store does not hold
+ * holds as its record says.
  */
 const holdsWithLiveTool = async (
   harness: Harness,
@@ -384,12 +378,8 @@ const holdsWithLiveTool = async (
 ) => {
   const held = heldUntil(record, now) !== undefined;
   if (!held && !isDelivered(record)) return false;
-  if (held && record.doorbell !== undefined) return true;
   const task = await harness.getTask(record.task as TaskId, context);
   if (task === undefined) return held;
-  // A pre-parking call's `task` is its own task, not the tool's: delivered,
-  // it holds while that task is live, as before parking.
-  if (record.doorbell !== undefined) return task.state.status !== "terminal";
   return !toolTaskEnded(task);
 };
 
@@ -451,19 +441,15 @@ export const BrowserCallOutcomeSignal = defineSignal({
  * The status the tool that waits on `record` settles it in at `now`, or
  * `undefined` to keep waiting: a committed outcome is delivered, and a call
  * past its expiry ends `expired`. A call the tool already settled keeps its
- * status, for a tool rerun before Pi Durable committed its result. `parked` is false
- * for a call issued before parking, whose outcome cannot wake this tool, so
- * it ends `stopped` instead of waiting.
+ * status, for a tool rerun before Pi Durable committed its result.
  */
 const settledStatus = (
   record: BrowserCallRecord,
   now: number,
-  parked: boolean,
 ): BrowserCallStatus | undefined => {
   if (record.status === "finished") return "settled";
   if (record.status === "failed") return "failure-settled";
   if (!isAwaitingBrowser(record)) return record.status;
-  if (!parked) return "stopped";
   return now < record.expiresAt ? undefined : "expired";
 };
 
@@ -689,11 +675,7 @@ export const defineWaitingBrowserTool = <
           const { calls } = await tx.doc(BrowserCallsDoc, conversationId);
           const existing = calls[callId];
           if (existing !== undefined) {
-            const status = settledStatus(
-              existing,
-              api.now(),
-              existing.task === api.taskId,
-            );
+            const status = settledStatus(existing, api.now());
             if (status === undefined) return { park: existing.expiresAt };
             // An answered call keeps its capability, solely to authenticate retried receipts.
             if (status === "expired" || status === "stopped")
@@ -835,13 +817,11 @@ export const browserCallExtension = defineExtension({
  * an outcome: its task ended, or carries an abort mark. Pi Durable does not
  * run `cancel` for a first run cut off before it parked, so an abort between
  * the issue commit and the park leaves the call `pending`; this read, in the
- * claim's or start's commit, stands in for that `cancel`. A call issued before
- * parking (a `doorbell` key) is `endPreParkingBrowserCalls`'s, and a task this
- * store does not hold decides nothing. Its caller records the call
- * `stopped`, as `cancel` would have.
+ * claim's or start's commit, stands in for that `cancel`. A task this store
+ * does not hold decides nothing. Its caller records the call `stopped`, as
+ * `cancel` would have.
  */
 const ownerEnded = async (tx: Tx, record: BrowserCallRecord) => {
-  if (record.doorbell !== undefined) return false;
   const owner = await tx.task(record.task as TaskId);
   return owner !== undefined && toolTaskEnded(owner);
 };
@@ -1073,37 +1053,6 @@ export const renewBrowserCall = async (
       current.leaseUntil = leaseFrom(at);
       return true;
     }, context),
-  );
-};
-
-/**
- * Migration for stores created before parking: end the `BrowserCall` task,
- * and with it its `Doorbell`, of every call issued before parking that is
- * still live. Their definitions are gone, so the abort settles them
- * `orphaned`; the tool that waited on them reruns, ends the call `stopped`
- * unless its outcome was committed, and can then end. A record with a
- * `doorbell` key is such a call.
- */
-export const endPreParkingBrowserCalls = async (
-  harness: Harness,
-  conversationId: ConversationId,
-  context: Context,
-) => {
-  const calls =
-    (await harness.snapshot(BrowserCallsDoc, conversationId, context))?.calls ??
-    {};
-  const live = await Promise.all(
-    Object.values(calls)
-      .filter((record) => record.doorbell !== undefined)
-      .map(async ({ task }) => {
-        const record = await harness.getTask(task as TaskId, context);
-        return record !== undefined && record.state.status !== "terminal"
-          ? [task as TaskId]
-          : [];
-      }),
-  );
-  await Promise.all(
-    live.flat().map((task) => harness.abortTask(task, context)),
   );
 };
 
