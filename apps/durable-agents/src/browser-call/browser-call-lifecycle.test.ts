@@ -56,6 +56,7 @@ import {
   renewBrowserCall,
   setNetTitleTool,
   startBrowserCall,
+  turnHeldUntil,
   withBrowserClaimDecision,
 } from "./browser-call";
 
@@ -512,6 +513,46 @@ test("a discarded record with a failure is a committed failure, not a committed 
     false,
     true,
   ]);
+});
+
+test("a turn a live claim holds is answered without reading the tasks of calls delivered before it", async () => {
+  const reads: number[] = [];
+  // Only task 1, the claim's tool, is live.
+  const harness = {
+    getTask: async (id: number) => {
+      reads.push(id);
+      return {
+        abortRequested: false,
+        state: { status: id === 1 ? "sleeping" : "terminal" },
+      };
+    },
+  } as unknown as Harness;
+  const delivered = [2, 3, 4].map((task) => ({
+    ...recordIn("settled"),
+    toolCallId: `delivered-${task}`,
+    task,
+  }));
+  expect(
+    await turnHeldUntil(
+      harness,
+      [...delivered, { ...recordIn("claimed"), task: 1 }],
+      0,
+      context,
+    ),
+  ).toBe(expiresAt);
+  expect(reads).toEqual([1]);
+
+  // With no claim, a delivered call whose tool is live still holds the turn.
+  reads.length = 0;
+  expect(
+    await turnHeldUntil(
+      harness,
+      [...delivered, { ...recordIn("settled"), task: 1 }],
+      0,
+      context,
+    ),
+  ).toBe("settling");
+  expect(reads.toSorted()).toEqual([1, 2, 3, 4]);
 });
 
 /** Whether `harness`'s `setNetTitle` call is parked: its tool task sleeps, holding no invocation. */
