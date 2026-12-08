@@ -14,9 +14,8 @@ import { AwsClient as VertexAwsClient } from "google-auth-library-v10";
  * endpoint (and env vars / EC2 IMDS, so it also works on EC2 and locally).
  *
  * Two clients, because the consumers pin different google-auth-library majors:
- * `@google-cloud/storage` is on v9, the `@google/genai` (Vertex) SDK on v10, and
- * their `getRequestHeaders()` shapes are incompatible (a v9 client handed to
- * genai throws "authHeaders is not iterable"). Both clients share the supplier.
+ * `@google-cloud/storage` is on v11 and the `@google/genai` (Vertex) SDK on v10.
+ * Both clients share the supplier.
  *
  * Each getter returns `undefined` when no WIF config is present (e.g. local
  * development), so the Google SDKs fall back to Application Default Credentials
@@ -64,7 +63,7 @@ const buildWorkloadIdentityOptions = ():
   };
 };
 
-/** google-auth-library v9 client, for `@google-cloud/storage`. */
+/** google-auth-library v11 client, for `@google-cloud/storage`. */
 let _storageAuthClient: AwsClient | undefined;
 
 export const getGoogleAuthClient = (): AwsClient | undefined => {
