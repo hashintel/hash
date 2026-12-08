@@ -5,7 +5,7 @@
  * or reaches more is answered 413 (`refuseTooLarge`) before any of it is held
  * past the limit, and the handler never sees it. A response body streams,
  * chunk by chunk, no faster than the client reads it, and a client that
- * disconnects cancels it.
+ * disconnects cancels it, which is no error.
  *
  * A request's URL names the listener, so nothing a client sends in `Host`
  * reaches it; behind a trusted proxy (`trustProxy`) it names the `Host` and
@@ -150,7 +150,15 @@ const writeResponse = async (
         if (!outgoing.write(value) && !disconnected()) {
           // Avoid leaving a drain listener on a socket that closes while full.
           // eslint-disable-next-line no-await-in-loop
-          await once(outgoing, "drain", { signal });
+          const drained = await once(outgoing, "drain", { signal }).then(
+            () => true,
+            (error: unknown) => {
+              // A client that leaves while the socket is full ends the stream; it is no error.
+              if (disconnected()) return false;
+              throw error;
+            },
+          );
+          if (!drained) break;
         }
       }
     }

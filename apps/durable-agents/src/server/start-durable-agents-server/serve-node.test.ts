@@ -247,6 +247,46 @@ test("a body over the byte limit gets the answer `refuseTooLarge` gives for the 
   );
 });
 
+test("a client that disconnects while its stream waits to drain is no error", async () => {
+  const told: unknown[] = [];
+  const cancelled = Promise.withResolvers<void>();
+  let pulled = 0;
+  // Endless, so the server is still writing when the client leaves.
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull: (controller) => {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(chunkSize));
+      },
+      cancel: () => {
+        cancelled.resolve();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const listener = await serveNode(() => new Response(body), {
+    port: 0,
+    onError: (error) => told.push(error),
+  });
+  listeners.push(listener);
+
+  const response = await get(listener.port);
+  // The client reads nothing, so the server ends up waiting for the socket to drain.
+  response.pause();
+  let previous = -1;
+  while (pulled !== previous) {
+    previous = pulled;
+    // Settled once a while passes without a pull.
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(100);
+  }
+  response.destroy();
+  await cancelled.promise;
+  // Give a misreported disconnect time to reach `onError`.
+  await sleep(100);
+  expect(told).toEqual([]);
+});
+
 test("a request's URL names the listener, not the client's Host, unless the proxy in front is trusted", async () => {
   const echoUrl = (request: Request) => new Response(request.url);
   const direct = await serveNode(echoUrl, { port: 0 });
