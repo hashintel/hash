@@ -335,6 +335,8 @@ describe("HASH entry", () => {
       });
     // A lone surrogate, which no URL can carry, and IDs that are not strings.
     for (const id of ["instance-\uD83D", 5, null, undefined])
+      // One request after another.
+      // eslint-disable-next-line no-await-in-loop
       expect((await chat(id)).status, JSON.stringify(id)).toBe(400);
     expect(reached).toEqual([]);
   });
