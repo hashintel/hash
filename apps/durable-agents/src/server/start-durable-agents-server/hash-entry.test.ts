@@ -430,6 +430,14 @@ describe("hashEntryFromEnvironment", () => {
   test.each([
     [{ BRUNCH_HASH_CORS_ALLOWED_ORIGINS: "https://app.hash.ai" }, "API_ORIGIN"],
     [{ API_ORIGIN: "https://api.hash.ai" }, "BRUNCH_HASH_CORS_ALLOWED_ORIGINS"],
+    // Brunch's route reads a blank list as none; this server requires one.
+    [
+      {
+        API_ORIGIN: "https://api.hash.ai",
+        BRUNCH_HASH_CORS_ALLOWED_ORIGINS: " ",
+      },
+      "BRUNCH_HASH_CORS_ALLOWED_ORIGINS",
+    ],
     [
       { API_ORIGIN: "not a url", BRUNCH_HASH_CORS_ALLOWED_ORIGINS: pageOrigin },
       "API_ORIGIN",
