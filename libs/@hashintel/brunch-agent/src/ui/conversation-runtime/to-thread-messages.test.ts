@@ -82,6 +82,33 @@ describe("message statuses", () => {
     ).toEqual({ type: "requires-action", reason: "tool-calls" });
   });
 
+  test("a call with a result does not await consent, whatever its entry says", () => {
+    const message = only(
+      viewOf(
+        [
+          assistant({ type: "running" }, [
+            {
+              ...toolPart,
+              state: "output-available",
+              output: { applied: false, reason: "declined" },
+            },
+          ]),
+        ],
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      ),
+    );
+    expect(message.status).toEqual({ type: "running" });
+    expect(message.content[0]).toMatchObject({
+      result: { applied: false, reason: "declined" },
+    });
+    expect(message.content[0]).not.toHaveProperty("approval");
+  });
+
   test("a running message whose call is running is running", () => {
     expect(
       only(
