@@ -231,8 +231,7 @@ export const createClayClient = ({
     const isSubmission = method === "POST";
     const backoffMs = baseRetryDelayMs * 2 ** (attempt - 1);
 
-    let response: Response | undefined;
-    let rawText: string;
+    let response: Response;
     try {
       response = await fetchImpl(`${baseUrl}${path}`, {
         method,
@@ -244,16 +243,13 @@ export const createClayClient = ({
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(requestTimeoutMs),
       });
-      rawText = await response.text();
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
       return {
         error: new ClayRequestError(
           // A submission that may have reached Clay may have started a run.
-          isSubmission && (response !== undefined || !neverConnected(error))
-            ? "unknown"
-            : "unavailable",
+          isSubmission && !neverConnected(error) ? "unknown" : "unavailable",
           `Could not get a reply from Clay: ${errorMessage}`,
           { cause: error },
         ),
@@ -261,15 +257,39 @@ export const createClayClient = ({
       };
     }
 
-    let replyBody: unknown;
-    try {
-      replyBody = JSON.parse(rawText);
-    } catch {
-      // Left undefined: a non-JSON reply falls through to status and shape checks.
+    if (response.ok) {
+      let rawText: string;
+      try {
+        rawText = await response.text();
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+        return {
+          error: new ClayRequestError(
+            // Clay already answered 2xx, so a submission may have started a run.
+            isSubmission ? "unknown" : "unavailable",
+            `Could not read Clay's reply: ${errorMessage}`,
+            { status: response.status, cause: error },
+          ),
+          retryDelayMs: isSubmission ? undefined : backoffMs,
+        };
+      }
+
+      let replyBody: unknown;
+      try {
+        replyBody = JSON.parse(rawText);
+      } catch {
+        // Left undefined: a non-JSON reply falls through to shape checks.
+      }
+
+      return { reply: { status: response.status, body: replyBody } };
     }
 
-    if (response.ok) {
-      return { reply: { status: response.status, body: replyBody } };
+    let replyBody: unknown;
+    try {
+      replyBody = JSON.parse(await response.text());
+    } catch {
+      // Best-effort: an unreadable or non-JSON error body still uses the HTTP status and headers.
     }
 
     const { status } = response;

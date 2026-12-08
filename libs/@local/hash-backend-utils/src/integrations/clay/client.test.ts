@@ -18,6 +18,16 @@ const reply = (
   headers?: Record<string, string>,
 ) => new Response(JSON.stringify(body), { status, headers });
 
+const droppedBodyReply = (status: number, headers?: Record<string, string>) =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.error(new Error("socket closed"));
+      },
+    }),
+    { status, headers },
+  );
+
 /** A `fetch` that answers requests with `replies` in order, recording each request. */
 const createFetchStub = (replies: (Response | Error)[]) => {
   const requests: {
@@ -144,6 +154,19 @@ describe("submitRoutineRun", () => {
     expect(stub.requests).toHaveLength(1);
   });
 
+  it("uses the HTTP status and Retry-After when a rate-limited submission body cannot be read", async () => {
+    const stub = createFetchStub([
+      droppedBodyReply(429, { "retry-after": "120" }),
+    ]);
+    const client = createClayClient({ apiKey: "test-key", fetch: stub.fetch });
+
+    await expectClayError(client.submitRoutineRun(routineId, items), {
+      outcome: "unavailable",
+      status: 429,
+    });
+    expect(stub.requests).toHaveLength(1);
+  });
+
   it.each([
     { name: "a server error", response: () => reply(502, {}), status: 502 },
     { name: "a request timeout", response: () => reply(408, {}), status: 408 },
@@ -151,6 +174,11 @@ describe("submitRoutineRun", () => {
       name: "a dropped connection",
       response: () => new TypeError("fetch failed"),
       status: undefined,
+    },
+    {
+      name: "an unreadable 202 body",
+      response: () => droppedBodyReply(202),
+      status: 202,
     },
     {
       name: "a reply without a run ID",
@@ -397,16 +425,8 @@ describe("getRoutineRunResults", () => {
 
   it("retries a request for results that Clay couldn't answer", async () => {
     vi.useFakeTimers();
-    const droppedBody = new Response(
-      new ReadableStream({
-        start(controller) {
-          controller.error(new Error("socket closed"));
-        },
-      }),
-      { status: 200 },
-    );
     const stub = createFetchStub([
-      droppedBody,
+      droppedBodyReply(200),
       reply(503, { message: "Service unavailable" }),
       reply(200, fixture("run-results-complete.json")),
     ]);
@@ -417,6 +437,38 @@ describe("getRoutineRunResults", () => {
 
     await expect(results).resolves.toMatchObject({ status: "complete" });
     expect(stub.requests).toHaveLength(3);
+  });
+
+  it("preserves the HTTP status when a 200 results body cannot be read", async () => {
+    vi.useFakeTimers();
+    const stub = createFetchStub([
+      droppedBodyReply(200),
+      droppedBodyReply(200),
+      droppedBodyReply(200),
+    ]);
+    const client = createClayClient({ apiKey: "test-key", fetch: stub.fetch });
+
+    const check = expectClayError(client.getRoutineRunResults(runId), {
+      outcome: "unavailable",
+      status: 200,
+    });
+    await vi.runAllTimersAsync();
+
+    await check;
+    expect(stub.requests).toHaveLength(3);
+  });
+
+  it("honours Retry-After when a rate-limited results body cannot be read", async () => {
+    const stub = createFetchStub([
+      droppedBodyReply(429, { "retry-after": "120" }),
+    ]);
+    const client = createClayClient({ apiKey: "test-key", fetch: stub.fetch });
+
+    await expectClayError(client.getRoutineRunResults(runId), {
+      outcome: "unavailable",
+      status: 429,
+    });
+    expect(stub.requests).toHaveLength(1);
   });
 
   it("reports an unknown run as rejected without retrying", async () => {
