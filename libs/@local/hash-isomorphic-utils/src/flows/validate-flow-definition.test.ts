@@ -1598,6 +1598,35 @@ describe("validateFlowDefinition", () => {
         input: "text",
         message: "The text to classify is empty.",
       },
+      {
+        name: "more property URLs than the limit, even repeated valid ones",
+        subject: {
+          entities,
+          entityProperties: {
+            kind: "constant",
+            payload: {
+              kind: "Text",
+              value: Array(101)
+                .fill("https://example.com/@example/types/property-type/email/")
+                .join(" "),
+            },
+          },
+        },
+        input: "entityProperties",
+        message: "Give at most 100 property type URLs.",
+      },
+      {
+        name: "a property selection longer than the limit, before parsing it",
+        subject: {
+          entities,
+          entityProperties: {
+            kind: "constant",
+            payload: { kind: "Text", value: `*${" ".repeat(20_000)}` },
+          },
+        },
+        input: "entityProperties",
+        message: "Give at most 20000 characters of property type URLs.",
+      },
     ])("rejects $name", ({ subject, input, message }) => {
       expect(errorsOf({ ...subject, categories: twoCategories })).toEqual([
         {
