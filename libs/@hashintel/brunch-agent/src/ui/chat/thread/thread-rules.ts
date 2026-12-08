@@ -9,6 +9,9 @@ export const isActive = (status: MessageStatus | undefined) =>
 export const isStopped = (status: MessageStatus | undefined) =>
   status?.type === "incomplete" && status.reason === "cancelled";
 
+export const isFailed = (status: MessageStatus | undefined) =>
+  status?.type === "incomplete" && status.reason === "error";
+
 /**
  * The runtime's own stand-in for a reply that hasn't started, added while it
  * runs and the last message isn't an assistant's. The thread draws the

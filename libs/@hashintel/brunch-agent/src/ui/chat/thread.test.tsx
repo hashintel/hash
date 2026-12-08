@@ -118,6 +118,7 @@ const systemNote = (id: string, ...texts: string[]): ConversationMessage => ({
 const running = { type: "running" } as const;
 const complete = { type: "complete" } as const;
 const stopped = { type: "incomplete", reason: "cancelled" } as const;
+const failed = { type: "incomplete", reason: "error" } as const;
 
 const mount = (
   view: ConversationView,
@@ -319,16 +320,34 @@ describe("Thread", () => {
       expect(status.nextElementSibling?.getAttribute("role")).toBe("note");
     });
 
-    test("a failed reply shows no note of its own", () => {
-      const { transcript } = mount(
-        viewOf([
-          user("u1", "Go"),
-          assistant("a1", { type: "incomplete", reason: "error" }),
-        ]),
+    test("a failed reply says so after its answer, as a stopped one does", () => {
+      const { container } = mount(
+        viewOf([user("u1", "Go"), assistant("a1", failed)]),
+        { HostPiece: NamedPiece },
       );
-      expect(transcript().textContent).not.toContain("Response stopped");
-      expect(transcript().textContent).not.toContain("No reply received");
-      expect(transcript().textContent).toContain("An answer");
+      const reply = container.querySelector('[data-role="assistant"]')!;
+      const note = within(reply as HTMLElement).getByText("Response failed");
+      expect(note.previousElementSibling?.getAttribute("data-piece")).toBe(
+        "after-answer",
+      );
+      expect(note.getAttribute("role")).toBeNull();
+      expect(reply.textContent).toContain("An answer");
+      expect(reply.textContent).not.toContain("Response stopped");
+      expect(screen.queryByText("No reply received")).toBeNull();
+    });
+
+    test("a failed reply's note has the stopped note's form", () => {
+      const { container, setView } = mount(
+        viewOf([user("u1", "Go"), assistant("a1", stopped)]),
+      );
+      const stoppedNote = screen.getByText("Response stopped");
+      const form = [stoppedNote.tagName, stoppedNote.className];
+      setView(viewOf([user("u1", "Go"), assistant("a1", failed)]));
+      const failedNote = screen.getByText("Response failed");
+      expect([failedNote.tagName, failedNote.className]).toEqual(form);
+      expect(failedNote.parentElement).toBe(
+        container.querySelector('[data-role="assistant"]'),
+      );
     });
   });
 
