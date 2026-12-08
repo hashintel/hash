@@ -100,7 +100,6 @@ export const petrinautToolEffects = {
   updateComponentInstancePosition: layout,
   removeComponentInstance: removal("componentInstance"),
   addFusion: mutation("fusion"),
-  updateFusion: mutation("fusion"),
   removeFusion: removal("fusion"),
   addFusionMember: mutation("fusion"),
   removeFusionMember: removal("fusion"),

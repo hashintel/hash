@@ -100,7 +100,7 @@ const canonicalConstruction = async () => {
         name: "Item",
         iconSlug: "circle",
         displayColor: "#1E90FF",
-        elements: [{ elementId: "level", name: "level", type: "real" }],
+        elements: [{ id: "level", name: "level", type: "real" }],
         targetComponentId: null,
       },
       "type-1",

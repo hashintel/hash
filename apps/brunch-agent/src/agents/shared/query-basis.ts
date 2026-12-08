@@ -82,11 +82,40 @@ const elements = (
   if (kind === "scenario") return definition.scenarios ?? [];
   if (kind === "metric") return definition.metrics ?? [];
   if (kind === "component") return definition.components ?? [];
-  return netsOf(definition).flatMap((net) => netElements(net, kind));
+  return netsOf(definition).flatMap((net) =>
+    netElements(definition, net, kind),
+  );
+};
+
+type Net = ReturnType<typeof netsOf>[number];
+
+/**
+ * What a fusion goes by, since it has no name of its own: the place of its net it holds, else its first port as
+ * `Instance.Port`, else its ID.
+ */
+const fusionName = (
+  definition: NetStructure,
+  net: Net,
+  fusion: NonNullable<Net["fusions"]>[number],
+): string => {
+  const hub =
+    fusion.members.find((member) => member.kind === "place") ??
+    fusion.members[0];
+  if (hub?.kind === "place") {
+    return net.places.find(({ id }) => id === hub.placeId)?.name ?? fusion.id;
+  }
+  const instance = (net.componentInstances ?? []).find(
+    ({ id }) => id === hub?.componentInstanceId,
+  );
+  const port = (definition.components ?? [])
+    .find(({ id }) => id === instance?.component.id)
+    ?.places.find(({ id }) => id === hub?.portPlaceId);
+  return instance && port ? `${instance.name}.${port.name}` : fusion.id;
 };
 
 const netElements = (
-  net: ReturnType<typeof netsOf>[number],
+  definition: NetStructure,
+  net: Net,
   kind: Exclude<Selector["kind"], "scenario" | "metric" | "component">,
 ): ElementCandidate[] => {
   if (kind === "place") return net.places;
@@ -95,14 +124,13 @@ const netElements = (
   if (kind === "parameter") return net.parameters;
   if (kind === "differentialEquation") return net.differentialEquations;
   if (kind === "componentInstance") return net.componentInstances ?? [];
-  if (kind === "fusion") return net.fusions ?? [];
+  if (kind === "fusion")
+    return (net.fusions ?? []).map((fusion) => ({
+      id: fusion.id,
+      name: fusionName(definition, net, fusion),
+    }));
   if (kind === "typeElement")
-    return net.types.flatMap((color) =>
-      color.elements.map((element) => ({
-        id: element.elementId,
-        name: element.name,
-      })),
-    );
+    return net.types.flatMap((color) => color.elements);
   kind satisfies "arc";
   // An arc is selected by its transition and endpoint, and identified by the ID Petrinaut generates from them.
   return net.transitions.flatMap((transition) => {

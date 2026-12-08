@@ -259,8 +259,8 @@ export const generateActionSubnet = async (
     parameters: [
       {
         id: maxRetriesParameterKey,
-        name: "Max retries",
-        variableName: "max_retries",
+        name: "max_retries",
+        title: "Max retries",
         type: "integer",
         defaultValue: String(defaultMaxRetries),
       },

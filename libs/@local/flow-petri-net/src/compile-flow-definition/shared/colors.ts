@@ -19,7 +19,7 @@ import type { PayloadKind } from "@local/hash-isomorphic-utils/flows/types";
  */
 
 const element = (name: string, type: ColorElementType) => ({
-  elementId: name,
+  id: name,
   name,
   type,
 });
