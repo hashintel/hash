@@ -21,10 +21,10 @@
  *   what a panel replays after a reload;
  * - `POST <id>/browser-calls/hand-edits` admits a panel's hand-edit report,
  *   with `handEditReportBodySchema`, as a stored note the model reads
- *   (`reportHandEdit`); a revision longer than `maxHandEditRevisionLength`
- *   is refused with 413, a wrong binding with 409, and a new report while
- *   `maxUnreadHandEditReports` are unread with 429. It answers with the
- *   note's submission and is never streamed.
+ *   (`reportHandEdit`); a report `handEditRefusal` refuses is refused, with
+ *   400 or 413, before any storage is read, a wrong binding with 409, and a
+ *   new report while `maxUnreadHandEditReports` are unread with 429. It
+ *   answers with the note's submission and is never streamed.
  *
  * The caller's ownership middleware runs before these routes; the capability
  * proves the claim, not the user.
@@ -292,14 +292,21 @@ export const createBrowserCallRouter = ({
       : next(),
   );
 
-  /** The route's Harness and call ID, after its body parsed. */
+  /**
+   * The route's Harness and call ID, after its body parsed and `refuse`, if
+   * given, found nothing to refuse in it: both before the Harness is resolved,
+   * so a refused body reaches no storage.
+   */
   const addressed = async <Schema extends v.GenericSchema>(
     request: Context,
     schema: Schema,
+    refuse?: (body: v.InferOutput<Schema>) => Response | undefined,
   ) => {
     const body = await readBody(request, schema);
     if (body === undefined)
       return { response: request.json({ error: "invalid-body" }, 400) };
+    const refusal = refuse?.(body);
+    if (refusal !== undefined) return { response: refusal };
     const params = request.req.param();
     const harness = await resolveHarness(params.conversationId ?? "", request);
     if (harness === undefined)
@@ -407,10 +414,17 @@ export const createBrowserCallRouter = ({
     `/:conversationId/${brunchRoutes.browserCalls}/${brunchRoutes.handEdits}`,
     async (request) => {
       request.header("Cache-Control", "no-store");
-      const target = await addressed(request, handEditReportBodySchema);
+      const target = await addressed(
+        request,
+        handEditReportBodySchema,
+        (body) => {
+          const refusal = handEditRefusal(body);
+          return refusal === undefined
+            ? undefined
+            : request.json({ error: refusal.error }, refusal.status);
+        },
+      );
       if ("response" in target) return target.response;
-      const refusal = handEditRefusal(target.body);
-      if (refusal !== undefined) return request.json({ error: refusal }, 413);
       const outcome = await reportHandEdit(
         target.harness,
         conversationId,
