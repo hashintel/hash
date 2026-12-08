@@ -18,6 +18,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   type BrowserCallClaim,
+  browserCallEndedWithoutResult,
   browserToolFacts,
   brunchRoutes,
   canonicalContent,
@@ -426,6 +427,33 @@ describe("browser-call router", () => {
     });
     await harness.close(context);
   });
+
+  test.each(["unstarted", "stale"] as const)(
+    "a first %s report after the call started tells the model it may have run, never that nothing ran",
+    async (disposition) => {
+      const { harness, root, submission, app } = await openConversation();
+      try {
+        const browser = browserOf(app);
+        const claim = await claimOf(await browser.claim("tab-a"));
+        expect((await browser.start(claim.capability)).status).toBe(200);
+        const failed = await browser.fail(claim.capability, disposition);
+        expect(failed.status).toBe(200);
+        expect((await submission.wait(context)).status).toBe("done");
+        const { result } = await toolResultOf(root);
+        expect(result).toMatchObject({
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: browserCallEndedWithoutResult("failed", toolName),
+            },
+          ],
+        });
+      } finally {
+        await harness.close(context);
+      }
+    },
+  );
 
   test("unknown conversations, calls and bodies are refused", async () => {
     const { harness, submission, app } = await openConversation();
