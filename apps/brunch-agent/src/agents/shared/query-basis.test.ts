@@ -534,7 +534,8 @@ test("query_basis reads the calls and reflections recorded before a component wa
         "reflection/create",
         {
           text: "One net stands for every desk.",
-          netElements: [{ id: "desk" }],
+          // Recorded while an address also carried the element's kind.
+          netElements: [{ kind: "subnet", id: "desk" }],
           claims: ["c1"],
         },
       ],

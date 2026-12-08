@@ -1,6 +1,8 @@
+import * as v from "valibot";
 import { expect, test } from "vitest";
 
-import { foldCommits, type LedgerHistory } from "./commits";
+import { ledgerAppendSchema } from "./append";
+import { foldCommits, prepareAppend, type LedgerHistory } from "./commits";
 
 const commit = (toolCallId: string, entries: unknown[], ids: string[]) => ({
   type: "dynamic-tool",
@@ -96,16 +98,99 @@ const historyWithKindedAddresses: LedgerHistory = {
   ],
 };
 
-test("a commit recorded with kinded addresses is rejected without derailing the commits after it", () => {
+test("a commit recorded with kinded addresses folds, and so do the commits citing it", () => {
   const { state, commits, rejected } = foldCommits(historyWithKindedAddresses);
 
-  // The commit citing its claim refers to a record the Ledger does not hold,
-  // so it is refused whole; the commit standing on its own is kept.
-  expect(rejected).toEqual(["ledger-1", "ledger-2"]);
-  expect(commits.map(({ commitId }) => commitId)).toEqual(["ledger-3"]);
+  expect(rejected).toEqual([]);
+  expect(commits.map(({ commitId }) => commitId)).toEqual([
+    "ledger-1",
+    "ledger-2",
+    "ledger-3",
+  ]);
   expect(
     state.entities.map(({ address, name }) => ({ address, name })),
-  ).toEqual([{ address: "e2", name: "Clerk" }]);
-  expect(state.claims).toEqual([]);
-  expect(state.reflections).toEqual([]);
+  ).toEqual([
+    { address: "e1", name: "Desk" },
+    { address: "e2", name: "Clerk" },
+  ]);
+  expect(state.claims.map(({ address }) => address)).toEqual(["c1"]);
+  // The kind is dropped as the commit is read, a recorded `subnet` included.
+  expect(
+    state.reflections.map(({ address, netElements }) => ({
+      address,
+      netElements,
+    })),
+  ).toEqual([
+    { address: "r1", netElements: [{ id: "desk" }, { id: "queue" }] },
+    { address: "r2", netElements: [{ id: "queue" }] },
+  ]);
+});
+
+test("a recorded input that is not a batch is still rejected", () => {
+  const notABatch = (toolCallId: string, input: unknown) => ({
+    ...commit(toolCallId, [], ["r1"]),
+    input,
+  });
+  const { commits, rejected } = foldCommits({
+    messages: [
+      {
+        id: "assistant-1",
+        role: "assistant",
+        parts: [
+          notABatch("ledger-1", "One net stands for every desk."),
+          notABatch("ledger-2", { entries: "reflection/create" }),
+          notABatch("ledger-3", {
+            entries: [
+              [
+                "reflection/create",
+                { text: "One net per desk.", netElements: ["desk"] },
+              ],
+            ],
+          }),
+        ],
+      },
+    ],
+  });
+
+  expect(commits).toEqual([]);
+  expect(rejected).toEqual(["ledger-1", "ledger-2", "ledger-3"]);
+});
+
+test("a conversation recorded with kinded addresses can be continued", () => {
+  const entries = v.parse(ledgerAppendSchema, {
+    entries: [
+      [
+        "reflection/create",
+        {
+          text: "Each desk drains the shared queue.",
+          netElements: [{ id: "queue" }],
+          claims: ["c1"],
+        },
+      ],
+    ],
+  }).entries;
+  const output = prepareAppend({
+    history: {
+      messages: [
+        ...historyWithKindedAddresses.messages,
+        {
+          id: "assistant-2",
+          role: "assistant",
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolName: "ledger_commit",
+              toolCallId: "pending",
+              state: "input-available",
+              input: { entries },
+            },
+          ],
+        },
+      ],
+    },
+    toolCallId: "pending",
+    entries,
+  });
+
+  expect(output).toMatchObject({ status: "recorded", ids: ["r3"] });
 });
