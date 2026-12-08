@@ -182,6 +182,10 @@
                 "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not the editor, so a story can mount them without it."
               },
               {
+                "regex": "//",
+                "message": "The chat's components spell an import without an empty path segment ('//'), so the rules on what they import see where it leads."
+              },
+              {
                 "regex": "^(\\.|(\\.\\./)+(\\.|\\.?[^/.][^/]*|\\.\\.[^/]+))/([^/]+/)*\\.\\.(/|$)",
                 "message": "The chat's components spell a relative import without a '..' after a folder name, so the rules on what they import see where it leads."
               },
@@ -256,6 +260,10 @@
               {
                 "regex": "^@hashintel/petrinaut(/|$)",
                 "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, not the editor, so a story can mount them without it."
+              },
+              {
+                "regex": "//",
+                "message": "The chat's components spell an import without an empty path segment ('//'), so the rules on what they import see where it leads."
               },
               {
                 "regex": "^(\\.|(\\.\\./)+(\\.|\\.?[^/.][^/]*|\\.\\.[^/]+))/([^/]+/)*\\.\\.(/|$)",
