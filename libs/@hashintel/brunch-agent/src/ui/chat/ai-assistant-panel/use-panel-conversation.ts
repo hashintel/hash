@@ -721,7 +721,8 @@ export const usePanelConversation = ({
   >(null);
   // The reply the latest failure ended, decided when it fails, so history
   // that replaces the transcript afterwards can't move the failure; `null`
-  // when the failed request produced none. Read only while a turn has failed.
+  // when the failed request produced none. Cleared when a turn begins, and
+  // read only while a turn has failed.
   const [failedReplyId, setFailedReplyId] = useState<string | null>(null);
   const liveHostTransport = useMemo<PetrinautAiTransport>(
     () => ({
@@ -1767,6 +1768,7 @@ export const usePanelConversation = ({
     setStopRequested(false);
     setContinuationPending(false);
     setStreamError(null);
+    setFailedReplyId(null);
     setDismissedNotice(null);
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
@@ -2124,6 +2126,7 @@ export const usePanelConversation = ({
         continuedToolStepRef.current = null;
         setStopRequested(false);
         submissionGenerationRef.current += 1;
+        setFailedReplyId(null);
         composerToolSubmissionsRef.current.add(mappedToolCall.toolCallId);
         try {
           await addMappedToolOutput({
@@ -2182,6 +2185,7 @@ export const usePanelConversation = ({
       abortAndClear(automaticToolAbortsRef.current);
       explicitContinuationToolCallIdsRef.current.clear();
       submissionGenerationRef.current += 1;
+      setFailedReplyId(null);
       setUnadmittedUserMessageId(messageId);
       setUnconfirmedUserMessageId(null);
       await submitMessage(
@@ -2342,8 +2346,6 @@ export const usePanelConversation = ({
           return;
         }
         automaticToolTerminationRef.current = { generation, kind: "failed" };
-        // A refused Stop ended no reply, so it names none as failed.
-        setFailedReplyId(null);
         setStopRequested(false);
         setContinuationPending(false);
         setStoppedAnchor(null);
@@ -2532,6 +2534,7 @@ export const usePanelConversation = ({
     setExperimentStates({});
     explicitContinuationToolCallIdsRef.current.clear();
     submissionGenerationRef.current += 1;
+    setFailedReplyId(null);
     // Clearing aborts any in-flight response too, which fires `onFinish`
     // with `isAbort`. Drop the stop flag first so that handler treats this
     // as an incidental abort and doesn't repopulate or persist the
