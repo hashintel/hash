@@ -1266,6 +1266,56 @@ describe("Petrinaut core actions", () => {
     ).toThrow(/snake_case/);
   });
 
+  test("sets a title with an update and clears it with `undefined`", () => {
+    const instance = createInstance();
+    instance.mutations.addParameter({
+      id: "parameter-1",
+      name: "arrival_rate",
+      type: "real",
+      defaultValue: "1",
+    });
+    instance.mutations.addMetric({
+      id: "metric-1",
+      name: "Stock",
+      code: "return 1;",
+    });
+    const titles = () => {
+      const { parameters, metrics } = instance.definition.get();
+      return [parameters[0], metrics?.[0]];
+    };
+
+    instance.mutations.updateParameter({
+      parameterId: "parameter-1",
+      update: { title: "  Arrival rate  " },
+    });
+    instance.mutations.updateMetric({
+      metricId: "metric-1",
+      update: { title: "Units in stock" },
+    });
+    expect(titles()).toMatchObject([
+      { name: "arrival_rate", title: "Arrival rate" },
+      { name: "Stock", title: "Units in stock" },
+    ]);
+
+    instance.mutations.updateParameter({
+      parameterId: "parameter-1",
+      update: { title: undefined },
+    });
+    instance.mutations.updateMetric({
+      metricId: "metric-1",
+      update: { title: undefined },
+    });
+    for (const entity of titles()) {
+      expect(entity).not.toHaveProperty("title");
+    }
+    expect(() =>
+      instance.mutations.updateParameter({
+        parameterId: "parameter-1",
+        update: { title: "   " },
+      }),
+    ).toThrow();
+  });
+
   test("preserves scenario-specific validation in action inputs", () => {
     const instance = createInstance();
 
