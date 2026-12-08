@@ -8,6 +8,7 @@ import { createPostgresTables } from "./postgres-migrations";
  * take ownership from a process that is still running it, and picks it up once that heartbeat is stale or gone.
  */
 import {
+  boundedWriteTimeout,
   inTransaction,
   migratePostgresSchema,
   processLockKey,
@@ -28,7 +29,8 @@ export type PostgresWakesOptions = {
  * A process's heartbeat row in `durable_processes`, which vouches for the storages it owns while it is fresh.
  *
  * Each write takes the process's advisory lock (`processLockKey`), which a claim of one of its storages holds while it
- * decides, so a renewal or release lands wholly before or after that decision.
+ * decides, so a renewal or release lands wholly before or after that decision. A write waiting on a lock fails after
+ * the pool's connection timeout (`boundedWriteTimeout`), so closing a process does not wait on it indefinitely.
  */
 export const postgresProcessHeartbeat = (
   options: Pick<PostgresWakesOptions, "pool" | "schema" | "processId">,
@@ -40,6 +42,9 @@ export const postgresProcessHeartbeat = (
     heartbeat: async () => {
       await migratePostgresSchema({ pool, schema });
       await inTransaction(pool, "BEGIN", async (client) => {
+        await client.query(`SELECT set_config('statement_timeout', $1, true)`, [
+          boundedWriteTimeout(pool),
+        ]);
         await client.query(
           `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
           [processLockKey(tables, processId)],
@@ -55,6 +60,9 @@ export const postgresProcessHeartbeat = (
     /** Forget this process's heartbeat, once it has closed its storages, so others need not wait for it to go stale. */
     release: async () => {
       await inTransaction(pool, "BEGIN", async (client) => {
+        await client.query(`SELECT set_config('statement_timeout', $1, true)`, [
+          boundedWriteTimeout(pool),
+        ]);
         await client.query(
           `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
           [processLockKey(tables, processId)],
