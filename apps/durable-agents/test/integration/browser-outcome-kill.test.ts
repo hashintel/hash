@@ -35,10 +35,11 @@ import {
 import { createHashAgent } from "../../src/agent/hash-agent";
 import { createHostBinding } from "../../src/agent/host-binding";
 import { BrowserCallsDoc } from "../../src/browser-call/browser-call";
-import { conversationSchema } from "../../src/server/conversation-storage";
+import { conversationsSchema } from "../../src/server/conversation-storage";
 import { browserCallsPrefix } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
+import { deleteStorage } from "../postgres-storages";
 import {
   answer,
   failedAnswer,
@@ -105,7 +106,8 @@ const readStored = async (chatId: string) => {
   const harness = await Harness.open(
     await openPostgresStorage({
       pool: poolConfig,
-      schema: conversationSchema(chatId),
+      schema: conversationsSchema,
+      key: chatId,
       readOnly: true,
     }),
     { models: scriptedModel([]).models, registry, readOnly: true },
@@ -346,9 +348,7 @@ describe.each(["result", "failure"] as const)(
       } finally {
         for (const server of servers) server.kill("SIGKILL");
         await Promise.allSettled(servers.map(({ exited }) => exited));
-        await admin.query(
-          `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-        );
+        await deleteStorage(admin, chatId);
       }
     });
   },
