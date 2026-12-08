@@ -188,7 +188,7 @@ describe("the positional rule", () => {
     });
   });
 
-  test("the last text part of a message that requires action is running", () => {
+  test("the last text part of a message that requires action is complete", () => {
     const { content } = only(
       viewOf(
         [
@@ -205,7 +205,7 @@ describe("the positional rule", () => {
         },
       ),
     );
-    expect(content[1]).toMatchObject({ status: { type: "running" } });
+    expect(content[1]).toMatchObject({ status: { type: "complete" } });
   });
 
   test("reasoning follows the same rule", () => {

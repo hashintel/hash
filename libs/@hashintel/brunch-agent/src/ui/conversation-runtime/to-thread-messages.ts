@@ -65,7 +65,9 @@ const messageStatusOf = (
 
 /**
  * A text or reasoning part with a later part after it is finished, however the
- * producer marks it; the last one takes its message's state.
+ * producer marks it; the last one takes its message's state. A message that
+ * requires action is waiting on a call, not writing, so its text is complete,
+ * which is also how assistant-ui draws it.
  */
 const textStatusOf = (
   isLast: boolean,
@@ -76,8 +78,8 @@ const textStatusOf = (
   }
   switch (messageStatus.type) {
     case "running":
-    case "requires-action":
       return { type: "running" };
+    case "requires-action":
     case "complete":
       return { type: "complete" };
     case "incomplete":
