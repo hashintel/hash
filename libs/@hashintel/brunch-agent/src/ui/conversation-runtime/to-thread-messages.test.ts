@@ -110,6 +110,22 @@ describe("message statuses", () => {
     expect(message.content[0]).not.toHaveProperty("approval");
   });
 
+  test("an ended message offers no approval, whatever its call's entry says", () => {
+    const partOf = (status: ConversationAssistantMessage["status"]) =>
+      only(
+        viewOf([assistant(status, [toolPart])], {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        }),
+      ).content[0];
+    expect(partOf({ type: "complete" })).not.toHaveProperty("approval");
+    expect(
+      partOf({ type: "incomplete", reason: "cancelled" }),
+    ).not.toHaveProperty("approval");
+  });
+
   test("a running message whose call is running is running", () => {
     expect(
       only(
