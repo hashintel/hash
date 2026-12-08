@@ -51,6 +51,7 @@ import {
   handEditReportBodySchema,
 } from "@hashintel/brunch-agent";
 
+import { parseConversationId } from "../shared/conversation-id";
 import {
   admitsBrowser,
   type BrowserCallRecord,
@@ -283,6 +284,13 @@ export const createBrowserCallRouter = ({
   const conversationId = ROOT_CONVERSATION_ID;
   /** The claims waiting for an issue commit, per conversation's Harness. */
   const issueWaits = new Map<Harness, number>();
+
+  // A conversation ID is its storage key: one the storage would not keep as it is never reaches it.
+  router.use("/:conversationId/*", async (request, next) =>
+    parseConversationId(request.req.param("conversationId")) === undefined
+      ? request.json({ error: "invalid-conversation-id" }, 400)
+      : next(),
+  );
 
   /** The route's Harness and call ID, after its body parsed. */
   const addressed = async <Schema extends v.GenericSchema>(

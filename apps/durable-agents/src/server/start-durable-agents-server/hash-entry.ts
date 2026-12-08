@@ -18,7 +18,8 @@
  *    the browser-call routes) must be `flueConversationId` of the
  *    session's actor and the raw conversation ID in `brunchHeaders.conversation`,
  *    and `brunchHeaders.web` must name a web. 401 without either header, 400
- *    for one longer than 256 characters, 403 for another instance; a chat
+ *    for a web longer than 256 characters or a conversation ID the server
+ *    does not accept (`parseConversationId`), 403 for another instance; a chat
  *    body's binding naming another conversation than the header is also 403.
  * 5. The turn limit (`hashTurnLimit`), on `POST /chat` alone, and a limit
  *    of its own on hand-edit reports, `handEditReportsPerMinute` per actor,
@@ -52,6 +53,7 @@ import {
   type TurnWindows,
 } from "@hashintel/brunch-agent/server";
 
+import { parseConversationId } from "../../shared/conversation-id";
 import { ConversationActorDoc } from "./hash-entry/conversation-actor-doc";
 import {
   type FollowerCounts,
@@ -92,7 +94,7 @@ const variables = {
  */
 export const handEditReportsPerMinute = 60;
 
-/** The longest conversation or web header the entry reads. */
+/** The longest web header the entry reads; a conversation header is capped as any conversation ID is. */
 const maxHeaderLength = 256;
 
 const unauthorized = { error: "unauthorized" } as const;
@@ -189,7 +191,7 @@ export const createHashEntry = ({
       if (conversationId === undefined || webId === undefined)
         return request.json(unauthorized, 401);
       if (
-        conversationId.length > maxHeaderLength ||
+        parseConversationId(conversationId) === undefined ||
         webId.length > maxHeaderLength
       )
         return request.json({ error: "invalid-header" }, 400);
