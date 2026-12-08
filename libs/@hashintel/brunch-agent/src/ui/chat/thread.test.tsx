@@ -137,6 +137,13 @@ const mount = (
   };
 };
 
+const found = (element: Element | null | undefined, what: string) => {
+  if (!(element instanceof HTMLElement)) {
+    throw new Error(`The thread draws no ${what}`);
+  }
+  return element;
+};
+
 /** A host piece that names its place, so the thread's order shows. */
 const NamedPiece = ({
   messageId,
@@ -171,12 +178,12 @@ describe("Thread", () => {
     const bubbles = container.querySelectorAll("[data-user-bubble]");
     expect(bubbles).toHaveLength(2);
     expect(
-      within(bubbles[0] as HTMLElement).getByRole("img", {
+      within(found(bubbles[0], "first user bubble")).getByRole("img", {
         name: "Sent using voice",
       }),
     ).not.toBeNull();
     expect(
-      within(bubbles[1] as HTMLElement).queryByRole("img", {
+      within(found(bubbles[1], "second user bubble")).queryByRole("img", {
         name: "Sent using voice",
       }),
     ).toBeNull();
@@ -325,8 +332,11 @@ describe("Thread", () => {
         viewOf([user("u1", "Go"), assistant("a1", failed)]),
         { HostPiece: NamedPiece },
       );
-      const reply = container.querySelector('[data-role="assistant"]')!;
-      const note = within(reply as HTMLElement).getByText("Response failed");
+      const reply = found(
+        container.querySelector('[data-role="assistant"]'),
+        "assistant message",
+      );
+      const note = within(reply).getByText("Response failed");
       expect(note.previousElementSibling?.getAttribute("data-piece")).toBe(
         "after-answer",
       );
@@ -396,7 +406,10 @@ describe("Thread", () => {
       viewOf([user("u1", "Go"), assistant("a1", stopped)]),
       { HostPiece: NamedPiece },
     );
-    const reply = container.querySelector('[data-role="assistant"]')!;
+    const reply = found(
+      container.querySelector('[data-role="assistant"]'),
+      "assistant message",
+    );
     const order = [...reply.children].map(
       (child) =>
         child.getAttribute("data-piece") ??
@@ -443,7 +456,10 @@ describe("Thread", () => {
         ]),
       ]),
     );
-    const reply = container.querySelector('[data-role="assistant"]')!;
+    const reply = found(
+      container.querySelector('[data-role="assistant"]'),
+      "assistant message",
+    );
     expect(reply.textContent).not.toContain("Thinking it over");
     expect(reply.querySelector('[data-answer="brunch"]')).not.toBeNull();
   });
@@ -514,10 +530,8 @@ describe("Thread", () => {
         ]),
         { onRetry },
       );
-      const [, second] = screen.getAllByRole("button", {
-        name: "Retry answer",
-      });
-      fireEvent.click(second!);
+      const buttons = screen.getAllByRole("button", { name: "Retry answer" });
+      fireEvent.click(found(buttons[1], "second Retry answer button"));
       expect(onRetry).toHaveBeenCalledWith("Second question");
     });
 
@@ -536,7 +550,7 @@ describe("Thread", () => {
       );
       const buttons = screen.getAllByRole("button", { name: "Retry answer" });
       expect(buttons).toHaveLength(2);
-      fireEvent.click(buttons[1]!);
+      fireEvent.click(found(buttons[1], "second Retry answer button"));
       expect(onRetry).toHaveBeenCalledWith("Second question");
     });
 
@@ -956,7 +970,9 @@ describe("Thread", () => {
         const { setView, geometry } = await mountScrolledUp(
           replying("Partial"),
         );
-        fireEvent.click(scrollToLatest()!);
+        fireEvent.click(
+          screen.getByRole("button", { name: "Scroll to latest" }),
+        );
         await settle();
         expect(geometry.scrollTop()).toBe(geometry.bottom());
         geometry.grow(120);
