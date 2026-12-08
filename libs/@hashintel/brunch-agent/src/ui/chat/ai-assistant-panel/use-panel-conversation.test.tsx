@@ -293,6 +293,40 @@ describe("usePanelConversation's retry", () => {
     );
     expect(result.current.panel.input).toBe("A new draft");
   });
+
+  test("retrySend sends nothing for a message that is not unconfirmed", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Got it."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Delivered" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "complete" },
+      }),
+    );
+    const delivered = result.current.source
+      .getView()
+      .messages.find((message) => message.role === "user");
+    if (delivered === undefined) throw new Error("The send kept no message.");
+    expect(delivered).not.toHaveProperty("sendState");
+
+    act(() => {
+      result.current.source.actions.retrySend(delivered.id);
+    });
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+    expect(sendMessages).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("usePanelConversation's staleness", () => {

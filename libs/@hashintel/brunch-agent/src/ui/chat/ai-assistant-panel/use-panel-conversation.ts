@@ -2667,9 +2667,11 @@ export const usePanelConversation = ({
     resolveApproval: (toolCallId, kind) => {
       toolApprovals?.resolve(toolCallId, kind);
     },
-    // Sends a kept user message again under its own id, so Flue can
-    // deduplicate it and the panel replaces its local copy.
+    // Sends the unconfirmed user message again under its own id, so Flue can
+    // deduplicate it and the panel replaces its local copy. Any other message
+    // was delivered or refused, so it is not sent again.
     retrySend: (messageId) => {
+      if (messageId !== unconfirmedUserMessageId) return;
       const message = composerSubmissionStateRef.current.messages.find(
         (candidate) => candidate.id === messageId && candidate.role === "user",
       );
