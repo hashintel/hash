@@ -1,12 +1,13 @@
 import {
+  canonicalizeArcId,
   generateArcId,
   getArcEndpoint,
   getArcEndpointKey,
   type SDCPN,
+  toPetrinautId,
   type Transition,
 } from "@hashintel/petrinaut-core";
 
-import { namesId } from "./net-element-ids";
 import { netElementKinds, type NetElementKind } from "./petrinaut-tool-effects";
 
 import type { NetElementAddress } from "../ledger/construction/reflections";
@@ -73,22 +74,45 @@ const elementIds = (net: SDCPN, kind: NetElementKind): string[] => {
 };
 
 /**
- * The element of the net an address names, with its kind and the ID the
- * document stores for it; absent when the net holds no such element. An
- * address carries only an ID, which may be one the model invented, so it
- * matches as `namesId` does.
+ * Finds the element of one net an address names, with its kind and the ID the
+ * document stores for it; absent when the net holds no such element.
  */
-export const lookUpNetElement = (
-  net: SDCPN,
+export type NetElementLookup = (
   address: NetElementAddress,
-): NetElement | undefined => {
+) => NetElement | undefined;
+
+/**
+ * Indexes a net's elements once, for looking up any number of addresses
+ * against that net. An address carries only an ID, which may be one the model
+ * invented, so it matches a stored ID as `namesId` does: as written, as
+ * `toPetrinautId` converts it, or as `canonicalizeArcId` canonicalises it.
+ * Nothing stops a net holding the same ID under two kinds, such as a place
+ * and a transition; such an ID resolves to the first of them in
+ * `netElementKinds` order. Where the written ID matches more than one stored
+ * ID, the element first in that order, and then in the net, wins.
+ */
+export const netElementLookupOf = (net: SDCPN): NetElementLookup => {
+  const index = new Map<string, { element: NetElement; order: number }>();
   for (const kind of netElementKinds) {
-    const id = elementIds(net, kind).find((stored) =>
-      namesId(address.id, stored),
-    );
-    if (id !== undefined) {
-      return { kind, id };
+    for (const id of elementIds(net, kind)) {
+      if (!index.has(id)) {
+        index.set(id, { element: { kind, id }, order: index.size });
+      }
     }
   }
-  return undefined;
+  return (address) => {
+    const written = address.id;
+    let found: { element: NetElement; order: number } | undefined;
+    for (const form of [
+      written,
+      toPetrinautId(written),
+      canonicalizeArcId(written),
+    ]) {
+      const entry = index.get(form);
+      if (entry && (found === undefined || entry.order < found.order)) {
+        found = entry;
+      }
+    }
+    return found?.element;
+  };
 };

@@ -150,8 +150,8 @@ const basisContent = (trace: LedgerTrace) => ({
 
 /**
  * Whether a reflection's net element address names the target, as the
- * document or the model wrote it. Element IDs are unique across kinds, so the
- * ID alone decides.
+ * document or the model wrote it. An address carries only an ID, so the ID
+ * decides: where two kinds share an ID, a reflection on either names both.
  */
 const namesTarget =
   (target: Omit<NetElement, "kind">) => (address: NetElementAddress) =>
