@@ -68,7 +68,7 @@ const inputsOf = (
   isRunning,
   stoppedMessageId: null,
   noReplyMessageId: null,
-  lastTurnFailed: false,
+  failedMessageId: null,
   sendingMessageId: null,
   unconfirmedMessageId: null,
   stopPending: false,
