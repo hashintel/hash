@@ -1309,6 +1309,14 @@ const aiFlowActionDefinitionsAsConst = {
         array: true,
       },
       {
+        oneOfPayloadKinds: ["Text"],
+        name: "entityProperties",
+        description:
+          "For entities, enter the property type base URLs to send, separated by spaces. Enter * alone to send all properties.",
+        required: false,
+        array: false,
+      },
+      {
         oneOfPayloadKinds: ["Category"],
         name: "categories",
         description: `The categories to pick from: ${minCategories} to ${maxCategories}, each with a name and optionally a description of what belongs in it. No two names can be the same, ignoring case and surrounding spaces.`,

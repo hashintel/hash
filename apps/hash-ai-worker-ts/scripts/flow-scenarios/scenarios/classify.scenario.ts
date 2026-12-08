@@ -48,6 +48,7 @@ const flow = defineFlow(
           description: "What kind of document is it?",
           inputs: {
             entities: doc.wrap(),
+            entityProperties: constant("Text", title),
             categories: constant("Category", [
               {
                 name: "Invoice",

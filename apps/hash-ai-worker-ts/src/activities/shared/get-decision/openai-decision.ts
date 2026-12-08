@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { DecisionCallError } from "./types.js";
 
 import type { ChoiceQuestion, VendorDecision } from "./types.js";
@@ -5,14 +7,67 @@ import type { ChoiceQuestion, VendorDecision } from "./types.js";
 /** The only model the Decisions API supports. */
 export const openAiDecisionModel = "gpt-6-luna";
 
-const url = "https://api.openai.com/v1/decisions";
+/**
+ * The Decisions endpoint under `OPENAI_BASE_URL`, read as the OpenAI client reads it (an empty value falls back to the
+ * public API), so that a deployment's gateway or regional endpoint routes these calls too. One without the endpoint
+ * fails the step with its error response.
+ */
+const getUrl = () => {
+  const baseUrl = process.env.OPENAI_BASE_URL?.trim();
+  if (!baseUrl) {
+    return "https://api.openai.com/v1/decisions";
+  }
+
+  const url = new URL(baseUrl);
+  if (url.protocol !== "https:") {
+    throw new DecisionCallError("OPENAI_BASE_URL must use HTTPS.");
+  }
+  if (url.search) {
+    throw new DecisionCallError(
+      "OPENAI_BASE_URL must not contain a query string.",
+    );
+  }
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/decisions`;
+  return url.href;
+};
 
 /** Decisions take about a second; one that takes this long has stalled, and is retried with the step. */
 const timeoutMs = 60_000;
 
+/** A choice answer is small. Allow 1 MiB for the answer, usage and provider metadata. */
+const maxResponseBytes = 1024 * 1024;
+
+const readResponseJson = async (response: Response): Promise<unknown> => {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return undefined;
+  }
+
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return JSON.parse(text + decoder.decode());
+      }
+
+      /* Fetch has already decompressed these bytes; Content-Length may count compressed bytes or be absent. */
+      bytes += value.byteLength;
+      if (bytes > maxResponseBytes) {
+        await reader.cancel();
+        return undefined;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+};
+
 /** The parts of a response this reads, each checked before it's used. */
 type OpenAiDecisionResponse = {
-  model?: unknown;
   answers?: unknown;
   usage?: { input_tokens?: unknown; output_tokens?: unknown };
 };
@@ -29,7 +84,7 @@ const isIdentifier = (value: unknown): value is string =>
  * message is left out: it can quote what was sent, and this ends up in the step's error and the logs.
  */
 const describeErrorResponse = async (response: Response) => {
-  const body: unknown = await response.json().catch(() => undefined);
+  const body = await readResponseJson(response).catch(() => undefined);
   const error = isRecord(body) && isRecord(body.error) ? body.error : {};
 
   const code = [error.code, error.type].find(isIdentifier);
@@ -44,8 +99,7 @@ const describeErrorResponse = async (response: Response) => {
  * A rate limit, a server error, a timeout or a network failure throws, as it's likely to pass on a retry. Another
  * error response is returned as one: the request won't do better if repeated.
  *
- * `cachePartition` is sent as the prompt cache key, which OpenAI limits to 64 characters. A redirect is refused, as
- * following one would send the input to another address.
+ * A redirect is refused, as following one would send the input to another address.
  *
  * Only the errors thrown here as a `DecisionCallError` have a message that's safe to show. An error `fetch`
  * throws can quote the request: for an API key that isn't a valid header value, it quotes the key.
@@ -55,11 +109,11 @@ const describeErrorResponse = async (response: Response) => {
 export const getOpenAiDecision = async ({
   input,
   question,
-  cachePartition,
+  actorId,
 }: {
   input: string;
   question: ChoiceQuestion;
-  cachePartition: string;
+  actorId: string;
 }): Promise<VendorDecision> => {
   const apiKey = process.env.OPENAI_API_KEY;
 
@@ -67,11 +121,15 @@ export const getOpenAiDecision = async ({
     throw new DecisionCallError("OPENAI_API_KEY environment variable not set.");
   }
 
-  const response = await fetch(url, {
+  const organization = process.env.OPENAI_ORG_ID?.trim();
+  const project = process.env.OPENAI_PROJECT_ID?.trim();
+  const response = await fetch(getUrl(), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
+      ...(organization ? { "OpenAI-Organization": organization } : {}),
+      ...(project ? { "OpenAI-Project": project } : {}),
     },
     body: JSON.stringify({
       model: openAiDecisionModel,
@@ -87,7 +145,11 @@ export const getOpenAiDecision = async ({
           })),
         },
       ],
-      prompt_cache_key: cachePartition,
+      /* With no explicit breakpoints, the provider does not cache the input. */
+      prompt_cache_options: { mode: "explicit" },
+      safety_identifier: createHash("sha256")
+        .update(`openai-safety:${actorId}`)
+        .digest("hex"),
     }),
     redirect: "error",
     signal: AbortSignal.timeout(timeoutMs),
@@ -104,7 +166,7 @@ export const getOpenAiDecision = async ({
   }
 
   /* A body that isn't JSON is no answer, and its parse error quotes it. One that can't be read is thrown, to retry. */
-  const body: unknown = await response.json().catch((error: unknown) => {
+  const body = await readResponseJson(response).catch((error: unknown) => {
     if (error instanceof SyntaxError) {
       return undefined;
     }
@@ -112,14 +174,12 @@ export const getOpenAiDecision = async ({
     throw error;
   });
 
-  const {
-    model: modelUsed,
-    answers,
-    usage,
-  } = (isRecord(body) ? body : {}) as OpenAiDecisionResponse;
+  const { answers, usage } = (
+    isRecord(body) ? body : {}
+  ) as OpenAiDecisionResponse;
 
   const decision = {
-    model: typeof modelUsed === "string" ? modelUsed : openAiDecisionModel,
+    model: openAiDecisionModel,
     usage:
       typeof usage?.input_tokens === "number" &&
       typeof usage.output_tokens === "number"
