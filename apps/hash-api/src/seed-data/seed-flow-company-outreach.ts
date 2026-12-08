@@ -758,7 +758,7 @@ const organisationEmailInstructions =
  * Drafts an email of its own to each of the first companies picked in the run form, after Classify sorts its contact:
  * a first-touch email to an organisation, and a personal note to a personal address or anything else.
  */
-const buildOutreachRoutingFlow = (): FlowDefinition => {
+const buildOutreachRoutingFlow = (urls: FlowTypeUrls): FlowDefinition => {
   const isOrganisation: FilterCondition = {
     kind: "all",
     conditions: [
@@ -806,6 +806,7 @@ const buildOutreachRoutingFlow = (): FlowDefinition => {
               description: "Sort each email address",
               inputs: {
                 entities: company.wrap(),
+                entityProperties: constant("Text", urls.contactEmail),
                 categories: constant("Category", contactCategories),
                 instructions: constant("Text", classifyContactInstructions),
               },
@@ -864,7 +865,7 @@ const buildFlows = (urls: FlowTypeUrls, names: string[]) =>
     buildPickedCompaniesFlow(urls),
     buildNeverContactedFlow(urls),
     buildNotesPerPersonFlow(urls),
-    buildOutreachRoutingFlow(),
+    buildOutreachRoutingFlow(urls),
   ].filter(({ name }) => names.includes(name));
 
 const describeCompany = (company: Company) =>
