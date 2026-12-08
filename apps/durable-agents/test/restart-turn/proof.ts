@@ -14,8 +14,9 @@
  * 1. sends a user message to server 1, whose model reads the net (the driver
  *    answers the read as the browser), then calls `petrinaut_create_place`;
  * 2. as the browser (one claimant, the conversation's binding), waits for the
- *    `tool-input-available` chunk, then claims and starts the call;
- * 3. SIGKILLs server 1, the call started and without a result;
+ *    `tool-input-available` chunk, then claims and starts the call, and waits
+ *    until its tool has parked;
+ * 3. SIGKILLs server 1, the call started and parked, without a result;
  * 4. starts server 2 on the same database and reconnects the client;
  * 5. reconnects a second, read-only client, which never claims;
  * 6. re-sends the first claimant's claim, then posts the browser's result
@@ -37,6 +38,7 @@ import {
   type EntryRecord,
   Harness,
   ROOT_CONVERSATION_ID,
+  type TaskId,
 } from "@earendil-works/pi-durable";
 import {
   DefaultChatTransport,
@@ -148,8 +150,8 @@ const textOf = (entry: EntryRecord) =>
     )
     .join("");
 
-/** The conversation as stored, read by a read-only Harness after both servers are gone. */
-const readStored = async (chatId: string) => {
+/** A read-only Harness over the conversation's stored state, beside any server that owns it. */
+const openStored = async (chatId: string) => {
   const registry = createRegistry();
   const host = createHostBinding();
   for (const extension of createHashAgent().extensions(host))
@@ -164,6 +166,46 @@ const readStored = async (chatId: string) => {
     context,
   );
   host.bind(harness);
+  return harness;
+};
+
+/** The state of the task of the tool waiting on `callId`, as stored now. */
+const toolTaskStatus = async (chatId: string, callId: string) => {
+  const harness = await openStored(chatId);
+  try {
+    const record = (
+      await harness.snapshot(BrowserCallsDoc, ROOT_CONVERSATION_ID, context)
+    )?.calls[callId];
+    if (record === undefined) return undefined;
+    return (await harness.getTask(record.task as TaskId, context))?.state
+      .status;
+  } finally {
+    await harness.close(context);
+  }
+};
+
+/**
+ * Wait until the tool waiting on `callId` has parked: its task sleeps on the
+ * call's outcome, holding no invocation. Each read opens the store afresh, so
+ * it sees the owning server's latest commit.
+ */
+const waitForPark = async (chatId: string, callId: string) => {
+  const deadline = Date.now() + 5_000;
+  let status = await toolTaskStatus(chatId, callId);
+  while (status !== "sleeping") {
+    if (Date.now() > deadline)
+      throw new Error(`The browser tool did not park; its task is ${status}.`);
+    // Each read follows the last, until the park is committed.
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(25);
+    // eslint-disable-next-line no-await-in-loop
+    status = await toolTaskStatus(chatId, callId);
+  }
+};
+
+/** The conversation as stored, read by a read-only Harness after both servers are gone. */
+const readStored = async (chatId: string) => {
+  const harness = await openStored(chatId);
   try {
     const root = (await harness.conversation(ROOT_CONVERSATION_ID, context))!;
     const entries = (
@@ -328,6 +370,8 @@ const drive = async (outcome?: "success" | "failure") => {
       claim: { ...claim, capability: "<capability>" },
       start: started,
     });
+    // Every kill below is of a server whose tool is parked on the call.
+    await waitForPark(chatId, callId);
 
     if (outcome !== undefined) {
       const failed = outcome === "failure";
