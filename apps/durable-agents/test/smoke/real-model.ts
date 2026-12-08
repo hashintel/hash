@@ -6,6 +6,12 @@
  *
  * Usage, from `apps/durable-agents` with the compose Postgres up and the
  * provider's key set (`OPENAI_API_KEY`): `yarn tsx test/smoke/real-model.ts`.
+ *
+ * The server runs behind HASH's entry, as in production: the driver answers
+ * its session checks with a stand-in hash-api of its own, names that as
+ * `API_ORIGIN`, and sends every request as a HASH page does, with the
+ * session cookie, the conversation and web headers, and the conversation's
+ * instance ID (`flueConversationIdWeb`) where a route names it.
  * It spends real model requests, at most `budget` across every run that
  * shares the ledger. Run `SMOKE_DRY_RUN=1` first: it checks the wiring at
  * zero spend.
@@ -52,6 +58,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,7 +92,10 @@ import {
   hashProcessEditorId,
   type NetStructure,
   browserCallResultBodySchema,
+  brunchHeaders,
+  flueConversationIdWeb,
 } from "@hashintel/brunch-agent";
+import { hashSessionCookie } from "@hashintel/brunch-agent/server";
 
 import { createHashAgent } from "../../src/agent/hash-agent";
 import { createHostBinding } from "../../src/agent/host-binding";
@@ -169,8 +179,48 @@ const freePort = () =>
     });
   });
 
+/** The HASH account the stand-in hash-api signs every request in as, and its session. */
+const smokeWebId = "web-smoke";
+const smokeSession = `smoke-session-${randomUUID()}`;
+
+/** hash-api's `sessionAccount` for the server's session checks: the smoke account for its session, else none. */
+const startHashApi = async () => {
+  const hashApi = createHttpServer((request, response) => {
+    const signedIn =
+      request.headers.cookie?.includes(
+        `${hashSessionCookie}=${smokeSession}`,
+      ) === true;
+    response.setHeader("content-type", "application/json");
+    response.end(
+      JSON.stringify(
+        signedIn
+          ? {
+              data: {
+                sessionAccount: {
+                  webId: smokeWebId,
+                  accountSignupComplete: true,
+                },
+              },
+            }
+          : { data: null, errors: [{ extensions: { code: "FORBIDDEN" } }] },
+      ),
+    );
+  });
+  const port = await freePort();
+  await new Promise<void>((resolve) => {
+    hashApi.listen(port, "127.0.0.1", resolve);
+  });
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        hashApi.close(() => resolve());
+      }),
+  };
+};
+
 /** `yarn start` in its own process group, so a signal reaches yarn, tsx and the server. */
-const startServer = async () => {
+const startServer = async (apiOrigin: string) => {
   const port = await freePort();
   const child = spawn("yarn", ["start"], {
     cwd: appDirectory,
@@ -180,6 +230,9 @@ const startServer = async () => {
       ...process.env,
       PORT: String(port),
       DURABLE_AGENTS_MODEL: model,
+      API_ORIGIN: apiOrigin,
+      // No page calls cross-origin; the entry requires a list.
+      BRUNCH_HASH_CORS_ALLOWED_ORIGINS: "http://localhost:3000",
       NODE_OPTIONS:
         `${process.env.NODE_OPTIONS ?? ""} --import ${preload}`.trim(),
       SMOKE_REQUEST_LEDGER: ledgerPath,
@@ -534,9 +587,20 @@ const reduce = async (chunks: readonly UIMessageChunk[]) => {
 };
 
 const drive = async () => {
-  const chatId = `smoke-${randomUUID()}`;
+  const conversationId = `smoke-${randomUUID()}`;
+  /** The conversation's instance ID, which names it on every route and its schema. */
+  const chatId = await flueConversationIdWeb({
+    actorKey: `hash:${smokeWebId}`,
+    conversationId,
+  });
+  /** What a HASH page sends with every request. */
+  const pageHeaders = {
+    cookie: `${hashSessionCookie}=${smokeSession}`,
+    [brunchHeaders.conversation]: conversationId,
+    [brunchHeaders.web]: smokeWebId,
+  };
   const binding: BrowserContext["binding"] = {
-    conversationId: chatId,
+    conversationId,
     documentId: `net-${randomUUID()}`,
   };
   const claimBinding = canonicalContent(binding);
@@ -546,13 +610,17 @@ const drive = async () => {
   print(
     `Ledger ${ledgerPath}: ${startingUsed} of ${budget} requests already used.`,
   );
-  print(`Conversation ${chatId}, schema ${conversationSchema(chatId)}`);
+  print(
+    `Conversation ${conversationId}, instance ${chatId}, schema ${conversationSchema(chatId)}`,
+  );
   if (startingUsed >= budget && !dryRun) throw new Error("No budget left.");
 
-  let server = await startServer();
+  const hashApi = await startHashApi();
+  let server = await startServer(hashApi.origin);
   const transportFor = (origin: string) =>
     new DefaultChatTransport<UIMessage>({
       api: `${origin}/chat`,
+      headers: pageHeaders,
       body: { binding },
     });
   let transport = transportFor(server.origin);
@@ -573,7 +641,7 @@ const drive = async () => {
   const post = async (path: string, body: unknown) => {
     const response = await fetch(`${server.origin}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...pageHeaders },
       body: JSON.stringify(body),
     });
     return {
@@ -912,7 +980,7 @@ const drive = async () => {
         running = false;
         compaction = await compactStored(chatId);
         show("Compaction", compaction);
-        server = await startServer();
+        server = await startServer(hashApi.origin);
         running = true;
         transport = transportFor(server.origin);
         const fourth =
@@ -938,6 +1006,7 @@ const drive = async () => {
     }
   } finally {
     if (running) await stopServer();
+    await hashApi.close();
   }
 
   show("Scripted browser net", browser.net());
