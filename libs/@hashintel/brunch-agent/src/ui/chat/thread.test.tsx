@@ -201,8 +201,8 @@ describe("Thread", () => {
     );
     const latest = container.querySelectorAll("[data-latest-answer]");
     expect(latest).toHaveLength(1);
-    expect(latest[0]?.textContent).toContain("An answer");
-    expect(latest[0]).toBe(
+    expect(latest[0]?.hasAttribute("data-answer-actions")).toBe(true);
+    expect(latest[0]?.parentElement).toBe(
       container.querySelectorAll('[data-role="assistant"]')[1],
     );
   });
