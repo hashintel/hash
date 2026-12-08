@@ -6909,6 +6909,7 @@ __metadata:
     react-dom: "npm:19.2.6"
     react-icons: "npm:5.5.0"
     react-markdown: "npm:10.1.0"
+    rolldown: "catalog:"
     typescript: "catalog:"
     valibot: "npm:1.4.2"
     vite: "catalog:"
