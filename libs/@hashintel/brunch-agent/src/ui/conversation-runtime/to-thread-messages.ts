@@ -20,16 +20,18 @@ const toolNameOf = (part: ToolPart) =>
     : part.type.slice("tool-".length);
 
 /**
- * The call's pending approval, when its entry awaits consent and its part has
- * no output yet. Both the part's `approval` and its message's
- * `requires-action` come from here, so one is never shown without the other.
+ * A part carries an approval, and its message requires action, only while the
+ * message runs.
  */
 const pendingApprovalOf = (
+  message: ConversationMessage,
   part: ToolPart,
   calls: ConversationView["calls"],
 ) => {
   const call = calls[part.toolCallId];
   if (
+    message.role !== "assistant" ||
+    message.status.type !== "running" ||
     call?.status !== "awaiting-consent" ||
     part.state === "output-available" ||
     part.state === "output-error" ||
@@ -52,7 +54,8 @@ const messageStatusOf = (
     case "running":
       return message.parts.some(
         (part) =>
-          "toolCallId" in part && pendingApprovalOf(part, calls) !== undefined,
+          "toolCallId" in part &&
+          pendingApprovalOf(message, part, calls) !== undefined,
       )
         ? { type: "requires-action", reason: "tool-calls" }
         : { type: "running" };
@@ -90,6 +93,7 @@ const textStatusOf = (
 };
 
 const toThreadPart = (
+  message: ConversationMessage,
   part: ConversationMessagePart,
   isLast: boolean,
   messageStatus: MessageStatus | undefined,
@@ -142,7 +146,7 @@ const toThreadPart = (
     return undefined;
   }
   const args = (part.input ?? {}) as JsonObject;
-  const approval = pendingApprovalOf(part, calls);
+  const approval = pendingApprovalOf(message, part, calls);
   return {
     type: "tool-call",
     toolCallId: part.toolCallId,
@@ -176,6 +180,7 @@ const toThreadMessage = (
   const content: ThreadPart[] = [];
   message.parts.forEach((part, index) => {
     const threadPart = toThreadPart(
+      message,
       part,
       index === message.parts.length - 1,
       status,
