@@ -3,6 +3,8 @@
  * per storage. Columns and indexes match SQLite's; SQLite's two migrations collapse into one because a new Postgres
  * schema has no history. Records stay JSON text rather than `jsonb`: `jsonb` rejects the `\u0000` and lone-surrogate
  * escapes that `JSON.stringify` writes, and the conformance suite stores lone surrogates.
+ *
+ * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
 
 export type PostgresTables = {
