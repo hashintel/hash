@@ -8,7 +8,6 @@
 
 import {
   ThreadPrimitive,
-  useAuiEvent,
   useAuiState,
   useThreadViewport,
 } from "@assistant-ui/react";
@@ -75,6 +74,11 @@ export type ThreadProps = Omit<
   readonly toolStatusLabel?: (toolName: string) => string | undefined;
   /** What the thread says while it works and names nothing more specific. Defaults to "Working…". */
   readonly workingLabel?: string;
+  /**
+   * Goes up each time this page's person sends, from the composer or from
+   * anywhere else; the thread takes the reader to the end when it changes.
+   */
+  readonly sendCount?: number;
 };
 
 const EmptyThread = () => (
@@ -113,24 +117,18 @@ const ScrollToLatest = () => {
 };
 
 /**
- * Takes the reader to the end when this page's person sends: when the
- * composer sends, and when a message this page is sending appears, which
- * covers sends from outside the composer. A run alone doesn't move them.
+ * Takes the reader to the end when this page's person sends, as `sendCount`
+ * says; assistant-ui's following keeps them there as the message and its
+ * reply arrive. A run alone doesn't move them.
  */
-const FollowOwnSends = () => {
+const FollowOwnSends = ({ sendCount }: { readonly sendCount: number }) => {
   const scrollToBottom = useThreadViewport((state) => state.scrollToBottom);
-  const sendingId = useAuiState(
-    (state) =>
-      state.thread.messages.findLast(
-        (message) =>
-          message.role === "user" &&
-          message.metadata.custom.sendState === "sending",
-      )?.id,
-  );
-  useAuiEvent("composer.send", () => scrollToBottom());
+  const followedCount = useRef(sendCount);
   useEffect(() => {
-    if (sendingId !== undefined) scrollToBottom();
-  }, [scrollToBottom, sendingId]);
+    if (followedCount.current === sendCount) return;
+    followedCount.current = sendCount;
+    scrollToBottom();
+  }, [scrollToBottom, sendCount]);
   return null;
 };
 
@@ -147,6 +145,7 @@ export const Thread = ({
   onCopyError,
   toolStatusLabel,
   workingLabel = "Working…",
+  sendCount = 0,
   className,
   ...viewportProps
 }: ThreadProps) => {
@@ -173,7 +172,7 @@ export const Thread = ({
           data-testid="ai-transcript"
           scrollToBottomOnRunStart={false}
         >
-          <FollowOwnSends />
+          <FollowOwnSends sendCount={sendCount} />
           {empty && <EmptyThread />}
           <ThreadPrimitive.Messages>
             {renderThreadMessage}

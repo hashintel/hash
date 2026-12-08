@@ -86,6 +86,9 @@ export const AiAssistantContentsUnderRuntime = ({
   useLayoutEffect(() => {
     propsRef.current = { ...props, onSubmit, onStop };
   });
+  // Counts typed sends that reach the source, as the bridge counts this
+  // page's sends for the thread.
+  const [typedSendCount, setTypedSendCount] = useState(0);
   const inputs = inputsOf({ ...props, noReply });
   const [store] = useState(() =>
     createConversationSourceStore(
@@ -94,7 +97,10 @@ export const AiAssistantContentsUnderRuntime = ({
           propsRef.current.status === "submitted" ||
           propsRef.current.status === "streaming",
         refuseBusySend: () => {},
-        submitTypedText: () => propsRef.current.onSubmit?.(),
+        submitTypedText: () => {
+          setTypedSendCount((count) => count + 1);
+          propsRef.current.onSubmit?.();
+        },
         stop: () => propsRef.current.onStop?.(),
         resolveApproval: () => {},
         retrySend: () => {},
@@ -108,7 +114,10 @@ export const AiAssistantContentsUnderRuntime = ({
   return (
     <ConversationRuntimeProvider source={store.source}>
       <SeedDraft text={input} />
-      <AiAssistantContents {...props} />
+      <AiAssistantContents
+        {...props}
+        sendCount={props.sendCount ?? typedSendCount}
+      />
     </ConversationRuntimeProvider>
   );
 };
