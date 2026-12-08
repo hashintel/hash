@@ -27,6 +27,38 @@ const getUrl = () => {
 /** Decisions take about a second; one that takes this long has stalled, and is retried with the step. */
 const timeoutMs = 60_000;
 
+/** A choice answer is small. Allow 1 MiB for the answer, usage and provider metadata. */
+const maxResponseBytes = 1024 * 1024;
+
+const readResponseJson = async (response: Response): Promise<unknown> => {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return undefined;
+  }
+
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return JSON.parse(text + decoder.decode());
+      }
+
+      /* Fetch has already decompressed these bytes; Content-Length may count compressed bytes or be absent. */
+      bytes += value.byteLength;
+      if (bytes > maxResponseBytes) {
+        await reader.cancel();
+        return undefined;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+};
+
 /** The parts of a response this reads, each checked before it's used. */
 type OpenAiDecisionResponse = {
   answers?: unknown;
@@ -45,7 +77,7 @@ const isIdentifier = (value: unknown): value is string =>
  * message is left out: it can quote what was sent, and this ends up in the step's error and the logs.
  */
 const describeErrorResponse = async (response: Response) => {
-  const body: unknown = await response.json().catch(() => undefined);
+  const body = await readResponseJson(response).catch(() => undefined);
   const error = isRecord(body) && isRecord(body.error) ? body.error : {};
 
   const code = [error.code, error.type].find(isIdentifier);
@@ -124,7 +156,7 @@ export const getOpenAiDecision = async ({
   }
 
   /* A body that isn't JSON is no answer, and its parse error quotes it. One that can't be read is thrown, to retry. */
-  const body: unknown = await response.json().catch((error: unknown) => {
+  const body = await readResponseJson(response).catch((error: unknown) => {
     if (error instanceof SyntaxError) {
       return undefined;
     }

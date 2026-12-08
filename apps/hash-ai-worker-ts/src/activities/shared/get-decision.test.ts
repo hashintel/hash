@@ -307,6 +307,49 @@ describe("getDecision", () => {
     },
   );
 
+  it.each([200, 503])(
+    "cancels a %i body once it exceeds 1 MiB",
+    async (status) => {
+      const chunk = new TextEncoder().encode("é".repeat(256 * 1024));
+      let remaining = 4;
+      const cancel = vi.fn();
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (remaining-- > 0) {
+            controller.enqueue(chunk);
+          } else {
+            controller.close();
+          }
+        },
+        cancel,
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status })),
+      );
+
+      const result = getDecision({ input, question, cachePartition });
+      if (status === 200) {
+        await expect(result).resolves.toMatchObject({ status: "error" });
+      } else {
+        await expect(result).rejects.toThrow(
+          "OpenAI's Decisions API responded 503.",
+        );
+      }
+      expect(cancel).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("accepts a decision body exactly 1 MiB long", async () => {
+    respondWith(
+      200,
+      JSON.stringify(decision({ type: "refusal" })).padEnd(1024 * 1024),
+    );
+    await expect(
+      getDecision({ input, question, cachePartition }),
+    ).resolves.toEqual({ status: "refusal" });
+  });
+
   it("returns an error for a response without a choice answer", async () => {
     respondWith(200, decision({ type: "predicate", probability: 0.4 }));
 
