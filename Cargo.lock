@@ -6706,7 +6706,6 @@ dependencies = [
  "schemars 1.2.2",
  "serde",
  "serde_core",
- "serde_fmt",
  "serde_json",
  "time",
  "type-system",
@@ -13987,15 +13986,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.5",
-]
-
-[[package]]
-name = "serde_fmt"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e497af288b3b95d067a23a4f749f2861121ffcb2f6d8379310dcda040c345ed"
-dependencies = [
- "serde_core",
 ]
 
 [[package]]
