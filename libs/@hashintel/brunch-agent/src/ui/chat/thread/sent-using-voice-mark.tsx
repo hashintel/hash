@@ -1,7 +1,6 @@
 import { css } from "@hashintel/ds-helpers/css";
 import { useHashIconPackEnabled, VoiceIcon } from "@hashintel/ds-icons";
 
-/** Voice's mark, as its start control drew it. */
 const VoiceMarkIcon = ({ size }: { size: number }) => {
   const experimentalIcons = useHashIconPackEnabled();
   if (experimentalIcons) {
