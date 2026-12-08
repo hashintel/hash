@@ -62,8 +62,18 @@ const benchDefinition: SDCPN = {
       name: "Rate sweep",
       description: "Bench scenario: swept rates drive the transitions.",
       scenarioParameters: [
-        { type: "real", identifier: "transmission_rate", default: 1.5 },
-        { type: "real", identifier: "recovery_rate", default: 0.8 },
+        {
+          id: "scenario-parameter-transmission_rate",
+          type: "real",
+          name: "transmission_rate",
+          default: 1.5,
+        },
+        {
+          id: "scenario-parameter-recovery_rate",
+          type: "real",
+          name: "recovery_rate",
+          default: 0.8,
+        },
       ],
       parameterOverrides: {
         param__infection_rate: "scenario.transmission_rate",

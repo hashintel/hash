@@ -78,7 +78,8 @@ beforeEach(() => {
 
 const queueLength: Metric = {
   id: generatePetrinautId(),
-  name: "Queue length",
+  name: "QueueLength",
+  title: "Queue length",
   code: "return state.places.Queue.count;",
 };
 
@@ -147,7 +148,7 @@ describe("MetricDrawer", () => {
     expect(button(/Cancel$/)).toBeDefined();
     expect(button(/Create$/).disabled).toBe(true);
 
-    type("Metric name", "Throughput");
+    type("Name", "Throughput");
     type("Metric code", "return 1;");
     expect(button(/Create$/).disabled).toBe(false);
 
@@ -174,7 +175,11 @@ describe("MetricDrawer", () => {
     await waitFor(() =>
       expect(mutations.updateMetric).toHaveBeenCalledExactlyOnceWith({
         metricId: queueLength.id,
-        update: { name: "Queue length", code: "return 2;" },
+        update: {
+          name: "QueueLength",
+          title: "Queue length",
+          code: "return 2;",
+        },
       }),
     );
     expect(onClose).toHaveBeenCalledOnce();

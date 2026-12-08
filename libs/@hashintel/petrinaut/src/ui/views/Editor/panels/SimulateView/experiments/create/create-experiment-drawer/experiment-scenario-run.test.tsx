@@ -64,7 +64,9 @@ const scenario: Scenario = {
 const parameterizedScenario: Scenario = {
   id: "scenario-2",
   name: "Parameterized",
-  scenarioParameters: [{ type: "real", identifier: "rate", default: 10 }],
+  scenarioParameters: [
+    { id: "scenario-parameter-rate", type: "real", name: "rate", default: 10 },
+  ],
   parameterOverrides: {},
   initialState: {
     type: "per_place",

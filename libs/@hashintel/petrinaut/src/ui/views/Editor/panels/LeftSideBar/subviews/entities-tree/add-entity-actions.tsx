@@ -97,7 +97,7 @@ export const AddTypeAction: React.FC = () => {
           ),
           elements: [
             {
-              elementId: generatePetrinautId(),
+              id: generatePetrinautId(),
               name: "dimension_1",
               type: "real",
             },
@@ -150,8 +150,7 @@ export const AddParameterAction: React.FC = () => {
         const id = generatePetrinautId();
         addParameter({
           id,
-          name: `Parameter ${parameters.length + 1}`,
-          variableName: `param${parameters.length + 1}`,
+          name: `param${parameters.length + 1}`,
           type: "real",
           defaultValue: "0",
         });

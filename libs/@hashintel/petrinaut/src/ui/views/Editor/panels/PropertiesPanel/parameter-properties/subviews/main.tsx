@@ -1,14 +1,12 @@
 import { Form, TextInput, Tooltip } from "@hashintel/ds-components";
-import {
-  validateDisplayName,
-  validateVariableName,
-} from "@hashintel/petrinaut-core";
+import { validateEntityName } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DraftFieldInput } from "../../draft-field-input";
 import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { useParameterPropertiesContext } from "../context";
 
 export const ParameterMainContent: React.FC = () => {
@@ -31,27 +29,25 @@ export const ParameterMainContent: React.FC = () => {
         label="Name"
         sourceId={parameter.id}
         sourceValue={parameter.name}
-        validate={validateDisplayName}
+        validate={(value) => validateEntityName("parameter", value)}
         onCommit={(name) =>
           updateParameter({
             parameterId: parameter.id,
             update: { name },
           })
         }
+        monospace
       />
 
-      <DraftFieldInput
-        label="Variable Name"
+      <TitleField
         sourceId={parameter.id}
-        sourceValue={parameter.variableName}
-        validate={validateVariableName}
-        onCommit={(variableName) =>
+        sourceValue={parameter.title}
+        onCommit={(title) =>
           updateParameter({
             parameterId: parameter.id,
-            update: { variableName },
+            update: { title },
           })
         }
-        monospace
       />
 
       <Form.Field label="Default Value" size="sm" disabled={isDisabled}>

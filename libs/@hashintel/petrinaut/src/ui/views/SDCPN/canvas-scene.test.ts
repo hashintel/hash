@@ -212,7 +212,6 @@ describe("buildCanvasScene", () => {
     });
     const fusionWith = (instanceId: string) => ({
       id: `fusion-${instanceId}`,
-      name: `Belt ${instanceId}`,
       members: [
         { kind: "place" as const, placeId: "p1" },
         {
@@ -245,11 +244,13 @@ describe("buildCanvasScene", () => {
     const { fusions } = build();
 
     expect(fusions).toHaveLength(2);
-    // A link wears its fusion's name and worst problem, and no problem
-    // without a status.
-    expect(fusions.map(({ name, severity }) => [name, severity])).toEqual([
-      ["Belt left", "warning"],
-      ["Belt right", null],
+    // A link wears its fusion's worst problem, and no problem without a
+    // status.
+    expect(
+      fusions.map(({ fusionId, severity }) => [fusionId, severity]),
+    ).toEqual([
+      ["fusion-left", "warning"],
+      ["fusion-right", null],
     ]);
     // An instance dragged across the hub swaps the ends of its link.
     expect(
@@ -301,7 +302,7 @@ describe("buildCanvasScene", () => {
       name: "Tok",
       iconSlug: "circle",
       displayColor: "#ff0000",
-      elements: [{ elementId: "v", name: "v", type: "real" as const }],
+      elements: [{ id: "v", name: "v", type: "real" as const }],
     };
     const iface: Component = {
       id: "iface",

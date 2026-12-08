@@ -293,7 +293,7 @@ export const ConstraintsSection = ({
     parameters: null,
     state: null,
   });
-  const parameterName = scenarioParameters[0]?.identifier;
+  const parameterName = scenarioParameters[0]?.name;
   const placeName = placeNames.find((name) => /^[A-Za-z_$][\w$]*$/.test(name));
   const placeholders: Record<ConstraintSpace, string> = {
     parameters: parameterName

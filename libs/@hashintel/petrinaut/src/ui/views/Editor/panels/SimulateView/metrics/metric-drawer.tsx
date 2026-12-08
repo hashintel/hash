@@ -12,6 +12,7 @@ import { use } from "react";
 
 import { Button, Drawer } from "@hashintel/ds-components";
 import {
+  entityLabel,
   generatePetrinautId,
   metricSchema,
   type Metric,
@@ -134,6 +135,7 @@ export const MetricDrawer = ({
     metric
       ? {
           name: metric.name,
+          title: metric.title ?? "",
           description: metric.description ?? "",
           code: metric.code,
         }
@@ -146,10 +148,10 @@ export const MetricDrawer = ({
         return;
       }
       if (metric) {
-        const { name, description, code } = result.data;
+        const { name, title, description, code } = result.data;
         updateMetric({
           metricId: metric.id,
-          update: { name, description, code },
+          update: { name, title, description, code },
         });
         onClose();
       } else {
@@ -181,7 +183,7 @@ export const MetricDrawer = ({
   return (
     <Drawer showBackdrop={false} onClose={onClose} swapKey="metric">
       {metric ? (
-        <Drawer.Header title={metric.name} />
+        <Drawer.Header title={entityLabel(metric)} />
       ) : (
         <Drawer.Header
           title="Create a metric"

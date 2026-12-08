@@ -68,7 +68,7 @@ export function cellBodyParts(
         bodyPart("name"),
         bodyPart("display-color"),
         ...cell.color.elements.map((element) =>
-          bodyPart(`field-${element.elementId}`, 2),
+          bodyPart(`field-${element.id}`, 2),
         ),
       ];
     case "differentialEquation":
@@ -76,7 +76,7 @@ export function cellBodyParts(
     case "parameter":
       return [
         bodyPart("name"),
-        bodyPart("variable-name"),
+        bodyPart("title"),
         bodyPart("type"),
         bodyPart("default-value"),
       ];

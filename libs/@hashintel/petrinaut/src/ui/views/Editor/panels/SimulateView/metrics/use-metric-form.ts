@@ -1,15 +1,18 @@
 import { useForm } from "@tanstack/react-form";
 
-import type { Metric } from "@hashintel/petrinaut-core";
+import { validateEntityName, type Metric } from "@hashintel/petrinaut-core";
 
 interface MetricFormState {
   name: string;
+  /** Empty for a metric without a title. */
+  title: string;
   description: string;
   code: string;
 }
 
 export const emptyMetricFormState: MetricFormState = {
   name: "",
+  title: "",
   description: "",
   code: "",
 };
@@ -21,6 +24,7 @@ export const buildMetricFromFormState = (
 ): Metric => ({
   id,
   name: state.name.trim(),
+  title: state.title.trim() || undefined,
   description: state.description.trim() || undefined,
   code: state.code,
 });
@@ -29,12 +33,12 @@ const validateMetricName = (
   name: string,
   existingNames: ReadonlySet<string>,
 ): string | undefined => {
-  const trimmed = name.trim();
-  if (trimmed === "") {
-    return "Metric name is required.";
+  const result = validateEntityName("metric", name);
+  if (!result.valid) {
+    return result.error;
   }
-  if (existingNames.has(trimmed)) {
-    return `A metric named "${trimmed}" already exists. Choose a unique name.`;
+  if (existingNames.has(result.name)) {
+    return `A metric named "${result.name}" already exists. Choose a unique name.`;
   }
   return undefined;
 };

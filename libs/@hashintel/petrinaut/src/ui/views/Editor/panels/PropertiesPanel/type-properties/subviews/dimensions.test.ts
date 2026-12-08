@@ -34,8 +34,8 @@ describe("nextDimensionName", () => {
 
 describe("dimensionNameError", () => {
   const elements = [
-    { elementId: "a", name: "x" },
-    { elementId: "b", name: "velocity" },
+    { id: "a", name: "x" },
+    { id: "b", name: "velocity" },
   ];
 
   it("refuses an empty name", () => {

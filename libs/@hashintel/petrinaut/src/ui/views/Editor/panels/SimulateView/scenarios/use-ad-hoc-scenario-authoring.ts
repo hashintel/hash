@@ -22,6 +22,8 @@ import type {
 
 interface AdHocScenarioDraft {
   name: string;
+  /** Empty for a scenario without a title. */
+  title: string;
   description: string;
   state: AdHocScenarioState;
 }
@@ -55,12 +57,11 @@ const missingCodeParameterErrors = (
           (variable) =>
             variable.exposed === true &&
             variable.type === parameter.type &&
-            adHocExposedParameterIdentifier(variable.name) ===
-              parameter.identifier,
+            adHocExposedParameterIdentifier(variable.name) === parameter.name,
         ),
     )
     .map(
-      ({ identifier }) =>
+      ({ name: identifier }) =>
         `Variable "${identifier}" is read by the scenario's code as scenario.${identifier}; keep it exposed with that name and type.`,
     );
 
@@ -107,6 +108,7 @@ export const useAdHocScenarioAuthoring = ({
   const { diagnosticsByUri } = use(LanguageClientContext);
 
   const [name, setName] = useState(initial?.name ?? "");
+  const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [state, setState] = useState<AdHocScenarioState>(
     initial?.state ?? EMPTY_AD_HOC_STATE,
@@ -156,6 +158,7 @@ export const useAdHocScenarioAuthoring = ({
     const result = scenarioSchema.safeParse({
       id,
       name: name.trim(),
+      title: title.trim() === "" ? undefined : title.trim(),
       description: description.trim() === "" ? undefined : description.trim(),
       // Derived from the form state; the state itself stays the authoring
       // source of truth and round-trips through the edit drawer.
@@ -178,6 +181,8 @@ export const useAdHocScenarioAuthoring = ({
   return {
     name,
     setName,
+    title,
+    setTitle,
     description,
     setDescription,
     state,

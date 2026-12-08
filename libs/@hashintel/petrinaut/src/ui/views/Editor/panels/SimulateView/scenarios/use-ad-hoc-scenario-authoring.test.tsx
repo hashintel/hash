@@ -5,7 +5,10 @@ import { render } from "@testing-library/react";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
+import {
+  DEFAULT_PETRINAUT_EXTENSIONS,
+  scenarioParameterIdFromName,
+} from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { useAdHocScenarioAuthoring } from "./use-ad-hoc-scenario-authoring";
@@ -38,8 +41,8 @@ const sdcpn: SDCPN = {
   parameters: [
     {
       id: rateParameterId,
-      name: "Rate",
-      variableName: "rate",
+      title: "Rate",
+      name: "rate",
       type: "real",
       defaultValue: "1.5",
     },
@@ -129,7 +132,7 @@ describe("useAdHocScenarioAuthoring", () => {
   it("derives parameters and overrides, and persists the ad-hoc state", () => {
     const authoring = renderAuthoring();
     act(() => {
-      authoring.current.setName("Morning rush");
+      authoring.current.setName("MorningRush");
       authoring.current.setState(draftState);
     });
 
@@ -138,7 +141,12 @@ describe("useAdHocScenarioAuthoring", () => {
     expect(scenario).not.toBeNull();
     // The exposed Variable became the scenario's one tunable parameter.
     expect(scenario!.scenarioParameters).toEqual([
-      { type: "integer", identifier: "base_load", default: 6 },
+      {
+        id: scenarioParameterIdFromName("base_load"),
+        type: "integer",
+        name: "base_load",
+        default: 6,
+      },
     ]);
     // The override survived, rewritten to read the exposed parameter.
     expect(scenario!.parameterOverrides[rateParameterId]).toContain(
@@ -151,9 +159,9 @@ describe("useAdHocScenarioAuthoring", () => {
   });
 
   it("blocks saving on a duplicate name or broken state", () => {
-    const authoring = renderAuthoring(["Morning rush"]);
+    const authoring = renderAuthoring(["MorningRush"]);
     act(() => {
-      authoring.current.setName("Morning rush");
+      authoring.current.setName("MorningRush");
       authoring.current.setState(draftState);
     });
     expect(authoring.current.canSave).toBe(false);
@@ -165,7 +173,12 @@ describe("useAdHocScenarioAuthoring", () => {
     const code = {
       body: "return { Queue: range(scenario.base_load).map(() => ({})) };",
       parameters: [
-        { type: "integer" as const, identifier: "base_load", default: 6 },
+        {
+          id: scenarioParameterIdFromName("base_load"),
+          type: "integer" as const,
+          name: "base_load",
+          default: 6,
+        },
       ],
     };
     const authoring = renderAuthoring([], code);
@@ -182,7 +195,12 @@ describe("useAdHocScenarioAuthoring", () => {
       content: code.body,
     });
     expect(scenario?.scenarioParameters).toEqual([
-      { type: "integer", identifier: "base_load", default: 6 },
+      {
+        id: scenarioParameterIdFromName("base_load"),
+        type: "integer",
+        name: "base_load",
+        default: 6,
+      },
     ]);
 
     // Renaming the exposed Variable the code reads leaves `scenario.base_load`
@@ -205,7 +223,12 @@ describe("useAdHocScenarioAuthoring", () => {
     const code = {
       body: "return { Queue: range(scenario.base_load).map(() => ({})) };",
       parameters: [
-        { type: "integer" as const, identifier: "base_load", default: 6 },
+        {
+          id: scenarioParameterIdFromName("base_load"),
+          type: "integer" as const,
+          name: "base_load",
+          default: 6,
+        },
       ],
     };
     const authoring = renderAuthoring([], code);
@@ -255,8 +278,18 @@ describe("useAdHocScenarioAuthoring", () => {
     expect(
       authoring.current.scenarioToSave("scenario-1")?.scenarioParameters,
     ).toEqual([
-      { type: "integer", identifier: "base_load", default: 6 },
-      { type: "integer", identifier: "spare", default: 2 },
+      {
+        id: scenarioParameterIdFromName("base_load"),
+        type: "integer",
+        name: "base_load",
+        default: 6,
+      },
+      {
+        id: scenarioParameterIdFromName("spare"),
+        type: "integer",
+        name: "spare",
+        default: 2,
+      },
     ]);
   });
 });

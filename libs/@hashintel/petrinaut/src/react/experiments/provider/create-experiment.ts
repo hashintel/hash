@@ -108,9 +108,9 @@ export const buildSweepAxes = (
   const axes: ExperimentParameterAxis[] = [];
 
   for (const parameter of scenario?.scenarioParameters ?? []) {
-    const input = inputs[parameter.identifier] ?? { mode: "fixed", value: "" };
+    const input = inputs[parameter.name] ?? { mode: "fixed", value: "" };
     if (input.mode === "fixed") {
-      fixedValues[parameter.identifier] = input.value;
+      fixedValues[parameter.name] = input.value;
       continue;
     }
 
@@ -141,18 +141,18 @@ const parseScenarioParameterValue = (
     if (["0", "false", "no", "off"].includes(normalizedValue)) {
       return 0;
     }
-    return `${parameter.identifier} must be true or false`;
+    return `${parameter.name} must be true or false`;
   }
 
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) {
-    return `${parameter.identifier} must be a finite number`;
+    return `${parameter.name} must be a finite number`;
   }
   if (parameter.type === "integer" && !Number.isInteger(parsed)) {
-    return `${parameter.identifier} must be an integer`;
+    return `${parameter.name} must be an integer`;
   }
   if (parameter.type === "ratio" && (parsed < 0 || parsed > 1)) {
-    return `${parameter.identifier} must be between 0 and 1`;
+    return `${parameter.name} must be between 0 and 1`;
   }
 
   return parsed;
@@ -174,11 +174,11 @@ const parseFixedScenarioValues = (
   for (const parameter of scenario.scenarioParameters) {
     const parsed = parseScenarioParameterValue(
       parameter,
-      fixedValues[parameter.identifier],
+      fixedValues[parameter.name],
     );
     if (typeof parsed !== "string") {
-      values[parameter.identifier] = parsed;
-    } else if (!swept.has(parameter.identifier)) {
+      values[parameter.name] = parsed;
+    } else if (!swept.has(parameter.name)) {
       errors.push(parsed);
     }
   }

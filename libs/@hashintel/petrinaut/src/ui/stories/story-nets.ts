@@ -105,7 +105,7 @@ export const colouredTokenFlowNet: SDCPN = {
       name: "Ticket",
       iconSlug: "circle",
       displayColor: "#0f766e",
-      elements: [{ elementId: "ticket_age", name: "age", type: "real" }],
+      elements: [{ id: "ticket_age", name: "age", type: "real" }],
     },
   ],
   parameters: [],
@@ -155,9 +155,7 @@ export const colouredDynamicsNet: SDCPN = {
       name: "Batch",
       iconSlug: "circle",
       displayColor: "#b45309",
-      elements: [
-        { elementId: "temperature", name: "temperature", type: "real" },
-      ],
+      elements: [{ id: "temperature", name: "temperature", type: "real" }],
     },
   ],
   parameters: [],
@@ -307,7 +305,6 @@ export const fusedLineNet: SDCPN = {
   fusions: [
     {
       id: "fuse_parts",
-      name: "Parts",
       members: [
         { kind: "place", placeId: "parts" },
         port("cutter", "stage_in"),
@@ -315,7 +312,6 @@ export const fusedLineNet: SDCPN = {
     },
     {
       id: "fuse_buffer",
-      name: "Buffer",
       members: [
         { kind: "place", placeId: "buffer" },
         port("cutter", "stage_out"),
@@ -324,7 +320,6 @@ export const fusedLineNet: SDCPN = {
     },
     {
       id: "fuse_finished",
-      name: "Finished",
       members: [
         { kind: "place", placeId: "finished" },
         port("drill", "stage_out"),
@@ -449,7 +444,6 @@ export const interfacedLineNet: SDCPN = {
   fusions: [
     {
       id: "fuse_parts",
-      name: "Parts",
       members: [
         { kind: "place", placeId: "parts" },
         port("cutter", "iface_in"),
@@ -457,7 +451,6 @@ export const interfacedLineNet: SDCPN = {
     },
     {
       id: "fuse_buffer",
-      name: "Buffer",
       members: [
         { kind: "place", placeId: "buffer" },
         port("cutter", "iface_out"),
@@ -466,7 +459,6 @@ export const interfacedLineNet: SDCPN = {
     },
     {
       id: "fuse_finished",
-      name: "Finished",
       members: [
         { kind: "place", placeId: "finished" },
         port("drill", "iface_out"),

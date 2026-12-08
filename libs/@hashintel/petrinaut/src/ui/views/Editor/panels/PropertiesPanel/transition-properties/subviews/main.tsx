@@ -7,7 +7,7 @@ import {
   getArcEndpointKey,
   getArcEndpointPlaceId,
   type ArcEndpoint,
-  validateDisplayName,
+  validateEntityName,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
@@ -22,6 +22,7 @@ import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { useTransitionPropertiesContext } from "../context";
 
 const emptyArcMessageStyle = css({
@@ -162,11 +163,23 @@ export const TransitionMainContent: React.FC = () => {
           label="Name"
           sourceId={transition.id}
           sourceValue={transition.name}
-          validate={validateDisplayName}
+          validate={(value) => validateEntityName("transition", value)}
           onCommit={(name) =>
             updateTransition({
               transitionId: transition.id,
               update: { name },
+            })
+          }
+          monospace
+        />
+
+        <TitleField
+          sourceId={transition.id}
+          sourceValue={transition.title}
+          onCommit={(title) =>
+            updateTransition({
+              transitionId: transition.id,
+              update: { title },
             })
           }
         />
