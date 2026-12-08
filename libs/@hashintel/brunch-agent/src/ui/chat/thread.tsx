@@ -23,7 +23,6 @@ import {
 import { Button, Icon } from "@hashintel/ds-components";
 import { cx } from "@hashintel/ds-helpers/css";
 
-import { useConversationExtras } from "../conversation-runtime";
 import { AiAssistantIcon } from "./thread/ai-assistant-icon";
 import {
   emptyStyle,
@@ -80,6 +79,11 @@ export type ThreadProps = Omit<
    * anywhere else; the thread takes the reader to the end when it changes.
    */
   readonly sendCount?: number;
+  /**
+   * This page's latest send is out and its reply hasn't begun, whether or not
+   * the thread shows the sent message; the working row stands for the reply.
+   */
+  readonly awaitingReplyToSend?: boolean;
 };
 
 const EmptyThread = () => (
@@ -147,6 +151,7 @@ export const Thread = ({
   toolStatusLabel,
   workingLabel = "Working…",
   sendCount = 0,
+  awaitingReplyToSend = false,
   className,
   ...viewportProps
 }: ThreadProps) => {
@@ -160,9 +165,12 @@ export const Thread = ({
     [HostPiece, offersRetry, workingLabel],
   );
   const empty = useAuiState((state) => isEmptyThread(state.thread.messages));
-  const stopPending = useConversationExtras((extras) => extras.stopPending);
   const working = useAuiState((state) =>
-    showsWorkingRow(state.thread.messages, state.thread.isRunning, stopPending),
+    showsWorkingRow(
+      state.thread.messages,
+      state.thread.isRunning,
+      awaitingReplyToSend,
+    ),
   );
 
   return (

@@ -2803,6 +2803,7 @@ export const usePanelConversation = ({
     source: sourceStore.source,
     composerHandleRef,
     panel: {
+      awaitingReplyToSend,
       composerControl,
       composerFocusRequest,
       composerStatus,
