@@ -9,6 +9,8 @@ pub enum QueueError {
     Publish,
     #[display("could not consume the queue")]
     Consume,
+    #[display("the queue hands out its jobs in batches")]
+    Batched,
     #[display("the job's message ID or body could not be parsed")]
     InvalidJob,
 }

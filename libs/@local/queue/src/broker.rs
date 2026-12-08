@@ -145,7 +145,7 @@ impl Broker {
     /// Runs `handler` on batches of jobs from queue `Q`, as [`Queue::batch`] describes.
     ///
     /// A batch is handed to `handler` once it holds `max_size` jobs, or once `max_wait` has passed
-    /// since its first job arrived. A queue that sets no `BATCH` hands over one job at a time.
+    /// since its first job arrived. A queue that does not implement `batch` hands over one job at a time.
     ///
     /// A batch has one outcome. When the handler fails, every job in the batch goes back to the
     /// queue after the delay the [`Retry`] attached to the report asks for, or the queue's next
@@ -200,12 +200,14 @@ impl Broker {
         Ok(())
     }
 
-    /// Runs `handler` on the jobs of queue `Q` one at a time, whatever [`Queue::batch`] says.
+    /// Runs `handler` on the jobs of queue `Q` one at a time. `Q` must not implement
+    /// [`Queue::batch`].
     ///
     /// When the handler fails, the job is retried or parked as in [`Self::consume`].
     ///
     /// # Errors
     ///
+    /// - [`QueueError::Batched`] if `Q` hands out its jobs in batches
     /// - [`QueueError::Consume`] if the queue cannot be consumed
     /// - [`QueueError::Publish`] if a failed job cannot be moved on
     pub async fn consume_single<Q: Queue, F, E>(
@@ -215,6 +217,9 @@ impl Broker {
     where
         F: Future<Output = Result<(), Report<E>>> + Send,
     {
+        if Q::batch() != BatchPolicy::SINGLE {
+            return Err(Report::new(QueueError::Batched));
+        }
         let mut incoming = self.subscribe::<Q>(1).await?;
 
         while let Some(delivery) = incoming.next().await {
