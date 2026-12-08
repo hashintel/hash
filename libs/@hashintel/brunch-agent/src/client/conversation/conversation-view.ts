@@ -2,8 +2,14 @@ import type {
   PetrinautAiMessage,
   PetrinautAiMessageMetadata,
 } from "../../ui/chat/ai-assistant-panel/types";
+import type {
+  MessageStatus,
+  ToolApprovalOptionKind,
+} from "@assistant-ui/react";
 
 export type ConversationMessagePart = PetrinautAiMessage["parts"][number];
+
+type IncompleteMessageStatus = Extract<MessageStatus, { type: "incomplete" }>;
 
 /**
  * How an assistant message stands, and the one place its ending is held.
@@ -14,9 +20,16 @@ export type ConversationMessagePart = PetrinautAiMessage["parts"][number];
  * `ConversationView.calls`, not from here.
  */
 export type ConversationMessageStatus =
-  | { readonly type: "running" }
-  | { readonly type: "complete"; readonly noReply?: true }
-  | { readonly type: "incomplete"; readonly reason: "cancelled" | "error" };
+  | Extract<MessageStatus, { type: "running" }>
+  | (Omit<Extract<MessageStatus, { type: "complete" }>, "reason"> & {
+      readonly noReply?: true;
+    })
+  | (Omit<IncompleteMessageStatus, "reason" | "error"> & {
+      readonly reason: Extract<
+        IncompleteMessageStatus["reason"],
+        "cancelled" | "error"
+      >;
+    });
 
 /** An assistant message's `status` alone says whether it was stopped or failed. */
 export type ConversationMessageMetadata = Omit<
@@ -50,7 +63,17 @@ export type ConversationMessage =
   | ConversationUserMessage
   | ConversationAssistantMessage;
 
-export type ApprovalOptionKind = "allow-once" | "allow-always" | "reject-once";
+/** The answers Brunch offers: assistant-ui's kinds without a standing refusal. */
+export type ApprovalOptionKind = Exclude<
+  ToolApprovalOptionKind,
+  "reject-always"
+>;
+
+/** The answers that give no standing consent, which is all a save may offer. */
+export type OneTimeApprovalOptionKind = Exclude<
+  ApprovalOptionKind,
+  "allow-always"
+>;
 
 /**
  * A browser call's status as this page knows it, or `held-elsewhere` for an
