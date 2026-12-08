@@ -66,12 +66,14 @@ export type BridgeViewInputs = {
   readonly noReplyMessageId: string | null;
   /** The reply the latest turn's failure ended, or null when it ended none. */
   readonly failedMessageId: string | null;
-  /**
-   * This page's user message not yet admitted, or admitted but not yet in a
-   * published view. While the messages don't hold it, the turn has no
-   * response yet.
-   */
+  /** This page's user message not yet admitted. */
   readonly sendingMessageId: string | null;
+  /**
+   * This page's latest send isn't in the conversation's messages yet, as the
+   * AI SDK publishes a new message up to 80 ms after the send begins. Until
+   * it is, the turn has no response.
+   */
+  readonly sentMessageUnseen: boolean;
   /** This page's user message kept after a failure that may not have reached the record. */
   readonly unconfirmedMessageId: string | null;
   readonly stopPending: boolean;
@@ -259,12 +261,11 @@ const stoppedBeforeReplyOf = (
 const conversationMessagesOf = (
   inputs: BridgeViewInputs,
 ): ConversationMessage[] => {
-  // The AI SDK shows a new message up to 80 ms after it is sent, and until
-  // then the last reply belongs to the turn before.
-  const sendUnshown =
-    inputs.sendingMessageId !== null &&
-    !inputs.messages.some((message) => message.id === inputs.sendingMessageId);
-  const responseIndex = sendUnshown ? -1 : responseIndexOf(inputs.messages);
+  // Until the send is in the messages, the last reply belongs to the turn
+  // before.
+  const responseIndex = inputs.sentMessageUnseen
+    ? -1
+    : responseIndexOf(inputs.messages);
   const envelopes = inputs.messages.map((message, index) =>
     envelopeOf(message, index === responseIndex, inputs),
   );

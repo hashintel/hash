@@ -16,10 +16,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { ConversationRuntimeProvider } from "../../conversation-runtime";
+import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { Thread } from "../thread";
 import { usePanelConversation } from "./use-panel-conversation";
 
+import type { ConversationMessage } from "../../../client/conversation/conversation-view";
 import type { PetrinautAiAssistant } from "../petrinaut";
 import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
 import type { UIMessageChunk } from "ai";
@@ -1101,5 +1103,268 @@ describe("usePanelConversation's sending mark", () => {
     );
     await settle();
     expect(viewport.scrollTop).toBe(height - visibleHeight);
+  });
+});
+
+describe("usePanelConversation's response while a send is out", () => {
+  const history: PetrinautAiMessage[] = [
+    { id: "u0", role: "user", parts: [{ type: "text", text: "Hi" }] },
+    { id: "a0", role: "assistant", parts: [{ type: "text", text: "Hello" }] },
+  ];
+
+  /** A stream that writes `chunks` and stays open, as a reply still running. */
+  const openStream = (chunks: UIMessageChunk[]) =>
+    new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+      },
+    });
+
+  const streamingText = (text: string): UIMessageChunk[] => [
+    { type: "start" },
+    { type: "start-step" },
+    { type: "text-start", id: "reply" },
+    { type: "text-delta", id: "reply", delta: text },
+  ];
+
+  const textOf = (message: ConversationMessage | undefined) =>
+    message?.parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
+
+  test("a send admitted at once leaves the previous answer complete in every published view", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      openStream([{ type: "start" }]),
+    );
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages,
+    };
+    const followMessages = { canReplace: () => true };
+    const { result, rerender } = renderConversation({
+      transport,
+      followMessages,
+      messages: history,
+    });
+    const published: ReturnType<typeof result.current.source.getView>[] = [];
+    result.current.source.subscribe(() => {
+      published.push(result.current.source.getView());
+    });
+
+    // Followed history arrives, so the AI SDK holds the next message back,
+    // and the send follows inside that window.
+    act(() => {
+      rerender({
+        aiAssistant: {
+          transport,
+          followMessages,
+          messages: [
+            ...history,
+            {
+              id: "u1",
+              role: "user",
+              parts: [{ type: "text", text: "From elsewhere" }],
+            },
+          ],
+        },
+      });
+    });
+    act(() => {
+      result.current.panel.submitUserText("Next");
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Next"]),
+    );
+    expect(
+      published.flatMap((view) =>
+        view.messages.flatMap((message) =>
+          message.id === "a0" && message.role === "assistant"
+            ? [message.status.type]
+            : [],
+        ),
+      ),
+      "the previous answer never runs while the send isn't in the messages",
+    ).not.toContain("running");
+  });
+
+  test("the reply runs while it streams when the host's display leaves the sent message out", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      openStream(streamingText("Fresh reply")),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      messages: history,
+      mapMessagesForDisplay: (messages) =>
+        messages.filter(
+          (message) =>
+            !(
+              message.role === "user" &&
+              message.parts.some(
+                (part) => part.type === "text" && part.text === "Next",
+              )
+            ),
+        ),
+    });
+
+    act(() => {
+      result.current.panel.submitUserText("Next");
+    });
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Fresh reply"]),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      role: "assistant",
+      status: { type: "running" },
+    });
+  });
+
+  test("a typed answer to a pending tool keeps the reply it continues running", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Unused"),
+    );
+    sendMessages.mockImplementationOnce(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            for (const chunk of [
+              { type: "start" },
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                dynamic: true,
+                toolCallId: "question-1",
+                toolName: "answerQuestion",
+                input: { question: "Which environment?" },
+              },
+              { type: "finish-step" },
+              { type: "finish" },
+            ] satisfies UIMessageChunk[]) {
+              controller.enqueue(chunk);
+            }
+            controller.close();
+          },
+        }),
+    );
+    sendMessages.mockImplementationOnce(async () =>
+      openStream([
+        { type: "start-step" },
+        { type: "text-start", id: "after" },
+        { type: "text-delta", id: "after", delta: "Production it is" },
+      ]),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      interactiveTools: [
+        definePetrinautAiInteractiveTool({
+          toolName: "answerQuestion",
+          inputParser: {
+            parse: (raw: unknown) => raw as { question: string },
+          },
+          outputParser: { parse: (raw: unknown) => raw as { answer: string } },
+          fromComposerText: ({ text }) => ({ answer: text }),
+          component: () => null,
+        }),
+      ],
+    });
+
+    act(() => {
+      result.current.panel.submitUserText("Ask me");
+    });
+    await waitFor(() => expect(result.current.panel.status).toBe("ready"));
+    const reply = lastMessageOf(result);
+    act(() => {
+      result.current.panel.submitUserText("Production");
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Production it is"]),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      id: reply?.id,
+      status: { type: "running" },
+    });
+  });
+
+  test("retrySend's reply runs while it streams", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(() =>
+      Promise.reject(new Error("The network was down.")),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      messages: history,
+    });
+    act(() => {
+      result.current.panel.submitUserText("Keep me");
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({ sendState: "unconfirmed" }),
+    );
+    const kept = lastMessageOf(result);
+    if (kept === undefined) throw new Error("The failed send kept no message.");
+
+    sendMessages.mockImplementation(async () =>
+      openStream(streamingText("Got it")),
+    );
+    act(() => {
+      result.current.source.actions.retrySend(kept.id);
+    });
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Got it"]),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      role: "assistant",
+      status: { type: "running" },
+    });
+  });
+
+  test("a send whose turn ends before its message arrives doesn't hold back a later run's reply", async () => {
+    // A host that refuses the send outright: the message never reaches the
+    // conversation's messages.
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(() =>
+      Promise.reject(
+        new FlueChatAdmissionError({ kind: "rejected", status: 400 }),
+      ),
+    );
+    const consent: PetrinautAiMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-applyAutoLayout",
+          toolCallId: "layout",
+          state: "input-available",
+          input: { askUserFirst: true },
+        } as PetrinautAiMessage["parts"][number],
+      ],
+    };
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      messages: [...history, consent],
+    });
+    act(() => {
+      result.current.panel.submitUserText("Next");
+    });
+    await waitFor(() => expect(result.current.panel.status).toBe("error"));
+
+    sendMessages.mockImplementation(async () =>
+      openStream([
+        { type: "start-step" },
+        { type: "text-start", id: "after" },
+        { type: "text-delta", id: "after", delta: "Left as is" },
+      ]),
+    );
+    act(() => {
+      void result.current.panel.onInteractiveToolSubmit({
+        toolCallId: "layout",
+        toolName: "applyAutoLayout",
+        output: { applied: false },
+      });
+    });
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toContain("Left as is"),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      id: "a1",
+      status: { type: "running" },
+    });
   });
 });

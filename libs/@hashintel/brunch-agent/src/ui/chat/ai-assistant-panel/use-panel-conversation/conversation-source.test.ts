@@ -25,6 +25,7 @@ const inputsOf = (overrides: Partial<BridgeViewInputs>): BridgeViewInputs => ({
   noReplyMessageId: null,
   failedMessageId: null,
   sendingMessageId: null,
+  sentMessageUnseen: false,
   unconfirmedMessageId: null,
   stopPending: false,
   calls: noCalls,
@@ -250,18 +251,14 @@ describe("the bridge's system notes and spoken lines", () => {
     expect(statusOf(inputs, "v1")).toEqual({ type: "complete" });
   });
 
-  test("nothing runs while this page's send is out and its message isn't shown yet", () => {
+  test("nothing runs while this page's send isn't in the conversation's messages yet", () => {
     // The AI SDK publishes a new message up to 80 ms after the send begins.
     const inputs = inputsOf({
       messages: [user("u1"), assistant("a1")],
       isRunning: true,
-      sendingMessageId: "u2",
+      sentMessageUnseen: true,
     });
     expect(statusOf(inputs, "a1")).toEqual({ type: "complete" });
-    expect(
-      statusOf({ ...inputs, messages: [...inputs.messages, user("u2")] }, "a1"),
-      "once the message shows, the turn's response is that message",
-    ).toEqual({ type: "complete" });
   });
 
   test("a reply continued without a new user message keeps running", () => {
@@ -272,8 +269,8 @@ describe("the bridge's system notes and spoken lines", () => {
     });
     expect(statusOf(inputs, "a1")).toEqual({ type: "running" });
     expect(
-      statusOf({ ...inputs, sendingMessageId: "u1" }, "a1"),
-      "a sending message the view shows leaves the response where it is",
+      statusOf({ ...inputs, sendingMessageId: "u2" }, "a1"),
+      "a sending id the messages don't hold leaves the response where it is",
     ).toEqual({ type: "running" });
   });
 
