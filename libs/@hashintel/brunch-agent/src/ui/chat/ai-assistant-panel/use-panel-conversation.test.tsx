@@ -13,6 +13,7 @@ import {
 import { useEffect } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { ConversationRuntimeProvider } from "../../conversation-runtime";
@@ -879,7 +880,7 @@ describe("usePanelConversation's staleness", () => {
   });
 });
 
-describe("usePanelConversation's sending mark", () => {
+describe("the thread over usePanelConversation", () => {
   const history: PetrinautAiMessage[] = [
     { id: "u0", role: "user", parts: [{ type: "text", text: "Hi" }] },
     { id: "a0", role: "assistant", parts: [{ type: "text", text: "Hello" }] },
@@ -895,12 +896,43 @@ describe("usePanelConversation's sending mark", () => {
     },
   ];
 
+  const visibleHeight = 200;
+
+  /** Lets the viewport's pending scroll and its content observers run. */
+  const settle = () =>
+    act(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        }),
+    );
+
+  /** Lets the AI SDK's 80 ms hold on new messages pass. */
+  const pastTheWindow = () =>
+    act(
+      () =>
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 120);
+        }),
+    );
+
   /**
-   * A host that admits a send at once and hasn't started its reply, so
-   * admission lands inside the 80 ms window that holds back the new user
-   * message when history has just been published.
+   * The real hook under the real thread, with history mounted, followed
+   * history arrived and the reader scrolled up from the end. By default the
+   * host admits each send at once and hasn't started its reply, so admission
+   * lands inside the 80 ms window that holds back the new user message.
    */
-  const admittingAtOnce = () => {
+  const mountScrolledUp = async (
+    aiAssistant: Partial<PetrinautAiAssistant> = {},
+  ) => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        public disconnect() {}
+        public observe() {}
+        public unobserve() {}
+      },
+    );
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>
         new ReadableStream<UIMessageChunk>({
@@ -913,139 +945,31 @@ describe("usePanelConversation's sending mark", () => {
       reconnectToStream: async () => null,
       sendMessages,
     };
-    return {
-      sendMessages,
-      transport,
-      followMessages: { canReplace: () => true },
-    };
-  };
-
-  test("a send the host admits before the next message publication is still published marked as sending", async () => {
-    const { sendMessages, transport, followMessages } = admittingAtOnce();
-    const { result, rerender } = renderConversation({
-      transport,
-      followMessages,
-      messages: history,
-    });
-    const published: ReturnType<typeof result.current.source.getView>[] = [];
-    result.current.source.subscribe(() => {
-      published.push(result.current.source.getView());
-    });
-
-    // Followed history arrives, opening the window; a send from outside the
-    // composer follows inside it.
-    act(() => {
-      rerender({
-        aiAssistant: { transport, followMessages, messages: followed },
-      });
-    });
-    act(() => {
-      result.current.panel.submitUserText("Next");
-    });
-    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(
-        result.current.source
-          .getView()
-          .messages.filter((message) => message.role === "user"),
-        "the two followed user messages and the new one",
-      ).toHaveLength(3),
-    );
-
-    const seen = published.map((view) =>
-      view.messages.flatMap((message) =>
-        message.role === "user"
-          ? [`${message.id}:${message.sendState ?? "-"}`]
-          : [],
-      ),
-    );
-    const sentId = result.current.source
-      .getView()
-      .messages.findLast((message) => message.role === "user")?.id;
-    expect(
-      published.some((view) =>
-        view.messages.some(
-          (message) =>
-            message.role === "user" &&
-            message.id === sentId &&
-            message.sendState === "sending",
-        ),
-      ),
-      `no published view showed the new message sending: ${JSON.stringify(seen)}`,
-    ).toBe(true);
-    expect(
-      published.flatMap((view) =>
-        view.messages.flatMap((message) =>
-          message.id === "a0" && message.role === "assistant"
-            ? [message.status.type]
-            : [],
-        ),
-      ),
-      "the previous answer never runs while the send isn't shown",
-    ).not.toContain("running");
-    await waitFor(() =>
-      expect(
-        result.current.source.getView().messages.at(-1),
-        "the mark goes once a view has shown it",
-      ).not.toHaveProperty("sendState"),
-    );
-  });
-
-  test("the thread takes a reader scrolled up to the end on such a send", async () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        public disconnect() {}
-        public observe() {}
-        public unobserve() {}
-      },
-    );
-    const { sendMessages, transport, followMessages } = admittingAtOnce();
-    const props = {
-      aiAssistant: {
-        transport,
-        followMessages,
-        messages: history,
-      },
-    };
-    // A send from outside the composer, as a prompt chip makes.
-    let sendFromOutside: ((text: string) => void) | undefined;
-    const keepSend = (send: (text: string) => void) => {
-      sendFromOutside = send;
-    };
-    const Panel = ({
-      aiAssistant,
-      onSendReady,
-    }: typeof props & { onSendReady: typeof keepSend }) => {
+    const followMessages = { canReplace: () => true };
+    const api = createTestEditorApi();
+    const latest: { panel?: ReturnType<typeof usePanelConversation>["panel"] } =
+      {};
+    const Panel = ({ messages }: { messages: PetrinautAiMessage[] }) => {
       const conversation = usePanelConversation({
-        aiAssistant,
-        api: createTestEditorApi(),
+        aiAssistant: { transport, followMessages, ...aiAssistant, messages },
+        api,
         isOpen: true,
       });
-      const { submitUserText } = conversation.panel;
       useEffect(() => {
-        onSendReady(submitUserText);
+        latest.panel = conversation.panel;
       });
       return (
         <ConversationRuntimeProvider source={conversation.source}>
-          <Thread />
+          <Thread sendCount={conversation.panel.sendCount} />
         </ConversationRuntimeProvider>
       );
     };
-    const settle = () =>
-      act(
-        () =>
-          new Promise<void>((resolve) => {
-            requestAnimationFrame(() => resolve());
-          }),
-      );
-    const { rerender } = render(<Panel {...props} onSendReady={keepSend} />);
+    const { rerender } = render(<Panel messages={history} />);
     await settle();
 
     // A scrolling geometry for jsdom's viewport, as the thread's own tests
-    // give it, with the reader scrolled up from the end.
+    // give it.
     const viewport = screen.getByTestId("ai-transcript");
-    const visibleHeight = 200;
     let height = 1000;
     Object.defineProperty(viewport, "scrollHeight", {
       configurable: true,
@@ -1063,38 +987,186 @@ describe("usePanelConversation's sending mark", () => {
         viewport.scrollTop = scrollTop;
         fireEvent.scroll(viewport);
       });
+    const panel = () => {
+      if (latest.panel === undefined) throw new Error("The panel never drew.");
+      return latest.panel;
+    };
+    const follow = (messages: PetrinautAiMessage[]) => {
+      height += 120;
+      act(() => {
+        rerender(<Panel messages={messages} />);
+      });
+    };
 
     readerScrollsTo(height - visibleHeight);
     readerScrollsTo(100);
     expect(
       screen.queryByRole("button", { name: "Scroll to latest" }),
     ).not.toBeNull();
-
-    // Followed history arrives, leaving the reader where they are, and the
-    // send follows inside the window it opens.
-    height += 120;
-    act(() => {
-      rerender(
-        <Panel
-          aiAssistant={{
-            transport,
-            followMessages,
-            messages: followed,
-          }}
-          onSendReady={keepSend}
-        />,
-      );
-    });
+    // Followed history arrives and leaves the reader where they are.
+    follow(followed);
+    await settle();
     expect(viewport.scrollTop).toBe(100);
+
+    return {
+      sendMessages,
+      panel,
+      follow,
+      readerScrollsTo,
+      scrollTop: () => viewport.scrollTop,
+      bottom: () => height - visibleHeight,
+    };
+  };
+
+  test("a send from outside the composer, admitted at once, takes the reader to the end", async () => {
+    const thread = await mountScrolledUp();
+    // A send from outside the composer, as a prompt chip makes.
     act(() => {
-      sendFromOutside?.("Next");
+      thread.panel().submitUserText("Next");
     });
-    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(screen.getAllByText("Next").length).toBeGreaterThan(0),
     );
     await settle();
-    expect(viewport.scrollTop).toBe(height - visibleHeight);
+    expect(thread.scrollTop()).toBe(thread.bottom());
+  });
+
+  test("the same send takes the reader to the end when the host's display leaves its message out", async () => {
+    const thread = await mountScrolledUp({
+      mapMessagesForDisplay: (messages) =>
+        messages.filter(
+          (message) =>
+            !(
+              message.role === "user" &&
+              message.parts.some(
+                (part) => part.type === "text" && part.text === "Next",
+              )
+            ),
+        ),
+    });
+    act(() => {
+      thread.panel().submitUserText("Next");
+    });
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(1));
+    await pastTheWindow();
+    await settle();
+    expect(screen.queryByText("Next")).toBeNull();
+    expect(thread.scrollTop()).toBe(thread.bottom());
+  });
+
+  test("followed history holding a message sent before a Clear leaves a reader scrolled up where they are", async () => {
+    const thread = await mountScrolledUp();
+    act(() => {
+      thread.panel().submitUserText("Next");
+    });
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(1), {
+      interval: 1,
+    });
+    // Cleared inside the window, before any view showed the message.
+    act(() => {
+      thread.panel().onClearMessages();
+    });
+    const sent = thread.sendMessages.mock.calls[0]?.[0].messages.at(-1);
+    if (sent === undefined) throw new Error("The send carried no message.");
+
+    thread.follow([...history]);
+    await pastTheWindow();
+    await settle();
+    thread.readerScrollsTo(thread.bottom());
+    thread.readerScrollsTo(100);
+    thread.follow([...history, sent]);
+    await pastTheWindow();
+    await settle();
+    expect(screen.getAllByText("Next").length).toBeGreaterThan(0);
+    expect(thread.scrollTop()).toBe(100);
+  });
+
+  test("an automatic follow-up leaves a reader scrolled up where they are", async () => {
+    const execute = vi.fn(() => ({ done: true as const }));
+    const thread = await mountScrolledUp({
+      documentHandle: createJsonDocHandle({
+        id: "automatic-follow-up",
+        initial: {
+          places: [],
+          transitions: [],
+          types: [],
+          parameters: [],
+          differentialEquations: [],
+          components: [],
+          componentInstances: [],
+        },
+      }),
+      automaticTools: [
+        {
+          toolName: "hostAutomatic",
+          inputParser: { parse: (raw: unknown) => raw as { value: number } },
+          outputParser: { parse: (raw: unknown) => raw as { done: true } },
+          execute,
+        },
+      ],
+    });
+    let callTheTool = () => {};
+    thread.sendMessages.mockImplementationOnce(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start" });
+            callTheTool = () => {
+              for (const chunk of [
+                { type: "start-step" },
+                {
+                  type: "tool-input-available",
+                  dynamic: true,
+                  toolCallId: "automatic-1",
+                  toolName: "hostAutomatic",
+                  input: { value: 1 },
+                },
+                { type: "finish-step" },
+                { type: "finish" },
+              ] satisfies UIMessageChunk[]) {
+                controller.enqueue(chunk);
+              }
+              controller.close();
+            };
+          },
+        }),
+    );
+    thread.sendMessages.mockImplementationOnce(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            for (const chunk of [
+              { type: "start-step" },
+              { type: "text-start", id: "after" },
+              { type: "text-delta", id: "after", delta: "Followed up" },
+            ] satisfies UIMessageChunk[]) {
+              controller.enqueue(chunk);
+            }
+          },
+        }),
+    );
+    act(() => {
+      thread.panel().submitUserText("Go");
+    });
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(thread.scrollTop(), "the send itself goes to the end").toBe(
+      thread.bottom(),
+    );
+
+    thread.readerScrollsTo(100);
+    act(() => {
+      callTheTool();
+    });
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getAllByText("Followed up").length).toBeGreaterThan(0),
+    );
+    await settle();
+    expect(thread.scrollTop()).toBe(100);
+    expect(thread.panel().sendCount, "the follow-up is no send").toBe(1);
   });
 });
 
@@ -1274,6 +1346,10 @@ describe("usePanelConversation's response while a send is out", () => {
       id: reply?.id,
       status: { type: "running" },
     });
+    expect(
+      result.current.panel.sendCount,
+      "the message and the typed answer are each a send",
+    ).toBe(2);
   });
 
   test("retrySend's reply runs while it streams", async () => {
@@ -1306,57 +1382,83 @@ describe("usePanelConversation's response while a send is out", () => {
       role: "assistant",
       status: { type: "running" },
     });
+    expect(
+      result.current.panel.sendCount,
+      "the failed send and its retry are each a send",
+    ).toBe(2);
   });
 
-  test("a send whose turn ends before its message arrives doesn't hold back a later run's reply", async () => {
-    // A host that refuses the send outright: the message never reaches the
-    // conversation's messages.
-    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(() =>
-      Promise.reject(
-        new FlueChatAdmissionError({ kind: "rejected", status: 400 }),
-      ),
+  test("a carded answer to a pending tool keeps the reply it continues running", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>();
+    sendMessages.mockImplementationOnce(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            for (const chunk of [
+              { type: "start" },
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                dynamic: true,
+                toolCallId: "question-1",
+                toolName: "answerQuestion",
+                input: { question: "Which environment?" },
+              },
+              { type: "finish-step" },
+              { type: "finish" },
+            ] satisfies UIMessageChunk[]) {
+              controller.enqueue(chunk);
+            }
+            controller.close();
+          },
+        }),
     );
-    const consent: PetrinautAiMessage = {
-      id: "a1",
-      role: "assistant",
-      parts: [
-        {
-          type: "tool-applyAutoLayout",
-          toolCallId: "layout",
-          state: "input-available",
-          input: { askUserFirst: true },
-        } as PetrinautAiMessage["parts"][number],
-      ],
-    };
-    const { result } = renderConversation({
-      transport: { reconnectToStream: async () => null, sendMessages },
-      messages: [...history, consent],
-    });
-    act(() => {
-      result.current.panel.submitUserText("Next");
-    });
-    await waitFor(() => expect(result.current.panel.status).toBe("error"));
-
-    sendMessages.mockImplementation(async () =>
+    sendMessages.mockImplementationOnce(async () =>
       openStream([
         { type: "start-step" },
         { type: "text-start", id: "after" },
-        { type: "text-delta", id: "after", delta: "Left as is" },
+        { type: "text-delta", id: "after", delta: "Production it is" },
       ]),
     );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      interactiveTools: [
+        definePetrinautAiInteractiveTool({
+          toolName: "answerQuestion",
+          inputParser: {
+            parse: (raw: unknown) => raw as { question: string },
+          },
+          outputParser: { parse: (raw: unknown) => raw as { answer: string } },
+          component: () => null,
+        }),
+      ],
+    });
+    act(() => {
+      result.current.panel.submitUserText("Ask me");
+    });
+    await waitFor(() => expect(result.current.panel.status).toBe("ready"));
+    const reply = lastMessageOf(result);
     act(() => {
       void result.current.panel.onInteractiveToolSubmit({
-        toolCallId: "layout",
-        toolName: "applyAutoLayout",
-        output: { applied: false },
+        toolCallId: "question-1",
+        toolName: "answerQuestion",
+        output: { answer: "Production" },
       });
     });
     await waitFor(() =>
-      expect(textOf(lastMessageOf(result))).toContain("Left as is"),
+      expect(textOf(lastMessageOf(result))).toEqual(["Production it is"]),
     );
     expect(lastMessageOf(result)).toMatchObject({
-      id: "a1",
+      id: reply?.id,
       status: { type: "running" },
     });
+    expect(
+      result.current.panel.sendCount,
+      "the message and the carded answer are each a send",
+    ).toBe(2);
+    act(() => {
+      result.current.panel.onClearMessages();
+    });
+    expect(result.current.panel.sendCount, "Clear is no send").toBe(2);
   });
 });

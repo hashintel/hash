@@ -730,12 +730,10 @@ export const usePanelConversation = ({
     unadmittedUserMessageIdRef.current = messageId;
     setSendingUserMessageId(messageId);
   }, []);
-  // A message the host admitted before any published view showed it: the AI
-  // SDK holds a new message back for up to 80 ms, so admission can come first.
-  // It stays marked sending until a view showing it has been published.
-  const [admittedUnshownMessageId, setAdmittedUnshownMessageId] = useState<
-    string | null
-  >(null);
+  // Goes up once each time this page's person begins a send, so the thread
+  // can take them to the end of the transcript.
+  const [sendCount, setSendCount] = useState(0);
+  const countSend = useCallback(() => setSendCount((count) => count + 1), []);
   // This page's latest send, until the conversation's own messages hold it,
   // its turn ends, the conversation is cleared or another is shown.
   const [unseenSentMessageId, setUnseenSentMessageId] = useState<string | null>(
@@ -772,10 +770,6 @@ export const usePanelConversation = ({
         // The host accepted the message, so a failure of its stream must not
         // offer the message for sending again.
         pendingSubmissionRecoveryRef.current = null;
-        const admittedMessageId = unadmittedUserMessageIdRef.current;
-        if (admittedMessageId !== null) {
-          setAdmittedUnshownMessageId(admittedMessageId);
-        }
         setUnadmittedUserMessageId(null);
         return stream;
       },
@@ -2144,6 +2138,7 @@ export const usePanelConversation = ({
         submissionGenerationRef.current += 1;
         setFailedReplyId(null);
         composerToolSubmissionsRef.current.add(mappedToolCall.toolCallId);
+        countSend();
         try {
           await addMappedToolOutput({
             addToolOutput: submitToolOutput,
@@ -2204,7 +2199,7 @@ export const usePanelConversation = ({
       setFailedReplyId(null);
       setUnadmittedUserMessageId(messageId);
       setUnseenSentMessageId(messageId);
-      setAdmittedUnshownMessageId(null);
+      countSend();
       setUnconfirmedUserMessageId(null);
       await submitMessage(
         {
@@ -2228,6 +2223,7 @@ export const usePanelConversation = ({
     },
     [
       composerSubmissionStateRef,
+      countSend,
       reportOperationalFailure,
       setInput,
       setStopRequested,
@@ -2603,6 +2599,7 @@ export const usePanelConversation = ({
       ) {
         throw new Error(`Unknown AI tool: ${toolName}`);
       }
+      countSend();
 
       // Retain suppression through stream settlement: addToolOutput skips
       // its own continuation while streaming, but AI SDK checks again when
@@ -2623,6 +2620,7 @@ export const usePanelConversation = ({
       );
     }
 
+    countSend();
     const petrinautOutput = output as AiToolOutput;
 
     // applyAutoLayout is the only interactive command today. The widget
@@ -2680,7 +2678,6 @@ export const usePanelConversation = ({
     const turnEnded = wasRunningRef.current && !isRunning;
     wasRunningRef.current = isRunning;
     if (unseenSentMessageId !== null && (turnEnded || !sentMessageUnseen)) {
-      // eslint-disable-next-line react/set-state-in-effect -- the send is forgotten once the messages or the turn's end have answered it.
       setUnseenSentMessageId(null);
     }
   }, [isRunning, sentMessageUnseen, unseenSentMessageId]);
@@ -2711,7 +2708,7 @@ export const usePanelConversation = ({
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
     noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
     failedMessageId: lastTurnFailed ? failedReplyId : null,
-    sendingMessageId: sendingUserMessageId ?? admittedUnshownMessageId,
+    sendingMessageId: sendingUserMessageId,
     sentMessageUnseen,
     unconfirmedMessageId: unconfirmedUserMessageId,
     stopPending,
@@ -2784,19 +2781,6 @@ export const usePanelConversation = ({
   useLayoutEffect(() => {
     sourceStore.publish();
   }, [sourceStore, view]);
-  useEffect(() => {
-    if (
-      admittedUnshownMessageId === null ||
-      !view.messages.some((message) => message.id === admittedUnshownMessageId)
-    ) {
-      return;
-    }
-    // assistant-ui hands a published view to the thread from its own effects,
-    // which run after this one, so the mark goes on a later task: any sooner
-    // replaces the view before the thread has drawn the message marked.
-    const release = setTimeout(() => setAdmittedUnshownMessageId(null), 0);
-    return () => clearTimeout(release);
-  }, [admittedUnshownMessageId, view]);
 
   return {
     source: sourceStore.source,
@@ -2817,6 +2801,7 @@ export const usePanelConversation = ({
       onClearMessages,
       onInputModeChange: selectInteractionMode,
       onInteractiveToolSubmit,
+      sendCount,
       status,
       stopped,
       submitUserText,

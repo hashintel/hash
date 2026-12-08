@@ -246,6 +246,7 @@ const ConversationAiAssistantPanel = ({
         panel.voiceActive || aiAssistant.canClearMessages === false
       }
       composerFocusRequest={panel.composerFocusRequest}
+      sendCount={panel.sendCount}
       composerControl={panel.composerControl}
       composerStatus={panel.composerStatus}
       error={panel.error}

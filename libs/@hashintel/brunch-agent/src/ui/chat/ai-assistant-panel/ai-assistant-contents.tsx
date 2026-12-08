@@ -61,6 +61,8 @@ export type AiAssistantContentsProps = {
   renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
   hiddenToolNames?: ReadonlySet<string>;
   workingLabel?: string;
+  /** Goes up each time this page's person sends; see `ThreadProps`. */
+  sendCount?: number;
   clearMessagesDisabled?: boolean;
   composerControl?: ReactNode;
   composerStatus?: ReactNode;
@@ -269,6 +271,7 @@ export const AiAssistantContents = ({
   stopped = false,
   resolveToolPresentation,
   renderSystemMessage,
+  sendCount,
   workingLabel,
 }: AiAssistantContentsProps) => {
   const panelId = useId();
@@ -442,6 +445,7 @@ export const AiAssistantContents = ({
               hiddenToolNames,
             )}
             workingLabel={workingLabel}
+            sendCount={sendCount}
             onCopyError={() =>
               notifications.add(errorNotification("Could not copy the answer"))
             }
