@@ -41,9 +41,13 @@ const accountId = "00000000-0000-0000-0000-000000000001";
 /** What the handlers did to the stores, in order. */
 let events: string[];
 
+/** The paths that hold a secret in Vault. */
+let storedVaultPaths: Set<string>;
+
 const vault = {
   delete: vi.fn(({ path }: { path: string }) => {
     events.push(`erase ${path}`);
+    storedVaultPaths.delete(path);
     return Promise.resolve();
   }),
 };
@@ -116,6 +120,7 @@ const validRoutineId = "function:t_0tl34l4vNGV6s6b3bUB";
 
 beforeEach(() => {
   events = [];
+  storedVaultPaths = new Set();
   vi.clearAllMocks();
   mocks.getClayIntegrations.mockResolvedValue([]);
   mocks.getClayConnection.mockResolvedValue(null);
@@ -380,12 +385,34 @@ describe("disconnectClay", () => {
     expect(events).toEqual([]);
   });
 
-  it("succeeds for a user with nothing connected", async () => {
+  it("erases a key that no secret links to, as a failed connection leaves", async () => {
+    mocks.getClayIntegrations.mockResolvedValue([entity("integration")]);
+    mocks.getSecretEntitiesForIntegration.mockResolvedValue([]);
+    storedVaultPaths.add(vaultPath);
+
     await expect(call(disconnectClay)).resolves.toEqual({
       status: 200,
       body: { connected: false },
     });
 
-    expect(events).toEqual([]);
+    expect(storedVaultPaths).not.toContain(vaultPath);
+    expect(events).toEqual([`erase ${vaultPath}`, "archive integration"]);
+  });
+
+  it("erases the key's path once when a secret links to it", async () => {
+    connected();
+
+    await call(disconnectClay);
+
+    expect(vault.delete).toHaveBeenCalledTimes(1);
+  });
+
+  it("succeeds for a user with nothing connected, erasing only the path a key would be at", async () => {
+    await expect(call(disconnectClay)).resolves.toEqual({
+      status: 200,
+      body: { connected: false },
+    });
+
+    expect(events).toEqual([`erase ${vaultPath}`]);
   });
 });
