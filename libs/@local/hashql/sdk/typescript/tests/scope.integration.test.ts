@@ -4,6 +4,7 @@ import { describe, expect, expectTypeOf, test } from "vitest";
 import { Program } from "@local/hashql";
 
 const { Scope, Expression, Prelude, Namespace } = Program;
+const { core } = Namespace.modules(Prelude.builtin);
 
 describe("emitted_scope", () => {
   test("protocols_and_names", () => {
@@ -11,7 +12,7 @@ describe("emitted_scope", () => {
     const count = Expression.integer(1);
     const scoped = Scope.empty.pipe(
       Scope.merge({
-        modules: { math: Prelude.builtin.modules.core.modules.math },
+        modules: { math: core.math },
         values: { count },
         types: { List: Prelude.builtin.types.List },
       }),
@@ -21,9 +22,7 @@ describe("emitted_scope", () => {
     expectTypeOf(scoped.types.List).toEqualTypeOf<
       typeof Prelude.builtin.types.List
     >();
-    expectTypeOf(scoped.modules.math).toEqualTypeOf<
-      typeof Prelude.builtin.modules.core.modules.math
-    >();
+    expectTypeOf(scoped.modules.math).toEqualTypeOf<typeof core.math>();
     expect(scoped.pipe((scope) => scope.values.count)).toBe(count);
     expect(Scope.isScope(scoped)).toBe(true);
     expect(scoped[Inspectable.NodeInspectSymbol]()).toStrictEqual(

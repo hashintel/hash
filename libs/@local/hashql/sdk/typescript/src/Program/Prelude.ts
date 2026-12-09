@@ -25,8 +25,8 @@ export interface Builtin extends Generated {}
  * The names of HashQL's prelude as module, type and value tables.
  *
  * - `types` holds the primitive types `Integer`, `Number`, `String`, `Boolean`, `Null`, `Unknown` and `Never`, with `?` for `Unknown` and `!` for `Never`. It also holds `Url`, `None` and the generic types `List`, `Dict`, `Option`, `Some`, `Result`, `Ok` and `Err`.
- * - `values` holds the operators under the names HashQL gives them, such as `+`, `==` and `&&`, and the constructors `Some`, `None`, `Ok`, `Err` and `Url`.
- * - `modules` holds the three roots of the standard library: `core`, `graph` and `kernel`. A root's `modules` table holds its children, so `builtin.modules.core.modules.math` is `::core::math`.
+ * - `values` holds the constructors `Some`, `None`, `Ok`, `Err` and `Url`, and the operators under the names HashQL gives them. The arithmetic operators are `+`, `-`, `*`, `/`, `%`, `mod`, `**`, `sqrt` and `cbrt`, and the last three have the second names `↑`, `√` and `∛`. The comparisons are `==`, `!=`, `<`, `<=`, `>` and `>=`. The Boolean operators are `!`, `&&` and `||`, and the bitwise operators are `&`, `|`, `^`, `~`, `<<` and `>>`.
+ * - `modules` holds the three roots of the standard library: `core`, `graph` and `kernel`. {@link @local/hashql#Program.Namespace.modules | `Namespace.modules`} gives each root as a view that has its child modules and its exports as properties, so `Namespace.modules(builtin).core.math.add` is `::core::math::add`.
  *
  * A name of the prelude refers to its declaration by the absolute path of that declaration, so `+` emits <code>::\`core\`::\`math\`::\`add\`</code>. An operator's name is no JavaScript identifier, and a destructuring pattern gives it a local name: `const { "+": add } = builtin.values`.
  *
@@ -80,9 +80,9 @@ export interface Builtin extends Generated {}
  * import { JExpr, Program } from "@local/hashql";
  * import { Result } from "effect";
  *
- * const { Expression, Prelude } = Program;
- * const { uuid } = Prelude.builtin.modules.core.modules;
- * const id = Expression.input("id", uuid.types.Uuid);
+ * const { Expression, Namespace, Prelude } = Program;
+ * const { uuid } = Namespace.modules(Prelude.builtin).core;
+ * const id = Expression.input("id", uuid.Uuid);
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(id))),
  *   '["::kernel::special_form::input","`id`","::`core`::`uuid`::`Uuid`"]',

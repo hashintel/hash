@@ -8,6 +8,7 @@ import { describe, expectTypeOf, test } from "vitest";
 import * as $Value from "../Value.js";
 import * as Expression from "./Expression.js";
 import { program } from "./index.js";
+import * as Namespace from "./Namespace.js";
 import * as Prelude from "./Prelude.js";
 import * as Value from "./Value.js";
 
@@ -16,7 +17,7 @@ import type { Program } from "./index.js";
 import type * as Structural from "./Structural.js";
 
 const { List } = Prelude.builtin.types;
-const { Uuid } = Prelude.builtin.modules.core.modules.uuid.types;
+const { Uuid } = Namespace.modules(Prelude.builtin).core.uuid.types;
 
 type Uuid = Type.Opaque<"::core::uuid::Uuid", Type.PrimitiveString>;
 

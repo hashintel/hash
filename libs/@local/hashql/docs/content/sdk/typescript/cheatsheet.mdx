@@ -2345,25 +2345,16 @@ A graph query has a **head** that selects a source, a **body** that transforms i
 
 The `axis` input selects the temporal view of the graph. Supply its value when executing the query.
 
-<Callout title="Entity field declarations">
-
-The SDK's built-in `Entity` descriptor does not yet expose `metadata`. The Draft example needs declarations for these standard-library fields, tracked in [BE-1013].
-
-</Callout>
-
 </div>
 <div>
 
 ```ts tab="TypeScript (Draft)" tab-group="hashql-language"
-import { JExpr, Program } from "@local/hashql";
+import { Program } from "@local/hashql";
 import * as Draft from "@local/hashql/Draft";
-import { Option, Result, pipe } from "effect";
+import { Result, pipe } from "effect";
 
-const axes = Program.TypeExpression.fromType<Program.Query.QueryTemporalAxes>(
-  Option.getOrThrow(
-    JExpr.Type.reference("::graph::temporal::QueryTemporalAxes"),
-  ),
-);
+const { graph } = Program.Namespace.modules(Program.Prelude.builtin);
+const axes = graph.temporal.QueryTemporalAxes;
 const built = Draft.program({ axis: axes }, ($, { axis }) =>
   $.query
     .entities(axis)
@@ -3003,4 +2994,3 @@ The closure reads `flagged` from the input without receiving it as an argument. 
 [draft-context-query-filter]: /docs/hashql/sdk/typescript/reference/hashql/Draft/Context#Query.filter
 [draft-context-query-collect]: /docs/hashql/sdk/typescript/reference/hashql/Draft/Context#Query.collect
 [writing-a-query]: /docs/hashql/sdk/typescript/writing-a-query
-[BE-1013]: https://linear.app/hash/issue/BE-1013

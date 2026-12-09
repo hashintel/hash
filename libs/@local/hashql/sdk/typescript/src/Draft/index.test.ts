@@ -1092,7 +1092,7 @@ describe("with_prelude", () => {
 
   test("nested_nominal_export", () => {
     expect.hasAssertions();
-    const { core, graph } = Prelude.builtin.modules;
+    const { core, graph } = Namespace.modules(Prelude.builtin);
     const library = Result.getOrThrow(
       Module.define("::custom::library", {
         modules: {
@@ -1105,7 +1105,7 @@ describe("with_prelude", () => {
     );
     const result = Draft.withPrelude({
       modules: { root },
-      values: { Uuid: core.modules.uuid.values.Uuid },
+      values: { Uuid: core.uuid.values.Uuid },
     }).program({}, ($) => {
       const EntityUuid = $.modules().root.library.entity.EntityUuid;
       expect(TypeExpression.isExport(EntityUuid)).toBe(true);

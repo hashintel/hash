@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { Function, Option, Result } from "effect";
+import { Function, Result } from "effect";
 // oxlint-disable unicorn/no-thenable -- then names a HashQL branch or a declared export
 import { describe, expectTypeOf, test } from "vitest";
 
@@ -651,11 +651,8 @@ const graph = Result.getOrThrow(
   }),
 );
 const graphProgram = Draft.withPrelude(graph).program;
-const axes = TypeExpression.fromType<Program.Query.QueryTemporalAxes>(
-  Option.getOrThrow(
-    JExpr.Type.reference("::graph::temporal::QueryTemporalAxes"),
-  ),
-);
+const axes = Namespace.modules(Prelude.builtin).graph.temporal
+  .QueryTemporalAxes;
 const outsideAxis = Expression.input("outsideAxis", axes);
 
 /** An unrestricted helper's query keeps the predicate's requirements, which a program's `$` would reject. */
@@ -800,7 +797,10 @@ describe("query", () => {
       $.query.entities(1n);
       // @ts-expect-error The axes' inputs must fit the schema.
       $.query.entities(outsideAxis);
-      return $.query.entities(axis).collect();
+      return $.query
+        .entities(axis)
+        .filter("entity", ($, entity) => $.isFalse(entity.metadata.archived))
+        .collect();
     });
     expectTypeOf(result).toEqualTypeOf<
       Result.Result<

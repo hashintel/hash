@@ -168,28 +168,15 @@ You can think of these two axes as forming a Cartesian plane. Each entity versio
 Looking at _when_ is just as important as looking at _what_. We want to understand how the data has changed over time. The temporal axes therefore form an input to the query. Let's set up that input first.
 
 ```ts title="release-briefing.ts" data-example="setup"
-import { JExpr, Program, Prelude } from "@local/hashql";
+import { Program } from "@local/hashql";
 import * as Draft from "@local/hashql/Draft";
-import { Option, Result, pipe } from "effect";
+import { Result, pipe } from "effect";
 
-const axes = Prelude.graph.QueryTemporalAxes;
+const { graph } = Program.Namespace.modules(Program.Prelude.builtin);
+const axes = graph.temporal.QueryTemporalAxes;
 ```
 
-<Callout>
-
-Currently, the prelude is not automatically generated. You must reference the type yourself:
-
-```ts
-const axes = Program.TypeExpression.fromType<Program.Query.QueryTemporalAxes>(
-  Option.getOrThrow(
-    JExpr.Type.reference("::graph::temporal::QueryTemporalAxes"),
-  ),
-);
-```
-
-</Callout>
-
-[`QueryTemporalAxes`][query-temporal-axes] describes which axis is pinned to a timestamp and which varies over an interval. Our `axes` value describes the type of this input. We don't set the input's value as part of our program because we want to query the graph at different points in time.
+[`QueryTemporalAxes`][query-temporal-axes] describes which axis is pinned to a timestamp and which varies over an interval. The standard library declares it in `::graph::temporal`, and we reach that module through the modules of the prelude. Our `axes` value describes the type of this input. We don't set the input's value as part of our program because we want to query the graph at different points in time.
 
 <Callout>
 
@@ -300,12 +287,14 @@ const briefing = Draft.program({ axis: axes }, ($, { axis }) => {
       $.eq(
         vertex.metadata.entity_type_ids,
         $.list(VersionedUrl, [
-          VersionedUrl({
-            base_url: BaseUrl(
-              Url("https://example.com/types/entity-type/task/"),
-            ),
-            version: OntologyTypeVersion("1"),
-          }),
+          VersionedUrl(
+            $.struct({
+              base_url: BaseUrl(
+                Url("https://example.com/types/entity-type/task/"),
+              ),
+              version: OntologyTypeVersion("1"),
+            }),
+          ),
         ]),
       ),
     )
@@ -410,12 +399,14 @@ const briefing = Draft.program(
         $.eq(
           vertex.metadata.entity_type_ids,
           $.list(VersionedUrl, [
-            VersionedUrl({
-              base_url: BaseUrl(
-                Url("https://example.com/types/entity-type/task/"),
-              ),
-              version: OntologyTypeVersion("1"),
-            }),
+            VersionedUrl(
+              $.struct({
+                base_url: BaseUrl(
+                  Url("https://example.com/types/entity-type/task/"),
+                ),
+                version: OntologyTypeVersion("1"),
+              }),
+            ),
           ]),
         ),
       )
@@ -462,10 +453,12 @@ const versionedUrl = <I>(
   const { BaseUrl, OntologyTypeVersion, VersionedUrl } =
     $.modules().graph.modules.types.modules.ontology.values;
 
-  return VersionedUrl({
-    base_url: BaseUrl(Url(baseUrl)),
-    version: OntologyTypeVersion(version),
-  });
+  return VersionedUrl(
+    $.struct({
+      base_url: BaseUrl(Url(baseUrl)),
+      version: OntologyTypeVersion(version),
+    }),
+  );
 };
 ```
 

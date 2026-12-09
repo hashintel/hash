@@ -6,6 +6,7 @@ import { JExpr, Program } from "@local/hashql";
 import type { Type } from "@local/hashql";
 
 const { Expression, TypeExpression } = Program;
+const { core } = Program.Namespace.modules(Program.Prelude.builtin);
 
 type Uuid = Type.Opaque<"::core::uuid::Uuid", Type.PrimitiveString>;
 type EntityUuid = Type.Opaque<
@@ -53,9 +54,7 @@ describe("emitted_namespaces", () => {
       typeof Program.Scope.empty
     >();
     expectTypeOf<
-      Program.Module.Module.Items<
-        typeof Program.Prelude.builtin.modules.core.modules.uuid
-      >
+      Program.Module.Module.Items<typeof core.uuid>
     >().toEqualTypeOf<"Uuid">();
     expectTypeOf<
       Type.TypeLambda.Apply<ListOf, readonly [Type.PrimitiveString]>
@@ -333,8 +332,8 @@ describe("emitted_structural_constructors", () => {
 describe("emitted_modules", () => {
   test("joined_names_and_relocation", () => {
     expect.hasAssertions();
-    const { Module, Namespace, Prelude, Scope } = Program;
-    const { uuid } = Prelude.builtin.modules.core.modules;
+    const { Module, Namespace, Scope } = Program;
+    const { uuid } = core;
     const first = Scope.merge(Scope.empty, uuid);
     const piped = pipe(Scope.empty, Scope.merge(uuid));
     expectTypeOf(piped).toEqualTypeOf<typeof first>();
@@ -407,9 +406,9 @@ describe("emitted_modules", () => {
 describe("emitted_module_imports", () => {
   test("lexical_import", () => {
     expect.hasAssertions();
-    const { Import, Namespace, Prelude } = Program;
+    const { Import, Namespace } = Program;
     const declaration = Result.getOrThrow(
-      Import.bind(Prelude.builtin.modules.core.modules.uuid, { Uuid: "Id" }),
+      Import.bind(core.uuid, { Uuid: "Id" }),
     );
     const { Id } = Namespace.flatten(declaration.scope);
     expectTypeOf(Id("id")).toEqualTypeOf<
@@ -431,7 +430,7 @@ describe("emitted_module_imports", () => {
       '["::kernel::special_form::use","::`core`::`uuid`",{"#struct":{"`Uuid`":"`Id`"}},["`Id`",{"#literal":"id"}]]',
     );
     expect(
-      Import.bind(Prelude.builtin.modules.core.modules.math, {
+      Import.bind(core.math, {
         add: "not an identifier",
       }),
     ).toMatchObject({
@@ -442,7 +441,7 @@ describe("emitted_module_imports", () => {
       },
     });
     // @ts-expect-error Selection names must belong to the module.
-    Import.bind(Prelude.builtin.modules.core.modules.uuid, ["missing"]);
+    Import.bind(core.uuid, ["missing"]);
   });
 
   test("failure_identity", () => {
