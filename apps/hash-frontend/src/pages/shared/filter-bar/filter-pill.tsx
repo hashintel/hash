@@ -3,7 +3,7 @@ import { bindTrigger } from "material-ui-popup-state/hooks";
 
 import { CaretDownSolidIcon, Chip } from "@hashintel/design-system";
 
-import { activePillSx, defaultPillSx } from "./pill-styles";
+import { activePillSx, defaultPillSx, dsFilterChipTextSx } from "./pill-styles";
 
 import type { SvgIconProps } from "@mui/material";
 import type { PopupState } from "material-ui-popup-state/hooks";
@@ -34,7 +34,7 @@ export const FilterPill: FunctionComponent<FilterPillProps> = ({
         <Typography
           component="span"
           sx={{
-            fontSize: 13,
+            ...dsFilterChipTextSx,
             color: ({ palette }) =>
               active ? palette.blue[70] : palette.gray[60],
           }}
@@ -44,7 +44,7 @@ export const FilterPill: FunctionComponent<FilterPillProps> = ({
         <Typography
           component="span"
           sx={{
-            fontSize: 13,
+            ...dsFilterChipTextSx,
             fontWeight: 600,
             color: ({ palette }) =>
               active ? palette.blue[90] : palette.gray[80],
