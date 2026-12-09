@@ -93,9 +93,11 @@ export const toNode = (
 
 const projectionKey = (
   key: string | number,
-): Result.Result<string | number, ProgramError.Construction> => {
+): Result.Result<JExpr.Ident.Ident | number, ProgramError.Construction> => {
   if (typeof key === "string") {
-    return Result.succeed(key);
+    return Result.mapError(JExpr.Ident.makeResult({ value: key }), (cause) =>
+      ProgramError.Construction.invalidExpression(cause),
+    );
   }
 
   // `JExpr.access` writes a numeric key as an Integer literal without checking it. Parsing that literal stores a fraction or a non-finite number as a failure, as an `$index` key does.
@@ -243,8 +245,7 @@ const instance: Walk.Collection<AST.Node.Any> = {
   leaf: (value) => toNode(value as Value.Any),
   name: (key) =>
     pipe(
-      key,
-      JExpr.Ident.decodeResult,
+      JExpr.Ident.makeResult({ value: key }),
       Result.mapError((cause) =>
         ProgramError.Construction.invalidExpression(cause),
       ),

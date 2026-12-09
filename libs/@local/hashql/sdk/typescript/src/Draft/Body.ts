@@ -238,7 +238,7 @@ export interface Context<S extends Scope.Scope.Any, I> extends Omit<
    * assert.deepEqual(visited, ["then", "else"]);
    * assert.equal(
    *   Result.getOrThrow(Result.flatMap(choice, (root) => Program.compile(Program.program(root)))),
-   *   '["::kernel::special_form::if",{"#literal":false},["::kernel::special_form::let","inside",{"#literal":1},"inside"],{"#literal":2}]',
+   *   '["::kernel::special_form::if",{"#literal":false},["::kernel::special_form::let","`inside`",{"#literal":1},"`inside`"],{"#literal":2}]',
    * );
    * ```
    *
@@ -252,7 +252,7 @@ export interface Context<S extends Scope.Scope.Any, I> extends Omit<
    * const maybe = program({ flag: Boolean }, ($, { flag }) => $.if(flag, { then: () => 1n }));
    * assert.equal(
    *   Result.getOrThrow(Result.flatMap(maybe, (root) => Program.compile(Program.program(root)))),
-   *   '["::kernel::special_form::if",["::kernel::special_form::input","flag","::kernel::type::Boolean"],{"#literal":1}]',
+   *   '["::kernel::special_form::if",["::kernel::special_form::input","`flag`","::`kernel`::`type`::`Boolean`"],{"#literal":1}]',
    * );
    * ```
    */

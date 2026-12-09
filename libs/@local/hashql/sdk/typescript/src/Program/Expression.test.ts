@@ -72,7 +72,7 @@ describe("expression", () => {
     ]);
     const prelude = { select: body.values.filter };
     expect(compile(prelude.select(vertices, predicate))).toBe(
-      '["::graph::body::filter","vertices",["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"vertex":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","vertex","name"],{"#literal":"Ada"}]]]',
+      '["::`graph`::`body`::`filter`","vertices",["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"vertex":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","vertex","name"],{"#literal":"Ada"}]]]',
     );
   });
 
@@ -106,7 +106,7 @@ describe("expression", () => {
       JExpr.integer(2),
     );
     expect(compile(record.increment(operand))).toBe(
-      '[["::kernel::special_form::access","record","increment"],{"#literal":2}]',
+      '[["::kernel::special_form::access","record","`increment`"],{"#literal":2}]',
     );
   });
 
@@ -120,10 +120,10 @@ describe("expression", () => {
       JExpr.integer(0),
     );
     expect(compile(record.users.$index(index))).toBe(
-      '["::kernel::special_form::index",["::kernel::special_form::access","record","users"],{"#literal":0}]',
+      '["::kernel::special_form::index",["::kernel::special_form::access","record","`users`"],{"#literal":0}]',
     );
     expect(compile(record.$project("users"))).toBe(
-      '["::kernel::special_form::access","record","users"]',
+      '["::kernel::special_form::access","record","`users`"]',
     );
   });
 
@@ -131,7 +131,7 @@ describe("expression", () => {
     expect.hasAssertions();
     const value = Expression.fromJExpr<Type.Unknown, Inputs.Empty>("value");
     expect(compile(value.$projectUnsafe("name"))).toBe(
-      '["::kernel::special_form::access","value","name"]',
+      '["::kernel::special_form::access","value","`name`"]',
     );
     expect(compile(value.$projectUnsafe(3))).toBe(
       '["::kernel::special_form::access","value",{"#literal":3}]',
@@ -184,13 +184,13 @@ describe("expression", () => {
     >("record");
     expect(record.pipe((value) => value)).toBe(record);
     expect(compile(record.$project("pipe"))).toBe(
-      '["::kernel::special_form::access","record","pipe"]',
+      '["::kernel::special_form::access","record","`pipe`"]',
     );
     expect(compile(record.$project("$projectUnsafe"))).toBe(
-      '["::kernel::special_form::access","record","$projectUnsafe"]',
+      '["::kernel::special_form::access","record","`$projectUnsafe`"]',
     );
     expect(compile(record.$project("$indexUnsafe"))).toBe(
-      '["::kernel::special_form::access","record","$indexUnsafe"]',
+      '["::kernel::special_form::access","record","`$indexUnsafe`"]',
     );
   });
 
@@ -233,7 +233,7 @@ describe("expression", () => {
       Inputs.Empty
     >("record");
     expect(compile(record.$project("$"))).toBe(
-      '["::kernel::special_form::access","record","$"]',
+      '["::kernel::special_form::access","record","`$`"]',
     );
   });
 
@@ -248,17 +248,17 @@ describe("expression", () => {
       Inputs.Empty
     >("record");
     expect(compile(record.name)).toBe(
-      '["::kernel::special_form::access","record","name"]',
+      '["::kernel::special_form::access","record","`name`"]',
     );
     expect(compile(record.length)).toBe(
-      '["::kernel::special_form::access","record","length"]',
+      '["::kernel::special_form::access","record","`length`"]',
     );
     expect(compile(record.$project("then")())).toBe(
-      '[["::kernel::special_form::access","record","then"]]',
+      '[["::kernel::special_form::access","record","`then`"]]',
     );
     const thenField = record.then;
     expect(compile(thenField())).toBe(
-      '[["::kernel::special_form::access","record","then"]]',
+      '[["::kernel::special_form::access","record","`then`"]]',
     );
   });
 
@@ -283,17 +283,17 @@ describe("expression", () => {
     // oxlint-disable-next-line typescript/no-base-to-string -- string coercion through the inherited toString is what this checks
     expect(() => String(record)).not.toThrow();
     expect(compile(record.$project("toString"))).toBe(
-      '["::kernel::special_form::access","record","toString"]',
+      '["::kernel::special_form::access","record","`toString`"]',
     );
     expect(compile(record.prototype)).toBe(
-      '["::kernel::special_form::access","record","prototype"]',
+      '["::kernel::special_form::access","record","`prototype`"]',
     );
   });
 
   test("type_assertion", () => {
     expect.hasAssertions();
     const expected =
-      '["::kernel::special_form::as",{"#literal":2},"::kernel::type::Number"]';
+      '["::kernel::special_form::as",{"#literal":2},"::`kernel`::`type`::`Number`"]';
     expect(compile(Expression.as(2n, numberType))).toBe(expected);
     expect(
       compile(pipe(Expression.literal(2n), Expression.as(numberType))),
@@ -303,7 +303,7 @@ describe("expression", () => {
     );
     expect(failure.reason._tag).toBe("InvalidExpression");
     const record =
-      '["::kernel::special_form::as",{"#struct":{"count":{"#literal":2}}},{"#struct":{"count":"::kernel::type::Number"}}]';
+      '["::kernel::special_form::as",{"#struct":{"`count`":{"#literal":2}}},{"#struct":{"`count`":"::`kernel`::`type`::`Number`"}}]';
     expect(compile(Expression.as({ count: 2n }, { count: Number }))).toBe(
       record,
     );
@@ -317,10 +317,10 @@ describe("expression", () => {
     const count = Expression.input("count", BigInt);
     const row = Expression.input("row", { count: BigInt }, { count });
     expect(compile(row)).toBe(
-      '["::kernel::special_form::input","row",{"#struct":{"count":"::kernel::type::Integer"}},{"#struct":{"count":["::kernel::special_form::input","count","::kernel::type::Integer"]}}]',
+      '["::kernel::special_form::input","`row`",{"#struct":{"`count`":"::`kernel`::`type`::`Integer`"}},{"#struct":{"`count`":["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"]}}]',
     );
     expect(compile(Expression.input("pair", [BigInt, String], [1n, "x"]))).toBe(
-      '["::kernel::special_form::input","pair",{"#tuple":["::kernel::type::Integer","::kernel::type::String"]},{"#tuple":[{"#literal":1},{"#literal":"x"}]}]',
+      '["::kernel::special_form::input","`pair`",{"#tuple":["::`kernel`::`type`::`Integer`","::`kernel`::`type`::`String`"]},{"#tuple":[{"#literal":1},{"#literal":"x"}]}]',
     );
     // oxlint-disable-next-line unicorn/no-useless-undefined -- explicitly absent defaults must behave like omitted defaults
     expect(compile(Expression.input("count", BigInt, undefined))).toBe(
@@ -365,7 +365,7 @@ describe("expression", () => {
     expect.hasAssertions();
     const unchecked = TypeExpression.fromType<Type.PrimitiveNumber>({
       _tag: "Struct",
-      members: [[{ _tag: "Lexical", value: "first name" }, { _tag: "Infer" }]],
+      members: [[{ value: "first name" }, { _tag: "Infer" }]],
     });
     expect(
       Result.getOrThrow(
@@ -381,7 +381,7 @@ describe("expression", () => {
       value = Expression.ifElse(true, { then: value, else: 0n });
     }
     expect(compile(Expression.as(value, numberType))).toBe(
-      `["::kernel::special_form::as",${compile(value)},"::kernel::type::Number"]`,
+      `["::kernel::special_form::as",${compile(value)},"::\`kernel\`::\`type\`::\`Number\`"]`,
     );
   });
 
@@ -409,8 +409,8 @@ describe("expression", () => {
     test("relocation", () => {
       expect.hasAssertions();
       const moved = Result.getOrThrow(relocate(trimmed, alias));
-      expect(compile(moved)).toBe('"alias"');
-      expect(compile(moved(" Ada "))).toBe('["alias",{"#literal":"Ada"}]');
+      expect(compile(moved)).toBe('"`alias`"');
+      expect(compile(moved(" Ada "))).toBe('["`alias`",{"#literal":"Ada"}]');
       expect(compile(trimmed(" Ada "))).toBe('["lookup",{"#literal":"Ada"}]');
     });
 
@@ -432,9 +432,9 @@ describe("expression", () => {
       expect(same).not.toBe(source);
 
       const moved = Result.getOrThrow(relocate(same, alias));
-      expect(compile(moved("Ada"))).toBe('["alias",{"#literal":"Ada"}]');
+      expect(compile(moved("Ada"))).toBe('["`alias`",{"#literal":"Ada"}]');
       const original = Result.getOrThrow(relocate(source, alias));
-      expect(compile(original("Ada"))).toBe('["alias",{"#literal":"Ada"}]');
+      expect(compile(original("Ada"))).toBe('["`alias`",{"#literal":"Ada"}]');
     });
   });
 

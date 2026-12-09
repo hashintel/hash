@@ -79,9 +79,9 @@ describe("namespace", () => {
       typeSyntax(
         joined(Result.getOrThrow(TypeExpression.Structural.type(BigInt))),
       ),
-    ).toBe("::source::Both<::kernel::type::Integer>");
+    ).toBe("::`source`::`Both`<::`kernel`::`type`::`Integer`>");
     expect(valueSyntax(joined(1n))).toStrictEqual([
-      "::source::Both",
+      "::`source`::`Both`",
       { "#literal": { _tag: "Integer", value: "1" } },
     ]);
   });
@@ -116,7 +116,7 @@ describe("namespace", () => {
       ),
     );
     expect(typeSyntax(typeOnly(integer))).toBe(
-      "::source::List<::kernel::type::Integer>",
+      "::`source`::`List`<::`kernel`::`type`::`Integer`>",
     );
     expect(valueSyntax(valueOnly(() => 1n))).toStrictEqual(
       valueSyntax(deferred(() => 1n)),
@@ -144,7 +144,7 @@ describe("namespace", () => {
     const flat = Namespace.flatten(nullary);
     const pair = flat.Pair();
     expect(pair).not.toSatisfy(TypeExpression.isExport);
-    expect(valueSyntax(pair)).toStrictEqual(["::nullary::Pair"]);
+    expect(valueSyntax(pair)).toStrictEqual(["::`nullary`::`Pair`"]);
     const unit = flat.Unit();
     expect(unit).toSatisfy(TypeExpression.isExport);
     expect(unit).toSatisfy(Expression.isExpression);
@@ -158,12 +158,12 @@ describe("namespace", () => {
       typeSyntax(
         moved(Result.getOrThrow(TypeExpression.Structural.type(String))),
       ),
-    ).toBe("local<::kernel::type::String>");
+    ).toBe("`local`<::`kernel`::`type`::`String`>");
     expect(valueSyntax(moved(1n))).toStrictEqual([
-      "local",
+      "`local`",
       { "#literal": { _tag: "Integer", value: "1" } },
     ]);
-    expect(valueSyntax(moved.count)).toBe("local::count");
+    expect(valueSyntax(moved.count)).toBe("`local`::`count`");
   });
 
   test("repeated_relocation", () => {
@@ -175,9 +175,9 @@ describe("namespace", () => {
       typeSyntax(
         twice(Result.getOrThrow(TypeExpression.Structural.type(BigInt))),
       ),
-    ).toBe("again<::kernel::type::Integer>");
-    expect(valueSyntax(twice.count)).toBe("again::count");
-    expect(valueSyntax(joined.count)).toBe("::child::count");
+    ).toBe("`again`<::`kernel`::`type`::`Integer`>");
+    expect(valueSyntax(twice.count)).toBe("`again`::`count`");
+    expect(valueSyntax(joined.count)).toBe("::`child`::`count`");
   });
 
   test("expression_operations_after_relocation", () => {
@@ -188,15 +188,15 @@ describe("namespace", () => {
     expect(twice.pipe((value) => value)).toBe(twice);
     expect(valueSyntax(twice.$projectUnsafe("field"))).toStrictEqual([
       "::kernel::special_form::access",
-      "again",
-      "field",
+      "`again`",
+      "`field`",
     ]);
     expect(valueSyntax(twice.$indexUnsafe(0n))).toStrictEqual([
       "::kernel::special_form::index",
-      "again",
+      "`again`",
       { "#literal": { _tag: "Integer", value: "0" } },
     ]);
-    expect(valueSyntax(twice.values.pipe)).toBe("again::pipe");
+    expect(valueSyntax(twice.values.pipe)).toBe("`again`::`pipe`");
   });
 
   test("construction_failure_identity", () => {
@@ -228,9 +228,11 @@ describe("namespace", () => {
     const joined = Namespace.flatten(custom).List;
     const moved = Result.getOrThrow(relocate(joined, path("local")));
     const twice = Result.getOrThrow(relocate(moved, path("again")));
-    expect(typeSyntax(twice(String))).toBe("again<::kernel::type::String>");
+    expect(typeSyntax(twice(String))).toBe(
+      "`again`<::`kernel`::`type`::`String`>",
+    );
     expect(typeSyntax(joined(BigInt))).toBe(
-      "::source::List<::kernel::type::Integer>",
+      "::`source`::`List`<::`kernel`::`type`::`Integer`>",
     );
   });
 
@@ -271,7 +273,7 @@ describe("namespace", () => {
       values: { Both: value },
     }).Both;
     expect(joined.count).toBe(child.values.count);
-    expect(typeSyntax(joined)).toBe("::kernel::type::Integer");
+    expect(typeSyntax(joined)).toBe("::`kernel`::`type`::`Integer`");
     expect(valueSyntax(joined.own)).toStrictEqual(valueSyntax(value.own));
     expect(valueSyntax(joined.$project("count"))).toStrictEqual(
       valueSyntax(value.count),
@@ -359,9 +361,9 @@ describe("namespace", () => {
       values: {},
     }).tree;
     const moved = Result.getOrThrow(relocate(view, path("local")));
-    expect(valueSyntax(moved.nested.count)).toBe("local::nested::count");
+    expect(valueSyntax(moved.nested.count)).toBe("`local`::`nested`::`count`");
     expect(valueSyntax(moved.modules.nested.values.count)).toBe(
-      "local::nested::count",
+      "`local`::`nested`::`count`",
     );
   });
 
@@ -387,7 +389,7 @@ describe("namespace", () => {
     >()({ count: "shadowed" });
     const type = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
     const joined = Namespace.combine(Namespace.combine(type, value), module);
-    expect(typeSyntax(joined)).toBe("::kernel::type::Integer");
+    expect(typeSyntax(joined)).toBe("::`kernel`::`type`::`Integer`");
     expect(joined.count).toBe(child.values.count);
     expect(valueSyntax(joined.$project("count"))).toStrictEqual(
       valueSyntax(value.count),

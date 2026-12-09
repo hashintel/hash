@@ -186,7 +186,7 @@ describe("run", () => {
           request?.body._tag === "Uint8Array" ? request.body.body : undefined,
         ),
       ).toBe(
-        '{"inputs":{"count":{"#literal":18446744073709551616},"ratio":{"#literal":1.0}},"query":{"#tuple":[["::kernel::special_form::input","count","::kernel::type::Integer"],["::kernel::special_form::input","ratio","::kernel::type::Number"]]}}',
+        '{"inputs":{"count":{"#literal":18446744073709551616},"ratio":{"#literal":1.0}},"query":{"#tuple":[["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],["::kernel::special_form::input","`ratio`","::`kernel`::`type`::`Number`"]]}}',
       );
     }),
   );

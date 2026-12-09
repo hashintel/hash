@@ -118,7 +118,7 @@ interface Named {
 /**
  * Checks that no two fields share a name.
  *
- * Fields compare by {@link JExpr.Ident.name}, so `+` and <code>\`+\`</code>, or the precomposed `"\u00E9"` and the combining `"e\u0301"`, are one field. Comparing names reports the later spelling through `onDuplicate` before the fields reach syntax.
+ * Fields compare by {@link JExpr.Ident.name}, so the precomposed `"\u00E9"` and the combining `"e\u0301"` are one field. Comparing names reports the later spelling through `onDuplicate` before the fields reach syntax.
  */
 export const distinct: {
   (

@@ -40,11 +40,11 @@ describe("structural", () => {
     expect(
       emit(Value.Structural.struct({ name: "Ada", at: [0.5, true] })),
     ).toBe(
-      '{"#struct":{"name":{"#literal":"Ada"},"at":{"#tuple":[{"#literal":0.5},{"#literal":true}]}}}',
+      '{"#struct":{"`name`":{"#literal":"Ada"},"`at`":{"#tuple":[{"#literal":0.5},{"#literal":true}]}}}',
     );
     expect(
       emit(Value.Structural.struct({ count: 1n }, { count: Number })),
-    ).toBe('{"#struct":{"count":{"#literal":1}}}');
+    ).toBe('{"#struct":{"`count`":{"#literal":1}}}');
   });
 
   test("list_and_dict", () => {
@@ -67,7 +67,7 @@ describe("structural", () => {
     const scores = new $Value.Dict([[{ left: 1n }, new $Value.List([0.5])]]);
 
     expect(emit(Value.Structural.struct({ tags, scores }))).toBe(
-      '{"#struct":{"tags":{"#list":[{"#literal":"a"},{"#literal":"b"}]},"scores":{"#dict":[[{"#struct":{"left":{"#literal":1}}},{"#list":[{"#literal":0.5}]}]]}}}',
+      '{"#struct":{"`tags`":{"#list":[{"#literal":"a"},{"#literal":"b"}]},"`scores`":{"#dict":[[{"#struct":{"`left`":{"#literal":1}}},{"#list":[{"#literal":0.5}]}]]}}}',
     );
     expect(emit(Value.Structural.list(List(String), [tags]))).toBe(
       '{"#list":[{"#list":[{"#literal":"a"},{"#literal":"b"}]}]}',
@@ -133,8 +133,26 @@ describe("structural", () => {
     expect.hasAssertions();
     const tags = Value.Structural.list(String, ["a"]);
     expect(emit(Value.Structural.struct({ tags }))).toBe(
-      '{"#struct":{"tags":{"#list":[{"#literal":"a"}]}}}',
+      '{"#struct":{"`tags`":{"#list":[{"#literal":"a"}]}}}',
     );
+  });
+
+  test("quoted_key", () => {
+    expect.hasAssertions();
+    // A key is a name, and a name holds no backtick.
+    expect(reason(Value.Structural.struct({ "`+`": null }))).toBe(
+      "InvalidExpression",
+    );
+    expect(
+      Result.getOrThrow(
+        Value.toJExpr(Value.Structural.struct({ "+": 1n, "a.b": 2n })),
+      ),
+    ).toStrictEqual({
+      "#struct": {
+        "`+`": { "#literal": { _tag: "Integer", value: "1" } },
+        "`a.b`": { "#literal": { _tag: "Integer", value: "2" } },
+      },
+    });
   });
 
   test("invalid_values", () => {
@@ -145,9 +163,9 @@ describe("structural", () => {
     expect(reason(Value.Structural.struct({ "not a name": null }))).toBe(
       "InvalidExpression",
     );
-    expect(reason(Value.Structural.struct({ "+": null, "`+`": null }))).toBe(
-      "DuplicateStructField",
-    );
+    expect(
+      reason(Value.Structural.struct({ "\u00E9": null, "e\u0301": null })),
+    ).toBe("DuplicateStructField");
     expect(
       // @ts-expect-error A Map has no value shape.
       reason(Value.Structural.value<Type.Unknown>()(new Map())),
@@ -266,11 +284,11 @@ describe("inputs", () => {
     expect.hasAssertions();
     const names = program(
       Expression.Structural.tuple([
-        Expression.input("`+`", BigInt),
+        Expression.input("+", BigInt),
         Expression.input("e\u0301", BigInt),
       ]),
     );
-    const inputs = Value.inputs(names, { "`+`": 1n, "e\u0301": 2n });
+    const inputs = Value.inputs(names, { "+": 1n, "e\u0301": 2n });
     expect(JExpr.Inputs.compile(Result.getOrThrow(inputs))).toBe(
       '{"+":{"#literal":1},"\u00E9":{"#literal":2}}',
     );
@@ -280,14 +298,16 @@ describe("inputs", () => {
     expect.hasAssertions();
     const aliases = program(
       Expression.Structural.tuple([
-        Expression.input("+", BigInt),
-        Expression.input("`+`", BigInt),
+        Expression.input("\u00E9", BigInt),
+        Expression.input("e\u0301", BigInt),
       ]),
     );
-    const failure = Result.flip(Value.inputs(aliases, { "+": 1n, "`+`": 2n }));
+    const failure = Result.flip(
+      Value.inputs(aliases, { "\u00E9": 1n, "e\u0301": 2n }),
+    );
     expect(Result.getOrThrow(failure).reason).toMatchObject({
       _tag: "DuplicateInputName",
-      name: "`+`",
+      name: "e\u0301",
     });
   });
 

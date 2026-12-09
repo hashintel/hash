@@ -169,8 +169,7 @@ const memberName = (
   name: string,
 ): Result.Result<JExpr.Ident.Ident, ProgramError.Construction> =>
   pipe(
-    name,
-    JExpr.Ident.decodeResult,
+    JExpr.Ident.makeResult({ value: name }),
     Result.mapError((cause) =>
       ProgramError.Construction.invalidExportName(name, cause),
     ),
@@ -352,11 +351,11 @@ class ModuleImpl<
 /**
  * Binds new declarations and retains existing exports by identity.
  *
- * `name` must be an absolute path such as `::core::math`. Each declaration binds to that path extended by its key, so a value declared as `rem` emits `::core::math::rem`. An existing type expression, expression or module keeps its identity and the syntax it already emits. Child modules retain their own paths, including when mounted under an alias. Copying and freezing the records prevents caller mutations from adding or replacing exports afterward. The caller's tables are not frozen.
+ * `name` must be an absolute path such as `::core::math`. Each declaration binds to that path extended by its key, so a value declared as `rem` emits <code>::\`core\`::\`math\`::\`rem\`</code>. An existing type expression, expression or module keeps its identity and the syntax it already emits. Child modules retain their own paths, including when mounted under an alias. Copying and freezing the records prevents caller mutations from adding or replacing exports afterward. The caller's tables are not frozen.
  *
- * Every enumerable own string key becomes an export, including `__proto__`. A non-enumerable key exports nothing. A key must be a HashQL identifier. Emitted paths quote an operator name such as `%`, as in <code>::core::math::\`%\`</code>.
+ * Every enumerable own string key becomes an export, including `__proto__`. A non-enumerable key exports nothing. A key is the name of its export, and a path writes every name between backticks.
  *
- * Invalid paths, export names and generic arities return a {@link ProgramError.Construction} failure. Its reason is `InvalidModulePath` for a malformed path, `RelativeModulePath` for a relative path, `InvalidExportName` for a key that is not an identifier and `InvalidTypeArity` for an invalid generic arity. Binding stops at the first failure, checking the module, type and value tables in that order.
+ * Invalid paths, export names and generic arities return a {@link ProgramError.Construction} failure. Its reason is `InvalidModulePath` for a malformed path, `RelativeModulePath` for a relative path, `InvalidExportName` for a key that is not a name and `InvalidTypeArity` for an invalid generic arity. Binding stops at the first failure, checking the module, type and value tables in that order.
  *
  * TypeScript keeps the namespaces apart: a value declaration cannot enter `types`, and a type declaration cannot enter `values`. It also rejects a symbol key, which cannot name an export. Each existing export must rebind to its own type. TypeScript rejects a handle extended through `Object.assign`, because rebinding would drop the added properties.
  *
@@ -383,7 +382,7 @@ class ModuleImpl<
  * const id = Expression.input("id", uuid.types.Uuid, uuid.values.Uuid("fallback"));
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(id))),
- *   '["::kernel::special_form::input","id","::core::uuid::Uuid",["::core::uuid::Uuid",{"#literal":"fallback"}]]',
+ *   '["::kernel::special_form::input","`id`","::`core`::`uuid`::`Uuid`",["::`core`::`uuid`::`Uuid`",{"#literal":"fallback"}]]',
  * );
  *
  * const relative = Module.define("core::uuid", {});
@@ -471,15 +470,15 @@ export function define<
  *     values: { maximum: config.values.limit },
  *   }),
  * );
- * assert.equal(compile(app.values.maximum), '"::core::config::limit"');
+ * assert.equal(compile(app.values.maximum), '"::`core`::`config`::`limit`"');
  *
  * const local = Result.getOrThrow(
  *   Module.relocate(app, Result.getOrThrow(JExpr.Path.decodeResult("local"))),
  * );
- * assert.equal(compile(local.values.maximum), '"local::maximum"');
+ * assert.equal(compile(local.values.maximum), '"`local`::`maximum`"');
  * assert.equal(
  *   compile(local.modules.settings.values.limit),
- *   '"local::settings::limit"',
+ *   '"`local`::`settings`::`limit`"',
  * );
  * ```
  *

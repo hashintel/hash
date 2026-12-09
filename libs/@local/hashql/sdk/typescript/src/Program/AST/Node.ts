@@ -3,7 +3,6 @@ import { Array, Result } from "effect";
 
 import { fold } from "../../internal/fold.js";
 import * as Referential from "../../internal/referential.js";
-import * as JExpr from "../../JExpr/index.js";
 import * as ProgramError from "../ProgramError.js";
 import * as TAST from "../TAST/index.js";
 import { isClosure } from "./Closure.js";
@@ -12,6 +11,7 @@ import { isLet } from "./Let.js";
 import { isNewtype } from "./Newtype.js";
 import { isType } from "./Type.js";
 
+import type * as JExpr from "../../JExpr/index.js";
 import type { Pipeable } from "effect";
 
 /**
@@ -222,9 +222,7 @@ export const resolveReferences = (
           innermost.generation !== reference.generation
         ) {
           return Result.fail(
-            ProgramError.Construction.staleReference(
-              JExpr.Ident.compile(reference.ident),
-            ),
+            ProgramError.Construction.staleReference(reference.ident.value),
           );
         }
         break;

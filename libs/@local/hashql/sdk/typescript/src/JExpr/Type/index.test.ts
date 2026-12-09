@@ -35,7 +35,7 @@ describe("compile", () => {
     }
 
     expect(Type.compile(type)).toBe(
-      `${"List<(".repeat(50_000)}_${",)>".repeat(50_000)}`,
+      `${"`List`<(".repeat(50_000)}_${",)>".repeat(50_000)}`,
     );
   });
 });
@@ -63,7 +63,7 @@ describe("builder", () => {
     const value = Option.getOrThrow(
       Type.reference("Module<T>::Item<U>", Type.infer()),
     );
-    expect(Type.compile(value)).toBe("Module<T>::Item<U, _>");
+    expect(Type.compile(value)).toBe("`Module`<`T`>::`Item`<`U`, _>");
   });
 
   test("constructed_type_arguments", () => {
@@ -143,7 +143,7 @@ describe("builder", () => {
 
   test("invalid_generic", () => {
     expect.hasAssertions();
-    const name = { _tag: "Lexical", value: "first name" } as const;
+    const name = { value: "first name" } as const;
     expect(
       Option.isNone(Type.reference("List", { _tag: "GenericBound", name })),
     ).toBe(true);
@@ -164,13 +164,24 @@ describe("type_expressions", () => {
   const tuple = Type.tuple(integer);
   const record = Option.getOrThrow(Type.struct({ value: tuple }));
   const cases: readonly (readonly [string, Type.Type, JExpr.Expression])[] = [
-    ["reference", integer, "::kernel::type::Integer"],
-    ["tuple", tuple, { "#tuple": ["::kernel::type::Integer"] }],
+    ["reference", integer, "::`kernel`::`type`::`Integer`"],
+    ["tuple", tuple, { "#tuple": ["::`kernel`::`type`::`Integer`"] }],
     ["empty_tuple", Type.tuple(), { "#tuple": [] }],
+    ["never", Type.never(), "!"],
+    ["unknown", Type.unknown(), "?"],
+    [
+      "never_argument",
+      Option.getOrThrow(Type.reference("Dict", Type.unknown(), Type.never())),
+      "`Dict`<?, !>",
+    ],
     [
       "struct",
       record,
-      { "#struct": { value: { "#tuple": ["::kernel::type::Integer"] } } },
+      {
+        "#struct": {
+          "`value`": { "#tuple": ["::`kernel`::`type`::`Integer`"] },
+        },
+      },
     ],
     ["empty_struct", Option.getOrThrow(Type.struct({})), { "#struct": {} }],
     [
@@ -178,8 +189,8 @@ describe("type_expressions", () => {
       Type.union(integer, text),
       [
         "::kernel::type::Union",
-        "::kernel::type::Integer",
-        "::kernel::type::String",
+        "::`kernel`::`type`::`Integer`",
+        "::`kernel`::`type`::`String`",
       ],
     ],
     [
@@ -187,14 +198,14 @@ describe("type_expressions", () => {
       Type.intersection(integer, text),
       [
         "::kernel::type::Intersection",
-        "::kernel::type::Integer",
-        "::kernel::type::String",
+        "::`kernel`::`type`::`Integer`",
+        "::`kernel`::`type`::`String`",
       ],
     ],
     [
       "generic_argument",
       Option.getOrThrow(Type.reference("List", tuple)),
-      "List<(::kernel::type::Integer,)>",
+      "`List`<(::`kernel`::`type`::`Integer`,)>",
     ],
   ];
 
@@ -240,7 +251,7 @@ describe("type_expressions", () => {
   test("annotation_string", () => {
     expect.hasAssertions();
     expect(JExpr.typed(JExpr.tuple(JExpr.integer(1)), tuple)["#type"]).toBe(
-      "(::kernel::type::Integer,)",
+      "(::`kernel`::`type`::`Integer`,)",
     );
   });
 });

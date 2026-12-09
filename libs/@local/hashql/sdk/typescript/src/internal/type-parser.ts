@@ -104,6 +104,14 @@ const infer = pipe(
   token("_"),
   Parser.map((): Type => ({ _tag: "Infer" })),
 );
+const never = pipe(
+  token("!"),
+  Parser.map((): Type => ({ _tag: "Never" })),
+);
+const unknown = pipe(
+  token("?"),
+  Parser.map((): Type => ({ _tag: "Unknown" })),
+);
 
 /** Fails, committed, at `operator` after any whitespace, and otherwise succeeds without consuming input or proposing source. */
 const rejectOperator = (
@@ -241,7 +249,7 @@ const typeAtom = (
     preceded(ws(token("("))),
   );
 
-  return Parser.choice(reference, infer, paren);
+  return Parser.choice(reference, infer, never, unknown, paren);
 };
 
 /** An atom, or a union or intersection of atoms. The first operator after the first atom fixes the level's operator. */
@@ -314,6 +322,7 @@ export const makeGrammar = (construct: PathConstructors): Grammar => {
   const argumentsList = pipe(
     Parser.choice(constraint, argument),
     separated(comma),
+    skip(Parser.optional(token(","))),
     preceded(ws(token("<"))),
     skip(ws(cut(token(">")))),
     Parser.optional,

@@ -23,7 +23,7 @@
  * });
  * assert.equal(
  *   Result.getOrThrow(Result.flatMap(atLimit, (root) => Program.compile(Program.program(root)))),
- *   '["::kernel::special_form::let","next",["::core::math::add",["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":1}],["::core::cmp::eq","next",{"#literal":10}]]',
+ *   '["::kernel::special_form::let","`next`",["::`core`::`math`::`add`",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":1}],["::core::cmp::eq","`next`",{"#literal":10}]]',
  * );
  * ```
  *
@@ -147,7 +147,7 @@ const fromScope =
  * });
  * assert.equal(
  *   Result.getOrThrow(Result.flatMap(sum, (root) => Program.compile(Program.program(root)))),
- *   '["::core::math::add",{"#literal":1},{"#literal":2}]',
+ *   '["::`core`::`math`::`add`",{"#literal":1},{"#literal":2}]',
  * );
  * ```
  *

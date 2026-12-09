@@ -33,21 +33,21 @@ import type * as Type from "../Type.js";
  *
  * assert.equal(
  *   JExpr.Type.compile(Result.getOrThrow(TypeExpression.toType(rowType))),
- *   "(name: ::kernel::type::String, tags: ::kernel::type::List<::kernel::type::String>)",
+ *   "(`name`: ::`kernel`::`type`::`String`, `tags`: ::`kernel`::`type`::`List`<::`kernel`::`type`::`String`>)",
  * );
  * assert.deepEqual(Result.getOrThrow(Expression.toJExpr(expression)), {
  *   "#struct": {
- *     name: { "#literal": "Ada" },
- *     tags: {
+ *     "`name`": { "#literal": "Ada" },
+ *     "`tags`": {
  *       "#list": [{ "#literal": "a" }],
- *       "#type": "::kernel::type::List<::kernel::type::String>",
+ *       "#type": "::`kernel`::`type`::`List`<::`kernel`::`type`::`String`>",
  *     },
  *   },
  * });
  * assert.deepEqual(Result.getOrThrow(Value.toJExpr(value)), {
  *   "#struct": {
- *     name: { "#literal": "Ada" },
- *     tags: { "#list": [{ "#literal": "a" }] },
+ *     "`name`": { "#literal": "Ada" },
+ *     "`tags`": { "#list": [{ "#literal": "a" }] },
  *   },
  * });
  * ```
@@ -611,7 +611,10 @@ export interface Vocabulary<G extends Grammar> {
    *   active: true,
    * });
    * assert.deepEqual(Result.getOrThrow(Expression.toJExpr(account)), {
-   *   "#struct": { name: { "#literal": "Ada" }, active: { "#literal": true } },
+   *   "#struct": {
+   *     "`name`": { "#literal": "Ada" },
+   *     "`active`": { "#literal": true },
+   *   },
    * });
    * ```
    */
@@ -622,7 +625,7 @@ export interface Vocabulary<G extends Grammar> {
   /**
    * Constructs a struct handle from a record of field shorthand.
    *
-   * Each field's descriptor comes from its member shorthand, and every array at any depth must satisfy {@link Value.FixedLength}. Invalid field names, two keys that decode to one HashQL identifier (such as `+` and <code>\`+\`</code>, or canonically equivalent Unicode spellings) and nested handle failures stay stored in the returned handle.
+   * Each field's descriptor comes from its member shorthand, and every array at any depth must satisfy {@link Value.FixedLength}. A key is the name of its field. Keys that are not names, two keys HashQL reads as one name (canonically equivalent Unicode spellings) and nested handle failures stay stored in the returned handle.
    *
    * In grammars whose `Annotation` accepts a trailing {@link Definition} (`Expression` and `Value`), passing a type overrides the returned handle's descriptor without checking the fields against it. `Expression.Structural.struct` emits `#type` for the HashQL compiler to check. `Value.Structural.struct` keeps the annotation for TypeScript alone and emits no `#type`, though an invalid definition still fails the handle. `TypeExpression.Structural.struct` accepts no annotation.
    *
@@ -636,7 +639,7 @@ export interface Vocabulary<G extends Grammar> {
    * const account = Expression.Structural.struct({ name: "Ada", active: true });
    * assert.equal(
    *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(account.active))),
-   *   '["::kernel::special_form::access",{"#struct":{"name":{"#literal":"Ada"},"active":{"#literal":true}}},"active"]',
+   *   '["::kernel::special_form::access",{"#struct":{"`name`":{"#literal":"Ada"},"`active`":{"#literal":true}}},"`active`"]',
    * );
    *
    * const widened = Expression.Structural.struct(
@@ -645,7 +648,7 @@ export interface Vocabulary<G extends Grammar> {
    * );
    * assert.equal(
    *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(widened))),
-   *   '{"#struct":{"count":{"#literal":1}},"#type":"(count: ::kernel::type::Number)"}',
+   *   '{"#struct":{"`count`":{"#literal":1}},"#type":"(`count`: ::`kernel`::`type`::`Number`)"}',
    * );
    * ```
    */
@@ -708,11 +711,11 @@ export interface Collections<G extends Grammar> extends Vocabulary<G> {
    *
    * assert.equal(
    *   emitExpr(Expression.Structural.list(BigInt, [1n, 2n])),
-   *   '{"#list":[{"#literal":1},{"#literal":2}],"#type":"::kernel::type::List<::kernel::type::Integer>"}',
+   *   '{"#list":[{"#literal":1},{"#literal":2}],"#type":"::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>"}',
    * );
    * assert.equal(
    *   emitExpr(Expression.Structural.list(BigInt, [])),
-   *   '{"#list":[],"#type":"::kernel::type::List<::kernel::type::Integer>"}',
+   *   '{"#list":[],"#type":"::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>"}',
    * );
    * assert.equal(
    *   JExpr.compile(
@@ -747,11 +750,11 @@ export interface Collections<G extends Grammar> extends Vocabulary<G> {
    *
    * assert.equal(
    *   emit(Expression.Structural.dict(String, BigInt, { "first item": 1n })),
-   *   '{"#dict":[[{"#literal":"first item"},{"#literal":1}]],"#type":"::kernel::type::Dict<::kernel::type::String, ::kernel::type::Integer>"}',
+   *   '{"#dict":[[{"#literal":"first item"},{"#literal":1}]],"#type":"::`kernel`::`type`::`Dict`<::`kernel`::`type`::`String`, ::`kernel`::`type`::`Integer`>"}',
    * );
    * assert.equal(
    *   emit(Expression.Structural.dict(BigInt, String, [[1n, "first"]])),
-   *   '{"#dict":[[{"#literal":1},{"#literal":"first"}]],"#type":"::kernel::type::Dict<::kernel::type::Integer, ::kernel::type::String>"}',
+   *   '{"#dict":[[{"#literal":1},{"#literal":"first"}]],"#type":"::`kernel`::`type`::`Dict`<::`kernel`::`type`::`Integer`, ::`kernel`::`type`::`String`>"}',
    * );
    * ```
    */

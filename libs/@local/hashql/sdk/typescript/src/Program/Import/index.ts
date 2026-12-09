@@ -53,7 +53,7 @@ export type * as Bindings from "./Bindings.js";
  *
  * Literal selections retain required exports. A widened array, an optional record entry or a union alias can leave a name absent, so its result entry is optional. The `"_"` alternative contributes the source name rather than a literal underscore key. Selection unions retain all possible names but require only names present in every alternative.
  *
- * One name selects the module, type and value exports that share it. Each imported export emits its local name. The import wraps the expression built in its scope in a `use` of the module's path. An alias that is not a HashQL identifier fails construction with a {@link ProgramError.Construction} whose reason is `InvalidImportName`. HashQL binds a local name once, so two exports under one local name fail with `DuplicateImportName`. Names compare by {@link JExpr.Ident.name}, so `+` and <code>\`+\`</code>, or the precomposed `"\u00E9"` and the combining `"e\u0301"`, are one name. A symbol key in the record selects nothing.
+ * One name selects the module, type and value exports that share it. Each imported export emits its local name. The import wraps the expression built in its scope in a `use` of the module's path. An alias is a name, and one that is not fails construction with a {@link ProgramError.Construction} whose reason is `InvalidImportName`. HashQL binds a local name once, so two exports under one local name fail with `DuplicateImportName`. Names compare by {@link JExpr.Ident.name}, so the precomposed `"\u00E9"` and the combining `"e\u0301"` are one name. A symbol key in the record selects nothing.
  *
  * `"*"` emits a glob `use`. HashQL then binds every export it provides under the module's path, including names the record does not declare. A selected name likewise binds the module, type and value that HashQL exports under it, including a table the record does not declare. TypeScript does not see such a binding. Inside the import, it shadows an enclosing binding of the same name. A record that declares every export of its path gives both the same bindings.
  *
@@ -76,7 +76,7 @@ export type * as Bindings from "./Bindings.js";
  *       ),
  *     ),
  *   ),
- *   '["::kernel::special_form::use","::core::math",{"#struct":{"add":"plus"}},["plus",{"#literal":1},{"#literal":2}]]',
+ *   '["::kernel::special_form::use","::`core`::`math`",{"#struct":{"`add`":"`plus`"}},["`plus`",{"#literal":1},{"#literal":2}]]',
  * );
  *
  * const invalid = Import.bind(math, { add: "not an identifier" });
@@ -119,15 +119,16 @@ interface Plan {
   readonly syntax: JExpr.Imports;
 }
 
-const decodeName = SchemaParser.decodeUnknownResult(JExpr.Ident.Schema);
+const validateName = SchemaParser.decodeUnknownResult(
+  JExpr.Ident.SchemaFromSelf,
+);
 
 /** Validates a local name, retaining the schema issue on failure. */
 const importName = (
   name: string | undefined,
 ): Result.Result<JExpr.Ident.Ident, ProgramError.Construction> =>
   pipe(
-    name,
-    decodeName,
+    validateName({ value: name }),
     Result.mapError((cause) =>
       ProgramError.Construction.invalidImportName(String(name), cause),
     ),
@@ -223,12 +224,19 @@ const plan = (
           Predicate.isNotUndefined,
         ),
       );
-      aliases.push([name, JExpr.Ident.compile(ident)]);
+      aliases.push([
+        JExpr.Ident.compile({ value: name }),
+        JExpr.Ident.compile(ident),
+      ]);
     }
 
     let syntax: JExpr.Imports = "*";
     if (isReadonlyArray(selection)) {
-      syntax = Object.freeze(Record.keys(names));
+      syntax = Object.freeze(
+        Array.map(Record.keys(names), (value) =>
+          JExpr.Ident.compile({ value }),
+        ),
+      );
     } else if (selection !== "*") {
       syntax = Object.freeze(Record.fromEntries(aliases));
     }

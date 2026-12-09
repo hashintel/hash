@@ -1,7 +1,7 @@
 /**
  * HashQL paths with an optional root and generic arguments on each segment.
  *
- * Decode `module<T>::Item<U: Bound>` with {@link parse} for structured parser failures or {@link decodeResult} for schema issues. {@link compile} writes the supported syntax back, preserving identifier spelling and argument order. This module handles SDK syntax, not the complete HashQL language. Normalization, name resolution and language validation belong to the HashQL compiler.
+ * Decode `module<T>::Item<U: Bound>` with {@link parse} for structured parser failures or {@link decodeResult} for schema issues. {@link compile} writes the supported syntax back with every name between backticks, as <code>\`module\`\<\`T\`\>::\`Item\`\<\`U\`: \`Bound\`\></code>, preserving the spelling of each name and the argument order. This module handles SDK syntax, not the complete HashQL language. Normalization, name resolution and language validation belong to the HashQL compiler.
  *
  * @since 0.1.0
  * @module
@@ -198,7 +198,10 @@ export const makeOption: (
  * import { JExpr } from "@local/hashql";
  *
  * const path = Result.getOrThrow(JExpr.Path.parse("::module<T>::Item<U: A | B>"));
- * assert.equal(JExpr.Path.compile(path), "::module<T>::Item<U: A | B>");
+ * assert.equal(
+ *   JExpr.Path.compile(path),
+ *   "::`module`<`T`>::`Item`<`U`: `A` | `B`>",
+ * );
  * assert.equal(path.segments[0].arguments.length, 1);
  * ```
  *

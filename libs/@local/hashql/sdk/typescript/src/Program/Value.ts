@@ -193,8 +193,7 @@ const instance: Walk.Collection<VAST.Node.Any> = {
   },
   name: (key) =>
     pipe(
-      key,
-      JExpr.Ident.decodeResult,
+      JExpr.Ident.makeResult({ value: key }),
       Result.mapError((cause) =>
         ProgramError.Construction.invalidExpression(cause),
       ),
@@ -239,8 +238,8 @@ const lower = Walk.lower(instance);
  * >()({ id: 1n, tags });
  * assert.deepEqual(Result.getOrThrow(Value.toJExpr(row)), {
  *   "#struct": {
- *     id: { "#literal": { _tag: "Integer", value: "1" } },
- *     tags: { "#list": [{ "#literal": "a" }] },
+ *     "`id`": { "#literal": { _tag: "Integer", value: "1" } },
+ *     "`tags`": { "#list": [{ "#literal": "a" }] },
  *   },
  * });
  * ```
@@ -359,7 +358,7 @@ export const toJExpr = (
  *
  * `values` is a plain record whose prototype is `Object.prototype` or `null`. Any other object fails with `InvalidExpression`. Its entries are its enumerable own string keys, so a non-enumerable property or a getter on a prototype is not an input. An omitted input with a default is an absent key: under `exactOptionalPropertyTypes` TypeScript rejects a key present with the value `undefined`, and without it such a key fails at runtime with `InvalidExpression`.
  *
- * The document keys each value by the name HashQL interns for its input ({@link JExpr.Ident.name}), so the input <code>\`+\`</code> has the key `+` and canonically equivalent Unicode spellings have one key. Keys of `values` that share one name fail with `DuplicateInputName`.
+ * The document keys each value by the name HashQL interns for its input ({@link JExpr.Ident.name}), so canonically equivalent Unicode spellings have one key. Keys of `values` that share one name fail with `DuplicateInputName`.
  *
  * @category Constructors
  * @since 0.1.0

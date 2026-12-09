@@ -21,10 +21,10 @@ describe("input_composition", () => {
       Expression.input("other", integer),
     );
     expect(compile(snippet)).toBe(
-      '["::kernel::special_form::input","count","::kernel::type::Integer",{"#literal":7}]',
+      '["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`",{"#literal":7}]',
     );
     expect(compile(comparison)).toBe(
-      '["::core::cmp::eq",["::kernel::special_form::input","count","::kernel::type::Integer",{"#literal":7}],["::kernel::special_form::input","other","::kernel::type::Integer"]]',
+      '["::core::cmp::eq",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`",{"#literal":7}],["::kernel::special_form::input","`other`","::`kernel`::`type`::`Integer`"]]',
     );
   });
 

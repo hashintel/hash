@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
-import { Arbitrary, Effect, Option, Stream, pipe } from "effect";
+import { Arbitrary, Effect, Option, Result, Stream, pipe } from "effect";
 import { ChildProcess } from "effect/process";
 
 import * as Ident from "../src/JExpr/Ident.js";
@@ -93,6 +93,44 @@ layer(NodeServices.layer, { excludeTestServices: true })(
         expect(result.status, result.diagnostics).toBe(0);
       }),
       options,
+    );
+
+    // The compiled forms above never hold a trailing comma, and a path writes its names between backticks, so these sources go to both parsers as written.
+    it.effect.each([
+      "`plain`",
+      "`let`",
+      "`+`",
+      "`a.b`::`c-d`<`1a`>",
+      "`https://example.com/`::Name",
+      "Box<!>",
+      "Box<?>",
+      "Box<! | ?>",
+      "Box<(!, ?)>",
+      "Box<(field: !,)>",
+      "Box<T,>",
+      "Dict<K, V,>",
+      "Box<T: ?,>",
+    ])(
+      "accepted_%j",
+      Effect.fnUntraced(function* (source) {
+        expect.hasAssertions();
+
+        expect(Path.parse(source)).toSatisfy(Result.isSuccess);
+        const result = yield* parse(JExpr.compile(source));
+        // oxlint-disable-next-line vitest/valid-expect -- Vitest accepts a second argument for the Rust diagnostic message.
+        expect(result.status, result.diagnostics).toBe(0);
+      }),
+    );
+
+    it.effect.each(["``", "`a b`", "`it's`", "Box<,>", "Box<T,,>"])(
+      "rejected_%j",
+      Effect.fnUntraced(function* (source) {
+        expect.hasAssertions();
+
+        expect(Path.parse(source)).toSatisfy(Result.isFailure);
+        const result = yield* parse(JExpr.compile(source));
+        expect(result.status).toBe(1);
+      }),
     );
 
     it.effect.prop(
