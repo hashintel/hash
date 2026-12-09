@@ -149,6 +149,24 @@ describe("formatEntityName", () => {
   });
 });
 
+describe("formatEntityName on a long text", () => {
+  it("splits a run of capitals before the word that follows it", () => {
+    expect(formatEntityName("parameter", "HTTPServerRate")).toBe(
+      "http_server_rate",
+    );
+    expect(formatEntityName("place", "an HTTPServer")).toBe("AnHTTPServer");
+  });
+
+  it("reads a run of capitals of any length in one pass", () => {
+    // A pass that starts over at every capital takes minutes on this text.
+    const text = `${"A".repeat(400_000)}b`;
+
+    expect(formatEntityName("place", text)).toBe(
+      "A".repeat(ENTITY_NAME_MAX_LENGTH),
+    );
+  });
+});
+
 describe("uniqueEntityName", () => {
   it("keeps a name nobody has", () => {
     expect(uniqueEntityName("place", "Queue", new Set(["Served"]))).toBe(
@@ -195,6 +213,19 @@ describe("uniqueEntityName", () => {
     expect(uniqueEntityName("parameter", "not", new Set(["not_2"]))).toBe(
       "not_3",
     );
+  });
+
+  it("takes a number too large to count on from as part of the words", () => {
+    // 2^53: adding one gives the same number back.
+    const name = "Queue9007199254740992";
+
+    expect(uniqueEntityName("place", name, new Set([name]))).toBe(`${name}2`);
+    expect(
+      settleEntityNames([
+        { kind: "place", name },
+        { kind: "place", name },
+      ]),
+    ).toEqual([name, `${name}2`]);
   });
 
   it("cuts the words, not the number, where the whole would be too long", () => {

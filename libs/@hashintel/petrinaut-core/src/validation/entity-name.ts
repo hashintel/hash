@@ -161,7 +161,10 @@ const wordsOf = (text: string): string[] =>
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .replace(/([a-z0-9])([A-Z])/gu, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/gu, "$1 $2")
+    // A capital before a capital and a small letter ends a run of capitals.
+    // Looking ahead keeps the pass linear in the length of the text, which a
+    // file can make as long as it likes.
+    .replace(/([A-Z])(?=[A-Z][a-z])/gu, "$1 ")
     .split(/[^A-Za-z0-9]+/u)
     .filter((word) => word.length > 0);
 
@@ -227,7 +230,12 @@ export const uniqueEntityName = (
   if (isFree(formatted)) {
     return formatted;
   }
-  const numbered = /^(.*?)(_?)(\d+)$/u.exec(formatted);
+  const ending = /^(.*?)(_?)(\d+)$/u.exec(formatted);
+  // A number too large to add one to is no number to count on from: adding
+  // one gives the same number back, and no candidate would ever be free. It
+  // stays among the words, and the count starts at two.
+  const numbered =
+    ending && Number.isSafeInteger(Number(ending[3]) + 1) ? ending : null;
   const stem = numbered ? numbered[1]! : formatted;
   // A snake_case name sets its number apart, unless it already carries one
   // written straight after its last word, as `param1` does.
