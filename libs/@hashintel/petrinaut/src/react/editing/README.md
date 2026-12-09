@@ -48,6 +48,13 @@ refusal shows one notice and the mutation answers `false`.
   `useEntityNames` first and shows the reason, and an action that adds an
   entity takes the name it proposes. Held by `use-entity-names.test.tsx`,
   `add-entity-actions.test.tsx` and `nets-list.test.tsx`.
+- **A rename says what it rewrites before it is made.** Code follows a
+  rename in the same edit, and a user who has not seen the code cannot tell
+  how much of it that is. `useNameChangeEffects` runs Core's
+  `nameChangeEffects` on the document the component rendered with, and a
+  Name field shows the answer while the name is typed. It answers null for a
+  draft the entity cannot take, so the note never contradicts the field's
+  own error. Held by `use-name-change-effects.test.tsx`.
 - **The reason holds in the commit that changes the mode.** A layout effect
   of that commit that edits the document is refused. This is why the reason
   has a context of its own, and why its provider reads the mode with
