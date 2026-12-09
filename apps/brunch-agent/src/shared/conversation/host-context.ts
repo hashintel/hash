@@ -47,12 +47,16 @@ const isUserWords = (message: LedgerHistoryMessage) =>
  * filled projects without blocks.
  */
 export const createHostContextTracker = () => {
-  const instances = new Map<
-    string,
-    { next?: readonly string[]; byMessage: Map<string, readonly string[]> }
-  >();
-  const instance = (instanceId: string) => {
-    const known = instances.get(instanceId) ?? { byMessage: new Map() };
+  type InstanceContext = {
+    /** The blocks for the next message, from the end of the latest response. */
+    next?: readonly string[];
+    byMessage: Map<string, readonly string[]>;
+  };
+  const instances = new Map<string, InstanceContext>();
+  const instance = (instanceId: string): InstanceContext => {
+    const known: InstanceContext = instances.get(instanceId) ?? {
+      byMessage: new Map(),
+    };
     instances.set(instanceId, known);
     return known;
   };

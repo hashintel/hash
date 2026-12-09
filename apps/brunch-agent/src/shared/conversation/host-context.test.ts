@@ -96,7 +96,6 @@ const threeTurns: LedgerHistory = {
     {
       id: "comments-1",
       role: "system" as const,
-      purpose: "signal",
       signal: { tagName: brunchSignals.ledgerComments },
       parts: [
         {
@@ -240,11 +239,12 @@ test("after a response that ended without refreshing, the next turn's first requ
 
 test("every block is the seam's result for the history before its message", () => {
   const blocks = filled(withFourthTurn);
-  for (const message of withFourthTurn.messages)
-    if (message.role === "user")
-      expect(blocks(message.id)).toEqual(
-        prefixFold(withFourthTurn, message.id),
-      );
+  const userIds = withFourthTurn.messages.flatMap(({ id, role }) =>
+    role === "user" ? [id] : [],
+  );
+  expect(userIds.map(blocks)).toEqual(
+    userIds.map((id) => prefixFold(withFourthTurn, id)),
+  );
 });
 const entriesOf = (history: LedgerHistory): ContextProjectionEntry[] =>
   history.messages.map((message) =>
