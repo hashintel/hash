@@ -192,8 +192,10 @@ type Leaf<T> = [Type.Any] extends [T]
       ? T["value"]
       : T extends Type.Opaque<infer Name, infer U>
         ? Opaque<Name, Structural.Value<Grammar, U>>
-        : T extends Type.Tuple<[]>
-          ? null
+        : T extends Type.Tuple.Any
+          ? [] extends T["fields"]
+            ? null
+            : never
           : T extends Type.Function.Any
             ? readonly [
                 pointer: Pointer,
@@ -234,7 +236,7 @@ export interface Grammar extends Structural.Grammar {
  *
  * A record has the names of the struct's fields as HashQL holds them: without the backticks of a quoted name, and in Unicode Normalization Form C. The type has each key as its descriptor spells it.
  *
- * The empty tuple is `null` or an empty array. HashQL evaluates it to the same value as `null`, which is what a program answers. The erased {@link Type.Any} is {@link Value.Any} at any depth, because a value of a type TypeScript does not know is any value.
+ * The empty tuple is `null` or an empty array. HashQL evaluates it to the same value as `null`, which is what a program answers. {@link Type.Tuple.Any} admits the empty tuple, so its value includes `null`. The erased {@link Type.Any} is {@link Value.Any} at any depth, because a value of a type TypeScript does not know is any value.
  *
  * @category Models
  * @since 0.1.0

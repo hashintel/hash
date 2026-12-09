@@ -77,7 +77,7 @@ describe("value", () => {
       Value.Opaque<string | symbol, Value.Value.Any>
     >();
     expectTypeOf<Value.Value<Type.Tuple.Any>>().toEqualTypeOf<
-      readonly Value.Value.Any[]
+      null | readonly Value.Value.Any[]
     >();
     expectTypeOf<
       Value.Value<Type.Union.Any>
@@ -94,6 +94,12 @@ describe("value", () => {
     expectTypeOf<Value.Value<Type.Tuple<[]>>>().toEqualTypeOf<
       null | readonly []
     >();
+    expectTypeOf<Value.Value<Type.Tuple<readonly []>>>().toEqualTypeOf<
+      null | readonly []
+    >();
+    expectTypeOf<
+      Value.Value<Type.Tuple<[Type.PrimitiveString]>>
+    >().toEqualTypeOf<readonly [string]>();
   });
 
   test("function", () => {
