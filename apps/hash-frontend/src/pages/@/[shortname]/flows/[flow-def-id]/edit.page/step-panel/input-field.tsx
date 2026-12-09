@@ -319,7 +319,7 @@ export const InputField = ({
     editor.setInputSource(stepId, input.name, next);
 
   const typedInKind: PayloadKind | null =
-    typedConstant?.kind ?? (typing ? typedKind : null);
+    typedConstant?.kind ?? (input.constantOnly || typing ? typedKind : null);
 
   if (typedInKind !== null) {
     /* Typing keeps the field until it's left, even while what's typed isn't a value yet, such as "-". */

@@ -64,6 +64,62 @@ const renderSubject = (inputs: Record<string, StepInputSource>) => {
 afterEach(cleanup);
 
 describe("ClassifySubjectField", () => {
+  it.each<StepInputSource>([
+    { kind: "flow-input", inputName: "selection" },
+    { kind: "step-output", stepId: "previous", outputName: "category" },
+  ])(
+    "requires an explicit saved selection for a legacy $kind selector",
+    (source) => {
+      const editor = renderSubject({
+        entities: { kind: "flow-input", inputName: "companies" },
+        entityProperties: source,
+      });
+
+      expect(screen.getByText(/must be a saved constant/)).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Entity properties" }),
+      ).toBeNull();
+      expect(
+        screen.getByRole<HTMLTextAreaElement>("textbox", {
+          name: "Entity properties",
+        }).value,
+      ).toBe("");
+      const step = editor.getState().flowDefinition.steps[0];
+      expect(step?.kind === "action" && step.inputs.entityProperties).toEqual(
+        source,
+      );
+    },
+  );
+
+  it.each([
+    "*",
+    "https://example.com/types/property-type/email/ https://example.com/types/property-type/name/",
+  ])(
+    "saves %s on the step and clears the connected-selector error",
+    (value) => {
+      const editor = renderSubject({
+        entities: { kind: "flow-input", inputName: "companies" },
+        entityProperties: { kind: "flow-input", inputName: "selection" },
+        categories: {
+          kind: "constant",
+          payload: { kind: "Category", value: [{ name: "A" }, { name: "B" }] },
+        },
+      });
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "Entity properties" }),
+        { target: { value } },
+      );
+      const { flowDefinition, problemsByStepId } = editor.getState();
+      const step = flowDefinition.steps[0];
+      expect(step?.kind === "action" && step.inputs.entityProperties).toEqual({
+        kind: "constant",
+        payload: { kind: "Text", value },
+      });
+      expect(problemsByStepId.get("classify") ?? []).toEqual([]);
+      expect(screen.queryByText(/must be a saved constant/)).toBeNull();
+    },
+  );
+
   it("keeps a dangling Text source off a valid Entities chip while showing both problems", () => {
     renderSubject({
       text: { kind: "flow-input", inputName: "removed" },
