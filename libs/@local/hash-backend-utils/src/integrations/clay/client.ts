@@ -235,6 +235,8 @@ export const createClayClient = ({
     try {
       response = await fetchImpl(`${baseUrl}${path}`, {
         method,
+        // Reject redirects so native fetch never forwards `clay-api-key` to another origin.
+        redirect: "error",
         headers: {
           accept: "application/json",
           "clay-api-key": apiKey,

@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ClayRequestError, createClayClient } from "./client.js";
+
+import type { AddressInfo } from "node:net";
 
 const fixture = (name: string): unknown =>
   JSON.parse(
@@ -228,6 +231,65 @@ describe("submitRoutineRun", () => {
       message: /Unauthorized\./,
     });
     expect(stub.requests).toHaveLength(1);
+  });
+
+  it("refuses redirects without forwarding the API key to another origin", async () => {
+    let otherOriginRequests = 0;
+    const otherOrigin = createServer((_request, response) => {
+      otherOriginRequests += 1;
+      response.writeHead(202, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({ routine_run_id: "run_other", status: "in_progress" }),
+      );
+    });
+    let clayRequests = 0;
+    const clayServer = createServer((_request, response) => {
+      clayRequests += 1;
+      const { port } = otherOrigin.address() as AddressInfo;
+      response.writeHead(302, { location: `http://127.0.0.1:${port}/steal` });
+      response.end();
+    });
+
+    await Promise.all([
+      new Promise<void>((resolve) => {
+        otherOrigin.listen(0, "127.0.0.1", resolve);
+      }),
+      new Promise<void>((resolve) => {
+        clayServer.listen(0, "127.0.0.1", resolve);
+      }),
+    ]);
+
+    try {
+      const { port: clayPort } = clayServer.address() as AddressInfo;
+      const localFetch: typeof fetch = (input, init) => {
+        const rawUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        const target = new URL(rawUrl);
+        target.protocol = "http:";
+        target.hostname = "127.0.0.1";
+        target.port = String(clayPort);
+        return fetch(target, init);
+      };
+      const client = createClayClient({
+        apiKey: "test-key",
+        fetch: localFetch,
+      });
+
+      await expectClayError(client.submitRoutineRun(routineId, items), {
+        outcome: "unknown",
+      });
+      expect(clayRequests).toBe(1);
+      expect(otherOriginRequests).toBe(0);
+    } finally {
+      clayServer.closeAllConnections();
+      clayServer.close();
+      otherOrigin.closeAllConnections();
+      otherOrigin.close();
+    }
   });
 });
 
