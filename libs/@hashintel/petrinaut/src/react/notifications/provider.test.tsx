@@ -266,6 +266,48 @@ test("a switch of net keeps the notice asked to outlive it, and no other", async
   expect(screen.getAllByText("About the net that opens")).toHaveLength(1);
 });
 
+test("shows one id once when it is given to both holders", async () => {
+  // React reports two children of one list with the same key here.
+  const reported = vi.spyOn(console, "error").mockImplementation(() => {});
+  const Notify = () => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          for (const outlivesNetSwitch of [false, true]) {
+            addNotification({
+              id: "names-changed",
+              message: "3 names were changed",
+              tone: "neutral",
+              durationMs: 60_000,
+              outlivesNetSwitch,
+            });
+          }
+        }}
+      >
+        Notify
+      </button>
+    );
+  };
+  render(
+    <NotificationsKeeper>
+      <NotificationsProvider>
+        <Notify />
+      </NotificationsProvider>
+    </NotificationsKeeper>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+
+  await screen.findByText("3 names were changed");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(screen.getAllByText("3 names were changed")).toHaveLength(1);
+  expect(reported).not.toHaveBeenCalled();
+});
+
 test("without a keeper, a notice asked to outlive a switch is still shown", async () => {
   const Notify = () => {
     const { addNotification } = use(NotificationsContext);
