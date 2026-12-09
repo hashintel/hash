@@ -185,8 +185,7 @@ const fn entity_event_type(change_kind: EntityChangeKind) -> EntityEventType {
         EntityChangeKind::Updated => EntityEventType::Updated,
         EntityChangeKind::Archived => EntityEventType::Archived,
         EntityChangeKind::Unarchived => EntityEventType::Unarchived,
-        EntityChangeKind::Purged => EntityEventType::Purged,
-        EntityChangeKind::Erased => EntityEventType::Erased,
+        EntityChangeKind::Purged | EntityChangeKind::Erased => EntityEventType::Deleted,
     }
 }
 

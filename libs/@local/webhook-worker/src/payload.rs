@@ -62,8 +62,7 @@ mod tests {
     #[case::updated(EntityEventType::Updated, "entity.updated")]
     #[case::archived(EntityEventType::Archived, "entity.archived")]
     #[case::unarchived(EntityEventType::Unarchived, "entity.unarchived")]
-    #[case::purged(EntityEventType::Purged, "entity.purged")]
-    #[case::erased(EntityEventType::Erased, "entity.erased")]
+    #[case::deleted(EntityEventType::Deleted, "entity.deleted")]
     fn to_bytes_matches_subscription_contract(
         #[case] event_type: EntityEventType,
         #[case] type_name: &str,

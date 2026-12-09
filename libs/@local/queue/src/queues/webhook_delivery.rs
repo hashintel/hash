@@ -62,10 +62,8 @@ pub enum EntityEventType {
     Archived,
     #[serde(rename = "entity.unarchived")]
     Unarchived,
-    #[serde(rename = "entity.purged")]
-    Purged,
-    #[serde(rename = "entity.erased")]
-    Erased,
+    #[serde(rename = "entity.deleted")]
+    Deleted,
 }
 
 impl Queue for WebhookDelivery {
