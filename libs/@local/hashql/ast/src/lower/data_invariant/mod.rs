@@ -48,6 +48,8 @@ where
     S: ScopeAllocator<'scratch>,
 {
     fn visit_struct_expr(&mut self, expr: &mut StructExpr<'heap>) {
+        visit::walk_struct_expr(self, expr);
+
         self.scratch.scoped(|scratch| {
             let mut seen = fast_hash_map_with_capacity_in(expr.entries.len(), &scratch);
 
@@ -75,7 +77,5 @@ where
                 },
             );
         });
-
-        visit::walk_struct_expr(self, expr);
     }
 }

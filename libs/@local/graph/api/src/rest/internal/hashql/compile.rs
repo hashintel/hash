@@ -41,18 +41,6 @@ const COMPILE_STACK_RED_ZONE: usize = 4 * 1024 * 1024;
 /// [`COMPILE_STACK_RED_ZONE`] free.
 const COMPILE_STACK_SIZE: usize = 8 * 1024 * 1024;
 
-struct Drain;
-
-impl Default for Drain {
-    fn default() -> Self {
-        Self
-    }
-}
-
-impl<T> Extend<T> for Drain {
-    fn extend<I: IntoIterator<Item = T>>(&mut self, _: I) {}
-}
-
 pub(crate) struct CodeCompilationArtifact<'heap> {
     pub assignment: DefIdVec<Option<ExecutionAnalysisResidual<&'heap Heap>>, &'heap Heap>,
 
@@ -121,10 +109,10 @@ impl<'heap> Compilation<'heap> {
         let inputs_status = inputs
             .iter_mut()
             .map(|(_, input)| scope.scoped(|scope| hashql_ast::lower::lower_value(input, scope)))
-            .collect_status::<Drain>();
+            .collect_status::<()>();
 
         let Success {
-            value: (types, Drain),
+            value: (types, ()),
             advisories,
         } = Status::zip(value_status, inputs_status)
             .map_category(|category| {
