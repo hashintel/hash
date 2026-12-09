@@ -298,7 +298,6 @@ export const baseInputRecipe = sva({
       position: "absolute",
       top: "0",
       zIndex: "[1]",
-      // 2px wider on each side than the gap it spans: the join reaches into both inputs' corners
       width: "[calc(var(--base-input-connector-width) + 4px)]",
       height: "[100%]",
       color: "var(--base-input-border-color)",
@@ -350,17 +349,23 @@ export const baseInputRecipe = sva({
         prefix: {
           borderRightColor: "var(--colors-neutral-s40)",
           "&[data-variant='subtle']": {
-            paddingLeft: "2",
+            paddingLeft: "var(--base-input-adornment-padding-x)",
             paddingRight: "0.5",
             marginRight: "-0.5",
+          },
+          "&[data-variant='subtle'][data-icon]": {
+            paddingLeft: "var(--base-input-adornment-icon-padding-x)",
           },
         },
         suffix: {
           borderLeftColor: "var(--colors-neutral-s40)",
           "&[data-variant='subtle']": {
             paddingLeft: "0.5",
-            paddingRight: "2",
+            paddingRight: "var(--base-input-adornment-padding-x)",
             marginLeft: "-0.5",
+          },
+          "&[data-variant='subtle'][data-icon]": {
+            paddingRight: "var(--base-input-adornment-icon-padding-x)",
           },
         },
         input: {
@@ -454,8 +459,10 @@ export const baseInputRecipe = sva({
         adornment: {
           gap: "1",
           _before: { marginRight: "-1" },
-          "--base-input-adornment-padding-x": "spacing.2",
-          "--base-input-adornment-icon-padding-x": "spacing.1.5",
+          "--base-input-adornment-padding-x":
+            "calc((var(--spacing-1\\.5) + var(--spacing-2)) / 2)",
+          "--base-input-adornment-icon-padding-x":
+            "calc((var(--spacing-1) + var(--spacing-1\\.5)) / 2)",
         },
         readonly: { textStyle: formSizes.variants.sizes.xxs.textStyle },
       },
@@ -472,6 +479,7 @@ export const baseInputRecipe = sva({
           _before: { marginRight: "-1" },
           "--base-input-adornment-padding-x": "spacing.2",
           "--base-input-adornment-icon-padding-x": "spacing.1.5",
+          "&[data-icon] > svg": { "--icon-size": "14px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.xs.textStyle },
       },
@@ -486,8 +494,10 @@ export const baseInputRecipe = sva({
         adornment: {
           gap: "1",
           _before: { marginRight: "-1" },
-          "--base-input-adornment-padding-x": "spacing.2.5",
-          "--base-input-adornment-icon-padding-x": "spacing.2",
+          "--base-input-adornment-padding-x":
+            "calc((var(--spacing-2) + var(--spacing-2\\.5)) / 2)",
+          "--base-input-adornment-icon-padding-x":
+            "calc((var(--spacing-1\\.5) + var(--spacing-2)) / 2)",
         },
         readonly: { textStyle: formSizes.variants.sizes.sm.textStyle },
       },
@@ -502,9 +512,10 @@ export const baseInputRecipe = sva({
         adornment: {
           gap: "1",
           _before: { marginRight: "-1" },
-          "--base-input-adornment-padding-x": "spacing.3",
-          "--base-input-adornment-icon-padding-x": "spacing.2",
-          "&[data-icon] > svg": { "--icon-size": "20px" },
+          "--base-input-adornment-padding-x": "spacing.2.5",
+          "--base-input-adornment-icon-padding-x":
+            "calc((var(--spacing-1\\.5) + var(--spacing-2)) / 2)",
+          "&[data-icon] > svg": { "--icon-size": "19px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.md.textStyle },
       },
@@ -519,9 +530,11 @@ export const baseInputRecipe = sva({
         adornment: {
           gap: "2",
           _before: { marginRight: "-2" },
-          "--base-input-adornment-padding-x": "spacing.3.5",
-          "--base-input-adornment-icon-padding-x": "spacing.2.5",
-          "&[data-icon] > svg": { "--icon-size": "22px" },
+          "--base-input-adornment-padding-x":
+            "calc((var(--spacing-3) + var(--spacing-3\\.5)) / 2)",
+          "--base-input-adornment-icon-padding-x":
+            "calc((var(--spacing-2) + var(--spacing-2\\.5)) / 2)",
+          "&[data-icon] > svg": { "--icon-size": "21px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.lg.textStyle },
       },

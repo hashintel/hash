@@ -5,7 +5,6 @@ export const summaryRow = cva({
     display: "flex",
     alignItems: "baseline",
     paddingX: "[0.5px]",
-    // Rounded down, so the row is a whole pixel tall
     marginBottom:
       "[round(down, calc(-0.25 * var(--selectable-list-header-footer-padding-y)), 1px)]",
     // One step below the text size inherited from the list's footer slot,

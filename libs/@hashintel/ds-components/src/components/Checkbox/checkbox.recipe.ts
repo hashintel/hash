@@ -8,7 +8,6 @@ export const styles = sva({
       verticalAlign: "middle",
       width: "[fit-content]",
       gap: "[6px]",
-      // The box sits on one line of the label's text style; the root's own box hugs the box.
       marginBlock: "[calc((var(--checkbox-size) - 1lh) / 2)]",
       cursor: "pointer",
       "&[data-disabled]": {
@@ -173,7 +172,6 @@ export const styles = sva({
     labelAlign: {
       top: {
         root: { alignItems: "flex-start" },
-        // Beside a wrapped label the box sits 1px below the first line's centre.
         firstLine: { alignSelf: "stretch", maxHeight: "[calc(1lh + 2px)]" },
       },
       center: {

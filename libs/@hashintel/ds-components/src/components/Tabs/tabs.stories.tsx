@@ -61,28 +61,28 @@ const helpTooltipItems: TabItem[] = [
   {
     id: "overview",
     children: (
-      <>
+      <span>
         Overview
-        <HelpTooltip content="A summary of the web's activity" />
-      </>
+        <HelpTooltip align="center" content="A summary of the web's activity" />
+      </span>
     ),
   },
   {
     id: "entities",
     children: (
-      <>
+      <span>
         Entities
-        <HelpTooltip content="Every entity in this web" />
-      </>
+        <HelpTooltip align="center" content="Every entity in this web" />
+      </span>
     ),
   },
   {
     id: "history",
     children: (
-      <>
+      <span>
         History
-        <HelpTooltip content="Changes made over time" />
-      </>
+        <HelpTooltip align="center" content="Changes made over time" />
+      </span>
     ),
   },
 ];

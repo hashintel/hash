@@ -10,7 +10,6 @@ export const styles = sva({
       display: "inline-flex",
       width: "[fit-content]",
       gap: "[6px]",
-      // The dot's box sits on one line of the label's text style; the root's own box hugs it.
       marginBlock: "[calc((var(--radio-size) - 1lh) / 2)]",
       cursor: "pointer",
       "&:has(input:disabled)": {
@@ -167,7 +166,6 @@ export const styles = sva({
     labelAlign: {
       top: {
         root: { alignItems: "flex-start" },
-        // Beside a wrapped label the box sits 1px below the first line's centre.
         firstLine: { alignSelf: "stretch", maxHeight: "[calc(1lh + 2px)]" },
       },
       center: {

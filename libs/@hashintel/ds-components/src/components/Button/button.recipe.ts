@@ -19,7 +19,6 @@ export const styles = sva({
       borderStyle: "solid",
       borderColor: "[var(--button-border-color)]",
       background: "[var(--button-bg)]",
-      // Icons take the shared inline-element size, whichever prop they come from
       "& > svg": { "--icon-size": "var(--form-inline-size)" },
       "--button-bg": "{colors.neutral.s00}",
       textAlign: "center",
@@ -43,7 +42,6 @@ export const styles = sva({
       alignItems: "center",
       justifyContent: "center",
     },
-    // The spinner takes the shared inline-element size, as the icons do
     loadingSpinner: {
       "&&": { "--loading-spinner-size": "var(--form-inline-size)" },
     },

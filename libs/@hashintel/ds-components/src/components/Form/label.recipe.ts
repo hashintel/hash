@@ -3,7 +3,8 @@ import { sva } from "@hashintel/ds-helpers/css";
 import { srOnly } from "../../util/css-mixins";
 
 // typography lives on root (not label) so the tooltip icon and required mark,
-// which size themselves in em, share the label's font-size
+// which size themselves in em, share the label's font-size. The required mark
+// repeats HelpTooltip's box (size and top offset) so the two line up
 export const styles = sva({
   slots: ["root", "label", "tooltip", "required", "actions"],
   base: {
@@ -23,20 +24,24 @@ export const styles = sva({
     tooltip: {},
     required: {
       position: "relative",
+      top: "[round(-0.05em, 0.5px)]",
       marginLeft: "[round(0.38em, 1px)]",
       whiteSpace: "nowrap",
       flexShrink: "0",
-      width: "[round(0.9em, 1px)]",
+      width: "[round(0.93em, 1px)]",
+      height: "[round(0.93em, 1px)]",
+      overflow: "clip",
 
       _before: {
         content: '"*"',
-        display: "inline-flex",
+        position: "absolute",
+        inset: "0",
+        display: "flex",
         justifyContent: "center",
-        width: "[100% !important]",
-        height: "auto",
-        aspectRatio: "1",
+        alignItems: "center",
+        // HASH Sans draws its asterisk 0.22em above the line's centre
+        paddingTop: "[0.44em]",
         fontSize: "[0.85em]",
-        lineHeight: "[round(1em * 1.4, 1px)]",
         fontWeight: "semibold",
         backgroundColor: "blue.bg.subtle",
         color: "blue.fg.muted",

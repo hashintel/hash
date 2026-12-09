@@ -7,8 +7,8 @@ export const styles = sva({
       position: "relative",
       whiteSpace: "nowrap",
       flexShrink: "0",
-      width: "[1em]",
-      height: "[1em]",
+      width: "[round(0.93em, 1px)]",
+      height: "[round(0.93em, 1px)]",
       color: "fg.subtle",
       display: "inline-block",
     },
@@ -24,15 +24,15 @@ export const styles = sva({
     align: {
       top: {
         button: {
-          top: "[round(-0.06em, 1px)]",
-          marginLeft: "[round(0.33em, 1px)]",
+          top: "[round(-0.05em, 0.5px)]",
+          marginLeft: "[round(0.28em, 0.25px)]",
           verticalAlign: "text-top",
         },
       },
       center: {
         button: {
           top: "[round(-0.055em, 1px)]",
-          marginLeft: "[round(0.34em, 1px)]",
+          marginLeft: "[round(0.28em, 0.5px)]",
           verticalAlign: "middle",
         },
       },

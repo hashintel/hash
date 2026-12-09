@@ -66,7 +66,6 @@ export const styles = sva({
       justifyContent: "center",
       flexShrink: "0",
     },
-    // The icon and the spinner take the shared inline-element size and sit centred on the first line
     spinner: {
       color: "neutral.s90",
       marginBlock: "[calc((1lh - var(--form-inline-size)) / 2)]",
@@ -140,9 +139,6 @@ export const styles = sva({
       },
     },
     tick: {},
-    // Styled as the Checkbox component's box, at this list's own sizes. The tick
-    // leaves the same space around it as the Checkbox of that size; xs shares
-    // the xxs box, so it takes the xxs tick.
     checkbox: {
       borderWidth: "1px",
       borderStyle: "solid",

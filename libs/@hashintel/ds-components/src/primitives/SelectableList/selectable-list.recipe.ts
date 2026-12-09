@@ -147,13 +147,13 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-1\\.5)",
-          "--selectable-list-item-padding-y": "4px",
+          "--selectable-list-item-padding-y": "3px",
           "--selectable-list-header-footer-padding-y": "6px",
         },
         groupLabel: {
           textStyle: "xxs",
           paddingTop: "0.5",
-          paddingBottom: "1.5",
+          paddingBottom: "1",
         },
         emptyContainer: {
           textStyle: "xxs",
@@ -174,13 +174,13 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
-          "--selectable-list-item-padding-y": "4px",
+          "--selectable-list-item-padding-y": "3px",
           "--selectable-list-header-footer-padding-y": "8px",
         },
         groupLabel: {
           textStyle: "xxs",
           paddingTop: "1",
-          paddingBottom: "2.5",
+          paddingBottom: "2",
         },
         emptyContainer: {
           textStyle: "xxs",
@@ -207,7 +207,7 @@ export const styles = sva({
         groupLabel: {
           textStyle: "xs",
           paddingTop: "1.5",
-          paddingBottom: "2.5",
+          paddingBottom: "2",
         },
         emptyContainer: {
           textStyle: "xs",
@@ -228,7 +228,7 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-1)",
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
-          "--selectable-list-item-padding-y": "3px",
+          "--selectable-list-item-padding-y": "4px",
           "--selectable-list-header-footer-padding-y": "7px",
         },
         groupLabel: {
@@ -255,13 +255,13 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-1\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-1\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
-          "--selectable-list-item-padding-y": "4px",
+          "--selectable-list-item-padding-y": "5px",
           "--selectable-list-header-footer-padding-y": "7px",
         },
         groupLabel: {
           textStyle: "base",
           paddingTop: "2",
-          paddingBottom: "3",
+          paddingBottom: "3.5",
         },
         emptyContainer: {
           textStyle: "base",

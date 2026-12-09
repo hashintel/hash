@@ -407,11 +407,11 @@ export const filterRecipe = sva({
     },
     errorIcon: {
       flexShrink: "0",
-      width: "[1em !important]",
-      minWidth: "[1em !important]",
-      height: "[1em !important]",
-      // Optically centers the icon on the first line of a wrapped message
-      marginTop: "[0.2em]",
+      width: "[round(1em, 2px) !important]",
+      minWidth: "[round(1em, 2px) !important]",
+      height: "[round(1em, 2px) !important]",
+      // Centres the icon on the first line of a wrapped message
+      marginTop: "[calc((1lh - round(1em, 2px)) / 2)]",
     },
     hintTrigger: {
       display: "flex",

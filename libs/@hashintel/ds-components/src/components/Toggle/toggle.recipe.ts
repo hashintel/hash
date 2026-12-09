@@ -72,7 +72,8 @@ export const styles = sva({
     },
     label: {
       fontWeight: "medium",
-      lineHeight: "[1]",
+      // An even line box, so the label centres on whole pixels beside the track
+      lineHeight: "[round(1em, 2px)]",
       color: "fg.heading",
 
       "&[data-disabled]": {

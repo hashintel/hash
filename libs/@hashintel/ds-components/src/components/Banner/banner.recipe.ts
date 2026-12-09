@@ -53,7 +53,7 @@ export const styles = sva({
       display: "flex",
       alignItems: "flex-start",
       flex: "1",
-      rowGap: "[6px]",
+      rowGap: "[8px]",
       columnGap: "[16px]",
       minWidth: "0",
       // Below a 500px banner width, let the actions wrap beneath the message
@@ -69,11 +69,12 @@ export const styles = sva({
       // Centres a line of text on the 24px row of the icon and buttons.
       paddingBlock: "[calc((24px - 1lh) / 2)]",
       // Gap between the stacked title / description / custom children.
-      "& > * + *": { marginTop: "[4px]" },
+      "& > * + *": { marginTop: "[2px]" },
     },
     title: {
       margin: "0",
       fontWeight: "semibold",
+      textStyle: "base",
       color: "var(--banner-text-color)",
     },
     description: {
@@ -84,6 +85,7 @@ export const styles = sva({
       display: "flex",
       alignItems: "center",
       gap: "[8px]",
+      rowGap: "[6px]",
     },
     dismiss: {
       display: "inline-flex",
