@@ -201,12 +201,6 @@ const make = <T extends Type.Any, Inputs>(
         return Reflect.get(target, property, receiver);
       }
 
-      if (typeof property === "string" && /^\d+$/u.test(property)) {
-        return make(
-          new ExpressionImpl(access(target[Binding], Number(property))),
-        );
-      }
-
       if (typeof property === "string") {
         return make(new ExpressionImpl(access(target[Binding], property)));
       }

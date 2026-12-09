@@ -127,6 +127,37 @@ describe("expression", () => {
     );
   });
 
+  test("digit_keys", () => {
+    expect.hasAssertions();
+    const record = Expression.fromJExpr<
+      Type.Struct<{
+        readonly "01": Type.PrimitiveInteger;
+        readonly "1": Type.PrimitiveString;
+        readonly "9007199254740993": Type.PrimitiveBoolean;
+      }>,
+      Inputs.Empty
+    >("record");
+    expect(compile(record["01"])).toBe(
+      '["::kernel::special_form::access","record","`01`"]',
+    );
+    expect(compile(record["1"])).toBe(
+      '["::kernel::special_form::access","record","`1`"]',
+    );
+    expect(compile(record["9007199254740993"])).toBe(
+      '["::kernel::special_form::access","record","`9007199254740993`"]',
+    );
+    const pair = Expression.fromJExpr<
+      Type.Tuple<readonly [Type.PrimitiveInteger, Type.PrimitiveString]>,
+      Inputs.Empty
+    >("pair");
+    expect(compile(pair[1])).toBe(
+      '["::kernel::special_form::access","pair","`1`"]',
+    );
+    expect(compile(pair.$project(1))).toBe(
+      '["::kernel::special_form::access","pair",{"#literal":1}]',
+    );
+  });
+
   test("unsafe_access", () => {
     expect.hasAssertions();
     const value = Expression.fromJExpr<Type.Unknown, Inputs.Empty>("value");
