@@ -15,6 +15,7 @@ import {
   pipe,
 } from "effect";
 
+import * as Prelude from "./prelude.ts";
 import * as Syntax from "./syntax.ts";
 
 import type * as Manifest from "./manifest.ts";
@@ -375,6 +376,11 @@ const imports: readonly ESTree.Statement[] = [
     source: "./Module.js",
     kind: "value",
   }),
+  Syntax.namespaceImport({
+    name: "Scope",
+    source: "./Scope.js",
+    kind: "value",
+  }),
   Syntax.namespaceImport({ name: "Type", source: "../Type.js", kind: "type" }),
   Syntax.namespaceImport({
     name: "Expression",
@@ -395,12 +401,25 @@ export interface Declarations {
   /** The number of signature interfaces. */
   readonly signatures: number;
   readonly skipped: readonly Skipped[];
+  readonly prelude: Prelude.Prelude;
 }
 
-/** One table per module that has a value with a descriptor. A value without one is in `skipped`. */
-export const fromManifest = (
-  modules: readonly Manifest.Module[],
-): Declarations => {
+/**
+ * One table per module that has a value with a descriptor, and the prelude over those tables.
+ *
+ * A value without a descriptor is in `skipped`.
+ */
+export const fromManifest = (lines: readonly Manifest.Line[]): Declarations => {
+  const [modules, entries] = Array.partition(
+    lines,
+    (line): Result.Result<Manifest.Module, Manifest.Import> => {
+      if (line.kind === "module") {
+        return Result.succeed(line);
+      }
+
+      return Result.fail(line);
+    },
+  );
   const tables = Array.map(modules, tableOf);
   const declared = Array.filter(tables, ({ values }) =>
     Array.isReadonlyArrayNonEmpty(values),
@@ -413,6 +432,19 @@ export const fromManifest = (
     // An alias has the path of the function it names, and a signature takes its name from that path.
     Array.dedupeWith((left, right) => left.id.name === right.id.name),
   );
+  const prelude = Prelude.fromImports({
+    imports: entries,
+    constantOf: ({ module, name }) =>
+      pipe(
+        declared,
+        Array.findFirst(
+          ({ path, values }) =>
+            path === module &&
+            Array.some(values, (value) => value.name === name),
+        ),
+        Option.map(({ path }) => camel(path)),
+      ),
+  });
 
   return {
     program: Syntax.program(
@@ -420,10 +452,12 @@ export const fromManifest = (
         imports,
         Array.map(signatures, Syntax.exported),
         Array.flatMap(declared, statementsOf),
+        prelude.statements,
       ]),
     ),
     modules: declared.length,
     signatures: signatures.length,
     skipped: Array.flatMap(tables, ({ skipped }) => skipped),
+    prelude,
   };
 };

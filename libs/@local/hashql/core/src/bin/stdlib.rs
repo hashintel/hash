@@ -1,9 +1,10 @@
-//! Writes the standard library's modules to stdout as JSON.
+//! Writes the standard library's modules and the prelude to stdout as JSON.
 //!
-//! The TypeScript SDK generates its module declarations from this output. Each line is one module,
-//! with its path and its items. A value item carries its type as a tree. A generic argument, a
-//! reference to it and a substitution for it name the argument by `id`, because two generics in one
-//! type can both call their argument `T`.
+//! The TypeScript SDK generates its module declarations from this output. Each line is one record,
+//! either a module with its path and its items, or an import of the prelude with the name it binds
+//! and the module, type or value it names. The type of a value item is a tree. A generic argument,
+//! a reference to it and a substitution for it name the argument by `id`, because two generics in
+//! one type can both call their argument `T`.
 #![feature(core_io)]
 
 use core::io;
@@ -13,10 +14,13 @@ use hashql_core::{
     heap::Heap,
     id::Id as _,
     module::{
-        Module, ModuleRegistry,
-        item::{IntrinsicItem, ItemKind},
+        Module, ModuleRegistry, Universe,
+        import::ImportReference,
+        item::{IntrinsicItem, Item, ItemKind},
         locals::TypeDef,
+        namespace::ModuleNamespace,
     },
+    symbol::Symbol,
     r#type::{
         TypeId,
         environment::Environment,
@@ -288,7 +292,7 @@ impl<'heap> Dump<'_, 'heap> {
     where
         W: io::Write,
     {
-        write!(writer, r#"{{"path":"#)?;
+        write!(writer, r#"{{"kind":"module","path":"#)?;
         writer.string(path)?;
 
         let mut children = Vec::new();
@@ -335,6 +339,50 @@ impl<'heap> Dump<'_, 'heap> {
 
         Ok(())
     }
+
+    fn import<W>(
+        &self,
+        writer: &mut Writer<W>,
+        name: Symbol<'heap>,
+        item: Item<'heap>,
+    ) -> io::Result<()>
+    where
+        W: io::Write,
+    {
+        let ancestors: Vec<_> = item.ancestors(self.registry).into_iter().collect();
+        let mut module = String::new();
+
+        // `ancestors` starts at the item's own module.
+        for ancestor in ancestors.iter().rev() {
+            module.push_str("::");
+            module.push_str(ancestor.name.as_str());
+        }
+
+        write!(writer, r#"{{"kind":"import","name":"#)?;
+        writer.string(name.as_str())?;
+
+        let universe = match item.kind.universe() {
+            Some(Universe::Type) => "type",
+            Some(Universe::Value) => "value",
+            None => {
+                module.push_str("::");
+                module.push_str(item.name.as_str());
+
+                write!(writer, r#","target":{{"kind":"module","path":"#)?;
+                writer.string(&module)?;
+
+                return writeln!(writer, "}}}}");
+            }
+        };
+
+        write!(writer, r#","target":{{"kind":"{universe}","module":"#)?;
+        writer.string(&module)?;
+
+        write!(writer, r#","name":"#)?;
+        writer.string(item.name.as_str())?;
+
+        writeln!(writer, "}}}}")
+    }
 }
 
 fn main() -> std::io::Result<()> {
@@ -362,6 +410,25 @@ fn main() -> std::io::Result<()> {
 
     for module in roots {
         dump.module(&mut writer, &format!("::{}", module.name.as_str()), module)?;
+    }
+
+    let mut namespace = ModuleNamespace::new(&registry);
+    namespace.import_prelude();
+
+    let mut imports: Vec<_> = namespace
+        .imports()
+        .into_iter()
+        .filter_map(|import| match import.item {
+            ImportReference::Item(item) => Some((import.name, item)),
+            // A binding names a local of a program, and the prelude has none.
+            ImportReference::Binding(_) => None,
+        })
+        .collect();
+    // The prelude imports the root modules in the order of the registry's hash map.
+    imports.sort_by(|(left, _), (right, _)| left.as_str().cmp(right.as_str()));
+
+    for (name, item) in imports {
+        dump.import(&mut writer, name, item)?;
     }
 
     Ok(())

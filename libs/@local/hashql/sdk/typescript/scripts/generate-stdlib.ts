@@ -1,13 +1,13 @@
 /**
  * Writes the SDK's module declarations for the HashQL standard library.
  *
- * The script prints the declarations from the manifest `hashql-stdlib` writes. It logs a value whose type the SDK's descriptors cannot spell, and writes no declaration for it.
+ * The script prints the declarations from the manifest `hashql-stdlib` writes. It logs a value whose type the SDK's descriptors cannot spell, and writes no declaration for it. The prelude binds each name whose value has a declaration, and the script logs the other names.
  *
  * @module
  */
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Effect, FileSystem, Stream } from "effect";
+import { Array, Effect, FileSystem, Record, Stream } from "effect";
 import { Ndjson } from "effect/encoding";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as oxc from "oxc-codegen";
@@ -27,13 +27,14 @@ const generate = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fs = yield* FileSystem.FileSystem;
 
-  const modules = yield* spawner
+  const lines = yield* spawner
     .streamString(manifest)
     .pipe(
-      Stream.pipeThroughChannel(Ndjson.decodeSchemaString(Manifest.Module)()),
+      Stream.pipeThroughChannel(Ndjson.decodeSchemaString(Manifest.Line)()),
       Stream.runCollect,
     );
-  const declarations = Declarations.fromManifest(modules);
+
+  const declarations = Declarations.fromManifest(lines);
   const { code } = yield* Effect.try(() =>
     oxc.printSync(declarations.program, { ts: true, indent: "  " }),
   );
@@ -41,13 +42,30 @@ const generate = Effect.gen(function* () {
   yield* fs.writeFileString(output, code);
 
   yield* Effect.logInfo(
-    `${declarations.modules} modules, ${declarations.signatures} signatures, ${declarations.skipped.length} skipped`,
+    `${declarations.modules} modules, ${declarations.signatures} signatures, ${declarations.skipped.length} skipped, ${declarations.prelude.bound} prelude names`,
   );
 
   yield* Effect.forEach(
     declarations.skipped,
     ({ item, reason }) =>
       Effect.logWarning(`skipped ${item}: ${reason.message}`),
+    { discard: true },
+  );
+
+  yield* Effect.forEach(
+    Record.toEntries(
+      Array.groupBy(
+        declarations.prelude.unbound,
+        ({ target }): string => target.kind,
+      ),
+    ),
+    ([kind, entries]) =>
+      Effect.logWarning(
+        `prelude ${kind} names without a declaration: ${Array.join(
+          Array.map(entries, ({ name }) => name),
+          " ",
+        )}`,
+      ),
     { discard: true },
   );
 });

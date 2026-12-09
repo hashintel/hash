@@ -146,8 +146,29 @@ export const Item = Schema.Union([
 export type Item = typeof Item.Type;
 
 export const Module = Schema.Struct({
+  kind: Schema.Literal("module"),
   path: Schema.String,
   items: Schema.Array(Item),
 });
 
 export interface Module extends Schema.Schema.Type<typeof Module> {}
+
+/** A name the prelude binds, and the module, type or value it names. */
+export const Import = Schema.Struct({
+  kind: Schema.Literal("import"),
+  name: Schema.String,
+  target: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("module"), path: Schema.String }),
+    Schema.Struct({
+      kind: Schema.Literals(["type", "value"]),
+      module: Schema.String,
+      name: Schema.String,
+    }),
+  ]),
+});
+
+export interface Import extends Schema.Schema.Type<typeof Import> {}
+
+export const Line = Schema.Union([Module, Import]);
+
+export type Line = typeof Line.Type;

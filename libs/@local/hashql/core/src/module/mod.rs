@@ -30,7 +30,7 @@ use crate::{
 };
 
 newtype! {
-    #[id(crate = crate)]
+    #[id(crate = crate, const)]
     pub struct ModuleId(u32 is 0..=0xFFFF_FF00)
 }
 
@@ -199,11 +199,7 @@ impl<'heap> ModuleRegistry<'heap> {
 
     /// Returns the module with the given id.
     #[must_use]
-    #[expect(
-        clippy::missing_const_for_fn,
-        reason = "indexing by `ModuleId` is not const"
-    )]
-    pub fn module(&self, id: ModuleId) -> Module<'heap> {
+    pub const fn module(&self, id: ModuleId) -> Module<'heap> {
         self.modules[id]
     }
 
@@ -379,12 +375,17 @@ impl<'heap> ModuleRegistry<'heap> {
     }
 
     #[must_use]
-    pub fn module_depth(&self, id: ModuleId) -> u32 {
+    pub const fn module_depth(&self, id: ModuleId) -> u32 {
         if id == ModuleId::ROOT {
             return 0;
         }
 
         self.modules[id].depth.get()
+    }
+
+    #[must_use]
+    pub fn roots(&self) -> impl IntoIterator<Item = ModuleId> {
+        self.root.values().copied()
     }
 }
 

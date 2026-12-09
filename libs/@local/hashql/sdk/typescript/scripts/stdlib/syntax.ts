@@ -49,6 +49,19 @@ export const member = (path: string): ESTree.Expression => {
   );
 };
 
+/** The expression `object[name]`. */
+export const element = (parts: {
+  readonly object: ESTree.Expression;
+  readonly name: string;
+}): ESTree.ComputedMemberExpression => ({
+  type: "MemberExpression",
+  object: parts.object,
+  property: string(parts.name),
+  optional: false,
+  computed: true,
+  ...span,
+});
+
 const typeName = (path: string): ESTree.TSTypeName => {
   const [head, ...rest] = String.split(path, ".");
 
@@ -157,13 +170,20 @@ export const typeOf = (name: string): ESTree.TSTypeQuery => ({
   ...span,
 });
 
-/** The type `this[name]`. */
-export const ownMember = (name: string): ESTree.TSIndexedAccessType => ({
+/** The type `object[name]`. */
+export const indexed = (parts: {
+  readonly object: ESTree.TSType;
+  readonly name: string;
+}): ESTree.TSIndexedAccessType => ({
   type: "TSIndexedAccessType",
-  objectType: { type: "TSThisType", ...span },
-  indexType: literal(name),
+  objectType: parts.object,
+  indexType: literal(parts.name),
   ...span,
 });
+
+/** The type `this[name]`. */
+export const ownMember = (name: string): ESTree.TSIndexedAccessType =>
+  indexed({ object: { type: "TSThisType", ...span }, name });
 
 export const conditional = (parts: {
   readonly check: ESTree.TSType;
