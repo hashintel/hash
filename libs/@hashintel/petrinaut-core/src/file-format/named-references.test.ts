@@ -540,6 +540,47 @@ describe("readNamedReferences", () => {
     ]);
   });
 
+  it("finds the port of an instance written with an id and referred to by its name", () => {
+    const written = writeNamedReferences(net());
+    const instanceId = toPetrinautId("an id a person gave the instance");
+    const { document, unresolved } = read({
+      ...written,
+      componentInstances: (
+        written.componentInstances as Record<string, unknown>[]
+      ).map((instance) => ({ id: instanceId, ...instance })),
+    });
+
+    expect(unresolved).toEqual([]);
+    expect(document.fusions?.[0]?.members[1]).toEqual({
+      kind: "componentPort",
+      componentInstanceId: instanceId,
+      portPlaceId: idOf("Machine", "place", "Done"),
+    });
+  });
+
+  it("gives a fusion the same id whenever its members name the same objects", () => {
+    const first = throughFile(net()).document.fusions?.[0]?.id;
+
+    expect(first).toBeDefined();
+    expect(throughFile(net()).document.fusions?.[0]?.id).toBe(first);
+  });
+
+  it("reads members that are no list of members without writing them out", () => {
+    // What a YAML file with aliases gives: thirty doublings of one list,
+    // which no schema has refused yet. Written out it is a billion items.
+    let members: unknown[] = [0, 0];
+    for (let doubling = 0; doubling < 30; doubling++) {
+      members = [members, members];
+    }
+    const file = { ...writeNamedReferences(net()), fusions: [{ members }] };
+
+    const fusion = read(file).document.fusions?.[0];
+
+    // Only what costs nothing to compare: a failure would print the list.
+    expect(typeof fusion?.id).toBe("string");
+    expect(fusion?.members.length).toBe(2);
+  });
+
   it("returns what is not a document as it is", () => {
     expect(readNamedReferences("places: [")).toEqual({
       document: "places: [",
