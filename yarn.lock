@@ -9460,8 +9460,10 @@ __metadata:
     "@effect/vitest": "catalog:"
     "@local/oxlint": "workspace:*"
     "@local/tsconfig": "workspace:*"
+    "@oxc-project/types": "npm:0.161.0"
     "@tsconfig/bases": "catalog:"
     effect: "catalog:"
+    oxc-codegen: "npm:0.161.0"
     oxlint: "catalog:"
     tsdown: "npm:0.23.0"
     typescript: "catalog:"
@@ -11301,6 +11303,13 @@ __metadata:
   version: 0.152.0
   resolution: "@oxc-parser/binding-win32-x64-msvc@npm:0.152.0"
   conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@oxc-project/types@npm:0.161.0":
+  version: 0.161.0
+  resolution: "@oxc-project/types@npm:0.161.0"
+  checksum: 10c0/2272648b7ef9b05dda3a06a3f2e43e64926636036d0d799be4f8ae0809fa49886f5bd530c71d6bda066e369e8a0dc3808ca0d5666e34d43aa9e98b167de5bf05
   languageName: node
   linkType: hard
 
@@ -33510,6 +33519,13 @@ __metadata:
     object-keys: "npm:^1.1.1"
     safe-push-apply: "npm:^1.0.0"
   checksum: 10c0/6dfeb3455bff92ec3f16a982d4e3e65676345f6902d9f5ded1d8265a6318d0200ce461956d6d1c70053c7fe9f9fe65e552faac03f8140d37ef0fdd108e67013a
+  languageName: node
+  linkType: hard
+
+"oxc-codegen@npm:0.161.0":
+  version: 0.161.0
+  resolution: "oxc-codegen@npm:0.161.0"
+  checksum: 10c0/3bd6df93f0130cc2dbe9e31ef986174f33b1fd81b5950c4f59a5fb544ecb5838268b870032ffa249fe7b3646dbcc9d6607009020924cccff00402e2a363dbb1a
   languageName: node
   linkType: hard
 

@@ -197,6 +197,16 @@ impl<'heap> ModuleRegistry<'heap> {
         partial.finish()
     }
 
+    /// Returns the module with the given id.
+    #[must_use]
+    #[expect(
+        clippy::missing_const_for_fn,
+        reason = "indexing by `ModuleId` is not const"
+    )]
+    pub fn module(&self, id: ModuleId) -> Module<'heap> {
+        self.modules[id]
+    }
+
     /// Looks up a root-level module by name.
     #[must_use]
     pub fn find_by_name(&self, name: Symbol<'heap>) -> Option<Module<'heap>> {
