@@ -6,7 +6,7 @@ use camino::Utf8PathBuf;
 use hashql_core::id::{Id as _, IdSlice, IdVec};
 use rand::{RngExt as _, SeedableRng as _};
 use rand_xoshiro::Xoshiro256PlusPlus;
-use smallvec::smallvec;
+use smallvec::SmallVec;
 use zerocopy::{LE, U64};
 
 use super::{Admission, PriorMode, RunnerOptions, probe_rng, run};
@@ -90,7 +90,7 @@ fn dataset() -> MemoryDataset {
 
             Node {
                 id: U64::<LE>::new(row as u64),
-                ontology: smallvec![OntologyRowId::from_usize(row & 1)],
+                ontology: SmallVec::from([OntologyRowId::from_usize(row & 1)]),
                 embedding: Cow::Owned(BoxedVecN::new(&VecN::new(components))),
                 confidence: None,
             }
@@ -101,7 +101,7 @@ fn dataset() -> MemoryDataset {
         id: U64::<LE>::new(100),
         source: NodeRowId::new(0),
         target: NodeRowId::new(1),
-        ontology: smallvec![OntologyRowId::new(2)],
+        ontology: SmallVec::from([OntologyRowId::new(2)]),
         embedding: None,
         confidence: None,
         source_confidence: None,
@@ -111,15 +111,15 @@ fn dataset() -> MemoryDataset {
     let ontology = vec![
         Ontology {
             id: U64::<LE>::new(0),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(1),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(2),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
     ];
 
