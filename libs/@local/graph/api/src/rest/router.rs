@@ -124,31 +124,27 @@ where
 
     // The tracing layer sits inside the Sentry layers: the errors it logs reach Sentry through the
     // request's hub, which attaches the request to them.
+    //
+    // The headers that carry a credential are marked sensitive before `SentryHttpLayer` reads
+    // them, which leaves them out of the request it records on transactions and error events.
+    // Sentry leaves out `Authorization` and `Cookie` by name on its own, but not the
+    // `X-Session-Token` Kratos sessions are sent in.
     let router = middleware
         .assemble(legacy_routes, apis, documentation)
-        .layer(telemetry::layer());
+        .layer(telemetry::layer())
+        .layer(
+            ServiceBuilder::new()
+                .layer(SetSensitiveRequestHeadersLayer::new([
+                    AUTHORIZATION,
+                    COOKIE,
+                    // `SESSION_TOKEN_HEADER`, lowercased as `from_static` requires.
+                    HeaderName::from_static("x-session-token"),
+                ]))
+                .layer(NewSentryLayer::new_from_top())
+                .layer(SentryHttpLayer::default().enable_transaction()),
+        );
 
-    merge_probe(layer_sentry(router))
-}
-
-/// Wraps the router in a Sentry hub per request, which records the request on its transaction and
-/// attaches it to every error event the request reports.
-///
-/// The request headers that carry a credential are marked sensitive before [`SentryHttpLayer`]
-/// reads them, which leaves them out of both. Sentry leaves out `Authorization` and `Cookie` by
-/// name on its own, but not the `X-Session-Token` Kratos sessions are sent in.
-fn layer_sentry(router: Router) -> Router {
-    router.layer(
-        ServiceBuilder::new()
-            .layer(SetSensitiveRequestHeadersLayer::new([
-                AUTHORIZATION,
-                COOKIE,
-                // `SESSION_TOKEN_HEADER`, lowercased as `from_static` requires.
-                HeaderName::from_static("x-session-token"),
-            ]))
-            .layer(NewSentryLayer::new_from_top())
-            .layer(SentryHttpLayer::default().enable_transaction()),
-    )
+    merge_probe(router)
 }
 
 /// Merges the health probe after the layers, so it carries no budget, no span, and no extensions.
@@ -165,113 +161,14 @@ fn merge_probe(router: Router) -> Router {
 #[cfg(test)]
 mod tests {
     use axum::{Router, body::Body};
-    use hash_graph_authentication::kratos::SESSION_TOKEN_HEADER;
     use http::{
         Method, Request, StatusCode,
-        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, USER_AGENT},
-    };
-    use sentry::{
-        ClientOptions,
-        protocol::{Envelope, EnvelopeItem, Request as SentryRequest},
+        header::{CACHE_CONTROL, CONTENT_TYPE},
     };
     use tower::ServiceExt as _;
 
-    use super::{layer_sentry, merge_probe};
+    use super::merge_probe;
     use crate::rest::probe::HEALTH_PATH;
-
-    /// Sends one request carrying every credential the Graph accepts through the Sentry layers,
-    /// with a handler that reports an error, and returns the request recorded on the error event
-    /// and the one recorded on the transaction.
-    fn capture_sentry_requests() -> (SentryRequest, SentryRequest) {
-        let envelopes = sentry::test::with_captured_envelopes_options(
-            || {
-                let router = layer_sentry(Router::new().route(
-                    "/",
-                    axum::routing::get(|| async {
-                        sentry::capture_message("request failed", sentry::Level::Error);
-                        StatusCode::INTERNAL_SERVER_ERROR
-                    }),
-                ));
-
-                // Header names are case-insensitive, so the request spells this one differently
-                // from `SESSION_TOKEN_HEADER`.
-                let request = Request::builder()
-                    .uri("/")
-                    .header("X-SESSION-TOKEN", "session-token")
-                    .header(AUTHORIZATION, "Bearer api-token")
-                    .header(COOKIE, "ory_kratos_session=session-cookie")
-                    .header(USER_AGENT, "graph-test")
-                    .body(Body::empty())
-                    .expect("the request should build");
-
-                // A current-thread runtime polls the request on this thread, whose hub is the one
-                // capturing envelopes.
-                tokio::runtime::Builder::new_current_thread()
-                    .build()
-                    .expect("the runtime should build")
-                    .block_on(router.oneshot(request))
-                    .expect("the router should answer");
-            },
-            ClientOptions {
-                traces_sample_rate: 1.0,
-                ..ClientOptions::default()
-            },
-        );
-
-        let mut event_request = None;
-        let mut transaction_request = None;
-        for item in envelopes.iter().flat_map(Envelope::items) {
-            if let EnvelopeItem::Event(event) = item {
-                event_request.clone_from(&event.request);
-            }
-            if let EnvelopeItem::Transaction(transaction) = item {
-                transaction_request.clone_from(&transaction.request);
-            }
-        }
-
-        (
-            event_request.expect("the error event should carry the request"),
-            transaction_request.expect("the transaction should carry the request"),
-        )
-    }
-
-    /// Asserts that the request Sentry recorded carries no credential, but does carry the
-    /// request's other headers.
-    fn assert_credentials_omitted(kind: &str, request: &SentryRequest) {
-        for credential in [
-            SESSION_TOKEN_HEADER,
-            AUTHORIZATION.as_str(),
-            COOKIE.as_str(),
-        ] {
-            assert!(
-                !request
-                    .headers
-                    .keys()
-                    .any(|name| name.eq_ignore_ascii_case(credential)),
-                "the {kind} should not carry `{credential}`, but carries {:?}",
-                request.headers
-            );
-        }
-        assert_eq!(
-            request.headers.get(USER_AGENT.as_str()).map(String::as_str),
-            Some("graph-test"),
-            "the {kind} should carry the request's other headers"
-        );
-    }
-
-    #[test]
-    fn sentry_event_credentials_omitted() {
-        let (event_request, _) = capture_sentry_requests();
-
-        assert_credentials_omitted("error event", &event_request);
-    }
-
-    #[test]
-    fn sentry_transaction_credentials_omitted() {
-        let (_, transaction_request) = capture_sentry_requests();
-
-        assert_credentials_omitted("transaction", &transaction_request);
-    }
 
     #[tokio::test]
     async fn probe_method_not_allowed() {

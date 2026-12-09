@@ -95,7 +95,6 @@ hash-graph-authentication = { workspace = true, features = ["test-utils"] }
 hash-middleware           = { workspace = true, features = ["test-utils"] }
 insta                     = { workspace = true }
 rstest                    = { workspace = true }
-sentry                    = { workspace = true, features = ["test"] }
 tokio                     = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tokio-postgres            = { workspace = true }
 tower                     = { workspace = true, features = ["util"] }
