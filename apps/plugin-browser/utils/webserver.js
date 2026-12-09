@@ -38,6 +38,7 @@ const server = new WebpackDevServer(
     hot: false,
     liveReload: false,
     client: false,
+    host: "localhost",
     port,
     static: {
       directory: path.join(__dirname, "../build"),
@@ -48,7 +49,6 @@ const server = new WebpackDevServer(
     headers: {
       "Access-Control-Allow-Origin": "*",
     },
-    allowedHosts: "all",
   },
   compiler,
 );

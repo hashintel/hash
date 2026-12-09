@@ -46,6 +46,7 @@
         "harpc-wire-protocol",
         "hash-codec",
         "hash-codegen",
+        "hash-doc-mermaid",
         "hashql-ast",
         "hashql-core",
         "hashql-diagnostics",

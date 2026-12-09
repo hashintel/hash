@@ -17,11 +17,11 @@ jobs:
     name: Lint
     permissions:
       contents: read
-    uses: hashintel/actions/.github/workflows/preflight-lint.yml@60db780b37434c6b8308b1c36000fde2d03bae60 # main
+    uses: hashintel/actions/.github/workflows/preflight-lint.yml@7c3b86d6a274ba00dba87ea34f7f36de8cd1f110 # main
 
   dependencies:
     name: Dependencies
     permissions:
       contents: read
       pull-requests: write # Dependency review comments its summary on the PR
-    uses: hashintel/actions/.github/workflows/preflight-dependencies.yml@60db780b37434c6b8308b1c36000fde2d03bae60 # main
+    uses: hashintel/actions/.github/workflows/preflight-dependencies.yml@7c3b86d6a274ba00dba87ea34f7f36de8cd1f110 # main

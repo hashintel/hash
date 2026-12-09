@@ -55,25 +55,6 @@ const sliderRowStyle = css({
   alignItems: "center",
   gap: "2",
 });
-const speedStyle = css({
-  flex: "1",
-  minWidth: "[0]",
-  '&:not([data-disabled]) [data-part="control"], &:not([data-disabled]) [data-part="thumb"]':
-    {
-      cursor: "pointer",
-    },
-  '& [data-part="label"]': {
-    position: "absolute",
-    width: "[1px]",
-    height: "[1px]",
-    padding: "[0]",
-    margin: "[-1px]",
-    overflow: "hidden",
-    clip: "[rect(0, 0, 0, 0)]",
-    whiteSpace: "nowrap",
-    borderWidth: "[0]",
-  },
-});
 const speedTextStyle = css({
   minWidth: "[34px]",
   color: "neutral.s80",
@@ -350,15 +331,18 @@ export const AudioSettings = ({
             <span className={labelStyle}>Speed</span>
             <div className={sliderRowStyle}>
               <Slider
-                className={speedStyle}
-                label="Speed"
+                aria-label="Speed"
                 disabled={disabled}
                 min={0.25}
                 max={1.5}
                 step={0.05}
+                size="xs"
+                tone="brand"
+                formatValue={(speed) => `${speed.toFixed(2)}×`}
                 value={settings.speed}
-                onChange={actions.setSpeed}
-                variant="plain"
+                onDrag={(speed) => {
+                  actions.setSpeed?.(speed);
+                }}
               />
               <span aria-hidden="true" className={speedTextStyle}>
                 {settings.speed.toFixed(2)}×

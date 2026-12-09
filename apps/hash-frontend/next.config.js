@@ -111,6 +111,11 @@ export default withSentryConfig(
           destination: "/notifications",
           permanent: false,
         },
+        {
+          source: "/dashboards",
+          destination: "/",
+          permanent: false,
+        },
         // Kratos sends browsers to its `/self-service/<flow>/browser` endpoints
         // on this origin, because `SERVE_PUBLIC_BASE_URL` points here, but the
         // frontend has no such routes. Next.js passes the query through, so

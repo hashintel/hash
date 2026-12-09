@@ -6,6 +6,7 @@ import type {
   IntegrationFlowActionDefinitionId,
 } from "./action-definitions.js";
 import type { Aggregation } from "./aggregation.js";
+import type { Category } from "./category.js";
 import type { FilterCondition } from "./filter-condition.js";
 import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
@@ -121,6 +122,7 @@ export type PayloadKindValues = {
   ActorType: ActorTypeDataType;
   Aggregation: Aggregation;
   Boolean: boolean;
+  Category: Category;
   Date: string; // e.g. "2025-01-01"
   /** An ISO 8601 instant with `Z` or an offset, e.g. "2026-10-16T14:00:00Z" */
   DateTime: string;
@@ -180,6 +182,7 @@ export const payloadKindTraits = {
   ActorType: { primitive: "text" },
   Aggregation: { primitive: null },
   Boolean: { primitive: "boolean" },
+  Category: { primitive: null },
   Date: { primitive: "date" },
   DateTime: { primitive: "datetime" },
   Duration: { primitive: null },
@@ -520,6 +523,8 @@ export type InputDefinition = {
   array: boolean;
   required: boolean;
   default?: Payload;
+  /** The author must save this input on the step; runtime sources cannot supply it. */
+  constantOnly?: boolean;
   /**
    * How much room a value typed for it takes in the editor, where its kind doesn't settle that (see `getInputSize`).
    * Only the editor reads it.
@@ -590,11 +595,14 @@ export type ActionStepCheck = (params: {
   step: ActionStepDefinition<string>;
   /** The kind of the value connected to an input of the step, or `null` if it isn't connected or doesn't resolve. */
   getInputKind: (inputName: string) => PayloadKind | null;
-  /** Reports a problem with an input, or with the part of its source at `pathInSource`, e.g. `["payload", "value", "limit"]`. */
+  /**
+   * Reports a problem with an input, or with the part of its source at `pathInSource`, e.g. `["payload", "value", "limit"]`.
+   * It's an `invalidInput`, unless `missing` says the input is required and not given.
+   */
   report: (
     inputName: string,
     message: string,
-    pathInSource?: (string | number)[],
+    options?: { pathInSource?: (string | number)[]; missing?: boolean },
   ) => void;
 }) => void;
 

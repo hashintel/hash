@@ -342,7 +342,7 @@ Use read arcs when a transition needs to inspect shared state, permission tokens
 
 ## Diagnostics
 
-The **Diagnostics** tab in the bottom panel shows problems in your code (dynamics, firing rate, kernels, visualizers), grouped by entity. Click a diagnostic to select the relevant entity and see the problem in context.
+The **Diagnostics** tab in the bottom panel shows problems in your code (dynamics, firing rate, kernels, visualizers), grouped by entity. Click a diagnostic to open the code it is in: the entity is selected, its [code section fills the Properties Panel](code-editor.md#fill-the-panel), and the cursor is where the problem starts, with that line in view.
 
 Above the problems, the tab reads [the class of the net](simulation.md#the-class-of-a-net): whether it is timed, how it is coloured and whether it is stochastic.
 

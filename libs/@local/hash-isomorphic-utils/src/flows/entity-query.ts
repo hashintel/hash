@@ -33,6 +33,6 @@ export const checkQueryInput: ActionStepCheck = ({ step, report }) => {
   const error = validateQueryLimit(limit);
 
   if (error) {
-    report("query", error, ["payload", "value", "limit"]);
+    report("query", error, { pathInSource: ["payload", "value", "limit"] });
   }
 };

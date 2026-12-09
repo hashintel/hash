@@ -2,7 +2,8 @@
   "package": "harpc-codec",
   "dependencies": [
     "error-stack",
-    "harpc-types"
+    "harpc-types",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "doc:dependency-diagram": {

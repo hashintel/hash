@@ -15,10 +15,12 @@ import { EventTimeControls } from "./event-time-controls";
 import type { EventPlaybackContextValue } from "../../../../../react/event-playback/context";
 import type { RunClock, RunContinuity } from "@hashintel/petrinaut-core";
 
+const setTime = vi.fn<(time: number) => void>();
 const stepToEvent = vi.fn<(direction: -1 | 1) => void>();
 
 afterEach(() => {
   cleanup();
+  setTime.mockClear();
   stepToEvent.mockClear();
 });
 
@@ -32,26 +34,33 @@ const playback = (time: number, coveredTime: number) =>
       speed: 1,
       mode: "computeBuffer",
     }),
-    setTime: () => {},
+    setTime,
     stepToEvent,
   }) as unknown as EventPlaybackContextValue;
 
 const renderControls = (
   clock: RunClock,
   continuity: RunContinuity = clock === "steps" ? "discrete" : "continuous",
+  {
+    coveredTime = 12,
+    showEventSteppers,
+  }: { coveredTime?: number; showEventSteppers?: boolean } = {},
 ) =>
   render(
     <SimulationContext
       value={{ ...DEFAULT_SIMULATION_CONTEXT, clock, continuity }}
     >
-      <EventPlaybackContext value={playback(3.4, 12)}>
-        <EventTimeControls disabled={false} />
+      <EventPlaybackContext value={playback(3.4, coveredTime)}>
+        <EventTimeControls
+          disabled={false}
+          showEventSteppers={showEventSteppers}
+        />
       </EventPlaybackContext>
     </SimulationContext>,
   );
 
 describe("EventTimeControls", () => {
-  it("reads a timed run in seconds, with a scrubber that lands anywhere", () => {
+  it("reads a timed run in seconds, with a scrubber that stops between them", () => {
     renderControls("time");
 
     expect(
@@ -62,13 +71,15 @@ describe("EventTimeControls", () => {
     const slider = screen.getByRole("slider", {
       name: "Viewed simulation time",
     });
-    expect(slider.getAttribute("step")).toBe("any");
+    expect(slider.getAttribute("aria-valuenow")).toBe("3.4");
+    expect(slider.getAttribute("aria-valuemax")).toBe("12");
+    expect(slider.getAttribute("aria-valuetext")).toBe("3.400 seconds");
     expect(
       screen.getByRole("button", { name: "Go to the next event" }),
     ).toBeTruthy();
   });
 
-  it("reads an untimed run in steps, with a scrubber that moves a step at a time", () => {
+  it("reads an untimed run in steps, with a scrubber that rests on the step reached", () => {
     renderControls("steps");
 
     const readout = screen.getByRole("timer", {
@@ -76,9 +87,9 @@ describe("EventTimeControls", () => {
     });
     expect(readout.textContent).toBe("Step 3of 12");
     const slider = screen.getByRole("slider", { name: "Viewed step" });
-    expect(slider.getAttribute("step")).toBe("1");
     // Between two steps the thumb is on the one reached, as the readout is.
-    expect((slider as HTMLInputElement).value).toBe("3");
+    expect(slider.getAttribute("aria-valuenow")).toBe("3");
+    expect(slider.getAttribute("aria-valuetext")).toBe("step 3");
     expect(
       screen.getByRole("button", { name: "Go to the next step" }),
     ).toBeTruthy();
@@ -96,9 +107,15 @@ describe("EventTimeControls", () => {
     fireEvent.keyDown(slider, { key: "ArrowRight" });
     fireEvent.keyDown(slider, { key: "ArrowLeft" });
     expect(stepToEvent.mock.calls).toEqual([[1], [-1]]);
-    // The other keys are the range's own: Home and End go to its ends.
+    expect(setTime).not.toHaveBeenCalled();
+    // Home and End are the slider's own, and go to its ends.
     fireEvent.keyDown(slider, { key: "End" });
     expect(stepToEvent).toHaveBeenCalledTimes(2);
+    expect(setTime.mock.calls).toEqual([[12]]);
+    // A page key jumps a tenth of the run, to rest on the firing reached.
+    fireEvent.keyDown(slider, { key: "PageUp" });
+    expect(stepToEvent).toHaveBeenCalledTimes(2);
+    expect(setTime.mock.calls[1]?.[0]).toBeCloseTo(4.6);
   });
 
   it("leaves the arrow keys of a continuous run to the scrubber", () => {

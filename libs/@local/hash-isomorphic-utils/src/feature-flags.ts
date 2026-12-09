@@ -16,6 +16,10 @@ export const featureFlags = [
    */
   "notes",
   /**
+   * Whether the Favorites sidebar section and the "Add to favorites" menu item are shown
+   */
+  "favorites",
+  /**
    * Whether workers are enabled (if 'ai' is disabled, 'goals' and AI-related flow steps will not be present)
    */
   "workers",

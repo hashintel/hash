@@ -3,6 +3,7 @@
   "dependencies": [
     "error-stack",
     "hash-crypto",
+    "hash-doc-mermaid",
     "hash-graph-migrations-macros",
     "hash-graph-postgres-store",
     "hash-telemetry"

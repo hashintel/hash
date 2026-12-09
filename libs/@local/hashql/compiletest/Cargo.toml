@@ -19,7 +19,8 @@ hashql-syntax-jexpr = { workspace = true, public = true }
 # Public third-party dependencies
 
 # Private workspace dependencies
-error-stack = { workspace = true }
+error-stack      = { workspace = true }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 ansi-to-tui        = { workspace = true }
@@ -35,7 +36,6 @@ ratatui            = { workspace = true, features = ["unstable-rendered-line-inf
 rayon              = { workspace = true }
 serde              = { workspace = true }
 similar-asserts    = { workspace = true }
-simple-mermaid     = { workspace = true }
 toml               = { workspace = true, features = ["parse", "serde"] }
 tracing            = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["ansi", "env-filter", "fmt", "json"] }

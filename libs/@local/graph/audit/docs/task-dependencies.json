@@ -1,6 +1,7 @@
 {
   "package": "hash-graph-audit",
   "dependencies": [
+    "hash-doc-mermaid",
     "type-system"
   ],
   "tasks": {

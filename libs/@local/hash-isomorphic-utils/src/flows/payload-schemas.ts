@@ -199,6 +199,10 @@ export const payloadKindSchemas = {
     }),
   ]),
   Boolean: z.boolean(),
+  Category: z.object({
+    name: z.string(),
+    description: z.string().optional(),
+  }),
   Date: z.string().refine(isIsoDate, {
     message: "Expected an ISO calendar date (YYYY-MM-DD)",
   }),
