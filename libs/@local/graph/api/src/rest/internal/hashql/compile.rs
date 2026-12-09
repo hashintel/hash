@@ -41,6 +41,18 @@ const COMPILE_STACK_RED_ZONE: usize = 4 * 1024 * 1024;
 /// [`COMPILE_STACK_RED_ZONE`] free.
 const COMPILE_STACK_SIZE: usize = 8 * 1024 * 1024;
 
+struct Drain;
+
+impl Default for Drain {
+    fn default() -> Self {
+        Self
+    }
+}
+
+impl<T> Extend<T> for Drain {
+    fn extend<I: IntoIterator<Item = T>>(&mut self, _: I) {}
+}
+
 pub(crate) struct CodeCompilationArtifact<'heap> {
     pub assignment: DefIdVec<Option<ExecutionAnalysisResidual<&'heap Heap>>, &'heap Heap>,
 
@@ -94,7 +106,7 @@ impl<'heap> Compilation<'heap> {
         let scope = scratch.as_mut_scope();
 
         let Success {
-            value: (mut ast, inputs),
+            value: (mut ast, mut inputs),
             advisories,
         } = Status::zip(query, inputs).map_category(HashQlDiagnosticCategory::JExpr)?;
 
@@ -102,13 +114,19 @@ impl<'heap> Compilation<'heap> {
         let modules = ModuleRegistry::new(&env);
 
         // Lower the AST
+        let value_status = scope.scoped(|scope| {
+            hashql_ast::lower::lower(sym::path::main, &mut ast, &env, &modules, scope)
+        });
+
+        let inputs_status = inputs
+            .iter_mut()
+            .map(|(_, input)| scope.scoped(|scope| hashql_ast::lower::lower_value(input, scope)))
+            .collect_status::<Drain>();
+
         let Success {
-            value: types,
+            value: (types, Drain),
             advisories,
-        } = scope
-            .scoped(|scope| {
-                hashql_ast::lower::lower(sym::path::main, &mut ast, &env, &modules, scope)
-            })
+        } = Status::zip(value_status, inputs_status)
             .map_category(|category| {
                 HashQlDiagnosticCategory::Ast(AstDiagnosticCategory::Lowering(category))
             })
