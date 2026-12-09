@@ -287,24 +287,31 @@ const renderTexts = async (): Promise<{
     texts.set(`${name} description`, description);
     texts.set(`${name} input`, JSON.stringify(inputJsonSchema(input) ?? null));
   }
-  for (const skill of mounted.skills) {
-    if (skill.packaged === true) {
-      for (const path of skillFiles[skill.name as keyof typeof skillFiles])
-        texts.set(
-          `${skill.name} skill ${path}`,
-          await readFile(
-            new URL(`./skills/${skill.name}/${path}`, import.meta.url),
-            "utf8",
-          ),
-        );
-      continue;
-    }
-    texts.set(`${skill.name} skill SKILL.md`, String(skill.instructions));
-    for (const [path, content] of Object.entries(
-      isRecord(skill.files) ? skill.files : {},
-    ))
-      texts.set(`${skill.name} skill ${path}`, String(content));
-  }
+  const skillTexts = await Promise.all(
+    mounted.skills.map(async (skill): Promise<(readonly [string, string])[]> =>
+      skill.packaged === true
+        ? Promise.all(
+            skillFiles[skill.name as keyof typeof skillFiles].map(
+              async (path) =>
+                [
+                  `${skill.name} skill ${path}`,
+                  await readFile(
+                    new URL(`./skills/${skill.name}/${path}`, import.meta.url),
+                    "utf8",
+                  ),
+                ] as const,
+            ),
+          )
+        : [
+            [`${skill.name} skill SKILL.md`, String(skill.instructions)],
+            ...Object.entries(isRecord(skill.files) ? skill.files : {}).map(
+              ([path, content]) =>
+                [`${skill.name} skill ${path}`, String(content)] as const,
+            ),
+          ],
+    ),
+  );
+  for (const [where, text] of skillTexts.flat()) texts.set(where, text);
   return { toolNames: mounted.tools.map(({ name }) => name), texts };
 };
 

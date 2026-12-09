@@ -25,7 +25,10 @@ const collect = async (stream: ReturnType<Provider["streamSimple"]>) => {
 
 /** Admit one response of `calls` as the server does, with its rules. */
 const admit = async (
-  calls: readonly (readonly [name: string, input: Record<string, unknown>])[],
+  calls: readonly (readonly [
+    name: string,
+    input: Parameters<typeof fauxToolCall>[1],
+  ])[],
 ) => {
   const faux = fauxProvider({
     provider: "anthropic",

@@ -62,7 +62,7 @@ interface LedgerCall {
    * that has not settled, if any. A response's steps run in order, so only a
    * sibling in the same proposal can still be running.
    */
-  readonly unsettledEarlierTool?: string;
+  readonly unsettledEarlierTool: string | undefined;
   /** The user message the call followed, which anchors its records' turn. */
   readonly turn?: Turn;
 }
@@ -175,17 +175,12 @@ const ledgerEvents = (history: LedgerHistory): LedgerEvent[] => {
         : [];
     });
     return parts.map((part, index): LedgerEvent => {
-      const unsettledEarlier = parts
+      const unsettledEarlierTool = parts
         .slice(0, index)
-        .find((earlier) => !isSettled(earlier));
-      return {
-        kind: "call",
-        part,
-        ...(unsettledEarlier === undefined
-          ? {}
-          : { unsettledEarlierTool: unsettledEarlier.toolName }),
-        ...(turn === undefined ? {} : { turn }),
-      };
+        .find((earlier) => !isSettled(earlier))?.toolName;
+      return turn === undefined
+        ? { kind: "call", part, unsettledEarlierTool }
+        : { kind: "call", part, unsettledEarlierTool, turn };
     });
   });
 };
