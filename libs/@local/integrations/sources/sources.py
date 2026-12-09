@@ -16,6 +16,7 @@
     uv run sources.py check
     uv run sources.py tree github
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
+    uv run sources.py compare
 
 `pin`, `inventory` and `generate` are done by the code for the vendor's kind of API, which
 `vendor.yaml` names. `check` generates again and compares, for every kind. `run` reads the source
@@ -27,7 +28,7 @@ import importlib
 from pathlib import Path
 
 import yaml
-from common import check, run, selection, source_file
+from common import check, compare, run, selection, source_file
 from common.vendor import VENDORS, Vendor
 
 SECRET = {"metavar": "VARIABLE", "help": "the environment variable that holds a key or token"}
@@ -81,8 +82,19 @@ def arguments_of() -> argparse.Namespace:
     collect.add_argument("--selection", type=Path, help="a selection file; see the tree step")
     collect.add_argument("--data-dir", type=Path, help="keep the collected data in this folder")
     collect.add_argument("--version", **VERSION)
+
+    compared = steps.add_parser(
+        "compare", help="compare what each node collects alone with the whole collection"
+    )
+    compared.add_argument(
+        "vendor", nargs="?", help="the vendor to compare; every vendor when omitted"
+    )
+    compared.add_argument(
+        "--rows", type=int, default=10, help="how many rows of every list are collected"
+    )
+    compared.add_argument("--version", **VERSION)
     arguments = parser.parse_args()
-    if arguments.step == "check" and arguments.version and not arguments.vendor:
+    if arguments.step in {"check", "compare"} and arguments.version and not arguments.vendor:
         parser.error("--version needs the name of a vendor")
     return arguments
 
@@ -108,6 +120,9 @@ def main() -> None:
         return
     if arguments.step == "check":
         check.main(arguments)
+        return
+    if arguments.step == "compare":
+        compare.main(arguments)
         return
     if arguments.step == "tree":
         print_tree(arguments)

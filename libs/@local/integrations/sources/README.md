@@ -107,7 +107,7 @@ A reference says that a column of one table holds the key of a row of another ta
 
 ## Tests
 
-There are three checks.
+There are four checks.
 
 ### On the definitions
 
@@ -181,6 +181,38 @@ It does not ensure:
 - **That every field of a response is declared.** For REST, a field that the file does not declare is dropped without a report.
 - **That deletions at the vendor are noticed.**
 
+### A part against the whole
+
+```sh
+GITHUB_TOKEN=$(gh auth token) uv run sources.py compare
+```
+
+It needs real keys and is run locally, not in CI. `compare.yaml` names the tenant of each vendor and the variable that holds its key. A vendor whose variable is not set is skipped. Both vendors with a key take about two minutes.
+
+- **The whole first.** Everything is collected once, the first ten rows of every list, and the vendor's answers are kept in memory.
+- **Then every node of the tree alone,** from the kept answers. The vendor is not asked again, so the data cannot change in between.
+- **`--rows`** sets how many rows of every list are collected.
+
+```text
+github: collecting the first 10 rows of every list
+  the whole: 359 rows in 20 tables, 70 requests
+  issues                                             10 rows,    1 requests: all in the whole
+  issues/users                                       11 rows,    1 requests: all in the whole
+  pull_requests/pull_request_reviews                 83 rows,   11 requests: all in the whole
+```
+
+It ensures, for every node:
+
+- **Its rows are rows of the whole,** with the same values. Otherwise the columns that differ are named.
+- **Nothing is only there when everything is selected.** The nodes that fill a table give, together, every row that the whole holds.
+- **It sends no request that the whole did not send.**
+
+It does not ensure:
+
+- **That a node stores no rows of another node of the same table.** Such rows are rows of the whole too. The check on the definitions covers which lists are read and which tables are stored.
+- **Anything about a second collection,** or about a node that is ticked later.
+- **Anything about the rows after the first ones.**
+
 ## Reference
 
 ### The source file
@@ -240,7 +272,8 @@ A REST table is filled in one of three ways, and the source file states which. T
 ### Layout
 
 ```text
-sources.py      the one command: pin, inventory, generate, check, run
+sources.py      the one command: pin, inventory, generate, check, run, compare
+compare.yaml    the tenant that each vendor is compared with
 common/         the same for every source
 kinds/          one folder per kind of API, each with the same four parts
   graphql/      pin, inventory, generate, fetcher
@@ -248,7 +281,7 @@ kinds/          one folder per kind of API, each with the same four parts
 vendors/        one folder per vendor: vendor.yaml and what is generated from it
 ```
 
-`vendor.yaml` names the vendor's kind under `api`. `sources.py` hands `pin`, `inventory` and `generate` to that kind's file of the same name. `check` and `run` are the same code for every kind. A fetcher turns a source file and what a tenant brings into a dlt source, and from there dlt collects.
+`vendor.yaml` names the vendor's kind under `api`. `sources.py` hands `pin`, `inventory` and `generate` to that kind's file of the same name. `check`, `run` and `compare` are the same code for every kind. A fetcher turns a source file and what a tenant brings into a dlt source, and from there dlt collects.
 
 ### Open
 
