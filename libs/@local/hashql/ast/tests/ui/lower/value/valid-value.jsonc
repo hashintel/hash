@@ -1,0 +1,28 @@
+//@ run: pass
+//@ description: A standalone compound value with unique struct field names passes value lowering.
+{
+  "#struct": {
+    "name": { "#literal": "Alice" },
+    "items": {
+      "#list": [
+        {
+          "#struct": {
+            "name": { "#literal": "nested" },
+            "count": { "#literal": 2 }
+          }
+        }
+      ]
+    },
+    "pair": {
+      "#tuple": [
+        { "#literal": true },
+        { "#literal": null }
+      ]
+    },
+    "meta": {
+      "#dict": {
+        "key": { "#literal": "value" }
+      }
+    }
+  }
+}

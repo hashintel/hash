@@ -1,0 +1,13 @@
+//@ run: pass
+//@ description: Struct literals with unique field names pass data invariant verification, including nested structs that reuse outer field names.
+{
+  "#struct": {
+    "a": { "#literal": 1 },
+    "b": {
+      "#struct": {
+        "a": { "#literal": 2 },
+        "c": { "#literal": 3 }
+      }
+    }
+  }
+}
