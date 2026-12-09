@@ -274,9 +274,66 @@ describe("Brunch tool presentation", () => {
           changes: [
             { status: "applied", title: "Added place Queue" },
             { status: "applied", title: "Added transition Serve" },
-            { status: "unchanged", reason: "Already gone." },
+            { status: "applied", title: "Removed place Old" },
           ],
           ledger: { status: "recorded", ids: ["r1"] },
+        }),
+      ),
+    ).toEqual({ title: "Changed the net", detail: "3 changes" });
+  });
+
+  test("presents a net_change whose changes all left the net as it was as one that did not change it, without saying why", () => {
+    expect(
+      netChange(
+        envelope({
+          changes: [
+            { status: "unchanged", reason: "Added place Queue left it." },
+            { status: "unchanged", reason: "Added transition Serve left it." },
+            { status: "unchanged", reason: "Removed place Old left it." },
+          ],
+        }),
+      ),
+    ).toEqual({
+      title: "Did not change the net",
+      detail: "None of its 3 changes made a difference to it.",
+      tone: "neutral",
+    });
+  });
+
+  test("presents a net_change with applied and unchanged changes as a change, with how many made no difference", () => {
+    expect(
+      netChange(
+        envelope({
+          changes: [
+            { status: "applied", title: "Added place Queue" },
+            { status: "applied", title: "Added transition Serve" },
+            { status: "unchanged", reason: "Removed place Old left it." },
+          ],
+        }),
+      ),
+    ).toEqual({
+      title: "Changed the net",
+      detail: "2 of 3 changes",
+      items: ["1 change made no difference to the net."],
+    });
+  });
+
+  test("presents a net_change whose receipt was refused after its changes ran by what the changes did", () => {
+    expect(
+      netChange(
+        envelope({
+          changes: [
+            { status: "applied", title: "Added place Queue" },
+            { status: "applied", title: "Added transition Serve" },
+            { status: "applied", title: "Removed place Old" },
+          ],
+          ledger: {
+            status: "refused",
+            applied: false,
+            code: "unknown-address",
+            message: "Unknown claim c9.",
+            revision: 1,
+          },
         }),
       ),
     ).toEqual({ title: "Changed the net", detail: "3 changes" });

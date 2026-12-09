@@ -5,6 +5,7 @@ import {
   brunchTools,
   isRefusedLedgerCommit,
   netChangeBrowserOutputSchema,
+  type NetChangeOutcome,
   netReaderToolNames,
 } from "@hashintel/brunch-agent";
 
@@ -168,9 +169,10 @@ const changesCount = (count: number) =>
 
 /**
  * A `net_change` call as one step that changed the net: how many changes it
- * made, and, when some were not made, why the first one failed and how many
- * after it were left. A call that made none, refused before it ran or
- * declined by the person, says so.
+ * made, how many made no difference, and, when some were not made, why the
+ * first one failed and how many after it were left. A call that made none,
+ * changed nothing, was refused before it ran or declined by the person, says
+ * so.
  */
 const netChangePresentation = (
   context: PetrinautAiToolPresentationContext,
@@ -202,28 +204,53 @@ const netChangePresentation = (
       : { title: titles.success };
   }
   const outcomes = result.output.changes;
-  const made = outcomes.filter(
-    ({ status }) => status === "applied" || status === "unchanged",
-  ).length;
-  if (made === outcomes.length)
-    return { title: titles.success, detail: changesCount(made) };
-  if (stringProperty(asRecord(output)?.ledger, "status") === "refused")
+  const count = (status: NetChangeOutcome["status"]) =>
+    outcomes.filter((outcome) => outcome.status === status).length;
+  // Only a call refused before any change ran attempts none of them; a
+  // receipt refused after the changes ran falls to the outcomes below.
+  if (
+    count("not-attempted") === outcomes.length &&
+    stringProperty(asRecord(output)?.ledger, "status") === "refused"
+  )
     return {
       title: "Did not change the net",
       detail: `Its reasons could not be recorded in the Ledger, so none of its ${changesCount(outcomes.length)} were made.`,
       tone: "neutral",
     };
+  const made = count("applied");
+  const unchanged = count("unchanged");
+  // Petrinaut reports a change that left the net as it was without saying
+  // whether the net was already as asked, so the wording claims neither.
+  const unchangedItem =
+    unchanged === 0
+      ? []
+      : [
+          `${unchanged === 1 ? "1 change" : `${unchanged} changes`} made no difference to the net.`,
+        ];
+  if (unchanged === outcomes.length)
+    return {
+      title: "Did not change the net",
+      detail: `None of its ${changesCount(outcomes.length)} made a difference to it.`,
+      tone: "neutral",
+    };
+  if (made === outcomes.length)
+    return { title: titles.success, detail: changesCount(made) };
+  if (made + unchanged === outcomes.length)
+    return {
+      title: titles.success,
+      detail: `${made} of ${changesCount(outcomes.length)}`,
+      items: unchangedItem,
+    };
   const failed = outcomes.find(
     (outcome) => outcome.status === "failed" || outcome.status === "refused",
   );
-  const left = outcomes.filter(
-    ({ status }) => status === "not-attempted",
-  ).length;
+  const left = count("not-attempted");
   return {
     title: made === 0 ? "Could not change the net" : "Changed part of the net",
     detail: `${made} of ${changesCount(outcomes.length)} made`,
     tone: "neutral",
     items: [
+      ...unchangedItem,
       ...(failed !== undefined && "reason" in failed
         ? [`A change could not be made: ${failed.reason}`]
         : []),
