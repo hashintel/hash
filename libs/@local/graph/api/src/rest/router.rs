@@ -128,7 +128,8 @@ where
     // The headers that carry a credential are marked sensitive before `SentryHttpLayer` reads
     // them, which leaves them out of the request it records on transactions and error events.
     // Sentry leaves out `Authorization` and `Cookie` by name on its own, but not the
-    // `X-Session-Token` Kratos sessions are sent in.
+    // `X-Session-Token` Kratos sessions are sent in, nor the `X-Origin-Secret` the Cloudflare
+    // proxies send to the load balancers in front of our services.
     let router = middleware
         .assemble(legacy_routes, apis, documentation)
         .layer(telemetry::layer())
@@ -139,6 +140,7 @@ where
                     COOKIE,
                     // `SESSION_TOKEN_HEADER`, lowercased as `from_static` requires.
                     HeaderName::from_static("x-session-token"),
+                    HeaderName::from_static("x-origin-secret"),
                 ]))
                 .layer(NewSentryLayer::new_from_top())
                 .layer(SentryHttpLayer::default().enable_transaction()),
