@@ -47,8 +47,9 @@ export const createEmailTransporter = (): EmailTransporter => {
     return {
       sendMail: (mail) => {
         logger.info(`Tried to send mail to ${mail.to}`, { html: mail.html });
+        return Promise.resolve();
       },
-    } as EmailTransporter;
+    };
   }
 
   return {

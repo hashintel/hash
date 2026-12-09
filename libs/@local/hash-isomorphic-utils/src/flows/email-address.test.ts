@@ -22,6 +22,11 @@ describe("validateEmailAddress", () => {
     ["no domain", "ada"],
     ["a domain without a dot", "ada@localhost"],
     ["nothing", ""],
+    ["a leading local dot", ".ada@hash.ai"],
+    ["a trailing local dot", "ada.@hash.ai"],
+    ["two local dots in a row", "ada..lovelace@hash.ai"],
+    ["a leading domain hyphen", "ada@-hash.ai"],
+    ["a trailing domain hyphen", "ada@hash-.ai"],
     [
       "an address longer than a mail server takes",
       `${"a".repeat(250)}@hash.ai`,

@@ -1284,7 +1284,11 @@ const aiFlowActionDefinitionsAsConst = {
   },
   sendEmail: {
     actionDefinitionId: "sendEmail",
-    activitySettings: defaultActivitySettings,
+    activitySettings: {
+      ...defaultActivitySettings,
+      heartbeatTimeoutSeconds: 10,
+      handlesCancellation: true,
+    },
     name: "Send Email",
     description:
       "Send one plain-text email to one address. A retry never sends an email that may already have been sent: the step fails instead. Resetting the run to before the step runs it, and sends its email, again.",

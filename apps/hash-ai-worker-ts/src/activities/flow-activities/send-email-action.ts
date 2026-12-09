@@ -3,11 +3,12 @@ import { backOff } from "exponential-backoff";
 import escape from "lodash/escape.js";
 
 import { EmailSendError } from "@local/hash-backend-utils/email";
+import { getBaseWorkflowParams } from "@local/hash-backend-utils/flows/get-flow-context";
 import { getSimplifiedFlowActionInputs } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { validateEmailAddress } from "@local/hash-isomorphic-utils/flows/email-address";
 import { StatusCode } from "@local/status";
 
-import { getFlowContext } from "../shared/get-flow-context.js";
+import { getTemporalClient } from "../shared/get-flow-context.js";
 import { getEmailTransporter } from "./send-email-action/get-email-transporter.js";
 import { reserveEmailSend } from "./send-email-action/reserve-email-send.js";
 
@@ -27,37 +28,41 @@ const failure = (code: StatusCode, message: string): Status<never> => ({
   contents: [],
 });
 
-const messageOf = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
-const notSetUp = "This HASH instance isn't set up to send emails from flows";
+const notSetUp = "This HASH instance isn't set up to send emails from flows.";
 
 const maxTries = 3;
 
-/**
- * Runs `action` up to three times, a second and then two apart, for as long as `retryable` says its failure left the
- * email unsent, as any failure before the send does. The tries are within one attempt of the step, as only its first
- * attempt sends.
- */
-const tryWhileNotSent = <Result>(
-  action: () => Promise<Result>,
-  retryable: (error: unknown) => boolean = () => true,
-) =>
-  backOff(action, {
-    numOfAttempts: maxTries,
-    startingDelay: 1_000,
-    retry: (error: unknown, triesMade) => {
-      if (!retryable(error)) {
-        return false;
-      }
+/** Safe error metadata for worker logs: omits raw messages that may contain hostnames, IPs, or env details. */
+const errorSummary = (error: unknown): Record<string, string | number> => {
+  const summary: Record<string, string | number> = {};
 
-      Context.current().log.warn(
-        `Send email: try ${triesMade} of ${maxTries} didn't send the email: ${messageOf(error)}`,
-      );
+  if (error instanceof Error && error.name) {
+    summary.errorName = error.name;
+  }
 
-      return true;
-    },
-  });
+  if (typeof error === "object" && error !== null) {
+    if (
+      "code" in error &&
+      (typeof error.code === "string" || typeof error.code === "number")
+    ) {
+      summary.errorCode = error.code;
+    }
+
+    if ("responseCode" in error && typeof error.responseCode === "number") {
+      summary.statusCode = error.responseCode;
+    } else if (
+      "$metadata" in error &&
+      typeof error.$metadata === "object" &&
+      error.$metadata !== null &&
+      "httpStatusCode" in error.$metadata &&
+      typeof error.$metadata.httpStatusCode === "number"
+    ) {
+      summary.statusCode = error.$metadata.httpStatusCode;
+    }
+  }
+
+  return summary;
+};
 
 /**
  * The body as HTML, escaped: it can come from a model or an entity, so none of it is sent as markup. Its line breaks
@@ -118,7 +123,11 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
     );
   }
 
-  if (Context.current().info.attempt > 1) {
+  const activity = Context.current();
+  const { cancellationSignal } = activity;
+  cancellationSignal.throwIfAborted();
+
+  if (activity.info.attempt > 1) {
     return failure(
       StatusCode.Unknown,
       "The email may have been sent: an earlier attempt of this step ended without finishing. It wasn't sent again, to avoid sending it twice.",
@@ -130,87 +139,165 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
   try {
     emailTransporter = getEmailTransporter();
   } catch (error) {
-    return failure(
-      StatusCode.FailedPrecondition,
-      `${notSetUp}: ${messageOf(error)}`,
+    activity.log.warn(
+      "Flow email transporter configuration is invalid",
+      errorSummary(error),
     );
+    return failure(StatusCode.FailedPrecondition, notSetUp);
   }
 
   if (!emailTransporter) {
-    return failure(
-      StatusCode.FailedPrecondition,
-      `${notSetUp}: its AI worker needs an email transporter (HASH_EMAIL_TRANSPORTER) and a sender (HASH_FLOW_EMAIL_SENDER).`,
-    );
+    return failure(StatusCode.FailedPrecondition, notSetUp);
   }
 
+  activity.heartbeat();
+  const heartbeat = setInterval(() => activity.heartbeat(), 1_000);
+
   try {
-    const { userAuthentication, webId } = await tryWhileNotSent(getFlowContext);
-    const reserved = await reserveEmailSend({
-      actorId: userAuthentication.actorId,
-      webId,
-      to,
-    });
-    if (!reserved) {
+    let actorId: Awaited<
+      ReturnType<typeof getBaseWorkflowParams>
+    >["userAuthentication"]["actorId"];
+    let webId: Awaited<ReturnType<typeof getBaseWorkflowParams>>["webId"];
+
+    try {
+      const workflowId = activity.info.workflowExecution?.workflowId;
+      if (!workflowId) {
+        throw new Error("Send email requires a flow workflow ID");
+      }
+
+      const workflowParams = await backOff(
+        async () => {
+          cancellationSignal.throwIfAborted();
+          return getBaseWorkflowParams({
+            temporalClient: await getTemporalClient(),
+            workflowId,
+          });
+        },
+        {
+          numOfAttempts: maxTries,
+          startingDelay: 1_000,
+          retry: () => !cancellationSignal.aborted,
+        },
+      );
+      actorId = workflowParams.userAuthentication.actorId;
+      webId = workflowParams.webId;
+    } catch (error) {
+      cancellationSignal.throwIfAborted();
+      activity.log.warn(
+        "Flow email workflow context lookup failed",
+        errorSummary(error),
+      );
       return failure(
-        StatusCode.ResourceExhausted,
-        "The hourly flow email limit has been reached. Try again later.",
+        StatusCode.Unavailable,
+        "The email could not be sent. Try again later.",
       );
     }
-  } catch (error) {
-    return failure(
-      StatusCode.Unavailable,
-      `The email wasn't sent: ${messageOf(error)}`,
-    );
-  }
 
-  const email = {
-    to,
-    ...(givenReplyTo && { replyTo: givenReplyTo }),
-    subject,
-    text: body,
-    html: plainTextToHtml(body),
-  };
+    try {
+      cancellationSignal.throwIfAborted();
+      const reserved = await reserveEmailSend({
+        actorId,
+        webId,
+        to,
+      });
+      cancellationSignal.throwIfAborted();
 
-  try {
-    const { messageId } = await tryWhileNotSent(
-      () => emailTransporter.sendMail(email),
-      (error) =>
-        error instanceof EmailSendError && error.outcome === "unavailable",
-    );
-
-    return {
-      code: StatusCode.Ok,
-      contents: [
-        {
-          outputs: [
-            {
-              outputName: "messageId",
-              payload: { kind: "Text", value: messageId },
-            },
-          ] satisfies FlowActionStepOutput<"sendEmail">[],
-        },
-      ],
-    };
-  } catch (error) {
-    const outcome = error instanceof EmailSendError ? error.outcome : "unknown";
-    const reason = messageOf(error);
-
-    switch (outcome) {
-      case "unavailable":
+      if (!reserved) {
         return failure(
-          StatusCode.Unavailable,
-          `The email wasn't sent: ${reason}`,
+          StatusCode.ResourceExhausted,
+          "The hourly flow email limit has been reached. Try again later.",
         );
-      case "rejected":
-        return failure(
-          StatusCode.FailedPrecondition,
-          `The email wasn't sent: ${reason}`,
-        );
-      case "unknown":
-        return failure(
-          StatusCode.Unknown,
-          `The email may have been sent: sending it ended without an answer (${reason}). It wasn't sent again, to avoid sending it twice.`,
-        );
+      }
+    } catch (error) {
+      cancellationSignal.throwIfAborted();
+      activity.log.warn(
+        "Flow email allowance could not be reserved",
+        errorSummary(error),
+      );
+      return failure(
+        StatusCode.Unavailable,
+        "The email could not be sent. Try again later.",
+      );
     }
+
+    const email = {
+      to,
+      ...(givenReplyTo && { replyTo: givenReplyTo }),
+      subject,
+      text: body,
+      html: plainTextToHtml(body),
+    };
+
+    try {
+      const { messageId } = await backOff(
+        () => {
+          cancellationSignal.throwIfAborted();
+          return emailTransporter.sendMail(email);
+        },
+        {
+          numOfAttempts: maxTries,
+          startingDelay: 1_000,
+          retry: (error: unknown, triesMade) => {
+            if (
+              cancellationSignal.aborted ||
+              !(error instanceof EmailSendError) ||
+              error.outcome !== "unavailable" ||
+              triesMade >= maxTries
+            ) {
+              return false;
+            }
+
+            activity.log.warn("Flow email provider is unavailable", {
+              triesMade,
+              maxTries,
+              ...errorSummary(error.cause),
+            });
+            return true;
+          },
+        },
+      );
+
+      return {
+        code: StatusCode.Ok,
+        contents: [
+          {
+            outputs: [
+              {
+                outputName: "messageId",
+                payload: { kind: "Text", value: messageId },
+              },
+            ] satisfies FlowActionStepOutput<"sendEmail">[],
+          },
+        ],
+      };
+    } catch (error) {
+      cancellationSignal.throwIfAborted();
+      const outcome =
+        error instanceof EmailSendError ? error.outcome : "unknown";
+      activity.log.warn("Flow email delivery failed", {
+        outcome,
+        ...errorSummary(error instanceof EmailSendError ? error.cause : error),
+      });
+
+      switch (outcome) {
+        case "unavailable":
+          return failure(
+            StatusCode.Unavailable,
+            "The email provider is unavailable. Try again later.",
+          );
+        case "rejected":
+          return failure(
+            StatusCode.FailedPrecondition,
+            "The email provider rejected the message.",
+          );
+        case "unknown":
+          return failure(
+            StatusCode.Unknown,
+            "The email may have been sent. Check whether it arrived before trying again.",
+          );
+      }
+    }
+  } finally {
+    clearInterval(heartbeat);
   }
 };

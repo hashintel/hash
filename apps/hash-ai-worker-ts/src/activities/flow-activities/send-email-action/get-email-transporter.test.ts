@@ -29,16 +29,20 @@ afterEach(() => {
 
 describe("getEmailTransporter", () => {
   /* The dummy transporter sends nothing, so a step in a deployment that used it would report emails as sent. */
-  it("has no transporter in a deployment set to the dummy one", async () => {
-    await expect(
-      getEmailTransporterWith({
-        HASH_EMAIL_TRANSPORTER: "dummy",
-        NODE_ENV: "production",
-      }),
-    ).resolves.toBeNull();
+  it.each(["production", "staging", undefined])(
+    "has no dummy transporter when NODE_ENV is %s",
+    async (nodeEnv) => {
+      await expect(
+        getEmailTransporterWith({
+          HASH_EMAIL_TRANSPORTER: "dummy",
+          NODE_ENV: nodeEnv,
+          ENVIRONMENT: "production",
+        }),
+      ).resolves.toBeNull();
 
-    expect(createEmailTransporter).not.toHaveBeenCalled();
-  });
+      expect(createEmailTransporter).not.toHaveBeenCalled();
+    },
+  );
 
   /* Without a sender of its own, the shared transporter would look for the API's `SYSTEM_EMAIL_*` settings. */
   it.each([

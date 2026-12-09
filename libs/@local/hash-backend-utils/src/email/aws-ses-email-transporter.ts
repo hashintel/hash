@@ -33,6 +33,22 @@ export type AwsSesEmailTransporterConfig = {
  * unless the request was never made.
  */
 const getSesSendFailureOutcome = (error: unknown): EmailSendFailureOutcome => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "$metadata" in error &&
+    typeof error.$metadata === "object" &&
+    error.$metadata !== null &&
+    (("attempts" in error.$metadata &&
+      typeof error.$metadata.attempts === "number" &&
+      error.$metadata.attempts > 1) ||
+      ("httpStatusCode" in error.$metadata &&
+        typeof error.$metadata.httpStatusCode === "number" &&
+        error.$metadata.httpStatusCode >= 500))
+  ) {
+    return "unknown";
+  }
+
   if (error instanceof SESv2ServiceException) {
     if (error.$fault !== "client") {
       return "unknown";

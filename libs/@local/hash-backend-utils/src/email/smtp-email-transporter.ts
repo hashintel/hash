@@ -15,6 +15,7 @@ import type { SMTPSentMessageInfo, Transporter } from "nodemailer";
 export type SmtpEmailTransporterConfig = {
   from: string;
   subjectPrefix?: string;
+  requireTls?: boolean;
   /**
    * How long a send may take before it's given up on. By default, nodemailer waits up to 2 minutes to connect and 10
    * for the server to answer.
@@ -23,16 +24,16 @@ export type SmtpEmailTransporterConfig = {
 };
 
 /** Codes nodemailer gives an email it didn't hand to the server: one it can't address, or can't sign in to send. */
-const rejectedCodes = new Set(["EAUTH", "EENVELOPE", "ENOAUTH"]);
+const rejectedCodes = new Set(["EAUTH", "EENVELOPE", "ENOAUTH", "ETLS"]);
 
 /**
  * A server that answers with an error didn't accept the email: for good with a 5xx, for now with a 4xx. Without such
  * an answer, the email wasn't sent if no connection was made or nodemailer refused it, and otherwise may have been.
  */
 const getSmtpSendFailureOutcome = (error: unknown): EmailSendFailureOutcome => {
-  const { code, responseCode } = (
+  const { code, command, responseCode } = (
     typeof error === "object" && error !== null ? error : {}
-  ) as { code?: unknown; responseCode?: unknown };
+  ) as { code?: unknown; command?: unknown; responseCode?: unknown };
 
   if (typeof responseCode === "number" && responseCode >= 400) {
     return responseCode >= 500 ? "rejected" : "unavailable";
@@ -42,17 +43,38 @@ const getSmtpSendFailureOutcome = (error: unknown): EmailSendFailureOutcome => {
     return "unavailable";
   }
 
-  return typeof code === "string" && rejectedCodes.has(code)
-    ? "rejected"
-    : "unknown";
+  if (
+    (code === "EMESSAGE" && command === "MAIL FROM") ||
+    (typeof code === "string" && rejectedCodes.has(code))
+  ) {
+    return "rejected";
+  }
+
+  return "unknown";
 };
 
 export class SmtpEmailTransporter implements EmailTransporter {
   private nodemailerTransporter: Transporter<SMTPSentMessageInfo>;
 
   constructor(private config: SmtpEmailTransporterConfig) {
-    const host = getRequiredEnv("SMTP_SERVER_HOST");
-    const port = parseInt(getRequiredEnv("SMTP_SERVER_PORT"), 10);
+    const host = getRequiredEnv("SMTP_SERVER_HOST").trim();
+    if (!host) {
+      throw new Error("SMTP_SERVER_HOST must be non-empty");
+    }
+
+    const portSetting = getRequiredEnv("SMTP_SERVER_PORT").trim();
+    const port = Number(portSetting);
+    if (!/^\d+$/.test(portSetting) || port < 1 || port > 65_535) {
+      throw new Error(
+        "SMTP_SERVER_PORT must be an integer from 1 through 65535",
+      );
+    }
+
+    const secure = port === 465;
+    const allowInsecureLocal =
+      process.env.NODE_ENV === "development" &&
+      process.env.SMTP_ALLOW_INSECURE_LOCAL === "true" &&
+      ["localhost", "127.0.0.1", "::1"].includes(host.toLowerCase());
     const username = process.env.SMTP_SERVER_USERNAME;
     const password = username
       ? getRequiredEnv("SMTP_SERVER_PASSWORD")
@@ -70,7 +92,8 @@ export class SmtpEmailTransporter implements EmailTransporter {
             },
           }
         : {}),
-      secure: port === 465,
+      secure,
+      requireTLS: config.requireTls && !secure && !allowInsecureLocal,
       ...(config.timeout
         ? {
             connectionTimeout: config.timeout.connectionTimeoutMs,

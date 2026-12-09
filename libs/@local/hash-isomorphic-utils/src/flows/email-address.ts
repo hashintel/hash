@@ -1,8 +1,12 @@
 import type { ActionStepCheck } from "./types.js";
 
 /** The characters of a name before the `@` that need no quoting, and dot-separated labels with a top-level domain. */
-const emailAddressPattern =
-  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+const localAtom = "[a-z0-9!#$%&'*+/=?^_`{|}~-]+";
+const domainLabel = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+const emailAddressPattern = new RegExp(
+  `^${localAtom}(?:\\.${localAtom})*@${domainLabel}(?:\\.${domainLabel})+$`,
+  "i",
+);
 
 /** The longest address a mail server accepts. */
 const maxEmailAddressLength = 254;

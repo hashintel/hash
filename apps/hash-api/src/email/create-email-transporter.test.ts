@@ -36,3 +36,15 @@ it("logs a failed send, with the provider's error, rather than rejecting", async
     outcome: "rejected",
   });
 });
+
+it("resolves when no transporter is configured", async () => {
+  vi.mocked(createSendingEmailTransporter).mockReturnValue(null);
+
+  await expect(
+    createEmailTransporter().sendMail({
+      to: "ada@example.com",
+      subject: "You've been invited",
+      html: "<p>Hi</p>",
+    }),
+  ).resolves.toBeUndefined();
+});

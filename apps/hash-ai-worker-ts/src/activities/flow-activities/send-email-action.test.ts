@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EmailSendError } from "@local/hash-backend-utils/email";
+import { getBaseWorkflowParams } from "@local/hash-backend-utils/flows/get-flow-context";
 import { StatusCode } from "@local/status";
 
-import { getFlowContext } from "../shared/get-flow-context.js";
+import { getTemporalClient } from "../shared/get-flow-context.js";
 import { sendEmailAction } from "./send-email-action.js";
 import { getEmailTransporter } from "./send-email-action/get-email-transporter.js";
 import { reserveEmailSend } from "./send-email-action/reserve-email-send.js";
@@ -11,7 +12,12 @@ import { reserveEmailSend } from "./send-email-action/reserve-email-send.js";
 import type { EmailSendFailureOutcome } from "@local/hash-backend-utils/email";
 import type { StepInput } from "@local/hash-isomorphic-utils/flows/types";
 
-vi.mock("../shared/get-flow-context.js", () => ({ getFlowContext: vi.fn() }));
+vi.mock("@local/hash-backend-utils/flows/get-flow-context", () => ({
+  getBaseWorkflowParams: vi.fn(),
+}));
+vi.mock("../shared/get-flow-context.js", () => ({
+  getTemporalClient: vi.fn(),
+}));
 vi.mock("./send-email-action/reserve-email-send.js", () => ({
   reserveEmailSend: vi.fn(),
 }));
@@ -25,8 +31,17 @@ vi.mock("@temporalio/activity", () => ({
   Context: { current: currentContext },
 }));
 
+const temporalClient = {};
+let cancellation: AbortController;
+let warnLog: ReturnType<typeof vi.fn>;
+
 const onAttempt = (attempt: number) =>
-  currentContext.mockReturnValue({ info: { attempt }, log: { warn: vi.fn() } });
+  currentContext.mockReturnValue({
+    info: { attempt, workflowExecution: { workflowId: "flow-run" } },
+    log: { warn: warnLog },
+    heartbeat: vi.fn(),
+    cancellationSignal: cancellation.signal,
+  });
 
 const sendMail = vi.fn();
 
@@ -35,14 +50,21 @@ beforeEach(() => {
 
   sendMail.mockReset().mockResolvedValue({ messageId: "ses-message-id" });
   vi.mocked(getEmailTransporter).mockReset().mockReturnValue({ sendMail });
+  cancellation = new AbortController();
+  warnLog = vi.fn();
   onAttempt(1);
+  vi.mocked(getTemporalClient)
+    .mockReset()
+    .mockResolvedValue(
+      temporalClient as Awaited<ReturnType<typeof getTemporalClient>>,
+    );
   vi.mocked(reserveEmailSend).mockReset().mockResolvedValue(true);
-  vi.mocked(getFlowContext)
+  vi.mocked(getBaseWorkflowParams)
     .mockReset()
     .mockResolvedValue({
       userAuthentication: { actorId: "starter" },
       webId: "web",
-    } as Awaited<ReturnType<typeof getFlowContext>>);
+    } as Awaited<ReturnType<typeof getBaseWorkflowParams>>);
 });
 
 afterEach(() => {
@@ -98,6 +120,24 @@ describe("sendEmailAction", () => {
       text: `Hi <b>Ada</b> & "co",\r\n\nSee <script>alert('1')</script>`,
       html: "Hi &lt;b&gt;Ada&lt;/b&gt; &amp; &quot;co&quot;,<br><br>See &lt;script&gt;alert(&#39;1&#39;)&lt;/script&gt;",
     });
+  });
+
+  it("recovers from a transient workflow history read before reserving a send", async () => {
+    vi.useFakeTimers();
+    vi.mocked(getBaseWorkflowParams).mockRejectedValueOnce(
+      new Error("Unavailable"),
+    );
+
+    const result = run();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(result).resolves.toEqual(sent);
+    expect(getBaseWorkflowParams).toHaveBeenLastCalledWith({
+      temporalClient,
+      workflowId: "flow-run",
+    });
+    expect(reserveEmailSend).toHaveBeenCalledTimes(1);
+    expect(sendMail).toHaveBeenCalledTimes(1);
   });
 
   it("uses the explicitly supplied Reply-To", async () => {
@@ -180,12 +220,19 @@ describe("sendEmailAction", () => {
   });
 
   it("fails without sending when the allowance store is unavailable", async () => {
-    vi.mocked(reserveEmailSend).mockRejectedValue(
-      new Error("Redis unavailable"),
+    const redisError = Object.assign(
+      new Error("connect ECONNREFUSED 10.0.0.5:6379"),
+      { code: "ECONNREFUSED" },
     );
+    vi.mocked(reserveEmailSend).mockRejectedValue(redisError);
     await expect(run()).resolves.toMatchObject({
       code: StatusCode.Unavailable,
+      message: "The email could not be sent. Try again later.",
     });
+    expect(warnLog).toHaveBeenCalledWith(
+      "Flow email allowance could not be reserved",
+      { errorName: "Error", errorCode: "ECONNREFUSED" },
+    );
     expect(sendMail).not.toHaveBeenCalled();
   });
 
@@ -205,7 +252,7 @@ describe("sendEmailAction", () => {
 
     await expect(run()).resolves.toMatchObject({
       code: StatusCode.FailedPrecondition,
-      message: expect.stringContaining("AWS_REGION") as string,
+      message: "This HASH instance isn't set up to send emails from flows.",
     });
   });
 
@@ -219,7 +266,7 @@ describe("sendEmailAction", () => {
 
       const result = run();
 
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(3_000);
 
       return result;
     };
@@ -238,7 +285,7 @@ describe("sendEmailAction", () => {
 
       await expect(runThroughTries()).resolves.toMatchObject({
         code: StatusCode.Unavailable,
-        message: "The email wasn't sent: SES said no",
+        message: "The email provider is unavailable. Try again later.",
       });
 
       expect(sendMail).toHaveBeenCalledTimes(3);
@@ -249,7 +296,7 @@ describe("sendEmailAction", () => {
 
       await expect(runThroughTries()).resolves.toMatchObject({
         code: StatusCode.FailedPrecondition,
-        message: "The email wasn't sent: SES said no",
+        message: "The email provider rejected the message.",
       });
 
       expect(sendMail).toHaveBeenCalledTimes(1);
@@ -272,6 +319,37 @@ describe("sendEmailAction", () => {
         expect(sendMail).toHaveBeenCalledTimes(1);
       },
     );
+  });
+
+  it("stops when cancelled during the send reservation", async () => {
+    const cancelled = new Error("cancelled");
+    vi.mocked(reserveEmailSend).mockImplementation(() => {
+      cancellation.abort(cancelled);
+      return Promise.resolve(true);
+    });
+
+    await expect(run()).rejects.toBe(cancelled);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("stops when cancelled during the retry delay", async () => {
+    vi.useFakeTimers();
+    const cancelled = new Error("cancelled");
+    sendMail.mockRejectedValueOnce(
+      new EmailSendError("unavailable", new Error("Provider unavailable")),
+    );
+
+    const result = run();
+    const outcome = result.catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+
+    cancellation.abort(cancelled);
+    await vi.advanceTimersByTimeAsync(500);
+
+    await expect(outcome).resolves.toBe(cancelled);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("doesn't send on a later attempt, as the one before may have sent the email", async () => {

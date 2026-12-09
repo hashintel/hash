@@ -26,7 +26,8 @@ export const getEmailTransporter = (): EmailTransporter | null => {
 
     const canSend =
       process.env.HASH_EMAIL_TRANSPORTER === "dummy"
-        ? process.env.NODE_ENV !== "production"
+        ? process.env.NODE_ENV === "development" ||
+          process.env.NODE_ENV === "test"
         : !!sender;
 
     emailTransporter = canSend
@@ -36,6 +37,7 @@ export const getEmailTransporter = (): EmailTransporter | null => {
           dummyFilePath:
             "var/ai-worker/dummy-email-transporter/email-dumps.yml",
           singleAttempt: sendTimeout,
+          smtpRequireTls: true,
         })
       : null;
   }

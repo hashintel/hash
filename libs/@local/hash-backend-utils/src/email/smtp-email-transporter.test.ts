@@ -1,6 +1,14 @@
 import { createServer } from "node:net";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { EmailSendError } from "./shared/email-transporter.js";
 import { SmtpEmailTransporter } from "./smtp-email-transporter.js";
@@ -37,6 +45,8 @@ beforeAll(async () => {
         }
       } else if (/^EHLO/i.test(text)) {
         socket.write("250 localhost\r\n");
+      } else if (/^STARTTLS/i.test(text)) {
+        socket.write("502 STARTTLS unavailable\r\n");
       } else if (/^RCPT TO/i.test(text)) {
         socket.write(`${behavior.recipient}\r\n`);
       } else if (/^DATA/i.test(text)) {
@@ -63,6 +73,10 @@ afterAll(() => {
   server.close();
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 const email = { to: "ada@hash.ai", subject: "Hello", html: "<p>Hi</p>" };
 
 const send = (port = (server.address() as AddressInfo).port) => {
@@ -85,12 +99,71 @@ const failedSendOutcome = async (port?: number) => {
 };
 
 describe("SmtpEmailTransporter", () => {
+  it.each(["", "   "])("rejects a blank SMTP host %j", (host) => {
+    vi.stubEnv("SMTP_SERVER_HOST", host);
+    vi.stubEnv("SMTP_SERVER_PORT", "587");
+    expect(
+      () => new SmtpEmailTransporter({ from: "sender@example.com" }),
+    ).toThrow("SMTP_SERVER_HOST");
+  });
+
+  it.each(["", "0", "587x", "587.5", "65536"])(
+    "rejects an invalid SMTP port %j",
+    (port) => {
+      vi.stubEnv("SMTP_SERVER_PORT", port);
+      expect(
+        () => new SmtpEmailTransporter({ from: "sender@example.com" }),
+      ).toThrow("SMTP_SERVER_PORT");
+    },
+  );
+
   it("returns the Message-ID of an email the server accepts", async () => {
     behavior = { recipient: "250 OK", message: "250 Queued" };
 
     const { messageId } = await send();
 
     expect(messageId).toMatch(/^<.+@example\.com>$/);
+  });
+
+  it.each([
+    ["development", undefined],
+    ["production", "true"],
+  ])(
+    "requires TLS in %s with SMTP_ALLOW_INSECURE_LOCAL=%j",
+    async (environment, allowInsecureLocal) => {
+      vi.stubEnv("NODE_ENV", environment);
+      vi.stubEnv("SMTP_ALLOW_INSECURE_LOCAL", allowInsecureLocal);
+      vi.stubEnv(
+        "SMTP_SERVER_PORT",
+        String((server.address() as AddressInfo).port),
+      );
+
+      const transporter = new SmtpEmailTransporter({
+        from: "sender@example.com",
+        requireTls: true,
+      });
+      await expect(transporter.sendMail(email)).rejects.toMatchObject({
+        outcome: "rejected",
+      });
+    },
+  );
+
+  it("allows explicit plaintext SMTP on loopback in development", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("SMTP_ALLOW_INSECURE_LOCAL", "true");
+    vi.stubEnv(
+      "SMTP_SERVER_PORT",
+      String((server.address() as AddressInfo).port),
+    );
+    behavior = { recipient: "250 OK", message: "250 Queued" };
+
+    const transporter = new SmtpEmailTransporter({
+      from: "sender@example.com",
+      requireTls: true,
+    });
+    await expect(transporter.sendMail(email)).resolves.toHaveProperty(
+      "messageId",
+    );
   });
 
   it("reports an email the server refuses as rejected", async () => {

@@ -14,14 +14,16 @@ local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 local window = 3600000
 for i, key in ipairs(KEYS) do
   redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
-  if redis.call('ZCARD', key) >= tonumber(ARGV[i]) then return 0 end
+  if redis.call('ZCARD', key) >= tonumber(ARGV[i + 1]) then return 0 end
 end
 for _, key in ipairs(KEYS) do
-  redis.call('ZADD', key, now, ARGV[4])
+  redis.call('ZADD', key, now, ARGV[1])
   redis.call('PEXPIRE', key, window)
 end
 return 1
 `;
+
+const reservationTimeoutMs = 5_000;
 
 export const reserveEmailSend = async ({
   actorId,
@@ -38,23 +40,55 @@ export const reserveEmailSend = async ({
     process.env.HASH_REDIS_ENCRYPTED_TRANSIT === "true" ? "rediss" : "redis";
   const client = createRedisClient({
     url: `${protocol}://${host}:${port}`,
-    logger,
-    socket: { connectTimeout: 5000, reconnectStrategy: false },
-    commandOptions: { timeout: 5000 },
+    logger: {
+      debug: logger.debug,
+      error: (entry: unknown) => {
+        const errorMessage =
+          typeof entry === "object" &&
+          entry !== null &&
+          "errorMessage" in entry &&
+          typeof entry.errorMessage === "string"
+            ? entry.errorMessage
+            : undefined;
+        const errorName = errorMessage?.split(":")[0];
+        return logger.error("Flow email Redis connection failed", {
+          ...(errorName ? { errorName } : {}),
+        });
+      },
+    },
+    socket: { connectTimeout: reservationTimeoutMs, reconnectStrategy: false },
   });
   const recipient = createHash("sha256").update(to.toLowerCase()).digest("hex");
+  const budgets = [
+    { key: `{flow-email}:actor:${actorId}`, limit: 60 },
+    { key: `{flow-email}:web:${webId}`, limit: 200 },
+    { key: `{flow-email}:recipient:${recipient}`, limit: 10 },
+  ];
+
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timeout = setTimeout(
+      () => reject(new Error("Flow email reservation timed out")),
+      reservationTimeoutMs,
+    );
+  });
+
   try {
-    await client.connect();
-    const result = await client.eval(reserve, {
-      keys: [
-        `{flow-email}:actor:${actorId}`,
-        `{flow-email}:web:${webId}`,
-        `{flow-email}:recipient:${recipient}`,
-      ],
-      arguments: ["60", "200", "10", randomUUID()],
-    });
+    const result = await Promise.race([
+      deadline,
+      client.connect().then(() =>
+        client.eval(reserve, {
+          keys: budgets.map(({ key }) => key),
+          arguments: [
+            randomUUID(),
+            ...budgets.map(({ limit }) => String(limit)),
+          ],
+        }),
+      ),
+    ]);
     return result === 1;
   } finally {
+    clearTimeout(timeout);
     if (client.isOpen) {
       client.destroy();
     }

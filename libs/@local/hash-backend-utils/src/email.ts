@@ -35,6 +35,7 @@ type CreateEmailTransporterParams = {
   dummyFilePath?: string;
   /** Tries each send once and gives up on it after this long, for a caller that decides itself whether to retry. */
   singleAttempt?: SendTimeout;
+  smtpRequireTls?: boolean;
 };
 
 /**
@@ -50,6 +51,7 @@ export const createEmailTransporter = ({
   subjectPrefix,
   dummyFilePath,
   singleAttempt,
+  smtpRequireTls,
 }: CreateEmailTransporterParams): EmailTransporter | null => {
   const transporterType = process.env.HASH_EMAIL_TRANSPORTER;
 
@@ -83,6 +85,7 @@ export const createEmailTransporter = ({
       from: getFrom(),
       subjectPrefix,
       timeout: singleAttempt,
+      requireTls: smtpRequireTls,
     });
   }
 

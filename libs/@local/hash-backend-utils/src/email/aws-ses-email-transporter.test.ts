@@ -1,6 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { AwsSesEmailTransporter } from "./aws-ses-email-transporter.js";
 import { EmailSendError } from "./shared/email-transporter.js";
@@ -62,18 +71,17 @@ beforeAll(async () => {
     server.listen(0, "127.0.0.1", resolve);
   });
 
-  /*
-   * The AWS SDK reads these when a client is created. The stand-in checks no signature, so any credentials do. They're
-   * set as one object because code scanning fails on a literal assigned to a variable named "secret", `nosemgrep` or not.
-   */
-  Object.assign(process.env, {
-    AWS_ENDPOINT_URL_SESV2: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    AWS_ACCESS_KEY_ID: "test",
-    AWS_SECRET_ACCESS_KEY: "test",
-  });
+  vi.stubEnv(
+    "AWS_ENDPOINT_URL_SESV2",
+    `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+  );
+  vi.stubEnv("AWS_ACCESS_KEY_ID", randomUUID());
+  vi.stubEnv("AWS_SECRET_ACCESS_KEY", randomUUID());
+  vi.stubEnv("AWS_MAX_ATTEMPTS", "3");
 });
 
 afterAll(() => {
+  vi.unstubAllEnvs();
   server.closeAllConnections();
   server.close();
 });
@@ -172,7 +180,7 @@ describe("AwsSesEmailTransporter", () => {
     ],
     [
       "unknown, when SES fails while handling the email",
-      answerWith(500, { message: "Internal failure" }),
+      answerWith(500, { message: "Internal failure" }, "MessageRejected"),
       "unknown",
     ],
     ["unknown, when SES doesn't answer in time", () => {}, "unknown"],
@@ -185,6 +193,25 @@ describe("AwsSesEmailTransporter", () => {
 
     /* One request each: trying again could send the email twice. */
     expect(requests).toHaveLength(1);
+  });
+
+  it("reports an uncertain outcome when the SDK retries and the final request is throttled", async () => {
+    answer = (response) => {
+      if (requests.length === 1) {
+        answerWith(500, { message: "Internal failure" })(response);
+      } else {
+        answerWith(
+          429,
+          { message: "Throttled" },
+          "TooManyRequestsException",
+        )(response);
+      }
+    };
+
+    await expect(failedSendOutcome(createTransporter())).resolves.toBe(
+      "unknown",
+    );
+    expect(requests).toHaveLength(3);
   });
 
   it("reports a failed send as unavailable when SES can't be reached", async () => {
