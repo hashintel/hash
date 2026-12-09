@@ -1,8 +1,12 @@
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
 import { flue } from "@flue/vite";
 import {
   defaultClientConditions,
   defaultServerConditions,
   defineConfig,
+  type Plugin,
 } from "vite";
 
 import { localChatListen } from "./src/server/http/local-origins.ts";
@@ -22,13 +26,40 @@ const workspaceSourceCondition = "@dev/source";
 // node_modules instead, as flue intends for direct dependencies.
 const buildExternals = [/^@local\/hash-backend-utils\//];
 
+const skillTextPrefix = "\0brunch-skill-text:";
+const skillTextQuery = "?raw";
+
+// A `SKILL.md?raw` import is the skill's text, not the packaged skill. While
+// serving, Vite resolves a `?raw` import through its bare path, which flue()
+// refuses as an untransformed skill import, so this serves the text first.
+// It does not watch the file: Vite would resolve the watched bare path the
+// same way. An edit to a skill's text is picked up on restart.
+const skillText = (): Plugin => ({
+  name: "brunch-skill-text",
+  enforce: "pre",
+  resolveId(source, importer) {
+    if (
+      importer === undefined ||
+      !source.startsWith(".") ||
+      !source.endsWith(`/SKILL.md${skillTextQuery}`)
+    )
+      return null;
+    return `${skillTextPrefix}${resolve(dirname(importer), source.slice(0, -skillTextQuery.length))}`;
+  },
+  async load(id) {
+    if (!id.startsWith(skillTextPrefix)) return null;
+    const path = id.slice(skillTextPrefix.length);
+    return `export default ${JSON.stringify(await readFile(path, "utf8"))};`;
+  },
+});
+
 // No @vitejs/plugin-react: the flue plugin's dev controller owns the whole
 // request space and hands every request to app.ts, with no fall-through to
 // vite's html middleware — so index.html is app-served and react-refresh's
 // preamble injection would never run (recorded Flue fact, spec §10). Vite's
 // core esbuild transform still compiles the .tsx modules.
 export default defineConfig(({ command }) => ({
-  plugins: [flue()],
+  plugins: [skillText(), flue()],
   server: localChatListen,
   ...(command === "serve"
     ? {
