@@ -71,8 +71,8 @@ impl Queue for WebhookDelivery {
         "webhook.delivery"
     }
 
-    /// Short, so that every attempt of a delivery happens within a minute of the relay checking
-    /// the subscription and its permissions, which the job does not do again.
+    /// Short, because the relay checks the subscription and its permissions when it creates the
+    /// job, and the job does not check them again.
     fn retry_delays() -> Vec<Duration> {
         vec![Duration::from_secs(2), Duration::from_secs(8)]
     }

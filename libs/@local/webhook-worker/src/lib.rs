@@ -10,12 +10,13 @@
 //! a retry.
 //!
 //! The relay checks a subscription and its permissions when it creates the job, and the job is not
-//! checked again. Every attempt of a job therefore happens within a minute of that check. In the
-//! worst case every attempt runs for [`ATTEMPT_TIMEOUT`], and every endpoint asks for the longest
-//! pause, so each pause takes the longer of its queue delay and [`MAX_RETRY_PAUSE`]. With two
-//! delays, that is two pauses of 10 seconds and three attempts of 10 seconds, 50 seconds in all.
-//! Time a job waits in the queue for a free worker comes on top. A job that is not delivered by
-//! then is parked.
+//! checked again. The requests and the pauses of a job are therefore short. In the worst case
+//! every request runs for [`ATTEMPT_TIMEOUT`], and every endpoint asks for the longest pause, so
+//! each pause takes the longer of its queue delay and [`MAX_RETRY_PAUSE`]. With two delays, that
+//! is two pauses of 10 seconds and three requests of 10 seconds, 50 seconds in all, after which
+//! the job is parked. The time a job waits in the queue for a free worker and the time Vault takes
+//! to sign an attempt come on top and have no limit, so an attempt can happen any time after the
+//! relay's check.
 //!
 //! The keys that sign live in Vault, as [`VaultSigner`] describes.
 //!
@@ -38,8 +39,8 @@ use hash_webhooks::{EndpointId, MessageId};
 
 pub use self::vault::{Vault, VaultConfig, VaultError, VaultSignError, VaultSigner};
 
-/// How long an attempt may take. The worker's [`WebhookSender`] should be set up with it, so that
-/// every attempt of a job happens within a minute of the relay's check.
+/// How long the request of an attempt may take, signing excluded. The worker's [`WebhookSender`]
+/// should be set up with it.
 pub const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The longest pause before a retry that an endpoint's `retry-after` can ask for.
@@ -147,7 +148,7 @@ impl WebhookWorker {
                 ..
             } => {
                 // An endpoint cannot make its retries come sooner than the queue's first delay, or
-                // later than the minute after the relay's check allows.
+                // hold a job for longer than the cap.
                 let first_delay = WebhookDelivery::retry_delays()
                     .first()
                     .copied()
@@ -193,9 +194,10 @@ mod tests {
 
     use super::{ATTEMPT_TIMEOUT, MAX_RETRY_PAUSE};
 
-    /// Fails when the queue's delays, the pause cap or the attempt timeout grow past the minute.
+    /// Fails when the queue's delays, the pause cap or the attempt timeout grow past a minute in
+    /// sum.
     #[test]
-    fn every_attempt_within_a_minute_of_the_check() {
+    fn requests_and_pauses_of_a_job_take_less_than_a_minute() {
         let delays = WebhookDelivery::retry_delays();
         let pauses: Duration = delays
             .iter()
@@ -205,7 +207,7 @@ mod tests {
 
         assert!(
             pauses + ATTEMPT_TIMEOUT * attempts < Duration::from_mins(1),
-            "the pauses ({pauses:?}) and {attempts} attempts of {ATTEMPT_TIMEOUT:?} should take \
+            "the pauses ({pauses:?}) and {attempts} requests of {ATTEMPT_TIMEOUT:?} should take \
              less than a minute"
         );
     }
