@@ -116,13 +116,15 @@ uv run sources.py check linear
 uv run sources.py check
 ```
 
-Without a name it checks every vendor. It needs no key and calls no API. It generates the source file again in memory and compares the result with the file. It exits with 1 on a breaking difference or a broken reference.
+Without a name it checks every vendor. It needs no key and calls no API. It generates the source file again in memory and compares the result with the file. It exits with 1 on a breaking difference or an issue.
 
 It ensures:
 
 - **Every column exists at the vendor,** with the declared type and nullability, and is not deprecated.
 - **Every reference lines up.** The referenced table exists, the column on each side exists, and both columns have the same type.
-- **The file is current.** Generating again would write the same file.
+- **The file is current, byte for byte.** Generating again writes the very same file. A source file records the digests of the three files it was generated from, so the check tells two cases apart:
+  - **Those files are the same and the bytes differ:** the generator has changed. This is how a change to the shared code is kept from altering the source file of a vendor it was not meant for.
+  - **One of those files has changed:** the newest version has to be what the generate step writes now. A change that leaves the result the same, such as a comment in `vendor.yaml`, passes and is named.
 - **A selection is followed.** Every node is selected by itself, and then all together. For each, the lists that dlt would read and the tables it would store must be the ones the source file states.
 
 It does not ensure:

@@ -16,11 +16,17 @@ The step also tries every selection of one node, and the selection of all: it bu
 source, without a request, and compares the lists that would be read with what the source file
 says.
 
+The step also compares the bytes. A source file records the digests of the three files it was
+generated from. While those files are the same, the generate step has to write the very same
+file again, byte for byte: if it does not, the generator has changed. When one of the three
+files has changed, the newest version has to be what the generate step writes now.
+
 The step writes no file, and exits with 1 on a breaking difference or an issue.
 Without a vendor's name it checks every vendor.
 """
 
 import argparse
+import difflib
 import importlib
 import sys
 from pathlib import Path
@@ -106,6 +112,44 @@ def selection_issues(source_path: Path, spec: dict) -> tuple[list[str], int]:
     return issues, len(cases)
 
 
+def same_bytes(
+    vendor: Vendor, source_path: Path, spec: dict, generated: dict
+) -> tuple[str, list[str]]:
+    """Return how the file compares, byte for byte, with what the generate step writes now.
+
+    The first value says it in a few words, for the summary. The second holds the issues: the
+    reason, and the first lines that differ.
+    """
+    generate = importlib.import_module(f"kinds.{vendor.kind}.generate")
+    recorded, now = spec["x-generated-from"], generated["x-generated-from"]
+    changed = sorted(
+        name for name in recorded.keys() | now.keys() if recorded.get(name) != now.get(name)
+    )
+    # The digests are compared above, so the two texts are compared with the file's own.
+    again = {**generated, "x-version": spec["x-version"], "x-generated-from": recorded}
+    stored, written = source_path.read_text(), source_file.rendered(again, generate.header(vendor))
+    if stored == written:
+        if changed:
+            return f"the same bytes, though {', '.join(changed)} changed since", []
+        return "the same bytes when generated again", []
+    newest = source_path == vendor.source_path()
+    if changed and not newest:
+        return f"not generated again: {', '.join(changed)} changed since", []
+    reason = (
+        f"{', '.join(changed)} changed since the file was generated, and the generate step now "
+        "writes another file: run it"
+        if changed
+        else "the generate step writes another file from the same three files: the generator changed"
+    )
+    lines = difflib.unified_diff(
+        stored.splitlines(), written.splitlines(), "stored", "generated", n=0, lineterm=""
+    )
+    differing = [line for line in lines if not line.startswith(("---", "+++"))]
+    shown = [f"    {line}" for line in differing[:12]]
+    more = [f"    and {len(differing) - 12} more lines"] if len(differing) > 12 else []
+    return "other bytes when generated again", [reason, *shown, *more]
+
+
 def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     """Print what the check finds for one vendor, and return whether the vendor passes."""
     source_path = vendor.source_path(arguments.version)
@@ -124,6 +168,14 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
         issues.append(f"{source_path.name} declares x-version {spec['x-version']}")
     of_selection, selections = selection_issues(source_path, spec)
     issues += of_selection
+    bytes_summary = ""
+    if not arguments.live:
+        summary, of_bytes = same_bytes(vendor, source_path, spec, generated)
+        bytes_summary = f"{summary}, "
+        issues += of_bytes[:1]
+        details = of_bytes[1:]
+    else:
+        details = []
     changes = source_file.changes_between(spec, generated)
     breaking = [description for kind, description in changes if kind == "breaking"]
     additive = [description for kind, description in changes if kind == "additive"]
@@ -133,7 +185,7 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     print(
         f"{name}: {columns} columns of {len(tables)} tables against {against}: "
         f"{len(breaking)} breaking and {len(additive)} additive differences, "
-        f"{selections} selections, {len(issues)} issues"
+        f"{bytes_summary}{selections} selections, {len(issues)} issues"
     )
     for description in breaking:
         print(f"  breaking  {description}")
@@ -141,6 +193,8 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
         print(f"  additive  {description}")
     for issue in issues:
         print(f"  issue     {issue}")
+    for line in details:
+        print(line)
     return not breaking and not issues
 
 

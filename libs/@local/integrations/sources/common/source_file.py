@@ -162,6 +162,12 @@ def changes_between(previous: dict, source: dict) -> list[tuple[str, str]]:
     return changes
 
 
+def rendered(source: dict, header: str) -> str:
+    """Return the text of the file that holds `source`, below the comment line `header`."""
+    body = yaml.dump(source, Dumper=Indented, sort_keys=False, width=1000, default_flow_style=False)
+    return header + body
+
+
 def write_next_version(folder: Path, source: dict, header: str) -> None:
     """Write `source` as the next version in `folder` when it differs from the newest version.
 
@@ -178,8 +184,7 @@ def write_next_version(folder: Path, source: dict, header: str) -> None:
             return
         source["x-version"] = versions[-1] + 1
     path = source_path(folder, source["x-version"])
-    body = yaml.dump(source, Dumper=Indented, sort_keys=False, width=1000, default_flow_style=False)
-    path.write_text(header + body)
+    path.write_text(rendered(source, header))
     breaking = [description for kind, description in changes if kind == "breaking"]
     additive = [description for kind, description in changes if kind == "additive"]
     print(f"wrote {path.name}: {len(breaking)} breaking and {len(additive)} additive changes")
