@@ -148,6 +148,12 @@ let revision = 0;
  * The bound browser: claims `toolCallId` once the server issues it, and
  * settles it as the page would, a change call with every change applied.
  * Resolves `unissued` if the server never issues it.
+ *
+ * A stand-in for the page's own code: `applyNetChange` and the approval
+ * check live in `@hashintel/brunch-agent/ui`, which runs Petrinaut's
+ * mutations through the editor package `@hashintel/petrinaut`. This app may
+ * not depend on the editor package, so the page's half is tested against a
+ * real document in the library's `apply-net-change.test.tsx` instead.
  */
 const settle = async (toolCallId: string) => {
   const url = `${conversationUrl}/${brunchRoutes.browserCalls}/${toolCallId}`;

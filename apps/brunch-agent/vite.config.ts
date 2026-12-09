@@ -32,10 +32,12 @@ const skillTextQuery = "?raw";
 // A `SKILL.md?raw` import is the skill's text, not the packaged skill. While
 // serving, Vite resolves a `?raw` import through its bare path, which flue()
 // refuses as an untransformed skill import, so this serves the text first.
+// It runs only while serving; the build reads `?raw` imports without it.
 // It does not watch the file: Vite would resolve the watched bare path the
 // same way. An edit to a skill's text is picked up on restart.
 const skillText = (): Plugin => ({
   name: "brunch-skill-text",
+  apply: "serve",
   enforce: "pre",
   resolveId(source, importer) {
     if (
