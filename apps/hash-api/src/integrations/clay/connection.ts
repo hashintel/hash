@@ -95,6 +95,9 @@ export const getClayConnectionSettings: RequestHandler<
 /**
  * Connects the user to Clay with their API key and workspace routine ID, or updates either field of their existing
  * connection. Both values are stored together in the user's Vault secret; only the routine ID can be read back.
+ *
+ * This is a REST route rather than a GraphQL mutation because GraphQL request variables are attached to error reports
+ * and traces, and REST request bodies are not.
  */
 export const connectClay: RequestHandler<
   Record<string, never>,
