@@ -206,6 +206,47 @@ describe("Brunch destructive edit approval", () => {
     },
   );
 
+  const netChangeRows = (changes: unknown[]) => {
+    const ApprovalWidget = createBrunchMutationApprovalWidget(
+      createBrunchMutationApprovalCoordinator(),
+      brunchTools.netChange,
+    );
+    render(
+      <ApprovalWidget
+        input={{ changes }}
+        net={netWith(wiredNet)}
+        state="awaiting"
+        submit={vi.fn()}
+        submitAndWait={vi.fn()}
+        toolCallId="change-1"
+      />,
+    );
+    return screen.getAllByRole("listitem").map((item) => item.textContent);
+  };
+
+  test("lists the one removal a net_change makes among its other changes", () => {
+    expect(
+      netChangeRows([
+        ["setNetTitle", { title: "Line" }],
+        ["removeTransition", { transitionId: "feed" }],
+        ["updateComponentInstance", repoint("m2")],
+      ]),
+    ).toEqual(["Remove transition — Feed"]);
+  });
+
+  test("leaves out a net_change's updatePlace that removes nothing beside one that does", () => {
+    expect(
+      netChangeRows([
+        ["updatePlace", unmarkPort({ name: "Inlet" })],
+        ["removeTransition", { transitionId: "feed" }],
+        ["updatePlace", unmarkPort()],
+      ]),
+    ).toEqual([
+      "Remove transition — Feed",
+      "Remove arcs and fusion memberships on port — In",
+    ]);
+  });
+
   test("names a removed fusion by its own name, not a member's", () => {
     const ApprovalWidget = createBrunchMutationApprovalWidget(
       createBrunchMutationApprovalCoordinator(),

@@ -461,15 +461,25 @@ const canonicalRemovalDescriptions = (
   }
 };
 
-/** What a call the card shows removes, through the canonical calls it makes. */
+/**
+ * What a call the card shows removes, through the canonical calls it makes.
+ * An update is listed only when it would take something off `definition`, so
+ * a call holding several changes lists the updates that remove something and
+ * not the ones that remove nothing.
+ */
 const removalDescriptions = (
   toolName: string,
   input: unknown,
-  nameOf: (id: string) => string,
-): readonly string[] =>
-  canonicalCallsOf(toolName, input).flatMap((call) =>
-    canonicalRemovalDescriptions(call.toolName, call.input, nameOf),
+  definition: SDCPN,
+): readonly string[] => {
+  const nameOf = nameLookupOf(definition);
+  return canonicalCallsOf(toolName, input).flatMap((call) =>
+    isDestructiveOperation(call.toolName) ||
+    updatePrunesReferences(definition, call.toolName, call.input)
+      ? canonicalRemovalDescriptions(call.toolName, call.input, nameOf)
+      : [],
   );
+};
 
 /** The document a save names. */
 const saveInputParser = { parse: parseHashSaveInput };
@@ -588,7 +598,7 @@ export const createBrunchMutationApprovalWidget = (
     /** The open net, which names the items being removed. */
     readonly net: BrunchEditorApi["document"]["net"];
   }) => {
-    const nameOf = nameLookupOf(useStore(net));
+    const definition = useStore(net);
     return (
       <section
         className={containerStyle}
@@ -602,9 +612,11 @@ export const createBrunchMutationApprovalWidget = (
             fontSize: "sm",
           })}
         >
-          {removalDescriptions(toolName, input, nameOf).map((description) => (
-            <li key={description}>{description}</li>
-          ))}
+          {removalDescriptions(toolName, input, definition).map(
+            (description) => (
+              <li key={description}>{description}</li>
+            ),
+          )}
         </ul>
         <p className={css({ fontSize: "xs", color: "neutral.s90" })}>
           Associated arcs or references may also be removed. Always allow
