@@ -15,8 +15,10 @@ def from_discovery(document: dict) -> dict:
 
     Only what the scripts read is carried over: the `GET` methods with their parameters and the
     schema of their answer, and the schemas. Google returns the document's keys in another order
-    on each download, so everything is put in the order of its names.
+    on each download, so everything is put in the order of its names. A method's path is below
+    the document's `servicePath`: Drive's `files` is `/drive/v3/files`.
     """
+    prefix = "/" + document.get("servicePath", "")
 
     def schema(node: object) -> object:
         if isinstance(node, list):
@@ -40,7 +42,7 @@ def from_discovery(document: dict) -> dict:
                     for name, found in sorted(method.get("parameters", {}).items())
                 ]
                 answer = {"content": {"application/json": {"schema": schema(method["response"])}}}
-                paths["/" + method["path"]] = {
+                paths[prefix + method["path"]] = {
                     "get": {"parameters": parameters, "responses": {"200": answer}}
                 }
             methods(resource.get("resources", {}))
@@ -159,7 +161,7 @@ class Description:
             return None
         resolved, nullable = self.follow(declared)
         kind = resolved.get("type")
-        if kind == "string" and resolved.get("format") == "date-time":
+        if kind == "string" and resolved.get("format") in {"date-time", "google-datetime"}:
             data_type = "timestamp"
         elif kind in self.settings["scalars"]:
             data_type = self.settings["scalars"][kind]

@@ -82,13 +82,15 @@ def embedded_rows(table: Mapping[str, Json], path: str, seen: set[Json]) -> Rows
         for name, column in table["columns"].items()
         if "x-origin" in column
     }
-    key = str(table["primary_key"])
+    key = columns[str(table["primary_key"])]
 
     def rows(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
         found = item.get(path)
         for element in found if isinstance(found, list) else [found]:
-            if isinstance(element, dict) and element.get(key) not in seen:
-                seen.add(element.get(key))
+            # An object without its key stands for no row: Drive names a comment's author only.
+            identifier = value_at(element, key)
+            if identifier is not None and identifier not in seen:
+                seen.add(identifier)
                 yield {name: value_at(element, origin) for name, origin in columns.items()}
 
     return rows
@@ -98,12 +100,14 @@ def link_rows(table: Mapping[str, Json]) -> Rows:
     """Return the function that yields one row for every element of an array of an item."""
     array = str(table["x-link"]["array"])
     left, right = table["primary_key"]
+    # The origin of the right column ends with the field of an element that holds its id.
+    field = str(table["columns"][right]["x-origin"]).split(".")[2:]
 
     def rows(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
         elements = item.get(array)
         for element in elements if isinstance(elements, list) else []:
             # An element is an object with an id, or the id itself.
-            identifier = element.get("id") if isinstance(element, dict) else element
+            identifier = value_at(element, field)
             if identifier is not None:
                 yield {left: item["id"], right: identifier}
 

@@ -104,6 +104,11 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     elif entry["changes"] == "sort":
         # The list is read newest first, and reading stops at the first row older than the cursor.
         endpoint["incremental"] = {**cursor, "row_order": "desc"}
+    # An answer that says the tenant may not read the list is no failure: there are no rows.
+    # dlt ignores an answer of this status code whose text holds this content.
+    refused = [{**answer, "action": "ignore"} for answer in table.get("refused", [])]
+    if refused:
+        endpoint["response_actions"] = [*endpoint.get("response_actions", []), *refused]
     if "selector" in entry:
         endpoint["data_selector"] = entry["selector"]
     if params:
@@ -242,6 +247,9 @@ def build(
         if "item" not in table:
             continue
         columns, _ = columns_of(table["item"], description.component(table["item"]), description)
+        key = table.get("key", "id")
+        # A row without its key cannot be written, whatever the description allows.
+        columns[key] = {**columns[key], "nullable": False, "x-origin": columns[key].pop("x-origin")}
         places = [
             {"table": other, "path": path}
             for other, paths in table.get("embedded_in", {}).items()
@@ -255,12 +263,12 @@ def build(
                 places.append({"table": other, "path": property_name})
                 if snake(f"{property_name}_id") in tables[other]["columns"]:
                     tables[other]["x-references"].append(
-                        reference(snake(property_name), snake(f"{property_name}_id"), name)
+                        reference(snake(property_name), snake(f"{property_name}_id"), name, key)
                     )
         tables[name] = {
             "name": name,
             "x-origin": table["item"],
-            "primary_key": table.get("key", "id"),
+            "primary_key": key,
             "x-embedded": places,
             "columns": columns,
             "x-references": [],
@@ -276,8 +284,10 @@ def build(
         array = description.property_of(schemas[link["table"]], link["array"])
         element = description.element(array.schema)
         if "properties" in element:
-            right_type = description.property_of(element, "id").data_type
-            right_origin = f"{origin}.{link['array']}.id"
+            # The elements are objects, which name the row they stand for by `id` or by `by`.
+            field = link.get("by", "id")
+            right_type = description.property_of(element, field).data_type
+            right_origin = f"{origin}.{link['array']}.{field}"
         else:
             # The array holds the ids themselves.
             right_type = settings["scalars"][element["type"]]
@@ -300,8 +310,13 @@ def build(
                 },
             },
             "x-references": [
-                reference(link["table"].removesuffix("s"), link["left"], link["table"]),
-                reference(link["to"].removesuffix("s"), link["right"], link["to"]),
+                reference(link["left"].removesuffix("_id"), link["left"], link["table"]),
+                reference(
+                    link["right"].removesuffix("_id"),
+                    link["right"],
+                    link["to"],
+                    tables[link["to"]]["primary_key"],
+                ),
             ],
         }
 
