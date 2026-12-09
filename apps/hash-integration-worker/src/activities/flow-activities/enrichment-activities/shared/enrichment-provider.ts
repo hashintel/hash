@@ -10,7 +10,6 @@ import {
 } from "@local/hash-backend-utils/integrations/clay";
 import { getClayConnection } from "@local/hash-backend-utils/integrations/clay-integration";
 import { isValidClayRoutineId } from "@local/hash-isomorphic-utils/clay-integration";
-import { stringifyError } from "@local/hash-isomorphic-utils/stringify-error";
 
 import { EnrichmentError } from "./run-enrichment.js";
 
@@ -85,7 +84,8 @@ const connect = async ({
   } catch (error) {
     throw new EnrichmentError(
       "unavailable",
-      `The Clay connection of the user this flow runs as couldn't be read: ${stringifyError(error)}`,
+      /* The message reaches everyone who can read the flow run, so the error's details stay in its cause. */
+      "The Clay connection of the user this flow runs as couldn't be read. Please try again.",
       { cause: error },
     );
   }

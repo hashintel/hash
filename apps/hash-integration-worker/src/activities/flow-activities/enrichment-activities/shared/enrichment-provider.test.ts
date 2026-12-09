@@ -166,10 +166,16 @@ describe("the connection a lookup uses", () => {
     const lookup = lookupFor();
     connectedClay.mockRejectedValue(new Error("Vault is sealed"));
 
-    await expect(lookup.start("hash.ai")).rejects.toMatchObject({
+    const error: unknown = await lookup
+      .start("hash.ai")
+      .catch((caught: unknown) => caught);
+
+    /* The message reaches the flow run's readers, so the cause's details stay out of it. */
+    expect(error).toMatchObject({
       outcome: "unavailable",
-      message: expect.stringContaining("Vault is sealed") as string,
+      cause: { message: "Vault is sealed" },
     });
+    expect((error as Error).message).not.toContain("Vault is sealed");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -179,10 +185,16 @@ describe("the connection a lookup uses", () => {
       getUserAccountId: () => Promise.reject(new Error("No workflow history")),
     });
 
-    await expect(lookup.start("hash.ai")).rejects.toMatchObject({
+    const error: unknown = await lookup
+      .start("hash.ai")
+      .catch((caught: unknown) => caught);
+
+    /* The message reaches the flow run's readers, so the cause's details stay out of it. */
+    expect(error).toMatchObject({
       outcome: "unavailable",
-      message: expect.stringContaining("No workflow history") as string,
+      cause: { message: "No workflow history" },
     });
+    expect((error as Error).message).not.toContain("No workflow history");
     expect(connectedClay).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
