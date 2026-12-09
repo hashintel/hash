@@ -268,3 +268,76 @@ test.each([
     expect(projection?.([userEntry])).toEqual([userEntry]);
   },
 );
+
+/** Every text one render of the agent puts in front of the model, by where it is. */
+const renderTexts = async (): Promise<{
+  readonly toolNames: readonly string[];
+  readonly texts: ReadonlyMap<string, string>;
+}> => {
+  const { PetrinautAgent } = await import("./agent.ts");
+  // Flue agents are functions named as components.
+  // eslint-disable-next-line new-cap
+  const system = PetrinautAgent({ id: "surface" });
+  const texts = new Map<string, string>([
+    ["system", typeof system === "string" ? system : JSON.stringify(system)],
+  ]);
+  for (const [index, instruction] of mounted.instructions.entries())
+    texts.set(`instruction ${index}`, instruction);
+  for (const { name, description, input } of mounted.tools) {
+    texts.set(`${name} description`, description);
+    texts.set(`${name} input`, JSON.stringify(inputJsonSchema(input) ?? null));
+  }
+  for (const skill of mounted.skills) {
+    if (skill.packaged === true) {
+      for (const path of skillFiles[skill.name as keyof typeof skillFiles])
+        texts.set(
+          `${skill.name} skill ${path}`,
+          await readFile(
+            new URL(`./skills/${skill.name}/${path}`, import.meta.url),
+            "utf8",
+          ),
+        );
+      continue;
+    }
+    texts.set(`${skill.name} skill SKILL.md`, String(skill.instructions));
+    for (const [path, content] of Object.entries(
+      isRecord(skill.files) ? skill.files : {},
+    ))
+      texts.set(`${skill.name} skill ${path}`, String(content));
+  }
+  return { toolNames: mounted.tools.map(({ name }) => name), texts };
+};
+
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/** Where a text names `name` as a tool to call: "the X tool", "call X", "X calls". */
+const namesAsTool = (text: string, name: string): string[] => {
+  const quoted = `\`?${escapeRegExp(name)}\`?`;
+  const pattern = new RegExp(
+    `(?:\\bcalls?\\s+(?:the\\s+)?${quoted}|${quoted}\\s+(?:tool|calls?)\\b)`,
+    "gu",
+  );
+  return [...text.matchAll(pattern)].map(([match]) => match);
+};
+
+test("with a three-move turn, no text the model reads names as a tool one it does not have", async () => {
+  const closing = await renderTexts();
+  vi.resetModules();
+  mounted.skills.length = 0;
+  mounted.tools.length = 0;
+  mounted.instructions.length = 0;
+  vi.stubEnv("BRUNCH_TURN_SHAPE", "three-move");
+  const threeMove = await renderTexts();
+
+  const absent = closing.toolNames.filter(
+    (name) => !threeMove.toolNames.includes(name),
+  );
+  expect(absent.length).toBeGreaterThan(0);
+  const named = [...threeMove.texts].flatMap(([where, text]) =>
+    absent.flatMap((name) =>
+      namesAsTool(text, name).map((match) => `${where}: ${match}`),
+    ),
+  );
+  expect(named).toEqual([]);
+});

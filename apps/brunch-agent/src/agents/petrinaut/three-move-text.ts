@@ -86,6 +86,18 @@ const petrinautFragment: Passage = {
     "Send one bounded connected fragment in one step, as one `net_change` call whose changes are in dependency order: the types, parameters and differential equations it needs; then places and transitions; then arcs. The host applies a call's changes in that order. You choose every new ID, so the changes that build one fragment do not depend on each other's results.",
 };
 
+const petrinautRenameTool: Passage = {
+  where: "petrinaut skill",
+  before: "rename the net using the setNetTitle tool.",
+  after: "rename the net with a `setNetTitle` change in a `net_change` call.",
+};
+
+const petrinautTitleStep: Passage = {
+  where: "petrinaut skill",
+  before: "call `setNetTitle` with a concise",
+  after: "make a `setNetTitle` change in a `net_change` call with a concise",
+};
+
 export const threeMoveSystem = replaceOnce(system, systemCommit).trim();
 
 export const threeMoveCommitDescription = replaceOnce(
@@ -104,10 +116,10 @@ export const threeMoveReflectionDescriptions: ReflectionDescriptions = {
 const frontmatterPattern =
   /^---\nname: (?<name>.+)\ndescription: (?<description>.+)\n---\n(?<body>[\s\S]*)$/;
 
-/** A packaged skill's `SKILL.md`, as a definition with `passage` applied to its body. */
+/** A packaged skill's `SKILL.md`, as a definition with `passages` applied to its body in order. */
 const skillWith = (
   markdown: string,
-  passage: Passage,
+  passages: readonly [Passage, ...Passage[]],
   files: Record<string, string>,
 ) => {
   const parts = frontmatterPattern.exec(markdown)?.groups;
@@ -116,18 +128,18 @@ const skillWith = (
     parts.description === undefined ||
     parts.body === undefined
   )
-    throw new Error(`The ${passage.where} has no name and description.`);
+    throw new Error(`The ${passages[0].where} has no name and description.`);
   return defineSkill({
     name: parts.name,
     description: parts.description,
-    instructions: replaceOnce(parts.body, passage),
+    instructions: passages.reduce(replaceOnce, parts.body),
     files,
   });
 };
 
 export const threeMoveModellingSkill = skillWith(
   modellingSkill,
-  modellingReflections,
+  [modellingReflections],
   {
     "references/checks.md": modellingChecks,
     "references/experiment-configuration.md": modellingExperimentConfiguration,
@@ -137,7 +149,7 @@ export const threeMoveModellingSkill = skillWith(
 
 export const threeMovePetrinautSkill = skillWith(
   petrinautSkill,
-  petrinautFragment,
+  [petrinautFragment, petrinautRenameTool, petrinautTitleStep],
   {
     "references/docs.md": petrinautDocs,
     "references/examples.md": petrinautExamples,
