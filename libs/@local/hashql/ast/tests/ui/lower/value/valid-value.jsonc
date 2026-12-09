@@ -14,10 +14,7 @@
       ]
     },
     "pair": {
-      "#tuple": [
-        { "#literal": true },
-        { "#literal": null }
-      ]
+      "#tuple": [{ "#literal": true }, { "#literal": null }]
     },
     "meta": {
       "#dict": {
