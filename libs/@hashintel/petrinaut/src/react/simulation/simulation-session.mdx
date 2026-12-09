@@ -95,6 +95,19 @@ created in the Simulate view never passes through this provider:
 - **Play pressed during a start joins that start.** A second `initialize`
   would supersede the first and compile the net again. Held by
   `event-playback/provider.test.tsx`.
+- **The configuration follows an entity whose name changes.** A parameter
+  value and a value of the selected scenario's parameter are held under the
+  name of their parameter, and the ad-hoc scenario reads the root net by
+  name. Left under a name that is gone, the next run would start without the
+  values, and the ad-hoc scenario would not compile. `followRenamedNames`
+  moves each value to the new name, and Core's
+  `followNameChangesInAdHocScenario` rewrites the ad-hoc scenario. The
+  provider calls it during render with the document the configuration last
+  followed, and reads the rename from the two documents by id, so a rename
+  by the editor, an agent or an undo is followed alike. A marking and the
+  selected scenario are held by id, which a rename leaves as it is. Held by
+  `provider/follow-renamed-names.test.ts` and
+  `provider.renamed-names.react.test.tsx`.
 
 ## Pitfalls
 

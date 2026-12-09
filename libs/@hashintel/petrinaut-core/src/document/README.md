@@ -54,7 +54,8 @@ the rename and the rewritten code are one change. The loaders of
 of an older document, and a paste calls it on the copied entities before they
 reach the net. `nameChangeEffects` runs the same rewrite on a copy and returns
 what it did, for a caller that says what a rename will change before it is
-made.
+made. `followNameChangesInAdHocScenario` runs it on an ad-hoc scenario kept
+outside the document, as the one a run is set up with is.
 
 `rewriteCodeReferences` works on the tokens of the code, with no parser: the
 TypeScript compiler is not loaded where a document is opened. It follows
