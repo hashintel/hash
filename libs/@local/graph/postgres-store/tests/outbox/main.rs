@@ -865,8 +865,7 @@ const fn operation(change_kind: EntityChangeKind) -> &'static str {
         EntityChangeKind::Updated => "update",
         EntityChangeKind::Archived => "archive",
         EntityChangeKind::Unarchived => "unarchive",
-        EntityChangeKind::Purged => "purge",
-        EntityChangeKind::Erased => "erase",
+        EntityChangeKind::Purged | EntityChangeKind::Erased => "delete",
     }
 }
 
@@ -893,6 +892,10 @@ async fn operations_are_named_as_the_subscription_types_name_them() {
 
         let mut subscriptions = HashMap::new();
         for (_, operation) in operations {
+            // A purge and an erasure share a name.
+            if subscriptions.values().any(|&named| named == operation) {
+                continue;
+            }
             let filter = json!({ OPERATION: [operation] });
             subscriptions.insert(seed.subscription(&enabled(Some(filter))).await, operation);
         }

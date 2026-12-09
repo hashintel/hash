@@ -209,8 +209,8 @@ LEFT JOIN LATERAL (
                   WHEN 'updated' THEN 'update'
                   WHEN 'archived' THEN 'archive'
                   WHEN 'unarchived' THEN 'unarchive'
-                  WHEN 'purged' THEN 'purge'
-                  WHEN 'erased' THEN 'erase'
+                  WHEN 'purged' THEN 'delete'
+                  WHEN 'erased' THEN 'delete'
               END
           )
       )
