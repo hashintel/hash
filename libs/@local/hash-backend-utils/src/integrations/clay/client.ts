@@ -76,7 +76,8 @@ export type ClayClient = {
    * when Clay rate limits it, which means the run didn't start.
    *
    * @param routineId - e.g. `function:t_0tl34l4vNGV6s6b3bUB`, with its `function:` prefix
-   * @throws {ClayRequestError} if the run wasn't started, or may not have been (`outcome: "unknown"`)
+   * @throws {ClayRequestError} if the run wasn't started, or may not have been (`outcome: "unknown"`). A malformed
+   *   routine ID is rejected without contacting Clay.
    */
   submitRoutineRun(
     routineId: string,
@@ -90,6 +91,12 @@ export type ClayClient = {
    */
   getRoutineRunResults(runId: string): Promise<ClayRoutineRunResults>;
 };
+
+/**
+ * A routine ID with its `function:` prefix. Anything else is refused before a request is built, because the ID becomes
+ * part of the URL path that carries the API key, and `/`, `?`, `#` or `.` in it could send the key to another endpoint.
+ */
+const routineIdPattern = /^function:[A-Za-z0-9_-]+$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -346,6 +353,12 @@ export const createClayClient = ({
 
   return {
     submitRoutineRun: async (routineId, items) => {
+      if (!routineIdPattern.test(routineId)) {
+        throw new ClayRequestError(
+          "rejected",
+          "Not a Clay routine ID: expected `function:` followed by letters, digits, `_` or `-`",
+        );
+      }
       const { status, body } = await send(
         "POST",
         `/routines/${routineId}/run`,

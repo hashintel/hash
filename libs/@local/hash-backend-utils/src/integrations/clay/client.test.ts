@@ -233,6 +233,31 @@ describe("submitRoutineRun", () => {
     expect(stub.requests).toHaveLength(1);
   });
 
+  it.each([
+    "function:t_1/../../other",
+    "../outside?injected=1#",
+    "function:t_1?x=1",
+    "function:t_1#",
+    "function:t_1%2F..",
+    "t_0tl34l4vNGV6s6b3bUB",
+    "",
+  ])(
+    "rejects the routine ID %j without contacting Clay",
+    async (badRoutineId) => {
+      const stub = createFetchStub([]);
+      const client = createClayClient({
+        apiKey: "test-key",
+        fetch: stub.fetch,
+      });
+
+      await expectClayError(client.submitRoutineRun(badRoutineId, items), {
+        outcome: "rejected",
+        message: /Not a Clay routine ID/,
+      });
+      expect(stub.requests).toHaveLength(0);
+    },
+  );
+
   it("refuses redirects without forwarding the API key to another origin", async () => {
     let otherOriginRequests = 0;
     const otherOrigin = createServer((_request, response) => {
