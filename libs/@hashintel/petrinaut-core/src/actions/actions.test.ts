@@ -1279,6 +1279,127 @@ describe("Petrinaut core actions", () => {
     ).toThrow();
   });
 
+  test("leaves the fields a scenario update omits as they are", () => {
+    const instance = createInstance({
+      ...emptySDCPN,
+      parameters: [
+        {
+          id: idOf("parameter-1"),
+          name: "Arrival rate",
+          variableName: "arrival_rate",
+          type: "real",
+          defaultValue: "1",
+        },
+      ],
+    });
+    const overrides = { [idOf("parameter-1")]: "scenario.launch_rate * 2" };
+    instance.mutations.addScenario({
+      id: "scenario-1",
+      name: "Scenario",
+      description: "Before",
+      scenarioParameters: [
+        { type: "real", identifier: "launch_rate", default: 1 },
+      ],
+      parameterOverrides: overrides,
+      initialState: { type: "per_place", content: {} },
+    });
+
+    instance.mutations.updateScenario({
+      scenarioId: "scenario-1",
+      update: { description: "After" },
+    });
+    instance.mutations.updateScenario({
+      scenarioId: "scenario-1",
+      update: { name: "Renamed" },
+    });
+
+    expect(instance.definition.get().scenarios).toEqual([
+      {
+        id: idOf("scenario-1"),
+        name: "Renamed",
+        description: "After",
+        scenarioParameters: [
+          { type: "real", identifier: "launch_rate", default: 1 },
+        ],
+        parameterOverrides: overrides,
+        initialState: { type: "per_place", content: {} },
+      },
+    ]);
+  });
+
+  test("replaces a scenario's parameter overrides when an update gives them", () => {
+    const instance = createInstance();
+    instance.mutations.addScenario({
+      id: "scenario-1",
+      name: "Scenario",
+      scenarioParameters: [],
+      parameterOverrides: { [idOf("parameter-1")]: "2" },
+      initialState: { type: "per_place", content: {} },
+    });
+
+    instance.mutations.updateScenario({
+      scenarioId: "scenario-1",
+      update: { parameterOverrides: {} },
+    });
+
+    expect(
+      instance.definition.get().scenarios?.[0]?.parameterOverrides,
+    ).toEqual({});
+  });
+
+  test("refuses a scenario update whose parameter overrides are undefined", () => {
+    const instance = createInstance();
+    const overrides = { [idOf("parameter-1")]: "2" };
+    instance.mutations.addScenario({
+      id: "scenario-1",
+      name: "Scenario",
+      scenarioParameters: [],
+      parameterOverrides: overrides,
+      initialState: { type: "per_place", content: {} },
+    });
+
+    expect(() =>
+      callActionWithUnknownInput(instance.mutations.updateScenario, {
+        scenarioId: "scenario-1",
+        update: { parameterOverrides: undefined },
+      }),
+    ).toThrow();
+    expect(
+      instance.definition.get().scenarios?.[0]?.parameterOverrides,
+    ).toEqual(overrides);
+  });
+
+  test("reads an update with no fields as one that assigns nothing", () => {
+    const updateSchemas = Object.entries(mutationActionInputSchemas).flatMap(
+      ([actionName, schema]) =>
+        "update" in schema.shape
+          ? [{ actionName, updateSchema: schema.shape.update }]
+          : [],
+    );
+
+    expect(updateSchemas.map(({ actionName }) => actionName)).toContain(
+      "updateScenario",
+    );
+    for (const { actionName, updateSchema } of updateSchemas) {
+      expect(updateSchema.parse({}), actionName).toEqual({});
+    }
+  });
+
+  test("gives a new scenario no parameter overrides when none are passed", () => {
+    const instance = createInstance();
+
+    callActionWithUnknownInput(instance.mutations.addScenario, {
+      id: "scenario-1",
+      name: "Scenario",
+      scenarioParameters: [],
+      initialState: { type: "per_place", content: {} },
+    });
+
+    expect(
+      instance.definition.get().scenarios?.[0]?.parameterOverrides,
+    ).toEqual({});
+  });
+
   test("adds optional root collections when they are initially absent", () => {
     const instance = createInstance();
 
