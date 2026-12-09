@@ -18,3 +18,4 @@ export {
   type ProjectedObligation,
 } from "./projection/project-ledger";
 export { renderLedgerMarkdown } from "./projection/render-ledger-markdown";
+export { renderLedgerView } from "./projection/render-ledger-view";
