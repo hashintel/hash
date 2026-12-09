@@ -47,7 +47,7 @@ export const TopBarBreadcrumbs = () => {
         }}
       >
         <Button
-          size="sm"
+          size="md"
           variant="ghost"
           onClick={topBar.onNavigateBack}
           prefix={
@@ -69,7 +69,7 @@ export const TopBarBreadcrumbs = () => {
       </Box>
       <TitleInput
         variant="subtle"
-        size="sm"
+        size="md"
         value={topBar.title}
         onChange={topBar.onTitleChange}
         placeholder="Environment"
@@ -105,7 +105,7 @@ export const TopBarActions = () => {
         onLoadRevision={onLoadRevision}
       />
       <Button
-        size="sm"
+        size="md"
         onClick={onSave}
         disabled={saveRefusal !== null}
         loading={persistPending}

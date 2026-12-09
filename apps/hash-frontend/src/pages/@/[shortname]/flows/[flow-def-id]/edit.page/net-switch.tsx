@@ -1,4 +1,4 @@
-import { Button, ButtonGroup, Icon, Menu } from "@hashintel/ds-components";
+import { Button, Icon, Menu, SegmentedControl } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import type { FlowNetControls } from "../../../shared/flow-visualizer/flow-net-view";
@@ -148,28 +148,16 @@ export const NetSwitch = ({
   netControls?: FlowNetControls;
 }) => (
   <div className={floating}>
-    <div role="group" aria-label="Show the flow as">
-      <ButtonGroup spacing="xxs" noWrap>
-        <Button
-          variant={shape === "flow" ? "subtle" : "ghost"}
-          size="sm"
-          iconName="diagramSubtask"
-          aria-pressed={shape === "flow"}
-          onClick={() => onShapeChange("flow")}
-        >
-          Flow
-        </Button>
-        <Button
-          variant={shape === "net" ? "subtle" : "ghost"}
-          size="sm"
-          iconName="diagramProject"
-          aria-pressed={shape === "net"}
-          onClick={() => onShapeChange("net")}
-        >
-          Petri net
-        </Button>
-      </ButtonGroup>
-    </div>
+    <SegmentedControl<FlowShape>
+      size="sm"
+      aria-label="Show the flow as"
+      items={[
+        { value: "flow", label: "Flow", iconName: "diagramSubtask" },
+        { value: "net", label: "Petri net", iconName: "diagramProject" },
+      ]}
+      value={shape}
+      onChange={onShapeChange}
+    />
     {netControls && netControls.nets.length > 1 && (
       <>
         <span className={divider} />

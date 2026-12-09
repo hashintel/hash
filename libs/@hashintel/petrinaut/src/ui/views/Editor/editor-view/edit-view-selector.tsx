@@ -80,7 +80,7 @@ export const EditViewSelector = () => {
         left: () =>
           `min(${12 + (isCanvas ? shown.leftSidebar.get() * leftSidebarWidth.get() : 0)}px, max(12px, calc(100% - var(--edit-view-selector-width) - 12px)))`,
       })}
-      style={{ top: isCanvas ? 12 : 11 }}
+      style={{ top: isCanvas ? 12 : 8 }}
     >
       <SegmentedControl
         className={controlStyle({
