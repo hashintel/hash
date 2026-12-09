@@ -1564,7 +1564,6 @@ describe("validateFlowDefinition", () => {
     it("accepts text or entities, with constant categories or ones from elsewhere", () => {
       for (const inputs of [
         { text, categories: twoCategories },
-        { entities, entityProperties: text, categories: twoCategories },
         {
           entities,
           entityProperties: {
@@ -1576,6 +1575,21 @@ describe("validateFlowDefinition", () => {
       ]) {
         expect(errorsOf(inputs)).toEqual([]);
       }
+    });
+
+    it.each([
+      { kind: "flow-input", inputName: "question" },
+      { kind: "step-output", stepId: "source", outputName: "text" },
+    ])("rejects a connected property selector: $kind", (entityProperties) => {
+      expect(
+        errorsOf({ entities, entityProperties, categories: twoCategories }),
+      ).toContainEqual(
+        expect.objectContaining({
+          code: "invalidInput",
+          path: ["steps", 0, "inputs", "entityProperties"],
+          message: expect.stringContaining("saved constant"),
+        }),
+      );
     });
 
     it.each([0, 20, 21])(

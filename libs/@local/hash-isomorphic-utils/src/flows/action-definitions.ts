@@ -1317,7 +1317,8 @@ const aiFlowActionDefinitionsAsConst = {
         oneOfPayloadKinds: ["Text"],
         name: "entityProperties",
         description:
-          "Required for entities: enter or connect up to 100 property type base URLs to send, separated by spaces. Use * alone to send all properties.",
+          "Required for entities: save up to 100 property type base URLs to send to OpenAI, separated by spaces. Use * alone to explicitly send all properties. Flow inputs and step outputs cannot supply this selection.",
+        constantOnly: true,
         required: false,
         array: false,
       },

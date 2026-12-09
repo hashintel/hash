@@ -126,7 +126,7 @@ export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
       }
     }
     const source = step.inputs.entityProperties;
-    /* Connected values are checked at execution; only constants can be checked when saving. */
+    /* The input's constantOnly contract rejects connected selectors; check the saved value here. */
     if (!source || source.kind === "constant") {
       const selection = source?.payload.value;
       const { error } = classifyEntityProperties(
