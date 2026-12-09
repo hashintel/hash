@@ -139,6 +139,10 @@ A **Name** field refuses a text that breaks the rule and says why, and the objec
 
 Code follows a rename: when a place, a parameter, a token attribute, a component instance or a scenario parameter takes a new name, the code that reads it by the former name is rewritten in the same edit, and one undo restores both. Code that reaches a name another way, such as through a variable that holds `input`, stays as written, and **Diagnostics** reports it. Renaming a token attribute leaves what code reads off a place itself alone: with an attribute called `count`, `input.Queue[0].count` follows the rename and `input.Queue.count`, the number of tokens in the place, does not.
 
+While you type a name the object can take, a note under the **Name** field of a place, a parameter or a component instance says what the rename will do to code: **Also updates 3 pieces of code.**, or **No code reads it.** Where code reads the name in a way a rename cannot follow, the note counts that code too. The note goes when you leave the field.
+
+What you set up for a run follows a rename as well. A value typed for a parameter in Simulate mode, or for a parameter of the selected scenario, stays with its parameter under the new name, and an ad-hoc scenario reads the renamed parameter, place or token attribute by its new name.
+
 A **title** is optional free text for readers, such as `Waiting line, ward B`. The canvas, the left sidebar, the search, the **Nets** and **Components** panels, and the lists and charts of Simulate mode show an object's title where it has one. On the canvas that covers a node's label, the ports of a component instance and the component named on its card. Code and the references of an exported file always use the name, which the **Name** field of the selected object shows. Type in the **Title** field below the name to give an object a title, and empty the field to remove it. A component's title is in the options on its row in the **Nets** panel. Token attributes and scenario parameters have no title.
 
 ## Connecting with arcs
@@ -215,7 +219,7 @@ With a selection, you can:
 - **Move** -- drag selected nodes to reposition them.
 - **Delete** -- press **Backspace** or **Delete**.
 - **Copy** -- **Cmd+C** (Mac) / **Ctrl+C** (Windows/Linux).
-- **Paste** -- **Cmd+V** / **Ctrl+V**. A pasted object whose name the net already has takes the name with a number, as `Queue2`. The code pasted with it follows, so a copied transition reads the copy of its place.
+- **Paste** -- **Cmd+V** / **Ctrl+V**. A pasted object whose name the net already has takes the name with a number, as `Queue2`. The code pasted with it follows, so a copied transition reads the copy of its place. A notice names what the paste renamed, such as **Pasted `Queue` as `Queue2`**.
 
 Whether a node must be fully inside or only partially inside the selection box is configurable in [visual settings](visual-settings.md).
 
@@ -343,7 +347,7 @@ A net in which a name breaks its rule, or two objects share a name, is exported 
 
 **Import**: loads a net from a `.yaml`, `.yml`, or `.json` file -- the format is detected from the content, so files exported by any Petrinaut version load the same way. A file may name its objects, give them ids, or mix the two. A link that names nothing in the file stops the import, and the message says which one. If node positions are missing, an automatic layout is applied on load.
 
-A net written before names had a rule is brought to it when it is opened or imported. A name written as free text takes the case of its kind, so `Waiting line` becomes `WaitingLine` and a parameter `arrivalRate` becomes `arrival_rate`. A name another object of the same net already has takes a number, as `Served2`. The name the object came with becomes its title, and the code that read the former name is rewritten. Where two places shared a name, the code of a transition follows the place its arcs reach; code that could mean either place stays as written. Arcs and every other link between objects stay as they were.
+A net written before names had a rule is brought to it when it is opened or imported. A name written as free text takes the case of its kind, so `Waiting line` becomes `WaitingLine` and a parameter `arrivalRate` becomes `arrival_rate`. A name another object of the same net already has takes a number, as `Served2`. The name the object came with becomes its title, and the code that read the former name is rewritten. Where two places shared a name, the code of a transition follows the place its arcs reach; code that could mean either place stays as written. Arcs and every other link between objects stay as they were. After an import, a notice counts the names that were changed. Where code that reads a former name could not be rewritten, a warning names the objects that hold it and stays until you dismiss it.
 
 ## Auto-layout
 
