@@ -2084,12 +2084,14 @@ describe("validateFlowDefinition", () => {
         name: "both text and entities",
         subject: { text, entities },
         input: "entities",
+        code: "invalidInput",
         message: "Give either text or entities to classify, not both.",
       },
       {
-        name: "neither text nor entities",
+        name: "neither text nor entities, as a missing input",
         subject: {},
         input: "text",
+        code: "missingInput",
         message: "Give text or entities to classify.",
       },
       {
@@ -2098,6 +2100,7 @@ describe("validateFlowDefinition", () => {
           text: { kind: "constant", payload: { kind: "Text", value: " \n" } },
         },
         input: "text",
+        code: "invalidInput",
         message: "The text to classify is empty.",
       },
       {
@@ -2115,6 +2118,7 @@ describe("validateFlowDefinition", () => {
           },
         },
         input: "entityProperties",
+        code: "invalidInput",
         message: "Give at most 100 property type URLs.",
       },
       {
@@ -2127,13 +2131,14 @@ describe("validateFlowDefinition", () => {
           },
         },
         input: "entityProperties",
+        code: "invalidInput",
         message: "Give at most 20000 characters of property type URLs.",
       },
-    ])("rejects $name", ({ subject, input, message }) => {
+    ])("rejects $name", ({ subject, input, code, message }) => {
       expect(errorsOf({ ...subject, categories: twoCategories })).toEqual([
         {
           severity: "error",
-          code: "invalidInput",
+          code,
           message,
           path: ["steps", 0, "inputs", input],
         },
