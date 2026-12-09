@@ -391,6 +391,46 @@ describe("buildCanvasScene", () => {
       });
     });
 
+    it("calls each object by its title where it has one, and by its name otherwise", () => {
+      const titled: SDCPN = {
+        ...composed,
+        places: [
+          { ...place("p1", 0, 0), name: "PendingGet", title: "Pending: get" },
+          place("p2", 600, 0),
+        ],
+        transitions: [
+          { ...transition("t1", ["p1"], ["p2"]), title: "Start: get" },
+        ],
+        components: [
+          {
+            ...iface,
+            title: "Stage of the line",
+            places: [{ ...iface.places[0]!, name: "Url", title: "url" }],
+          },
+          { ...fast, title: "Fast stage" },
+        ],
+        componentInstances: [
+          { ...instance("bound", "iface"), title: "First stage" },
+        ],
+      };
+      const { nodes } = buildCanvasScene({
+        ...input,
+        sdcpn: titled,
+        net: activeNet(titled),
+      });
+      const labelled = (id: string) => nodes.find((node) => node.id === id);
+
+      expect(labelled("p1")).toMatchObject({ label: "Pending: get" });
+      expect(labelled("p2")).toMatchObject({ label: "p2" });
+      expect(labelled("t1")).toMatchObject({ label: "Start: get" });
+      expect(labelled("bound")).toMatchObject({
+        label: "First stage",
+        componentName: "Stage of the line",
+        binding: { kind: "interface", implementationName: "Fast stage" },
+        ports: [{ id: "in", name: "url" }],
+      });
+    });
+
     it("draws an instance of a component of an import from its library, and as unresolved without it", () => {
       const library = resolveLibrary(logisticsLibrary.id, logisticsLibrary);
       const importing: SDCPN = {
