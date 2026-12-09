@@ -13,7 +13,9 @@ import type * as ESTree from "@oxc-project/types";
 interface Entry {
   readonly name: string;
   /** The interface a generic entry names: the operation of a type that takes arguments, or the signature of a generic function. */
-  readonly named: Option.Option<{ readonly id: { readonly name: string } }>;
+  readonly named: Option.Option<{
+    readonly node: { readonly id: { readonly name: string } };
+  }>;
 }
 
 /** A module with a declaration table, and the types and values it declares. */
@@ -32,7 +34,7 @@ interface Binding extends Syntax.Member {
 
 export interface Prelude {
   /** The prelude's definition, and the scope merged from it. */
-  readonly statements: readonly ESTree.Statement[];
+  readonly statements: readonly Syntax.Documented<ESTree.Statement>[];
   /** The number of names bound to a declaration. */
   readonly bound: number;
   /** The names whose module, type or value has no declaration. */
@@ -98,7 +100,7 @@ const bindingOf =
               Option.filter(() => table === "types"),
               Option.match({
                 onNone: () => member(constant),
-                onSome: ({ id }) => shorthand(member(constant), id.name),
+                onSome: ({ node }) => shorthand(member(constant), node.id.name),
               }),
             ),
           ),
@@ -107,7 +109,9 @@ const bindingOf =
     );
   };
 
-const statementsOf = (bindings: readonly Binding[]): ESTree.Statement[] => {
+const statementsOf = (
+  bindings: readonly Binding[],
+): Syntax.Documented<ESTree.Statement>[] => {
   const tableOf = (table: Binding["table"]): Binding[] =>
     Array.filter(bindings, (binding) => binding.table === table);
   const { type, value } = Syntax.definition({
@@ -117,9 +121,15 @@ const statementsOf = (bindings: readonly Binding[]): ESTree.Statement[] => {
   });
 
   return [
-    Syntax.constant({ name: "preludeDefinition", type, init: value }),
-    Syntax.exported(
-      Syntax.constant({
+    Syntax.exported({
+      summary:
+        "The definition of the prelude: each name with the module, type or value it refers to.",
+      node: Syntax.constant({ name: "preludeDefinition", type, init: value }),
+    }),
+    Syntax.exported({
+      summary:
+        "The scope of the prelude, the names a program uses without an import.",
+      node: Syntax.constant({
         name: "prelude",
         type: Syntax.reference(
           "Scope.Scope",
@@ -131,7 +141,7 @@ const statementsOf = (bindings: readonly Binding[]): ESTree.Statement[] => {
           Syntax.identifier("preludeDefinition"),
         ),
       }),
-    ),
+    }),
   ];
 };
 

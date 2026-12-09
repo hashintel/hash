@@ -110,6 +110,7 @@ export const compile = (
 export * as Module from "./Module.js";
 export * as Scope from "./Scope.js";
 export * as Prelude from "./Prelude.js";
+export * as Stdlib from "./stdlib.gen.js";
 export * as Namespace from "./Namespace.js";
 export * as Import from "./Import/index.js";
 export * as Expression from "./Expression.js";

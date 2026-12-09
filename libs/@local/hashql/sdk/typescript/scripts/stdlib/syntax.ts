@@ -305,16 +305,27 @@ export const constant = (parts: {
   ...span,
 });
 
-export const exported = (
-  declaration: ESTree.Declaration,
-): ESTree.ExportNamedDeclaration => ({
-  type: "ExportNamedDeclaration",
-  declaration,
-  specifiers: [],
-  source: null,
-  exportKind: "value",
-  attributes: [],
-  ...span,
+/** A node of the printed file, and the summary its comment states. */
+export interface Documented<N> {
+  readonly summary: string;
+  readonly node: N;
+}
+
+/** `export declaration`, under the comment of `declaration`. */
+export const exported = ({
+  summary,
+  node: declaration,
+}: Documented<ESTree.Declaration>): Documented<ESTree.ExportNamedDeclaration> => ({
+  summary,
+  node: {
+    type: "ExportNamedDeclaration",
+    declaration,
+    specifiers: [],
+    source: null,
+    exportKind: "value",
+    attributes: [],
+    ...span,
+  },
 });
 
 const importDeclaration = (parts: {

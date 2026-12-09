@@ -7,13 +7,14 @@
  */
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Array, Effect, FileSystem, Record, Stream } from "effect";
+import { Array, Effect, FileSystem, Record, Stream, pipe } from "effect";
 import { Ndjson } from "effect/encoding";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as oxc from "oxc-codegen";
 
 import * as Declarations from "./stdlib/declarations.ts";
 import * as Manifest from "./stdlib/manifest.ts";
+import * as Syntax from "./stdlib/syntax.ts";
 
 // Package scripts run from the SDK directory. Turbo builds the binary before `codegen`.
 const manifest = ChildProcess.make(
@@ -22,6 +23,16 @@ const manifest = ChildProcess.make(
   { stderr: "inherit" },
 );
 const output = "src/Program/stdlib.gen.ts";
+
+// The printer writes no comments. It prints each statement alone, and the comment of the statement goes before it.
+const header = `/**
+ * The modules of the HashQL standard library, printed from the declarations of the HashQL compiler.
+ *
+ * @since 0.1.0
+ * @module
+ */
+`;
+const options = { ts: true, indent: "  " } as const;
 
 const generate = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -35,8 +46,19 @@ const generate = Effect.gen(function* () {
     );
 
   const declarations = Declarations.fromManifest(lines);
-  const { code } = yield* Effect.try(() =>
-    oxc.printSync(declarations.program, { ts: true, indent: "  " }),
+  const code = yield* Effect.try(() =>
+    pipe(
+      declarations.statements,
+      Array.map(
+        ({ summary, node }) =>
+          `/** ${summary} */\n${oxc.printSync(Syntax.program([node]), options).code}`,
+      ),
+      Array.prepend(
+        oxc.printSync(Syntax.program(declarations.imports), options).code,
+      ),
+      Array.prepend(header),
+      Array.join("\n"),
+    ),
   );
 
   yield* fs.writeFileString(output, code);
