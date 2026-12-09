@@ -48,6 +48,7 @@ const kindDisplays: {
   ActorType: { text: upperFirst },
   Aggregation: null,
   Boolean: { text: (value) => (value ? "True" : "False") },
+  Category: { text: ({ name }) => name },
   Date: { text: (value) => formatDate(value, "d MMM yyyy") },
   DateTime: { text: (value) => formatDate(value, "d MMM yyyy, HH:mm") },
   Duration: {

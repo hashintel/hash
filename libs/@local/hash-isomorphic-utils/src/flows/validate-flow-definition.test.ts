@@ -1946,6 +1946,270 @@ describe("validateFlowDefinition", () => {
     });
   });
 
+  describe("subjects and categories of classify steps", () => {
+    const text = { kind: "flow-input", inputName: "question" };
+    const entities = { kind: "flow-input", inputName: "people" };
+
+    const constantCategories = (
+      categories: { name: string; description?: string }[],
+    ) => ({
+      kind: "constant",
+      payload: { kind: "Category", value: categories },
+    });
+
+    const twoCategories = constantCategories([
+      { name: "Person", description: "Someone's own address" },
+      { name: "Organisation" },
+    ]);
+
+    const errorsOf = (inputs: Record<string, unknown>) =>
+      validateFlowDefinition({
+        ...baseDefinition,
+        inputs: [
+          ...baseDefinition.inputs,
+          {
+            name: "people",
+            payloadKind: "EntityId",
+            array: true,
+            required: true,
+          },
+          {
+            name: "categories",
+            payloadKind: "Category",
+            array: true,
+            required: true,
+          },
+        ],
+        steps: [
+          {
+            kind: "action",
+            stepId: "classify",
+            actionDefinitionId: "classify",
+            description: "",
+            inputs,
+          },
+        ],
+      }).diagnostics.filter(({ severity }) => severity === "error");
+
+    it("accepts text or entities, with constant categories or ones from elsewhere", () => {
+      for (const inputs of [
+        { text, categories: twoCategories },
+        {
+          entities,
+          entityProperties: {
+            kind: "constant",
+            payload: { kind: "Text", value: "*" },
+          },
+          categories: { kind: "flow-input", inputName: "categories" },
+        },
+      ]) {
+        expect(errorsOf(inputs)).toEqual([]);
+      }
+    });
+
+    it.each([
+      { kind: "flow-input", inputName: "question" },
+      { kind: "step-output", stepId: "source", outputName: "text" },
+    ])("rejects a connected property selector: $kind", (entityProperties) => {
+      expect(
+        errorsOf({ entities, entityProperties, categories: twoCategories }),
+      ).toContainEqual(
+        expect.objectContaining({
+          code: "invalidInput",
+          path: ["steps", 0, "inputs", "entityProperties"],
+          message: expect.stringContaining("saved constant"),
+        }),
+      );
+    });
+
+    it.each([0, 20, 21])(
+      "checks the constant entity count %i when saving",
+      (count) => {
+        const errors = errorsOf({
+          entities: {
+            kind: "constant",
+            payload: {
+              kind: "EntityId",
+              value: Array.from(
+                { length: count },
+                (_, index) =>
+                  `00000000-0000-4000-8000-000000000001~00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+              ),
+            },
+          },
+          entityProperties: {
+            kind: "constant",
+            payload: { kind: "Text", value: "*" },
+          },
+          categories: twoCategories,
+        });
+        expect(errors).toEqual(
+          count === 20
+            ? []
+            : [
+                expect.objectContaining({
+                  path: ["steps", 0, "inputs", "entities"],
+                }),
+              ],
+        );
+      },
+    );
+
+    it("bounds raw category names before trimming and keeps diagnostics short", () => {
+      expect(
+        errorsOf({
+          text,
+          categories: constantCategories([
+            { name: "a".repeat(200) },
+            { name: "Other" },
+          ]),
+        }),
+      ).toEqual([]);
+      const errors = errorsOf({
+        text,
+        categories: constantCategories([
+          { name: `A${" ".repeat(200)}` },
+          { name: "a" },
+        ]),
+      });
+      expect(errors).toEqual([
+        expect.objectContaining({
+          message: "Give each category a name of at most 200 characters.",
+        }),
+      ]);
+    });
+
+    it.each([
+      {
+        name: "both text and entities",
+        subject: { text, entities },
+        input: "entities",
+        message: "Give either text or entities to classify, not both.",
+      },
+      {
+        name: "neither text nor entities",
+        subject: {},
+        input: "text",
+        message: "Give text or entities to classify.",
+      },
+      {
+        name: "whitespace-only constant text",
+        subject: {
+          text: { kind: "constant", payload: { kind: "Text", value: " \n" } },
+        },
+        input: "text",
+        message: "The text to classify is empty.",
+      },
+      {
+        name: "more property URLs than the limit, even repeated valid ones",
+        subject: {
+          entities,
+          entityProperties: {
+            kind: "constant",
+            payload: {
+              kind: "Text",
+              value: Array(101)
+                .fill("https://example.com/@example/types/property-type/email/")
+                .join(" "),
+            },
+          },
+        },
+        input: "entityProperties",
+        message: "Give at most 100 property type URLs.",
+      },
+      {
+        name: "a property selection longer than the limit, before parsing it",
+        subject: {
+          entities,
+          entityProperties: {
+            kind: "constant",
+            payload: { kind: "Text", value: `*${" ".repeat(20_000)}` },
+          },
+        },
+        input: "entityProperties",
+        message: "Give at most 20000 characters of property type URLs.",
+      },
+    ])("rejects $name", ({ subject, input, message }) => {
+      expect(errorsOf({ ...subject, categories: twoCategories })).toEqual([
+        {
+          severity: "error",
+          code: "invalidInput",
+          message,
+          path: ["steps", 0, "inputs", input],
+        },
+      ]);
+    });
+
+    it.each([
+      {
+        name: "one category",
+        categories: [{ name: "Person" }],
+        message: "Give from 2 to 20 categories, not 1.",
+      },
+      {
+        name: "21 categories",
+        categories: Array.from({ length: 21 }, (_, index) => ({
+          name: `Category ${index}`,
+        })),
+        message: "Give from 2 to 20 categories, not 21.",
+      },
+      {
+        name: "a category named only with spaces",
+        categories: [{ name: "Person" }, { name: "  ", description: "Other" }],
+        message: "Give every category a name.",
+      },
+      {
+        name: "names that differ only in case and spaces",
+        categories: [
+          { name: "Person" },
+          { name: "Organisation" },
+          { name: " organisation" },
+        ],
+        message:
+          "Give each category a different name: categories 2 and 3 are the same.",
+      },
+    ])("rejects $name", ({ categories, message }) => {
+      expect(
+        errorsOf({ text, categories: constantCategories(categories) }),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidInput",
+          message,
+          path: ["steps", 0, "inputs", "categories"],
+        },
+      ]);
+    });
+
+    it.each([
+      { name: "with a name that isn't text", category: { name: 3 } },
+      { name: "that isn't an object", category: null },
+    ])("reports a category $name, rather than throwing", ({ category }) => {
+      expect(
+        errorsOf({
+          text,
+          categories: constantCategories([
+            { name: "Person" },
+            category as unknown as { name: string },
+          ]),
+        }).map(({ code }) => code),
+      ).toEqual(expect.arrayContaining(["invalidConstant"]));
+    });
+
+    it("accepts 20 categories", () => {
+      expect(
+        errorsOf({
+          text,
+          categories: constantCategories(
+            Array.from({ length: 20 }, (_, index) => ({
+              name: `Category ${index}`,
+            })),
+          ),
+        }),
+      ).toEqual([]);
+    });
+  });
+
   describe("counts of takeFirst steps", () => {
     const takeFirstDefinition = (count: number) => ({
       ...baseDefinition,
