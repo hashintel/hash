@@ -74,6 +74,7 @@ export {
 } from "./document/hash-petrinaut-document";
 export { getNodeConnections } from "./document/get-connections";
 export {
+  followNameChangesInAdHocScenario,
   nameChangeEffects,
   type CodeNamedEntity,
   type CodePart,

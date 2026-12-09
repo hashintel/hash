@@ -45,6 +45,7 @@ import {
   type SimulationContextValue,
   type SimulationState,
 } from "./context";
+import { followRenamedNames } from "./provider/follow-renamed-names";
 import {
   migrateInitialMarkingForTypeChanges,
   snapshotTypeElements,
@@ -227,6 +228,28 @@ export const SimulationProvider: React.FC<SimulationProviderProps> = ({
     simulatorIds: { quick: null, stochastic: null },
     simulatorParameters: {},
   }));
+  // Keep the configuration with its entities when a name changes: a value
+  // set for a parameter, or for a parameter of the scenario in effect, moves
+  // to the new name, and the inline scenario reads what it reads by the new
+  // name. The document is compared with the one the configuration last
+  // followed, during render, so nothing below reads a value under a name
+  // that is gone.
+  const [followedDefinition, setFollowedDefinition] =
+    useState(petriNetDefinition);
+  if (followedDefinition !== petriNetDefinition) {
+    setFollowedDefinition(petriNetDefinition);
+    const followedValues = followRenamedNames(
+      stateValues,
+      stateValues.selectedScenarioId === undefined
+        ? effectiveSelectedScenarioId
+        : stateValues.selectedScenarioId,
+      followedDefinition,
+      petriNetDefinition,
+    );
+    if (followedValues !== stateValues) {
+      setStateValues(followedValues);
+    }
+  }
   const stateValuesRef = useLatest(stateValues);
 
   const { mode } = stateValues;
