@@ -96,7 +96,7 @@ uv run sources.py run github --secret-from GITHUB_TOKEN --selection my-selection
 uv run sources.py run github --secret-from GITHUB_TOKEN --select issues,issues/users
 ```
 
-A path that is not in the tree is refused. Without a selection, everything is collected. [`selection.html`](selection.html) is a page to make a selection file by ticking boxes: open it in a browser and drop source files onto it.
+A path that is not in the tree is refused. Without a selection, everything is collected. [`selection.html`](selection.html) is a page to make a selection file by ticking boxes. Open it in a browser, drop source files onto it, and copy the result as YAML or JSON. It works in memory and loads nothing from the network.
 
 ## References
 
