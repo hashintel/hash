@@ -23,6 +23,7 @@ import {
 
 import type {
   AdHocPlaceState,
+  AdHocScenarioState,
   Color,
   Component,
   ComponentInstance,
@@ -748,4 +749,43 @@ export const nameChangeEffects = (
     }
   });
   return effects;
+};
+
+/**
+ * An ad-hoc scenario kept outside the document, as the one a run is set up
+ * with is, after the document went from `previous` to `next`. Its
+ * expressions read each renamed place, parameter and token attribute of the
+ * root net by the name it has now, and the shared columns of a place are
+ * keyed by the attribute names of its token type. The scenario itself when
+ * nothing it reads was renamed.
+ */
+export const followNameChangesInAdHocScenario = (
+  scenario: AdHocScenarioState,
+  previous: SDCPN,
+  next: SDCPN,
+): AdHocScenarioState => {
+  // As much of the root net as an ad-hoc scenario reads, with the scenario
+  // as the one scenario of the net.
+  const net: SDCPN = {
+    places: next.places,
+    transitions: [],
+    types: next.types,
+    differentialEquations: [],
+    parameters: next.parameters,
+    scenarios: [
+      {
+        id: "scenario",
+        name: "Scenario",
+        scenarioParameters: [],
+        parameterOverrides: {},
+        initialState: { type: "adhoc", content: scenario },
+      },
+    ],
+  };
+  const namesBefore = readCodeNames(previous);
+  const followed = produceUnfrozen(net, (draft) => {
+    followNameChanges(draft as SDCPN, namesBefore);
+  });
+  const state = followed.scenarios?.[0]?.initialState;
+  return state?.type === "adhoc" ? state.content : scenario;
 };
