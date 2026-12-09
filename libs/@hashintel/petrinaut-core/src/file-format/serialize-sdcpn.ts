@@ -95,6 +95,11 @@ const pickInOrder = (
  * is written with its ids instead, because a name would not say which object
  * is meant. Both forms import.
  *
+ * `keepIds` writes the ids whatever the names are. An object read from a file
+ * that names it takes a new id, so a copy that something outside the file
+ * points into by id has to keep them: a share link carries the id of what
+ * is selected, and a host can hold ids in what it stores beside the net.
+ *
  * When `removeVisualInfo` is true, places/transitions
  * lose their `x`/`y`, types lose their `displayColor`/`iconSlug` and components
  * their `displayColor`/`iconSvg` — useful
@@ -108,18 +113,20 @@ export function serializeSDCPN({
   petriNetDefinition,
   title,
   removeVisualInfo,
+  keepIds = false,
   format = "yaml",
 }: {
   petriNetDefinition: SDCPN;
   title: string;
   removeVisualInfo?: boolean;
+  keepIds?: boolean;
   format?: DocumentFormat;
 }): string {
   const sdcpnToExport = removeVisualInfo
     ? removeVisualInformation(petriNetDefinition)
     : petriNetDefinition;
   const document: Record<string, unknown> =
-    checkEntityNames(petriNetDefinition).length === 0
+    !keepIds && checkEntityNames(petriNetDefinition).length === 0
       ? writeNamedReferences(sdcpnToExport)
       : sdcpnToExport;
 

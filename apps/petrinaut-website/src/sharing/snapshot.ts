@@ -20,11 +20,16 @@ export {
 
 export type Snapshot = { title: string; definition: SDCPN };
 
+/**
+ * The document of a link keeps the id of each object. The link can carry the
+ * view beside the document, and the view names what is selected by its id.
+ */
 export const serializeSnapshot = (snapshot: Snapshot): Uint8Array => {
   const document = JSON.parse(
     serializeSDCPN({
       petriNetDefinition: snapshot.definition,
       title: snapshot.title,
+      keepIds: true,
       format: "json",
     }),
   ) as unknown;
