@@ -9,11 +9,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { use } from "react";
+import { use, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { NotificationsContext } from "./context";
-import { NotificationsProvider } from "./provider";
+import { NotificationsKeeper, NotificationsProvider } from "./provider";
 
 afterEach(() => {
   cleanup();
@@ -167,4 +167,130 @@ test("leaves no notification behind for the next editor", async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
   expect(screen.queryByText("From the first editor")).toBeNull();
+});
+
+test("a notification asked to stay until dismissed offers a way out", async () => {
+  const Warn = () => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          addNotification({
+            message: "Code was left as written",
+            tone: "warning",
+            durationMs: Infinity,
+          })
+        }
+      >
+        Warn
+      </button>
+    );
+  };
+  render(
+    <NotificationsProvider>
+      <Warn />
+    </NotificationsProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Warn" }));
+
+  const warning = (await screen.findByText("Code was left as written")).closest(
+    "[data-part='root']",
+  );
+  await waitFor(() =>
+    expect(
+      warning?.querySelector("[aria-label='Dismiss notification']"),
+    ).toBeTruthy(),
+  );
+});
+
+test("a switch of net keeps the notice asked to outlive it, and no other", async () => {
+  const Editor = ({ openNextNet }: { openNextNet: () => void }) => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            addNotification({
+              message: "About the last net",
+              tone: "neutral",
+              durationMs: 60_000,
+            })
+          }
+        >
+          Notify
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            openNextNet();
+            // Added by the provider that the switch unmounts.
+            addNotification({
+              message: "About the net that opens",
+              tone: "neutral",
+              durationMs: 60_000,
+              outlivesNetSwitch: true,
+            });
+          }}
+        >
+          Open
+        </button>
+      </>
+    );
+  };
+  const Host = () => {
+    const [net, setNet] = useState(0);
+    return (
+      <NotificationsKeeper>
+        <NotificationsProvider key={net}>
+          <Editor openNextNet={() => setNet(net + 1)} />
+          <span>Net {net}</span>
+        </NotificationsProvider>
+      </NotificationsKeeper>
+    );
+  };
+  render(<Host />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+  await screen.findByText("About the last net");
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+  await screen.findByText("Net 1");
+  expect(await screen.findByText("About the net that opens")).toBeTruthy();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(screen.queryByText("About the last net")).toBeNull();
+  expect(screen.getAllByText("About the net that opens")).toHaveLength(1);
+});
+
+test("without a keeper, a notice asked to outlive a switch is still shown", async () => {
+  const Notify = () => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          addNotification({
+            message: "About the net that opens",
+            tone: "neutral",
+            outlivesNetSwitch: true,
+          })
+        }
+      >
+        Notify
+      </button>
+    );
+  };
+  render(
+    <NotificationsProvider>
+      <Notify />
+    </NotificationsProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+
+  expect(await screen.findByText("About the net that opens")).toBeTruthy();
 });

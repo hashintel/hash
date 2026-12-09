@@ -3,15 +3,17 @@
  * @role Shows a short notice from any provider or component, once per id
  */
 
-import { useState, type ReactNode } from "react";
+import { use, useState, type ReactNode } from "react";
 
 import { Toast, Toaster } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import {
+  KeptNotificationsContext,
   NotificationsContext,
   type AddNotificationInput,
   type NotificationsContextValue,
+  type ShownNotification,
 } from "./context";
 import { CopyDetailsButton } from "./copy-details-button";
 
@@ -41,25 +43,45 @@ const detailStyle = css({
 
 let nextNotificationId = 0;
 
-type ShownNotification = AddNotificationInput & { id: string };
+/**
+ * Holds the notifications that outlive a `NotificationsProvider`. A switch of
+ * net remounts the provider, and the notifications it holds go with it. The
+ * next provider shows the ones held here.
+ */
+export const NotificationsKeeper = ({ children }: { children: ReactNode }) => {
+  const [notifications, setNotifications] = useState<ShownNotification[]>([]);
+  return (
+    <KeptNotificationsContext value={{ notifications, setNotifications }}>
+      {children}
+    </KeptNotificationsContext>
+  );
+};
 
 export const NotificationsProvider = ({
   children,
 }: {
   children: ReactNode;
 }) => {
-  const [notifications, setNotifications] = useState<ShownNotification[]>([]);
+  const keeper = use(KeptNotificationsContext);
+  const [own, setOwn] = useState<ShownNotification[]>([]);
+  const notifications = [...own, ...(keeper?.notifications ?? [])];
 
   const removeNotification = (id: string) => {
-    setNotifications((previous) =>
-      previous.filter((notification) => notification.id !== id),
-    );
+    const without = (previous: ShownNotification[]) =>
+      previous.filter((notification) => notification.id !== id);
+    setOwn(without);
+    keeper?.setNotifications(without);
   };
 
   const addNotification = (input: AddNotificationInput) => {
     const id = input.id ?? `notification-${nextNotificationId}`;
     nextNotificationId += 1;
-    setNotifications((previous) =>
+    // Without a keeper nothing outlives this provider.
+    const setHolder =
+      input.outlivesNetSwitch === true && keeper !== null
+        ? keeper.setNotifications
+        : setOwn;
+    setHolder((previous) =>
       previous.some((notification) => notification.id === id)
         ? previous
         : [...previous, { ...input, id }],
@@ -85,9 +107,12 @@ export const NotificationsProvider = ({
             message,
             tone = "success",
           }) => {
-            // An error stays until dismissed, and detail is there to be read,
-            // so both offer a way out; a plain message clears itself.
-            const dismissible = detail !== undefined || tone === "error";
+            // An error stays until dismissed, and so does a notification
+            // asked to. Detail is there to be read. Each offers a way out; a
+            // plain message clears itself.
+            const staysUntilDismissed =
+              tone === "error" || durationMs === Infinity;
+            const dismissible = detail !== undefined || staysUntilDismissed;
             return (
               <Toast
                 key={id}
@@ -98,7 +123,7 @@ export const NotificationsProvider = ({
                 layout={layout}
                 className={detail ? detailToastStyle : undefined}
                 duration={
-                  tone === "error"
+                  staysUntilDismissed
                     ? Infinity
                     : (durationMs ?? DEFAULT_NOTIFICATION_DURATION_MS)
                 }
