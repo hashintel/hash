@@ -1,11 +1,5 @@
 CREATE TYPE audit_actor_type AS ENUM ('user', 'machine');
 
-CREATE TYPE audit_target_kind AS ENUM ('api_token', 'entity', 'user');
-
-CREATE TYPE audit_verb AS ENUM (
-    'create', 'update', 'archive', 'unarchive', 'revoke', 'delete', 'purge', 'erase'
-);
-
 CREATE TYPE audit_outcome AS ENUM ('success');
 
 -- A reader that pages by `(transaction_id, ordinal)` and stays below
@@ -19,8 +13,8 @@ CREATE TABLE audit_log (
     web_id UUID,
     actor_type AUDIT_ACTOR_TYPE NOT NULL,
     actor_id UUID NOT NULL,
-    target_kind AUDIT_TARGET_KIND NOT NULL,
-    verb AUDIT_VERB NOT NULL,
+    target_kind TEXT COLLATE "C" NOT NULL,
+    verb TEXT COLLATE "C" NOT NULL,
     target_id UUID,
     outcome AUDIT_OUTCOME NOT NULL,
     request_id UUID,
