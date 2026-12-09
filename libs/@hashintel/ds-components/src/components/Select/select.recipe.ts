@@ -52,7 +52,7 @@ export const selectRecipe = sva({
       // Whole pixels (an even glyph inside even padding) keep the X on the
       // select's middle at every size
       "--select-clear-size": "round(0.625em, 2px)",
-      "--select-arrow-size": "0.5em",
+      "--select-arrow-size": "round(0.5em, 1px)",
     },
     select: {
       display: "inline-flex",
@@ -269,8 +269,11 @@ export const selectRecipe = sva({
           paddingLeft: "var(--base-input-padding-x)",
         },
         prefix: {
-          paddingLeft: "2",
+          paddingLeft: "var(--base-input-adornment-padding-x)",
           paddingRight: "[1px]",
+          "&[data-icon]": {
+            paddingLeft: "var(--base-input-adornment-icon-padding-x)",
+          },
         },
       },
       naked: {
@@ -351,6 +354,12 @@ export const selectRecipe = sva({
           "--base-input-padding-right": "spacing.1.5",
           ...formInlineElements.variants.sizes.xxs,
         },
+        prefix: {
+          "--base-input-adornment-padding-x":
+            "calc((var(--spacing-1\\.5) + var(--spacing-2)) / 2)",
+          "--base-input-adornment-icon-padding-x":
+            "calc((var(--spacing-1) + var(--spacing-1\\.5)) / 2)",
+        },
         readonly: { textStyle: formSizes.variants.sizes.xxs.textStyle },
       },
       xs: {
@@ -361,6 +370,11 @@ export const selectRecipe = sva({
           "--base-input-padding-right": "spacing.1.5",
           ...formInlineElements.variants.sizes.xs,
         },
+        prefix: {
+          "--base-input-adornment-padding-x": "spacing.2",
+          "--base-input-adornment-icon-padding-x": "spacing.1.5",
+          "&[data-icon] > svg": { "--icon-size": "14px" },
+        },
         readonly: { textStyle: formSizes.variants.sizes.xs.textStyle },
       },
       sm: {
@@ -370,6 +384,12 @@ export const selectRecipe = sva({
           "--base-input-padding-x": "spacing.2.5",
           "--base-input-padding-right": "spacing.2",
           ...formInlineElements.variants.sizes.sm,
+        },
+        prefix: {
+          "--base-input-adornment-padding-x":
+            "calc((var(--spacing-2) + var(--spacing-2\\.5)) / 2)",
+          "--base-input-adornment-icon-padding-x":
+            "calc((var(--spacing-1\\.5) + var(--spacing-2)) / 2)",
         },
         readonly: { textStyle: formSizes.variants.sizes.sm.textStyle },
       },
@@ -382,7 +402,10 @@ export const selectRecipe = sva({
           ...formInlineElements.variants.sizes.md,
         },
         prefix: {
-          "&[data-icon] > svg": { "--icon-size": "20px" },
+          "--base-input-adornment-padding-x": "spacing.2.5",
+          "--base-input-adornment-icon-padding-x":
+            "calc((var(--spacing-1\\.5) + var(--spacing-2)) / 2)",
+          "&[data-icon] > svg": { "--icon-size": "19px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.md.textStyle },
       },
@@ -395,7 +418,11 @@ export const selectRecipe = sva({
           ...formInlineElements.variants.sizes.lg,
         },
         prefix: {
-          "&[data-icon] > svg": { "--icon-size": "22px" },
+          "--base-input-adornment-padding-x":
+            "calc((var(--spacing-3) + var(--spacing-3\\.5)) / 2)",
+          "--base-input-adornment-icon-padding-x":
+            "calc((var(--spacing-2) + var(--spacing-2\\.5)) / 2)",
+          "&[data-icon] > svg": { "--icon-size": "21px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.lg.textStyle },
       },
@@ -567,7 +594,7 @@ export const selectRecipe = sva({
       true: {
         trigger: {
           maxHeight:
-            "[calc(round(var(--form-line-height), 1px) + 2 * var(--form-padding-y))]",
+            "[calc(round(var(--form-line-height) * var(--leading-factor, 1), 2px) + 2 * var(--form-padding-y))]",
         },
       },
     },

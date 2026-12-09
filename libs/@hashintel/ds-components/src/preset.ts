@@ -198,22 +198,24 @@ export function createPreset(options?: PresetOptions) {
           },
         },
         /**
-         * Line heights sit on a 2px grid: the font size plus 2px up to 12px,
-         * plus 4px at 14px, and plus 6px from 16px. Rounding to 2px keeps them
-         * on the grid under any `--leading-factor`.
+         * Line heights sit on a 2px grid. Up to `xl` each is the multiple of
+         * 2px nearest to 9/7 of the font size, the 14/18 ratio of `sm`, and
+         * the lower one on a tie. `2xl` and up are tighter, as large type
+         * needs less leading. Rounding to 2px keeps them on the grid under any
+         * `--leading-factor`.
          */
         textStyles: {
           xxs: {
             value: {
               fontSize: "{fontSizes.xxs}",
-              lineHeight: "round(12px * var(--leading-factor, 1), 2px)",
+              lineHeight: "round(14px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0.01em",
             },
           },
           xs: {
             value: {
               fontSize: "{fontSizes.xs}",
-              lineHeight: "round(14px * var(--leading-factor, 1), 2px)",
+              lineHeight: "round(16px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0.01em",
             },
           },
@@ -227,14 +229,14 @@ export function createPreset(options?: PresetOptions) {
           base: {
             value: {
               fontSize: "{fontSizes.base}",
-              lineHeight: "round(22px * var(--leading-factor, 1), 2px)",
+              lineHeight: "round(20px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0em",
             },
           },
           lg: {
             value: {
               fontSize: "{fontSizes.lg}",
-              lineHeight: "round(24px * var(--leading-factor, 1), 2px)",
+              lineHeight: "round(22px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0em",
             },
           },
@@ -248,21 +250,21 @@ export function createPreset(options?: PresetOptions) {
           "2xl": {
             value: {
               fontSize: "{fontSizes.2xl}",
-              lineHeight: "round(30px * var(--leading-factor, 1), 2px)",
+              lineHeight: "round(32px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0em",
             },
           },
           "3xl": {
             value: {
               fontSize: "{fontSizes.3xl}",
-              lineHeight: "round(36px * var(--leading-factor, 1), 2px)",
+              lineHeight: "round(38px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0em",
             },
           },
           "4xl": {
             value: {
               fontSize: "{fontSizes.4xl}",
-              lineHeight: "round(42px * var(--leading-factor, 1), 2px)",
+              lineHeight: "round(48px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0em",
             },
           },

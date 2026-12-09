@@ -199,7 +199,7 @@ export const styles = sva({
       xxs: {
         root: {
           textStyle: "xxs",
-          lineHeight: "[round(1em * 1.2, 1px)]",
+          lineHeight: "[round(1em * 1.1, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0px]",
           "--chip-padding-x": "var(--spacing-0\\.5)",
@@ -209,7 +209,7 @@ export const styles = sva({
       xs: {
         root: {
           textStyle: "xxs",
-          lineHeight: "[round(1em * 1.4, 1px)]",
+          lineHeight: "[round(1em * 1.3, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0px]",
           "--chip-padding-x": "var(--spacing-1)",
@@ -219,7 +219,7 @@ export const styles = sva({
       sm: {
         root: {
           textStyle: "xxs",
-          lineHeight: "[round(1em * 1.5, 1px)]",
+          lineHeight: "[round(1em * 1.4, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0.5px]",
           "--chip-padding-x": "var(--spacing-1)",

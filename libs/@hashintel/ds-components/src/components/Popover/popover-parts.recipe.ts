@@ -1,5 +1,7 @@
 import { css } from "@hashintel/ds-helpers/css";
 
+import { formSizes } from "../../util/form-size.recipe";
+
 /**
  * Frame drawn around the header / body / footer panels by `Popover.Container`,
  * matching the `@hashintel/petrinaut` popover.
@@ -17,11 +19,13 @@ export const containerStyles = css({
 
 export const headerStyles = css({
   paddingX: "3",
-  paddingY: "2",
+  paddingY: "1.5",
 });
 
 export const headerTitleStyles = css({
-  textStyle: "xs",
+  // One line is as tall as the xs close button, so the two share a centre
+  ...formSizes.variants.sizes.xs,
+  paddingY: "[calc(var(--form-padding-y) + var(--form-border-width))]",
   fontWeight: "medium",
   color: "neutral.s100",
   textTransform: "uppercase",

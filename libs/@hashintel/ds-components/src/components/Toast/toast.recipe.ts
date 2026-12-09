@@ -147,6 +147,7 @@ export const styles = sva({
       flexWrap: "wrap",
       alignItems: "center",
       gap: "[8px]",
+      rowGap: "[6px]",
       paddingTop: "[12px]",
     },
     closeTrigger: {

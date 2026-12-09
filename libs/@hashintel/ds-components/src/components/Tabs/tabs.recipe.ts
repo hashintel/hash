@@ -197,7 +197,8 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.2",
-            "--tabs-trigger-py": "calc(var(--spacing-1) + 1px)",
+            "--tabs-trigger-py":
+              "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2 + 1px)",
             "--tabs-panel-p": "spacing.2",
             "--tabs-radius": "radii.md",
           },
@@ -220,8 +221,7 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.3",
-            "--tabs-trigger-py":
-              "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2 + 1px)",
+            "--tabs-trigger-py": "calc(var(--spacing-1) + 1px)",
             "--tabs-panel-p": "spacing.3",
             "--tabs-radius": "radii.lg",
           },
@@ -232,7 +232,8 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.4",
-            "--tabs-trigger-py": "calc(var(--spacing-1) + 1px)",
+            "--tabs-trigger-py":
+              "calc((var(--spacing-1) + var(--spacing-1\\.5)) / 2 + 1px)",
             "--tabs-panel-p": "spacing.4",
             "--tabs-radius": "radii.lg",
           },

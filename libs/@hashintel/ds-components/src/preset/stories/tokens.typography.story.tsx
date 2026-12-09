@@ -6,6 +6,7 @@ import type { FontWeightToken, Leading, TextStyle } from "./_types";
 import type { Token } from "@hashintel/ds-helpers/tokens";
 
 const textStyles: readonly TextStyle[] = [
+  "xxs",
   "xs",
   "sm",
   "base",

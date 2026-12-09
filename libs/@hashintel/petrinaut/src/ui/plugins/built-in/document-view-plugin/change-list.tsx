@@ -22,7 +22,6 @@ const lineStyle = css({
   paddingY: "0.5",
   paddingX: "1",
   whiteSpace: "nowrap",
-  "& > *": { overflow: "hidden", textOverflow: "ellipsis" },
   // A rule between one change and the one before it.
   "&[data-starts-change]:not(:first-child)": {
     marginTop: "1.5",
@@ -46,11 +45,16 @@ const opStyle = cva({
   },
 });
 
+/** Cut short at the pane's edge. The operation never is: its column is sized to it. */
+const pathStyle = css({ overflow: "hidden", textOverflow: "ellipsis" });
+
 /** Under the path, a little smaller. */
 const valueStyle = css({
   gridColumn: "2",
   textStyle: "xs",
   color: "neutral.s90",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
 });
 
 /** A change the handle reported, under its number among them: its rows go by it, and stay its own when a newer change arrives. */
@@ -124,7 +128,7 @@ export const ChangeList = ({
           ) : (
             <>
               <span className={opStyle({ op: line.op })}>{line.op}</span>
-              <span>{line.target}</span>
+              <span className={pathStyle}>{line.target}</span>
               {line.value === undefined ? null : (
                 <span className={valueStyle}>{onOneLine(line.value)}</span>
               )}

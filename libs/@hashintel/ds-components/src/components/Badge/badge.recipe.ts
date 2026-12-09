@@ -16,6 +16,7 @@ export const badgeRecipe = cva({
     paddingInline: "var(--spacing-1)",
     fontFamily: "body",
     textStyle: "xxs",
+    fontSize: "[10px]",
     fontWeight: "semibold",
     lineHeight: "[1]",
     fontVariantNumeric: "tabular-nums",

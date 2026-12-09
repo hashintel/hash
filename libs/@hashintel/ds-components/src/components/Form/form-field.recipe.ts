@@ -109,24 +109,31 @@ export const styles = sva({
       xxs: {
         headerActions: { textStyle: "xxs" },
         label: {
-          marginBottom: "1",
-          '&:has(+ [data-part="description"])': { marginBottom: "0.5" },
+          marginBottom: "[calc(var(--spacing-1) * 0.75)]",
+          '&:has(+ [data-part="description"])': {
+            marginBottom: "[calc(var(--spacing-1) * 0.25)]",
+          },
         },
-        description: { marginBottom: "1" },
+        description: { marginBottom: "[calc(var(--spacing-1) * 0.75)]" },
         descriptionBottom: { marginTop: "1.5" },
-        errors: { marginTop: "1.5" },
+        errors: {
+          marginTop: "1.5",
+          '[data-part="descriptionBottom"] + &': {
+            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+          },
+        },
       },
       xs: {
         headerActions: { textStyle: "xs" },
         label: {
-          marginBottom: "[calc(var(--spacing-1) * 1.75)]",
+          marginBottom: "1.5",
           '&:has(+ [data-part="description"])': {
-            marginBottom: "[calc(var(--spacing-1) * 0.75)]",
+            marginBottom: "[calc(var(--spacing-1) * 0.25)]",
           },
         },
-        description: { marginBottom: "[calc(var(--spacing-1) * 1.75)]" },
-        descriptionBottom: { marginTop: "2" },
-        errors: { marginTop: "2" },
+        description: { marginBottom: "1.5" },
+        descriptionBottom: { marginTop: "[calc(var(--spacing-1) * 1.75)]" },
+        errors: { marginTop: "[calc(var(--spacing-1) * 1.75)]" },
       },
       sm: {
         headerActions: { textStyle: "sm" },
@@ -139,9 +146,9 @@ export const styles = sva({
         description: { marginBottom: "2" },
         descriptionBottom: { marginTop: "2" },
         errors: {
-          marginTop: "2",
+          marginTop: "[calc(var(--spacing-1) * 1.75)]",
           '[data-part="descriptionBottom"] + &': {
-            marginTop: "[calc(var(--spacing-1) * 1.75)]",
+            marginTop: "1.5",
           },
         },
       },
@@ -156,24 +163,26 @@ export const styles = sva({
         description: { marginBottom: "2" },
         descriptionBottom: { marginTop: "2" },
         errors: {
-          marginTop: "2",
+          marginTop: "[calc(var(--spacing-1) * 1.75)]",
           '[data-part="descriptionBottom"] + &': {
-            marginTop: "[calc(var(--spacing-1) * 1.75)]",
+            marginTop: "1.5",
           },
         },
       },
       lg: {
         headerActions: { textStyle: "base" },
         label: {
-          marginBottom: "[calc(var(--spacing-1) * 2.25)]",
-          '&:has(+ [data-part="description"])': { marginBottom: "[1px]" },
+          marginBottom: "2.5",
+          '&:has(+ [data-part="description"])': {
+            marginBottom: "[3px]",
+          },
         },
-        description: { marginBottom: "[calc(var(--spacing-1) * 2.25)]" },
-        descriptionBottom: { marginTop: "2" },
+        description: { marginBottom: "2.5" },
+        descriptionBottom: { marginTop: "[calc(var(--spacing-1) * 2.25)]" },
         errors: {
           marginTop: "2.5",
           '[data-part="descriptionBottom"] + &': {
-            marginTop: "[calc(var(--spacing-1) * 1.75)]",
+            marginTop: "2",
           },
         },
       },
@@ -215,10 +224,10 @@ export const styles = sva({
       layout: "inline",
       size: "xxs",
       css: {
-        description: { marginBottom: "1.5" },
+        description: { marginBottom: "[calc(var(--spacing-1) * 1.25)]" },
         errors: {
           '[data-part="descriptionBottom"] + &': {
-            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+            marginTop: "1",
           },
         },
       },
@@ -227,9 +236,9 @@ export const styles = sva({
       layout: "inline",
       size: "xs",
       css: {
-        description: { marginBottom: "1.5" },
-        descriptionBottom: { marginTop: "1.5" },
-        errors: { marginTop: "1.5" },
+        description: { marginBottom: "[calc(var(--spacing-1) * 1.25)]" },
+        descriptionBottom: { marginTop: "[calc(var(--spacing-1) * 1.25)]" },
+        errors: { marginTop: "[calc(var(--spacing-1) * 1.25)]" },
       },
     },
     {
@@ -239,9 +248,9 @@ export const styles = sva({
         description: { marginBottom: "1.5" },
         descriptionBottom: { marginTop: "1.5" },
         errors: {
-          marginTop: "1.5",
+          marginTop: "[calc(var(--spacing-1) * 1.25)]",
           '[data-part="descriptionBottom"] + &': {
-            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+            marginTop: "1",
           },
         },
       },
@@ -253,9 +262,9 @@ export const styles = sva({
         description: { marginBottom: "1.5" },
         descriptionBottom: { marginTop: "1.5" },
         errors: {
-          marginTop: "1.5",
+          marginTop: "[calc(var(--spacing-1) * 1.25)]",
           '[data-part="descriptionBottom"] + &': {
-            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+            marginTop: "1",
           },
         },
       },
@@ -264,12 +273,12 @@ export const styles = sva({
       layout: "inline",
       size: "lg",
       css: {
-        description: { marginBottom: "[calc(var(--spacing-1) * 1.75)]" },
-        descriptionBottom: { marginTop: "1.5" },
+        description: { marginBottom: "2" },
+        descriptionBottom: { marginTop: "[calc(var(--spacing-1) * 1.75)]" },
         errors: {
           marginTop: "2",
           '[data-part="descriptionBottom"] + &': {
-            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+            marginTop: "1.5",
           },
         },
       },

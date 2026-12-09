@@ -74,7 +74,7 @@ const searchInputStyle = css({
 });
 
 const matchCountStyle = css({
-  textStyle: "sm",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
   whiteSpace: "nowrap",
 });
@@ -337,7 +337,7 @@ const NotebookViewContent = ({
         {toolbarStart}
         <TextInput
           className={searchInputStyle}
-          size="md"
+          size="xs"
           value={searchQuery}
           onChange={(value) => setSearchQuery(value)}
           placeholder={`Search definitions… ("/" to focus)`}
@@ -371,7 +371,7 @@ const NotebookViewContent = ({
           </span>
         )}
         <SegmentedControl<CellOrder>
-          size="md"
+          size="xs"
           value={cellOrder}
           items={[
             {
@@ -393,7 +393,7 @@ const NotebookViewContent = ({
           {CELL_KINDS.map((kind) => (
             <Button
               key={kind}
-              size="md"
+              size="xs"
               variant={visibleKinds.has(kind) ? "solid" : "ghost"}
               tone="neutral"
               aria-pressed={visibleKinds.has(kind)}

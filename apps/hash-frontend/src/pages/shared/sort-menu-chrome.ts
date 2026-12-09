@@ -6,6 +6,6 @@ import { css } from "@hashintel/ds-helpers/css";
  */
 export const sortMenuTriggerChrome = css({
   "&&": {
-    paddingY: "[5px]",
+    paddingY: "[4px]",
   },
 });
