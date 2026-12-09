@@ -199,6 +199,68 @@ describe("rewriteCodeReferences", () => {
     );
   });
 
+  it("renames a local once where the functions that take it nest", () => {
+    expect(
+      rewriteCodeReferences(
+        "return ({ waitTime }) => ({ waitTime }) => waitTime + 1;",
+        { attributes },
+      ),
+    ).toEqual({
+      code: "return ({ wait_time }) => ({ wait_time }) => wait_time + 1;",
+      count: 3,
+      read: true,
+    });
+    // The outer function has a local of the new name, and the inner one none.
+    expect(
+      rewrite(
+        "return ({ waitTime }) => [wait_time, items.map(({ waitTime }) => waitTime)];",
+      ),
+    ).toBe(
+      "return ({ waitTime }) => [wait_time, items.map(({ wait_time }) => wait_time)];",
+    );
+    // One rewrite for each word, however deep the functions nest.
+    const depth = 1000;
+    expect(
+      rewriteCodeReferences(`${"({ waitTime }) => ".repeat(depth)}waitTime`, {
+        attributes,
+      }).count,
+    ).toBe(depth + 1);
+  });
+
+  // The time to read each of these grows with its depth. Where it grows with
+  // the square of the depth, this depth runs past the time a test is given.
+  it.each([
+    [
+      "callbacks that take one name, where a local has the new name",
+      (depth: number) =>
+        `${"({ waitTime }) => ".repeat(depth)}wait_time + waitTime`,
+      () => 0,
+    ],
+    [
+      "parameters that default to a function",
+      (depth: number) =>
+        `${"(item = ".repeat(depth)}1${") => item.waitTime".repeat(depth)}`,
+      (depth: number) => depth,
+    ],
+    [
+      "patterns that take a place off input",
+      (depth: number) =>
+        `const ${"{ Queue: ".repeat(depth)}first${" } = input".repeat(depth)};`,
+      (depth: number) => depth,
+    ],
+    [
+      "declarations inside the default of a pattern",
+      (depth: number) =>
+        `${"const { Queue: first = (() => { ".repeat(depth)}return 1;${" })() } = input;".repeat(depth)}`,
+      (depth: number) => depth,
+    ],
+  ])("reads %s nested 20 000 deep", (_, write, names) => {
+    const depth = 20_000;
+    const result = rewriteCodeReferences(write(depth), { places, attributes });
+    expect(result.read).toBe(true);
+    expect(result.count).toBe(names(depth));
+  });
+
   it("leaves the parameters of a function as written where a local has the new name", () => {
     const code =
       "return tokens.map(({ waitTime }) => { const wait_time = 1; return waitTime + wait_time; });";
