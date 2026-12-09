@@ -11,7 +11,7 @@ describe("emitted_scope", () => {
     const count = Expression.integer(1);
     const scoped = Scope.empty.pipe(
       Scope.merge({
-        modules: { math: Prelude.builtin.modules.math },
+        modules: { math: Prelude.builtin.modules.core.modules.math },
         values: { count },
         types: { List: Prelude.builtin.types.List },
       }),
@@ -22,7 +22,7 @@ describe("emitted_scope", () => {
       typeof Prelude.builtin.types.List
     >();
     expectTypeOf(scoped.modules.math).toEqualTypeOf<
-      typeof Prelude.builtin.modules.math
+      typeof Prelude.builtin.modules.core.modules.math
     >();
     expect(scoped.pipe((scope) => scope.values.count)).toBe(count);
     expect(Scope.isScope(scoped)).toBe(true);

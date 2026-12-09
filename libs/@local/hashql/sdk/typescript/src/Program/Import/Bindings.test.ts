@@ -10,7 +10,7 @@ const { Expression, Import, Module, Namespace, Prelude, TypeExpression } =
   Program;
 const source = Result.getOrThrow(
   Module.define("::source", {
-    modules: { Item: Prelude.builtin.modules.math },
+    modules: { Item: Prelude.builtin.modules.core.modules.math },
     types: { Item: Module.type<Type.PrimitiveInteger>() },
     values: { Item: Module.value<Type.PrimitiveInteger>() },
   }),
@@ -24,7 +24,7 @@ const separate = Result.getOrThrow(
 const genericSource = Result.getOrThrow(
   Module.define("::generic", {
     types: { Generic: Prelude.builtin.types.List },
-    values: { Generic: Prelude.builtin.modules.cmp.values.eq },
+    values: { Generic: Prelude.builtin.modules.core.modules.cmp.values.eq },
   }),
 );
 const bindings = Bindings.make<typeof source, "*">({

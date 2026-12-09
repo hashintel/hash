@@ -3,240 +3,14 @@
  *
  * @module
  */
-import {
-  Array,
-  HashMap,
-  Match,
-  Option,
-  Result,
-  Schema,
-  String,
-  flow,
-  pipe,
-} from "effect";
+import { Array, Option, Record, Result, String, flow, pipe } from "effect";
 
+import * as Descriptor from "./descriptor.ts";
 import * as Prelude from "./prelude.ts";
 import * as Syntax from "./syntax.ts";
 
 import type * as Manifest from "./manifest.ts";
 import type * as ESTree from "@oxc-project/types";
-
-const Reason = Schema.TaggedUnion({
-  /** A generic outside a function's own signature, an inference variable or a recursive reference. */
-  NoDescriptor: { kind: Schema.Literals(["generic", "infer", "recursive"]) },
-  /** A type application whose base takes no arguments. */
-  ApplyOfNonGeneric: {},
-  /** A type application without a value for the generic argument `name`. */
-  OpenArgument: { name: Schema.String },
-  /** A generic value that is no function. */
-  GenericNonFunction: {},
-});
-
-/** A standard library type the SDK's descriptors cannot spell. */
-// oxlint-disable-next-line unicorn/throw-new-error -- Schema constructs the tagged error.
-export class Unsupported extends Schema.TaggedError<Unsupported>()(
-  "Unsupported",
-  { reason: Reason },
-) {
-  static noDescriptor(kind: "generic" | "infer" | "recursive"): Unsupported {
-    return Unsupported.make({ reason: { _tag: "NoDescriptor", kind } });
-  }
-
-  static applyOfNonGeneric(): Unsupported {
-    return Unsupported.make({ reason: { _tag: "ApplyOfNonGeneric" } });
-  }
-
-  static openArgument(name: string): Unsupported {
-    return Unsupported.make({ reason: { _tag: "OpenArgument", name } });
-  }
-
-  static genericNonFunction(): Unsupported {
-    return Unsupported.make({ reason: { _tag: "GenericNonFunction" } });
-  }
-
-  override get message(): string {
-    return Reason.match(this.reason, {
-      NoDescriptor: ({ kind }) => kind,
-      ApplyOfNonGeneric: () => "apply of a type that is not generic",
-      OpenArgument: ({ name }) => `apply that leaves ${name} open`,
-      GenericNonFunction: () => "generic that is no function",
-    });
-  }
-}
-
-/** What stands in for each generic argument in scope, by the argument's id. */
-type Scope = HashMap.HashMap<number, ESTree.TSType>;
-
-type Descriptor = (
-  node: Manifest.TypeNode,
-) => Result.Result<ESTree.TSType, Unsupported>;
-
-const empty: Scope = HashMap.empty();
-
-const tupleOf = (
-  nodes: readonly Manifest.TypeNode[],
-  each: Descriptor,
-): Result.Result<ESTree.TSTypeOperator, Unsupported> =>
-  pipe(nodes, Array.map(each), Result.all, Result.map(Syntax.tuple));
-
-/** The descriptor of a type. A generic argument outside `scope` is a reference by its name. */
-const descriptor = (scope: Scope): Descriptor => {
-  const self: Descriptor = Match.type<Manifest.TypeNode>().pipe(
-    Match.withReturnType<Result.Result<ESTree.TSType, Unsupported>>(),
-    Match.discriminatorsExhaustive("kind")({
-      primitive: ({ name }) =>
-        Result.succeed(Syntax.reference(`Type.Primitive${name}`)),
-      never: () => Result.succeed(Syntax.reference("Type.Never")),
-      unknown: () => Result.succeed(Syntax.reference("Type.Unknown")),
-      param: ({ id, name }) =>
-        pipe(
-          HashMap.get(scope, id),
-          Option.getOrElse(() => Syntax.reference(name)),
-          Result.succeed,
-        ),
-      opaque: ({ name, repr }) =>
-        self(repr).pipe(
-          Result.map((inner) =>
-            Syntax.reference("Type.Opaque", Syntax.literal(name), inner),
-          ),
-        ),
-      list: ({ element }) =>
-        self(element).pipe(
-          Result.map((inner) => Syntax.reference("Type.List", inner)),
-        ),
-      dict: ({ key, value }) =>
-        Result.all([self(key), self(value)]).pipe(
-          Result.map(([keys, values]) =>
-            Syntax.reference("Type.Dict", keys, values),
-          ),
-        ),
-      struct: ({ fields }) =>
-        pipe(
-          fields,
-          Array.map(({ name, type }) =>
-            self(type).pipe(
-              Result.map((inner) => Syntax.property(name, inner)),
-            ),
-          ),
-          Result.all,
-          Result.map((members) =>
-            Syntax.reference("Type.Struct", Syntax.object(members)),
-          ),
-        ),
-      tuple: ({ fields }) =>
-        tupleOf(fields, self).pipe(
-          Result.map((elements) => Syntax.reference("Type.Tuple", elements)),
-        ),
-      union: ({ variants }) =>
-        tupleOf(variants, self).pipe(
-          Result.map((members) => Syntax.reference("Type.Union", members)),
-        ),
-      intersection: ({ variants }) =>
-        tupleOf(variants, self).pipe(
-          Result.map((members) =>
-            Syntax.reference("Type.Intersection", members),
-          ),
-        ),
-      closure: ({ params, returns }) =>
-        Result.all([tupleOf(params, self), self(returns)]).pipe(
-          Result.map(([parameters, result]) =>
-            Syntax.reference("Type.Function", parameters, result),
-          ),
-        ),
-      // `Graph<T>` arrives as the generic `Graph` with a value for each of its arguments.
-      apply: ({ base, substitutions }) =>
-        Result.gen(function* () {
-          if (base.kind !== "generic") {
-            return yield* Result.fail(Unsupported.applyOfNonGeneric());
-          }
-
-          const entries = yield* pipe(
-            substitutions,
-            Array.map(({ argument, value }) =>
-              self(value).pipe(Result.map((type) => [argument, type] as const)),
-            ),
-            Result.all,
-          );
-          const values = HashMap.fromIterable(entries);
-          const open = Array.findFirst(
-            base.arguments,
-            ({ id }) => !HashMap.has(values, id),
-          );
-
-          if (Option.isSome(open)) {
-            return yield* Result.fail(
-              Unsupported.openArgument(open.value.name),
-            );
-          }
-
-          return yield* descriptor(HashMap.union(scope, values))(base.base);
-        }),
-      generic: ({ kind }) => Result.fail(Unsupported.noDescriptor(kind)),
-      infer: ({ kind }) => Result.fail(Unsupported.noDescriptor(kind)),
-      recursive: ({ kind }) => Result.fail(Unsupported.noDescriptor(kind)),
-    }),
-  );
-
-  return self;
-};
-
-const inference = ({
-  id,
-  name,
-  constraint,
-}: Manifest.GenericArgument): Result.Result<
-  readonly [id: number, type: ESTree.TSType],
-  Unsupported
-> =>
-  pipe(
-    Option.fromUndefinedOr(constraint),
-    Option.match({
-      onNone: (): Result.Result<ESTree.TSType, Unsupported> =>
-        Result.succeed(Syntax.reference("Type.Any")),
-      onSome: descriptor(empty),
-    }),
-    Result.map((bound) => [id, Syntax.infer(name, bound)] as const),
-  );
-
-/** The signature interface of a generic function. Its `type` infers each generic from the argument descriptors, and is the function with those generics in place. */
-const signature = (
-  name: string,
-  { arguments: generics, base }: Manifest.Generic,
-): Result.Result<ESTree.TSInterfaceDeclaration, Unsupported> =>
-  Result.gen(function* () {
-    if (base.kind !== "closure") {
-      return yield* Result.fail(Unsupported.genericNonFunction());
-    }
-
-    const inferences = yield* pipe(generics, Array.map(inference), Result.all);
-    const pattern = yield* tupleOf(
-      base.params,
-      descriptor(HashMap.fromIterable(inferences)),
-    );
-    const applied = yield* descriptor(empty)(base);
-
-    return Syntax.interfaceDeclaration({
-      name,
-      base: "Type.FunctionSignature",
-      members: [
-        Syntax.property(
-          "type",
-          Syntax.conditional({
-            check: Syntax.ownMember("Target"),
-            pattern,
-            matched: applied,
-            unmatched: Syntax.reference(
-              "Type.Function",
-              Syntax.tuple(
-                Array.map(base.params, () => Syntax.reference("Type.Never")),
-              ),
-              Syntax.reference("Type.Never"),
-            ),
-          }),
-        ),
-      ],
-    });
-  });
 
 const pascal: (path: string) => string = flow(
   String.split(/::|_/u),
@@ -246,115 +20,350 @@ const pascal: (path: string) => string = flow(
 
 const camel: (path: string) => string = flow(pascal, String.uncapitalize);
 
-type IntrinsicValue = Extract<
-  Manifest.Item,
-  { readonly kind: "intrinsic-value" }
->;
-
-interface Value {
+/** A type or a value of a module's declaration table. */
+interface Entry {
   readonly name: string;
+  /** The export the declaration binds. */
   readonly type: ESTree.TSType;
-  /** The signature interface `type` names, when the value is a generic function. */
-  readonly signature: Option.Option<ESTree.TSInterfaceDeclaration>;
+  readonly declaration: ESTree.Expression;
+  /** The interface `type` names: the signature of a generic function, or the operation of a generic type. */
+  readonly named: Option.Option<ESTree.TSInterfaceDeclaration>;
 }
 
-const valueOf = ({
-  name,
-  path,
-  type,
-}: IntrinsicValue): Result.Result<Value, Unsupported> => {
+const expression = (type: ESTree.TSType): ESTree.TSType =>
+  Syntax.reference(
+    "Expression.Expression",
+    type,
+    Syntax.reference("Inputs.Empty"),
+  );
+
+/** The value `name` of type `type`. A generic function names its signature `signatureName`. */
+const valueOf = (
+  name: string,
+  signatureName: string,
+  type: Manifest.TypeNode,
+): Result.Result<Entry, Descriptor.Unsupported> => {
+  const declaration = Syntax.call("Module.value");
+
   if (type.kind === "generic") {
-    return signature(pascal(path), type).pipe(
-      Result.map((declaration) => ({
+    return Descriptor.signature({ name: signatureName, generic: type }).pipe(
+      Result.map((named) => ({
         name,
-        type: Syntax.reference(
-          "Type.GenericFunction",
-          Syntax.reference(declaration.id.name),
+        type: expression(
+          Syntax.reference(
+            "Type.GenericFunction",
+            Syntax.reference(named.id.name),
+          ),
         ),
-        signature: Option.some(declaration),
+        declaration,
+        named: Option.some(named),
       })),
     );
   }
 
-  return descriptor(empty)(type).pipe(
-    Result.map((inner) => ({ name, type: inner, signature: Option.none() })),
+  return Descriptor.of(type).pipe(
+    Result.map((inner) => ({
+      name,
+      type: expression(inner),
+      declaration,
+      named: Option.none(),
+    })),
   );
+};
+
+/** A type and the generic arguments it takes. */
+interface Definition {
+  readonly arguments: readonly Manifest.Argument[];
+  readonly type: Manifest.TypeNode;
+}
+
+/** The generic types of the compiler's own, which the manifest names without a definition. */
+const intrinsicTypes: Record<string, Definition> = {
+  "::kernel::type::List": {
+    arguments: [{ id: 0, name: "T" }],
+    type: { kind: "list", element: { kind: "param", id: 0, name: "T" } },
+  },
+  "::kernel::type::Dict": {
+    arguments: [
+      { id: 0, name: "K" },
+      { id: 1, name: "V" },
+    ],
+    type: {
+      kind: "dict",
+      key: { kind: "param", id: 0, name: "K" },
+      value: { kind: "param", id: 1, name: "V" },
+    },
+  },
+};
+
+/** The type a definition gives `name`. A type that takes arguments names its operation `operationName`. */
+const typeOf = (
+  name: string,
+  operationName: string,
+  definition: Definition,
+): Result.Result<Entry, Descriptor.Unsupported> => {
+  if (Array.isReadonlyArrayNonEmpty(definition.arguments)) {
+    return Descriptor.operation({
+      name: operationName,
+      arguments: definition.arguments,
+      type: definition.type,
+    }).pipe(
+      Result.map((named) => ({
+        name,
+        type: Syntax.reference(
+          "TypeExpression.Constructor",
+          Syntax.reference(named.id.name),
+        ),
+        declaration: Syntax.call(
+          "Module.genericType",
+          Syntax.number(definition.arguments.length),
+        ),
+        named: Option.some(named),
+      })),
+    );
+  }
+
+  return Descriptor.of(definition.type).pipe(
+    Result.map((inner) => ({
+      name,
+      type: Syntax.reference("TypeExpression.TypeExpression", inner),
+      declaration: Syntax.call("Module.type"),
+      named: Option.none(),
+    })),
+  );
+};
+
+/**
+ * The function a constructor is.
+ *
+ * The compiler builds it from the opaque type the constructor creates. It takes the representation of that type, and nothing when the representation is `Null`, so `None` needs no argument.
+ */
+const constructorOf = (
+  type: Manifest.TypeNode,
+): Result.Result<Manifest.TypeNode, Descriptor.Unsupported> => {
+  const opaque = type.kind === "generic" ? type.base : type;
+
+  if (opaque.kind !== "opaque") {
+    return Result.fail(Descriptor.Unsupported.constructorOfNonOpaque());
+  }
+
+  const { repr } = opaque;
+  const closure: Manifest.Closure = {
+    kind: "closure",
+    params: repr.kind === "primitive" && repr.name === "Null" ? [] : [repr],
+    returns: opaque,
+  };
+
+  if (type.kind === "generic") {
+    return Result.succeed({ ...type, base: closure });
+  }
+
+  return Result.succeed(closure);
 };
 
 export interface Skipped {
   /** The item's path, such as `::graph::head::entities`. */
   readonly item: string;
-  readonly reason: Unsupported;
+  readonly reason: Descriptor.Unsupported;
 }
 
-interface Table {
-  readonly path: string;
-  readonly values: readonly Value[];
+type TypeItem = Extract<
+  Manifest.Item,
+  { readonly kind: "type" | "intrinsic-type" }
+>;
+
+type ValueItem = Extract<
+  Manifest.Item,
+  { readonly kind: "constructor" | "intrinsic-value" }
+>;
+
+const typeEntry =
+  (module: string) =>
+  (item: TypeItem): Result.Result<Entry, Descriptor.Unsupported> => {
+    if (item.kind === "type") {
+      return typeOf(item.name, pascal(`${module}::${item.name}`), item);
+    }
+
+    return pipe(
+      Record.get(intrinsicTypes, item.path),
+      Result.fromOption(() => Descriptor.Unsupported.variadicType()),
+      Result.flatMap((definition) =>
+        typeOf(item.name, pascal(item.path), definition),
+      ),
+    );
+  };
+
+/**
+ * The intrinsics whose signature the SDK writes by hand, by path.
+ *
+ * The manifest bounds their arguments by `Number`. A descriptor has no subtypes, so that bound would refuse an `Integer`.
+ */
+const signatures: Record<string, string> = {
+  "::core::math::add": "PreludeTypes.Arithmetic",
+  "::core::math::sub": "PreludeTypes.Arithmetic",
+  "::core::math::mul": "PreludeTypes.Arithmetic",
+};
+
+const valueEntry =
+  (module: string) =>
+  (item: ValueItem): Result.Result<Entry, Descriptor.Unsupported> => {
+    if (item.kind === "intrinsic-value") {
+      return pipe(
+        Record.get(signatures, item.path),
+        Option.match({
+          onNone: () => valueOf(item.name, pascal(item.path), item.type),
+          onSome: (signature) =>
+            Result.succeed({
+              name: item.name,
+              type: expression(
+                Syntax.reference(
+                  "Type.GenericFunction",
+                  Syntax.reference(signature),
+                ),
+              ),
+              declaration: Syntax.call("Module.value"),
+              named: Option.none(),
+            }),
+        }),
+      );
+    }
+
+    return constructorOf(item.type).pipe(
+      Result.flatMap((closure) =>
+        valueOf(
+          item.name,
+          `${pascal(`${module}::${item.name}`)}Constructor`,
+          closure,
+        ),
+      ),
+    );
+  };
+
+/** The types and values of a module that have a declaration, and the items that have none. */
+interface Entries {
+  readonly module: Manifest.Module;
+  readonly types: readonly Entry[];
+  readonly values: readonly Entry[];
   readonly skipped: readonly Skipped[];
 }
 
-const tableOf = ({ path, items }: Manifest.Module): Table => {
-  const [values, skipped] = pipe(
+const entriesOf = (module: Manifest.Module): Entries => {
+  const { path, items } = module;
+  const skip =
+    (item: Manifest.Item) =>
+    (reason: Descriptor.Unsupported): Skipped => ({
+      item: `${path}::${item.name}`,
+      reason,
+    });
+  const [types, skippedTypes] = pipe(
     items,
     Array.filter(
-      (item): item is IntrinsicValue => item.kind === "intrinsic-value",
+      (item): item is TypeItem =>
+        item.kind === "type" || item.kind === "intrinsic-type",
     ),
     Array.partition((item) =>
-      valueOf(item).pipe(
-        Result.mapError((reason): Skipped => ({
-          item: `${path}::${item.name}`,
-          reason,
-        })),
-      ),
+      typeEntry(path)(item).pipe(Result.mapError(skip(item))),
+    ),
+  );
+  const [values, skippedValues] = pipe(
+    items,
+    Array.filter(
+      (item): item is ValueItem =>
+        item.kind === "constructor" || item.kind === "intrinsic-value",
+    ),
+    Array.partition((item) =>
+      valueEntry(path)(item).pipe(Result.mapError(skip(item))),
     ),
   );
 
-  return { path, values, skipped };
+  return {
+    module,
+    types,
+    values,
+    skipped: Array.appendAll(skippedTypes, skippedValues),
+  };
 };
 
-/** The declaration table of a module, and the module defined from it. */
-const statementsOf = ({ path, values }: Table): ESTree.Statement[] => {
-  const name = camel(path);
-  const declarations = `${name}Declarations`;
+/** A module with a declaration. */
+interface Table {
+  readonly path: string;
+  /** The name of the constant that exports the module. */
+  readonly constant: string;
+  /** The children that have a declaration, by their name in the module. */
+  readonly modules: readonly (readonly [name: string, child: Table])[];
+  readonly types: readonly Entry[];
+  readonly values: readonly Entry[];
+}
 
-  return [
-    Syntax.constant({
-      name: declarations,
-      type: Syntax.object([
-        Syntax.property(
-          "values",
-          Syntax.object(
-            Array.map(values, (value) =>
-              Syntax.property(
-                value.name,
-                Syntax.reference(
-                  "Module.Declaration",
-                  Syntax.reference(
-                    "Expression.Expression",
-                    value.type,
-                    Syntax.reference("Inputs.Empty"),
-                  ),
-                ),
-              ),
-            ),
+/** The modules that declare a type, a value or a child that does, each after its children. */
+const tablesOf = (entries: readonly Entries[]): readonly Table[] =>
+  // The manifest lists a module before its children, and a module's table names the constants of its children.
+  Array.reduceRight(
+    entries,
+    Array.empty<Table>(),
+    (tables, { module: { path, items }, types, values }) => {
+      const modules = pipe(
+        items,
+        Array.filter(({ kind }) => kind === "module"),
+        Array.map(({ name }) =>
+          pipe(
+            tables,
+            Array.findFirst((table) => table.path === `${path}::${name}`),
+            Option.map((child) => [name, child] as const),
           ),
         ),
-      ]),
-      init: Syntax.record([
-        [
-          "values",
-          Syntax.record(
-            Array.map(
-              values,
-              (value) => [value.name, Syntax.call("Module.value")] as const,
-            ),
-          ),
-        ],
-      ]),
+        Array.getSomes,
+      );
+
+      if (
+        Array.isReadonlyArrayEmpty(modules) &&
+        Array.isReadonlyArrayEmpty(types) &&
+        Array.isReadonlyArrayEmpty(values)
+      ) {
+        return tables;
+      }
+
+      return Array.append(tables, {
+        path,
+        constant: camel(path),
+        modules,
+        types,
+        values,
+      });
+    },
+  );
+
+/** The declaration table of a module, and the module defined from it. */
+const statementsOf = ({
+  path,
+  constant,
+  modules,
+  types,
+  values,
+}: Table): ESTree.Statement[] => {
+  const declarations = `${constant}Declarations`;
+  const declared = Array.map(
+    ({ name, type, declaration }: Entry): Syntax.Member => ({
+      name,
+      type: Syntax.reference("Module.Declaration", type),
+      value: declaration,
     }),
+  );
+  const { type, value } = Syntax.definition({
+    modules: Array.map(modules, ([name, child]) => ({
+      name,
+      type: Syntax.typeOf(child.constant),
+      value: Syntax.identifier(child.constant),
+    })),
+    types: declared(types),
+    values: declared(values),
+  });
+
+  return [
+    Syntax.constant({ name: declarations, type, init: value }),
     Syntax.exported(
       Syntax.constant({
-        name,
+        name: constant,
         type: Syntax.reference("Module.Module", Syntax.typeOf(declarations)),
         init: Syntax.call(
           "Result.getOrThrow",
@@ -392,25 +401,40 @@ const imports: readonly ESTree.Statement[] = [
     source: "./Inputs.js",
     kind: "type",
   }),
+  Syntax.namespaceImport({
+    name: "PreludeTypes",
+    source: "./PreludeTypes.js",
+    kind: "type",
+  }),
+  Syntax.namespaceImport({
+    name: "TypeExpression",
+    source: "./TypeExpression.js",
+    kind: "value",
+  }),
 ];
+
+// The SDK builds each special form with a constructor of its own.
+const specialForms = "::kernel::special_form";
 
 export interface Declarations {
   readonly program: ESTree.Program;
   /** The number of modules with a declaration table. */
   readonly modules: number;
-  /** The number of signature interfaces. */
-  readonly signatures: number;
+  /** The number of declared types. */
+  readonly types: number;
+  /** The number of declared values. */
+  readonly values: number;
   readonly skipped: readonly Skipped[];
   readonly prelude: Prelude.Prelude;
 }
 
 /**
- * One table per module that has a value with a descriptor, and the prelude over those tables.
+ * One table per module that declares a type, a value or a child module, and the prelude over those tables.
  *
- * A value without a descriptor is in `skipped`.
+ * A type or a value without a descriptor is in `skipped`. The special forms have no declaration and no name in the prelude.
  */
 export const fromManifest = (lines: readonly Manifest.Line[]): Declarations => {
-  const [modules, entries] = Array.partition(
+  const [modules, imported] = Array.partition(
     lines,
     (line): Result.Result<Manifest.Module, Manifest.Import> => {
       if (line.kind === "module") {
@@ -420,44 +444,48 @@ export const fromManifest = (lines: readonly Manifest.Line[]): Declarations => {
       return Result.fail(line);
     },
   );
-  const tables = Array.map(modules, tableOf);
-  const declared = Array.filter(tables, ({ values }) =>
-    Array.isReadonlyArrayNonEmpty(values),
+  const entries = pipe(
+    modules,
+    Array.filter(({ path }) => path !== specialForms),
+    Array.map(entriesOf),
   );
-  const signatures = pipe(
-    declared,
-    Array.flatMap(({ values }) =>
-      Array.getSomes(Array.map(values, (value) => value.signature)),
+  const tables = tablesOf(entries);
+  const interfaces = pipe(
+    tables,
+    Array.flatMap(({ types, values }) =>
+      Array.getSomes(
+        Array.map(Array.appendAll(types, values), (entry) => entry.named),
+      ),
     ),
-    // An alias has the path of the function it names, and a signature takes its name from that path.
+    // An alias has the path of the intrinsic it names, and an interface takes its name from that path.
     Array.dedupeWith((left, right) => left.id.name === right.id.name),
   );
   const prelude = Prelude.fromImports({
-    imports: entries,
-    constantOf: ({ module, name }) =>
-      pipe(
-        declared,
-        Array.findFirst(
-          ({ path, values }) =>
-            path === module &&
-            Array.some(values, (value) => value.name === name),
-        ),
-        Option.map(({ path }) => camel(path)),
-      ),
+    imports: Array.filter(
+      imported,
+      ({ target }) =>
+        target.kind === "module" || target.module !== specialForms,
+    ),
+    tables,
   });
 
   return {
     program: Syntax.program(
       Array.flatten([
         imports,
-        Array.map(signatures, Syntax.exported),
-        Array.flatMap(declared, statementsOf),
+        Array.map(interfaces, Syntax.exported),
+        Array.flatMap(tables, statementsOf),
         prelude.statements,
       ]),
     ),
-    modules: declared.length,
-    signatures: signatures.length,
-    skipped: Array.flatMap(tables, ({ skipped }) => skipped),
+    modules: tables.length,
+    types: Array.reduce(tables, 0, (count, { types }) => count + types.length),
+    values: Array.reduce(
+      tables,
+      0,
+      (count, { values }) => count + values.length,
+    ),
+    skipped: Array.flatMap(entries, ({ skipped }) => skipped),
     prelude,
   };
 };

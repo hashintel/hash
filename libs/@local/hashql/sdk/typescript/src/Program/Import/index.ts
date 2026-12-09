@@ -64,7 +64,7 @@ export type * as Bindings from "./Bindings.js";
  * import { Result } from "effect";
  *
  * const { Expression, Import, Namespace, Prelude } = Program;
- * const { math } = Prelude.builtin.modules;
+ * const { math } = Prelude.builtin.modules.core.modules;
  * const imported = Result.getOrThrow(Import.bind(math, { add: "plus" }));
  * const { plus } = Namespace.flatten(imported.scope);
  * const result = Result.map(Expression.toNode(plus(1n, 2n)), imported.wrap);

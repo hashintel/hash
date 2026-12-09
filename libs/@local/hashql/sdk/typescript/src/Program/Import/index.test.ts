@@ -317,13 +317,13 @@ const scalars = Result.getOrThrow(
 );
 const capabilities = Result.getOrThrow(
   Module.define("::capabilities", {
-    modules: { math: Prelude.builtin.modules.math },
+    modules: { math: Prelude.builtin.modules.core.modules.math },
     types: {
       List: Prelude.builtin.types.List,
       Item: Module.type<Type.PrimitiveInteger>(),
     },
     values: {
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: Prelude.builtin.modules.core.modules.cmp.values.eq,
       create: Module.value<Type.PrimitiveInteger>(),
     },
   }),

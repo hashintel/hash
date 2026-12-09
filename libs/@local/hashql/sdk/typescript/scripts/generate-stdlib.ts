@@ -1,7 +1,7 @@
 /**
  * Writes the SDK's module declarations for the HashQL standard library.
  *
- * The script prints the declarations from the manifest `hashql-stdlib` writes. It logs a value whose type the SDK's descriptors cannot spell, and writes no declaration for it. The prelude binds each name whose value has a declaration, and the script logs the other names.
+ * The script prints the declarations from the manifest `hashql-stdlib` writes. It logs a type or a value the SDK's descriptors cannot spell, and writes no declaration for it. The prelude binds each name whose module, type or value has a declaration, and the script logs the other names.
  *
  * @module
  */
@@ -42,7 +42,7 @@ const generate = Effect.gen(function* () {
   yield* fs.writeFileString(output, code);
 
   yield* Effect.logInfo(
-    `${declarations.modules} modules, ${declarations.signatures} signatures, ${declarations.skipped.length} skipped, ${declarations.prelude.bound} prelude names`,
+    `${declarations.modules} modules, ${declarations.types} types, ${declarations.values} values, ${declarations.skipped.length} skipped, ${declarations.prelude.bound} prelude names`,
   );
 
   yield* Effect.forEach(

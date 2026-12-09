@@ -6,6 +6,21 @@ import { JExpr, Program } from "@local/hashql";
 import type { Type } from "@local/hashql";
 
 const { Expression, TypeExpression } = Program;
+
+type Uuid = Type.Opaque<"::core::uuid::Uuid", Type.PrimitiveString>;
+type EntityUuid = Type.Opaque<
+  "::graph::types::knowledge::entity::EntityUuid",
+  Uuid
+>;
+
+/** A type constructor that makes a list of its one argument. */
+interface ListOf extends Type.TypeConstructor {
+  readonly arity: 1;
+  readonly type: this["Target"] extends readonly [infer T extends Type.Any]
+    ? Type.List<T>
+    : never;
+}
+
 const booleanType = TypeExpression.fromType<Type.PrimitiveBoolean>(
   Option.getOrThrow(JExpr.Type.reference("::kernel::type::Boolean")),
 );
@@ -38,13 +53,12 @@ describe("emitted_namespaces", () => {
       typeof Program.Scope.empty
     >();
     expectTypeOf<
-      Program.Module.Module.Items<typeof Program.Prelude.builtin.modules.math>
-    >().toEqualTypeOf<"add">();
-    expectTypeOf<
-      Type.TypeLambda.Apply<
-        Program.Prelude.List,
-        readonly [Type.PrimitiveString]
+      Program.Module.Module.Items<
+        typeof Program.Prelude.builtin.modules.core.modules.uuid
       >
+    >().toEqualTypeOf<"Uuid">();
+    expectTypeOf<
+      Type.TypeLambda.Apply<ListOf, readonly [Type.PrimitiveString]>
     >().toEqualTypeOf<Type.List<Type.PrimitiveString>>();
     expect(
       Program.ProgramError.Construction.relativeModulePath("core").reason,
@@ -320,20 +334,18 @@ describe("emitted_modules", () => {
   test("joined_names_and_relocation", () => {
     expect.hasAssertions();
     const { Module, Namespace, Prelude, Scope } = Program;
-    const { uuid } = Prelude.builtin.modules;
+    const { uuid } = Prelude.builtin.modules.core.modules;
     const first = Scope.merge(Scope.empty, uuid);
     const piped = pipe(Scope.empty, Scope.merge(uuid));
     expectTypeOf(piped).toEqualTypeOf<typeof first>();
     const joined = Namespace.flatten(piped).Uuid;
     const id = joined("id");
     expectTypeOf(id).toEqualTypeOf<
-      Program.Expression.Expression<Program.Prelude.Uuid, Program.Inputs.Empty>
+      Program.Expression.Expression<Uuid, Program.Inputs.Empty>
     >();
     expectTypeOf(
       Result.getOrThrow(Program.TypeExpression.Structural.type(joined)),
-    ).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Program.Prelude.Uuid>
-    >();
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Uuid>>();
     const path = Result.getOrThrow(JExpr.Path.decodeResult("local"));
     const direct = Result.getOrThrow(Module.relocate(uuid, path));
     const moved = Result.getOrThrow(pipe(uuid, Module.relocate(path)));
@@ -364,13 +376,13 @@ describe("emitted_modules", () => {
     // @ts-expect-error The constructor keeps its String parameter.
     joined(notText);
     // @ts-expect-error A UUID's nominal identity differs from an entity UUID.
-    expectTypeOf<Program.Prelude.Uuid>().toEqualTypeOf<Program.Prelude.EntityUuid>();
+    expectTypeOf<Uuid>().toEqualTypeOf<EntityUuid>();
   });
 
   test("generic_types_and_requirements", () => {
     expect.hasAssertions();
     const { Prelude, Namespace } = Program;
-    const { List, String: Text, add } = Namespace.flatten(Prelude.builtin);
+    const { List, String: Text, "+": add } = Namespace.flatten(Prelude.builtin);
     const strings = List(Text);
     expectTypeOf(strings).toEqualTypeOf<
       Program.TypeExpression.TypeExpression<Type.List<Type.PrimitiveString>>
@@ -397,17 +409,15 @@ describe("emitted_module_imports", () => {
     expect.hasAssertions();
     const { Import, Namespace, Prelude } = Program;
     const declaration = Result.getOrThrow(
-      Import.bind(Prelude.builtin.modules.uuid, { Uuid: "Id" }),
+      Import.bind(Prelude.builtin.modules.core.modules.uuid, { Uuid: "Id" }),
     );
     const { Id } = Namespace.flatten(declaration.scope);
     expectTypeOf(Id("id")).toEqualTypeOf<
-      Program.Expression.Expression<Program.Prelude.Uuid, Program.Inputs.Empty>
+      Program.Expression.Expression<Uuid, Program.Inputs.Empty>
     >();
     expectTypeOf(
       Result.getOrThrow(Program.TypeExpression.Structural.type(Id)),
-    ).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Program.Prelude.Uuid>
-    >();
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Uuid>>();
     const root = Result.map(Expression.toNode(Id("id")), declaration.wrap);
     expect(
       JExpr.compile(
@@ -421,7 +431,9 @@ describe("emitted_module_imports", () => {
       '["::kernel::special_form::use","::`core`::`uuid`",{"#struct":{"`Uuid`":"`Id`"}},["`Id`",{"#literal":"id"}]]',
     );
     expect(
-      Import.bind(Prelude.builtin.modules.math, { add: "not an identifier" }),
+      Import.bind(Prelude.builtin.modules.core.modules.math, {
+        add: "not an identifier",
+      }),
     ).toMatchObject({
       _tag: "Failure",
       failure: {
@@ -430,7 +442,7 @@ describe("emitted_module_imports", () => {
       },
     });
     // @ts-expect-error Selection names must belong to the module.
-    Import.bind(Prelude.builtin.modules.uuid, ["missing"]);
+    Import.bind(Prelude.builtin.modules.core.modules.uuid, ["missing"]);
   });
 
   test("failure_identity", () => {

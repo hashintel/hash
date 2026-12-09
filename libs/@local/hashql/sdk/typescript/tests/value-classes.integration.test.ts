@@ -111,7 +111,7 @@ describe("emitted_import_with_value_classes", () => {
       enumerable: false,
     });
     const imported = Result.getOrThrow(
-      Import.bind(Prelude.builtin.modules.math, selection),
+      Import.bind(Prelude.builtin.modules.core.modules.math, selection),
     );
     const { wrap } = imported;
     const wrapped = Result.getOrThrow(
@@ -132,9 +132,9 @@ describe("emitted_import_with_value_classes", () => {
     const increment = 2n;
     const source = Result.getOrThrow(
       Module.define("::consumer", {
-        modules: { math: Prelude.builtin.modules.math },
+        modules: { math: Prelude.builtin.modules.core.modules.math },
         types: { List: Prelude.builtin.types.List },
-        values: { equal: Prelude.builtin.values.eq },
+        values: { equal: Prelude.builtin.values["=="] },
       }),
     );
     const imported = Result.getOrThrow(

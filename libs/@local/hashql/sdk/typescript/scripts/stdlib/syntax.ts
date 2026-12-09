@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { Array, String } from "effect";
+import { Array, String, pipe } from "effect";
 
 import type * as ESTree from "@oxc-project/types";
 
@@ -17,6 +17,13 @@ export const identifier = (name: string): ESTree.IdentifierReference => ({
 });
 
 export const string = (value: string): ESTree.StringLiteral => ({
+  type: "Literal",
+  value,
+  raw: null,
+  ...span,
+});
+
+export const number = (value: number): ESTree.NumericLiteral => ({
   type: "Literal",
   value,
   raw: null,
@@ -95,11 +102,15 @@ export const reference = (
   ...span,
 });
 
-export const literal = (value: string): ESTree.TSLiteralType => ({
-  type: "TSLiteralType",
-  literal: string(value),
-  ...span,
-});
+export const literal = (value: string | number): ESTree.TSLiteralType => {
+  if (typeof value === "string") {
+    return { type: "TSLiteralType", literal: string(value), ...span };
+  }
+
+  return { type: "TSLiteralType", literal: number(value), ...span };
+};
+
+export const never: ESTree.TSNeverKeyword = { type: "TSNeverKeyword", ...span };
 
 export const tuple = (
   elements: readonly ESTree.TSType[],
@@ -247,6 +258,34 @@ export const record = (
   })),
   ...span,
 });
+
+/** A member of an object literal, with the type the literal's annotation gives it. */
+export interface Member {
+  readonly name: string;
+  readonly type: ESTree.TSType;
+  readonly value: ESTree.Expression;
+}
+
+/** The object literal of `members`, and its type. */
+export const members = (entries: readonly Member[]): Omit<Member, "name"> => ({
+  type: object(Array.map(entries, ({ name, type }) => property(name, type))),
+  value: record(
+    Array.map(entries, ({ name, value }) => [name, value] as const),
+  ),
+});
+
+/** The definition of a module or of a scope, and its type. It holds each table that has a member. */
+export const definition = (tables: {
+  readonly modules: readonly Member[];
+  readonly types: readonly Member[];
+  readonly values: readonly Member[];
+}): Omit<Member, "name"> =>
+  pipe(
+    ["modules", "types", "values"] as const,
+    Array.filter((name) => Array.isReadonlyArrayNonEmpty(tables[name])),
+    Array.map((name) => ({ name, ...members(tables[name]) })),
+    members,
+  );
 
 export const constant = (parts: {
   readonly name: string;

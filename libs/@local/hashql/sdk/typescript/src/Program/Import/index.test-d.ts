@@ -17,14 +17,14 @@ const input = Expression.input(
 );
 const source = Result.getOrThrow(
   Module.define("::source", {
-    modules: { Item: Prelude.builtin.modules.math },
+    modules: { Item: Prelude.builtin.modules.core.modules.math },
     types: { Item: Module.type<Item>(), List: Prelude.builtin.types.List },
     values: {
       Item: Module.value<
         Type.Function<readonly [Type.PrimitiveInteger], Item>
       >(),
       count: input,
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: Prelude.builtin.modules.core.modules.cmp.values.eq,
     },
   }),
 );
@@ -209,10 +209,10 @@ type Count = typeof scalarBaseline.scope.values.count;
 type Text = typeof scalarBaseline.scope.values.text;
 const capabilities = Result.getOrThrow(
   Module.define("::capabilities", {
-    modules: { math: Prelude.builtin.modules.math },
+    modules: { math: Prelude.builtin.modules.core.modules.math },
     types: { List: Prelude.builtin.types.List, Item: Module.type<Item>() },
     values: {
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: Prelude.builtin.modules.core.modules.cmp.values.eq,
       create:
         Module.value<Type.Function<readonly [Type.PrimitiveInteger], Item>>(),
     },

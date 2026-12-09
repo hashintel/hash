@@ -123,7 +123,7 @@ A callback returning normally does not establish that construction succeeded. In
 import * as Draft from "@local/hashql/Draft";
 
 const built = Draft.program({ revision: BigInt }, ($, { revision }) => {
-  const nextRevision = $.prelude().add(revision, 1n);
+  const nextRevision = $.prelude()["+"](revision, 1n);
 
   return $.if($.eq(nextRevision, 2n), {
     then: () => $.literal("second revision"),

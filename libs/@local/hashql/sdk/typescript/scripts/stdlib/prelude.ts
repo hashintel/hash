@@ -10,12 +10,24 @@ import * as Syntax from "./syntax.ts";
 import type * as Manifest from "./manifest.ts";
 import type * as ESTree from "@oxc-project/types";
 
-/** A name of the prelude and the declared value it names. */
-interface Binding {
+interface Entry {
   readonly name: string;
-  /** The constant of the module that declares the value. */
-  readonly module: string;
-  readonly value: string;
+  /** The interface a generic entry names: the operation of a type that takes arguments, or the signature of a generic function. */
+  readonly named: Option.Option<{ readonly id: { readonly name: string } }>;
+}
+
+/** A module with a declaration table, and the types and values it declares. */
+export interface Declared {
+  readonly path: string;
+  /** The name of the constant that exports the module. */
+  readonly constant: string;
+  readonly types: readonly Entry[];
+  readonly values: readonly Entry[];
+}
+
+/** A name of the prelude and the declared module, type or value it names. */
+interface Binding extends Syntax.Member {
+  readonly table: "modules" | "types" | "values";
 }
 
 export interface Prelude {
@@ -27,87 +39,117 @@ export interface Prelude {
   readonly unbound: readonly Manifest.Import[];
 }
 
-const statementsOf = (bindings: readonly Binding[]): ESTree.Statement[] => [
-  Syntax.constant({
-    name: "preludeDefinition",
-    type: Syntax.object([
-      Syntax.property(
-        "values",
-        Syntax.object(
-          Array.map(bindings, ({ name, module, value }) =>
-            Syntax.property(
-              name,
-              Syntax.indexed({
-                object: Syntax.indexed({
-                  object: Syntax.typeOf(module),
-                  name: "values",
-                }),
-                name: value,
+/** The binding of an import, and none when its target has no declaration. */
+const bindingOf =
+  (declared: readonly Declared[]) =>
+  ({ name, target }: Manifest.Import): Option.Option<Binding> => {
+    if (target.kind === "module") {
+      return pipe(
+        declared,
+        Array.findFirst(({ path }) => path === target.path),
+        Option.map(({ constant }) => ({
+          name,
+          table: "modules",
+          type: Syntax.typeOf(constant),
+          value: Syntax.identifier(constant),
+        })),
+      );
+    }
+
+    const table = target.kind === "type" ? "types" : "values";
+    const member = (constant: string): Binding => ({
+      name,
+      table,
+      type: Syntax.indexed({
+        object: Syntax.indexed({
+          object: Syntax.typeOf(constant),
+          name: table,
+        }),
+        name: target.name,
+      }),
+      value: Syntax.element({
+        object: Syntax.member(`${constant}.${table}`),
+        name: target.name,
+      }),
+    });
+    // A type of the prelude that takes arguments takes each of them as shorthand, so `List(String)` needs no type expression for `String`.
+    const shorthand = (binding: Binding, operation: string): Binding => ({
+      ...binding,
+      type: Syntax.reference(
+        "TypeExpression.Structural.Constructor",
+        Syntax.reference(operation),
+      ),
+      value: Syntax.call(
+        "TypeExpression.Structural.constructor",
+        binding.value,
+      ),
+    });
+
+    return pipe(
+      declared,
+      Array.findFirst(({ path }) => path === target.module),
+      Option.flatMap(({ constant, [table]: entries }) =>
+        pipe(
+          entries,
+          Array.findFirst((entry) => entry.name === target.name),
+          Option.map(({ named }) =>
+            pipe(
+              named,
+              Option.filter(() => table === "types"),
+              Option.match({
+                onNone: () => member(constant),
+                onSome: ({ id }) => shorthand(member(constant), id.name),
               }),
             ),
           ),
         ),
       ),
-    ]),
-    init: Syntax.record([
-      [
-        "values",
-        Syntax.record(
-          Array.map(
-            bindings,
-            ({ name, module, value }) =>
-              [
-                name,
-                Syntax.element({
-                  object: Syntax.member(`${module}.values`),
-                  name: value,
-                }),
-              ] as const,
-          ),
-        ),
-      ],
-    ]),
-  }),
-  Syntax.exported(
-    Syntax.constant({
-      name: "prelude",
-      type: Syntax.reference("Scope.Scope", Syntax.typeOf("preludeDefinition")),
-      init: Syntax.call(
-        "Scope.merge",
-        Syntax.member("Scope.empty"),
-        Syntax.identifier("preludeDefinition"),
-      ),
-    }),
-  ),
-];
+    );
+  };
 
-/** Binds each import whose value has a declaration. */
+const statementsOf = (bindings: readonly Binding[]): ESTree.Statement[] => {
+  const tableOf = (table: Binding["table"]): Binding[] =>
+    Array.filter(bindings, (binding) => binding.table === table);
+  const { type, value } = Syntax.definition({
+    modules: tableOf("modules"),
+    types: tableOf("types"),
+    values: tableOf("values"),
+  });
+
+  return [
+    Syntax.constant({ name: "preludeDefinition", type, init: value }),
+    Syntax.exported(
+      Syntax.constant({
+        name: "prelude",
+        type: Syntax.reference(
+          "Scope.Scope",
+          Syntax.typeOf("preludeDefinition"),
+        ),
+        init: Syntax.call(
+          "Scope.merge",
+          Syntax.member("Scope.empty"),
+          Syntax.identifier("preludeDefinition"),
+        ),
+      }),
+    ),
+  ];
+};
+
+/** Binds each import whose module, type or value has a declaration. */
 export const fromImports = ({
   imports,
-  constantOf,
+  tables: declared,
 }: {
   readonly imports: readonly Manifest.Import[];
-  /** The constant of the module that declares a value, and none for a value without a declaration. */
-  readonly constantOf: (value: {
-    readonly module: string;
-    readonly name: string;
-  }) => Option.Option<string>;
+  readonly tables: readonly Declared[];
 }): Prelude => {
   const [bindings, unbound] = Array.partition(
     imports,
-    (entry): Result.Result<Binding, Manifest.Import> => {
-      const { name, target } = entry;
-
-      if (target.kind !== "value") {
-        return Result.fail(entry);
-      }
-
-      return pipe(
-        constantOf(target),
-        Option.map((module) => ({ name, module, value: target.name })),
+    (entry): Result.Result<Binding, Manifest.Import> =>
+      pipe(
+        bindingOf(declared)(entry),
         Result.fromOption(() => entry),
-      );
-    },
+      ),
   );
 
   return {

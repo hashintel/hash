@@ -46,7 +46,8 @@ describe("run", () => {
   });
 
   test("output", () => {
-    const { List, Uuid } = Prelude.builtin.types;
+    const { List } = Prelude.builtin.types;
+    const { Uuid } = Prelude.builtin.modules.core.modules.uuid.types;
     const rows = program(
       Expression.Structural.struct({
         id: Expression.input("id", Uuid),

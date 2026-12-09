@@ -123,11 +123,24 @@ export const TypeNode: Schema.Codec<TypeNode> = Schema.Union([
   }),
 ]);
 
+/** A generic argument a type or a constructor declares. */
+export const Argument = Schema.Struct({ id: Schema.Int, name: Schema.String });
+
+export interface Argument extends Schema.Schema.Type<typeof Argument> {}
+
 export const Item = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("module"), name: Schema.String }),
   Schema.Struct({
-    kind: Schema.Literals(["type", "constructor"]),
+    kind: Schema.Literal("type"),
     name: Schema.String,
+    arguments: Schema.Array(Argument),
+    type: TypeNode,
+  }),
+  // `type` is the type a constructor creates. The constructor is a function into that type.
+  Schema.Struct({
+    kind: Schema.Literal("constructor"),
+    name: Schema.String,
+    arguments: Schema.Array(Argument),
     type: TypeNode,
   }),
   Schema.Struct({

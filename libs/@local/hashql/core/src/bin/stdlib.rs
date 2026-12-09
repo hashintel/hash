@@ -273,8 +273,10 @@ impl<'heap> Dump<'_, 'heap> {
     {
         write!(writer, r#""arguments":"#)?;
         writer.list(def.arguments.iter(), |writer, argument| {
+            write!(writer, r#"{{"id":{},"name":"#, argument.id.as_u32())?;
             writer.string(argument.name.as_str())?;
-            Ok(())
+
+            writer.write_all(b"}")
         })?;
 
         write!(writer, r#","type":"#)?;
