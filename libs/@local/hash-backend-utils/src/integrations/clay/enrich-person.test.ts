@@ -289,7 +289,13 @@ describe("parseEnrichPersonResult", () => {
 
     expect(
       parseEnrichPersonResult(
-        resultWith({ current_experience: [olderSideRole, currentRole] }),
+        resultWith({
+          current_experience: [
+            olderSideRole,
+            currentRole,
+            role({ start_date: "2020-01-01" }),
+          ],
+        }),
       ),
     ).toMatchObject({
       title: "Head of Research",
@@ -315,6 +321,23 @@ describe("parseEnrichPersonResult", () => {
       expect(
         parseEnrichPersonResult(
           resultWith({ current_experience: [currentRole, sideRole] }),
+        ),
+      ).toStrictEqual(identity);
+    },
+  );
+
+  it.each([
+    ["is newer", "2026-01-01"],
+    ["has no start date", null],
+    ["started the same day", "2025-04-01"],
+  ])(
+    "doesn't fall back to a populated role when a sparse current role %s",
+    (_, startDate) => {
+      expect(
+        parseEnrichPersonResult(
+          resultWith({
+            current_experience: [currentRole, role({ start_date: startDate })],
+          }),
         ),
       ).toStrictEqual(identity);
     },

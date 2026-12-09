@@ -91,7 +91,7 @@ const roleFieldsKey = ({ title, company, company_domain, start_date }: Role) =>
  * Listings that agree on every field read from them are one role. Any other listings are different roles, even when
  * they share a company and title, so that no output mixes fields of two listings. Several roles are told apart by the
  * latest `start_date`, since Clay doesn't promise an order. If any lacks a date, or two share the latest, none is
- * chosen.
+ * chosen. Roles with no usable employment fields still participate, so an older populated role isn't substituted.
  */
 const selectCurrentRole = (
   profile: z.infer<typeof enrichPersonOutputSchema>,
@@ -103,12 +103,7 @@ const selectCurrentRole = (
     ...[...profile.experience, profile.latest_experience].filter(
       (role) => role?.is_current === true,
     ),
-  ].filter(
-    (role): role is Role =>
-      role?.title !== undefined ||
-      role?.company !== undefined ||
-      role?.company_domain !== undefined,
-  );
+  ].filter((role): role is Role => role !== undefined);
 
   const distinctRoles = [
     ...new Map(candidates.map((role) => [roleFieldsKey(role), role])).values(),
