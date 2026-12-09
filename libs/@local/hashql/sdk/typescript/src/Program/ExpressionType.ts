@@ -171,13 +171,32 @@ type Reduce<
       >
     : Result;
 
-/** Simplifies explicit unions and intersections without widening the parent expression's type. */
+/** `T` when `Simplified` has the same members in the same order, and `Simplified` otherwise. The `readonly` modifier of the member tuple is part of a descriptor's type, and `Simplified` always has it. */
+type Keep<T extends Type.Any, Simplified extends Type.Any> = [T] extends [
+  {
+    readonly _tag: infer Kind;
+    readonly types: infer Members extends readonly Type.Any[];
+  },
+]
+  ? [Simplified] extends [
+      {
+        readonly _tag: Kind;
+        readonly types: infer Kept extends readonly Type.Any[];
+      },
+    ]
+    ? Same<Kept, readonly [...Members]> extends true
+      ? T
+      : Simplified
+    : Simplified
+  : Simplified;
+
+/** Simplifies explicit unions and intersections without widening the parent expression's type. A descriptor with nothing to simplify stays the type it is. */
 export type Normalize<T extends Type.Any> = [T] extends [never]
   ? Type.Never
   : [T] extends [Type.Union<infer Members>]
-    ? Reduce<"Union", Members, Type.Never>
+    ? Keep<T, Reduce<"Union", Members, Type.Never>>
     : [T] extends [Type.Intersection<infer Members>]
-      ? Reduce<"Intersection", Members, Type.Unknown>
+      ? Keep<T, Reduce<"Intersection", Members, Type.Unknown>>
       : T;
 
 type Combine<

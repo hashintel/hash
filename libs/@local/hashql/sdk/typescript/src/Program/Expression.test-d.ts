@@ -648,6 +648,18 @@ describe("primitive", () => {
     >();
   });
 
+  test("generic_union_unchanged", () => {
+    type Distinct = Type.Union<[Type.PrimitiveNumber, Type.PrimitiveInteger]>;
+
+    const identity = fromJExpr<Type.GenericFunction<Identity>, Inputs.Empty>(
+      "identity",
+    );
+    const distinct = fromJExpr<Distinct, Inputs.Empty>("distinct");
+    const same = identity(distinct);
+
+    expectTypeOf(same).toEqualTypeOf<Expression<Distinct, Inputs.Empty>>();
+  });
+
   test("index_key", () => {
     const list = fromJExpr<Type.List<Type.PrimitiveString>, Inputs.Empty>(
       "list",
