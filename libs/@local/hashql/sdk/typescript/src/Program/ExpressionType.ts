@@ -408,7 +408,7 @@ type FunctionMembers<T extends Type.Any, Inputs> = Readonly<
 /**
  * Host call signatures that construct calls to fixed or generic HashQL functions.
  *
- * Fixed signatures constrain each argument by its declared descriptor. Generic signatures apply the argument descriptors to the declared type-level function. Both forms merge the callee's input requirements with those of every argument. Non-function descriptors contribute no call signature. On a callable handle, `name`, `length` and `prototype` are `never` unless the descriptor has a field of that name.
+ * Fixed signatures constrain each argument by its declared descriptor. Generic signatures apply the argument descriptors to the declared type-level function and simplify the result with {@link Normalize}, so a union of equal descriptors is that descriptor. Both forms merge the callee's input requirements with those of every argument. Non-function descriptors contribute no call signature. On a callable handle, `name`, `length` and `prototype` are `never` unless the descriptor has a field of that name.
  */
 export type Callable<T extends Type.Any, Inputs> =
   T extends Type.Function<infer Parameters, infer Returns>
@@ -429,7 +429,9 @@ export type Callable<T extends Type.Any, Inputs> =
               >["parameters"]
             >
         ) => Expression.Expression<
-          Type.TypeLambda.Apply<Signature, Arguments.Types<Values>>["returns"],
+          Normalize<
+            Type.TypeLambda.Apply<Signature, Arguments.Types<Values>>["returns"]
+          >,
           Input.Merge<Inputs, Arguments.Inputs<Values>>
         >) &
           FunctionMembers<T, Inputs>
