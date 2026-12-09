@@ -54,6 +54,18 @@ describe("getValueDisplay", () => {
         ],
       }),
     ).toEqual({ kind: "inline", values: ["1 hour", "3 days"] });
+    expect(
+      getValueDisplay({
+        kind: "Category",
+        value: [
+          { name: "Organisation", description: "A company's domain" },
+          { name: "Other" },
+        ],
+      }),
+    ).toEqual({
+      kind: "inline",
+      values: ["Organisation: A company's domain", "Other"],
+    });
     expect(getValueDisplay({ kind: "Text", value: [] })).toEqual({
       kind: "inline",
       values: [],

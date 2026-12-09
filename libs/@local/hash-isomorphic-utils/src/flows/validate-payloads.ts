@@ -149,7 +149,7 @@ export const validateActionOutputs = ({
       return `Action ${actionDefinitionId} returned output "${outputName}", which it doesn't define`;
     }
 
-    if ("kindFrom" in outputDefinition) {
+    if (outputDefinition.kindFrom !== undefined) {
       const inputKind = inputs.find(
         ({ inputName }) => inputName === outputDefinition.kindFrom,
       )?.payload.kind;
@@ -157,7 +157,7 @@ export const validateActionOutputs = ({
       if (payload.kind !== inputKind) {
         return `Action ${actionDefinitionId} returned output "${outputName}" of kind ${payload.kind}, but it must have the kind of input "${outputDefinition.kindFrom}" (${inputKind ?? "not given"})`;
       }
-    } else if ("typeParameter" in outputDefinition) {
+    } else if (outputDefinition.typeParameter !== undefined) {
       const typeArgument = getTypeArgument(
         typeParameters,
         typeArguments,

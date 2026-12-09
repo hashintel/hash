@@ -4,6 +4,7 @@
     "error-stack",
     "hash-codec",
     "hash-codegen",
+    "hash-doc-mermaid",
     "hash-graph-temporal-versioning"
   ],
   "tasks": {

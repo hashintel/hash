@@ -277,6 +277,7 @@ export const InputField = ({
   actionDefinition,
   source,
   problems,
+  description,
   onSelectStart,
 }: {
   editor: FlowEditor;
@@ -286,6 +287,7 @@ export const InputField = ({
   actionDefinition: ActionDefinition<FlowActionDefinitionId>;
   source: StepInputSource | undefined;
   problems: FlowDefinitionDiagnosticWithStepId[];
+  description?: string;
   onSelectStart: () => void;
 }) => {
   /* Set from picking Type a value until the field is left with nothing typed. */
@@ -320,7 +322,7 @@ export const InputField = ({
     editor.setInputSource(stepId, input.name, next);
 
   const typedInKind: PayloadKind | null =
-    typedConstant?.kind ?? (typing ? typedKind : null);
+    typedConstant?.kind ?? (input.constantOnly || typing ? typedKind : null);
 
   if (typedInKind !== null) {
     /* Typing keeps the field until it's left, even while what's typed isn't a value yet, such as "-". */
@@ -362,6 +364,7 @@ export const InputField = ({
       <Form.Field
         layout={ownLine ? "block" : "inline"}
         label={label}
+        descriptionBottom={description}
         errors={errors.length > 0 ? errors : undefined}
         labelActions={
           size === "medium" && (
@@ -449,8 +452,8 @@ export const InputField = ({
     <Form.Field
       layout="inline"
       label={label}
+      descriptionBottom={getSkipNote(source) ?? description}
       errors={errors.length > 0 ? errors : undefined}
-      descriptionBottom={getSkipNote(source)}
     >
       <SourceMenu
         label={label}

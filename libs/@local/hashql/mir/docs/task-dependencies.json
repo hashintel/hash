@@ -1,6 +1,7 @@
 {
   "package": "hashql-mir",
   "dependencies": [
+    "hash-doc-mermaid",
     "hashql-core",
     "hashql-diagnostics",
     "hashql-hir"

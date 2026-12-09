@@ -1,5 +1,5 @@
 import { LoadingSpinner, Slider } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cva } from "@hashintel/ds-helpers/css";
 
 import {
   axisStep,
@@ -56,47 +56,43 @@ const controlsStyle = css({
 });
 
 const rowStyle = css({
-  position: "relative",
   minWidth: "[0]",
 });
 
-const readoutStyle = css({
-  position: "absolute",
-  top: "[0]",
-  right: "[0]",
-  paddingX: "2",
-  minWidth: "[56px]",
-  borderRadius: "md",
-  backgroundColor: "neutral.s20",
-  fontSize: "xs",
-  lineHeight: "[20px]",
-  fontWeight: "medium",
-  fontVariantNumeric: "tabular-nums",
-  color: "neutral.s120",
-  textAlign: "right",
-});
-
-const sliderStyle = css({
-  gap: "2",
-  "& [data-part=label]": {
-    paddingRight: "[88px]",
+const labelStyle = cva({
+  base: {
+    minWidth: "[0]",
     fontSize: "sm",
+    fontWeight: "medium",
     lineHeight: "[20px]",
     color: "neutral.s110",
     overflow: "hidden",
     textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+  },
+  variants: {
+    disabled: {
+      true: { color: "fg.body.disabled" },
+    },
   },
 });
 
-const boundsStyle = css({
-  display: "flex",
-  justifyContent: "space-between",
-  marginTop: "1",
-  fontSize: "[11px]",
-  lineHeight: "[14px]",
-  fontVariantNumeric: "tabular-nums",
-  color: "neutral.s90",
+const readoutStyle = cva({
+  base: {
+    marginInlineStart: "3",
+    paddingX: "2",
+    minWidth: "[56px]",
+    borderRadius: "md",
+    backgroundColor: "neutral.s20",
+    lineHeight: "[20px]",
+    fontWeight: "medium",
+    color: "neutral.s120",
+    textAlign: "right",
+  },
+  variants: {
+    disabled: {
+      true: { color: "neutral.s110" },
+    },
+  },
 });
 
 const statusStyle = css({
@@ -188,6 +184,8 @@ export const SweepNavigator = ({
         {axes.map((axis) => {
           const position =
             points[axis.identifier]?.from ?? Math.round(axis.stepCount / 2);
+          const label = parameterLabel(axis);
+          const step = axisStep(axis);
           return (
             <div
               className={rowStyle}
@@ -195,15 +193,38 @@ export const SweepNavigator = ({
               title={axis.identifier}
             >
               <Slider
-                className={sliderStyle}
-                variant="plain"
-                label={parameterLabel(axis)}
+                aria-label={label}
+                size="xs"
+                tone="brand"
                 min={0}
                 max={axis.stepCount}
                 step={1}
                 value={position}
                 disabled={disabled}
-                onChange={(nextPosition) => {
+                formatValue={(shownPosition) =>
+                  formatAxisValue(axisValueAt(axis, shownPosition), step)
+                }
+                minLabel={
+                  <span className={labelStyle({ disabled })}>{label}</span>
+                }
+                maxLabel={
+                  <span className={readoutStyle({ disabled })}>
+                    {formatAxisValue(axisValueAt(axis, position), step)}
+                  </span>
+                }
+                marks={[
+                  {
+                    value: 0,
+                    label: formatAxisValue(axis.min, step),
+                    showTick: false,
+                  },
+                  {
+                    value: axis.stepCount,
+                    label: formatAxisValue(axis.max, step),
+                    showTick: false,
+                  },
+                ]}
+                onDrag={(nextPosition) => {
                   if (!disabled) {
                     onSelectionChange({
                       ...points,
@@ -215,13 +236,6 @@ export const SweepNavigator = ({
                   }
                 }}
               />
-              <span className={readoutStyle}>
-                {formatAxisValue(axisValueAt(axis, position), axisStep(axis))}
-              </span>
-              <div className={boundsStyle}>
-                <span>{formatAxisValue(axis.min, axisStep(axis))}</span>
-                <span>{formatAxisValue(axis.max, axisStep(axis))}</span>
-              </div>
             </div>
           );
         })}

@@ -288,6 +288,7 @@ export const scenario = defineScenario({
           found: {},
           first: {},
           readWrongKind: { status: "FAILED" },
+          afterWrongKind: { status: "NOT RUN" },
         },
       },
     },

@@ -644,6 +644,15 @@ export const validateFlowDefinition = (
         continue;
       }
 
+      if (target.constantOnly && source.kind !== "constant") {
+        report(
+          "invalidInput",
+          `Input "${inputName}" must be a saved constant. Replace the connection with a value on this step.`,
+          path,
+        );
+        continue;
+      }
+
       const sourceShape = resolveSource({
         source,
         consumer: { stepId: step.stepId, scope: entry.scope },
@@ -758,8 +767,8 @@ export const validateFlowDefinition = (
     actionDefinition.check?.({
       step,
       getInputKind: (inputName) => shapes.getInputKind(step.stepId, inputName),
-      report: (inputName, message, pathInSource = []) =>
-        report("invalidInput", message, [
+      report: (inputName, message, { pathInSource = [], missing } = {}) =>
+        report(missing ? "missingInput" : "invalidInput", message, [
           ...entry.path,
           "inputs",
           inputName,
