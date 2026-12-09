@@ -196,6 +196,14 @@ const listedActions: ListedAction[] = [
     groupId: "flowControl",
     icon: "diagramSubtask",
   },
+  {
+    actionDefinitionId: "classify",
+    label: "Classify",
+    description: "Sort text or entities into categories you choose",
+    groupId: "flowControl",
+    icon: "sparkles",
+    tone: "pink",
+  },
   forEachListing,
 ];
 

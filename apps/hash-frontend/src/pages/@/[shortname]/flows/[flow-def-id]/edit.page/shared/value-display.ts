@@ -26,6 +26,7 @@ const kindDisplays: Record<
     plural: "true or false values",
     icon: "squareCheck",
   },
+  Category: { label: "category", icon: "layer" },
   Date: { label: "date", icon: "calendar" },
   DateTime: {
     label: "date and time",

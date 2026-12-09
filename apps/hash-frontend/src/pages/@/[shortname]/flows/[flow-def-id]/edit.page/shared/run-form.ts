@@ -48,6 +48,7 @@ const emptyValues = {
   Date: { kind: "Date", value: "" },
   ActorType: null,
   Aggregation: null,
+  Category: null,
   DateTime: null,
   Duration: null,
   EntityId: { kind: "EntityId", array: false, value: null },
