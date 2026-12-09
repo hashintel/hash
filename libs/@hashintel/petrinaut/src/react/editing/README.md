@@ -19,6 +19,7 @@ and [the run](layer:react.simulation), and none of them reads it.
 | `use-read-only-reason.ts`       | `useReadOnlyReason`, `ReadOnlyReason` and `mutationBlockedBy`, for a caller that needs the why. |
 | `use-mutation-refusal.ts`       | `useMutationRefusal`, why the host's rules would refuse a mutation, before it is tried.         |
 | `use-entity-names.ts`           | `useEntityNames`, whether a text can name an entity where it is, and a name nothing has there.  |
+| `use-name-change-effects.ts`    | `useNameChangeEffects`, what a rename to a draft would do to the code that reads the entity.    |
 | `use-read-only-feedback.ts`     | `useReadOnlyFeedback`, the notice of a blocked edit.                                            |
 | `read-only-reason-provider.tsx` | `ReadOnlyReasonProvider`, which `PetrinautCanvasProvider` mounts below the editor state.        |
 

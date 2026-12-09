@@ -14,12 +14,14 @@ import { css } from "@hashintel/ds-helpers/css";
 import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context";
 import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
+import { useNameChangeEffects } from "../../../../../../../react/editing/use-name-change-effects";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
 import { useUserSettings } from "../../../../../../../react/state/user-settings-context";
 import { Section, SectionList } from "../../../../../../shared/section";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DeleteItemButton } from "../../delete-item-button";
+import { describeRenameEffects } from "../../describe-rename-effects";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { PropertyValue } from "../../property-value";
@@ -78,6 +80,7 @@ export const PlaceMainContent: React.FC = () => {
   const { place, types } = usePlacePropertiesContext();
   const { updatePlace } = usePetrinautMutations();
   const names = useEntityNames();
+  const renameEffects = useNameChangeEffects();
   const isReadOnly = useIsReadOnly();
   const { selectItem } = useEditorActions();
   const showAnimations = useUserSettings((settings) => settings.showAnimations);
@@ -102,6 +105,13 @@ export const PlaceMainContent: React.FC = () => {
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
           }
+          describeDraft={(draft) => {
+            const effects = renameEffects(
+              { kind: "place", id: place.id, name: place.name },
+              draft,
+            );
+            return effects === null ? null : describeRenameEffects(effects);
+          }}
           monospace
         />
         <TitleField
