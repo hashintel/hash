@@ -1,0 +1,123 @@
+# Google Drive's settings: what the scripts and the source cannot read from
+# Drive's API description. Written by hand.
+name: google_drive
+# The kind of API, which names the folder of `kinds` that handles the vendor.
+api: rest
+url: https://www.googleapis.com
+# The description that Google publishes of the Drive API. It is a Google
+# Discovery document, which the scripts read in the shape of an OpenAPI
+# description.
+description_url: https://www.googleapis.com/discovery/v1/apis/drive/v3/rest
+description_format: discovery
+
+# How the OAuth access token of the Google account is sent: the `auth` setting
+# of dlt's REST source, without the token.
+auth:
+  type: bearer
+
+# How lists are paged.
+paginator:
+  type: cursor
+  cursor_path: nextPageToken
+  cursor_param: pageToken
+# A list is an object with the rows in one array.
+wrapped: any
+
+# The dlt type of each type of the description. Google writes a 64-bit number
+# as a string. An array and an object without an id are json.
+scalars:
+  integer: bigint
+  number: double
+  boolean: bool
+  string: text
+
+# The tables that are collected. The comments in GitHub's vendor.yaml describe
+# the ways a table is filled.
+#
+# Every request names the fields it wants: without `fields`, Drive returns four
+# fields of a file and refuses to list comments. `*` asks for all of them.
+#
+# Docs, Sheets, Slides, folders, shortcuts and uploaded files are all rows of
+# `files`. A file's folder is in `file_parents`, and its owners in `file_owners`.
+#
+# Drive names a user by `permissionId`, and has no other id for one. `users` is
+# filled from the users inside files and revisions. `columns` reads the
+# `permissionId` of such a user into a column, which then refers to `users`.
+#
+# The replies of a comment are inside the comment, in its column `replies`.
+#
+# Drive refuses two lists for a file that the account may read and not share:
+# who has access to it, and who asked for access. `refused` names such an
+# answer by its status code and a part of its text, and it then gives no rows.
+# Any other answer with that status code, such as a rate limit, still fails.
+tables:
+  drives:
+    path: /drive/v3/drives
+    params: { fields: "*", pageSize: 100 }
+  files:
+    path: /drive/v3/files
+    params: { fields: "*", pageSize: 1000 }
+    columns:
+      last_modifying_user_id: lastModifyingUser.permissionId
+      sharing_user_id: sharingUser.permissionId
+      trashing_user_id: trashingUser.permissionId
+      shortcut_target_id: shortcutDetails.targetId
+  permissions:
+    path: /drive/v3/files/{fileId}/permissions
+    parent: { table: files, fileId: id }
+    from_parent: { file_id: id }
+    key: [file_id, id]
+    params: { fields: "*", pageSize: 100, supportsAllDrives: true }
+    refused:
+      - { status_code: 403, content: insufficientFilePermissions }
+  comments:
+    path: /drive/v3/files/{fileId}/comments
+    parent: { table: files, fileId: id }
+    from_parent: { file_id: id }
+    key: [file_id, id]
+    params: { fields: "*", pageSize: 100, includeDeleted: true }
+  revisions:
+    path: /drive/v3/files/{fileId}/revisions
+    parent: { table: files, fileId: id }
+    from_parent: { file_id: id }
+    key: [file_id, id]
+    params: { fields: "*", pageSize: 1000 }
+    columns:
+      last_modifying_user_id: lastModifyingUser.permissionId
+  access_proposals:
+    path: /drive/v3/files/{fileId}/accessproposals
+    parent: { table: files, fileId: id }
+    key: proposal_id
+    params: { fields: "*", pageSize: 100 }
+    refused:
+      - { status_code: 403, content: permission to list access proposals }
+  users:
+    item: User
+    embedded: [User]
+    key: permission_id
+  file_parents:
+    link: { table: files, array: parents, left: file_id, right: parent_id, to: files }
+  file_owners:
+    link: { table: files, array: owners, by: permissionId, left: file_id, right: user_id, to: users }
+
+# Tables that are defined below and are not collected.
+skip: []
+
+# The references that the description does not state. A reference that
+# `from_parent`, a `link` or a column of `users` implies is generated.
+references:
+  - table: files
+    label: drive
+    columns: [drive_id]
+    referenced_table: drives
+    referenced_columns: [id]
+  - table: files
+    label: shortcut_target
+    columns: [shortcut_target_id]
+    referenced_table: files
+    referenced_columns: [id]
+  - table: access_proposals
+    label: file
+    columns: [file_id]
+    referenced_table: files
+    referenced_columns: [id]
