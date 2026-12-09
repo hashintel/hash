@@ -113,7 +113,7 @@ describe("migrateLegacyDynamics", () => {
         {
           id: "k",
           name: "k",
-          variableName: "k",
+          title: "k",
           type: "real",
           defaultValue: "1",
         },

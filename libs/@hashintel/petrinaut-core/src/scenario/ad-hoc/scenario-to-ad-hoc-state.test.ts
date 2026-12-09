@@ -29,6 +29,7 @@ import type {
   Parameter,
   Place,
   Scenario,
+  ScenarioParameter,
   SDCPN,
 } from "../../types/sdcpn";
 import type { AdHocSynthesisContext } from "./ad-hoc-scenario";
@@ -48,17 +49,16 @@ const SATELLITE: Color = {
   iconSlug: "circle",
   displayColor: "#3676b8",
   elements: [
-    { elementId: "e1", name: "altitude", type: "real" },
-    { elementId: "e2", name: "active", type: "boolean" },
-    { elementId: "e3", name: "label", type: "string" },
-    { elementId: "e4", name: "tag", type: "uuid" },
+    { id: "e1", name: "altitude", type: "real" },
+    { id: "e2", name: "active", type: "boolean" },
+    { id: "e3", name: "label", type: "string" },
+    { id: "e4", name: "tag", type: "uuid" },
   ],
 };
 
-const netParameter = (id: string, variableName: string): Parameter => ({
+const netParameter = (id: string, name: string): Parameter => ({
   id,
-  name: variableName,
-  variableName,
+  name,
   type: "real",
   defaultValue: "1",
 });
@@ -80,11 +80,31 @@ const scenario = (initialState: Scenario["initialState"]): Scenario => ({
   id: "scenario-moon",
   name: "Moon Orbit",
   scenarioParameters: [
-    { type: "real", identifier: "launch_rate", default: 0.3 },
-    { type: "integer", identifier: "satellites", default: 20 },
-    { type: "boolean", identifier: "night_mode", default: 0 },
-    { type: "boolean", identifier: "day_mode", default: 1 },
-    { type: "ratio", identifier: "mix", default: 0.5 },
+    {
+      id: "scenario-parameter-launch_rate",
+      type: "real",
+      name: "launch_rate",
+      default: 0.3,
+    },
+    {
+      id: "scenario-parameter-satellites",
+      type: "integer",
+      name: "satellites",
+      default: 20,
+    },
+    {
+      id: "scenario-parameter-night_mode",
+      type: "boolean",
+      name: "night_mode",
+      default: 0,
+    },
+    {
+      id: "scenario-parameter-day_mode",
+      type: "boolean",
+      name: "day_mode",
+      default: 1,
+    },
+    { id: "scenario-parameter-mix", type: "ratio", name: "mix", default: 0.5 },
   ],
   parameterOverrides: { "param-gravity": "9.81", "param-drag": "" },
   initialState,
@@ -453,14 +473,14 @@ describe("adHocStateFromScenario over the core examples", () => {
   });
 
   it.each(exampleScenarios("adhoc"))(
-    "%s keeps every scenario parameter identifier verbatim",
+    "%s keeps every scenario parameter name verbatim",
     (_title, candidate, net) => {
       const converted = adHocStateFromScenario(
         candidate,
         synthesisContext(net),
       );
       const identifiers = candidate.scenarioParameters.map(
-        (parameter) => parameter.identifier,
+        (parameter) => parameter.name,
       );
       expect(
         converted.state.variables.map((variable) => variable.name),
@@ -491,8 +511,12 @@ describe("adHocStateFromScenario over the core examples", () => {
     "%s synthesizes the same exposed parameters and overrides",
     (_title, candidate, net) => {
       const synthesized = synthesizeConverted(candidate, net);
-      expect(synthesized.scenarioParameters).toEqual(
-        candidate.scenarioParameters,
+      // A Variable of the form has no id: a synthesized parameter takes the
+      // one its name gives, whatever the scenario stored.
+      const withoutId = ({ id: _id, ...parameter }: ScenarioParameter) =>
+        parameter;
+      expect(synthesized.scenarioParameters.map(withoutId)).toEqual(
+        candidate.scenarioParameters.map(withoutId),
       );
       expect(synthesized.parameterOverrides).toEqual(
         candidate.parameterOverrides,

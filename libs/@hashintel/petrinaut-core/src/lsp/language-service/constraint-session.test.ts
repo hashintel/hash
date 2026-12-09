@@ -17,8 +17,8 @@ const SDCPN = createSDCPN({
   parameters: [
     {
       id: "param_1",
-      name: "Weight",
-      variableName: "weight",
+      name: "weight",
+      title: "Weight",
       type: "real",
       defaultValue: "2",
     },
@@ -26,8 +26,8 @@ const SDCPN = createSDCPN({
 });
 
 const SCENARIO_PARAMETERS: ScenarioParameter[] = [
-  { identifier: "a", type: "real", default: 1 },
-  { identifier: "b", type: "integer", default: 2 },
+  { id: "scenario-parameter-a", name: "a", type: "real", default: 1 },
+  { id: "scenario-parameter-b", name: "b", type: "integer", default: 2 },
 ];
 
 const DEFS_PATH = getItemFilePath("constraint-session-defs", {

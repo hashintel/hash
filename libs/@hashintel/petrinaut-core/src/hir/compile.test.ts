@@ -168,8 +168,8 @@ describe("compileHirArtifacts with arity dynamics", () => {
         iconSlug: "circle",
         displayColor: "#000000",
         elements: [
-          { elementId: "x", name: "x", type: "real" },
-          { elementId: "v", name: "v", type: "real" },
+          { id: "x", name: "x", type: "real" },
+          { id: "v", name: "v", type: "real" },
         ],
       },
     ],

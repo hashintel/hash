@@ -102,9 +102,9 @@ pattern in the guide). Gaps that follow:
 The same JSON is held to two different standards depending on how it arrives.
 `parseSDCPNFile` (file import) validates through Zod: positive finite arc
 weights, parameter defaults matching their declared type, known format
-versions. The handle path checks nothing: `normalizeSDCPN` fills defaults and
-passes dangling references, duplicate ids, and non-finite numbers straight
-through. The two paths have already diverged once: the entity schemas define
+versions. The handle path checks nothing: `normalizeSDCPN` fills defaults,
+settles names, and passes dangling references, duplicate ids, and non-finite
+numbers straight through. The two paths have already diverged once: the entity schemas define
 an exactly-one-of `placeId`/`endpoint` check per arc, and the file schemas
 lost it by rebuilding the arc objects from `.shape`, which drops the
 `assertSingleArcEndpoint` refinement.

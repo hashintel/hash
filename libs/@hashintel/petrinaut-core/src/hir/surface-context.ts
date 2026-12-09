@@ -240,7 +240,7 @@ const SCOPE_SEPARATOR = "::";
 
 function toParameterInfos(parameters: Parameter[]): HirParameterInfo[] {
   return parameters.map((parameter) => ({
-    name: parameter.variableName,
+    name: parameter.name,
     type: parameter.type,
   }));
 }
@@ -513,9 +513,9 @@ function toScenarioParameterInfos(
   scenarioParameters: readonly ScenarioParameter[],
 ): HirScenarioParameterInfo[] {
   return scenarioParameters
-    .filter((parameter) => parameter.identifier.trim() !== "")
+    .filter((parameter) => parameter.name.trim() !== "")
     .map((parameter) => ({
-      name: parameter.identifier,
+      name: parameter.name,
       type: parameter.type,
     }));
 }

@@ -67,7 +67,7 @@ const colorSummary = (color: Color): string =>
         .join(", ");
 
 const parameterSummary = (parameter: Parameter): string =>
-  `${parameter.variableName} = ${parameter.defaultValue} (${parameter.type})`;
+  `${parameter.name} = ${parameter.defaultValue} (${parameter.type})`;
 
 const equationSummary = (
   net: ActiveNetDefinition,

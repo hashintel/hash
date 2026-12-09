@@ -22,8 +22,8 @@ const sdcpn: SDCPN = {
   parameters: [
     {
       id: "param-rate",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1.5",
     },
@@ -34,8 +34,18 @@ const sdcpn: SDCPN = {
 const context: LowerConstraintContext = {
   netParameters: sdcpn.parameters,
   scenarioParameters: [
-    { identifier: "min_load", type: "integer", default: 2 },
-    { identifier: "max_load", type: "integer", default: 8 },
+    {
+      id: "scenario-parameter-min_load",
+      name: "min_load",
+      type: "integer",
+      default: 2,
+    },
+    {
+      id: "scenario-parameter-max_load",
+      name: "max_load",
+      type: "integer",
+      default: 8,
+    },
   ],
   sdcpn,
 };

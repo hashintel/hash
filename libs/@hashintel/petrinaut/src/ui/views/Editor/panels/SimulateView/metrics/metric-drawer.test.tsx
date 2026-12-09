@@ -78,14 +78,24 @@ beforeEach(() => {
 
 const queueLength: Metric = {
   id: generatePetrinautId(),
-  name: "Queue length",
+  name: "QueueLength",
+  title: "Queue length",
   code: "return state.places.Queue.count;",
 };
 
 const sdcpnContextValue: SDCPNContextValue = {
   petriNetId: "test-net",
   petriNetDefinition: {
-    places: [],
+    places: [
+      {
+        id: generatePetrinautId(),
+        name: "Queue",
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      },
+    ],
     transitions: [],
     types: [],
     parameters: [],
@@ -147,7 +157,7 @@ describe("MetricDrawer", () => {
     expect(button(/Cancel$/)).toBeDefined();
     expect(button(/Create$/).disabled).toBe(true);
 
-    type("Metric name", "Throughput");
+    type("Name", "Throughput");
     type("Metric code", "return 1;");
     expect(button(/Create$/).disabled).toBe(false);
 
@@ -163,6 +173,30 @@ describe("MetricDrawer", () => {
     expect(client.killMetricSession).toHaveBeenCalledExactlyOnceWith(sessionId);
   });
 
+  it("refuses a name another entity of the net has, whatever its kind", () => {
+    renderDrawer();
+    type("Metric code", "return 1;");
+
+    type("Name", "Queue");
+    expect(
+      screen.getAllByText(
+        "A place of the net is already named `Queue`. Every name is unique there.",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(button(/Create$/).disabled).toBe(true);
+
+    type("Name", "QueueLength");
+    expect(
+      screen.getAllByText(
+        "A metric of the net is already named `QueueLength`. Every name is unique there.",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(button(/Create$/).disabled).toBe(true);
+
+    type("Name", "QueueLength2");
+    expect(button(/Create$/).disabled).toBe(false);
+  });
+
   it("saves a change to a metric under its own name, and deletes it", async () => {
     const { onClose } = renderDrawer(queueLength);
 
@@ -174,7 +208,11 @@ describe("MetricDrawer", () => {
     await waitFor(() =>
       expect(mutations.updateMetric).toHaveBeenCalledExactlyOnceWith({
         metricId: queueLength.id,
-        update: { name: "Queue length", code: "return 2;" },
+        update: {
+          name: "QueueLength",
+          title: "Queue length",
+          code: "return 2;",
+        },
       }),
     );
     expect(onClose).toHaveBeenCalledOnce();

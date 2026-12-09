@@ -297,7 +297,7 @@ describe("Petrinaut core actions", () => {
           name: "Particle",
           iconSlug: "circle",
           displayColor: "#34a0fa",
-          elements: [{ elementId: "element-1", name: "Mass", type: "real" }],
+          elements: [{ id: "element-1", name: "mass", type: "real" }],
         },
       ],
       places: [
@@ -338,7 +338,7 @@ describe("Petrinaut core actions", () => {
     expect(transitionKernelCode).not.toContain("export default");
     expect(transitionKernelCode).toContain("return {");
     expect(transitionKernelCode).toContain("Output: [");
-    expect(transitionKernelCode.match(/Mass: 0/g)).toHaveLength(2);
+    expect(transitionKernelCode.match(/mass: 0/g)).toHaveLength(2);
   });
 
   test("loads default transition kernel code for typed component-port outputs", () => {
@@ -360,7 +360,7 @@ describe("Petrinaut core actions", () => {
       componentInstances: [
         {
           id: "instance-1",
-          name: "Reusable instance",
+          name: "ReusableInstance",
           component: { id: "component-1" },
           parameterValues: {},
           x: 100,
@@ -370,7 +370,7 @@ describe("Petrinaut core actions", () => {
       components: [
         {
           id: "component-1",
-          name: "Reusable component",
+          name: "ReusableComponent",
           places: [
             {
               id: "place-output-port",
@@ -389,9 +389,7 @@ describe("Petrinaut core actions", () => {
               name: "Particle",
               iconSlug: "circle",
               displayColor: "#34a0fa",
-              elements: [
-                { elementId: "element-1", name: "Mass", type: "real" },
-              ],
+              elements: [{ id: "element-1", name: "mass", type: "real" }],
             },
           ],
           differentialEquations: [],
@@ -418,7 +416,7 @@ describe("Petrinaut core actions", () => {
     expect(transitionKernelCode).not.toContain("export default");
     expect(transitionKernelCode).toContain("return {");
     expect(transitionKernelCode).toContain("PortOutput: [");
-    expect(transitionKernelCode).toContain("Mass: 0");
+    expect(transitionKernelCode).toContain("mass: 0");
   });
 
   test("does not replace existing transition kernel code when adding a typed output arc", () => {
@@ -432,7 +430,7 @@ describe("Petrinaut core actions", () => {
           name: "Particle",
           iconSlug: "circle",
           displayColor: "#34a0fa",
-          elements: [{ elementId: "element-1", name: "Mass", type: "real" }],
+          elements: [{ id: "element-1", name: "mass", type: "real" }],
         },
       ],
       places: [
@@ -493,7 +491,7 @@ describe("Petrinaut core actions", () => {
         name: "Particle",
         iconSlug: "circle",
         displayColor: "#34a0fa",
-        elements: [{ elementId: "element-1", name: "Mass", type: "real" }],
+        elements: [{ id: "element-1", name: "mass", type: "real" }],
       },
     ],
     places: ["place-1", "place-2"].map((id, index) => ({
@@ -582,7 +580,7 @@ describe("Petrinaut core actions", () => {
       componentInstances: [
         {
           id: "instance-1",
-          name: "Reusable instance",
+          name: "ReusableInstance",
           component: { id: "component-1" },
           parameterValues: {},
           x: 100,
@@ -592,7 +590,7 @@ describe("Petrinaut core actions", () => {
       components: [
         {
           id: "component-1",
-          name: "Reusable component",
+          name: "ReusableComponent",
           places: [
             {
               id: "place-input-port",
@@ -702,8 +700,8 @@ describe("Petrinaut core actions", () => {
           iconSlug: "circle",
           displayColor: "#34a0fa",
           elements: [
-            { elementId: "element-1", name: "Mass", type: "real" },
-            { elementId: "element-2", name: "Velocity", type: "real" },
+            { id: "element-1", name: "mass", type: "real" },
+            { id: "element-2", name: "velocity", type: "real" },
           ],
         },
       ],
@@ -711,12 +709,12 @@ describe("Petrinaut core actions", () => {
 
     instance.mutations.addTypeElement({
       typeId: "type-1",
-      element: { elementId: "element-3", name: "Charge", type: "integer" },
+      element: { id: "element-3", name: "charge", type: "integer" },
     });
     instance.mutations.updateTypeElement({
       typeId: "type-1",
       elementId: "element-1",
-      update: { name: "MassKg" },
+      update: { name: "mass_kg" },
     });
     instance.mutations.moveTypeElement({
       typeId: "type-1",
@@ -729,8 +727,8 @@ describe("Petrinaut core actions", () => {
     });
 
     expect(instance.definition.get().types[0]!.elements).toEqual([
-      { elementId: idOf("element-1"), name: "MassKg", type: "real" },
-      { elementId: idOf("element-3"), name: "Charge", type: "integer" },
+      { id: idOf("element-1"), name: "mass_kg", type: "real" },
+      { id: idOf("element-3"), name: "charge", type: "integer" },
     ]);
   });
 
@@ -789,14 +787,14 @@ describe("Petrinaut core actions", () => {
       name: "Particle",
       iconSlug: "circle",
       displayColor: "#34a0fa",
-      elements: [{ elementId: "x", name: "x", type: "real" }],
+      elements: [{ id: "x", name: "x", type: "real" }],
     });
     instance.mutations.addType({
       id: "type-2",
       name: "Other",
       iconSlug: "circle",
       displayColor: "#000000",
-      elements: [{ elementId: "y", name: "y", type: "real" }],
+      elements: [{ id: "y", name: "y", type: "real" }],
     });
     instance.mutations.addDifferentialEquation({
       id: "drift",
@@ -814,7 +812,7 @@ describe("Petrinaut core actions", () => {
     });
     instance.mutations.addDifferentialEquation({
       id: "other",
-      name: "Other",
+      name: "OtherPull",
       colorId: "type-2",
       code: "return [{ y: 1 }, { y: -1 }];",
       arity: 2,
@@ -943,8 +941,8 @@ describe("Petrinaut core actions", () => {
     });
     instance.mutations.addParameter({
       id: "parameter-1",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1",
     });
@@ -976,9 +974,7 @@ describe("Petrinaut core actions", () => {
               name: "Particle",
               iconSlug: "circle",
               displayColor: "#34a0fa",
-              elements: [
-                { elementId: "element-1", name: "Mass", type: "real" },
-              ],
+              elements: [{ id: "element-1", name: "mass", type: "real" }],
             },
           ],
           places: [
@@ -1186,7 +1182,7 @@ describe("Petrinaut core actions", () => {
           name: "Particle",
           iconSlug: "circle",
           displayColor: "#34a0fa",
-          elements: [{ elementId: "element-1", name: "Mass", type: "real" }],
+          elements: [{ id: "element-1", name: "mass", type: "real" }],
         },
       ],
     });
@@ -1202,7 +1198,7 @@ describe("Petrinaut core actions", () => {
     expect(() =>
       instance.mutations.addTypeElement({
         typeId: "type-1",
-        element: { elementId: "element-2", name: "", type: "real" },
+        element: { id: "element-2", name: "", type: "real" },
       }),
     ).toThrow();
     expect(() =>
@@ -1217,11 +1213,11 @@ describe("Petrinaut core actions", () => {
       { placeId: idOf("place-1"), weight: 1, type: "standard" },
     ]);
     expect(instance.definition.get().types[0]!.elements).toEqual([
-      { elementId: idOf("element-1"), name: "Mass", type: "real" },
+      { id: idOf("element-1"), name: "mass", type: "real" },
     ]);
   });
 
-  test("reuses existing name validation rules for action inputs", () => {
+  test("holds each kind of object to the form its name takes", () => {
     const instance = createInstance();
 
     expect(() =>
@@ -1235,19 +1231,392 @@ describe("Petrinaut core actions", () => {
       }),
     ).toThrow();
 
+    const transition = {
+      id: "transition-1",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "predicate" as const,
+      lambdaCode: "",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    };
+    expect(() =>
+      instance.mutations.addTransition({ ...transition, name: "Display Name" }),
+    ).toThrow(/PascalCase/);
     expect(() =>
       instance.mutations.addTransition({
-        id: "transition-1",
-        name: "Display Name",
-        inputArcs: [],
-        outputArcs: [],
-        lambdaType: "predicate",
-        lambdaCode: "",
-        transitionKernelCode: "",
-        x: 0,
-        y: 0,
+        ...transition,
+        name: "QualityCheck",
+        title: "Quality check",
       }),
     ).not.toThrow();
+    expect(instance.definition.get().transitions[0]).toMatchObject({
+      name: "QualityCheck",
+      title: "Quality check",
+    });
+
+    expect(() =>
+      instance.mutations.addParameter({
+        id: "parameter-1",
+        name: "ArrivalRate",
+        type: "real",
+        defaultValue: "1",
+      }),
+    ).toThrow(/snake_case/);
+  });
+
+  test("sets a title with an update and clears it with `undefined`", () => {
+    const instance = createInstance();
+    instance.mutations.addParameter({
+      id: "parameter-1",
+      name: "arrival_rate",
+      type: "real",
+      defaultValue: "1",
+    });
+    instance.mutations.addMetric({
+      id: "metric-1",
+      name: "Stock",
+      code: "return 1;",
+    });
+    const titles = () => {
+      const { parameters, metrics } = instance.definition.get();
+      return [parameters[0], metrics?.[0]];
+    };
+
+    instance.mutations.updateParameter({
+      parameterId: "parameter-1",
+      update: { title: "  Arrival rate  " },
+    });
+    instance.mutations.updateMetric({
+      metricId: "metric-1",
+      update: { title: "Units in stock" },
+    });
+    expect(titles()).toMatchObject([
+      { name: "arrival_rate", title: "Arrival rate" },
+      { name: "Stock", title: "Units in stock" },
+    ]);
+
+    instance.mutations.updateParameter({
+      parameterId: "parameter-1",
+      update: { title: undefined },
+    });
+    instance.mutations.updateMetric({
+      metricId: "metric-1",
+      update: { title: undefined },
+    });
+    for (const entity of titles()) {
+      expect(entity).not.toHaveProperty("title");
+    }
+    expect(() =>
+      instance.mutations.updateParameter({
+        parameterId: "parameter-1",
+        update: { title: "   " },
+      }),
+    ).toThrow();
+  });
+
+  describe("a name another entity of the namespace has", () => {
+    const queue = {
+      id: "place-queue",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    };
+    const serve = {
+      id: "transition-serve",
+      name: "Serve",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "predicate" as const,
+      lambdaCode: "",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    };
+
+    test("is refused on an entity that is added, whatever its kind", () => {
+      const instance = createInstance();
+      instance.mutations.addPlace(queue);
+
+      expect(() =>
+        instance.mutations.addTransition({ ...serve, name: "Queue" }),
+      ).toThrow(
+        "`Queue` would name a place and a transition of the net. Every name is unique there.",
+      );
+      expect(() =>
+        instance.mutations.addMetric({
+          id: "metric-queue",
+          name: "Queue",
+          code: "return 1;",
+        }),
+      ).toThrow("`Queue` would name a place and a metric of the net.");
+      const { transitions, metrics } = instance.definition.get();
+      expect(transitions).toEqual([]);
+      expect(metrics ?? []).toEqual([]);
+    });
+
+    test("is refused on a rename, and an entity keeps its own name", () => {
+      const instance = createInstance();
+      instance.mutations.addPlace(queue);
+      instance.mutations.addTransition(serve);
+
+      expect(() =>
+        instance.mutations.updateTransition({
+          transitionId: serve.id,
+          update: { name: "Queue" },
+        }),
+      ).toThrow("`Queue` would name a place and a transition of the net.");
+      expect(instance.definition.get().transitions[0]?.name).toBe("Serve");
+
+      instance.mutations.updateTransition({
+        transitionId: serve.id,
+        update: { name: "Serve", title: "Serve a customer" },
+      });
+      expect(instance.definition.get().transitions[0]).toMatchObject({
+        name: "Serve",
+        title: "Serve a customer",
+      });
+    });
+
+    test("is refused among the attributes of a token type and the parameters of a scenario", () => {
+      const instance = createInstance();
+      const customer = {
+        id: "type-customer",
+        name: "Customer",
+        iconSlug: "circle",
+        displayColor: "#1E90FF",
+        elements: [{ id: "element-age", name: "age", type: "real" as const }],
+      };
+      instance.mutations.addType(customer);
+
+      expect(() =>
+        instance.mutations.addTypeElement({
+          typeId: customer.id,
+          element: { id: "element-age-2", name: "age", type: "real" },
+        }),
+      ).toThrow("`age` would name 2 dimensions of token type Customer.");
+      expect(() =>
+        instance.mutations.addScenario({
+          id: "scenario-peak",
+          name: "Peak",
+          scenarioParameters: [
+            { id: "rate-1", name: "rate", type: "real", default: 1 },
+            { id: "rate-2", name: "rate", type: "real", default: 2 },
+          ],
+          parameterOverrides: {},
+          initialState: { type: "per_place", content: {} },
+        }),
+      ).toThrow(/Two parameters of a scenario cannot share the name/);
+      // An attribute and a parameter of the net are in two namespaces.
+      instance.mutations.addParameter({
+        id: "parameter-age",
+        name: "age",
+        type: "real",
+        defaultValue: "1",
+      });
+      expect(instance.definition.get().parameters).toHaveLength(1);
+    });
+
+    test("stays where a document came to hold it, and no edit adds to it", () => {
+      const document = createJsonDocHandle({
+        initial: cloneSDCPN({ ...emptySDCPN, places: [queue] }),
+      });
+      // What a host or a merge writes to the document passes no action.
+      document.change((draft) => {
+        draft.places.push({ ...queue, id: toPetrinautId("place-queue-2") });
+      });
+      const instance = createPetrinaut({ document });
+
+      // Another field of an entity that shares its name can change.
+      instance.mutations.updatePlace({
+        placeId: queue.id,
+        update: { title: "Waiting line" },
+      });
+      instance.mutations.addTransition(serve);
+      expect(instance.definition.get().places[0]?.title).toBe("Waiting line");
+
+      expect(() =>
+        instance.mutations.addPlace({ ...queue, id: "place-queue-3" }),
+      ).toThrow("`Queue` would name 3 places of the net.");
+      // Renaming one of the two repairs the document.
+      instance.mutations.updatePlace({
+        placeId: "place-queue-2",
+        update: { name: "Overflow" },
+      });
+      expect(instance.definition.get().places.map(({ name }) => name)).toEqual([
+        "Queue",
+        "Overflow",
+      ]);
+    });
+  });
+
+  describe("a name code reads", () => {
+    const queueing: SDCPN = {
+      ...emptySDCPN,
+      places: [
+        {
+          id: "place-queue",
+          name: "Queue",
+          colorId: "type-customer",
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+        {
+          id: "place-served",
+          name: "Served",
+          colorId: "type-customer",
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+      transitions: [
+        {
+          id: "transition-serve",
+          name: "Serve",
+          inputArcs: [{ placeId: "place-queue", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "place-served", weight: 1 }],
+          lambdaType: "stochastic",
+          lambdaCode: "return input.Queue[0].wait * parameters.service_rate;",
+          transitionKernelCode:
+            "return { Served: [{ wait: input.Queue[0].wait }] };",
+          x: 0,
+          y: 0,
+        },
+      ],
+      types: [
+        {
+          id: "type-customer",
+          name: "Customer",
+          iconSlug: "circle",
+          displayColor: "#1E90FF",
+          elements: [{ id: "element-wait", name: "wait", type: "real" }],
+        },
+      ],
+      parameters: [
+        {
+          id: "parameter-rate",
+          name: "service_rate",
+          type: "real",
+          defaultValue: "1",
+        },
+      ],
+      metrics: [
+        {
+          id: "metric-backlog",
+          name: "Backlog",
+          code: "return state.places.Queue.count;",
+        },
+      ],
+      scenarios: [
+        {
+          id: "scenario-rush",
+          name: "RushHour",
+          scenarioParameters: [
+            {
+              id: "sp-arrivals",
+              name: "arrivals",
+              type: "integer",
+              default: 10,
+            },
+          ],
+          parameterOverrides: { "parameter-rate": "scenario.arrivals / 5" },
+          initialState: { type: "per_place", content: {} },
+        },
+      ],
+    };
+    const codeOf = (instance: ReturnType<typeof createInstance>) => {
+      const { transitions, metrics, scenarios } = instance.definition.get();
+      return {
+        lambda: transitions[0]?.lambdaCode,
+        kernel: transitions[0]?.transitionKernelCode,
+        metric: metrics?.[0]?.code,
+        override: Object.values(scenarios?.[0]?.parameterOverrides ?? {})[0],
+      };
+    };
+
+    test("is rewritten in the code when a place, a parameter or an attribute is renamed", () => {
+      const instance = createInstance(queueing);
+
+      instance.mutations.updatePlace({
+        placeId: "place-queue",
+        update: { name: "Lobby" },
+      });
+      instance.mutations.updateParameter({
+        parameterId: "parameter-rate",
+        update: { name: "pace" },
+      });
+      instance.mutations.updateTypeElement({
+        typeId: "type-customer",
+        elementId: "element-wait",
+        update: { name: "waited" },
+      });
+
+      expect(codeOf(instance)).toEqual({
+        lambda: "return input.Lobby[0].waited * parameters.pace;",
+        kernel: "return { Served: [{ waited: input.Lobby[0].waited }] };",
+        metric: "return state.places.Lobby.count;",
+        override: "scenario.arrivals / 5",
+      });
+    });
+
+    test("is restored with the code by one undo", () => {
+      const instance = createInstance(queueing);
+      const written = codeOf(instance);
+
+      instance.mutations.updatePlace({
+        placeId: "place-queue",
+        update: { name: "Lobby" },
+      });
+      instance.handle.history!.undo();
+
+      expect(instance.definition.get().places[0]?.name).toBe("Queue");
+      expect(codeOf(instance)).toEqual(written);
+    });
+
+    test("is rewritten in a scenario when the edit replaces its parameters", () => {
+      const instance = createInstance(queueing);
+
+      // As the scenario form saves: the whole scenario, its code as written.
+      instance.mutations.updateScenario({
+        scenarioId: "scenario-rush",
+        update: {
+          scenarioParameters: [
+            {
+              id: "sp-arrivals",
+              name: "visitors",
+              type: "integer",
+              default: 10,
+            },
+          ],
+          parameterOverrides: { "parameter-rate": "scenario.arrivals / 5" },
+        },
+      });
+
+      expect(codeOf(instance).override).toBe("scenario.visitors / 5");
+    });
+
+    test("stays as written when the rename is refused, or changes another field", () => {
+      const instance = createInstance(queueing);
+      const written = codeOf(instance);
+
+      expect(() =>
+        instance.mutations.updatePlace({
+          placeId: "place-queue",
+          update: { name: "Served" },
+        }),
+      ).toThrow("`Served` would name 2 places of the net.");
+      instance.mutations.updatePlace({
+        placeId: "place-queue",
+        update: { title: "Waiting line" },
+      });
+
+      expect(codeOf(instance)).toEqual(written);
+    });
   });
 
   test("preserves scenario-specific validation in action inputs", () => {
@@ -1258,8 +1627,8 @@ describe("Petrinaut core actions", () => {
         id: "scenario-1",
         name: "Scenario",
         scenarioParameters: [
-          { type: "real", identifier: "launch_rate", default: 1 },
-          { type: "integer", identifier: "launch_rate", default: 2 },
+          { id: "sp-1", type: "real", name: "launch_rate", default: 1 },
+          { id: "sp-2", type: "integer", name: "launch_rate", default: 2 },
         ],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
@@ -1271,7 +1640,7 @@ describe("Petrinaut core actions", () => {
         id: "scenario-1",
         name: "Scenario",
         scenarioParameters: [
-          { type: "real", identifier: "LaunchRate", default: 1 },
+          { id: "sp-1", type: "real", name: "LaunchRate", default: 1 },
         ],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
@@ -1296,7 +1665,7 @@ describe("Petrinaut core actions", () => {
     });
     instance.mutations.addComponent({
       id: "component-1",
-      name: "Reusable component",
+      name: "ReusableComponent",
       places: [],
       transitions: [],
       types: [],
@@ -1324,7 +1693,7 @@ describe("Petrinaut core actions", () => {
     expect(instance.definition.get().components).toEqual([
       {
         id: toPetrinautId("component-1"),
-        name: "Reusable component",
+        name: "ReusableComponent",
         places: [],
         transitions: [],
         types: [],
@@ -1340,7 +1709,7 @@ describe("Petrinaut core actions", () => {
 
     instance.mutations.addComponent({
       id: "component-1",
-      name: "Reusable component",
+      name: "ReusableComponent",
       places: [],
       transitions: [],
       types: [],
@@ -1467,55 +1836,12 @@ describe("Petrinaut core fusion actions", () => {
     expect(instance.definition.get().fusions).toEqual([
       {
         id: idOf("f2"),
-        name: "Fusion 1",
         members: [
           port("m1", "in"),
           port("m2", "in"),
           { kind: "place", placeId: idOf("buffer") },
         ],
       },
-    ]);
-  });
-
-  test("names a fusion added without a name `Fusion N`, with the lowest number free in its net", () => {
-    const instance = createInstance(composed());
-    const names = () =>
-      instance.definition.get().fusions?.map(({ name }) => name);
-
-    instance.mutations.addFusion({
-      id: "f1",
-      members: [{ kind: "place", placeId: "buffer" }, port("m1", "in")],
-    });
-    instance.mutations.addFusion({
-      id: "f2",
-      members: [port("m1", "out"), port("m2", "in")],
-    });
-    expect(names()).toEqual(["Fusion 1", "Fusion 2"]);
-
-    instance.mutations.removeFusion({ fusionId: "f1" });
-    instance.mutations.addFusion({
-      id: "f3",
-      members: [{ kind: "place", placeId: "buffer" }, port("m2", "out")],
-    });
-    expect(names()).toEqual(["Fusion 2", "Fusion 1"]);
-  });
-
-  test("keeps the name a fusion is added with, and numbers around it", () => {
-    const instance = createInstance(composed());
-
-    instance.mutations.addFusion({
-      id: "f1",
-      name: "Fusion 1",
-      members: [{ kind: "place", placeId: "buffer" }, port("m1", "in")],
-    });
-    instance.mutations.addFusion({
-      id: "f2",
-      members: [port("m1", "out"), port("m2", "in")],
-    });
-
-    expect(instance.definition.get().fusions?.map(({ name }) => name)).toEqual([
-      "Fusion 1",
-      "Fusion 2",
     ]);
   });
 
@@ -1559,7 +1885,6 @@ describe("Petrinaut core fusion actions", () => {
     expect(instance.definition.get().fusions).toEqual([
       {
         id: idOf("f1"),
-        name: "Fusion 1",
         members: [{ kind: "place", placeId: idOf("buffer") }, port("m2", "in")],
       },
     ]);
@@ -1590,7 +1915,6 @@ describe("Petrinaut core fusion actions", () => {
     expect(instance.definition.get().fusions).toEqual([
       {
         id: idOf("f1"),
-        name: "Fusion 1",
         members: [
           { kind: "place", placeId: idOf("buffer") },
           port("m1", "out"),
@@ -1686,64 +2010,10 @@ describe("Petrinaut core fusion actions", () => {
     expect(instance.definition.get().fusions).toBeUndefined();
   });
 
-  test("renames a fusion and describes it, clears the description, and refuses to leave it unnamed", () => {
-    const instance = createInstance(composed());
-    instance.mutations.addFusion({
-      id: "f1",
-      members: [{ kind: "place", placeId: "buffer" }, port("m1", "in")],
-    });
-    const fusion = () => instance.definition.get().fusions?.[0];
-
-    instance.mutations.updateFusion({
-      fusionId: "f1",
-      update: { name: "Belt", description: "Between the two machines" },
-    });
-    expect(fusion()).toMatchObject({
-      name: "Belt",
-      description: "Between the two machines",
-    });
-
-    instance.mutations.updateFusion({
-      fusionId: "f1",
-      update: { description: undefined },
-    });
-    expect(fusion()).not.toHaveProperty("description");
-
-    for (const name of ["", "  "]) {
-      expect(() =>
-        instance.mutations.updateFusion({ fusionId: "f1", update: { name } }),
-      ).toThrow(/Name cannot be empty/);
-    }
-    expect(() =>
-      instance.mutations.updateFusion({
-        fusionId: "f1",
-        update: { name: undefined },
-      }),
-    ).toThrow(/expected string, received undefined/);
-    expect(fusion()?.name).toBe("Belt");
-  });
-
-  test("names a fusion the document was loaded with one member of", () => {
-    const instance = createInstance({
-      ...composed(),
-      fusions: [{ id: "f1", name: "F1", members: [port("m1", "in")] }],
-    });
-
-    instance.mutations.updateFusion({
-      fusionId: "f1",
-      update: { name: "Belt" },
-    });
-
-    expect(instance.definition.get().fusions?.[0]).toMatchObject({
-      name: "Belt",
-      members: [port("m1", "in")],
-    });
-  });
-
   test("renames a component the document was loaded with a one-member fusion in", () => {
     const definition = composed();
     definition.components![0]!.fusions = [
-      { id: "f1", name: "F1", members: [{ kind: "place", placeId: "in" }] },
+      { id: "f1", members: [{ kind: "place", placeId: "in" }] },
     ];
     const instance = createInstance(definition);
 
@@ -1776,10 +2046,9 @@ describe("Petrinaut core fusion actions", () => {
         name: "M3",
       });
       definition.fusions = [
-        { id: "lone", name: "Lone", members: [port("m1", "in")] },
+        { id: "lone", members: [port("m1", "in")] },
         {
           id: "belt",
-          name: "Belt",
           members: [
             { kind: "place", placeId: "buffer" },
             port("m2", "in"),
@@ -2028,7 +2297,6 @@ describe("Petrinaut core fusion actions", () => {
       definition.fusions = [
         {
           id: "f1",
-          name: "F1",
           members: [{ kind: "place", placeId: "buffer" }, port("m1", "out")],
         },
       ];
@@ -2149,7 +2417,7 @@ describe("Petrinaut core interface actions", () => {
     extra: Partial<Component> = {},
   ): Component => ({
     id,
-    name: id,
+    name: `Component${id}`,
     places: [port(`${id}_in`, "In"), port(`${id}_out`, "Out")],
     transitions: [],
     types: [],
@@ -2409,7 +2677,7 @@ describe("Petrinaut core interface actions", () => {
     for (const componentId of ["other", "stage"]) {
       instance.mutations.updateComponent({
         componentId,
-        update: { name: `${componentId} renamed` },
+        update: { name: `Renamed${componentId}` },
       });
     }
     expect(instance.definition.get().implementations).toEqual([
@@ -2777,7 +3045,11 @@ describe("Petrinaut core import actions", () => {
     const instance = importing();
 
     instance.mutations.addComponentInstance(placed);
-    instance.mutations.addComponentInstance({ ...placed, id: "belt-2" });
+    instance.mutations.addComponentInstance({
+      ...placed,
+      id: "belt-2",
+      name: "BeltB",
+    });
 
     const { imports, componentInstances, components } =
       instance.definition.get();
@@ -2996,7 +3268,6 @@ describe("Petrinaut core import actions", () => {
       fusions: [
         {
           id: "feed",
-          name: "Feed",
           members: [
             { kind: "place", placeId: "stock" },
             {
@@ -3162,9 +3433,7 @@ describe("Petrinaut core import actions", () => {
               name: "Fluid",
               iconSlug: "circle",
               displayColor: "#000",
-              elements: [
-                { elementId: "count", name: "count", type: "integer" },
-              ],
+              elements: [{ id: "count", name: "count", type: "integer" }],
             },
           ],
           places: [
@@ -3192,7 +3461,7 @@ describe("Petrinaut core import actions", () => {
     const kernelOnto = (id: string, endpoint: ArcEndpoint) => {
       instance.mutations.addTransition({
         id,
-        name: id,
+        name: `Fill${id.replace(/[^A-Za-z0-9]/g, "")}`,
         inputArcs: [],
         outputArcs: [{ endpoint, weight: 1 }],
         lambdaType: "predicate",

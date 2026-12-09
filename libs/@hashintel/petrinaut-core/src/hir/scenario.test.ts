@@ -109,14 +109,14 @@ describe("scenario typechecking", () => {
   const netParameters = [
     {
       id: "p1",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real" as const,
       defaultValue: "1",
     },
   ];
   const scenarioParameters = [
-    { type: "integer" as const, identifier: "count", default: 3 },
+    { id: "sp-count", name: "count", type: "integer" as const, default: 3 },
   ];
 
   it("accepts known parameter and scenario reads", () => {
@@ -148,7 +148,12 @@ describe("scenario typechecking", () => {
 
   it("flags equality across incomparable types as a constant result", () => {
     const scenarioParams = [
-      { type: "boolean" as const, identifier: "enabled", default: 1 },
+      {
+        type: "boolean" as const,
+        id: "sp-enabled",
+        name: "enabled",
+        default: 1,
+      },
     ];
     const fn = lowerExpression("scenario.enabled == 1 ? 100 : 5");
     const result = typecheckHir(
@@ -243,7 +248,7 @@ describe("scenario typechecking", () => {
         name: "Ship",
         iconSlug: "circle",
         displayColor: "#000000",
-        elements: [{ elementId: "e1", name: "x", type: "real" as const }],
+        elements: [{ id: "e1", name: "x", type: "real" as const }],
       },
     ];
     const context = buildScenarioCodeContext(

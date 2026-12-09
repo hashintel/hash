@@ -56,7 +56,7 @@ export const getScenarioParameterDefaults = (
 ): Record<string, string> =>
   Object.fromEntries(
     (scenario?.scenarioParameters ?? []).map((parameter) => [
-      parameter.identifier,
+      parameter.name,
       String(parameter.default),
     ]),
   );

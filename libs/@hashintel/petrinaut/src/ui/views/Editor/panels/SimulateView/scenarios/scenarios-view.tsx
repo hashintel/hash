@@ -12,6 +12,7 @@
  * and `scenarios` is a keyword of the diagram language.
  */
 import { Button, Icon } from "@hashintel/ds-components";
+import { entityLabel, type Scenario } from "@hashintel/petrinaut-core";
 
 import { usePetrinautDefinitionSelector } from "../../../../../../react/document/use-document";
 import {
@@ -22,15 +23,13 @@ import { Table, type TableColumn } from "../../../../../spreadsheet-kit/table";
 import { SimulateSubviewFrame } from "../shared/simulate-subview-frame";
 import { ViewScenarioDrawer } from "./view-scenario-drawer";
 
-import type { Scenario } from "@hashintel/petrinaut-core";
-
 const scenarioColumns = [
   {
     id: "name",
-    header: "Name",
+    header: "Scenario",
     minWidth: 240,
     flex: "1 1 240px",
-    render: (scenario) => scenario.name,
+    render: (scenario) => entityLabel(scenario),
   },
   {
     id: "description",

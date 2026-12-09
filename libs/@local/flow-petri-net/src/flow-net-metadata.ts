@@ -102,8 +102,22 @@ export type InstanceMetadata = {
   constants?: Record<string, JsonValue>;
 };
 
+/**
+ * What a port of an action's subnet carries: the input or the output of the action with this name, or the signal
+ * that the action succeeded. A port's place has a name too, which Petrinaut brings to its naming rule when it loads
+ * the net (`url` becomes `Url`), so nothing reads an action's input or output off it.
+ */
+export type SubnetPort =
+  | { kind: "input"; name: string }
+  | { kind: "output"; name: string }
+  | { kind: "done" };
+
 /** An action's subnet. */
-export type SubnetMetadata = { actionDefinitionId: string };
+export type SubnetMetadata = {
+  actionDefinitionId: string;
+  /** Port place id → what it carries. The `Start` port of an action with no inputs carries nothing, and isn't here. */
+  ports: Record<string, SubnetPort>;
+};
 
 /** The root net. */
 export type FlowNetMetadata = {

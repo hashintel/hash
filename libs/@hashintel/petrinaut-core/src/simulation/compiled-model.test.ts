@@ -82,7 +82,7 @@ describe("compilePetrinautModel", () => {
         place__recovered: 0,
       },
       parameterValues: { infection_rate: "1.5", recovery_rate: "0.8" },
-      metrics: ["Infected Fraction"],
+      metrics: ["InfectedFraction"],
       maxSteps: 10,
       dt: 0.1,
       seed: 4242,
@@ -144,15 +144,15 @@ describe("compilePetrinautModel", () => {
             name: "Color",
             iconSlug: "circle",
             displayColor: "#000000",
-            elements: [{ elementId: "value", name: "value", type: "real" }],
+            elements: [{ id: "value", name: "value", type: "real" }],
           },
         ],
         differentialEquations: [],
         parameters: [
           {
             id: "parameter",
-            name: "Parameter",
-            variableName: "parameter",
+            name: "parameter",
+            title: "Parameter",
             type: "real",
             defaultValue: "1",
           },
@@ -187,7 +187,7 @@ describe("compilePetrinautModel", () => {
         },
       }),
     ).toThrow(
-      'Model metric names must be unique because run results are keyed by name: "Infected Fraction"',
+      'Model metric names must be unique because run results are keyed by name: "InfectedFraction"',
     );
   });
 
@@ -276,8 +276,8 @@ describe("compilePetrinautModel", () => {
         parameters: [
           {
             id: "count",
-            name: "Count",
-            variableName: "count",
+            name: "count",
+            title: "Count",
             type: "integer",
             defaultValue: "1",
           },

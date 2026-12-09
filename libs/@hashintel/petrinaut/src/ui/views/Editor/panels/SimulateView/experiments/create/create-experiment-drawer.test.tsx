@@ -200,7 +200,12 @@ const sweptScenario: Scenario = {
   id: "scenario-swept",
   name: "Swept",
   scenarioParameters: [
-    { identifier: "transmission_rate", type: "real", default: 0.3 },
+    {
+      id: "scenario-parameter-transmission_rate",
+      name: "transmission_rate",
+      type: "real",
+      default: 0.3,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
@@ -336,7 +341,7 @@ const colouredContextValue: SDCPNContextValue = {
         name: "Batch",
         iconSlug: "circle",
         displayColor: "#ff8800",
-        elements: [{ elementId: "el__tag", name: "tag", type: "string" }],
+        elements: [{ id: "el__tag", name: "tag", type: "string" }],
       },
     ],
     places: sirSdcpnContextValue.petriNetDefinition.places.map((place, index) =>
@@ -364,7 +369,12 @@ const twoParametersContextValue: SDCPNContextValue = {
         ...sweptScenario,
         scenarioParameters: [
           ...sweptScenario.scenarioParameters,
-          { identifier: "recovery_days", type: "integer", default: 7 },
+          {
+            id: "scenario-parameter-recovery_days",
+            name: "recovery_days",
+            type: "integer",
+            default: 7,
+          },
         ],
       },
     ],
@@ -626,8 +636,8 @@ const adHocContextValue: SDCPNContextValue = {
     parameters: [
       {
         id: "param__rate",
-        name: "Rate",
-        variableName: "rate",
+        title: "Rate",
+        name: "rate",
         type: "real",
         defaultValue: "1",
       },
@@ -732,7 +742,12 @@ const twoScenariosContextValue: SDCPNContextValue = {
         id: "scenario-other",
         name: "Other",
         scenarioParameters: [
-          { identifier: "recovery_days", type: "integer", default: 7 },
+          {
+            id: "scenario-parameter-recovery_days",
+            name: "recovery_days",
+            type: "integer",
+            default: 7,
+          },
         ],
       },
     ],
@@ -869,7 +884,7 @@ describe("CreateExperimentDrawer constraints", () => {
       space: "parameters",
       code: "",
       scenarioParameters: [
-        { identifier: "transmission_rate", type: "real", default: 0.3 },
+        { name: "transmission_rate", type: "real", default: 0.3 },
       ],
     });
 

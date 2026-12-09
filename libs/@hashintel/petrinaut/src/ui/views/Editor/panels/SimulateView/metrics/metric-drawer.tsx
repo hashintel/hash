@@ -12,8 +12,10 @@ import { use } from "react";
 
 import { Button, Drawer } from "@hashintel/ds-components";
 import {
+  entityLabel,
   generatePetrinautId,
   metricSchema,
+  validateEntityNameAt,
   type Metric,
 } from "@hashintel/petrinaut-core";
 
@@ -124,16 +126,21 @@ export const MetricDrawer = ({
   const { addMetric, updateMetric, removeMetric } = usePetrinautMutations();
 
   // The metric being edited may keep its own name.
-  const otherMetricNames = new Set(
-    (petriNetDefinition.metrics ?? [])
-      .filter((other) => other.id !== metric?.id)
-      .map((other) => other.name),
-  );
+  const nameError = (name: string): string | undefined => {
+    const result = validateEntityNameAt(
+      petriNetDefinition,
+      { kind: "metric" },
+      name,
+      metric?.id,
+    );
+    return result.valid ? undefined : result.error;
+  };
 
   const form = useMetricForm(
     metric
       ? {
           name: metric.name,
+          title: metric.title ?? "",
           description: metric.description ?? "",
           code: metric.code,
         }
@@ -146,10 +153,10 @@ export const MetricDrawer = ({
         return;
       }
       if (metric) {
-        const { name, description, code } = result.data;
+        const { name, title, description, code } = result.data;
         updateMetric({
           metricId: metric.id,
-          update: { name, description, code },
+          update: { name, title, description, code },
         });
         onClose();
       } else {
@@ -159,7 +166,7 @@ export const MetricDrawer = ({
       }
     },
     {
-      existingMetricNames: otherMetricNames,
+      nameError,
       validateOnSubmit: async (value) =>
         await validateMetricCompiles({
           requestHirArtifacts,
@@ -181,7 +188,7 @@ export const MetricDrawer = ({
   return (
     <Drawer showBackdrop={false} onClose={onClose} swapKey="metric">
       {metric ? (
-        <Drawer.Header title={metric.name} />
+        <Drawer.Header title={entityLabel(metric)} />
       ) : (
         <Drawer.Header
           title="Create a metric"
@@ -189,7 +196,11 @@ export const MetricDrawer = ({
         />
       )}
       <Drawer.Body>
-        <MetricFormBody form={form} metricSessionId={metricSessionId} />
+        <MetricFormBody
+          form={form}
+          metricSessionId={metricSessionId}
+          nameError={nameError}
+        />
       </Drawer.Body>
       <MetricDrawerFooter
         form={form}

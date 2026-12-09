@@ -7,8 +7,9 @@ import { use, useEffect, useRef, useState } from "react";
 import { v4 as generateUuid } from "uuid";
 
 import {
-  runClockOf,
+  entityLabel,
   type MonteCarloExperiment,
+  runClockOf,
 } from "@hashintel/petrinaut-core";
 import {
   type ExperimentBackendRegistration,
@@ -479,8 +480,11 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
       id: experimentId,
       input: samplePeriod === input.dt ? input : { ...input, dt: samplePeriod },
       clock,
-      scenarioName:
-        scenario?.name ?? (input.adHocScenario ? "Ad-hoc scenario" : null),
+      scenarioName: scenario
+        ? entityLabel(scenario)
+        : input.adHocScenario
+          ? "Ad-hoc scenario"
+          : null,
       axes: compiled.axes,
       fixedScenarioValues: compiled.fixedScenarioValues,
       scenario: compiled.scenario,
@@ -535,7 +539,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
             compiler: compiled.sweptCompiler,
             netParameterVariableNames: new Set(
               compiledExperimentSdcpn.parameters.map(
-                (parameter) => parameter.variableName,
+                (parameter) => parameter.name,
               ),
             ),
             onNote,

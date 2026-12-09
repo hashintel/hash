@@ -30,7 +30,7 @@ const sdcpn: SDCPN = {
       name: "Product",
       iconSlug: "circle",
       displayColor: "#00FF00",
-      elements: [{ elementId: "quality", name: "quality", type: "real" }],
+      elements: [{ id: "quality", name: "quality", type: "real" }],
     },
   ],
   places: [
@@ -69,8 +69,8 @@ const sdcpn: SDCPN = {
   parameters: [
     {
       id: "param-quality",
-      name: "Quality",
-      variableName: "quality",
+      name: "quality",
+      title: "Quality",
       type: "real",
       defaultValue: "1",
     },
@@ -113,7 +113,7 @@ const readArcSdcpn: SDCPN = {
       name: "Product",
       iconSlug: "circle",
       displayColor: "#00FF00",
-      elements: [{ elementId: "quality", name: "quality", type: "real" }],
+      elements: [{ id: "quality", name: "quality", type: "real" }],
     },
   ],
   places: [
@@ -276,7 +276,7 @@ describe("MonteCarloSimulator", () => {
           name: "Body",
           iconSlug: "circle",
           displayColor: "#000000",
-          elements: [{ elementId: "x", name: "x", type: "real" }],
+          elements: [{ id: "x", name: "x", type: "real" }],
         },
       ],
       differentialEquations: [
@@ -544,8 +544,8 @@ return [{ x: pull }, { x: -pull }];`,
           iconSlug: "circle",
           displayColor: "#00FF00",
           elements: [
-            { elementId: "status", name: "status", type: "string" },
-            { elementId: "value", name: "value", type: "real" },
+            { id: "status", name: "status", type: "string" },
+            { id: "value", name: "value", type: "real" },
           ],
         },
       ],
@@ -638,8 +638,8 @@ return done.reduce(
           iconSlug: "circle",
           displayColor: "#00FF00",
           elements: [
-            { elementId: "status", name: "status", type: "string" },
-            { elementId: "value", name: "value", type: "real" },
+            { id: "status", name: "status", type: "string" },
+            { id: "value", name: "value", type: "real" },
           ],
         },
       ],
@@ -750,8 +750,8 @@ return done.reduce(
       parameters: [
         {
           id: "weight",
-          name: "Weight",
-          variableName: "weight",
+          name: "weight",
+          title: "Weight",
           type: "real",
           defaultValue: "1",
         },

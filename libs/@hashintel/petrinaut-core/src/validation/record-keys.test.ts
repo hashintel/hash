@@ -114,7 +114,7 @@ describe("findDangerousSdcpnKeys", () => {
           name: "Colour 1",
           iconSlug: "circle",
           displayColor: "#808080",
-          elements: [{ elementId: "e1", name: "valueOf", type: "real" }],
+          elements: [{ id: "e1", name: "valueOf", type: "real" }],
         },
       ],
       differentialEquations: [
@@ -129,8 +129,8 @@ describe("findDangerousSdcpnKeys", () => {
       parameters: [
         {
           id: "prototype",
-          name: "Parameter 1",
-          variableName: "constructor",
+          name: "constructor",
+          title: "Parameter 1",
           type: "real",
           defaultValue: "1",
         },
@@ -141,7 +141,12 @@ describe("findDangerousSdcpnKeys", () => {
           id: "isPrototypeOf",
           name: "Scenario 1",
           scenarioParameters: [
-            { identifier: "constructor", type: "real", default: 1 },
+            {
+              id: "scenario-parameter-constructor",
+              name: "constructor",
+              type: "real",
+              default: 1,
+            },
           ],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -169,7 +174,7 @@ describe("findDangerousSdcpnKeys", () => {
       key: "prototype",
     });
     expect(found).toContainEqual({
-      location: "parameter variable name",
+      location: "parameter name",
       key: "constructor",
     });
     expect(found).toContainEqual({
@@ -181,7 +186,7 @@ describe("findDangerousSdcpnKeys", () => {
       key: "isPrototypeOf",
     });
     expect(found).toContainEqual({
-      location: "scenario parameter identifier",
+      location: "scenario parameter name",
       key: "constructor",
     });
   });

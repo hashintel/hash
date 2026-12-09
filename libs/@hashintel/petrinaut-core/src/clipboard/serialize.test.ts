@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { toPetrinautId } from "../document/petrinaut-id";
 import { parseClipboardPayload, serializeSelection } from "./serialize";
 import { CLIPBOARD_FORMAT_VERSION } from "./types";
 
@@ -61,7 +62,7 @@ const fullNet: SDCPN = {
       name: "Token",
       iconSlug: "circle",
       displayColor: "#FF0000",
-      elements: [{ elementId: "e1", name: "value", type: "real" }],
+      elements: [{ id: "e1", name: "value", type: "real" }],
     },
   ],
   differentialEquations: [
@@ -70,8 +71,8 @@ const fullNet: SDCPN = {
   parameters: [
     {
       id: "param1",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1.0",
     },
@@ -189,7 +190,7 @@ describe("serializeSelection", () => {
     );
 
     expect(payload.data.parameters).toHaveLength(1);
-    expect(payload.data.parameters[0]!.variableName).toBe("rate");
+    expect(payload.data.parameters[0]!.name).toBe("rate");
   });
 
   it("copies a mixed selection of all item types", () => {
@@ -477,6 +478,52 @@ describe("parseClipboardPayload", () => {
     expect(parseClipboardPayload(json)).toBeNull();
   });
 
+  it("reads a payload an older build copied, under the keys this build reads", () => {
+    const json = JSON.stringify({
+      format: "petrinaut-sdcpn",
+      version: 1,
+      documentId: null,
+      data: {
+        places: [],
+        transitions: [],
+        types: [
+          {
+            id: "c1",
+            name: "Token",
+            iconSlug: "circle",
+            displayColor: "#FF0000",
+            elements: [{ elementId: "e1", name: "val", type: "real" }],
+          },
+        ],
+        differentialEquations: [],
+        parameters: [
+          {
+            id: "p1",
+            name: "Arrival rate",
+            variableName: "arrival_rate",
+            type: "real",
+            defaultValue: "1.0",
+          },
+        ],
+      },
+    });
+
+    const payload = parseClipboardPayload(json);
+
+    expect(payload?.data.types[0]?.elements).toEqual([
+      { id: toPetrinautId("e1"), name: "val", type: "real" },
+    ]);
+    expect(payload?.data.parameters).toEqual([
+      {
+        id: toPetrinautId("p1"),
+        name: "arrival_rate",
+        title: "Arrival rate",
+        type: "real",
+        defaultValue: "1.0",
+      },
+    ]);
+  });
+
   it("returns null when a color element has an invalid type", () => {
     const json = JSON.stringify({
       format: "petrinaut-sdcpn",
@@ -491,7 +538,7 @@ describe("parseClipboardPayload", () => {
             name: "Token",
             iconSlug: "circle",
             displayColor: "#FF0000",
-            elements: [{ elementId: "e1", name: "val", type: "complex" }],
+            elements: [{ id: "e1", name: "val", type: "complex" }],
           },
         ],
         differentialEquations: [],
@@ -514,8 +561,8 @@ describe("parseClipboardPayload", () => {
         parameters: [
           {
             id: "p1",
-            name: "Rate",
-            variableName: "rate",
+            name: "rate",
+            title: "Rate",
             type: "float",
             defaultValue: "1.0",
           },

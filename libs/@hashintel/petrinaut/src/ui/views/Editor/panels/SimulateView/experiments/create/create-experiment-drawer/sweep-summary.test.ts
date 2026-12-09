@@ -8,8 +8,13 @@ const scenario: Scenario = {
   id: "scenario",
   name: "Scenario",
   scenarioParameters: [
-    { identifier: "rate", type: "real", default: 0.3 },
-    { identifier: "crew", type: "integer", default: 2 },
+    { id: "scenario-parameter-rate", name: "rate", type: "real", default: 0.3 },
+    {
+      id: "scenario-parameter-crew",
+      name: "crew",
+      type: "integer",
+      default: 2,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },

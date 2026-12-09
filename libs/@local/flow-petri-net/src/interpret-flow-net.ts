@@ -7,7 +7,6 @@ import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-def
 
 import {
   generateAccumulatorPlaceKey,
-  generateDonePortName,
   generateIteratorPlaceKey,
   generatePendingPlaceKey,
 } from "./flow-net-keys.js";
@@ -16,6 +15,8 @@ import type {
   ConnectedValue,
   FlowNetMetadata,
   InstanceMetadata,
+  SubnetMetadata,
+  SubnetPort,
   TransitionMetadata,
   TransitionRole,
 } from "./flow-net-metadata.js";
@@ -272,14 +273,28 @@ type InstanceScope = {
 const pathIn = (scope: InstanceScope | null, id: string): FlowNetPath =>
   scope ? [scope.instance.id, id] : [id];
 
-const instancePlaceName = (scope: InstanceScope, path: FlowNetPath) =>
-  path.length === 2 && path[0] === scope.instance.id
-    ? scope.subnet.subnet.places.find(({ id }) => id === path[1])?.name
+/** What the port of the scope's instance at `path` carries, read from the subnet's metadata and never from a place's name. */
+const instancePort = (scope: InstanceScope, path: FlowNetPath) =>
+  path.length === 2 && path[0] === scope.instance.id && path[1] !== undefined
+    ? scope.subnet.ports.get(path[1])
     : undefined;
+
+/** The name of the action's input or output the port at `path` carries, if it carries one. */
+const instancePortName = (
+  scope: InstanceScope,
+  path: FlowNetPath,
+  kind: "input" | "output",
+) => {
+  const port = instancePort(scope, path);
+
+  return port?.kind === kind ? port.name : undefined;
+};
 
 type IndexedSubnet = {
   subnet: Component;
   transitionsByRole: Map<TransitionRole, Transition>;
+  /** Port place id → what the port carries (see `SubnetPort`). */
+  ports: Map<string, SubnetPort>;
   /** The places `startAttempt` takes from: a port per input, or a `Start` port. */
   inputPortIds: string[];
   inProgressPlaceId: string;
@@ -335,9 +350,18 @@ const indexSubnet = (subnet: Component): IndexedSubnet => {
     return transition;
   };
 
+  const { ports } = (subnet.metadata ?? {}) as Partial<SubnetMetadata>;
+
+  if (!ports) {
+    throw new FlowNetInterpreterError(
+      `Subnet "${subnet.name}" doesn't say what its ports carry`,
+    );
+  }
+
   return {
     subnet,
     transitionsByRole,
+    ports: new Map(Object.entries(ports)),
     inputPortIds: transitionWithRole("startAttempt").inputArcs.map((arc) => {
       const endpoint = getArcEndpoint(arc);
 
@@ -394,7 +418,7 @@ export const startFlowNetRun = (
 
     if (anchor?.kind !== "place") {
       throw new FlowNetInterpreterError(
-        `Fusion "${fusion.name}" has no place of the root net`,
+        `Fusion "${fusion.id}" has no place of the root net`,
       );
     }
 
@@ -732,7 +756,7 @@ export const startFlowNetRun = (
       return { kind: "signal", itemPath };
     }
 
-    const inputName = instancePlaceName(scope, portPath);
+    const inputName = instancePortName(scope, portPath, "input");
     const source = inputName ? metadata.inputSources[inputName] : undefined;
 
     if (!inputName || !source) {
@@ -1337,7 +1361,6 @@ export const startFlowNetRun = (
       case "succeedAttempt": {
         const { scope, path, token } = attemptToEnd(stepRun);
         const { itemPath } = token;
-        const donePortName = generateDonePortName(scope.actionDefinition);
         const { outputNames } = held;
 
         return fireAttemptTransition({
@@ -1345,11 +1368,11 @@ export const startFlowNetRun = (
           role: "succeedAttempt",
           from: { path, token },
           produce: (outputPath): FlowNetToken => {
-            const outputName = instancePlaceName(scope, outputPath);
-
-            if (outputName === donePortName) {
+            if (instancePort(scope, outputPath)?.kind === "done") {
               return { kind: "signal", itemPath };
             }
+
+            const outputName = instancePortName(scope, outputPath, "output");
 
             if (!outputName) {
               throw new FlowNetInterpreterError(
@@ -1554,7 +1577,7 @@ export const startFlowNetRun = (
       const inputs: FlowNetAttemptInputs["inputs"] = {};
 
       for (const { path, token } of firing.consumed) {
-        const inputName = instancePlaceName(scope, path);
+        const inputName = instancePortName(scope, path, "input");
 
         if (!inputName || token.kind !== "value") {
           throw new FlowNetInterpreterError(

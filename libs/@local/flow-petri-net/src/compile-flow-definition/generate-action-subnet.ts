@@ -1,3 +1,5 @@
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
 import {
   generateActionSubnetName,
   generateDonePortKey,
@@ -28,7 +30,7 @@ import {
   placeEndpoint,
 } from "./shared/net-elements.js";
 
-import type { SubnetMetadata } from "../flow-net-metadata.js";
+import type { SubnetMetadata, SubnetPort } from "../flow-net-metadata.js";
 import type { ArcEndpoint, Color, Component } from "@hashintel/petrinaut-core";
 import type {
   ActionDefinition,
@@ -180,6 +182,20 @@ export const generateActionSubnet = async (
 
   const places = [...inputPorts, inProgress, failed, gaveUp, ...outputPorts];
 
+  /* Keyed by Petrinaut id, as the ids of the places will be: metadata is left as written when the net's ids are converted. */
+  const portEntries: [string, SubnetPort][] = [
+    ...inputs.map((input): [string, SubnetPort] => [
+      toPetrinautId(generateInputPortKey(subnetName, input.name)),
+      { kind: "input", name: input.name },
+    ]),
+    ...outputs.map((output): [string, SubnetPort] => [
+      toPetrinautId(generateOutputPortKey(subnetName, output.name)),
+      { kind: "output", name: output.name },
+    ]),
+    [toPetrinautId(generateDonePortKey(subnetName)), { kind: "done" }],
+  ];
+  const ports: SubnetMetadata["ports"] = Object.fromEntries(portEntries);
+
   const transitions = [
     createTransition({
       id: generateSubnetElementKey("t", subnetName, "startAttempt"),
@@ -251,7 +267,7 @@ export const generateActionSubnet = async (
     id: generateSubnetKey(subnetName),
     name: actionDefinitionId,
     description,
-    metadata: { actionDefinitionId } satisfies SubnetMetadata,
+    metadata: { actionDefinitionId, ports } satisfies SubnetMetadata,
     places: laidOut.places,
     transitions: laidOut.transitions,
     types: [...colors.values()],
@@ -259,8 +275,8 @@ export const generateActionSubnet = async (
     parameters: [
       {
         id: maxRetriesParameterKey,
-        name: "Max retries",
-        variableName: "max_retries",
+        name: "max_retries",
+        title: "Max retries",
         type: "integer",
         defaultValue: String(defaultMaxRetries),
       },

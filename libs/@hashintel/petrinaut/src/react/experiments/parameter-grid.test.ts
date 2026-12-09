@@ -65,7 +65,7 @@ function makeScalarFrame(
 describe("buildParameterAxis", () => {
   it("quantizes a real interval into SWEEP_AXIS_STEPS steps", () => {
     const outcome = buildParameterAxis(
-      { identifier: "beta", type: "real" },
+      { name: "beta", type: "real" },
       { min: 0, max: 1 },
     );
     expect(outcome).toEqual({
@@ -82,7 +82,7 @@ describe("buildParameterAxis", () => {
 
   it("gives a narrow integer interval one step per integer", () => {
     const outcome = buildParameterAxis(
-      { identifier: "count", type: "integer" },
+      { name: "count", type: "integer" },
       { min: 3, max: 9 },
     );
     expect(outcome).toEqual({
@@ -99,7 +99,7 @@ describe("buildParameterAxis", () => {
 
   it("caps a wide integer interval at SWEEP_AXIS_STEPS", () => {
     const outcome = buildParameterAxis(
-      { identifier: "count", type: "integer" },
+      { name: "count", type: "integer" },
       { min: 0, max: 1000 },
     );
     expect(outcome.ok && outcome.axis.stepCount).toBe(SWEEP_AXIS_STEPS);
@@ -110,9 +110,7 @@ describe("buildParameterAxis", () => {
     ["ratio intervals outside [0, 1]", "ratio", { min: -0.1, max: 0.5 }],
     ["max <= min", "real", { min: 1, max: 1 }],
   ] as const)("rejects %s", (_case, type, interval) => {
-    expect(buildParameterAxis({ identifier: "x", type }, interval).ok).toBe(
-      false,
-    );
+    expect(buildParameterAxis({ name: "x", type }, interval).ok).toBe(false);
   });
 });
 

@@ -2,6 +2,8 @@
  * A metric of the Create Experiment form as plain data: the draft a row
  * edits, its labels, and the specs the experiment is created with.
  */
+import { entityLabel } from "@hashintel/petrinaut-core";
+
 import { summarizeMetricLspErrors } from "../../../metrics/metric-lsp";
 import { MODEL_METRIC_VALUE_PREFIX } from "../../../metrics/metric-picker-options";
 
@@ -71,7 +73,7 @@ export function getMetricSummaryLabel(
     );
 
     if (modelMetric) {
-      return modelMetric.name;
+      return entityLabel(modelMetric);
     }
   }
 
@@ -99,12 +101,12 @@ export const getMetricLabel = (
         ? `${selectedTransition.name} firing (${mode})`
         : "Transition firing";
     }
-    case "expression":
-      return (
-        sdcpn.metrics?.find(
-          (candidate) => candidate.id === metric.sourceMetricId,
-        )?.name ?? metric.label.trim()
+    case "expression": {
+      const modelMetric = sdcpn.metrics?.find(
+        (candidate) => candidate.id === metric.sourceMetricId,
       );
+      return modelMetric ? entityLabel(modelMetric) : metric.label.trim();
+    }
   }
 };
 
@@ -114,7 +116,7 @@ function canReplaceMetricLabel(label: string, sdcpn: SDCPN): boolean {
   return new Set([
     "",
     "Custom metric",
-    ...(sdcpn.metrics ?? []).map((metric) => metric.name),
+    ...(sdcpn.metrics ?? []).map(entityLabel),
   ]).has(trimmed);
 }
 
@@ -170,7 +172,7 @@ export const metricKindPatch = (
       // replaces are not read as its own until the worker answers.
       metricSessionId: crypto.randomUUID(),
       label: canReplaceMetricLabel(metric.label, sdcpn)
-        ? modelMetric.name
+        ? entityLabel(modelMetric)
         : metric.label,
     };
   }

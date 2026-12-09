@@ -14,8 +14,8 @@ const body: Color = {
   iconSlug: "circle",
   displayColor: "#000000",
   elements: [
-    { elementId: "x", name: "x", type: "real" },
-    { elementId: "alive", name: "alive", type: "boolean" },
+    { id: "x", name: "x", type: "real" },
+    { id: "alive", name: "alive", type: "boolean" },
   ],
 };
 
