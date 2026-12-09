@@ -21,7 +21,8 @@ from kinds.rest.description import Description, description_path, pinned
 # dlt writes a column under this form of its name, so the file names it the same way.
 snake = NamingConvention().normalize_identifier
 
-START = "1970-01-01T00:00:00Z"
+# Where a first collection starts. GitHub's list of issues returns nothing for 1 January 1970.
+START = "1970-01-02T00:00:00Z"
 
 
 def columns_of(item_name: str, schema: dict, description: Description) -> tuple[dict, dict]:

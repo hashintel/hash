@@ -31,7 +31,7 @@ resources:
         since:
           type: incremental
           cursor_path: updated_at
-          initial_value: '1970-01-01T00:00:00Z'
+          initial_value: '1970-01-02T00:00:00Z'
     columns:
       id:
         data_type: bigint
@@ -202,7 +202,7 @@ resources:
         since:
           type: incremental
           cursor_path: updated_at
-          initial_value: '1970-01-01T00:00:00Z'
+          initial_value: '1970-01-02T00:00:00Z'
     columns:
       id:
         data_type: bigint
@@ -279,7 +279,7 @@ resources:
       path: /repos/{owner}/{repo}/issues/events
       incremental:
         cursor_path: created_at
-        initial_value: '1970-01-01T00:00:00Z'
+        initial_value: '1970-01-02T00:00:00Z'
         row_order: desc
     columns:
       id:
@@ -784,7 +784,7 @@ resources:
       path: /repos/{owner}/{repo}/pulls
       incremental:
         cursor_path: updated_at
-        initial_value: '1970-01-01T00:00:00Z'
+        initial_value: '1970-01-02T00:00:00Z'
         row_order: desc
       params:
         state: all
@@ -951,7 +951,7 @@ resources:
         since:
           type: incremental
           cursor_path: updated_at
-          initial_value: '1970-01-01T00:00:00Z'
+          initial_value: '1970-01-02T00:00:00Z'
     columns:
       is_copilot_code_review:
         data_type: bool
@@ -1280,7 +1280,7 @@ resources:
       path: /repos/{owner}/{repo}/actions/runs
       incremental:
         cursor_path: created_at
-        initial_value: '1970-01-01T00:00:00Z'
+        initial_value: '1970-01-02T00:00:00Z'
       data_selector: workflow_runs
       params:
         created: '>={incremental.start_value}'
@@ -1541,7 +1541,7 @@ resources:
       path: /orgs/{org}/repos
       incremental:
         cursor_path: updated_at
-        initial_value: '1970-01-01T00:00:00Z'
+        initial_value: '1970-01-02T00:00:00Z'
         row_order: desc
       params:
         sort: updated
