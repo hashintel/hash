@@ -54,6 +54,50 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
 - **In step 4** a person names the tables to leave out under `skip`. For a REST source a person also names the tables and declares the references.
 
+## Selecting what to collect
+
+A tenant does not have to collect everything. A selection says which rows are stored.
+
+```sh
+uv run sources.py tree github
+```
+
+This prints the tree of a source file. A table sits at the top when it has its own list, below the table it is read per row of, or below the table whose rows it arrives inside:
+
+```text
+issues
+  issues/users                    inside the rows of the table above
+  issues/issue_sub_issues         per row of the table above
+pull_requests
+  pull_requests/pull_request_reviews
+```
+
+- **A selection ticks nodes of that tree,** each by its path.
+- **A tick means the rows are stored.**
+- **Whatever sits above a ticked node is fetched,** because it has to be. It is stored only when it is ticked too.
+- **A reference never changes what is fetched.** The id is always in the row. The row it points at is stored only when its node is ticked.
+- **`users` has one node below every table that carries users.** Each is a separate choice, and all of them write into the one `users` table.
+
+A selection file names the vendor, the version of the source file, and the paths. YAML and JSON are both read:
+
+```yaml
+source: github
+version: 1
+select:
+  - issues
+  - issues/users
+  - pull_requests/pull_request_reviews
+```
+
+Here pull requests are fetched and not stored, because the reviews hang off them.
+
+```sh
+uv run sources.py run github --secret-from GITHUB_TOKEN --selection my-selection.yaml
+uv run sources.py run github --secret-from GITHUB_TOKEN --select issues,issues/users
+```
+
+A path that is not in the tree is refused. Without a selection, everything is collected. [`selection.html`](selection.html) is a page to make a selection file by ticking boxes: open it in a browser and drop source files onto it.
+
 ## References
 
 A reference says that a column of one table holds the key of a row of another table: `issues.assignee_id` holds a `users.id`. Later joins are built from references.
@@ -79,6 +123,7 @@ It ensures:
 - **Every column exists at the vendor,** with the declared type and nullability, and is not deprecated.
 - **Every reference lines up.** The referenced table exists, the column on each side exists, and both columns have the same type.
 - **The file is current.** Generating again would write the same file.
+- **A selection is followed.** Every node is selected by itself, and then all together. For each, the lists that dlt would read and the tables it would store must be the ones the source file states.
 
 It does not ensure:
 
@@ -127,12 +172,12 @@ It reports each reference as one of four:
 - **Resolved:** every value found a row.
 - **Values without a row:** some values point at nothing, with the count.
 - **Not exercised:** no value was collected, so the reference is unproven.
-- **Left out:** one of the two tables was not collected in this run.
+- **Left out:** the selection does not store the rows it points at.
 
 It does not ensure:
 
 - **Anything about data the tenant does not hold.** Another tenant's data can differ.
-- **Complete references in a partial run.** With `--since` or `--tables`, rows that older rows point at are missing. Test references without `--since`.
+- **Complete references in a partial run.** With `--since`, rows that older rows point at are missing. Test references without it.
 - **That every field of a response is declared.** For REST, a field that the file does not declare is dropped without a report.
 - **That deletions at the vendor are noticed.**
 
@@ -208,7 +253,8 @@ vendors/        one folder per vendor: vendor.yaml and what is generated from it
 ### Open
 
 - This folder collects into a local DuckDB file to try a source. It does not yet write the Delta tables that the ledger captures from.
-- A tenant cannot yet choose which tables to collect, beyond `--tables` of the run step.
+- A selection is given to the run step. Nothing stores a tenant's selection yet.
+- A node that is ticked later only gets rows for what changes from then on, because the cursor belongs to the list above it.
 - The folder is not a member of the repository's uv workspace, and its code is not covered by the lint tasks.
 - For Linear, only types with their own list and a filter for changes have a table.
 - A row of a link table is not removed when the element leaves the array.

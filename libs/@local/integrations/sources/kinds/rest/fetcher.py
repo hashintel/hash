@@ -14,7 +14,7 @@ from pathlib import Path
 
 import dlt
 import yaml
-from common import source_file
+from common import selection, source_file
 from common.connection import Connection
 from dlt.extract import DltResource, DltSource
 from dlt.sources.rest_api import rest_api_resources
@@ -175,6 +175,20 @@ def groups(_spec: Mapping[str, Json], tables: list[str]) -> list[list[str]]:
     return [tables]
 
 
+def reads(source: DltSource) -> set[str]:
+    """Return the lists that dlt reads to fill the tables of `source`.
+
+    A table is a transformer. dlt reads the list it depends on, and the lists above that one.
+    """
+    lists: set[str] = set()
+    for resource in source.selected_resources.values():
+        pipe = resource._pipe.parent  # ruff: ignore[private-member-access]
+        while pipe is not None:
+            lists.add(pipe.name.removeprefix("fetched_"))
+            pipe = pipe.parent
+    return lists
+
+
 def source(path: Path, connection: Connection) -> DltSource:
     """Return the dlt source that the source file at `path` describes, for one tenant."""
     spec = yaml.safe_load(path.read_text())
@@ -226,22 +240,27 @@ def source(path: Path, connection: Connection) -> DltSource:
         },
     }
 
+    # A list is read when a table that the selection stores is made from it. dlt reads the
+    # list a transformer depends on, and loads only the transformers.
+    stored = selection.plan(spec, connection.select)
     tables = []
     for table in spec["resources"]:
         name = table["name"]
-        if "endpoint" in table and "columns" in table:
+        if "endpoint" in table and "columns" in table and stored.stores(name, name):
             tables.append(shaped(read[fetched(name)], table, name, own_rows(table)))
         seen: set[Json] = set()
         for place in table.get("x-embedded", []):
+            if not stored.stores(name, place["table"]):
+                continue
             parent = read[fetched(place["table"])]
             part = f"{name}_in_{place['table']}_{place['path']}"
             rows = embedded_rows(table, place["path"], seen)
             tables.append(shaped(parent, table, part, rows))
-        if "x-link" in table:
+        if "x-link" in table and stored.stores(name, table["x-link"]["table"]):
             tables.append(
                 shaped(read[fetched(table["x-link"]["table"])], table, name, link_rows(table))
             )
-        if "x-deletes" in table:
+        if "x-deletes" in table and name in stored.tables:
             parent = read[fetched(table["x-deletes"])]
             tables.append(shaped(parent, table, f"{name}_deleted", delete_rows(table)))
 

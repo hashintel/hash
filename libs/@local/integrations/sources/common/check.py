@@ -12,17 +12,23 @@ The step also checks every reference without any data: its table exists, the col
 side exists, and the two columns have the same type. Whether the values find a row is checked by
 the run step, on collected data.
 
-The step writes no file, and exits with 1 on a breaking difference or an issue of a reference.
+The step also tries every selection of one node, and the selection of all: it builds the dlt
+source, without a request, and compares the lists that would be read with what the source file
+says.
+
+The step writes no file, and exits with 1 on a breaking difference or an issue.
 Without a vendor's name it checks every vendor.
 """
 
 import argparse
 import importlib
 import sys
+from pathlib import Path
 
 import yaml
 
-from common import source_file
+from common import selection, source_file
+from common.connection import Connection
 from common.vendor import VENDORS, Vendor
 
 
@@ -59,6 +65,47 @@ def reference_issues(spec: dict) -> list[str]:
     return issues
 
 
+def selection_issues(source_path: Path, spec: dict) -> tuple[list[str], int]:
+    """Return where a fetcher does not follow a selection, and how many selections were tried.
+
+    Every node of the source file's tree is selected by itself, and then all together. For each
+    selection a dlt source is built, without a request, and the lists it would read and the
+    tables it would store are compared with what the source file says. A selection of
+    something that cannot be stored must be refused.
+    """
+    try:
+        tree = selection.nodes(spec)
+    except selection.InvalidSelectionError as error:
+        return [str(error)], 0
+    fetcher = importlib.import_module(f"kinds.{spec['x-api']}.fetcher")
+    values = dict.fromkeys(source_file.path_values(spec), "value")
+    cases: list[tuple[str, ...] | None] = [(node.path,) for node in tree if node.stored]
+    cases.append(None)
+    issues = []
+    for select in cases:
+        expected = selection.plan(spec, select)
+        built = fetcher.source(source_path, Connection(values=values, select=select))
+        read = fetcher.reads(built)
+        stored = {resource.table_name for resource in built.selected_resources.values()}
+        label = "everything" if select is None else select[0]
+        if read != expected.lists:
+            issues.append(
+                f"selection `{label}` reads {sorted(read)}, the file says {sorted(expected.lists)}"
+            )
+        if stored != expected.tables:
+            issues.append(
+                f"selection `{label}` stores {sorted(stored)}, "
+                f"the file says {sorted(expected.tables)}"
+            )
+    for refused in ["no_such_table", *(node.path for node in tree if not node.stored)]:
+        try:
+            selection.plan(spec, (refused,))
+        except selection.InvalidSelectionError:
+            continue
+        issues.append(f"selection `{refused}` is not refused")
+    return issues, len(cases)
+
+
 def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     """Print what the check finds for one vendor, and return whether the vendor passes."""
     source_path = vendor.source_path(arguments.version)
@@ -75,6 +122,8 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     issues = reference_issues(spec)
     if source_path.name != f"source.v{spec['x-version']}.yaml":
         issues.append(f"{source_path.name} declares x-version {spec['x-version']}")
+    of_selection, selections = selection_issues(source_path, spec)
+    issues += of_selection
     changes = source_file.changes_between(spec, generated)
     breaking = [description for kind, description in changes if kind == "breaking"]
     additive = [description for kind, description in changes if kind == "additive"]
@@ -83,7 +132,8 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     columns = sum(len(table["columns"]) for table in tables)
     print(
         f"{name}: {columns} columns of {len(tables)} tables against {against}: "
-        f"{len(breaking)} breaking and {len(additive)} additive differences, {len(issues)} issues"
+        f"{len(breaking)} breaking and {len(additive)} additive differences, "
+        f"{selections} selections, {len(issues)} issues"
     )
     for description in breaking:
         print(f"  breaking  {description}")

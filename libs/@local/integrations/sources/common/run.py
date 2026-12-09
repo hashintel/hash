@@ -23,7 +23,7 @@ import requests
 import yaml
 from dlt.extract import DltSource
 
-from common import checks, source_file
+from common import checks, selection, source_file
 from common.connection import Connection
 from common.vendor import VENDORS
 
@@ -84,9 +84,25 @@ def collect(source: DltSource, tables: list[str], pipeline: dlt.Pipeline) -> dic
     return {name: counts.get(name, 0) for name in tables}
 
 
+def selected(arguments: argparse.Namespace) -> tuple[int | None, tuple[str, ...] | None]:
+    """Return the version of the source file and the paths that the arguments select."""
+    if arguments.selection is None:
+        select = tuple(arguments.select.split(",")) if arguments.select else None
+        return arguments.version, select
+    held = selection.Selection.load(arguments.selection)
+    if held.source != arguments.vendor:
+        sys.exit(f"{arguments.selection.name} is a selection of {held.source}")
+    return arguments.version or held.version, held.select
+
+
 def main(arguments: argparse.Namespace) -> None:
-    source_path = source_file.source_path(VENDORS / arguments.vendor, arguments.version)
+    version, select = selected(arguments)
+    source_path = source_file.source_path(VENDORS / arguments.vendor, version)
     spec = yaml.safe_load(source_path.read_text())
+    try:
+        stored = selection.plan(spec, select)
+    except selection.InvalidSelectionError as error:
+        sys.exit(f"invalid selection: {error}")
     fetcher = importlib.import_module(f"kinds.{spec['x-api']}.fetcher")
 
     values = dict(pair.split("=", 1) for pair in arguments.values)
@@ -96,14 +112,17 @@ def main(arguments: argparse.Namespace) -> None:
     secret = os.environ.get(arguments.secret_from)
     if not secret:
         sys.exit(f"set {arguments.secret_from} to the tenant's key or token")
-    connection = Connection(secret=secret, values=values, since=arguments.since)
+    connection = Connection(secret=secret, values=values, since=arguments.since, select=select)
 
-    names = [table["name"] for table in spec["resources"] if "columns" in table]
-    if arguments.tables:
-        names = [name for name in names if name in arguments.tables.split(",")]
+    names = [table["name"] for table in spec["resources"] if table["name"] in stored.tables]
     groups = fetcher.groups(spec, names)
     client = spec["client"]
     print(f"collecting {source_path.name}" + (f" for {values}" if values else ""))
+    if select is not None:
+        fetched_only = sorted(stored.lists - stored.tables)
+        print(f"selected: {', '.join(select)}")
+        print(f"stored: {', '.join(names)}")
+        print(f"fetched and not stored: {', '.join(fetched_only) or 'none'}")
 
     with tempfile.TemporaryDirectory() as temporary:
         data = arguments.data_dir or Path(temporary)
@@ -134,4 +153,4 @@ def main(arguments: argparse.Namespace) -> None:
                 loaded = [name for group in groups if group[0] not in failed for name in group]
                 print(f"{len(loaded)} of {len(names)} tables loaded")
                 with pipeline_in(data, "sources_check").sql_client() as sql:
-                    checks.check_data(spec, loaded, sql.execute_sql, DATASET)
+                    checks.check_data(spec, loaded, stored, sql.execute_sql, DATASET)

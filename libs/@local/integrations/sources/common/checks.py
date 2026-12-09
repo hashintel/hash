@@ -6,6 +6,8 @@ came from.
 
 from collections.abc import Callable
 
+from common.selection import How, Plan, nodes
+
 Execute = Callable[[str], list[tuple]]
 """Runs a SQL statement on the collected data and returns its rows."""
 
@@ -24,13 +26,26 @@ def repeated_keys(spec: dict, tables: set[str], execute: Execute) -> list[str]:
     return repeated
 
 
-def check_data(spec: dict, loaded: list[str], execute: Execute, dataset: str) -> None:
+def covered(with_list: set[str], stored: Plan, table: str, target: str) -> bool:
+    """Return whether a selection stores the rows that a reference of `table` can point at.
+
+    A referenced table with a list of its own, one of `with_list`, has to be stored. A
+    referenced table that is only found inside other rows, such as users inside issues, has to
+    be stored from every list that the rows of `table` come from.
+    """
+    if target in with_list:
+        return stored.stores(target, target)
+    sources = {source for name, source in stored.pieces if name == table}
+    return bool(sources) and all(stored.stores(target, source) for source in sources)
+
+
+def check_data(spec: dict, loaded: list[str], stored: Plan, execute: Execute, dataset: str) -> None:
     """Print what the collected data says about the keys and the references of `spec`.
 
     No key may hold a value twice. A reference is resolved when every value finds a row of the
-    referenced table. It is not exercised when it has no
-    value to test: such a reference is unproven, not confirmed. A reference with a table that
-    was not collected in this run is left out.
+    referenced table. It is not exercised when it has no value to test: such a reference is
+    unproven, not confirmed. A reference is left out when the selection does not store the rows
+    it points at, or when one of its tables failed.
     """
     existing = {
         row[0]
@@ -39,6 +54,7 @@ def check_data(spec: dict, loaded: list[str], execute: Execute, dataset: str) ->
         )
     }
     collected = set(loaded)
+    with_list = {node.table for node in nodes(spec) if node.how is not How.INSIDE}
     print(
         "tables with a repeated key:", repeated_keys(spec, collected & existing, execute) or "none"
     )
@@ -51,7 +67,7 @@ def check_data(spec: dict, loaded: list[str], execute: Execute, dataset: str) ->
             name, target = table["name"], reference["referenced_table"]
             column, target_column = reference["columns"][0], reference["referenced_columns"][0]
             label = f"{name}.{column} -> {target}.{target_column}"
-            if name not in collected or target not in collected:
+            if name not in collected or not covered(with_list, stored, name, target):
                 left_out += 1
                 continue
             # A table without rows is not created at the destination.
@@ -76,4 +92,4 @@ def check_data(spec: dict, loaded: list[str], execute: Execute, dataset: str) ->
     print(f"references not exercised, because no value was collected: {len(not_exercised)}")
     for line in not_exercised:
         print(f"  {line}")
-    print(f"references left out, because a table was not collected in this run: {left_out}")
+    print(f"references left out, because the selection does not store their rows: {left_out}")

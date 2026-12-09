@@ -5,7 +5,7 @@ from pathlib import Path
 
 import dlt
 import yaml
-from common import source_file
+from common import selection, source_file
 from common.connection import Connection
 from dlt.extract import DltResource, DltSource
 from dlt.sources.helpers import requests
@@ -28,7 +28,7 @@ def origin_path(column: Mapping[str, Json]) -> list[str]:
     return str(column["x-origin"]).split(".")[1:]
 
 
-def selection(paths: list[list[str]]) -> str:
+def fields_of(paths: list[list[str]]) -> str:
     """Return the GraphQL selection that reads every path."""
     tree: dict[str, dict] = {}
     for path in paths:
@@ -75,7 +75,7 @@ def query_for(client: Mapping[str, Json], table: Mapping[str, Json], since: str)
         changed,
         *(f"{name}: {argument(value)}" for name, value in dict(given).items()),
     ])
-    fields = selection([origin_path(column) for column in columns.values()])
+    fields = fields_of([origin_path(column) for column in columns.values()])
     return (
         f"query($after: String) {{ {fetch['field']}({arguments}) "
         f"{{ nodes {{ {fields} }} pageInfo {{ hasNextPage endCursor }} }} }}"
@@ -162,15 +162,25 @@ def groups(_spec: Mapping[str, Json], tables: list[str]) -> list[list[str]]:
     return [[table] for table in tables]
 
 
+def reads(source: DltSource) -> set[str]:
+    """Return the lists that dlt reads to fill the tables of `source`: one per table."""
+    return set(source.selected_resources)
+
+
 def source(path: Path, connection: Connection) -> DltSource:
     """Return the dlt source that the source file at `path` describes, for one tenant."""
     spec = yaml.safe_load(path.read_text())
     client = spec["client"]
     post = http_post(client, connection.secret)
     start = connection.since or START
+    stored = selection.plan(spec, connection.select)
 
     @dlt.source(name=spec["name"])
     def tables() -> list[DltResource]:
-        return [table_resource(client, table, post, start) for table in spec["resources"]]
+        return [
+            table_resource(client, table, post, start)
+            for table in spec["resources"]
+            if stored.stores(table["name"], table["name"])
+        ]
 
     return tables()

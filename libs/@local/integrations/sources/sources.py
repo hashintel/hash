@@ -14,6 +14,7 @@
     uv run sources.py generate github
     uv run sources.py check github
     uv run sources.py check
+    uv run sources.py tree github
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
 
 `pin`, `inventory` and `generate` are done by the code for the vendor's kind of API, which
@@ -25,8 +26,9 @@ import argparse
 import importlib
 from pathlib import Path
 
-from common import check, run
-from common.vendor import Vendor
+import yaml
+from common import check, run, selection, source_file
+from common.vendor import VENDORS, Vendor
 
 SECRET = {"metavar": "VARIABLE", "help": "the environment variable that holds a key or token"}
 VERSION = {"type": int, "help": "the version of the source file; the newest when omitted"}
@@ -59,6 +61,10 @@ def arguments_of() -> argparse.Namespace:
     check.add_argument("--version", **VERSION)
     check.add_argument("--secret-from", **SECRET)
 
+    tree = steps.add_parser("tree", help="print what can be selected of a source file")
+    tree.add_argument("vendor")
+    tree.add_argument("--version", **VERSION)
+
     collect = steps.add_parser("run", help="collect twice into a local file and check the data")
     collect.add_argument("vendor")
     collect.add_argument("--secret-from", required=True, **SECRET)
@@ -71,13 +77,28 @@ def arguments_of() -> argparse.Namespace:
         help="a value of the tenant that fills a placeholder of the paths",
     )
     collect.add_argument("--since", help="where the first collection starts, as a timestamp")
-    collect.add_argument("--tables", help="comma-separated table names; all tables when omitted")
+    collect.add_argument("--select", help="comma-separated paths to store, such as issues/users")
+    collect.add_argument("--selection", type=Path, help="a selection file; see the tree step")
     collect.add_argument("--data-dir", type=Path, help="keep the collected data in this folder")
     collect.add_argument("--version", **VERSION)
     arguments = parser.parse_args()
     if arguments.step == "check" and arguments.version and not arguments.vendor:
         parser.error("--version needs the name of a vendor")
     return arguments
+
+
+def print_tree(arguments: argparse.Namespace) -> None:
+    """Print the nodes of a source file that a selection can tick, each by its path."""
+    path = source_file.source_path(VENDORS / arguments.vendor, arguments.version)
+    notes = {
+        selection.How.LIST: "",
+        selection.How.PER: "per row of the table above",
+        selection.How.INSIDE: "inside the rows of the table above",
+    }
+    for node in selection.nodes(yaml.safe_load(path.read_text())):
+        indent = "  " * len(node.above)
+        note = notes[node.how] if node.stored else "a list only, not a table"
+        print(f"{indent}{node.path:<{52 - len(indent)}}{note}")
 
 
 def main() -> None:
@@ -87,6 +108,9 @@ def main() -> None:
         return
     if arguments.step == "check":
         check.main(arguments)
+        return
+    if arguments.step == "tree":
+        print_tree(arguments)
         return
     vendor = Vendor.load(arguments.vendor)
     importlib.import_module(f"kinds.{vendor.kind}.{arguments.step}").main(vendor, arguments)
