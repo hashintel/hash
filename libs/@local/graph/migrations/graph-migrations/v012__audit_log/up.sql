@@ -1,7 +1,5 @@
 CREATE TYPE audit_actor_type AS ENUM ('user', 'machine');
 
-CREATE TYPE audit_outcome AS ENUM ('success');
-
 -- A reader that pages by `(transaction_id, ordinal)` and stays below
 -- `pg_snapshot_xmin(pg_current_snapshot())` never skips a row, because every transaction
 -- below that bound has already finished.
@@ -16,7 +14,7 @@ CREATE TABLE audit_log (
     target_kind TEXT COLLATE "C" NOT NULL,
     verb TEXT COLLATE "C" NOT NULL,
     target_id UUID,
-    outcome AUDIT_OUTCOME NOT NULL,
+    succeeded BOOLEAN NOT NULL,
     request_id UUID,
     trace_id BYTEA CHECK (length(trace_id) = 16),
     client_ip INET,
