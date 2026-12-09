@@ -95,9 +95,56 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       options,
     );
 
+    // A compiled name is always between backticks. The generated source also holds the bare spellings the SDK reads, and HashQL has to read each of them.
+    it.effect.prop(
+      "identifier_source",
+      {
+        source: pipe(
+          Ident.arbitrary(),
+          Arbitrary.map(({ source }) => JExpr.compile(source)),
+        ),
+      },
+      Effect.fnUntraced(function* ({ source }) {
+        expect.hasAssertions();
+
+        const result = yield* parse(source);
+        // oxlint-disable-next-line vitest/valid-expect -- Vitest accepts a second argument for the Rust diagnostic message.
+        expect(result.status, result.diagnostics).toBe(0);
+      }),
+      options,
+    );
+
+    it.effect.prop(
+      "path_source",
+      {
+        source: pipe(
+          Path.arbitrary(),
+          Arbitrary.map(({ source }) => JExpr.compile(source)),
+        ),
+      },
+      Effect.fnUntraced(function* ({ source }) {
+        expect.hasAssertions();
+
+        const result = yield* parse(source);
+        // oxlint-disable-next-line vitest/valid-expect -- Vitest accepts a second argument for the Rust diagnostic message.
+        expect(result.status, result.diagnostics).toBe(0);
+      }),
+      options,
+    );
+
     // The compiled forms above never hold a trailing comma, and a path writes its names between backticks, so these sources go to both parsers as written.
     it.effect.each([
       "`plain`",
+      "+",
+      "->",
+      "<=>",
+      ".",
+      "[]",
+      "+ :: -",
+      "core::.::get",
+      "core::[]::get",
+      "\u2190",
+      "`+`<T>",
       "`let`",
       "`+`",
       "`a.b`::`c-d`<`1a`>",
@@ -122,7 +169,23 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       }),
     );
 
-    it.effect.each(["``", "`a b`", "`it's`", "Box<,>", "Box<T,,>"])(
+    it.effect.each([
+      "``",
+      "`a b`",
+      "`it's`",
+      "Box<,>",
+      "Box<T,,>",
+      "+<T>",
+      "+ <T>",
+      "!<_>",
+      "[]<T>",
+      "..",
+      "[ ]",
+      "core::[",
+      "\u20AC",
+      "\u037E",
+      "!!!\u{1F3FC}",
+    ])(
       "rejected_%j",
       Effect.fnUntraced(function* (source) {
         expect.hasAssertions();

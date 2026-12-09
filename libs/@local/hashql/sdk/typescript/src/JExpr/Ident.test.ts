@@ -32,10 +32,10 @@ describe("roundtrip", () => {
 describe("identifier_grammar", () => {
   test.each(["cafe\u0301", "\u037E", "\u1FEF", "\u{1D15F}"])(
     "source_spelling_%j",
-    (source) => {
+    (name) => {
       expect.hasAssertions();
-      const value = Result.getOrThrow(Ident.decodeResult(source));
-      expect(value.value).toBe(source);
+      const value = Result.getOrThrow(Ident.decodeResult(`\`${name}\``));
+      expect(value.value).toBe(name);
       expect(
         Result.getOrThrow(Ident.decodeResult(Ident.compile(value))),
       ).toStrictEqual(value);
@@ -80,7 +80,22 @@ describe("identifier_grammar", () => {
     expect(Ident.compile(parsed)).toBe(source);
   });
 
-  test.each(["/", "+/"])("bare_slash_symbol_%j", (source) => {
+  test.each([
+    "/",
+    "+/",
+    "->",
+    "<=>",
+    "!",
+    "?",
+    "|",
+    "&",
+    ".",
+    "[]",
+    "\u2190",
+    "\u2603",
+    "+\u2190",
+    "\u{1D15F}",
+  ])("bare_operator_%j", (source) => {
     expect.hasAssertions();
     const parsed = Result.getOrThrow(Ident.decodeResult(source));
     expect(parsed).toStrictEqual({ value: source });
@@ -95,6 +110,19 @@ describe("identifier_grammar", () => {
     "1a",
     "a.b",
     "a-b",
+    "..",
+    ".+",
+    "+.",
+    "[",
+    "]",
+    "[ ]",
+    "[][]",
+    "\u037E",
+    "\u1FEF",
+    "\u20AC",
+    "\u2039",
+    "!!!\u{1F3FC}",
+    "+\u2118",
     "``",
     "`a b`",
     "`a\u00A0b`",

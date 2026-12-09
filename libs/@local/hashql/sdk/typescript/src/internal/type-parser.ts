@@ -3,7 +3,7 @@ import { Data, MutableHashSet, Option, Result, Schema, pipe } from "effect";
 
 import * as Ident from "../JExpr/Ident.js";
 import { characterClass } from "./character-class.js";
-import { canonicalIdentifier, identifier } from "./ident-parser.js";
+import { canonicalIdentifier, operatorIdentifier } from "./ident-parser.js";
 import { isStackOverflow } from "./overflow.js";
 import {
   cut,
@@ -329,16 +329,19 @@ export const makeGrammar = (construct: PathConstructors): Grammar => {
     Parser.map(Option.getOrElse((): readonly SegmentArgument[] => [])),
   );
 
-  const segment = pipe(
-    identifier,
-    Parser.and(argumentsList),
-    Parser.map(([name, args]) => construct.segment(name, args)),
-  );
-
   const typeSegment = pipe(
     canonicalIdentifier,
     Parser.and(argumentsList),
     Parser.map(([name, args]) => construct.segment(name, args)),
+  );
+
+  /** A bare operator name takes no arguments, because `<` and `>` are operator characters. */
+  const segment = Parser.choice(
+    typeSegment,
+    pipe(
+      operatorIdentifier,
+      Parser.map((name) => construct.segment(name, [])),
+    ),
   );
 
   const root = pipe(

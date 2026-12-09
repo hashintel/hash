@@ -182,7 +182,7 @@ export const arbitrary: () => Arbitrary.Arbitrary<Sample> =
 /**
  * Decodes exactly one identifier from source text.
  *
- * A word that follows Unicode XID rules and a run of operator characters can be bare or between backticks. Any other name requires backticks. Any other text, including surrounding whitespace or a bare `::` separator, fails with a {@link SchemaIssue.Issue} in the returned `Result`.
+ * A word that follows Unicode XID rules can be bare or between backticks, and so can an operator: `.`, `[]`, or a run of the ASCII characters `! # $ % & * + - / < = > ? @ \ ^ | ~` and of Unicode symbols in the general categories Sm and So. Every other name requires backticks. Any other text, including surrounding whitespace or a bare `::` separator, fails with a {@link SchemaIssue.Issue} in the returned `Result`.
  *
  * @example <caption>Decode an operator and print it back.</caption>
  * ```ts

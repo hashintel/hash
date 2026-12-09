@@ -22,9 +22,10 @@ export interface Ident {
   readonly value: string;
 }
 
+/** A character of a bare operator name: an ASCII operator character, or a math or other symbol that does not start a word. */
 export const symbolCharacter: CharacterClass = characterClass({
   name: "operator character",
-  pattern: String.raw`[!#$%&*+\-./<=>?@\\^|~\[\]]|[^\x00-\x7F](?<=\p{P}|\p{S})`,
+  pattern: String.raw`[!#$%&*+\-/<=>?@\\^|~]|(?![\x00-\x7F]|\p{XID_Start})[\p{Sm}\p{So}]`,
 });
 /** A character HashQL takes between backticks: any except whitespace, a separator, an apostrophe, a backtick, and a control, format, private-use or unassigned character. */
 export const quotedCharacter: CharacterClass = characterClass({
@@ -127,15 +128,24 @@ const quoted = pipe(
   preceded(backtick),
 );
 
+/** The access operators `.` and `[]`. Each is a whole name and never part of an operator run. */
+const accessOperator = pipe(
+  Parser.choice(token("."), token("[]")),
+  Parser.map(named),
+);
+
 /** Identifier parser for type-position names, where bare operator characters belong to the type grammar. */
 export const canonicalIdentifier: Parser.Parser<Ident, IdentReason> =
   Parser.choice(quoted, lexical);
 
-/** Prefix parser with lexical priority where Unicode classes overlap. */
+/** A bare operator name: an operator run, `.` or `[]`. */
+export const operatorIdentifier: Parser.Parser<Ident, IdentReason> =
+  Parser.choice(bareSymbol, accessOperator);
+
+/** Prefix parser for any identifier, a word before an operator where a character is both. */
 export const identifier: Parser.Parser<Ident, IdentReason> = Parser.choice(
-  quoted,
-  lexical,
-  bareSymbol,
+  canonicalIdentifier,
+  operatorIdentifier,
 );
 /** Full-consumption identifier parser, retaining offsets and semantic reasons. */
 export const completeIdentifier: Parser.Parser<
