@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   followNameChanges,
+  followNameChangesInAdHocScenario,
   nameChangeEffects,
   readCodeNames,
 } from "./code-names";
 
-import type { SDCPN } from "../types/sdcpn";
+import type { AdHocScenarioState, SDCPN } from "../types/sdcpn";
 
 /** A queue served into a typed place, in a root net that uses a component. */
 const createNet = (): SDCPN => ({
@@ -618,5 +619,78 @@ describe("nameChangeEffects", () => {
         "Lobby",
       ),
     ).toEqual({ code: 0, unrewritten: [] });
+  });
+});
+
+describe("followNameChangesInAdHocScenario", () => {
+  const value = (expression: string) => ({ expression, optimize: null });
+  const adHoc = (): AdHocScenarioState => ({
+    variables: [],
+    netParameters: [
+      {
+        parameterId: "parameter-rate",
+        ...value("parameters.service_rate * 2"),
+      },
+    ],
+    places: {
+      "place-queue": {
+        kind: "coloured",
+        variables: [],
+        rows: [],
+        sharedColumns: { wait: value("parameters.service_rate * 3") },
+      },
+      "place-served": { kind: "uncoloured", count: value("4") },
+    },
+  });
+
+  it("reads a renamed parameter by the name it has now", () => {
+    const next = createNet();
+    next.parameters[0]!.name = "rate";
+
+    const followed = followNameChangesInAdHocScenario(
+      adHoc(),
+      createNet(),
+      next,
+    );
+
+    expect(followed.netParameters).toEqual([
+      { parameterId: "parameter-rate", ...value("parameters.rate * 2") },
+    ]);
+    expect(followed.places["place-queue"]).toMatchObject({
+      sharedColumns: { wait: value("parameters.rate * 3") },
+    });
+  });
+
+  it("keys the shared columns of a place by the attribute names of its token type", () => {
+    const next = createNet();
+    next.types[0]!.elements[0]!.name = "delay";
+
+    const followed = followNameChangesInAdHocScenario(
+      adHoc(),
+      createNet(),
+      next,
+    );
+
+    expect(followed.places["place-queue"]).toMatchObject({
+      sharedColumns: { delay: value("parameters.service_rate * 3") },
+    });
+  });
+
+  it("is the scenario itself when nothing it reads was renamed, and leaves the documents as they are", () => {
+    const scenario = adHoc();
+    const previous = createNet();
+    const edited = () => {
+      const net = createNet();
+      net.transitions[0]!.name = "Attend";
+      net.places[0]!.title = "Waiting room";
+      return net;
+    };
+    const next = edited();
+
+    expect(followNameChangesInAdHocScenario(scenario, previous, next)).toBe(
+      scenario,
+    );
+    expect(next).toEqual(edited());
+    expect(scenario).toEqual(adHoc());
   });
 });
