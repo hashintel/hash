@@ -51,4 +51,11 @@ export const brunchEnv = {
   },
   stepAAccounting: "BRUNCH_STEP_A_ACCOUNTING",
   testKeepRecentTokens: "BRUNCH_TEST_KEEP_RECENT_TOKENS",
+  /**
+   * How the Petrinaut agent's build turn is shaped: `closing-commit`, the
+   * default when unset, or `three-move`, which commits the account first,
+   * changes the net through one `net_change` tool that carries its reasons,
+   * and closes with a commit of what checks showed.
+   */
+  turnShape: "BRUNCH_TURN_SHAPE",
 } as const;

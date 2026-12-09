@@ -40,11 +40,13 @@ import {
 import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
+import { selectTurnShape } from "../../shared/turn-shape.ts";
 import { useWords } from "../../shared/words.ts";
 import { useGuidance } from "./guidance.ts";
 
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
+const turnShape = selectTurnShape();
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -100,10 +102,12 @@ export function PetrinautAgent({ id }: AgentProps) {
       words,
       selection: submitted?.selection,
     },
+    turnShape,
   );
   usePetrinautTools(
     initialData
       ? {
+          netChange: { turnShape, readHistory: history },
           authorizeDraft: async (draftCallId: string) => {
             if (!latestCanonicalNetReadBefore(await history(), draftCallId))
               throw new Error(

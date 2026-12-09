@@ -11,10 +11,10 @@ import { ledgerAppendSchema, type LedgerAppend } from "./append";
 import type { NetElementAddress } from "./construction/reflections";
 
 /** A reflection of a call that is not recorded, by its index in the call, and why. */
-export interface NotRecordedReflection {
+export type NotRecordedReflection = {
   readonly reflection: number;
   readonly reason: string;
-}
+};
 
 /** The Ledger entries a `net_change` call records, or why the call is refused. */
 export type NetChangeLedgerEntries =

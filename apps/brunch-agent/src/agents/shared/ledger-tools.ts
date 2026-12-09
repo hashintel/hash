@@ -66,15 +66,17 @@ export const closesWithCommit = (history: LedgerHistory, toolCallId: string) =>
 
 /**
  * The durable `ledger_commit` over this agent's Ledger. An agent may describe
- * its entries with its own `ledgerAppendSchemaWith` schema.
+ * its entries with its own `ledgerAppendSchemaWith` schema, and the tool with
+ * its own description.
  */
 export const createLedgerCommitTool = (
   readHistory: () => Promise<LedgerHistory>,
   input: typeof ledgerAppendSchema = ledgerAppendSchema,
+  description: string = commitToolDescription,
 ) =>
   defineTool({
     name: brunchTools.ledgerCommit,
-    description: commitToolDescription,
+    description,
     input,
     output: ledgerAppendOutputSchema,
     durable: true,

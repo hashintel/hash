@@ -147,6 +147,8 @@ export const personaEnvironment = (
   const loaded = { ...loadEnv("development", appRoot, ""), ...process.env };
   loaded[brunchEnv.chatModel] = roles.brunchModel;
   loaded[brunchEnv.chatThinking] = roles.brunchThinking;
+  // Unset, the run takes the server's default, whatever a shell or env file says.
+  loaded[brunchEnv.turnShape] = roles.turnShape ?? "";
   // An explicit empty value also overrides Vite env files on backend startup.
   // Historical campaign ledgers must not gate persona requests or resumed runs.
   loaded[brunchEnv.stepAAccounting] = "";
@@ -176,6 +178,7 @@ export const personaSettingsRecord = (
 ) => ({
   brunchModel: roles.brunchModel,
   brunchThinking: roles.brunchThinking,
+  ...(roles.turnShape === undefined ? {} : { turnShape: roles.turnShape }),
   personaDriver: driver,
 });
 
@@ -968,6 +971,7 @@ if (
       host: { type: "string" },
       "brunch-model": { type: "string" },
       "brunch-thinking": { type: "string" },
+      "turn-shape": { type: "string" },
       agent: { type: "string" },
       "agent-command": { type: "string" },
       script: { type: "string" },
@@ -982,7 +986,7 @@ if (
   });
   if (values.help) {
     report(
-      `Usage: yarn brunch:persona [--case <name-or-directory>] [--host website|hash] [--objective <the person's aim>] [--initial-net <sdcpn.json>] [--brunch-model <provider/id>] [--brunch-thinking <level>] [website options] [driver options]\nDiscover cases: yarn brunch:persona --list-cases\nHosts: website (default) runs Brunch on the Petrinaut website on free ports; hash runs it in the HASH app's process editor, signed in as a seeded user, against the HASH stack you have started, with Brunch at ${hashOrigins.brunch}, which the frontend must have been started with (HASH_BRUNCH_AGENT_ORIGIN). One HASH run uses the machine at a time; each creates a process in the user's web.\nWebsite options: --route </path?search>, --interview-length quick|standard|thorough|deep.\nDefault: empty net on / (the website) or a new empty process (HASH); optional --initial-net stages a model and is not a from-scratch run. --interview-length turns on the website's Interview length at that level for the whole run; without it the run has none. --objective is a private aim for the person, phrased in their own terms; without it the person's goal comes from the case. --objective is fresh-run-only and is neither retained nor reapplied on resume, and cannot be combined with --script. Starts owned services, a fresh headed Chrome window and a browser bridge; on an interactive terminal, pauses for Enter before sending anything (--skip-recording-pause skips it). --max-messages <n> stops the run once Brunch has replied to the persona's nth message (the case's opening is not counted). --hold keeps Chrome and services open for you when the persona stops, at that limit, on persona end or when its driver exits, until Ctrl-C or closing Chrome. Defaults: Brunch ${DEFAULT_CHAT_MODEL} ${DEFAULT_CHAT_THINKING}. Native usage is retained; ordinary runs have no automatic budget cutoff. Takes free ports unless ${brunchEnv.chatPort} or ${brunchEnv.panelPort} is set, and names the panel in portless when it is installed. --initial-net also takes a retained run's evidence/net.json. Requires macOS Chrome and Brunch's provider API key. Ctrl-C here or <run>/bin/persona end stops the run at any point, stopping owned resources and retaining run data.`,
+      `Usage: yarn brunch:persona [--case <name-or-directory>] [--host website|hash] [--objective <the person's aim>] [--initial-net <sdcpn.json>] [--brunch-model <provider/id>] [--brunch-thinking <level>] [--turn-shape closing-commit|three-move] [website options] [driver options]\nDiscover cases: yarn brunch:persona --list-cases\nHosts: website (default) runs Brunch on the Petrinaut website on free ports; hash runs it in the HASH app's process editor, signed in as a seeded user, against the HASH stack you have started, with Brunch at ${hashOrigins.brunch}, which the frontend must have been started with (HASH_BRUNCH_AGENT_ORIGIN). One HASH run uses the machine at a time; each creates a process in the user's web.\nWebsite options: --route </path?search>, --interview-length quick|standard|thorough|deep.\nDefault: empty net on / (the website) or a new empty process (HASH); optional --initial-net stages a model and is not a from-scratch run. --interview-length turns on the website's Interview length at that level for the whole run; without it the run has none. --objective is a private aim for the person, phrased in their own terms; without it the person's goal comes from the case. --objective is fresh-run-only and is neither retained nor reapplied on resume, and cannot be combined with --script. Starts owned services, a fresh headed Chrome window and a browser bridge; on an interactive terminal, pauses for Enter before sending anything (--skip-recording-pause skips it). --max-messages <n> stops the run once Brunch has replied to the persona's nth message (the case's opening is not counted). --hold keeps Chrome and services open for you when the persona stops, at that limit, on persona end or when its driver exits, until Ctrl-C or closing Chrome. Defaults: Brunch ${DEFAULT_CHAT_MODEL} ${DEFAULT_CHAT_THINKING}. --turn-shape sets ${brunchEnv.turnShape} for Brunch's server; without it the server's default, closing-commit, applies and a resumed run keeps the shape it started with. Native usage is retained; ordinary runs have no automatic budget cutoff. Takes free ports unless ${brunchEnv.chatPort} or ${brunchEnv.panelPort} is set, and names the panel in portless when it is installed. --initial-net also takes a retained run's evidence/net.json. Requires macOS Chrome and Brunch's provider API key. Ctrl-C here or <run>/bin/persona end stops the run at any point, stopping owned resources and retaining run data.`,
     );
     report(
       `Driver options (use at most one of --agent, --agent-command, or --script):\n  --agent ${personaAgentPresets.join("|")}   Start that agent with the persona brief.\n  --agent-command '<shell command with {prompt}>'   Start any other agent; {prompt} becomes the quoted launch prompt.\n  --script <file>   Drive turns non-interactively from a JSON script ({ "steps": [open|say|end] }); no brief, no LLM persona, no TTY or Herdr required. --case may be omitted when the script has no \`open\` step.\n  --persona-model <model>   Passed to the --agent preset's own model flag.\n  --persona-thinking <level>   Passed to pi's --thinking (only with --agent pi).\nAgents run in a Herdr pane when HERDR_ENV=1, otherwise in this terminal. Without a driver option the launcher prints the launch prompt for you to give any agent. Drivers talk to Brunch through the browser bridge (<run>/bin/persona for agents).`,
@@ -1055,7 +1059,8 @@ if (
         values["initial-net"] ||
         values["interview-length"] ||
         values["brunch-model"] ||
-        values["brunch-thinking"]
+        values["brunch-thinking"] ||
+        values["turn-shape"]
       )
         throw new Error("--resume cannot be combined with fresh-run options");
       const selectedDriver = await resolveSelectedDriver();
@@ -1117,6 +1122,7 @@ if (
         roles: resolvePersonaRoleSettings({
           brunchModel: values["brunch-model"],
           brunchThinking: values["brunch-thinking"],
+          turnShape: values["turn-shape"],
         }),
         driver: selectedDriver?.driver ?? { kind: "external" },
         script: selectedDriver?.script,

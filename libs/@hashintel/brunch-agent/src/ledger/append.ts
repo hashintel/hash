@@ -20,7 +20,13 @@ const entityUpdateRouteSchema = v.pipe(
   ),
 );
 
-const ledgerEntrySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
+const ledgerEntrySchemaWith = ({
+  origin,
+  reflection,
+}: {
+  origin: typeof originSchema;
+  reflection: typeof reflectionSchema;
+}) =>
   v.pipe(
     v.union([
       v.strictTuple([v.literal("entity/create"), entitySchemaWith({ origin })]),
@@ -29,7 +35,7 @@ const ledgerEntrySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
         entityUpdateSchemaWith({ origin }),
       ]),
       v.strictTuple([v.literal("claim/create"), claimSchemaWith({ origin })]),
-      v.strictTuple([v.literal("reflection/create"), reflectionSchema]),
+      v.strictTuple([v.literal("reflection/create"), reflection]),
       v.strictTuple([v.literal("obligation/create"), obligationSchema]),
     ]),
     v.description(
@@ -39,6 +45,7 @@ const ledgerEntrySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
 
 export const ledgerEntrySchema = ledgerEntrySchemaWith({
   origin: originSchema,
+  reflection: reflectionSchema,
 });
 
 export type LedgerEntry = v.InferOutput<typeof ledgerEntrySchema>;
@@ -109,19 +116,22 @@ const localReferenceProblem = (entries: LedgerEntry[]): string | undefined => {
 };
 
 /**
- * A Ledger batch schema whose entries describe origin with `origin`. It
- * accepts exactly the batches {@link ledgerAppendSchema} does; only the
- * descriptions a model reads differ.
+ * A Ledger batch schema whose entries describe origin with `origin`, and
+ * reflections as `reflection` does. It accepts exactly the batches
+ * {@link ledgerAppendSchema} does; only the descriptions a model reads
+ * differ.
  */
 export const ledgerAppendSchemaWith = ({
   origin,
+  reflection = reflectionSchema,
 }: {
   origin: typeof originSchema;
+  reflection?: typeof reflectionSchema;
 }) =>
   v.pipe(
     v.strictObject({
       entries: v.pipe(
-        v.array(ledgerEntrySchemaWith({ origin })),
+        v.array(ledgerEntrySchemaWith({ origin, reflection })),
         v.rawCheck(({ dataset, addIssue }) => {
           if (!dataset.typed) return;
           const message = localReferenceProblem(dataset.value);

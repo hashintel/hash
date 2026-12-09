@@ -4,13 +4,16 @@ import { readFile } from "node:fs/promises";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { netChangeToolNames } from "@hashintel/brunch-agent";
+
 /**
  * Everything the Petrinaut agent puts in front of the model in a
  * document-bound conversation, as digests: the system text, each mounted tool
  * with its description and input JSON Schema in mount order, the instructions,
  * and each skill's `SKILL.md` and resources. The committed file snapshot was
  * captured from the agent before the turn-shape setting existed, so with the
- * setting off the agent must reproduce it exactly.
+ * setting off the agent must reproduce it exactly. With it on, the surface is
+ * captured beside it, and its shape is checked here.
  */
 
 type MountedSkill = { readonly name: string } & Record<string, unknown>;
@@ -72,7 +75,7 @@ const inputJsonSchema = (input: unknown): unknown => {
   const standard = input["~standard"];
   if (isRecord(standard) && standard.vendor === "valibot") {
     const { $schema: _schema, ...jsonSchema } = toJsonSchema(
-      input as Parameters<typeof toJsonSchema>[0],
+      input as unknown as Parameters<typeof toJsonSchema>[0],
       { errorMode: "ignore" },
     );
     return jsonSchema;
@@ -104,24 +107,25 @@ const skillFiles = {
   ],
 } as const;
 
-const fileDigests = async (name: keyof typeof skillFiles) =>
-  Object.fromEntries(
-    await Promise.all(
-      skillFiles[name].map(async (path) => [
-        path,
-        digest(
-          await readFile(
-            new URL(`./skills/${name}/${path}`, import.meta.url),
-            "utf8",
-          ),
-        ),
-      ]),
-    ),
-  );
+const fileDigests = async (
+  name: keyof typeof skillFiles,
+): Promise<Record<string, string>> => {
+  const entries: [string, string][] = [];
+  for (const path of skillFiles[name]) {
+    const content: string = await readFile(
+      new URL(`./skills/${name}/${path}`, import.meta.url),
+      "utf8",
+    );
+    entries.push([path, digest(content)]);
+  }
+  return Object.fromEntries(entries);
+};
 
 /** The model-facing surface of one render of the agent. */
 const renderSurface = async () => {
   const { PetrinautAgent } = await import("./agent.ts");
+  // Flue agents are functions named as components.
+  // eslint-disable-next-line new-cap
   const system = PetrinautAgent({ id: "surface" });
   return {
     system: digest(system),
@@ -132,11 +136,24 @@ const renderSurface = async () => {
       input: digest(inputJsonSchema(input) ?? null),
     })),
     skills: await Promise.all(
-      mounted.skills.map(async (skill) => ({
-        name: skill.name,
-        packaged: skill.packaged === true,
-        files: await fileDigests(skill.name as keyof typeof skillFiles),
-      })),
+      mounted.skills.map(async (skill) =>
+        skill.packaged === true
+          ? {
+              name: skill.name,
+              packaged: true,
+              files: await fileDigests(skill.name as keyof typeof skillFiles),
+            }
+          : {
+              name: skill.name,
+              packaged: false,
+              instructions: digest(skill.instructions),
+              files: Object.fromEntries(
+                Object.entries(isRecord(skill.files) ? skill.files : {}).map(
+                  ([path, content]) => [path, digest(content)],
+                ),
+              ),
+            },
+      ),
     ),
   };
 };
@@ -146,14 +163,75 @@ beforeEach(() => {
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("BRUNCH_CHAT_MODEL", "");
   vi.stubEnv("BRUNCH_CHAT_THINKING", "");
+  vi.stubEnv("BRUNCH_TURN_SHAPE", "");
   mounted.skills.length = 0;
   mounted.tools.length = 0;
   mounted.instructions.length = 0;
 });
 afterEach(() => vi.unstubAllEnvs());
 
-test("the agent puts the captured model-facing surface in front of the model", async () => {
-  await expect(
-    `${JSON.stringify(await renderSurface(), null, 2)}\n`,
-  ).toMatchFileSnapshot("./__snapshots__/model-surface.closing-commit.json");
+test.each(["", "closing-commit"])(
+  "with the turn shape set to %j, the agent puts the captured model-facing surface in front of the model",
+  async (turnShape) => {
+    vi.stubEnv("BRUNCH_TURN_SHAPE", turnShape);
+    await expect(
+      `${JSON.stringify(await renderSurface(), null, 2)}\n`,
+    ).toMatchFileSnapshot("./__snapshots__/model-surface.closing-commit.json");
+  },
+);
+
+test("a three-move turn swaps the net-change tools for net_change in their place, and only the turn's passages change", async () => {
+  const closing = await renderSurface();
+  vi.resetModules();
+  mounted.skills.length = 0;
+  mounted.tools.length = 0;
+  mounted.instructions.length = 0;
+  vi.stubEnv("BRUNCH_TURN_SHAPE", "three-move");
+  const threeMove = await renderSurface();
+  await expect(`${JSON.stringify(threeMove, null, 2)}\n`).toMatchFileSnapshot(
+    "./__snapshots__/model-surface.three-move.json",
+  );
+
+  const changeNames: ReadonlySet<string> = new Set(netChangeToolNames);
+  const first = closing.tools.findIndex(({ name }) => changeNames.has(name));
+  const kept = closing.tools.filter(({ name }) => !changeNames.has(name));
+  const byName = (name: string) =>
+    kept.find((tool) => tool.name === name) ?? { name };
+  expect(threeMove.tools.map(({ name }) => name)).toEqual([
+    ...kept.slice(0, first).map(({ name }) => name),
+    "net_change",
+    ...kept.slice(first).map(({ name }) => name),
+  ]);
+  // Every other tool reads as it did, but ledger_commit's text.
+  expect(
+    threeMove.tools.filter(
+      ({ name }) => name !== "net_change" && name !== "ledger_commit",
+    ),
+  ).toEqual(
+    kept
+      .filter(({ name }) => name !== "ledger_commit")
+      .map(({ name }) => byName(name)),
+  );
+  const commit = (surface: typeof closing) =>
+    surface.tools.find(({ name }) => name === "ledger_commit");
+  expect(commit(threeMove)?.description).not.toBe(commit(closing)?.description);
+  expect(commit(threeMove)?.input).not.toBe(commit(closing)?.input);
+  expect(threeMove.system).not.toBe(closing.system);
+  expect(threeMove.instructions).toEqual(closing.instructions);
+  expect(
+    threeMove.skills.map(({ name, packaged }) => ({ name, packaged })),
+  ).toEqual([
+    { name: "eliciting", packaged: true },
+    { name: "modelling", packaged: false },
+    { name: "petrinaut", packaged: false },
+  ]);
+  // The variant skills carry their packaged resources unchanged.
+  for (const skill of threeMove.skills.slice(1))
+    expect(skill.files).toEqual(
+      Object.fromEntries(
+        Object.entries(
+          closing.skills.find(({ name }) => name === skill.name)?.files ?? {},
+        ).filter(([path]) => path !== "SKILL.md"),
+      ),
+    );
 });

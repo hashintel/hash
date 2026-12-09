@@ -1,0 +1,125 @@
+{
+  "system": "a28dae6b9812c4ec",
+  "instructions": [],
+  "tools": [
+    {
+      "name": "ledger_commit",
+      "description": "934814fb04bcb309",
+      "input": "a8bb7227670cc777"
+    },
+    {
+      "name": "ledger_compile",
+      "description": "571daaba862b229a",
+      "input": "ff1b2d8857c8e4a2"
+    },
+    {
+      "name": "offer_answers",
+      "description": "b705884d97160190",
+      "input": "0882f59b7a4cca7e"
+    },
+    {
+      "name": "draft_petrinaut_experiment",
+      "description": "401b4e35abcc673f",
+      "input": "cca60e3cf9b8a8f0"
+    },
+    {
+      "name": "net_change",
+      "description": "227a3e5383e88492",
+      "input": "873e9fe9cf1a6050"
+    },
+    {
+      "name": "updatePlacePosition",
+      "description": "d2f34f104668d94a",
+      "input": "3f90209ec03789b4"
+    },
+    {
+      "name": "updateTransitionPosition",
+      "description": "ea9ec07c09bfae5b",
+      "input": "2cea78b2981d990c"
+    },
+    {
+      "name": "updateComponentInstancePosition",
+      "description": "e3b477ab65a4eac5",
+      "input": "ce857919b6d10322"
+    },
+    {
+      "name": "commitNodePositions",
+      "description": "af526af7b0302708",
+      "input": "2f1703f2543a7e1b"
+    },
+    {
+      "name": "applyAutoLayout",
+      "description": "e314cc4976d96e35",
+      "input": "73bfae1d115a8159"
+    },
+    {
+      "name": "getLatestNetDefinition",
+      "description": "c84da55e264c3cec",
+      "input": "816da94d334adbff"
+    },
+    {
+      "name": "getNetCompilationErrors",
+      "description": "7e68693f41a1de04",
+      "input": "5893590b559296df"
+    },
+    {
+      "name": "readPetrinautDoc",
+      "description": "8f2bcd608ac5547c",
+      "input": "292c68807dbbb731"
+    },
+    {
+      "name": "createExperiment",
+      "description": "f6ed56fc83981827",
+      "input": "719d8626f806e2a8"
+    },
+    {
+      "name": "readNetOutline",
+      "description": "24e26ab672de847c",
+      "input": "ff1b2d8857c8e4a2"
+    },
+    {
+      "name": "readNetStructure",
+      "description": "2846a9bbacfce7d3",
+      "input": "ff1b2d8857c8e4a2"
+    },
+    {
+      "name": "query_basis",
+      "description": "3a01b0076fc47cb8",
+      "input": "24ac7ccf1524f0ae"
+    },
+    {
+      "name": "ping",
+      "description": "7ab7f3e504316a49",
+      "input": "eb4ddfe869e5395d"
+    }
+  ],
+  "skills": [
+    {
+      "name": "eliciting",
+      "packaged": true,
+      "files": {
+        "SKILL.md": "6bfd116590f7a641"
+      }
+    },
+    {
+      "name": "modelling",
+      "packaged": false,
+      "instructions": "a8d44ee7bfb3a9dc",
+      "files": {
+        "references/checks.md": "fd0a153c30623ba9",
+        "references/experiment-configuration.md": "5319989690d6baad",
+        "references/mapping.md": "11c6ce9c349c9bf7"
+      }
+    },
+    {
+      "name": "petrinaut",
+      "packaged": false,
+      "instructions": "af4dfe8d8af45b82",
+      "files": {
+        "references/docs.md": "4beeea0229c62e04",
+        "references/examples.md": "b730178da1a59a19",
+        "references/experiments.md": "0432c75ac29068b1"
+      }
+    }
+  ]
+}

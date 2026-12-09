@@ -22,6 +22,7 @@ export {
   isRefusedLedgerCommit,
   latestLedgerTurnId,
   ledgerAppendOutputSchema,
+  type LedgerAppendOutput,
   prepareAppend,
   type FoldedLedger,
   type LedgerHistory,
@@ -43,8 +44,11 @@ export {
   entityKindSchema,
 } from "./ledger/elicitation/entities";
 export {
+  reflectionDescriptions,
   reflectionSchema,
+  reflectionSchemaWith,
   type NetElementAddress,
+  type ReflectionDescriptions,
 } from "./ledger/construction/reflections";
 export {
   originSchemaWith,

@@ -12,13 +12,24 @@ import {
   DEFAULT_CHAT_THINKING,
   STEP_A_MODEL_ID,
 } from "../../../src/shared/chat-model.ts";
+import { isTurnShape, type TurnShape } from "../../../src/shared/turn-shape.ts";
 
 import type { ThinkingLevel } from "@flue/runtime";
 
-/** Brunch's own model; the persona agent chooses its model through its harness. */
+/**
+ * Brunch's own model, and the shape of its turns when the run sets one; the
+ * persona agent chooses its model through its harness.
+ */
 export type PersonaRoleSettings = {
   brunchModel: string;
   brunchThinking: ThinkingLevel;
+  turnShape?: TurnShape;
+};
+
+const resolveTurnShape = (value: string | undefined) => {
+  if (value === undefined) return {};
+  if (!isTurnShape(value)) throw new Error(`Unsupported turn shape ${value}`);
+  return { turnShape: value };
 };
 
 const catalog = () => {
@@ -55,13 +66,18 @@ export const resolvePersonaRoleSettings = (
   input: {
     brunchModel?: string;
     brunchThinking?: string;
+    turnShape?: string;
   } = {},
 ): PersonaRoleSettings => {
   const brunch = resolveRoleSelection(
     input.brunchModel ?? DEFAULT_CHAT_MODEL,
     input.brunchThinking ?? DEFAULT_CHAT_THINKING,
   );
-  return { brunchModel: brunch.specifier, brunchThinking: brunch.thinking };
+  return {
+    brunchModel: brunch.specifier,
+    brunchThinking: brunch.thinking,
+    ...resolveTurnShape(input.turnShape),
+  };
 };
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -78,6 +94,9 @@ export const roleSettingsFromRun = (config: unknown): PersonaRoleSettings => {
     return {
       brunchModel: config.brunchModel,
       brunchThinking: config.brunchThinking,
+      ...resolveTurnShape(
+        typeof config.turnShape === "string" ? config.turnShape : undefined,
+      ),
     };
   }
   if (config.model === STEP_A_MODEL_ID) {
