@@ -5,6 +5,9 @@
  * commit. Every model-facing tool output and the history are written to the
  * observation directory before any assertion runs.
  *
+ * A second exchange reads the Ledger back; its first request carries the
+ * Ledger the first exchange recorded beside the user's message, its later
+ * request the same, and the first message unchanged.
  * `THREE_MOVE_PHASE=build` runs the turn with `BRUNCH_TURN_SHAPE=three-move`;
  * `THREE_MOVE_PHASE=fold` opens the same conversation with the setting unset
  * and compiles the Ledger, to show the fold reads it the same way.
@@ -90,6 +93,20 @@ const toolOutput = (context: TranscriptContext, toolCallId: string) => {
     return { unparsed: text, isError: result.isError };
   }
 };
+
+/** The user's messages as the model's request carries them. */
+const userTexts = (context: TranscriptContext) =>
+  context.messages.flatMap((message) =>
+    message.role !== "user"
+      ? []
+      : [
+          typeof message.content === "string"
+            ? message.content
+            : message.content
+                .flatMap((part) => (part.type === "text" ? [part.text] : []))
+                .join(""),
+        ],
+  );
 
 const identity = {
   actorKey: "three-move-owner",
@@ -224,7 +241,10 @@ const ledgerOf = async () =>
 try {
   if (phase === "build") {
     steps.push(
-      () => calls(["read-1", "getLatestNetDefinition", {}]),
+      (context) => {
+        observed.firstRequestUserTexts = userTexts(context);
+        return calls(["read-1", "getLatestNetDefinition", {}]);
+      },
       // The account, committed beside a change that cites the claim it records.
       (context) => {
         observed.read1 = toolOutput(context, "read-1");
@@ -370,10 +390,12 @@ try {
     steps.push(
       (context) => {
         observed.closing = toolOutput(context, "closing");
+        observed.secondRequestUserTexts = userTexts(context);
         return calls(["compile-on", "ledger_compile", {}]);
       },
       (context) => {
         observed.compileOn = toolOutput(context, "compile-on");
+        observed.secondLaterUserTexts = userTexts(context);
         return fauxAssistantMessage([fauxText("Read back.")]);
       },
     );
@@ -381,12 +403,43 @@ try {
       await client.send({ message: { kind: "user", body: "Read it back." } }),
     );
     save("observed-build", observed);
+    // The second message carries the Ledger the first exchange recorded, and
+    // the first reads as it did in the first request.
+    // The turn's later request carries the same messages, byte for byte.
+    assert.deepEqual(
+      observed.secondLaterUserTexts,
+      observed.secondRequestUserTexts,
+    );
+    const [first, second] = observed.secondRequestUserTexts as string[];
+    assert.deepEqual(observed.firstRequestUserTexts, [first]);
+    assert.equal(first, "Clerks serve the queue at one desk.");
+    assert.equal(
+      second,
+      [
+        "Read it back.",
+        "",
+        '<ledger-view revision="3">',
+        "The system supplied this view; it lists what the Ledger holds before this message.",
+        "",
+        "Entities (id · name · kind):",
+        "e1 · Desk · location",
+        "",
+        "Current claims (id · origin, status · text):",
+        "c1 · stated, confirmed · Clerks serve the queue at one desk.",
+        "",
+        "Open questions and gaps (id · text):",
+        "</ledger-view>",
+      ].join("\n"),
+    );
   } else {
     const built = JSON.parse(
       readFileSync(join(directory, "observed-build.json"), "utf8"),
     ) as { fold: unknown; compileOn: unknown };
     steps.push(
-      () => calls(["compile-off", "ledger_compile", {}]),
+      (context) => {
+        observed.offRequestUserTexts = userTexts(context);
+        return calls(["compile-off", "ledger_compile", {}]);
+      },
       (context) => {
         observed.compileOff = toolOutput(context, "compile-off");
         return fauxAssistantMessage([fauxText("Read back.")]);
@@ -408,6 +461,15 @@ try {
     save("observed-fold", observed);
     assert.deepEqual(observed.fold, built.fold);
     assert.deepEqual(observed.compileOff, built.compileOn);
+    // With the setting off, no message carries a view. Flue renders the
+    // changed tool surface as signals after the person's messages.
+    const offTexts = observed.offRequestUserTexts as string[];
+    assert.deepEqual(offTexts.slice(0, 3), [
+      "Clerks serve the queue at one desk.",
+      "Read it back.",
+      "Read it again.",
+    ]);
+    assert(offTexts.every((text) => !text.includes("<ledger-view")));
   }
   process.stdout.write("THREE_MOVE_TURN_PASS\n");
 } finally {

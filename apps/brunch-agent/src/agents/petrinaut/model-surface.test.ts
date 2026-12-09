@@ -30,6 +30,7 @@ const mounted = vi.hoisted(() => ({
   tools: [] as MountedTool[],
   instructions: [] as string[],
   starts: [] as unknown[],
+  finishes: [] as unknown[],
   projections: [] as ContextProjection[],
 }));
 
@@ -38,6 +39,7 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
   useContextProjection: (projection: ContextProjection) =>
     mounted.projections.push(projection),
   useAgentStart: (run: unknown) => mounted.starts.push(run),
+  useAgentFinish: (run: unknown) => mounted.finishes.push(run),
   useInitialData: () => ({
     binding: { conversationId: "conversation", documentId: "document" },
   }),
@@ -173,6 +175,7 @@ beforeEach(() => {
   mounted.tools.length = 0;
   mounted.instructions.length = 0;
   mounted.starts.length = 0;
+  mounted.finishes.length = 0;
   mounted.projections.length = 0;
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -249,17 +252,18 @@ const userEntry = {
 } as const;
 
 // The kept words declare one start hook whatever the shape; a three-move
-// turn adds the one that reads history for the Ledger view.
+// turn adds a start and a finish hook that read history for the Ledger view.
 test.each([
-  ["", 1],
-  ["closing-commit", 1],
-  ["three-move", 2],
+  ["", 1, 0],
+  ["closing-commit", 1, 0],
+  ["three-move", 2, 1],
 ])(
-  "with the turn shape set to %j, the agent declares %i start hook(s), and a user message carries no block before one has run",
-  async (turnShape, starts) => {
+  "with the turn shape set to %j, the agent declares %i start and %i finish hook(s), and a user message carries no block before one has run",
+  async (turnShape, starts, finishes) => {
     vi.stubEnv("BRUNCH_TURN_SHAPE", turnShape);
     await renderSurface();
     expect(mounted.starts).toHaveLength(starts);
+    expect(mounted.finishes).toHaveLength(finishes);
     const [projection] = mounted.projections;
     expect(projection?.([userEntry])).toEqual([userEntry]);
   },

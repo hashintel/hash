@@ -183,9 +183,12 @@ export type BrunchContextProjectionOptions = {
   observe?: (entries: readonly ContextProjectionEntry[]) => void;
   /**
    * The host's blocks for the user's message with this entry ID, appended to
-   * what the model reads of it.
+   * what the model reads of it; `newest` marks the request's last user message.
    */
-  hostContext?: (messageId: string) => readonly string[];
+  hostContext?: (
+    messageId: string,
+    position: { newest: boolean },
+  ) => readonly string[];
 };
 
 /**
@@ -197,10 +200,18 @@ export const createBrunchContextProjection =
   (entries) => {
     options.observe?.(entries);
     const readBackIndex = readBackEntryIndex(entries);
+    const newestUserIndex = entries.findLastIndex(
+      ({ message }) => message.role === "user",
+    );
     return entries.map((entry, entryIndex) => {
       switch (entry.message.role) {
         case "user":
-          return projectUserBody(entry, options.hostContext?.(entry.id) ?? []);
+          return projectUserBody(
+            entry,
+            options.hostContext?.(entry.id, {
+              newest: entryIndex === newestUserIndex,
+            }) ?? [],
+          );
         case "signal":
           return projectCommentSignal(entry);
         default:

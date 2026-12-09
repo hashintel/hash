@@ -32,30 +32,61 @@ const isUserWords = (message: LedgerHistoryMessage) =>
 
 /**
  * Process-local, one per agent module like the net view tracker: each
- * conversation instance's blocks by message ID. It caches `hostContextFor`
- * and is never the source; a block computed after a restart is the one
- * computed at delivery. Each delivery fills every user message that lacks
- * an entry, with one fold of the history before it, so a restart heals at
- * the next delivery. A message without an entry projects without blocks.
+ * conversation instance's blocks by message ID, and the blocks the next
+ * message will get. It caches `hostContextFor` and is never the source.
+ *
+ * Flue builds a turn's first request before its start hooks run, so the
+ * blocks for a new message must be known before it arrives. They are: the
+ * Ledger a message sees is the one the previous response left. `refresh`, at
+ * the end of each response, folds the history once into the next message's
+ * blocks; the projection pins them to the newest message on first sight.
+ * `fill`, at each delivery, folds the history before the newest message into
+ * its blocks, and before any earlier message that has none, so a pin made
+ * stale by a restart or by a response that ended without refreshing holds
+ * only until the turn's next request. A message with nothing pinned or
+ * filled projects without blocks.
  */
 export const createHostContextTracker = () => {
-  const instances = new Map<string, Map<string, readonly string[]>>();
+  const instances = new Map<
+    string,
+    { next?: readonly string[]; byMessage: Map<string, readonly string[]> }
+  >();
+  const instance = (instanceId: string) => {
+    const known = instances.get(instanceId) ?? { byMessage: new Map() };
+    instances.set(instanceId, known);
+    return known;
+  };
   return {
+    refresh: (instanceId: string, history: LedgerHistory): void => {
+      instance(instanceId).next = hostContextFor({ historyBefore: history });
+    },
     fill: (instanceId: string, history: LedgerHistory): void => {
-      const known =
-        instances.get(instanceId) ?? new Map<string, readonly string[]>();
-      instances.set(instanceId, known);
+      const { byMessage } = instance(instanceId);
+      const newest = history.messages.findLastIndex(isUserWords);
       for (const [index, message] of history.messages.entries())
-        if (isUserWords(message) && !known.has(message.id))
-          known.set(
+        if (
+          isUserWords(message) &&
+          (index === newest || !byMessage.has(message.id))
+        )
+          byMessage.set(
             message.id,
             hostContextFor({
               historyBefore: { messages: history.messages.slice(0, index) },
             }),
           );
     },
-    blocks: (instanceId: string, messageId: string): readonly string[] =>
-      instances.get(instanceId)?.get(messageId) ?? [],
+    blocks: (
+      instanceId: string,
+      messageId: string,
+      { newest }: { newest: boolean },
+    ): readonly string[] => {
+      const known = instances.get(instanceId);
+      const blocks = known?.byMessage.get(messageId);
+      if (blocks !== undefined) return blocks;
+      if (!newest || known?.next === undefined) return [];
+      known.byMessage.set(messageId, known.next);
+      return known.next;
+    },
   };
 };
 

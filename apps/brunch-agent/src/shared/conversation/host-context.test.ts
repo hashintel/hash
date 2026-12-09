@@ -134,11 +134,65 @@ const withFourthTurn: LedgerHistory = {
   ],
 };
 
+const instanceId = "conversation";
+
+/** The index just past each user message of the user's own words. */
+const userTurnEnds = (history: LedgerHistory) =>
+  history.messages.flatMap((message, index) =>
+    message.role === "user" ? [index + 1] : [],
+  );
+
+/**
+ * Drive a tracker as the agent does, one delivery at a time: the turn's first
+ * request (which pins), the start hook's fill, the turn's later requests, and
+ * the finish hook's refresh at the end of the response, unless `withoutFinish`
+ * names the delivery whose response ended without it. Returns the user
+ * messages' projected text in each request.
+ */
+const drive = (
+  history: LedgerHistory,
+  { withoutFinish }: { withoutFinish?: number } = {},
+) => {
+  const tracker = createHostContextTracker();
+  const project = (end: number) =>
+    projectedUserText(
+      { messages: history.messages.slice(0, end) },
+      (messageId, position) => tracker.blocks(instanceId, messageId, position),
+    );
+  const ends = userTurnEnds(history);
+  const requests = ends.map((end, delivery) => {
+    const first = project(end);
+    tracker.fill(instanceId, { messages: history.messages.slice(0, end) });
+    const later = project(end);
+    const nextTurn = ends[delivery + 1];
+    const settled = {
+      messages:
+        nextTurn === undefined
+          ? history.messages
+          : history.messages.slice(0, nextTurn - 1),
+    };
+    if (delivery !== withoutFinish) tracker.refresh(instanceId, settled);
+    return { first, later };
+  });
+  return { tracker, requests };
+};
+
 const filled = (history: LedgerHistory) => {
   const tracker = createHostContextTracker();
-  tracker.fill("conversation", history);
-  return (messageId: string) => tracker.blocks("conversation", messageId);
+  tracker.fill(instanceId, history);
+  return (messageId: string) =>
+    tracker.blocks(instanceId, messageId, { newest: false });
 };
+
+const prefixFold = (history: LedgerHistory, messageId: string) =>
+  hostContextFor({
+    historyBefore: {
+      messages: history.messages.slice(
+        0,
+        history.messages.findIndex(({ id }) => id === messageId),
+      ),
+    },
+  });
 
 test("each user message carries the view of the Ledger before it; the first carries none", () => {
   const blocks = filled(threeTurns);
@@ -156,29 +210,42 @@ test("each user message carries the view of the Ledger before it; the first carr
   expect(blocks("comments-1")).toEqual([]);
 });
 
+test("the view pinned on a turn's first request is the prefix fold, and later requests carry it unchanged", () => {
+  const { tracker, requests } = drive(withFourthTurn);
+  for (const { first, later } of requests) expect(later).toEqual(first);
+  for (const id of ["user-1", "user-2", "user-3", "user-4"])
+    expect(tracker.blocks(instanceId, id, { newest: false })).toEqual(
+      prefixFold(withFourthTurn, id),
+    );
+  expect(requests[1]?.first[1]?.[1]).toContain('<ledger-view revision="1">');
+});
+
 test("a fresh cache gives the same blocks, byte for byte, as one filled turn by turn", () => {
-  const turnByTurn = createHostContextTracker();
-  for (const end of [1, 3, 6])
-    turnByTurn.fill("conversation", {
-      messages: threeTurns.messages.slice(0, end),
-    });
+  const { tracker } = drive(threeTurns);
   const fresh = filled(threeTurns);
   for (const id of ["user-1", "user-2", "user-3"])
-    expect(turnByTurn.blocks("conversation", id)).toEqual(fresh(id));
+    expect(tracker.blocks(instanceId, id, { newest: false })).toEqual(
+      fresh(id),
+    );
+});
+
+test("after a response that ended without refreshing, the next turn's first request carries a stale view and its later requests the true one", () => {
+  const { requests } = drive(withFourthTurn, { withoutFinish: 1 });
+  const third = requests[2];
+  expect(third?.first[2]?.[1]).toContain('<ledger-view revision="1">');
+  expect(third?.later[2]?.[1]).toContain('<ledger-view revision="2">');
+  expect(third?.later.slice(0, 2)).toEqual(third?.first.slice(0, 2));
+  expect(requests[3]?.first).toEqual(requests[3]?.later);
 });
 
 test("every block is the seam's result for the history before its message", () => {
   const blocks = filled(withFourthTurn);
-  withFourthTurn.messages.forEach((message, index) => {
-    if (message.role !== "user") return;
-    expect(blocks(message.id)).toEqual(
-      hostContextFor({
-        historyBefore: { messages: withFourthTurn.messages.slice(0, index) },
-      }),
-    );
-  });
+  for (const message of withFourthTurn.messages)
+    if (message.role === "user")
+      expect(blocks(message.id)).toEqual(
+        prefixFold(withFourthTurn, message.id),
+      );
 });
-
 const entriesOf = (history: LedgerHistory): ContextProjectionEntry[] =>
   history.messages.map((message) =>
     message.role === "user"
@@ -230,7 +297,9 @@ const entriesOf = (history: LedgerHistory): ContextProjectionEntry[] =>
 
 const projectedUserText = (
   history: LedgerHistory,
-  hostContext: ((messageId: string) => readonly string[]) | undefined,
+  hostContext:
+    | ((messageId: string, position: { newest: boolean }) => readonly string[])
+    | undefined,
 ) =>
   createBrunchContextProjection(hostContext ? { hostContext } : {})(
     entriesOf(history),
@@ -241,25 +310,21 @@ const projectedUserText = (
   );
 
 test("after a fourth turn, the first three user messages project unchanged, byte for byte", () => {
-  const tracker = createHostContextTracker();
-  const hostContext = (messageId: string) =>
-    tracker.blocks("conversation", messageId);
-  tracker.fill("conversation", threeTurns);
-  const before = projectedUserText(threeTurns, hostContext);
-  tracker.fill("conversation", withFourthTurn);
-  const after = projectedUserText(withFourthTurn, hostContext);
-  expect(after.slice(0, 3)).toEqual(before);
-  expect(before[0]).toEqual([
+  const { requests } = drive(withFourthTurn);
+  const third = requests[2]?.later ?? [];
+  const fourth = requests[3]?.first ?? [];
+  expect(fourth.slice(0, 3)).toEqual(third);
+  expect(third[0]).toEqual([
     "user-1",
     "About 45 calls an hour reach the desk.",
   ]);
-  expect(before[1]?.[1]).toMatch(
+  expect(third[1]?.[1]).toMatch(
     /^Actually it is closer to 50\.\n\n<ledger-view revision="1">\n/,
   );
-  expect(after[3]?.[1]).toContain('<ledger-view revision="3">');
+  expect(fourth[3]?.[1]).toContain('<ledger-view revision="3">');
 });
 
-test("a message without a cached view, or with the view off, projects without a block", () => {
+test("a message with no view pinned or filled, or with the view off, projects without a block", () => {
   const off = projectedUserText(threeTurns, undefined);
   expect(off.map(([, text]) => text)).toEqual([
     "About 45 calls an hour reach the desk.",
@@ -268,8 +333,22 @@ test("a message without a cached view, or with the view off, projects without a 
   ]);
   const empty = createHostContextTracker();
   expect(
-    projectedUserText(threeTurns, (messageId) =>
-      empty.blocks("conversation", messageId),
+    projectedUserText(threeTurns, (messageId, position) =>
+      empty.blocks(instanceId, messageId, position),
     ),
   ).toEqual(off);
+});
+
+test("only the newest user message takes the pending view; earlier ones without a view stay bare", () => {
+  const tracker = createHostContextTracker();
+  tracker.refresh(instanceId, {
+    messages: withFourthTurn.messages.slice(0, -1),
+  });
+  const projected = projectedUserText(withFourthTurn, (messageId, position) =>
+    tracker.blocks(instanceId, messageId, position),
+  );
+  expect(projected.slice(0, 3)).toEqual(
+    projectedUserText(threeTurns, undefined),
+  );
+  expect(projected[3]?.[1]).toContain('<ledger-view revision="3">');
 });

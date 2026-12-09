@@ -8,6 +8,7 @@
  */
 
 import {
+  useAgentFinish,
   useAgentStart,
   useContextProjection,
   useDelivery,
@@ -95,17 +96,21 @@ export function PetrinautAgent({ id }: AgentProps) {
   // Ledger as it stood before each of the user's messages beside it, with
   // the IDs a correction or a partial answer refers to.
   const withLedgerView = turnShape === "three-move";
-  if (withLedgerView)
+  if (withLedgerView) {
     useAgentStart(async () => {
       hostContextTracker.fill(id, await history());
     });
+    useAgentFinish(async () => {
+      hostContextTracker.refresh(id, await history());
+    });
+  }
   useContextProjection(
     createBrunchContextProjection({
       observe: (entries) => netViewTracker.observe(id, entries),
       ...(withLedgerView
         ? {
-            hostContext: (messageId: string) =>
-              hostContextTracker.blocks(id, messageId),
+            hostContext: (messageId: string, position: { newest: boolean }) =>
+              hostContextTracker.blocks(id, messageId, position),
           }
         : {}),
     }),
