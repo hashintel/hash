@@ -2,16 +2,19 @@ import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows"
 
 import type { GraphApi } from "../../graph/context-types";
 import type { User } from "../../graph/knowledge/system-types/user";
+import type { FileStorageProvider } from "@local/hash-backend-utils/file-storage";
 import type { CancelInferEntitiesWebsocketRequestMessage } from "@local/hash-isomorphic-utils/ai-inference-types";
 import type { Client } from "@temporalio/client";
 
 export const handleCancelInferEntitiesRequest = async ({
   graphApiClient,
+  storageProvider,
   temporalClient,
   message,
   user,
 }: {
   graphApiClient: GraphApi;
+  storageProvider: FileStorageProvider;
   temporalClient: Client;
   message: Omit<CancelInferEntitiesWebsocketRequestMessage, "cookie">;
   user: User;
@@ -22,6 +25,7 @@ export const handleCancelInferEntitiesRequest = async ({
     userAuthentication: { actorId: user.accountId },
     flowRunEntityId,
     graphApiClient,
+    storageProvider,
     temporalClient,
   });
 

@@ -42,6 +42,7 @@ export const getRecordOfFlowRun = (
     const flowRunOfEntity = await getFlowRunEntityWithWorkflowId({
       flowRunEntityId: flowRun.flowRunEntityId,
       graphApiClient: context.dataSources.graphApi,
+      storageProvider: context.dataSources.uploadProvider,
       temporalClient: context.temporal,
       userAuthentication: context.authentication,
     });
@@ -88,6 +89,7 @@ export const getEndedRecordHeaderOfFlowRun = async (
   const flowRunOfEntity = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId: flowRun.flowRunEntityId,
     graphApiClient: context.dataSources.graphApi,
+    storageProvider: context.dataSources.uploadProvider,
     temporalClient: context.temporal,
     userAuthentication: context.authentication,
   });

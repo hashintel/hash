@@ -39,6 +39,7 @@ export const getFlowRunRecordUrl = async ({
   const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient,
+    storageProvider,
     temporalClient,
     userAuthentication,
   });

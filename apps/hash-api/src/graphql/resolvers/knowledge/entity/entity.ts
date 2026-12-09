@@ -1,5 +1,4 @@
 import {
-  extractBaseUrl,
   extractEntityUuidFromEntityId,
   mustHaveAtLeastOne,
 } from "@blockprotocol/type-system";
@@ -21,10 +20,6 @@ import {
   queryPolicies,
 } from "@local/hash-graph-sdk/policy";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
-import {
-  systemEntityTypes,
-  systemPropertyTypes,
-} from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import {
   canUserReadEntity,
@@ -64,8 +59,6 @@ import type {
   Entity,
   EntityId,
   EntityUuid,
-  PropertyPatchOperation,
-  VersionedUrl,
   WebId,
 } from "@blockprotocol/type-system";
 import type { EntityValidationReport } from "@local/hash-graph-sdk/validation";
@@ -207,41 +200,6 @@ export const queryEntitySubgraphResolver: ResolverFn<
     request,
   ).then(serializeQueryEntitySubgraphResponse);
 
-const isFlowRun = (entityTypeIds: readonly VersionedUrl[]) =>
-  entityTypeIds.some(
-    (entityTypeId) =>
-      extractBaseUrl(entityTypeId) ===
-      systemEntityTypes.flowRun.entityTypeBaseUrl,
-  );
-
-/**
- * A run's `workflow-id` names the Temporal workflow its run is, so only the run sets it: the run's editors can't point
- * it at another workflow, or make another entity into a run.
- */
-const assertUpdateKeepsFlowRunWorkflow = ({
-  entity,
-  entityTypeIds,
-  propertyPatches,
-}: {
-  entity: Entity;
-  entityTypeIds?: readonly VersionedUrl[] | null;
-  propertyPatches: readonly PropertyPatchOperation[];
-}) => {
-  if (isFlowRun(entity.metadata.entityTypeIds)) {
-    if (
-      propertyPatches.some(
-        ({ path: [firstKey] }) =>
-          firstKey === undefined ||
-          firstKey === systemPropertyTypes.workflowId.propertyTypeBaseUrl,
-      )
-    ) {
-      throw Error.forbidden("A flow run's workflow can't be changed.");
-    }
-  } else if (entityTypeIds && isFlowRun(entityTypeIds)) {
-    throw Error.forbidden("An entity can't be made into a flow run.");
-  }
-};
-
 export const updateEntityResolver: ResolverFn<
   Promise<Entity>,
   Record<string, never>,
@@ -269,8 +227,6 @@ export const updateEntityResolver: ResolverFn<
   const entity = await getLatestEntityById(context, authentication, {
     entityId,
   });
-
-  assertUpdateKeepsFlowRunWorkflow({ entity, entityTypeIds, propertyPatches });
 
   let updatedEntity: Entity;
 
@@ -320,13 +276,6 @@ export const updateEntitiesResolver: ResolverFn<
         const entity = await getLatestEntityById(context, authentication, {
           entityId,
         });
-
-        assertUpdateKeepsFlowRunWorkflow({
-          entity,
-          entityTypeIds,
-          propertyPatches,
-        });
-
         return {
           entity,
           entityTypeIds:

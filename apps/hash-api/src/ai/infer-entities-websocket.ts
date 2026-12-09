@@ -18,6 +18,7 @@ import { handleInferEntitiesRequest } from "./infer-entities-websocket/handle-in
 
 import type { GraphApi, ImpureGraphContext } from "../graph/context-types";
 import type { User } from "../graph/knowledge/system-types/user";
+import type { FileStorageProvider } from "@local/hash-backend-utils/file-storage";
 import type { Logger } from "@local/hash-backend-utils/logger";
 import type {
   ExternalInputWebsocketRequestMessage,
@@ -31,12 +32,14 @@ import type { WebSocket } from "ws";
 const inferEntitiesMessageHandler = async ({
   socket,
   graphApiClient,
+  storageProvider,
   temporalClient,
   message,
   user,
 }: {
   graphApiClient: GraphApi;
   socket: WebSocket;
+  storageProvider: FileStorageProvider;
   temporalClient: Client;
   message: InferenceWebsocketClientMessage;
   user: User;
@@ -78,6 +81,7 @@ const inferEntitiesMessageHandler = async ({
     case "cancel-inference-request":
       await handleCancelInferEntitiesRequest({
         graphApiClient,
+        storageProvider,
         temporalClient,
         message,
         user,
@@ -112,6 +116,7 @@ const inferEntitiesMessageHandler = async ({
         userAuthentication: { actorId: user.accountId },
         flowRunEntityId,
         graphApiClient,
+        storageProvider,
         temporalClient,
       });
 
@@ -194,7 +199,7 @@ export const openInferEntitiesWebSocket = ({
   logger,
   temporalClient,
 }: {
-  context: ImpureGraphContext;
+  context: ImpureGraphContext<true>;
   httpServer: http.Server;
   logger: Logger;
   temporalClient: Client;
@@ -383,6 +388,7 @@ export const openInferEntitiesWebSocket = ({
 
           void inferEntitiesMessageHandler({
             graphApiClient: context.graphApi,
+            storageProvider: context.uploadProvider,
             socket,
             temporalClient,
             message: parsedMessage,

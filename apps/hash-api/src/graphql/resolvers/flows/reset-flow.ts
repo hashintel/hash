@@ -28,6 +28,7 @@ export const resetFlow: ResolverFn<
   const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient: dataSources.graphApi,
+    storageProvider: dataSources.uploadProvider,
     temporalClient: temporal,
     userAuthentication: authentication,
   });

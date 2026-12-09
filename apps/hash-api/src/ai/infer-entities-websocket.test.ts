@@ -97,7 +97,7 @@ const send = async (socket: TestSocket, message: object) => {
 
 const connect = async (upgradeCookie?: string) => {
   openInferEntitiesWebSocket({
-    context: { graphApi: {} } as ImpureGraphContext,
+    context: { graphApi: {}, uploadProvider: {} } as ImpureGraphContext<true>,
     httpServer: {} as Server,
     logger: {} as Logger,
     temporalClient: {
