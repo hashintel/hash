@@ -119,6 +119,23 @@ export {
   type NetElementLookup,
 } from "./petrinaut/net-element-lookup";
 export {
+  changeTargets,
+  isNetChangeToolName,
+  layoutMutationNames,
+  netChangeBrowserOutputSchema,
+  netChangeInputSchemas,
+  netChangeReflectionSchema,
+  netChangeToolNames,
+  parseNetChangeInput,
+  safeParseNetChangeInput,
+  type NetChange,
+  type NetChangeBrowserOutput,
+  type NetChangeInput,
+  type NetChangeInputIssue,
+  type NetChangeOutcome,
+  type NetChangeToolName,
+} from "./petrinaut/net-change";
+export {
   netElementKinds,
   petrinautToolEffects,
   type PetrinautToolCapability,

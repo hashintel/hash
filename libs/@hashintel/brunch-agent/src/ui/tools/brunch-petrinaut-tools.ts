@@ -1,6 +1,7 @@
 import {
   browserToolEnvelopeOf,
   browserToolFacts,
+  brunchTools,
   type ClientToolHistoryResult,
   type ClientToolResultMetadata,
   type NetReaderLevel,
@@ -20,7 +21,9 @@ import {
   type PetrinautDocHandle,
 } from "@hashintel/petrinaut-core";
 
+import { parseNetChangeInput } from "../../petrinaut/net-change";
 import { executePetrinautAiMutation } from "../chat/ai-assistant-panel";
+import { applyNetChange } from "./apply-net-change";
 import {
   type DocumentRevision,
   documentRevisionOf,
@@ -284,8 +287,44 @@ export const createCanonicalPetrinautHostTools = (
       return output;
     },
   }));
+  const netChangeTool: PetrinautAiAutomaticTool = {
+    toolName: brunchTools.netChange,
+    inputParser: { parse: parseNetChangeInput },
+    outputParser: passthrough,
+    execute: ({ toolCallId, input: parsed, handle, edit, document }) => {
+      const prior = priorOutput(toolCallId);
+      if (prior.found) return prior.output;
+      if (input.replayReadiness.status === "pending")
+        throw new Error("Conversation history is not ready.");
+      stampBefore(toolCallId, handle);
+      toolNames.set(toolCallId, brunchTools.netChange);
+      const output = applyNetChange({
+        input: parseNetChangeInput(parsed),
+        getDefinition: () => {
+          const current = handle.doc();
+          if (!current)
+            throw new Error("The bound browser document is unavailable.");
+          return current;
+        },
+        edit,
+        document,
+      });
+      started.set(toolCallId, {
+        toolName: brunchTools.netChange,
+        input: parsed,
+        output,
+      });
+      return output;
+    },
+  };
   return {
-    tools: [readNetTool, ...readerTools, diagnosticsTool, ...mutationTools],
+    tools: [
+      readNetTool,
+      ...readerTools,
+      diagnosticsTool,
+      ...mutationTools,
+      netChangeTool,
+    ],
     /**
      * Whether the document has moved since `expected` only through settled
      * Brunch changes. A hand edit, or a change whose revisions were never
@@ -316,7 +355,8 @@ export const createCanonicalPetrinautHostTools = (
         toolName !== getLatestNetDefinitionToolName &&
         toolName !== "addPlace" &&
         toolName !== "addTransition" &&
-        toolName !== "addArc"
+        toolName !== "addArc" &&
+        toolName !== brunchTools.netChange
       )
         throw new Error(
           "This browser call was already recorded; it will not run again.",

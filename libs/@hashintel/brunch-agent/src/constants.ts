@@ -47,6 +47,12 @@ export const brunchTools = {
   ledgerQuery: "ledger_query",
   /** The HASH agent's basis query, the same tool as `queryBasis`. */
   ledgerQueryBasis: "ledger_query_basis",
+  /**
+   * With the three-move turn shape, the Petrinaut agent's one net-change
+   * tool: an ordered list of canonical changes, with the reflections that
+   * give their reasons.
+   */
+  netChange: "net_change",
   offerAnswers: "offer_answers",
   ping: "ping",
   /** The Petrinaut agent's basis query; the HASH agent's is `ledgerQueryBasis`. */

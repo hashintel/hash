@@ -1,0 +1,238 @@
+import { expect, test } from "vitest";
+
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
+import { generatedArcId } from "../petrinaut/net-element-ids";
+import { netChangeLedgerEntries } from "./net-change-entries";
+
+const pascal = (id: string) => `${id.charAt(0).toUpperCase()}${id.slice(1)}`;
+const place = (id: string) => [
+  "addPlace",
+  {
+    id,
+    name: pascal(id),
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+    targetComponentId: null,
+  },
+];
+const arc = (transitionId: string, placeId: string) => [
+  "addArc",
+  {
+    transitionId,
+    arcDirection: "input",
+    placeId,
+    weight: 1,
+    targetComponentId: null,
+  },
+];
+const transition = (
+  id: string,
+  inputArcs: { placeId: string }[] = [],
+  outputArcs: { placeId: string }[] = [],
+) => [
+  "addTransition",
+  {
+    id,
+    name: pascal(id),
+    inputArcs: inputArcs.map(({ placeId }) => ({
+      placeId,
+      weight: 1,
+      type: "standard",
+    })),
+    outputArcs: outputArcs.map(({ placeId }) => ({ placeId, weight: 1 })),
+    lambdaType: "predicate",
+    lambdaCode: "",
+    transitionKernelCode: "",
+    x: 0,
+    y: 0,
+    targetComponentId: null,
+  },
+];
+
+const reflectionsOf = (
+  changes: unknown[],
+  netElements: string[][],
+  outcomes?: Parameters<typeof netChangeLedgerEntries>[0]["outcomes"],
+) =>
+  netChangeLedgerEntries({
+    input: {
+      changes,
+      reflections: netElements.map((ids, index) => ({
+        text: `Reason ${index}.`,
+        netElements: ids.map((id) => ({ id })),
+      })),
+    },
+    ...(outcomes === undefined ? {} : { outcomes }),
+  });
+
+const addressesOf = (derived: ReturnType<typeof netChangeLedgerEntries>) => {
+  if ("refusal" in derived) throw new Error(derived.refusal);
+  return derived.entries.map(([route, payload]) =>
+    route === "reflection/create" ? payload.netElements : route,
+  );
+};
+
+test("a position names the element its change adds", () => {
+  expect(addressesOf(reflectionsOf([place("queue")], [["$m0"]]))).toEqual([
+    [{ id: toPetrinautId("queue") }],
+  ]);
+});
+
+test("an arc's position names the ID Petrinaut generates from its endpoints", () => {
+  expect(
+    addressesOf(
+      reflectionsOf(
+        [place("queue"), transition("serve"), arc("serve", "queue")],
+        [["$m2"]],
+      ),
+    ),
+  ).toEqual([
+    [
+      {
+        id: generatedArcId({
+          transitionId: toPetrinautId("serve"),
+          arcDirection: "input",
+          placeId: toPetrinautId("queue"),
+        }),
+      },
+    ],
+  ]);
+});
+
+test("a transition added with its arcs names the transition and those arcs", () => {
+  const serve = toPetrinautId("serve");
+  expect(
+    addressesOf(
+      reflectionsOf(
+        [transition("serve", [{ placeId: "queue" }], [{ placeId: "done" }])],
+        [["$m0"]],
+      ),
+    ),
+  ).toEqual([
+    [
+      { id: serve },
+      {
+        id: generatedArcId({
+          transitionId: serve,
+          arcDirection: "input",
+          placeId: toPetrinautId("queue"),
+        }),
+      },
+      {
+        id: generatedArcId({
+          transitionId: serve,
+          arcDirection: "output",
+          placeId: toPetrinautId("done"),
+        }),
+      },
+    ],
+  ]);
+});
+
+test("an ID that is not a position is recorded as written", () => {
+  expect(
+    addressesOf(reflectionsOf([place("queue")], [["$m0", "intake"]])),
+  ).toEqual([[{ id: toPetrinautId("queue") }, { id: "intake" }]]);
+});
+
+test("a reflection naming two positions names both changes' elements, in order", () => {
+  const derived = netChangeLedgerEntries({
+    input: {
+      changes: [place("queue"), place("buffer"), place("done")],
+      reflections: [
+        {
+          text: "Queue and done.",
+          netElements: [{ id: "$m2" }, { id: "$m0" }],
+          claims: ["c4"],
+          entities: ["e2"],
+        },
+      ],
+    },
+  });
+  expect(derived).toEqual({
+    entries: [
+      [
+        "reflection/create",
+        {
+          text: "Queue and done.",
+          netElements: [
+            { id: toPetrinautId("done") },
+            { id: toPetrinautId("queue") },
+          ],
+          claims: ["c4"],
+          entities: ["e2"],
+        },
+      ],
+    ],
+    notRecorded: [],
+  });
+});
+
+test("a position past the call's changes refuses the call", () => {
+  expect(
+    reflectionsOf([place("queue"), place("buffer")], [["$m0"], ["$m2"]]),
+  ).toEqual({
+    refusal:
+      "Reflection 1 names $m2, but this call has 2 changes ($m0 to $m1).",
+  });
+});
+
+test("a reflection naming a change that was not applied is not recorded, and says why", () => {
+  const derived = reflectionsOf(
+    [place("queue"), arc("serve", "queue"), place("done")],
+    [["$m0"], ["$m1"], ["$m0", "$m2"]],
+    [
+      { status: "applied", title: "Added place queue" },
+      { status: "failed", reason: "Unknown transition serve." },
+      { status: "not-attempted" },
+    ],
+  );
+  expect(addressesOf(derived)).toEqual([[{ id: toPetrinautId("queue") }]]);
+  expect(derived).toMatchObject({
+    notRecorded: [
+      { reflection: 1, reason: "$m1 failed: Unknown transition serve." },
+      { reflection: 2, reason: "$m2 was not attempted." },
+    ],
+  });
+});
+
+test("a change that left the document unchanged counts as applied", () => {
+  expect(
+    addressesOf(
+      reflectionsOf(
+        [place("queue")],
+        [["$m0"]],
+        [{ status: "unchanged", reason: "Add place left it unchanged." }],
+      ),
+    ),
+  ).toEqual([[{ id: toPetrinautId("queue") }]]);
+});
+
+test("a recorded input and the input a call ran with derive alike", () => {
+  const raw = {
+    changes: [place("queue"), arc("serve", "queue")],
+    reflections: [{ text: "Why.", netElements: [{ id: "$m1" }] }],
+  };
+  const first = netChangeLedgerEntries({ input: raw });
+  if ("refusal" in first) throw new Error(first.refusal);
+  const ran = {
+    changes: (raw.changes as [string, Record<string, unknown>][]).map(
+      ([name, input]) => [
+        name,
+        Object.fromEntries(
+          Object.entries(input).map(([key, value]) => [
+            key,
+            typeof value === "string" && (key === "id" || key.endsWith("Id"))
+              ? toPetrinautId(value)
+              : value,
+          ]),
+        ),
+      ],
+    ),
+    reflections: raw.reflections,
+  };
+  expect(netChangeLedgerEntries({ input: ran })).toEqual(first);
+});

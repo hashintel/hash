@@ -28,6 +28,11 @@ export {
   type LedgerHistoryMessage,
 } from "./ledger/commits";
 export {
+  netChangeLedgerEntries,
+  type NetChangeLedgerEntries,
+  type NotRecordedReflection,
+} from "./ledger/net-change-entries";
+export {
   latestTurnChanges,
   type LedgerChange,
 } from "./ledger/latest-turn-changes";

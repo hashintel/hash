@@ -1,13 +1,19 @@
 import * as v from "valibot";
 
+import { browserToolOutput } from "../client-tools/browser-tool-result";
 import { brunchSignals, brunchTools } from "../constants";
 import { petrinautUserMessageText } from "../petrinaut/contextual-user-message";
+import {
+  netChangeOutcomeSchema,
+  netChangeWritesLedger,
+} from "../petrinaut/net-change";
 import {
   ledgerAppendSchema,
   readRecordedLedgerAppend,
   type LedgerAppend,
 } from "./append";
 import { parseLedgerComments, type LedgerComment } from "./comments";
+import { netChangeLedgerEntries } from "./net-change-entries";
 import {
   openComments,
   owedObligations,
@@ -52,7 +58,7 @@ type ToolPart = v.InferOutput<typeof toolPartSchema>;
 interface LedgerCall {
   readonly part: ToolPart;
   /**
-   * Whether an earlier `ledger_commit` in the same response has not settled.
+   * Whether an earlier Ledger-writing call in the same response has not settled.
    * A response's steps run in order, so only a sibling in the same proposal
    * can still be running.
    */
@@ -141,7 +147,16 @@ type LedgerEvent =
   | ({ readonly kind: "comments" } & TurnOpening)
   | ({ readonly kind: "call" } & LedgerCall);
 
-/** Comment turns and `ledger_commit` calls in canonical order, whatever the calls' state. */
+/**
+ * A call that writes to the Ledger: a `ledger_commit`, or a `net_change` that
+ * gives reasons for its changes.
+ */
+const writesLedger = (part: ToolPart): boolean =>
+  part.toolName === brunchTools.ledgerCommit ||
+  (part.toolName === brunchTools.netChange &&
+    netChangeWritesLedger(part.input));
+
+/** Comment turns and Ledger-writing calls in canonical order, whatever the calls' state. */
 const ledgerEvents = (history: LedgerHistory): LedgerEvent[] => {
   let turn: Turn | undefined;
   return history.messages.flatMap((message): LedgerEvent[] => {
@@ -155,8 +170,7 @@ const ledgerEvents = (history: LedgerHistory): LedgerEvent[] => {
     if (message.role !== "assistant") return [];
     const parts = message.parts.flatMap((candidate) => {
       const parsed = v.safeParse(toolPartSchema, candidate);
-      return parsed.success &&
-        parsed.output.toolName === brunchTools.ledgerCommit
+      return parsed.success && writesLedger(parsed.output)
         ? [parsed.output]
         : [];
     });
@@ -221,6 +235,47 @@ export const isRefusedLedgerCommit = (
 ): output is Extract<LedgerAppendOutput, { status: "refused" }> => {
   const parsed = v.safeParse(ledgerAppendOutputSchema, output);
   return parsed.success && parsed.output.status === "refused";
+};
+
+/** A `net_change` call's recorded output: each change's outcome, and the Ledger's receipt. */
+const netChangeResultSchema = v.object({
+  changes: v.array(netChangeOutcomeSchema),
+  ledger: v.unknown(),
+});
+
+/**
+ * What a settled Ledger-writing call recorded: its receipt, and the entries
+ * its recorded input yields. A `net_change` call's entries come from its
+ * input and the outcomes its changes recorded, as the call derived them.
+ */
+const recordedBatch = (
+  part: ToolPart,
+): {
+  readonly receipt: unknown;
+  readonly entries?: LedgerAppend["entries"];
+} => {
+  if (part.toolName === brunchTools.netChange) {
+    const result = v.safeParse(
+      netChangeResultSchema,
+      browserToolOutput(part.output),
+    );
+    if (!result.success) return { receipt: undefined };
+    const derived = netChangeLedgerEntries({
+      input: part.input,
+      outcomes: result.output.changes,
+    });
+    return "refusal" in derived
+      ? { receipt: result.output.ledger }
+      : { receipt: result.output.ledger, entries: derived.entries };
+  }
+  const input = v.safeParse(
+    ledgerAppendSchema,
+    readRecordedLedgerAppend(part.input),
+  );
+  return {
+    receipt: part.output,
+    ...(input.success ? { entries: input.output.entries } : {}),
+  };
 };
 
 export interface AcceptedCommit {
@@ -556,7 +611,8 @@ const foldWithReservations = (
     const call = event;
     if (call.part.toolCallId === before) break;
     if (call.part.state !== "output-available") continue;
-    const output = v.safeParse(ledgerAppendOutputSchema, call.part.output);
+    const batch = recordedBatch(call.part);
+    const output = v.safeParse(ledgerAppendOutputSchema, batch.receipt);
     if (!output.success) continue;
     const recorded = output.output;
     if (
@@ -564,13 +620,10 @@ const foldWithReservations = (
       recorded.commitId !== call.part.toolCallId
     )
       continue;
-    const input = v.safeParse(
-      ledgerAppendSchema,
-      readRecordedLedgerAppend(call.part.input),
-    );
-    const derived = input.success
-      ? deriveBatch(state, input.output.entries, call.turn, reserved)
-      : undefined;
+    const derived =
+      batch.entries === undefined
+        ? undefined
+        : deriveBatch(state, batch.entries, call.turn, reserved);
     const derivedIds =
       derived === undefined || "refusal" in derived ? undefined : derived.ids;
     const agrees =

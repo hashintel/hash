@@ -15,6 +15,7 @@ import {
 import { hashPetrinautTools } from "../hash/petrinaut-tools";
 import { parseHashSaveInput } from "../hash/save";
 import { draftPetrinautExperimentInputSchema } from "./draft-experiment";
+import { netChangeToolNames, parseNetChangeInput } from "./net-change";
 import { netReaderToolNames, parseNetReaderInput } from "./net-readers";
 import {
   type NetElementKind,
@@ -169,10 +170,33 @@ const hashGraphRead = (
 });
 
 /**
+ * `net_change`: a list of canonical changes, applied in order. It can change
+ * what any of them can; whether a call removes or prunes anything, and so
+ * whether the user approves it first, depends on the changes it holds.
+ */
+const netChange: BrowserToolDescriptor = {
+  ...changes,
+  targets: [
+    ...new Set(
+      netChangeToolNames.flatMap((name) =>
+        name === "setNetTitle" ? [] : petrinautToolEffects[name].targets,
+      ),
+    ),
+  ],
+  prunes: true,
+  inputParser: { parse: parseNetChangeInput },
+  canonicalCalls: (input) =>
+    parseNetChangeInput(input).changes.map(([toolName, changeInput]) => ({
+      toolName,
+      input: changeInput,
+    })),
+};
+
+/**
  * Every tool the server issues to the bound browser and awaits in band:
  * Petrinaut's canonical tools, HASH's Petrinaut tools over them, the filtered
- * net readers, the reviewed experiment draft, HASH's graph reads and HASH's
- * Save.
+ * net readers, the reviewed experiment draft, HASH's graph reads, HASH's
+ * Save, and `net_change`.
  */
 export const browserExecutedTools: ReadonlyMap<string, BrowserToolDescriptor> =
   new Map<string, BrowserToolDescriptor>([
@@ -208,6 +232,7 @@ export const browserExecutedTools: ReadonlyMap<string, BrowserToolDescriptor> =
         canonicalCalls: noCanonicalCalls,
       },
     ],
+    [brunchTools.netChange, netChange],
     [brunchTools.hashQueryEntities, hashGraphRead(parseHashEntityReadInput)],
     [
       brunchTools.hashQueryEntityTypes,

@@ -253,9 +253,10 @@ const parseIssuedInput = (toolName: string, input: unknown): unknown => {
 
 /**
  * Whether the user approves a call first: every call of a tool that removes
- * what the user built, and a call of an update that would take arcs or fusion
+ * what the user built, and a call of a tool that prunes on some inputs whose
+ * own changes include a removal, or an update that would take arcs or fusion
  * memberships off `definition`, the open document. With none open there is
- * nothing to take.
+ * nothing to take. A call is asked about once, whatever it holds.
  */
 const requiresBrunchMutationApproval = (
   toolName: string,
@@ -266,9 +267,11 @@ const requiresBrunchMutationApproval = (
   return (
     destructive ||
     (prunes &&
-      definition !== undefined &&
-      canonicalCallsOf(toolName, input).some((call) =>
-        updatePrunesReferences(definition, call.toolName, call.input),
+      canonicalCallsOf(toolName, input).some(
+        (call) =>
+          browserToolFacts(call.toolName).destructive ||
+          (definition !== undefined &&
+            updatePrunesReferences(definition, call.toolName, call.input)),
       ))
   );
 };

@@ -309,6 +309,7 @@ test("registers no brunch_ask tool in the document-bound Brunch assistant", asyn
     "addPlace",
     "addTransition",
     "addArc",
+    "net_change",
   ]);
 
   const mutationApprovalCoordinator = mutationApprovalCoordinators.at(-1);
@@ -716,6 +717,7 @@ test("mounts document-bound Brunch with canonical overrides and the complete sta
     "addPlace",
     "addTransition",
     "addArc",
+    "net_change",
   ]);
   expect(aiAssistant.primaryLabel).toBe("Chat");
   expect(aiAssistant.additionalTab?.label).toBe("Ledger");
@@ -760,6 +762,7 @@ test("mounts document-bound Brunch with canonical overrides and the complete sta
       brunchTools.hashQueryEntityTypes,
       brunchTools.hashQueryWebs,
       brunchTools.appSaveNet,
+      brunchTools.netChange,
       ...Object.keys(hashPetrinautTools),
     ].toSorted(),
   );
