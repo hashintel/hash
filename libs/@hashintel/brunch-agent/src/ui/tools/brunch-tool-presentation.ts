@@ -1,6 +1,10 @@
+import * as v from "valibot";
+
 import {
+  browserToolOutput,
   brunchTools,
   isRefusedLedgerCommit,
+  netChangeBrowserOutputSchema,
   netReaderToolNames,
 } from "@hashintel/brunch-agent";
 
@@ -26,6 +30,7 @@ export const visibleOrdinaryBrunchToolNames = [
   brunchTools.hashQueryEntityTypes,
   brunchTools.hashQueryWebs,
   brunchTools.appSaveNet,
+  brunchTools.netChange,
   netReaderToolNames.outline,
   netReaderToolNames.structure,
 ] as const;
@@ -113,6 +118,11 @@ const lifecycleTitles = {
     success: "Saved the net",
     error: "Could not save the net",
   },
+  [brunchTools.netChange]: {
+    pending: "Change the net",
+    success: "Changed the net",
+    error: "Could not change the net",
+  },
 } satisfies Record<VisibleOrdinaryBrunchToolName, LifecycleTitles>;
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
@@ -153,6 +163,79 @@ const resourceName = (path: string | undefined): string | undefined => {
     : decoded.split("/").at(-1);
 };
 
+const changesCount = (count: number) =>
+  count === 1 ? "1 change" : `${count} changes`;
+
+/**
+ * A `net_change` call as one step that changed the net: how many changes it
+ * made, and, when some were not made, why the first one failed and how many
+ * after it were left. A call that made none, refused before it ran or
+ * declined by the person, says so.
+ */
+const netChangePresentation = (
+  context: PetrinautAiToolPresentationContext,
+  titles: LifecycleTitles,
+): PetrinautAiToolPresentation | undefined => {
+  const changes = asRecord(context.input)?.changes;
+  const requested = Array.isArray(changes) ? changes.length : undefined;
+  if (context.state !== "success")
+    return withPendingTone(
+      {
+        title: titles[context.state],
+        detail: requested === undefined ? undefined : changesCount(requested),
+      },
+      context.state,
+    );
+  const output = browserToolOutput(context.output);
+  const result = v.safeParse(netChangeBrowserOutputSchema, output);
+  if (!result.success) {
+    // A call the person declined, or that was stopped before they answered.
+    return asRecord(output)?.applied === false
+      ? {
+          title: "Did not change the net",
+          detail:
+            requested === undefined
+              ? undefined
+              : `None of its ${changesCount(requested)} were made.`,
+          tone: "neutral",
+        }
+      : { title: titles.success };
+  }
+  const outcomes = result.output.changes;
+  const made = outcomes.filter(
+    ({ status }) => status === "applied" || status === "unchanged",
+  ).length;
+  if (made === outcomes.length)
+    return { title: titles.success, detail: changesCount(made) };
+  if (stringProperty(asRecord(output)?.ledger, "status") === "refused")
+    return {
+      title: "Did not change the net",
+      detail: `Its reasons could not be recorded in the Ledger, so none of its ${changesCount(outcomes.length)} were made.`,
+      tone: "neutral",
+    };
+  const failed = outcomes.find(
+    (outcome) => outcome.status === "failed" || outcome.status === "refused",
+  );
+  const left = outcomes.filter(
+    ({ status }) => status === "not-attempted",
+  ).length;
+  return {
+    title: made === 0 ? "Could not change the net" : "Changed part of the net",
+    detail: `${made} of ${changesCount(outcomes.length)} made`,
+    tone: "neutral",
+    items: [
+      ...(failed !== undefined && "reason" in failed
+        ? [`A change could not be made: ${failed.reason}`]
+        : []),
+      ...(left > 0
+        ? [
+            `${left === 1 ? "The change" : `The ${left} changes`} after it ${left === 1 ? "was" : "were"} not made.`,
+          ]
+        : []),
+    ],
+  };
+};
+
 export const resolveBrunchToolPresentation: PetrinautAiToolPresentationResolver =
   (context): PetrinautAiToolPresentation | undefined => {
     if (!(context.toolName in lifecycleTitles)) return undefined;
@@ -176,6 +259,9 @@ export const resolveBrunchToolPresentation: PetrinautAiToolPresentationResolver 
         context.state,
       );
     }
+
+    if (toolName === brunchTools.netChange)
+      return netChangePresentation(context, titles);
 
     if (
       toolName === brunchTools.ledgerCommit &&

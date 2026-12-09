@@ -233,6 +233,117 @@ describe("Brunch tool presentation", () => {
     ).toEqual({ title: "Recorded in the Ledger" });
   });
 
+  const threeChanges = {
+    changes: [
+      ["addPlace", { id: "queue" }],
+      ["addTransition", { id: "serve" }],
+      ["removePlace", { placeId: "old" }],
+    ],
+  };
+  const netChange = (output: unknown) =>
+    resolveBrunchToolPresentation({
+      toolName: "net_change",
+      state: "success",
+      input: threeChanges,
+      output,
+      error: undefined,
+    });
+  const envelope = (output: unknown) => ({
+    brunchBrowserResult: true,
+    output,
+    metadata: { documentRevision: { before: "a", after: "b" } },
+  });
+
+  test("presents a net_change that made every change as one step with its count", () => {
+    expect(
+      resolveBrunchToolPresentation({
+        toolName: "net_change",
+        state: "pending",
+        input: threeChanges,
+        output: undefined,
+        error: undefined,
+      }),
+    ).toEqual({
+      title: "Change the net",
+      detail: "3 changes",
+      tone: "pending",
+    });
+    expect(
+      netChange(
+        envelope({
+          changes: [
+            { status: "applied", title: "Added place Queue" },
+            { status: "applied", title: "Added transition Serve" },
+            { status: "unchanged", reason: "Already gone." },
+          ],
+          ledger: { status: "recorded", ids: ["r1"] },
+        }),
+      ),
+    ).toEqual({ title: "Changed the net", detail: "3 changes" });
+  });
+
+  test("presents a net_change that stopped part-way with what failed and what was left", () => {
+    expect(
+      netChange(
+        envelope({
+          changes: [
+            { status: "applied", title: "Added place Queue" },
+            { status: "failed", reason: "No transition named Serve." },
+            { status: "not-attempted" },
+          ],
+        }),
+      ),
+    ).toEqual({
+      title: "Changed part of the net",
+      detail: "1 of 3 changes made",
+      tone: "neutral",
+      items: [
+        "A change could not be made: No transition named Serve.",
+        "The change after it was not made.",
+      ],
+    });
+  });
+
+  test("presents a net_change the Ledger refused as one that changed nothing", () => {
+    expect(
+      netChange({
+        changes: [
+          { status: "not-attempted" },
+          { status: "not-attempted" },
+          { status: "not-attempted" },
+        ],
+        ledger: {
+          status: "refused",
+          applied: false,
+          code: "concurrent-commit",
+          message:
+            "An earlier ledger_commit in this response has not settled; wait for its result.",
+          revision: 1,
+        },
+      }),
+    ).toEqual({
+      title: "Did not change the net",
+      detail:
+        "Its reasons could not be recorded in the Ledger, so none of its 3 changes were made.",
+      tone: "neutral",
+    });
+  });
+
+  test("presents a net_change the person declined as one that changed nothing", () => {
+    expect(
+      netChange(
+        envelope({
+          applied: false,
+          reason: "The user denied this destructive edit.",
+        }),
+      ),
+    ).toEqual({
+      title: "Did not change the net",
+      detail: "None of its 3 changes were made.",
+      tone: "neutral",
+    });
+  });
+
   test("does not present unknown tools", () => {
     expect(
       resolveBrunchToolPresentation({
