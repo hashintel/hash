@@ -1,4 +1,4 @@
-CREATE TYPE audit_actor_type AS ENUM ('user', 'machine');
+CREATE TYPE AUDIT_ACTOR_TYPE AS ENUM ('user', 'machine');
 
 -- A reader that pages by `(transaction_id, ordinal)` and stays below
 -- `pg_snapshot_xmin(pg_current_snapshot())` never skips a row, because every transaction
