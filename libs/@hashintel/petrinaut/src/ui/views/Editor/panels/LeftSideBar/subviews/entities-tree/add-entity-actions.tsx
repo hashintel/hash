@@ -4,6 +4,7 @@ import { Button } from "@hashintel/ds-components";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generatePetrinautId,
+  writeMetricExpression,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
@@ -138,6 +139,51 @@ export const AddParameterAction: React.FC = () => {
           defaultValue: "0",
         });
         selectItem({ type: "parameter", id });
+      }}
+    />
+  );
+};
+
+/** Adds a metric to the document from the tree's Metrics group header. */
+export const AddMetricAction: React.FC = () => {
+  const { addMetric } = usePetrinautMutations();
+  const names = useEntityNames();
+  const { selectItem } = useEditorActions();
+
+  return (
+    <AddEntityButton
+      label="Add metric"
+      onClick={() => {
+        const id = generatePetrinautId();
+        // A metric starts as an expression with nothing in it yet.
+        addMetric({
+          id,
+          name: names.next({ kind: "metric" }),
+          code: writeMetricExpression("", null, ""),
+        });
+        selectItem({ type: "metric", id });
+      }}
+    />
+  );
+};
+
+/** Adds a constraint to the document from the tree's Constraints group header. */
+export const AddConstraintAction: React.FC = () => {
+  const { addConstraint } = usePetrinautMutations();
+  const names = useEntityNames();
+  const { selectItem } = useEditorActions();
+
+  return (
+    <AddEntityButton
+      label="Add constraint"
+      onClick={() => {
+        const id = generatePetrinautId();
+        addConstraint({
+          id,
+          name: names.next({ kind: "constraint" }),
+          expression: "",
+        });
+        selectItem({ type: "constraint", id });
       }}
     />
   );

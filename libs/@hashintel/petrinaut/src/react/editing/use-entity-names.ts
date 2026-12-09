@@ -50,6 +50,7 @@ const inNet = (
 ): EntityNameSite => {
   switch (site.kind) {
     case "metric":
+    case "constraint":
     case "scenario":
     case "component":
     case "scenarioParameter":
