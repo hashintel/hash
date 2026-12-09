@@ -240,6 +240,7 @@ export type {
 export { mutationActionInputSchemas } from "./actions/action-schemas";
 export {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
+  DEFAULT_METRIC_CODE,
   DEFAULT_TRANSITION_KERNEL_CODE,
   DEFAULT_VISUALIZER_CODE,
   generateDefaultDifferentialEquationCode,
@@ -932,3 +933,36 @@ export type {
   PetrinautAiTools,
   PetrinautDocName,
 } from "./ai";
+
+export {
+  analyzeExpression,
+  evaluateExpression,
+  expressionFunctions,
+  functionNamed,
+  isTypeScriptMetric,
+  metricCodesAfterEdit,
+  parameterAt,
+  parametersOf,
+  readMetricExpression,
+  signatureOf,
+  staleMetricCodes,
+  valuesOfModel,
+  walkExpression,
+  writeMetricExpression,
+  writeName,
+} from "./expression/expression";
+export type {
+  CallNode,
+  ExpressionAnalysis,
+  ExpressionDiagnostic,
+  ExpressionFunction,
+  ExpressionModel,
+  ExpressionNode,
+  ExpressionTarget,
+  ExpressionTrace,
+  ExpressionValue,
+  ReferenceTarget,
+} from "./expression/expression";
+export { expressionModelOfNet } from "./expression/net-model";
+export { assistExpression, canAssist } from "./expression/assist";
+export type { AssistReply, ExpressionModelCall } from "./expression/assist";

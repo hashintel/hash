@@ -9,17 +9,20 @@ import {
 import { ActiveNetContext } from "../document/active-net-context";
 import { SDCPNContext } from "../document/sdcpn-context";
 
-/** An entity of the open net whose name code reads, and the name it has now. */
+/**
+ * An entity whose name code reads, and the name it has now: one of the open
+ * net, or a metric of the document.
+ */
 export type RenamedEntity = {
-  kind: "place" | "parameter" | "componentInstance";
+  kind: "place" | "parameter" | "componentInstance" | "metric";
   id: string;
   name: string;
 };
 
 /**
- * What renaming an entity of the open net to a draft would do to the code of
- * the document, before the rename is made: how many pieces of code would be
- * rewritten, and the code that would be left reading the name it has now.
+ * What renaming an entity to a draft would do to the code of the document,
+ * before the rename is made: how many pieces of code and expressions would
+ * be rewritten, and the code that would be left reading the name it has now.
  * Null for a draft the entity cannot take, and for the name it has.
  *
  * It reads the document the component rendered with, so a component that
@@ -33,7 +36,11 @@ export const useNameChangeEffects = (): ((
   const { activeComponentId } = use(ActiveNetContext);
 
   return ({ kind, id, name }, draft) => {
-    const site = { kind, componentId: activeComponentId };
+    // A metric belongs to the document, whichever net is open.
+    const site =
+      kind === "metric"
+        ? ({ kind } as const)
+        : ({ kind, componentId: activeComponentId } as const);
     const result = validateEntityNameAt(petriNetDefinition, site, draft, id);
     if (!result.valid || result.name === name) {
       return null;

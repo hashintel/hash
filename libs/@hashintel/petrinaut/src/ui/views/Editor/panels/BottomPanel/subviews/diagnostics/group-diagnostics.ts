@@ -7,11 +7,16 @@ import type { Diagnostic, SelectionItemType } from "@hashintel/petrinaut-core";
 
 type NamedEntity = { id: string; name: string };
 
-/** What the grouping reads of a net: the entities that own code. */
+/**
+ * What the grouping reads of a net: the entities that own code. Metrics and
+ * constraints belong to the document, so a net that is not its root has none.
+ */
 interface CodeOwners {
   transitions: readonly NamedEntity[];
   differentialEquations: readonly NamedEntity[];
   places: readonly NamedEntity[];
+  metrics?: readonly NamedEntity[];
+  constraints?: readonly NamedEntity[];
 }
 
 type CodeItemType = NonNullable<
@@ -43,6 +48,18 @@ const ownerOf = {
     collection: "places",
     entityLabel: "Place",
     part: "Visualizer",
+  },
+  metric: {
+    entityType: "metric",
+    collection: "metrics",
+    entityLabel: "Metric",
+    part: null,
+  },
+  constraint: {
+    entityType: "constraint",
+    collection: "constraints",
+    entityLabel: "Constraint",
+    part: null,
   },
 } as const satisfies Record<
   CodeItemType,
@@ -90,7 +107,7 @@ export const groupDiagnosticsByEntity = (
 
     let group = groups.get(key);
     if (!group) {
-      const entity = definition[owner.collection].find(
+      const entity = definition[owner.collection]?.find(
         (item) => item.id === parsed.itemId,
       );
       group = {

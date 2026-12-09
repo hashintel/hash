@@ -2,11 +2,12 @@
  * The names code reads a document by, and the change of a name carried into
  * the code that reads it.
  *
- * Code reads a place, a parameter, a token attribute and a scenario
- * parameter by `name`, and the port of an instance by `<instance>::<port>`.
- * Every other reference goes by `id`, so a rename leaves it alone. What
- * follows a rename is code, and the shared columns of an ad-hoc scenario,
- * which are keyed by the name of a token attribute.
+ * Code reads a place, a parameter, a token attribute, a scenario parameter
+ * and a metric by `name`, and the port of an instance by
+ * `<instance>::<port>`. Every other reference goes by `id`, so a rename
+ * leaves it alone. What follows a rename is code, the expressions of metrics
+ * and constraints, and the shared columns of an ad-hoc scenario, which are
+ * keyed by the name of a token attribute.
  *
  * A caller reads the names before it changes them and hands them back
  * after: `followNameChanges` compares the two by id, so it serves an edit
@@ -15,12 +16,23 @@
  */
 import { Immer } from "immer";
 
+import { staleMetricCodes } from "../expression/expression";
+import {
+  readMetricExpression,
+  writeMetricExpression,
+} from "../expression/metric-code";
+import { expressionModelOfNet } from "../expression/net-model";
+import {
+  renameInExpression,
+  type ExpressionRenames,
+} from "../expression/rename";
 import { getArcEndpoint } from "./arc-endpoints";
 import {
   rewriteCodeReferences,
   type CodeRenames,
 } from "./rewrite-code-references";
 
+import type { ExpressionModel, ExpressionTarget } from "../expression/model";
 import type {
   AdHocPlaceState,
   AdHocScenarioState,
@@ -67,6 +79,8 @@ export type CodeNames = {
   attributes: ReadonlyMap<ID, NamesById>;
   /** The parameters of each scenario, by the id of the scenario. */
   scenarioParameters: ReadonlyMap<ID, NamesById>;
+  /** The metrics of the document, which the root net and its expressions read. */
+  metrics: NamesById;
 };
 
 /** Which code of an entity: a transition has two, every other entity one. */
@@ -90,7 +104,7 @@ export type UnrewrittenCode = {
 
 /** What a change of names did to the code of a document. */
 export type NameChangeEffects = {
-  /** How many pieces of code were rewritten. */
+  /** How many pieces of code were rewritten. An expression counts as one. */
   code: number;
   unrewritten: UnrewrittenCode[];
 };
@@ -118,7 +132,8 @@ export type CodeNamedEntity =
       id: ID;
     }
   | { kind: "typeElement"; componentId: ID | null; typeId: ID; id: ID }
-  | { kind: "scenarioParameter"; scenarioId: ID; id: ID };
+  | { kind: "scenarioParameter"; scenarioId: ID; id: ID }
+  | { kind: "metric"; id: ID };
 
 /** The entity of `sdcpn` that `entity` points at, where the document has it. */
 const codeNamedEntityIn = (
@@ -129,6 +144,9 @@ const codeNamedEntityIn = (
     return sdcpn.scenarios
       ?.find(({ id }) => id === entity.scenarioId)
       ?.scenarioParameters.find(({ id }) => id === entity.id);
+  }
+  if (entity.kind === "metric") {
+    return sdcpn.metrics?.find(({ id }) => id === entity.id);
   }
   const net: Net | undefined =
     entity.componentId === null
@@ -174,6 +192,7 @@ export const readCodeNames = (sdcpn: SDCPN): CodeNames => {
         namesById(scenario.scenarioParameters),
       ]),
     ),
+    metrics: namesById(sdcpn.metrics),
   };
 };
 
@@ -338,10 +357,13 @@ export const followNameChanges = (
         before.scenarioParameters.get(scenario.id),
         scenario.scenarioParameters,
       ),
-    );
+    ) ||
+    hasRenames(before.metrics, sdcpn.metrics);
   if (!renamed) {
     return effects;
   }
+
+  const metricRenames = renamesOf(before.metrics, sdcpn.metrics);
 
   const componentsById = new Map<ID, Component>(
     (sdcpn.components ?? []).map((component) => [component.id, component]),
@@ -563,6 +585,8 @@ export const followNameChanges = (
         places: placesReadBy(transition),
         parameters,
         attributes: attributes.renames,
+        // The metrics belong to the document: only the root net reads them.
+        ...(netId === null ? { metrics: metricRenames } : {}),
       };
       const lambdaCode = rewrite(
         transition.lambdaCode,
@@ -605,7 +629,7 @@ export const followNameChanges = (
     }
   }
 
-  // Metrics and scenarios read the root net.
+  // Metrics, constraints and scenarios read the root net.
   const root = renamesOfNet(null, sdcpn);
   const rootPlacesById = new Map(
     sdcpn.places.map((place) => [place.id, place]),
@@ -614,16 +638,113 @@ export const followNameChanges = (
     sdcpn.places.map(typeOfPlace).filter((type) => type !== undefined),
   );
 
+  /** What the expressions of the document read, before the change. */
+  const formerRoot = before.nets.get(null);
+  const formerPlaceName = (place: Place): string =>
+    formerRoot?.places.get(place.id) ?? place.name;
+  const formerMetricName = (metric: Named): string =>
+    before.metrics.get(metric.id) ?? metric.name;
+  const formerModel: ExpressionModel = {
+    places: sdcpn.places.map((place) => {
+      const type = typeOfPlace(place);
+      const formerAttributes = type && before.attributes.get(type.id);
+      return {
+        name: formerPlaceName(place),
+        attributes: (type?.elements ?? []).map((element) => ({
+          name: formerAttributes?.get(element.id) ?? element.name,
+          type: "number" as const,
+        })),
+      };
+    }),
+    parameters: sdcpn.parameters.map((parameter) => ({
+      variableName: formerRoot?.parameters.get(parameter.id) ?? parameter.name,
+    })),
+    metrics: (sdcpn.metrics ?? []).map((metric) => ({
+      name: formerMetricName(metric),
+      expression: readMetricExpression(metric.code),
+    })),
+  };
+  const expressionRenames: ExpressionRenames = {
+    places: root.places,
+    parameters: root.parameters,
+    metrics: metricRenames,
+    attributes: new Map(
+      sdcpn.places.flatMap((place) => {
+        const type = typeOfPlace(place);
+        const renamedAttributes =
+          type && renamesOf(before.attributes.get(type.id), type.elements);
+        return renamedAttributes === undefined || renamedAttributes.size === 0
+          ? []
+          : [[formerPlaceName(place), renamedAttributes] as const];
+      }),
+    ),
+  };
+  /** A text of the expression language, with the names it reads changed. */
+  const rewriteExpression = (
+    text: string,
+    target: ExpressionTarget,
+  ): string => {
+    const followed = renameInExpression(
+      text,
+      formerModel,
+      target,
+      expressionRenames,
+    );
+    if (followed.count > 0) {
+      effects.code += 1;
+    }
+    return followed.text;
+  };
+
+  let expressionChanged = false;
   for (const metric of sdcpn.metrics ?? []) {
+    const kept = readMetricExpression(metric.code);
+    if (kept !== null) {
+      // The expression is what the metric is: its body follows below.
+      const text = rewriteExpression(kept, {
+        kind: "metric",
+        self: formerMetricName(metric),
+      });
+      if (text !== kept) {
+        metric.code = writeMetricExpression(text, null, metric.code);
+        expressionChanged = true;
+      }
+      continue;
+    }
     const code = rewrite(
       metric.code,
-      { ...root, attributes: rootAttributes.renames },
+      { ...root, attributes: rootAttributes.renames, metrics: metricRenames },
       metric.id,
       "code",
       rootAttributes.unsure,
     );
     if (code !== metric.code) {
       metric.code = code;
+    }
+  }
+  // The body of a metric written as an expression is lowered from its text,
+  // with the expressions of the metrics it reads written out in it: once a
+  // text changed, every body that no longer follows from its text is written
+  // again, against the names the document has now.
+  if (expressionChanged) {
+    const metrics = sdcpn.metrics ?? [];
+    for (const { id, code } of staleMetricCodes(
+      metrics,
+      expressionModelOfNet(sdcpn),
+    )) {
+      const metric = metrics.find((candidate) => candidate.id === id);
+      if (metric !== undefined) {
+        metric.code = code;
+      }
+    }
+  }
+
+  for (const constraint of sdcpn.constraints ?? []) {
+    const expression = rewriteExpression(constraint.expression, {
+      kind: "constraint",
+    });
+    if (expression !== constraint.expression) {
+      constraint.expression = expression;
     }
   }
 

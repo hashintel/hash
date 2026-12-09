@@ -49,6 +49,13 @@ const sdcpn: SDCPN = {
       code: "return state.places.Queue.count;",
     },
   ],
+  constraints: [
+    {
+      id: "constraint-short",
+      name: "ShortBacklog",
+      expression: "Backlog < 10",
+    },
+  ],
 };
 
 /** The hook over `sdcpn`, with the root net open. */
@@ -82,6 +89,19 @@ describe("useNameChangeEffects", () => {
           name: "service_rate",
         },
         "rate",
+      ),
+    ).toEqual({ code: 1, unrewritten: [] });
+  });
+
+  test("counts the expressions that read a metric", () => {
+    expect(
+      renderEffects()(
+        {
+          kind: "metric",
+          id: toPetrinautId("metric-backlog"),
+          name: "Backlog",
+        },
+        "Waiting",
       ),
     ).toEqual({ code: 1, unrewritten: [] });
   });

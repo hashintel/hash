@@ -14,6 +14,7 @@ import {
   Icon,
   Select,
   Tabs,
+  TextInput,
   Toggle,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -578,6 +579,27 @@ export const UserSettingsDialog = ({
                             />
                           </SettingsGroup>
                         )}
+                        <SettingsGroup title="Metrics and constraints">
+                          <SettingRow
+                            label="Anthropic API key"
+                            description="Lets Claude write an expression from a request in words. The key is kept in this browser and sent to the Anthropic API, with the names of the net."
+                            wideControl
+                          >
+                            {(aria) => (
+                              <TextInput
+                                {...aria}
+                                type="password"
+                                size="sm"
+                                className={selectStyle}
+                                placeholder="sk-ant-…"
+                                autocomplete={false}
+                                clearable
+                                value={settings.anthropicApiKey}
+                                onChange={settings.setAnthropicApiKey}
+                              />
+                            )}
+                          </SettingRow>
+                        </SettingsGroup>
                         <SettingsGroup title="Developer tools">
                           <SettingToggle
                             label="Compilation output"

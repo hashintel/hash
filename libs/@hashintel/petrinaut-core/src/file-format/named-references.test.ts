@@ -505,12 +505,16 @@ describe("readNamedReferences", () => {
         { name: "Serve", inputArcs: [{ place: "Queue" }], outputArcs: [] },
       ],
       metrics: [{ name: "Queue", code: "return 1;" }],
+      constraints: [{ name: "ShortQueue", expression: "Queue <= 10" }],
     });
 
     const [first, second] = document.places;
     expect(first?.id).toBe(idOf("", "place", "Queue"));
     expect(second?.id).toBe(toPetrinautId("entity:/place/Queue#2"));
     expect(document.metrics?.[0]?.id).toBe(idOf("", "metric", "Queue"));
+    expect(document.constraints?.[0]?.id).toBe(
+      idOf("", "constraint", "ShortQueue"),
+    );
     expect(document.transitions[0]?.inputArcs[0]).toEqual({
       placeId: first?.id,
     });

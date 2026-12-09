@@ -28,6 +28,8 @@ export type CodeRenames = {
   parameters?: ReadonlyMap<string, string>;
   /** What is read after `scenario.`. */
   scenarioParameters?: ReadonlyMap<string, string>;
+  /** What is read after `metrics.`. */
+  metrics?: ReadonlyMap<string, string>;
   /**
    * Token attributes: any other property read with a dot, and any key of a
    * record or of a destructuring pattern. A property read straight off a
@@ -44,6 +46,7 @@ export const renameMaps = (
     renames.places,
     renames.parameters,
     renames.scenarioParameters,
+    renames.metrics,
     renames.attributes,
   ].filter((map) => map !== undefined);
 
@@ -469,7 +472,7 @@ export const rewriteCodeReferences = (
   /** The map a name read after `owner.` is looked up in, where the owner is one the net gives. */
   const ownedBy = (index: number): ReadonlyMap<string, string> | undefined => {
     // `index` is the token of the owner's last word: `input`, `parameters`,
-    // `scenario`, or the `places` of `state.places`.
+    // `scenario`, `metrics`, or the `places` of `state.places`.
     if (ownsPlaces(index)) {
       return renames.places;
     }
@@ -482,6 +485,8 @@ export const rewriteCodeReferences = (
         return renames.parameters;
       case "scenario":
         return renames.scenarioParameters;
+      case "metrics":
+        return renames.metrics;
       default:
         return undefined;
     }

@@ -780,6 +780,111 @@ describe("Petrinaut core actions", () => {
     expect(definition.places[0]!.dynamics).toEqual([]);
   });
 
+  test("deleteItemsByIds removes a metric from the document, whichever net it aims at", () => {
+    const instance = createInstance();
+    instance.mutations.addComponent({
+      id: "component-reusable",
+      name: "ReusableComponent",
+      places: [],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+      componentInstances: [],
+    });
+    instance.mutations.addMetric({
+      id: "metric-kept",
+      name: "Kept",
+      code: "return 0;",
+    });
+    instance.mutations.addMetric({
+      id: "metric-deleted",
+      name: "Deleted",
+      code: "return 1;",
+    });
+
+    instance.mutations.deleteItemsByIds({
+      items: [{ type: "metric", id: "metric-deleted" }],
+      targetComponentId: "component-reusable",
+    });
+
+    expect(
+      instance.definition.get().metrics?.map((metric) => metric.name),
+    ).toEqual(["Kept"]);
+  });
+
+  test("names a constraint as the root net names its objects, and carries a rename into its expression", () => {
+    const instance = createInstance();
+    instance.mutations.addPlace({
+      id: "place-queue",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    instance.mutations.addMetric({
+      id: "metric-length",
+      name: "LineLength",
+      code: "// expression: Queue.count\nreturn 0;",
+    });
+    instance.mutations.addConstraint({
+      id: "constraint-short",
+      name: "ShortQueue",
+      expression: "Queue.count <= 10 AND LineLength < 20",
+    });
+
+    // A name another object of the root net has, and one not in PascalCase.
+    expect(() =>
+      instance.mutations.addConstraint({
+        id: "constraint-taken",
+        name: "Queue",
+        expression: "",
+      }),
+    ).toThrow("`Queue` would name a place and a constraint of the net.");
+    expect(() =>
+      instance.mutations.addConstraint({
+        id: "constraint-cased",
+        name: "short_queue",
+        expression: "",
+      }),
+    ).toThrow();
+    expect(() =>
+      instance.mutations.updateConstraint({
+        constraintId: "constraint-short",
+        update: { name: "LineLength" },
+      }),
+    ).toThrow("`LineLength` would name a metric and a constraint of the net.");
+
+    instance.mutations.updatePlace({
+      placeId: "place-queue",
+      update: { name: "Line" },
+    });
+    instance.mutations.updateMetric({
+      metricId: "metric-length",
+      update: { name: "Waiting" },
+    });
+    instance.mutations.updateConstraint({
+      constraintId: "constraint-short",
+      update: { name: "ShortLine", title: "The line stays short" },
+    });
+
+    const definition = instance.definition.get();
+    expect(definition.metrics?.[0]?.code).toBe(
+      '// expression: Line.count\nreturn state.places["Line"].count;',
+    );
+    expect(definition.constraints).toMatchObject([
+      {
+        name: "ShortLine",
+        title: "The line stays short",
+        expression: "Line.count <= 10 AND Waiting < 20",
+      },
+    ]);
+
+    instance.mutations.removeConstraint({ constraintId: "constraint-short" });
+    expect(instance.definition.get().constraints).toEqual([]);
+  });
+
   test("composes further equations into a place and validates their colour", () => {
     const instance = createInstance();
     instance.mutations.addType({
