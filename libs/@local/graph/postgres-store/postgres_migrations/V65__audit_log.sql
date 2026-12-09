@@ -33,10 +33,10 @@ CREATE TABLE audit_log_default PARTITION OF audit_log DEFAULT;
 
 DO $$
 DECLARE
-    first_month TIMESTAMP := date_trunc('month', now() AT TIME ZONE 'UTC') - INTERVAL '1 month';
+    first_month TIMESTAMP := date_trunc('month', now() AT TIME ZONE 'UTC');
     partition_start TIMESTAMP;
 BEGIN
-    FOR month_offset IN 0..13 LOOP
+    FOR month_offset IN 0..12 LOOP
         partition_start := first_month + make_interval(months => month_offset);
         EXECUTE format(
             'CREATE TABLE %I PARTITION OF audit_log FOR VALUES FROM (%L) TO (%L)',
