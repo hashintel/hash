@@ -13,9 +13,14 @@ use hash_graph_store::{
 };
 use hash_middleware::{authentication::AuthenticationMetrics, rate_limit::RateLimiters};
 use hash_temporal_client::TemporalClient;
+use http::{
+    HeaderName,
+    header::{AUTHORIZATION, COOKIE},
+};
 use opentelemetry::metrics::Meter;
 use sentry::integrations::tower::{NewSentryLayer, SentryHttpLayer};
 use tower::ServiceBuilder;
+use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
 use type_system::ontology::json_schema::DomainValidator;
 
 use super::{
@@ -120,11 +125,24 @@ where
 
     // The tracing layer sits inside the Sentry layers: the errors it logs reach Sentry through the
     // request's hub, which attaches the request to them.
+    //
+    // The headers that carry a credential are marked sensitive before `SentryHttpLayer` reads
+    // them, which leaves them out of the request it records on transactions and error events.
+    // Sentry leaves out `Authorization` and `Cookie` by name on its own, but not the
+    // `X-Session-Token` Kratos sessions are sent in, nor the `X-Origin-Secret` the Cloudflare
+    // proxies send to the load balancers in front of our services.
     let router = middleware
         .assemble(legacy_routes, apis, documentation)
         .layer(telemetry::layer())
         .layer(
             ServiceBuilder::new()
+                .layer(SetSensitiveRequestHeadersLayer::new([
+                    AUTHORIZATION,
+                    COOKIE,
+                    // `SESSION_TOKEN_HEADER`, lowercased as `from_static` requires.
+                    HeaderName::from_static("x-session-token"),
+                    HeaderName::from_static("x-origin-secret"),
+                ]))
                 .layer(NewSentryLayer::new_from_top())
                 .layer(SentryHttpLayer::default().enable_transaction()),
         );
