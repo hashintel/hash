@@ -28,6 +28,7 @@ import type {
   OutputArc,
   Place,
   SDCPN,
+  Transition,
 } from "../types/sdcpn";
 
 /** The separator between an instance and its port in the name code reads. */
@@ -251,7 +252,8 @@ const rekeyColumns = (
  * changed in place, and only where a piece of code changes.
  *
  * Three cases leave code as written. A former name that named more than one
- * entity is not followed. A token attribute is not followed into code that
+ * entity is not followed, except in the code of a transition whose arcs
+ * reach one of those places alone. A token attribute is not followed into code that
  * tokens of several types reach, where the name is not the same attribute
  * in each. Code that cannot be read to its end is left whole. The last two
  * are listed in `unrewritten`.
@@ -431,6 +433,58 @@ export const followNameChanges = (
       );
     };
 
+    /**
+     * The places whose former name another place of the net had too, read
+     * once for every transition of the net.
+     */
+    const sharedFormerNames = new Map<ID, { was: string; now: string }>();
+    for (const [id, names] of namesThenAndNow(
+      before.nets.get(netId)?.places,
+      net.places,
+    )) {
+      if (!names.followed) {
+        sharedFormerNames.set(id, names);
+      }
+    }
+
+    /**
+     * What the code of a transition reads its places by. A former name that
+     * two places of the net shared is followed here where the arcs of the
+     * transition reach one of the two alone: its code can mean no other.
+     */
+    const placesReadBy = (
+      transition: Transition,
+    ): ReadonlyMap<string, string> => {
+      if (sharedFormerNames.size === 0) {
+        return places;
+      }
+      const reachedByFormerName = new Map<string, Set<ID>>();
+      for (const arc of [...transition.inputArcs, ...transition.outputArcs]) {
+        const endpoint = getArcEndpoint(arc);
+        const names =
+          endpoint.kind === "place"
+            ? sharedFormerNames.get(endpoint.placeId)
+            : undefined;
+        if (endpoint.kind === "place" && names !== undefined) {
+          const reached = reachedByFormerName.get(names.was) ?? new Set<ID>();
+          reached.add(endpoint.placeId);
+          reachedByFormerName.set(names.was, reached);
+        }
+      }
+      const settled = new Map(places);
+      for (const [was, reached] of reachedByFormerName) {
+        const [only, ...others] = reached;
+        const now =
+          only !== undefined && others.length === 0
+            ? sharedFormerNames.get(only)?.now
+            : undefined;
+        if (now !== undefined && now !== was) {
+          settled.set(was, now);
+        }
+      }
+      return settled;
+    };
+
     for (const place of net.places) {
       if (place.visualizerCode === undefined) {
         continue;
@@ -457,7 +511,7 @@ export const followNameChanges = (
           .filter((type) => type !== undefined),
       );
       const renames: CodeRenames = {
-        places,
+        places: placesReadBy(transition),
         parameters,
         attributes: attributes.renames,
       };
@@ -561,8 +615,12 @@ export const followNameChanges = (
         }
       }
     } else {
-      /** Rewrites every `expression` of an ad-hoc value, however deep it sits. */
-      const followExpressions = (value: unknown): void => {
+      /**
+       * Rewrites every expression of an ad-hoc value, however deep it sits:
+       * its `expression`, and the bounds it is optimized between, which are
+       * expressions too. `bounds` says the value is the settings of one.
+       */
+      const followExpressions = (value: unknown, bounds = false): void => {
         if (Array.isArray(value)) {
           for (const item of value) {
             followExpressions(item);
@@ -574,13 +632,19 @@ export const followNameChanges = (
         }
         const record = value as Record<string, unknown>;
         for (const [key, entry] of Object.entries(record)) {
-          if (key === "expression" && typeof entry === "string") {
+          const isExpression =
+            key === "expression" ||
+            (bounds && (key === "min" || key === "max" || key === "step"));
+          if (isExpression && typeof entry === "string") {
             const rewritten = expression(entry, "initial state");
             if (rewritten !== entry) {
               record[key] = rewritten;
             }
           } else {
-            followExpressions(entry);
+            followExpressions(
+              entry,
+              key === "optimize" || key === "retainedOptimize",
+            );
           }
         }
       };

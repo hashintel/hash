@@ -59,6 +59,29 @@ describe("rewriteCodeReferences", () => {
     );
   });
 
+  it("takes what is read straight off a place for the place's own, not a token attribute", () => {
+    const counted = (code: string) =>
+      rewriteCodeReferences(code, {
+        attributes: new Map([["count", "visits"]]),
+      }).code;
+
+    expect(counted("return input.Queue.count + input.Queue[0].count;")).toBe(
+      "return input.Queue.count + input.Queue[0].visits;",
+    );
+    expect(
+      counted('return state.places["Queue"].count + input.Queue?.count;'),
+    ).toBe('return state.places["Queue"].count + input.Queue?.count;');
+    expect(counted("return input.Queue.map((token) => token.count);")).toBe(
+      "return input.Queue.map((token) => token.visits);",
+    );
+    expect(counted("const { count } = input.Queue; return count;")).toBe(
+      "const { count } = input.Queue; return count;",
+    );
+    expect(counted("const { count } = input.Queue[0]; return count;")).toBe(
+      "const { visits: count } = input.Queue[0]; return count;",
+    );
+  });
+
   it("renames the local a function's parameters take off a renamed name", () => {
     // The compiler takes no `{ wait_time: waitTime }` among parameters.
     expect(
