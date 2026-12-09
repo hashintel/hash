@@ -116,17 +116,23 @@ const skillFiles = {
 
 const fileDigests = async (
   name: keyof typeof skillFiles,
-): Promise<Record<string, string>> => {
-  const entries: [string, string][] = [];
-  for (const path of skillFiles[name]) {
-    const content: string = await readFile(
-      new URL(`./skills/${name}/${path}`, import.meta.url),
-      "utf8",
-    );
-    entries.push([path, digest(content)]);
-  }
-  return Object.fromEntries(entries);
-};
+): Promise<Record<string, string>> =>
+  Object.fromEntries(
+    await Promise.all(
+      skillFiles[name].map(
+        async (path) =>
+          [
+            path,
+            digest(
+              await readFile(
+                new URL(`./skills/${name}/${path}`, import.meta.url),
+                "utf8",
+              ),
+            ),
+          ] as const,
+      ),
+    ),
+  );
 
 /** The model-facing surface of one render of the agent. */
 const renderSurface = async () => {
@@ -244,6 +250,41 @@ test("a three-move turn swaps the net-change tools for net_change in their place
         ).filter(([path]) => path !== "SKILL.md"),
       ),
     );
+});
+
+test.each(["", "closing-commit"])(
+  "with the turn shape set to %j, the agent loads though a source passage the three-move texts replace has changed",
+  async (turnShape) => {
+    vi.doMock("./skills/modelling/SKILL.md?raw", () => ({
+      default: "---\nname: modelling\ndescription: Reworded.\n---\nReworded.",
+    }));
+    vi.stubEnv("BRUNCH_TURN_SHAPE", turnShape);
+    try {
+      await expect(renderSurface()).resolves.toMatchObject({
+        skills: [
+          { name: "eliciting", packaged: true },
+          { name: "modelling", packaged: true },
+          { name: "petrinaut", packaged: true },
+        ],
+      });
+    } finally {
+      vi.doUnmock("./skills/modelling/SKILL.md?raw");
+    }
+  },
+);
+
+test("with a three-move turn, a source passage the three-move texts replace that has changed stops the agent loading", async () => {
+  vi.doMock("./skills/modelling/SKILL.md?raw", () => ({
+    default: "---\nname: modelling\ndescription: Reworded.\n---\nReworded.",
+  }));
+  vi.stubEnv("BRUNCH_TURN_SHAPE", "three-move");
+  try {
+    await expect(renderSurface()).rejects.toThrow(
+      "The modelling skill should hold its passage once, but holds it 0 times.",
+    );
+  } finally {
+    vi.doUnmock("./skills/modelling/SKILL.md?raw");
+  }
 });
 
 const userEntry = {

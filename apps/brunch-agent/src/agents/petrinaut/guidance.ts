@@ -20,15 +20,8 @@ import { selectionInstruction } from "./selection-instruction.ts";
 import eliciting from "./skills/eliciting/SKILL.md";
 import modelling from "./skills/modelling/SKILL.md";
 import petrinaut from "./skills/petrinaut/SKILL.md";
-import {
-  threeMoveCommitDescription,
-  threeMoveModellingSkill,
-  threeMovePetrinautSkill,
-  threeMoveReflectionDescriptions,
-  threeMoveSystem,
-} from "./three-move-text.ts";
 
-import type { TurnShape } from "../../shared/turn-shape.ts";
+import type { ThreeMoveTexts } from "./three-move-text.ts";
 import type {
   LedgerHistory,
   PetrinautSubmissionContext,
@@ -39,8 +32,9 @@ import type {
  * Besides the system prompt it mounts an instruction only for host context, an
  * interview allowance, preferred spellings or the editor's selection:
  * Petrinaut, runtime, experiment and `query_basis` guidance live in the skills
- * and tool descriptions instead. A three-move turn reads the same guidance
- * with its passages on where the account, a step's reasons and the checks go.
+ * and tool descriptions instead. A three-move turn, given `threeMove`, reads
+ * the same guidance with its passages on where the account, a step's reasons
+ * and the checks go.
  */
 export const useGuidance = (
   model: string,
@@ -51,9 +45,8 @@ export const useGuidance = (
    * spellings.
    */
   hostContext: PetrinautSubmissionContext,
-  turnShape: TurnShape,
+  threeMove: ThreeMoveTexts | undefined,
 ) => {
-  const threeMove = turnShape === "three-move";
   useModel(model, options);
   // Flue instructions are conditional contributions, not React hook slots;
   // an empty instruction is invalid, so an absent one is omitted.
@@ -64,18 +57,18 @@ export const useGuidance = (
   ])
     if (instruction) useInstruction(instruction);
   useSkill(eliciting);
-  useSkill(threeMove ? threeMoveModellingSkill : modelling);
-  useSkill(threeMove ? threeMovePetrinautSkill : petrinaut);
+  useSkill(threeMove ? threeMove.modellingSkill : modelling);
+  useSkill(threeMove ? threeMove.petrinautSkill : petrinaut);
   for (const tool of threeMove
     ? [
         createLedgerCommitTool(readHistory, {
           input: ledgerAppendSchemaWith({
             origin: originSchema,
             reflection: reflectionSchemaWith({
-              descriptions: threeMoveReflectionDescriptions,
+              descriptions: threeMove.reflectionDescriptions,
             }),
           }),
-          description: threeMoveCommitDescription,
+          description: threeMove.commitDescription,
         }),
         createLedgerCompileTool(readHistory),
       ]
@@ -83,7 +76,7 @@ export const useGuidance = (
     useTool(tool);
   useTool(createOfferAnswersTool(readHistory));
   return {
-    system: threeMove ? threeMoveSystem : system.trim(),
+    system: threeMove ? threeMove.system : system.trim(),
     createQueryBasisTool,
   };
 };

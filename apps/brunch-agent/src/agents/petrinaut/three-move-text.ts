@@ -20,8 +20,9 @@ import petrinautSkill from "./skills/petrinaut/SKILL.md?raw";
  * What the Petrinaut agent reads in a three-move turn: the closing-commit
  * texts, each with the passages that place the account, a step's reasons and
  * the checks in their own moves. Each passage must occur exactly once in the
- * text it changes, so a rewording of the original fails here, at start-up,
- * instead of silently leaving the old instruction in place.
+ * text it changes, so a rewording of the original fails when the texts are
+ * built, at start-up with the setting on, instead of silently leaving the old
+ * instruction in place. With the setting off nothing here is built.
  */
 interface Passage {
   readonly where: string;
@@ -98,21 +99,6 @@ const petrinautTitleStep: Passage = {
   after: "make a `setNetTitle` change in a `net_change` call with a concise",
 };
 
-export const threeMoveSystem = replaceOnce(system, systemCommit).trim();
-
-export const threeMoveCommitDescription = replaceOnce(
-  commitToolDescription,
-  commitReflection,
-);
-
-export const threeMoveReflectionDescriptions: ReflectionDescriptions = {
-  description: replaceOnce(
-    reflectionDescriptions.description,
-    commitReflectionPayload,
-  ),
-  text: replaceOnce(reflectionDescriptions.text, commitReflectionText),
-};
-
 const frontmatterPattern =
   /^---\nname: (?<name>.+)\ndescription: (?<description>.+)\n---\n(?<body>[\s\S]*)$/;
 
@@ -137,22 +123,31 @@ const skillWith = (
   });
 };
 
-export const threeMoveModellingSkill = skillWith(
-  modellingSkill,
-  [modellingReflections],
-  {
+/** Build what a three-move turn reads; throws if a source passage has changed. */
+export const buildThreeMoveTexts = () => ({
+  system: replaceOnce(system, systemCommit).trim(),
+  commitDescription: replaceOnce(commitToolDescription, commitReflection),
+  reflectionDescriptions: {
+    description: replaceOnce(
+      reflectionDescriptions.description,
+      commitReflectionPayload,
+    ),
+    text: replaceOnce(reflectionDescriptions.text, commitReflectionText),
+  } satisfies ReflectionDescriptions,
+  modellingSkill: skillWith(modellingSkill, [modellingReflections], {
     "references/checks.md": modellingChecks,
     "references/experiment-configuration.md": modellingExperimentConfiguration,
     "references/mapping.md": modellingMapping,
-  },
-);
+  }),
+  petrinautSkill: skillWith(
+    petrinautSkill,
+    [petrinautFragment, petrinautRenameTool, petrinautTitleStep],
+    {
+      "references/docs.md": petrinautDocs,
+      "references/examples.md": petrinautExamples,
+      "references/experiments.md": petrinautExperiments,
+    },
+  ),
+});
 
-export const threeMovePetrinautSkill = skillWith(
-  petrinautSkill,
-  [petrinautFragment, petrinautRenameTool, petrinautTitleStep],
-  {
-    "references/docs.md": petrinautDocs,
-    "references/examples.md": petrinautExamples,
-    "references/experiments.md": petrinautExperiments,
-  },
-);
+export type ThreeMoveTexts = ReturnType<typeof buildThreeMoveTexts>;

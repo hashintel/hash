@@ -46,10 +46,16 @@ import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts
 import { selectTurnShape } from "../../shared/turn-shape.ts";
 import { useWords } from "../../shared/words.ts";
 import { useGuidance } from "./guidance.ts";
+import { buildThreeMoveTexts } from "./three-move-text.ts";
 
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
 const turnShape = selectTurnShape();
+// Built once at start-up, and only with the setting on, so a changed source
+// passage stops a three-move server from starting and never touches one
+// with the setting off.
+const threeMoveTexts =
+  turnShape === "three-move" ? buildThreeMoveTexts() : undefined;
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -124,7 +130,7 @@ export function PetrinautAgent({ id }: AgentProps) {
       words,
       selection: submitted?.selection,
     },
-    turnShape,
+    threeMoveTexts,
   );
   usePetrinautTools(
     initialData
