@@ -82,6 +82,78 @@ describe("rewriteCodeReferences", () => {
     );
   });
 
+  it("takes what is read off a local that holds a place for the place's own", () => {
+    const counted = (code: string) =>
+      rewriteCodeReferences(code, {
+        attributes: new Map([["count", "visits"]]),
+      }).code;
+    const unchanged = (code: string) => expect(counted(code)).toBe(code);
+
+    unchanged("const queue = input.Queue; return queue.count > 2;");
+    unchanged("const queue = state.places.Queue; return queue?.count;");
+    unchanged("const { Queue } = input; return Queue.count;");
+    unchanged(
+      "const queue = input.Queue; const { count } = queue; return count;",
+    );
+    // A token of the place is still a token.
+    expect(
+      counted(
+        "const { Queue: queue } = input; return queue.count + queue[0].count;",
+      ),
+    ).toBe(
+      "const { Queue: queue } = input; return queue.count + queue[0].visits;",
+    );
+    expect(
+      counted(
+        "const queue = input.Queue; return queue.map((token) => token.count);",
+      ),
+    ).toBe(
+      "const queue = input.Queue; return queue.map((token) => token.visits);",
+    );
+  });
+
+  it("takes a word for such a local only where the code binds it to nothing else", () => {
+    const counted = (code: string) =>
+      rewriteCodeReferences(code, {
+        attributes: new Map([["count", "visits"]]),
+      }).code;
+
+    // A token, not the place.
+    expect(counted("const first = input.Queue[0]; return first.count;")).toBe(
+      "const first = input.Queue[0]; return first.visits;",
+    );
+    expect(
+      counted(
+        "let total = 0; for (const queue of input.Queue) { total += queue.count; } return total;",
+      ),
+    ).toBe(
+      "let total = 0; for (const queue of input.Queue) { total += queue.visits; } return total;",
+    );
+    // The same word is the parameter of a function, where it is a token.
+    expect(
+      counted(
+        "const queue = input.Queue; return queue.map((queue) => queue.count);",
+      ),
+    ).toBe(
+      "const queue = input.Queue; return queue.map((queue) => queue.visits);",
+    );
+    expect(
+      counted(
+        "const queue = input.Queue; return queue.map(queue => queue.count);",
+      ),
+    ).toBe(
+      "const queue = input.Queue; return queue.map(queue => queue.visits);",
+    );
+    // A local of a pattern that is not taken off `input` whole.
+    expect(
+      counted(
+        "const { Queue } = input; const [queue] = Queue; return queue.count;",
+      ),
+    ).toBe(
+      "const { Queue } = input; const [queue] = Queue; return queue.visits;",
+    );
+  });
+
   it("renames the local a function's parameters take off a renamed name", () => {
     // The compiler takes no `{ wait_time: waitTime }` among parameters.
     expect(

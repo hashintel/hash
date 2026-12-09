@@ -15,6 +15,11 @@
  * What it cannot follow is a name reached another way, such as
  * `const places = input; places.Queue`: the checks of the net report such
  * code once the name it reads is gone.
+ *
+ * It has no types either. A token attribute is renamed as a property of
+ * that name, whatever it is read off, but for what the tokens show to be no
+ * token: a place, or a local the code binds to a place and to nothing else,
+ * as `queue` of `const queue = input.Queue`.
  */
 
 export type CodeRenames = {
@@ -31,7 +36,8 @@ export type CodeRenames = {
   /**
    * Token attributes: any other property read with a dot, and any key of a
    * record or of a destructuring pattern. A property read straight off a
-   * place is not one: `input.Queue.count` is the number of its tokens.
+   * place is not one, nor off a local that holds a place:
+   * `input.Queue.count` is the number of its tokens.
    */
   attributes?: ReadonlyMap<string, string>;
 };
@@ -390,6 +396,9 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
 
 const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
 
+/** The words that declare a local. */
+const declarations: ReadonlySet<string> = new Set(["const", "let", "var"]);
+
 /** What the keys of a pattern are looked up in where none of them is a name the net gives. */
 const noRenames: ReadonlyMap<string, string> = new Map();
 
@@ -430,6 +439,34 @@ export const rewriteCodeReferences = (
   /** The tokens an edit already covers, by index. */
   const settled = new Set<number>();
 
+  // The brackets of the code: where each one closes, and the one each token
+  // stands straight inside of.
+  const closes = new Map<number, number>();
+  const enclosing: number[] = [];
+  const opened: number[] = [];
+  for (const [index, token] of tokens.entries()) {
+    if (token.kind === "punctuation" && "})]".includes(token.text)) {
+      const opener = opened.pop();
+      if (opener !== undefined) {
+        closes.set(opener, index);
+      }
+    }
+    enclosing[index] = opened.at(-1) ?? -1;
+    if (token.kind === "punctuation" && "{([".includes(token.text)) {
+      opened.push(index);
+    }
+  }
+
+  /** Whether the token opens a record or a pattern: a brace that is not that of a JSX expression. */
+  const opensRecord = (index: number): boolean => {
+    const token = tokens[index];
+    return (
+      token?.kind === "punctuation" &&
+      token.text === "{" &&
+      token.container !== true
+    );
+  };
+
   /** Whether the token is the last word of what code reads places off: `input`, or the `places` of `state.places`. */
   const ownsPlaces = (index: number): boolean => {
     const owner = tokens[index];
@@ -464,6 +501,123 @@ export const rewriteCodeReferences = (
       isPunctuation(tokens[index + 3], "]")
       ? index + 4
       : undefined;
+  };
+
+  /** Whether the token goes on reading what stands before it: `.name`, `?.name`, `[…]` or a call. */
+  const readsOn = (index: number): boolean =>
+    isPunctuation(tokens[index], ".") ||
+    isPunctuation(tokens[index], "[") ||
+    isPunctuation(tokens[index], "(") ||
+    (isPunctuation(tokens[index], "?") &&
+      isPunctuation(tokens[index + 1], "."));
+
+  /** Whether `=>` follows the token. */
+  const beforeArrow = (index: number): boolean =>
+    isPunctuation(tokens[index + 1], "=") &&
+    isPunctuation(tokens[index + 2], ">");
+
+  /** Whether the parentheses from `open` to `close` hold the parameters of a function. */
+  const holdsParameters = (open: number, close: number): boolean =>
+    isPunctuation(tokens[open], "(") &&
+    (beforeArrow(close) ||
+      isWord(tokens[open - 1], "function") ||
+      (tokens[open - 1]?.kind === "word" &&
+        isWord(tokens[open - 2], "function")));
+
+  /**
+   * The locals that hold a place: `queue` of `const queue = input.Queue`,
+   * and the locals of `const { Queue, Served: served } = input`. What code
+   * reads straight off one is the place's own, as it is off `input.Queue`.
+   *
+   * With no parser a local is a word, wherever it stands. So a word counts
+   * only where the code binds it to nothing else: `otherLocals` are the
+   * words it declares as anything else, or takes as a parameter.
+   */
+  const placeLocals = new Set<string>();
+  const otherLocals = new Set<string>();
+  for (const [open, close] of closes) {
+    if (!holdsParameters(open, close)) {
+      continue;
+    }
+    for (let index = open + 1; index < close; index++) {
+      const token = tokens[index]!;
+      if (token.kind === "word") {
+        otherLocals.add(token.text);
+      }
+    }
+  }
+  for (const [index, token] of tokens.entries()) {
+    if (token.kind !== "word") {
+      continue;
+    }
+    // A parameter written without parentheses: `queue => …`.
+    if (beforeArrow(index)) {
+      otherLocals.add(token.text);
+      continue;
+    }
+    if (
+      !declarations.has(token.text) ||
+      isPunctuation(tokens[index - 1], ".")
+    ) {
+      continue;
+    }
+    const constant = token.text === "const";
+    const target = tokens[index + 1];
+    if (target?.kind === "word") {
+      // `const queue = input.Queue` or `= state.places.Queue`, and nothing
+      // read off the place.
+      const from = index + 3;
+      const end = afterPlace(isWord(tokens[from], "state") ? from + 2 : from);
+      const holdsPlace =
+        constant &&
+        isPunctuation(tokens[index + 2], "=") &&
+        end !== undefined &&
+        !readsOn(end);
+      (holdsPlace ? placeLocals : otherLocals).add(target.text);
+      continue;
+    }
+    const close = closes.get(index + 1);
+    if (
+      close === undefined ||
+      !(opensRecord(index + 1) || isPunctuation(target, "["))
+    ) {
+      continue;
+    }
+    // A pattern. Its locals hold places where it is taken off `input` or
+    // `state.places` whole, and only the ones straight inside it.
+    const owner = isWord(tokens[close + 2], "state") ? close + 4 : close + 2;
+    const ofPlaces =
+      constant &&
+      opensRecord(index + 1) &&
+      isPunctuation(tokens[close + 1], "=") &&
+      ownsPlaces(owner) &&
+      !readsOn(owner + 1);
+    for (let inner = index + 2; inner < close; inner++) {
+      const word = tokens[inner]!;
+      if (word.kind !== "word") {
+        continue;
+      }
+      const direct = ofPlaces && enclosing[inner] === index + 1;
+      if (direct && isPunctuation(tokens[inner + 1], ":")) {
+        // A key of the pattern, which is the name of a place and no local.
+        continue;
+      }
+      const local =
+        direct &&
+        (inner + 1 === close || isPunctuation(tokens[inner + 1], ","));
+      (local ? placeLocals : otherLocals).add(word.text);
+    }
+  }
+
+  /** Whether the word at `index` is a local that holds a place. */
+  const holdsPlace = (index: number): boolean => {
+    const token = tokens[index];
+    return (
+      token?.kind === "word" &&
+      placeLocals.has(token.text) &&
+      !otherLocals.has(token.text) &&
+      !isPunctuation(tokens[index - 1], ".")
+    );
   };
 
   /** The map a name read after `owner.` is looked up in, where the owner is one the net gives. */
@@ -537,18 +691,15 @@ export const rewriteCodeReferences = (
     const ownerIndex = isWord(tokens[index + 2], "state")
       ? index + 4
       : index + 2;
-    // `= input.Queue`, and nothing read off the place: the keys of the
-    // pattern are the place's own, and none of them is renamed.
-    const placeEnd = afterPlace(ownerIndex);
-    const readsOn =
-      placeEnd !== undefined &&
-      (isPunctuation(tokens[placeEnd], ".") ||
-        isPunctuation(tokens[placeEnd], "[") ||
-        isPunctuation(tokens[placeEnd], "(") ||
-        (isPunctuation(tokens[placeEnd], "?") &&
-          isPunctuation(tokens[placeEnd + 1], ".")));
+    // `= input.Queue`, or `= queue` where the local holds a place, and
+    // nothing read off the place: the keys of the pattern are the place's
+    // own, and none of them is renamed.
+    const placeEnd =
+      afterPlace(ownerIndex) ?? (holdsPlace(index + 2) ? index + 3 : undefined);
     const map =
-      placeEnd !== undefined && !readsOn ? noRenames : ownedBy(ownerIndex);
+      placeEnd !== undefined && !readsOn(placeEnd)
+        ? noRenames
+        : ownedBy(ownerIndex);
     if (
       map === undefined ||
       (map !== noRenames && isPunctuation(tokens[ownerIndex + 1], "."))
@@ -568,34 +719,6 @@ export const rewriteCodeReferences = (
       }
     }
   }
-
-  // The brackets of the code: where each one closes, and the one each token
-  // stands straight inside of.
-  const closes = new Map<number, number>();
-  const enclosing: number[] = [];
-  const opened: number[] = [];
-  for (const [index, token] of tokens.entries()) {
-    if (token.kind === "punctuation" && "})]".includes(token.text)) {
-      const opener = opened.pop();
-      if (opener !== undefined) {
-        closes.set(opener, index);
-      }
-    }
-    enclosing[index] = opened.at(-1) ?? -1;
-    if (token.kind === "punctuation" && "{([".includes(token.text)) {
-      opened.push(index);
-    }
-  }
-
-  /** Whether the token opens a record or a pattern: a brace that is not that of a JSX expression. */
-  const opensRecord = (index: number): boolean => {
-    const token = tokens[index];
-    return (
-      token?.kind === "punctuation" &&
-      token.text === "{" &&
-      token.container !== true
-    );
-  };
 
   /**
    * Whether the token stands where a record or a pattern has a key: straight
@@ -675,20 +798,10 @@ export const rewriteCodeReferences = (
   // parameters of a function, so there the local takes the new name too, in
   // the pattern and wherever the function reads it.
   for (const [open, close] of closes) {
-    if (!isPunctuation(tokens[open], "(")) {
+    if (!holdsParameters(open, close)) {
       continue;
     }
-    const isArrow =
-      isPunctuation(tokens[close + 1], "=") &&
-      isPunctuation(tokens[close + 2], ">");
-    const isDeclared =
-      isWord(tokens[open - 1], "function") ||
-      (tokens[open - 1]?.kind === "word" &&
-        isWord(tokens[open - 2], "function"));
-    if (!isArrow && !isDeclared) {
-      continue;
-    }
-    const bodyEnd = endOfBody(isArrow ? close + 3 : close + 1);
+    const bodyEnd = endOfBody(beforeArrow(close) ? close + 3 : close + 1);
     for (let pattern = open + 1; pattern < close; pattern++) {
       if (enclosing[pattern] !== open || !opensRecord(pattern)) {
         continue;
@@ -762,10 +875,12 @@ export const rewriteCodeReferences = (
   // Any other `.name`: a token attribute.
   if (renames.attributes && renames.attributes.size > 0) {
     // Except what is read straight off a place, which is the place's own:
-    // `input.Queue.count` is how many tokens it holds. An attribute is read
+    // `input.Queue.count` is how many tokens it holds, and so is
+    // `queue.count` where the local holds the place. An attribute is read
     // off a token, as in `input.Queue[0].count`.
     for (const index of tokens.keys()) {
-      let after = afterPlace(index);
+      let after =
+        afterPlace(index) ?? (holdsPlace(index) ? index + 1 : undefined);
       if (after === undefined) {
         continue;
       }
