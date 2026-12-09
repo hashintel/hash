@@ -36,13 +36,15 @@ $$;
 CREATE TRIGGER audit_log_reject_change BEFORE UPDATE OR DELETE ON audit_log
 FOR EACH ROW EXECUTE FUNCTION audit_log_reject_change();
 
--- Creates the monthly partitions from the current month to `months_ahead` months after it that do
--- not exist yet, in UTC. Only the owner of `audit_log` may attach partitions, so the function runs
--- with the rights of its owner. A partition is attached rather than created as a partition, which
+-- Creates the monthly partitions from the current month to twelve months after it that do not
+-- exist yet, in UTC. Only the owner of `audit_log` may attach partitions, so the function runs with
+-- the rights of its owner. Every role may call it, which is why the caller cannot choose how far
+-- ahead it creates partitions. A partition is attached rather than created as a partition, which
 -- takes a weaker lock on `audit_log`.
-CREATE FUNCTION audit_log_create_partitions(months_ahead INTEGER) RETURNS VOID
+CREATE FUNCTION audit_log_create_partitions() RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
+    months_ahead CONSTANT INTEGER := 12;
     first_month TIMESTAMP := date_trunc('month', now() AT TIME ZONE 'UTC');
     partition_start TIMESTAMP;
     partition_name TEXT;
@@ -68,7 +70,7 @@ BEGIN
 END
 $$;
 
-SELECT audit_log_create_partitions(12);
+SELECT audit_log_create_partitions();
 
 -- The position up to which a reader has read the log, as the cursor of the last row it read.
 CREATE TABLE audit_log_cursor (
