@@ -34,7 +34,7 @@ hashql-core     = { workspace = true, public = true }
 http            = { workspace = true, public = true }
 jsonwebtoken    = { workspace = true, public = true, features = ["aws_lc_rs"] }
 opentelemetry   = { workspace = true, public = true, features = ["metrics"] }
-tower-http      = { workspace = true, public = true, features = ["catch-panic", "cors", "set-header"] }
+tower-http      = { workspace = true, public = true, features = ["catch-panic", "cors", "sensitive-headers", "set-header"] }
 tracing         = { workspace = true, public = true }
 
 # Private workspace dependencies
@@ -95,6 +95,7 @@ hash-graph-authentication = { workspace = true, features = ["test-utils"] }
 hash-middleware           = { workspace = true, features = ["test-utils"] }
 insta                     = { workspace = true }
 rstest                    = { workspace = true }
+sentry                    = { workspace = true, features = ["test"] }
 tokio                     = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tokio-postgres            = { workspace = true }
 tower                     = { workspace = true, features = ["util"] }
