@@ -14,11 +14,16 @@ import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
 import { useIsReadOnly } from "../../../../../react/editing/use-is-read-only";
 import { NetManagementContext } from "../../../../../react/host/net-management-context";
 import { usePetrinautNavigate } from "../../../../../react/navigation/navigation";
+import { NotificationsContext } from "../../../../../react/notifications/context";
 import { useEditorActions } from "../../../../../react/state/editor-context";
 import { useCanvasRegistration } from "../../../../plugins/plugin-editor";
 import { exportSDCPN } from "../../shared/file-io/export-sdcpn";
 import { exportTikZ } from "../../shared/file-io/export-tikz";
 import { importSDCPN } from "../../shared/file-io/import-sdcpn";
+import {
+  changedNamesMessage,
+  unrewrittenCodeMessage,
+} from "../../shared/name-change-messages";
 import {
   autoLayoutShortcut,
   useAutoLayoutAndFrame,
@@ -59,6 +64,7 @@ export const EditorMenu = ({
   const { createNewNet, existingNets, loadPetriNet, title } =
     use(NetManagementContext);
   const { libraries } = use(CompositionContext);
+  const { addNotification } = use(NotificationsContext);
   const navigate = usePetrinautNavigate();
   const { requestFrameOnNextRegistration } = useCanvasRegistration();
   const { clearSelection } = useEditorActions();
@@ -84,13 +90,36 @@ export const EditorMenu = ({
       return;
     }
 
-    const { sdcpn, hadMissingPositions } = result;
+    const { sdcpn, hadMissingPositions, nameChanges } = result;
     // The layout runs before the net opens, so the net opens once, laid out.
     const net = hadMissingPositions ? await layOutNet(sdcpn) : sdcpn;
     if (hadMissingPositions) {
       requestFrameOnNextRegistration();
     }
     openNet({ title: sdcpn.title, petriNetDefinition: net });
+
+    // What reading the file did to names that did not follow the rule of
+    // their kind. A host that opens the net in a new document remounts the
+    // notifications, so these are kept through the switch.
+    const changedNames = changedNamesMessage(nameChanges);
+    if (changedNames !== null) {
+      addNotification({
+        message: changedNames,
+        tone: "neutral",
+        durationMs: 8000,
+        outlivesNetSwitch: true,
+      });
+    }
+    const unrewrittenCode = unrewrittenCodeMessage(nameChanges, sdcpn);
+    if (unrewrittenCode !== null) {
+      // That code is for the user to fix, so the warning stays until dismissed.
+      addNotification({
+        message: unrewrittenCode,
+        tone: "warning",
+        durationMs: Infinity,
+        outlivesNetSwitch: true,
+      });
+    }
   };
 
   const items: MenuItem[] = [
