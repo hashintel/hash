@@ -14,7 +14,9 @@ type Tags = Type.List<Type.PrimitiveString>;
 describe("value", () => {
   test("primitives", () => {
     expectTypeOf<Value.Value<Type.PrimitiveInteger>>().toEqualTypeOf<bigint>();
-    expectTypeOf<Value.Value<Type.PrimitiveNumber>>().toEqualTypeOf<number>();
+    expectTypeOf<Value.Value<Type.PrimitiveNumber>>().toEqualTypeOf<
+      number | bigint
+    >();
     expectTypeOf<Value.Value<Type.PrimitiveNull>>().toEqualTypeOf<null>();
     expectTypeOf<Value.Value<Type.Never>>().toEqualTypeOf<never>();
   });
@@ -26,7 +28,7 @@ describe("value", () => {
     >();
     expectTypeOf<
       Value.Value<Type.Dict<Type.PrimitiveString, Type.PrimitiveNumber>>
-    >().toEqualTypeOf<Value.Dict<string, number>>();
+    >().toEqualTypeOf<Value.Dict<string, number | bigint>>();
   });
 
   test("opaque", () => {
@@ -60,8 +62,32 @@ describe("value", () => {
       Value.Value<Type.Union<[Type.PrimitiveInteger, Tags]>>
     >().toEqualTypeOf<bigint | Value.List<string>>();
     expectTypeOf<Value.Value<Type.Unknown>>().toEqualTypeOf<Value.Value.Any>();
-    expectTypeOf<Value.Value<Type.Any>>().toEqualTypeOf<Value.Value.Any>();
     expectTypeOf<Value.Value<Tags>>().toExtend<Value.Value.Any>();
+  });
+
+  test("erased", () => {
+    expectTypeOf<Value.Value<Type.Any>>().toEqualTypeOf<Value.Value.Any>();
+    expectTypeOf<Value.Value<Type.List.Any>>().toEqualTypeOf<
+      Value.List<Value.Value.Any>
+    >();
+    expectTypeOf<Value.Value<Type.Dict.Any>>().toEqualTypeOf<
+      Value.Dict<Value.Value.Any, Value.Value.Any>
+    >();
+    expectTypeOf<Value.Value<Type.Opaque.Any>>().toEqualTypeOf<
+      Value.Opaque<string | symbol, Value.Value.Any>
+    >();
+    expectTypeOf<Value.Value<Type.Tuple.Any>>().toEqualTypeOf<
+      readonly Value.Value.Any[]
+    >();
+    expectTypeOf<
+      Value.Value<Type.Union.Any>
+    >().toEqualTypeOf<Value.Value.Any>();
+    expectTypeOf<
+      Value.Value<Type.Struct<{ readonly field: Type.Any }>>["field"]
+    >().toEqualTypeOf<Value.Value.Any>();
+    expectTypeOf<
+      Value.Value<Type.Struct.Any>[string]
+    >().toEqualTypeOf<Value.Value.Any>();
   });
 
   test("empty_tuple", () => {

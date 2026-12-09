@@ -27,7 +27,7 @@ const query = program(
 
 /** The answer of a run of {@link query}. */
 interface Answer {
-  readonly value: readonly [bigint, number];
+  readonly value: readonly [bigint, number | bigint];
   readonly advisories: readonly Diagnostic.Advisory[];
 }
 
@@ -62,7 +62,7 @@ describe("run", () => {
     expectTypeOf<Row["tags"]>().toEqualTypeOf<Value.List<string>>();
     expectTypeOf<
       Client.Output.Of<typeof rows | typeof query>["value"]
-    >().toEqualTypeOf<Row | readonly [bigint, number]>();
+    >().toEqualTypeOf<Row | readonly [bigint, number | bigint]>();
     // A program whose type TypeScript does not know answers any value.
     expectTypeOf<
       Client.Output.Of<Program.Any>["value"]

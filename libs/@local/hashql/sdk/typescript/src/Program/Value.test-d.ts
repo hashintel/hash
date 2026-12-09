@@ -183,7 +183,7 @@ describe("host", () => {
     >;
     type Scores = Type.Dict<
       Type.Struct<{ readonly left: Type.PrimitiveInteger }>,
-      Type.Union<[Type.PrimitiveNumber, Type.PrimitiveNull]>
+      Type.Union<[Type.PrimitiveBoolean, Type.PrimitiveNull]>
     >;
     type Rows = Type.List<Type.Tuple<[Type.PrimitiveInteger, Tags]>>;
 
