@@ -691,3 +691,206 @@ test("a user message sent with submission context is excerpted as the user's own
 
   expect(packet.exchanges[0]?.userExcerpt).toBe("We run two bays.");
 });
+
+const netChangeArguments = {
+  changes: [
+    ["addPlace", { id: "p1", name: "Queue" }],
+    ["addPlace", { id: "p2", name: "Bay" }],
+    ["addTransition", { id: "t1", name: "Start" }],
+    ["updatePlace", { placeId: "p1", name: "Queue" }],
+    ["removePlace", { placeId: "p9" }],
+    ["addPlace", { id: "p3", name: "Done" }],
+  ],
+  reflections: [
+    { text: "Cars wait for a bay.", netElements: [{ id: "$m0" }] },
+    { text: "A finished car leaves.", netElements: [{ id: "$m5" }] },
+  ],
+};
+
+const netChangeOutput = {
+  brunchBrowserResult: true,
+  output: {
+    changes: [
+      { status: "applied", title: "Added place Queue" },
+      { status: "applied", title: "Added place Bay" },
+      { status: "applied", title: "Added transition Start" },
+      { status: "unchanged", reason: "Already named Queue." },
+      { status: "failed", reason: "No place p9." },
+      { status: "not-attempted" },
+    ],
+    ledger: {
+      status: "recorded",
+      commitId: "commit-2",
+      revision: 2,
+      ids: ["r1"],
+      notRecorded: [{ reflection: 1, reason: "$m5 was not attempted." }],
+    },
+  },
+  metadata: {
+    documentRevision: { before: "a", after: "b" },
+    readBack: {
+      places: [{ id: "p1" }, { id: "p2" }],
+      transitions: [{ id: "t1", inputArcs: [], outputArcs: [] }],
+    },
+  },
+};
+
+// An account commit, one net_change of several changes with reasons, and a closing commit.
+const threeMoveEvents: StreamEvent[] = [
+  event("user_message", 0, { content: [{ type: "text", text: "Two bays." }] }),
+  event("agent_start_run", 100),
+  event("assistant_message_started", 200, { turnId: "turn-1" }),
+  event("assistant_tool_call", 1_000, {
+    toolCallId: "call-account",
+    name: "ledger_commit",
+    arguments: { entries: [["entity/create", {}]] },
+  }),
+  event("assistant_message_completed", 1_100, { turnId: "turn-1" }),
+  event("tool_outcome", 1_150, {
+    toolCallId: "call-account",
+    isError: false,
+    durationMs: 5,
+    output: { status: "recorded", ids: ["e1", "c1"] },
+  }),
+  event("tool_results_committed", 1_200, { turnId: "turn-1" }),
+  event("assistant_message_started", 1_300, { turnId: "turn-2" }),
+  event("assistant_tool_call", 3_000, {
+    toolCallId: "call-net",
+    name: "net_change",
+    arguments: netChangeArguments,
+  }),
+  event("assistant_message_completed", 3_100, { turnId: "turn-2" }),
+  event("tool_outcome", 3_400, {
+    toolCallId: "call-net",
+    isError: false,
+    durationMs: 300,
+    output: netChangeOutput,
+  }),
+  event("tool_results_committed", 3_500, { turnId: "turn-2" }),
+  event("assistant_message_started", 3_600, { turnId: "turn-3" }),
+  event("assistant_tool_call", 4_000, {
+    toolCallId: "call-close",
+    name: "ledger_commit",
+    arguments: { entries: [["obligation/create", {}]] },
+  }),
+  event("assistant_message_completed", 4_100, { turnId: "turn-3" }),
+  event("tool_outcome", 4_150, {
+    toolCallId: "call-close",
+    isError: false,
+    durationMs: 5,
+    output: { status: "recorded", ids: ["o1"] },
+  }),
+  event("tool_results_committed", 4_200, { turnId: "turn-3" }),
+  event("submission_settled", 4_300, { outcome: "completed" }),
+];
+
+const threeMoveInput = {
+  ...input,
+  submissions: [
+    { submissionId: "sub-1", acceptedAt: t0, settledAt: t0 + 4_300 },
+  ],
+  events: threeMoveEvents,
+  chronology: new Map(),
+};
+
+test("a net_change call counts as one net-change call whose applied changes count apart from the rest", () => {
+  const packet = buildRunPacket(threeMoveInput);
+  const [exchange] = packet.exchanges;
+
+  expect(exchange?.categories["net-change"].calls).toBe(1);
+  expect(exchange?.categories.other.calls).toBe(0);
+  expect(exchange?.stepShape).toEqual(["ledger", "net-change", "ledger"]);
+  expect(exchange?.netChanges).toBe(3);
+  expect(exchange?.netChangeCalls).toEqual({
+    calls: 1,
+    changes: 6,
+    applied: 3,
+    unchanged: 1,
+    failed: 1,
+    refused: 0,
+    notAttempted: 1,
+  });
+  expect(packet.summary.netChangeCalls).toEqual(exchange?.netChangeCalls);
+  expect(exchange?.netAfter).toEqual({ places: 2, transitions: 1, arcs: 0 });
+});
+
+test("a net_change call's reasons count as Ledger writes of their own, not as commits", () => {
+  const packet = buildRunPacket(threeMoveInput);
+  const [exchange] = packet.exchanges;
+
+  expect(exchange?.ledger).toMatchObject({
+    commits: 2,
+    recorded: 2,
+    refused: 0,
+    recordsAdded: 3,
+    netChange: { calls: 1, recorded: 1, refused: 0, recordsAdded: 1 },
+  });
+  expect(packet.summary.ledgerCommits).toBe(2);
+  expect(packet.summary.ledgerNetChangeWrites).toEqual({
+    calls: 1,
+    recorded: 1,
+    refused: 0,
+    recordsAdded: 1,
+  });
+  const markdown = renderRunPacket(packet);
+  expect(markdown).toContain(
+    "- Reasons given with net_change: 1 calls (1 recorded, 0 refused), 1 records added",
+  );
+  expect(markdown).toContain(
+    "- net_change: 1 calls, 6 changes (3 applied, 1 unchanged, 1 failed, 0 refused, 1 not attempted)",
+  );
+});
+
+test("a net_change the Ledger refused counts its changes as not attempted and its write as refused", () => {
+  const refusedEvents = threeMoveEvents.map((entry) =>
+    entry.payload.toolCallId === "call-net" && entry.type === "tool_outcome"
+      ? event("tool_outcome", 3_400, {
+          toolCallId: "call-net",
+          isError: false,
+          durationMs: 3,
+          output: {
+            changes: netChangeArguments.changes.map(() => ({
+              status: "not-attempted",
+            })),
+            ledger: {
+              status: "refused",
+              applied: false,
+              code: "concurrent-commit",
+              message: "Another Ledger write in this response has not settled.",
+              revision: 1,
+            },
+          },
+        })
+      : entry,
+  );
+  const [exchange] = buildRunPacket({
+    ...threeMoveInput,
+    events: refusedEvents,
+  }).exchanges;
+
+  expect(exchange?.netChanges).toBe(0);
+  expect(exchange?.netChangeCalls).toMatchObject({
+    calls: 1,
+    changes: 6,
+    applied: 0,
+    notAttempted: 6,
+  });
+  expect(exchange?.ledger.netChange).toEqual({
+    calls: 1,
+    recorded: 0,
+    refused: 1,
+    recordsAdded: 0,
+  });
+});
+
+test("a run without net_change calls packets with no net_change fields", () => {
+  const packet = buildRunPacket(input);
+
+  expect(packet.summary).not.toHaveProperty("netChangeCalls");
+  expect(packet.summary).not.toHaveProperty("ledgerNetChangeWrites");
+  for (const exchange of packet.exchanges) {
+    expect(exchange).not.toHaveProperty("netChangeCalls");
+    expect(exchange.ledger).not.toHaveProperty("netChange");
+  }
+  expect(renderRunPacket(packet)).not.toContain("net_change");
+});

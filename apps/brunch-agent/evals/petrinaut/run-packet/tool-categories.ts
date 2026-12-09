@@ -60,6 +60,11 @@ export const toolCategoryOf = (toolName: string): ToolCategory => {
   ) {
     return "experiment";
   }
-  if (Object.hasOwn(petrinautToolEffects, toolName)) return "net-change";
+  if (
+    toolName === brunchTools.netChange ||
+    Object.hasOwn(petrinautToolEffects, toolName)
+  ) {
+    return "net-change";
+  }
   return "other";
 };

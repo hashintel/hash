@@ -149,6 +149,16 @@ export const renderRunPacket = (packet: RunPacket): string => {
     `- Skill activations: ${counted(summary.skillActivations) || "none"}; resource reads: ${summary.skillResourceReads}`,
     `- Skill reloads: ${summary.skillReloads} (${summary.skillReloadsAfterCompaction} after a compaction); compactions: ${summary.compactions}`,
     `- Ledger: ${summary.ledgerCommits} commits (${summary.ledgerRefused} refused), ${summary.ledgerArgumentChars} argument chars`,
+    ...(summary.ledgerNetChangeWrites === undefined
+      ? []
+      : [
+          `- Reasons given with net_change: ${summary.ledgerNetChangeWrites.calls} calls (${summary.ledgerNetChangeWrites.recorded} recorded, ${summary.ledgerNetChangeWrites.refused} refused), ${summary.ledgerNetChangeWrites.recordsAdded} records added`,
+        ]),
+    ...(summary.netChangeCalls === undefined
+      ? []
+      : [
+          `- net_change: ${summary.netChangeCalls.calls} calls, ${summary.netChangeCalls.changes} changes (${summary.netChangeCalls.applied} applied, ${summary.netChangeCalls.unchanged} unchanged, ${summary.netChangeCalls.failed} failed, ${summary.netChangeCalls.refused} refused, ${summary.netChangeCalls.notAttempted} not attempted)`,
+        ]),
     `- Tool calls of ${seconds(30_000)} or more (likely approval waits): ${summary.longToolCalls}`,
     `- Tokens: ${summary.usage.inputTokens} input, ${summary.usage.cacheReadTokens} cache read, ${summary.usage.cacheWriteTokens} cache write, ${summary.usage.outputTokens} output (${summary.usage.reasoningTokens} reasoning); USD ${summary.usage.costUsd.toFixed(2)}`,
   );

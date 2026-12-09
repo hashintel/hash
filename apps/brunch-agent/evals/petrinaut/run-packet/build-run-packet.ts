@@ -1,4 +1,12 @@
-import { brunchTools, petrinautUserMessageText } from "@hashintel/brunch-agent";
+import * as v from "valibot";
+
+import {
+  browserToolOutput,
+  brunchTools,
+  ledgerAppendOutputSchema,
+  netChangeBrowserOutputSchema,
+  petrinautUserMessageText,
+} from "@hashintel/brunch-agent";
 
 import {
   requestedModelOf,
@@ -133,6 +141,35 @@ export interface PacketStep {
   readonly usage: Usage;
 }
 
+/**
+ * What `net_change` calls came to: one call carries many changes, each
+ * applied, applied without changing the net (`unchanged`), failed or refused
+ * by the editor, or not attempted after one that was.
+ */
+export interface NetChangeCallTotals {
+  readonly calls: number;
+  readonly changes: number;
+  readonly applied: number;
+  readonly unchanged: number;
+  readonly failed: number;
+  readonly refused: number;
+  readonly notAttempted: number;
+}
+
+/**
+ * The Ledger writes of `net_change` calls that gave reasons. Kept apart from
+ * `ledger_commit` counts: these calls write reflections, not commits the
+ * model sent as such.
+ */
+export interface NetChangeLedgerWrites {
+  /** Calls that gave reasons. */
+  readonly calls: number;
+  readonly recorded: number;
+  /** Refused by the Ledger before any change ran. */
+  readonly refused: number;
+  readonly recordsAdded: number;
+}
+
 export interface CategoryTotals {
   readonly calls: number;
   readonly executionMs: number;
@@ -187,8 +224,13 @@ export interface PacketExchange {
     readonly refused: number;
     readonly recordsAdded: number;
     readonly argumentChars: number;
+    /** Present only when a `net_change` call in the exchange gave reasons. */
+    readonly netChange?: NetChangeLedgerWrites;
   };
+  /** Changes that changed the net: one per separate change tool call, one per applied change of a `net_change` call. */
   readonly netChanges: number;
+  /** Present only when the exchange made a `net_change` call. */
+  readonly netChangeCalls?: NetChangeCallTotals;
   readonly netAfter: NetSize | null;
   /** Tool calls that took at least `longToolCallMs`, usually waiting on the person's approval. */
   readonly longToolCalls: readonly { name: string; executionMs: number }[];
@@ -262,6 +304,10 @@ export interface RunPacket {
     readonly ledgerCommits: number;
     readonly ledgerRefused: number;
     readonly ledgerArgumentChars: number;
+    /** Present only when some `net_change` call gave reasons. */
+    readonly ledgerNetChangeWrites?: NetChangeLedgerWrites;
+    /** Present only when some exchange made a `net_change` call. */
+    readonly netChangeCalls?: NetChangeCallTotals;
     readonly longToolCalls: number;
     /** Null without a server-log chronology. */
     readonly modelRequests: {
@@ -386,6 +432,55 @@ const changedDocument = (output: unknown): boolean => {
     typeof revision.after === "string" && revision.after !== revision.before
   );
 };
+
+/**
+ * A `net_change` call's recorded result: each change's outcome, and the
+ * Ledger's receipt when it gave reasons. A call the Ledger refused returns
+ * this bare; one that ran returns it inside the browser's envelope. A denied
+ * call has neither.
+ */
+const netChangeResultSchema = v.object({
+  ...netChangeBrowserOutputSchema.entries,
+  ledger: v.optional(v.unknown()),
+});
+
+const netChangeResultOf = (output: unknown) => {
+  const parsed = v.safeParse(netChangeResultSchema, browserToolOutput(output));
+  return parsed.success ? parsed.output : undefined;
+};
+
+const givesReasons = (input: unknown): boolean =>
+  isRecord(input) &&
+  Array.isArray(input.reflections) &&
+  input.reflections.length > 0;
+
+const emptyNetChangeCalls = (): NetChangeCallTotals => ({
+  calls: 0,
+  changes: 0,
+  applied: 0,
+  unchanged: 0,
+  failed: 0,
+  refused: 0,
+  notAttempted: 0,
+});
+
+const emptyNetChangeLedgerWrites = (): NetChangeLedgerWrites => ({
+  calls: 0,
+  recorded: 0,
+  refused: 0,
+  recordsAdded: 0,
+});
+
+const addTotals = <Totals extends object>(
+  left: Totals,
+  right: Totals,
+): Totals =>
+  Object.fromEntries(
+    Object.entries(left).map(([key, value]) => [
+      key,
+      (value as number) + (right[key as keyof Totals] as number),
+    ]),
+  ) as Totals;
 
 const skillResourcePath = (path: string): string => {
   let decoded = path;
@@ -664,6 +759,8 @@ const buildExchange = (
     argumentChars: 0,
   };
   let netChanges = 0;
+  let netChangeCalls: NetChangeCallTotals | undefined;
+  let netChangeLedgerWrites: NetChangeLedgerWrites | undefined;
   let netAfter = netBefore;
   const longToolCalls: { name: string; executionMs: number }[] = [];
   const argumentCharsById = new Map(
@@ -702,7 +799,39 @@ const buildExchange = (
           ledger.refused += 1;
         }
       }
-      if (changedDocument(call.output)) netChanges += 1;
+      if (call.name === brunchTools.netChange) {
+        const result = netChangeResultOf(call.output);
+        const outcomes = result?.changes ?? [];
+        const count = (status: string) =>
+          outcomes.filter((outcome) => outcome.status === status).length;
+        const applied = count("applied");
+        netChanges += applied;
+        netChangeCalls = addTotals(netChangeCalls ?? emptyNetChangeCalls(), {
+          calls: 1,
+          changes: outcomes.length,
+          applied,
+          unchanged: count("unchanged"),
+          failed: count("failed"),
+          refused: count("refused"),
+          notAttempted: count("not-attempted"),
+        });
+        if (givesReasons(call.arguments)) {
+          const receipt = v.safeParse(ledgerAppendOutputSchema, result?.ledger);
+          const status = receipt.success ? receipt.output.status : undefined;
+          netChangeLedgerWrites = addTotals(
+            netChangeLedgerWrites ?? emptyNetChangeLedgerWrites(),
+            {
+              calls: 1,
+              recorded: status === "recorded" ? 1 : 0,
+              refused: status === "refused" ? 1 : 0,
+              recordsAdded:
+                receipt.success && receipt.output.status === "recorded"
+                  ? receipt.output.ids.length
+                  : 0,
+            },
+          );
+        }
+      } else if (changedDocument(call.output)) netChanges += 1;
       netAfter = netSizeOf(call.output) ?? netAfter;
       if (call.executionMs !== null && call.executionMs >= longToolCallMs) {
         longToolCalls.push({ name: call.name, executionMs: call.executionMs });
@@ -760,8 +889,12 @@ const buildExchange = (
     skillActivations,
     skillResourceReads,
     compactions,
-    ledger,
+    ledger:
+      netChangeLedgerWrites === undefined
+        ? ledger
+        : { ...ledger, netChange: netChangeLedgerWrites },
     netChanges,
+    ...(netChangeCalls === undefined ? {} : { netChangeCalls }),
     netAfter,
     longToolCalls,
     approvalWaitMs,
@@ -848,6 +981,25 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
   const modelRequests = exchanges.flatMap(
     (exchange) => exchange.modelRequests ?? [],
   );
+  const sumPresent = <Totals extends object>(
+    present: readonly Totals[],
+  ): Totals | undefined =>
+    present.reduce<Totals | undefined>(
+      (sum, totals) => (sum === undefined ? totals : addTotals(sum, totals)),
+      undefined,
+    );
+  const ledgerNetChangeWrites = sumPresent(
+    exchanges.flatMap((exchange) =>
+      exchange.ledger.netChange === undefined
+        ? []
+        : [exchange.ledger.netChange],
+    ),
+  );
+  const netChangeCalls = sumPresent(
+    exchanges.flatMap((exchange) =>
+      exchange.netChangeCalls === undefined ? [] : [exchange.netChangeCalls],
+    ),
+  );
   const countBy = (keys: readonly string[]) => {
     const counts: Record<string, number> = {};
     for (const key of keys) counts[key] = (counts[key] ?? 0) + 1;
@@ -914,6 +1066,8 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       ledgerCommits: total((exchange) => exchange.ledger.commits),
       ledgerRefused: total((exchange) => exchange.ledger.refused),
       ledgerArgumentChars: total((exchange) => exchange.ledger.argumentChars),
+      ...(ledgerNetChangeWrites === undefined ? {} : { ledgerNetChangeWrites }),
+      ...(netChangeCalls === undefined ? {} : { netChangeCalls }),
       longToolCalls: total((exchange) => exchange.longToolCalls.length),
       modelRequests: hasChronology
         ? {
