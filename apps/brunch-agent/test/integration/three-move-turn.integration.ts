@@ -409,7 +409,7 @@ try {
     assert.deepEqual(observed.fold, built.fold);
     assert.deepEqual(observed.compileOff, built.compileOn);
   }
-  console.log("THREE_MOVE_TURN_PASS");
+  process.stdout.write("THREE_MOVE_TURN_PASS\n");
 } finally {
   await application.stop();
 }

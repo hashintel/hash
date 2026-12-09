@@ -10,7 +10,7 @@ test("a three-move turn builds and folds through the built app, and folds the sa
   const directory =
     process.env.THREE_MOVE_OBSERVATION_DIRECTORY ??
     mkdtempSync(join(tmpdir(), "three-move-turn-"));
-  console.log(`Three-move observations: ${directory}`);
+  process.stdout.write(`Three-move observations: ${directory}\n`);
   const run = (phase: string) =>
     runNodeScript(
       join(import.meta.dirname, "three-move-turn.integration.ts"),
