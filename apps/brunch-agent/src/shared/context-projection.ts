@@ -113,24 +113,49 @@ const withoutSubmissionContext = (text: string): string => {
       });
 };
 
+/**
+ * The model sees the user's text without submission context, followed by the
+ * host's blocks for this message, each after a blank line on the message's
+ * last text part.
+ */
 const projectUserBody = (
   entry: ContextProjectionEntry,
+  hostBlocks: readonly string[],
 ): ContextProjectionEntry => {
   const message = entry.message;
   if (message.role !== "user") return entry;
+  const withBlocks = (text: string) => [text, ...hostBlocks].join("\n\n");
+  if (typeof message.content === "string")
+    return {
+      ...entry,
+      message: {
+        ...message,
+        content: withBlocks(withoutSubmissionContext(message.content)),
+      },
+    };
+  const lastText = message.content.findLastIndex(
+    (part) => part.type === "text",
+  );
+  const content = message.content.map((part, index) =>
+    part.type === "text"
+      ? {
+          ...part,
+          text:
+            index === lastText
+              ? withBlocks(withoutSubmissionContext(part.text))
+              : withoutSubmissionContext(part.text),
+        }
+      : part,
+  );
   return {
     ...entry,
-    message:
-      typeof message.content === "string"
-        ? { ...message, content: withoutSubmissionContext(message.content) }
-        : {
-            ...message,
-            content: message.content.map((part) =>
-              part.type === "text"
-                ? { ...part, text: withoutSubmissionContext(part.text) }
-                : part,
-            ),
-          },
+    message: {
+      ...message,
+      content:
+        lastText === -1 && hostBlocks.length > 0
+          ? [...content, { type: "text", text: hostBlocks.join("\n\n") }]
+          : content,
+    },
   };
 };
 
@@ -156,6 +181,11 @@ const projectCommentSignal = (
 export type BrunchContextProjectionOptions = {
   /** Receives exactly the canonical entries of the model's next request. */
   observe?: (entries: readonly ContextProjectionEntry[]) => void;
+  /**
+   * The host's blocks for the user's message with this entry ID, appended to
+   * what the model reads of it.
+   */
+  hostContext?: (messageId: string) => readonly string[];
 };
 
 /**
@@ -170,7 +200,7 @@ export const createBrunchContextProjection =
     return entries.map((entry, entryIndex) => {
       switch (entry.message.role) {
         case "user":
-          return projectUserBody(entry);
+          return projectUserBody(entry, options.hostContext?.(entry.id) ?? []);
         case "signal":
           return projectCommentSignal(entry);
         default:

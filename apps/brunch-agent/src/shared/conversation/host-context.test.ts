@@ -1,0 +1,275 @@
+import { expect, test } from "vitest";
+
+import { brunchSignals, type LedgerHistory } from "@hashintel/brunch-agent";
+
+import { createBrunchContextProjection } from "../context-projection.ts";
+import { createHostContextTracker, hostContextFor } from "./host-context.ts";
+
+import type { ContextProjectionEntry } from "@flue/runtime";
+
+const userWords = (id: string, text: string) => ({
+  id,
+  role: "user" as const,
+  parts: [{ type: "text", text }],
+});
+
+const commit = (
+  id: string,
+  toolCallId: string,
+  entries: unknown[],
+  ids: string[],
+) => ({
+  id,
+  role: "assistant" as const,
+  parts: [
+    {
+      type: "dynamic-tool",
+      toolName: "ledger_commit",
+      toolCallId,
+      state: "output-available",
+      input: { entries },
+      output: { status: "recorded", commitId: toolCallId, revision: 1, ids },
+    },
+    { type: "text", text: "Noted." },
+  ],
+});
+
+/**
+ * Three turns of the user's own words, each answered with a commit, then a
+ * comment turn: a figure given, then corrected; a question left open.
+ */
+const threeTurns: LedgerHistory = {
+  messages: [
+    userWords("user-1", "About 45 calls an hour reach the desk."),
+    commit(
+      "assistant-1",
+      "commit-1",
+      [
+        [
+          "entity/create",
+          {
+            name: "Call arrivals",
+            kind: "event",
+            origin: "stated",
+            status: "confirmed",
+          },
+        ],
+        [
+          "claim/create",
+          {
+            text: "About 45 calls an hour arrive.",
+            entities: ["$0"],
+            origin: "stated",
+            status: "tentative",
+          },
+        ],
+        [
+          "claim/create",
+          {
+            text: "Unasked: how calls spread across the hour.",
+            entities: [],
+            origin: "inferred",
+            status: "open",
+          },
+        ],
+      ],
+      ["e1", "c1", "c2"],
+    ),
+    userWords("user-2", "Actually it is closer to 50."),
+    commit(
+      "assistant-2",
+      "commit-2",
+      [
+        [
+          "claim/create",
+          {
+            text: "About 50 calls an hour arrive.",
+            entities: ["e1"],
+            origin: "stated",
+            status: "confirmed",
+            supersedes: ["c1"],
+          },
+        ],
+      ],
+      ["c3"],
+    ),
+    {
+      id: "comments-1",
+      role: "system" as const,
+      purpose: "signal",
+      signal: { tagName: brunchSignals.ledgerComments },
+      parts: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            comments: [{ id: "n1", records: ["c3"], text: "Peak only." }],
+          }),
+        },
+      ],
+    },
+    userWords("user-3", "They bunch up after ten."),
+  ],
+};
+
+const withFourthTurn: LedgerHistory = {
+  messages: [
+    ...threeTurns.messages,
+    commit(
+      "assistant-3",
+      "commit-3",
+      [
+        [
+          "claim/create",
+          {
+            text: "Calls bunch up after ten.",
+            entities: ["e1"],
+            origin: "stated",
+            status: "confirmed",
+          },
+        ],
+      ],
+      ["c4"],
+    ),
+    userWords("user-4", "That is all for arrivals."),
+  ],
+};
+
+const filled = (history: LedgerHistory) => {
+  const tracker = createHostContextTracker();
+  tracker.fill("conversation", history);
+  return (messageId: string) => tracker.blocks("conversation", messageId);
+};
+
+test("each user message carries the view of the Ledger before it; the first carries none", () => {
+  const blocks = filled(threeTurns);
+  expect(blocks("user-1")).toEqual([]);
+  const [second] = blocks("user-2");
+  expect(second).toContain('<ledger-view revision="1">');
+  expect(second).toContain("c1 · stated, tentative · About 45 calls");
+  expect(second).toContain(
+    "Open questions and gaps (id · text):\nc2 · Unasked: how calls spread across the hour.",
+  );
+  const [third] = blocks("user-3");
+  expect(third).toContain('<ledger-view revision="2">');
+  expect(third).toContain("c3 · stated, confirmed · About 50 calls");
+  expect(third).not.toContain("c1 · ");
+  expect(blocks("comments-1")).toEqual([]);
+});
+
+test("a fresh cache gives the same blocks, byte for byte, as one filled turn by turn", () => {
+  const turnByTurn = createHostContextTracker();
+  for (const end of [1, 3, 6])
+    turnByTurn.fill("conversation", {
+      messages: threeTurns.messages.slice(0, end),
+    });
+  const fresh = filled(threeTurns);
+  for (const id of ["user-1", "user-2", "user-3"])
+    expect(turnByTurn.blocks("conversation", id)).toEqual(fresh(id));
+});
+
+test("every block is the seam's result for the history before its message", () => {
+  const blocks = filled(withFourthTurn);
+  withFourthTurn.messages.forEach((message, index) => {
+    if (message.role !== "user") return;
+    expect(blocks(message.id)).toEqual(
+      hostContextFor({
+        historyBefore: { messages: withFourthTurn.messages.slice(0, index) },
+      }),
+    );
+  });
+});
+
+const entriesOf = (history: LedgerHistory): ContextProjectionEntry[] =>
+  history.messages.map((message) =>
+    message.role === "user"
+      ? {
+          id: message.id,
+          message: {
+            role: "user",
+            content: (message.parts[0] as { text: string }).text,
+            timestamp: 0,
+          },
+        }
+      : message.role === "system"
+        ? {
+            id: message.id,
+            message: {
+              role: "signal",
+              type: brunchSignals.ledgerComments,
+              tagName: brunchSignals.ledgerComments,
+              content: "{}",
+            },
+          }
+        : {
+            id: message.id,
+            message: {
+              role: "assistant",
+              content: [{ type: "text", text: "Noted." }],
+              api: "openai-responses",
+              provider: "openai",
+              model: "test",
+              usage: {
+                input: 0,
+                output: 0,
+                cacheRead: 0,
+                cacheWrite: 0,
+                totalTokens: 0,
+                cost: {
+                  input: 0,
+                  output: 0,
+                  cacheRead: 0,
+                  cacheWrite: 0,
+                  total: 0,
+                },
+              },
+              stopReason: "stop",
+              timestamp: 0,
+            },
+          },
+  );
+
+const projectedUserText = (
+  history: LedgerHistory,
+  hostContext: ((messageId: string) => readonly string[]) | undefined,
+) =>
+  createBrunchContextProjection(hostContext ? { hostContext } : {})(
+    entriesOf(history),
+  ).flatMap(({ id, message }) =>
+    message.role === "user" && typeof message.content === "string"
+      ? [[id, message.content] as const]
+      : [],
+  );
+
+test("after a fourth turn, the first three user messages project unchanged, byte for byte", () => {
+  const tracker = createHostContextTracker();
+  const hostContext = (messageId: string) =>
+    tracker.blocks("conversation", messageId);
+  tracker.fill("conversation", threeTurns);
+  const before = projectedUserText(threeTurns, hostContext);
+  tracker.fill("conversation", withFourthTurn);
+  const after = projectedUserText(withFourthTurn, hostContext);
+  expect(after.slice(0, 3)).toEqual(before);
+  expect(before[0]).toEqual([
+    "user-1",
+    "About 45 calls an hour reach the desk.",
+  ]);
+  expect(before[1]?.[1]).toMatch(
+    /^Actually it is closer to 50\.\n\n<ledger-view revision="1">\n/,
+  );
+  expect(after[3]?.[1]).toContain('<ledger-view revision="3">');
+});
+
+test("a message without a cached view, or with the view off, projects without a block", () => {
+  const off = projectedUserText(threeTurns, undefined);
+  expect(off.map(([, text]) => text)).toEqual([
+    "About 45 calls an hour reach the desk.",
+    "Actually it is closer to 50.",
+    "They bunch up after ten.",
+  ]);
+  const empty = createHostContextTracker();
+  expect(
+    projectedUserText(threeTurns, (messageId) =>
+      empty.blocks("conversation", messageId),
+    ),
+  ).toEqual(off);
+});

@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { netChangeToolNames } from "@hashintel/brunch-agent";
 
+import type { ContextProjection } from "@flue/runtime";
+
 /**
  * Everything the Petrinaut agent puts in front of the model in a
  * document-bound conversation, as digests: the system text, each mounted tool
@@ -27,12 +29,15 @@ const mounted = vi.hoisted(() => ({
   skills: [] as MountedSkill[],
   tools: [] as MountedTool[],
   instructions: [] as string[],
+  starts: [] as unknown[],
+  projections: [] as ContextProjection[],
 }));
 
 vi.mock("@flue/runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@flue/runtime")>()),
-  useContextProjection: () => {},
-  useAgentStart: () => {},
+  useContextProjection: (projection: ContextProjection) =>
+    mounted.projections.push(projection),
+  useAgentStart: (run: unknown) => mounted.starts.push(run),
   useInitialData: () => ({
     binding: { conversationId: "conversation", documentId: "document" },
   }),
@@ -167,6 +172,8 @@ beforeEach(() => {
   mounted.skills.length = 0;
   mounted.tools.length = 0;
   mounted.instructions.length = 0;
+  mounted.starts.length = 0;
+  mounted.projections.length = 0;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -235,3 +242,25 @@ test("a three-move turn swaps the net-change tools for net_change in their place
       ),
     );
 });
+
+const userEntry = {
+  id: "user-1",
+  message: { role: "user", content: "Four agents", timestamp: 0 },
+} as const;
+
+// The kept words declare one start hook whatever the shape; a three-move
+// turn adds the one that reads history for the Ledger view.
+test.each([
+  ["", 1],
+  ["closing-commit", 1],
+  ["three-move", 2],
+])(
+  "with the turn shape set to %j, the agent declares %i start hook(s), and a user message carries no block before one has run",
+  async (turnShape, starts) => {
+    vi.stubEnv("BRUNCH_TURN_SHAPE", turnShape);
+    await renderSurface();
+    expect(mounted.starts).toHaveLength(starts);
+    const [projection] = mounted.projections;
+    expect(projection?.([userEntry])).toEqual([userEntry]);
+  },
+);

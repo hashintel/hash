@@ -8,6 +8,7 @@
  */
 
 import {
+  useAgentStart,
   useContextProjection,
   useDelivery,
   useInitialData,
@@ -32,6 +33,7 @@ import {
 } from "../../shared/chat-model.ts";
 import { createBrunchContextProjection } from "../../shared/context-projection.ts";
 import { issueBrowserCall } from "../../shared/conversation/browser-call-rendezvous.ts";
+import { createHostContextTracker } from "../../shared/conversation/host-context.ts";
 import { latestCanonicalNetReadBefore } from "../../shared/conversation/net-changes.ts";
 import {
   createNetViewTracker,
@@ -60,6 +62,7 @@ const chatModelOptions = {
 
 /** Instance IDs are unique only within an agent name, so each copy keeps its own. */
 const netViewTracker = createNetViewTracker();
+const hostContextTracker = createHostContextTracker();
 
 export function PetrinautAgent({ id }: AgentProps) {
   const initialData = useInitialData<SdcpnInitialData>();
@@ -76,11 +79,6 @@ export function PetrinautAgent({ id }: AgentProps) {
         )
       : undefined;
   const words = useWords(submitted?.words);
-  useContextProjection(
-    createBrunchContextProjection({
-      observe: (entries) => netViewTracker.observe(id, entries),
-    }),
-  );
   // Agent-local acquisition of this already-authorized instance's public history.
   // Reuse the existing router and storage; no listener, companion log or private records.
   const history = () => {
@@ -93,6 +91,25 @@ export function PetrinautAgent({ id }: AgentProps) {
         ),
     }).history();
   };
+  // A three-move turn commits the account first, so the model reads the
+  // Ledger as it stood before each of the user's messages beside it, with
+  // the IDs a correction or a partial answer refers to.
+  const withLedgerView = turnShape === "three-move";
+  if (withLedgerView)
+    useAgentStart(async () => {
+      hostContextTracker.fill(id, await history());
+    });
+  useContextProjection(
+    createBrunchContextProjection({
+      observe: (entries) => netViewTracker.observe(id, entries),
+      ...(withLedgerView
+        ? {
+            hostContext: (messageId: string) =>
+              hostContextTracker.blocks(id, messageId),
+          }
+        : {}),
+    }),
+  );
   const { system, createQueryBasisTool } = useGuidance(
     CHAT_MODEL_SPECIFIER,
     chatModelOptions,
