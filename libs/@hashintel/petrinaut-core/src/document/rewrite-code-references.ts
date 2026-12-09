@@ -98,18 +98,29 @@ const beforeExpression = new Set([
 ]);
 
 /**
+ * How many JSX elements may stand one inside the other and still be read.
+ * Reading an element calls for the reading of each one inside it, so the
+ * depth of the elements is the depth of the calls, and the limit keeps them
+ * within what the engine's stack holds.
+ */
+const elementDepthLimit = 256;
+
+/**
  * The tokens of JavaScript source, as far as renaming needs them: words,
  * plain string literals with their value, punctuation one character at a
  * time, and everything else skipped whole. The expressions inside a
  * template literal are read as code. With `jsx`, so are the expressions
  * inside a JSX element, whose tags and text are skipped. Null where the text
- * cannot be read to its end: an unfinished string, comment or element.
+ * cannot be read to its end: an unfinished string, comment or element, or
+ * elements nested past `elementDepthLimit`.
  */
 const tokenize = (code: string, jsx: boolean): Token[] | null => {
   const tokens: Token[] = [];
   /** Ends of the template literals an expression is being read inside of. */
   const templateDepths: number[] = [];
   let braceDepth = 0;
+  /** How many JSX elements the one being read stands inside of. */
+  let elementDepth = 0;
   let position = 0;
 
   const readTemplate = (start: number): number | null => {
@@ -182,7 +193,7 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
    * name, its attributes' names and strings and its text are skipped, and
    * the expressions in braces are read as code.
    */
-  const readElement = (): boolean => {
+  const readElementParts = (): boolean => {
     let from = position;
     position += 1;
     // A fragment `<>` has no name and no attributes.
@@ -239,6 +250,7 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
         return true;
       } else if (char === "<") {
         skipped(from);
+        // eslint-disable-next-line no-use-before-define -- mutual recursion
         if (!readElement()) {
           return false;
         }
@@ -247,6 +259,17 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
         position += 1;
       }
     }
+  };
+
+  /** Reads a JSX element, unless it stands too deep inside others to be read. */
+  const readElement = (): boolean => {
+    if (elementDepth === elementDepthLimit) {
+      return false;
+    }
+    elementDepth += 1;
+    const read = readElementParts();
+    elementDepth -= 1;
+    return read;
   };
 
   /**
