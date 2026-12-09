@@ -107,7 +107,7 @@ impl<A: Allocator> Separators<A> {
     }
 }
 
-fn report_unexpected<G, A: Allocator>(
+pub(crate) fn report_unexpected<G, A: Allocator>(
     parser: &mut Parser<'_, G, A>,
     range: TextRange,
     found: SyntaxKind,
@@ -679,7 +679,7 @@ where
         }
     }
 
-    if kind == T!['['] && G::KIND == GrammarKind::Value {
+    if kind == T!['['] && matches!(G::KIND, GrammarKind::Value | GrammarKind::Inputs) {
         let start = range.start();
         json::parse_json_value(parser);
         let array_range = TextRange::new(start, parser.last_token_end());

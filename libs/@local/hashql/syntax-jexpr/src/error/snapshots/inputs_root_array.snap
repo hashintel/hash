@@ -1,0 +1,11 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "[{\"#literal\": 1}]"
+---
+error[jexpr::lexer::unexpected-token]: Unexpected token
+  ╭▸ 
+1 │ [{"#literal": 1}]
+  │ ━ expected an inputs object `{`, found `[`
+  │
+  ├ help: provide a JSON object mapping input names to J-Expr values, such as `{}` or `{"limit": {"#literal": 10}}`
+  ╰ note: a J-Expr inputs document must be a JSON object mapping input names to J-Expr values

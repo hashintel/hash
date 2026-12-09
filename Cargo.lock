@@ -7474,6 +7474,7 @@ dependencies = [
  "anstyle-svg",
  "hash-doc-mermaid",
  "rstest",
+ "schemars 1.2.2",
  "serde",
  "serde_core",
  "serde_json",
