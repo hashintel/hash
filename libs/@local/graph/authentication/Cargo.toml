@@ -31,6 +31,7 @@ derive_more = { workspace = true, features = ["display", "error"] }
 moka        = { workspace = true, features = ["future"] }
 serde       = { workspace = true, features = ["derive"] }
 serde_json  = { workspace = true }
+time        = { workspace = true, features = ["parsing", "serde", "std"] }
 tokio       = { workspace = true, features = ["sync"] }
 tracing     = { workspace = true }
 uuid        = { workspace = true }
@@ -42,6 +43,7 @@ hash-middleware   = { workspace = true, features = ["test-utils"] }
 jsonwebtoken      = { workspace = true, features = ["use_pem"] }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing"] }
 rstest            = { workspace = true }
+time              = { workspace = true, features = ["formatting", "macros"] }
 tokio             = { workspace = true, features = ["macros", "rt-multi-thread"] }
 uuid              = { workspace = true, features = ["std", "v7"] }
 

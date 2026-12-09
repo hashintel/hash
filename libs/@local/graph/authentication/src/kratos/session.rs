@@ -11,13 +11,14 @@ use hash_middleware::authentication::{
     request::AuthenticationError,
 };
 use http::{HeaderMap, header};
-use moka::future::Cache as MokaCache;
+use moka::{Expiry, future::Cache as MokaCache};
 use opentelemetry::{
     KeyValue,
     metrics::{Counter, Meter},
 };
 use reqwest::{Client, Url, redirect};
 use serde::Deserialize;
+use time::OffsetDateTime;
 use type_system::principal::actor::{ActorEntityUuid, ActorId, UserId};
 
 use super::{MetadataPublic, provider_response, read_response_body};
@@ -112,6 +113,8 @@ fn extract_session_credential(
 #[derive(Deserialize)]
 struct WhoamiResponse {
     active: Option<bool>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    expires_at: Option<OffsetDateTime>,
     identity: WhoamiIdentity,
 }
 
@@ -124,7 +127,8 @@ struct WhoamiIdentity {
 /// Configuration of the verified-session cache.
 #[derive(Debug, Clone)]
 pub struct SessionCacheConfig {
-    /// How long a verified session is served from the cache.
+    /// How long a verified session is served from the cache, cut short when the session expires
+    /// sooner.
     ///
     /// Counted from verification and unaffected by later hits, so it bounds how long the cache
     /// answers for revoked sessions and for actors the principal store no longer holds.
@@ -176,9 +180,46 @@ impl CacheOutcome {
     }
 }
 
+/// A session Kratos verified and the user it belongs to.
+#[derive(Clone, Copy)]
+struct VerifiedSession {
+    user_id: UserId,
+    /// When Kratos stops accepting the session, [`None`] if Kratos reported no expiry.
+    expires_at: Option<OffsetDateTime>,
+}
+
+impl VerifiedSession {
+    /// How long the session may be served from the cache, starting at `now`: until `ttl` elapses
+    /// or the session expires, whichever comes first.
+    fn cache_lifetime(&self, ttl: Duration, now: OffsetDateTime) -> Duration {
+        self.expires_at.map_or(ttl, |expires_at| {
+            // A negative remainder fails the conversion: the session expired after verification.
+            Duration::try_from(expires_at - now)
+                .map_or(Duration::ZERO, |remaining| remaining.min(ttl))
+        })
+    }
+}
+
+/// Expires each cached session after its [`VerifiedSession::cache_lifetime`], counted from
+/// insertion. Hits leave the deadline in place.
+struct SessionExpiry {
+    ttl: Duration,
+}
+
+impl Expiry<SessionCacheKey, VerifiedSession> for SessionExpiry {
+    fn expire_after_create(
+        &self,
+        _: &SessionCacheKey,
+        value: &VerifiedSession,
+        _: std::time::Instant,
+    ) -> Option<Duration> {
+        Some(value.cache_lifetime(self.ttl, OffsetDateTime::now_utc()))
+    }
+}
+
 /// The verified-session cache and the instrument its lookups are counted on.
 struct SessionCache {
-    verified: Arc<MokaCache<SessionCacheKey, UserId>>,
+    verified: Arc<MokaCache<SessionCacheKey, VerifiedSession>>,
     key: HmacSha256Key<SessionCredentials>,
     lookups: Counter<u64>,
 }
@@ -188,7 +229,7 @@ impl SessionCache {
         let verified = Arc::new(
             MokaCache::builder()
                 .max_capacity(config.capacity.get())
-                .time_to_live(config.ttl)
+                .expire_after(SessionExpiry { ttl: config.ttl })
                 .build(),
         );
 
@@ -240,8 +281,8 @@ impl SessionCache {
     async fn resolve(
         &self,
         key: SessionCacheKey,
-        verify: impl Future<Output = Result<UserId, Report<AuthenticationError>>> + Send,
-    ) -> Result<UserId, Arc<Report<AuthenticationError>>> {
+        verify: impl Future<Output = Result<VerifiedSession, Report<AuthenticationError>>> + Send,
+    ) -> Result<VerifiedSession, Arc<Report<AuthenticationError>>> {
         let resolution = self.verified.entry(key).or_try_insert_with(verify).await;
 
         let (outcome, resolution) = match resolution {
@@ -268,11 +309,13 @@ impl SessionCache {
 /// `graph_actor_id` field in the identity's `metadata_public` and checked to be an existing user
 /// actor in the principal store.
 ///
+/// Sessions whose Kratos `expires_at` has passed are rejected.
+///
 /// With a [`SessionCacheConfig`], verified sessions are served from a bounded cache keyed by
-/// hashed credential for at most the TTL, skipping Kratos and the principal store, and
-/// concurrent requests for one credential share a single verification. Failures are never
-/// cached: requests waiting on a failing verification share its error, the next request
-/// verifies afresh.
+/// hashed credential for at most the TTL and never past the session's `expires_at`, skipping
+/// Kratos and the principal store, and concurrent requests for one credential share a single
+/// verification. Failures are never cached: requests waiting on a failing verification share its
+/// error, the next request verifies afresh.
 pub struct KratosSessionProvider<R> {
     http_client: Client,
     whoami_url: Url,
@@ -322,7 +365,7 @@ where
     async fn verify_session(
         &self,
         credential: SessionCredential<'_>,
-    ) -> Result<ActorEntityUuid, Report<AuthenticationError>> {
+    ) -> Result<(ActorEntityUuid, Option<OffsetDateTime>), Report<AuthenticationError>> {
         let request = match credential {
             SessionCredential::Token(SessionToken(token)) => self
                 .http_client
@@ -362,6 +405,15 @@ where
                 .attach(format!("whoami reported active = {:?}", whoami.active)));
         }
 
+        // Compared against the Graph's clock, so skew between the Graph and Kratos shifts the
+        // deadline by the same amount.
+        if let Some(expires_at) = whoami.expires_at
+            && expires_at <= OffsetDateTime::now_utc()
+        {
+            return Err(Report::new(AuthenticationError::invalid_session())
+                .attach(format!("whoami reported expires_at = {expires_at}")));
+        }
+
         let Some(actor_uuid) = whoami
             .identity
             .metadata_public
@@ -371,16 +423,20 @@ where
                 whoami.identity.id,
             )));
         };
-        Ok(ActorEntityUuid::new(actor_uuid))
+        Ok((ActorEntityUuid::new(actor_uuid), whoami.expires_at))
     }
 
     /// Verifies the credential against Kratos and resolves the actor it names.
     async fn verify_and_resolve(
         &self,
         credential: SessionCredential<'_>,
-    ) -> Result<UserId, Report<AuthenticationError>> {
-        let actor_uuid = self.verify_session(credential).await?;
-        resolve_user_actor(&self.actor_resolver, actor_uuid).await
+    ) -> Result<VerifiedSession, Report<AuthenticationError>> {
+        let (actor_uuid, expires_at) = self.verify_session(credential).await?;
+        let user_id = resolve_user_actor(&self.actor_resolver, actor_uuid).await?;
+        Ok(VerifiedSession {
+            user_id,
+            expires_at,
+        })
     }
 }
 
@@ -410,7 +466,7 @@ where
             None => self.verify_and_resolve(credential).await.map_err(Arc::new),
         };
 
-        ControlFlow::Break(resolution.map(|user_id| C::from_actor(ActorId::User(user_id))))
+        ControlFlow::Break(resolution.map(|session| C::from_actor(ActorId::User(session.user_id))))
     }
 }
 
@@ -446,11 +502,13 @@ mod tests {
     use reqwest::Url;
     use rstest::rstest;
     use serde_json::{Value as JsonValue, json};
-    use type_system::principal::actor::{ActorEntityUuid, ActorId, MachineId};
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+    use type_system::principal::actor::{ActorEntityUuid, ActorId, MachineId, UserId};
     use uuid::Uuid;
 
     use super::{
         KratosSessionConfig, KratosSessionProvider, SESSION_COOKIE_NAME, SessionCacheConfig,
+        VerifiedSession, WhoamiResponse,
     };
     use crate::{
         actor::tests::{FixedActorResolver, known_user, random_actor},
@@ -463,6 +521,7 @@ mod tests {
     /// The whoami response a fake Kratos serves.
     struct FakeSession {
         active: Option<bool>,
+        expires_at: Option<OffsetDateTime>,
         graph_actor_id: Option<ActorEntityUuid>,
     }
 
@@ -471,6 +530,7 @@ mod tests {
         const fn active_for(actor_id: ActorEntityUuid) -> Self {
             Self {
                 active: Some(true),
+                expires_at: None,
                 graph_actor_id: Some(actor_id),
             }
         }
@@ -479,6 +539,7 @@ mod tests {
         const fn inactive_for(actor_id: ActorEntityUuid) -> Self {
             Self {
                 active: Some(false),
+                expires_at: None,
                 graph_actor_id: Some(actor_id),
             }
         }
@@ -487,6 +548,7 @@ mod tests {
         const fn without_active_flag(actor_id: ActorEntityUuid) -> Self {
             Self {
                 active: None,
+                expires_at: None,
                 graph_actor_id: Some(actor_id),
             }
         }
@@ -495,8 +557,15 @@ mod tests {
         const fn unprovisioned() -> Self {
             Self {
                 active: Some(true),
+                expires_at: None,
                 graph_actor_id: None,
             }
+        }
+
+        /// The session, reported by Kratos to expire at `expires_at`.
+        const fn expiring_at(mut self, expires_at: OffsetDateTime) -> Self {
+            self.expires_at = Some(expires_at);
+            self
         }
 
         /// Builds the whoami wire format.
@@ -508,6 +577,13 @@ mod tests {
             let mut whoami = json!({ "id": Uuid::now_v7(), "identity": identity });
             if let Some(active) = self.active {
                 whoami["active"] = json!(active);
+            }
+            if let Some(expires_at) = self.expires_at {
+                whoami["expires_at"] = json!(
+                    expires_at
+                        .format(&Rfc3339)
+                        .expect("the expiry should format as RFC 3339")
+                );
             }
             whoami
         }
@@ -869,6 +945,12 @@ mod tests {
     )]
     #[case::session_without_active_flag(
         FakeSession::without_active_flag(case_actor()),
+        known_user(case_actor()),
+        |error: &AuthenticationError| matches!(error.kind(), AuthenticationErrorKind::InvalidSession)
+    )]
+    #[case::expired_session(
+        FakeSession::active_for(case_actor())
+            .expiring_at(OffsetDateTime::now_utc() - Duration::from_secs(1)),
         known_user(case_actor()),
         |error: &AuthenticationError| matches!(error.kind(), AuthenticationErrorKind::InvalidSession)
     )]
@@ -1461,6 +1543,103 @@ mod tests {
             verifications.load(Ordering::Relaxed),
             2,
             "the request after the TTL should verify afresh"
+        );
+    }
+
+    #[tokio::test]
+    async fn cache_stops_serving_a_session_once_it_expires() {
+        let actor_id = random_actor();
+        let expires_at = OffsetDateTime::now_utc() + Duration::from_secs(1);
+        let (provider, verifications) = counting_provider(
+            FakeSession::active_for(actor_id).expiring_at(expires_at),
+            known_user(actor_id),
+            Some(cache_config()),
+            &noop_meter(),
+        )
+        .await;
+
+        let authentication: ControlFlow<Result<ActorId, _>> =
+            provider.authenticate(&session_token_header()).await;
+        assert_matches!(
+            authentication,
+            ControlFlow::Break(Ok(_)),
+            "the session should authenticate before it expires"
+        );
+
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        assert!(
+            OffsetDateTime::now_utc() > expires_at,
+            "the second request should run after the session expired"
+        );
+        let report =
+            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        assert_matches!(
+            report.current_context().kind(),
+            AuthenticationErrorKind::InvalidSession,
+            "an expired session should be rejected even inside the cache TTL"
+        );
+        assert_eq!(
+            verifications.load(Ordering::Relaxed),
+            2,
+            "the request after expiry should verify afresh instead of hitting the cache"
+        );
+    }
+
+    fn verified_session(expires_at: Option<OffsetDateTime>) -> VerifiedSession {
+        VerifiedSession {
+            user_id: UserId::new(random_actor()),
+            expires_at,
+        }
+    }
+
+    #[rstest]
+    #[case::no_expiry(None, Duration::from_secs(60))]
+    #[case::expiry_after_ttl(Some(Duration::from_secs(3600)), Duration::from_secs(60))]
+    #[case::expiry_before_ttl(Some(Duration::from_secs(10)), Duration::from_secs(10))]
+    fn cache_lifetime_ends_at_the_earlier_deadline(
+        #[case] expires_in: Option<Duration>,
+        #[case] expected: Duration,
+    ) {
+        let now = OffsetDateTime::now_utc();
+        let session = verified_session(expires_in.map(|expires_in| now + expires_in));
+
+        assert_eq!(
+            session.cache_lifetime(Duration::from_secs(60), now),
+            expected,
+            "the session should be cached until the TTL or its expiry, whichever comes first"
+        );
+    }
+
+    #[test]
+    fn session_expired_since_verification_is_not_cached() {
+        let now = OffsetDateTime::now_utc();
+        let session = verified_session(Some(now - Duration::from_secs(1)));
+
+        assert_eq!(
+            session.cache_lifetime(Duration::from_secs(60), now),
+            Duration::ZERO,
+            "a session that expired after verification should not be served from the cache"
+        );
+    }
+
+    #[rstest]
+    #[case::missing(json!({}), None)]
+    #[case::null(json!({ "expires_at": null }), None)]
+    #[case::fractional_seconds(
+        json!({ "expires_at": "2026-12-10T13:13:00.123456789Z" }),
+        Some(time::macros::datetime!(2026-12-10 13:13:00.123456789 UTC))
+    )]
+    fn whoami_expiry_reads_the_kratos_format(
+        #[case] mut whoami: JsonValue,
+        #[case] expected: Option<OffsetDateTime>,
+    ) {
+        whoami["identity"] = json!({ "id": Uuid::now_v7() });
+
+        let whoami: WhoamiResponse =
+            serde_json::from_value(whoami).expect("the whoami response should deserialize");
+        assert_eq!(
+            whoami.expires_at, expected,
+            "expires_at should read as the instant Kratos reported"
         );
     }
 
