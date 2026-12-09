@@ -45,6 +45,13 @@ const isUserWords = (message: LedgerHistoryMessage) =>
  * stale by a restart or by a response that ended without refreshing holds
  * only until the turn's next request. A message with nothing pinned or
  * filled projects without blocks.
+ *
+ * `fill` also drops the blocks of messages no longer in the history, so an
+ * instance holds blocks only for the messages it still has, and the blocks
+ * of those messages are kept as they were delivered. Flue gives an agent no
+ * hook for an instance going away, so, as with the net view tracker, each
+ * instance the process has served keeps its entry: its next blocks and those
+ * of its current messages.
  */
 export const createHostContextTracker = () => {
   type InstanceContext = {
@@ -66,6 +73,9 @@ export const createHostContextTracker = () => {
     },
     fill: (instanceId: string, history: LedgerHistory): void => {
       const { byMessage } = instance(instanceId);
+      const present = new Set(history.messages.map(({ id }) => id));
+      for (const messageId of byMessage.keys())
+        if (!present.has(messageId)) byMessage.delete(messageId);
       const newest = history.messages.findLastIndex(isUserWords);
       for (const [index, message] of history.messages.entries())
         if (

@@ -219,6 +219,24 @@ test("the view pinned on a turn's first request is the prefix fold, and later re
   expect(requests[1]?.first[1]?.[1]).toContain('<ledger-view revision="1">');
 });
 
+test("a fill drops the views of messages gone from the history, and keeps those of the others byte for byte", () => {
+  const { tracker } = drive(withFourthTurn);
+  const kept = ["user-1", "user-3", "user-4"];
+  const before = kept.map((id) =>
+    tracker.blocks(instanceId, id, { newest: false }),
+  );
+  expect(tracker.blocks(instanceId, "user-2", { newest: false })).not.toEqual(
+    [],
+  );
+  tracker.fill(instanceId, {
+    messages: withFourthTurn.messages.filter(({ id }) => id !== "user-2"),
+  });
+  expect(tracker.blocks(instanceId, "user-2", { newest: false })).toEqual([]);
+  expect(
+    kept.map((id) => tracker.blocks(instanceId, id, { newest: false })),
+  ).toEqual(before);
+});
+
 test("a fresh cache gives the same blocks, byte for byte, as one filled turn by turn", () => {
   const { tracker } = drive(threeTurns);
   const fresh = filled(threeTurns);
