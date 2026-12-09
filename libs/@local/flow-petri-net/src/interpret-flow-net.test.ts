@@ -5,6 +5,8 @@ import {
   checkComposition,
   findFusionWithMember,
   getArcEndpoint,
+  parseSDCPNFile,
+  serializeSDCPN,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import {
@@ -438,6 +440,55 @@ describe("startFlowNetRun", () => {
     expect(() => run.attemptInputs(startStep!)).toThrow(
       "A startStep firing doesn't start an attempt",
     );
+  });
+
+  it("runs a net Petrinaut has loaded, whose ports took names that follow its rule", async () => {
+    const compiled = await compileFlowDefinition(fileFlowDefinition);
+    const imported = parseSDCPNFile(
+      JSON.parse(
+        serializeSDCPN({
+          petriNetDefinition: compiled,
+          title: fileFlowDefinition.name,
+          format: "json",
+        }),
+      ),
+    );
+
+    if (!imported.ok) {
+      throw new Error(imported.error);
+    }
+
+    const { title: _title, ...net } = imported.sdcpn;
+    const portNames = (sdcpn: SDCPN) =>
+      (sdcpn.components ?? []).flatMap(({ places }) =>
+        places.filter(({ isPort }) => isPort).map(({ name }) => name),
+      );
+
+    /* The action's `url` input is a port named `Url` now: what the port carries is in the subnet's metadata. */
+    expect(portNames(compiled)).toContain("url");
+    expect(portNames(net)).toContain("Url");
+    expect(portNames(net)).not.toContain("url");
+
+    const endOf = (sdcpn: SDCPN) => {
+      const run = startFlowNetRun(sdcpn, { flowInputNames: ["url"] });
+      const [, startAttempt] = run.firings;
+      const attemptInputs = run.attemptInputs(startAttempt!);
+
+      runToEnd(run, succeedingEverything(fileFlowDefinition));
+
+      return {
+        attemptInputs,
+        roles: run.firings.map(({ role }) => role),
+        file: tokensAt(run, flowOutputPath(sdcpn, "file")),
+      };
+    };
+
+    expect(endOf(net)).toEqual(endOf(compiled));
+    expect(endOf(net).attemptInputs.inputs.url).toEqual({
+      kind: "flowInput",
+      inputName: "url",
+    });
+    expect(endOf(net).file).toHaveLength(1);
   });
 
   it("puts an action's output in the place its port is fused with, and a signal in its Done port", async () => {
