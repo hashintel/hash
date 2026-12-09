@@ -36,22 +36,39 @@ $$;
 CREATE TRIGGER audit_log_reject_change BEFORE UPDATE OR DELETE ON audit_log
 FOR EACH ROW EXECUTE FUNCTION audit_log_reject_change();
 
-DO $$
+-- Creates the monthly partitions from the current month to `months_ahead` months after it that do
+-- not exist yet, in UTC. Only the owner of `audit_log` may attach partitions, so the function runs
+-- with the rights of its owner. A partition is attached rather than created as a partition, which
+-- takes a weaker lock on `audit_log`.
+CREATE FUNCTION audit_log_create_partitions(months_ahead INTEGER) RETURNS VOID
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     first_month TIMESTAMP := date_trunc('month', now() AT TIME ZONE 'UTC');
     partition_start TIMESTAMP;
+    partition_name TEXT;
 BEGIN
-    FOR month_offset IN 0..12 LOOP
+    PERFORM pg_advisory_xact_lock(hashtext('audit_log_create_partitions'));
+
+    FOR month_offset IN 0..months_ahead LOOP
         partition_start := first_month + make_interval(months => month_offset);
+        partition_name := 'audit_log_' || to_char(partition_start, 'YYYY_MM');
+        CONTINUE WHEN to_regclass(format('public.%I', partition_name)) IS NOT NULL;
+
         EXECUTE format(
-            'CREATE TABLE %I PARTITION OF audit_log FOR VALUES FROM (%L) TO (%L)',
-            'audit_log_' || to_char(partition_start, 'YYYY_MM'),
+            'CREATE TABLE public.%I (LIKE public.audit_log INCLUDING DEFAULTS INCLUDING CONSTRAINTS)',
+            partition_name
+        );
+        EXECUTE format(
+            'ALTER TABLE public.audit_log ATTACH PARTITION public.%I FOR VALUES FROM (%L) TO (%L)',
+            partition_name,
             to_char(partition_start, 'YYYY-MM-DD') || ' 00:00:00+00',
             to_char(partition_start + INTERVAL '1 month', 'YYYY-MM-DD') || ' 00:00:00+00'
         );
     END LOOP;
 END
 $$;
+
+SELECT audit_log_create_partitions(12);
 
 -- The position up to which a reader has read the log, as the cursor of the last row it read.
 CREATE TABLE audit_log_cursor (
