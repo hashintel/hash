@@ -89,7 +89,7 @@ export class ClientError extends Schema.TaggedError<ClientError>()(
     return ClientError.make({ reason: Reason.make({ _tag: "Http", cause }) });
   }
 
-  /** Reports a response the endpoint does not document as an `HttpClientError` with the `DecodeError` reason, which retains the response and what failed to decode it. */
+  /** Reports a response the endpoint does not document as an `HttpClientError` with the `DecodeError` reason, which retains the response and what failed to decode it. A run closes the body of the response when it fails, so the error still reads its status and its headers and no longer its body. */
   static undocumented(
     response: HttpClientResponse.HttpClientResponse,
     cause: Schema.SchemaError | string,

@@ -357,6 +357,30 @@ describe("run", () => {
   );
 
   it.effect(
+    "undocumented_body",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+
+      const signals: AbortSignal[] = [];
+      const httpClient = HttpClient.make((request, _url, signal) => {
+        signals.push(signal);
+
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response("<html>", { status: 502 }),
+          ),
+        );
+      });
+
+      yield* reason(Client.makeWith({ httpClient, baseUrl }));
+
+      expect(signals).toHaveLength(1);
+      expect(signals[0]?.aborted).toBe(true);
+    }),
+  );
+
+  it.effect(
     "transport",
     Effect.fnUntraced(function* () {
       expect.hasAssertions();

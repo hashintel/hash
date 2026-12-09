@@ -110,24 +110,29 @@ export const makeWith = <E, R>({
 }: MakeWithOptions<E, R>): Client.Shape<
   Exclude<E, HttpClientError.HttpClientError>,
   R
-> => ({
-  [Send]: (text) =>
-    pipe(
-      internal.request(text),
-      HttpClientRequest.prependUrl(baseUrl),
-      (request) => httpClient.execute(request),
-      Effect.updateService(Headers.CurrentRedactedNames, (names) => [
-        ...names,
-        ...redactedHeaders,
-      ]),
-      Effect.mapError((cause) => ClientError.ClientError.fromRequest(cause)),
-      Effect.flatMap((response) =>
-        Effect.mapError(internal.decode(response), (cause) =>
-          ClientError.ClientError.fromResponse(response, cause),
+> => {
+  const scoped = HttpClient.withScope(httpClient);
+
+  return {
+    [Send]: (text) =>
+      pipe(
+        internal.request(text),
+        HttpClientRequest.prependUrl(baseUrl),
+        (request) => scoped.execute(request),
+        Effect.updateService(Headers.CurrentRedactedNames, (names) => [
+          ...names,
+          ...redactedHeaders,
+        ]),
+        Effect.mapError((cause) => ClientError.ClientError.fromRequest(cause)),
+        Effect.flatMap((response) =>
+          Effect.mapError(internal.decode(response), (cause) =>
+            ClientError.ClientError.fromResponse(response, cause),
+          ),
         ),
+        Effect.scoped,
       ),
-    ),
-});
+  };
+};
 
 /**
  * Builds the value of a {@link Client} around the `HttpClient` of the context.
