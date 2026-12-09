@@ -5,13 +5,14 @@
  * changes in order against the editor's document, one outcome per change.
  */
 import { cleanup } from "@testing-library/react";
+import * as v from "valibot";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
   brunchTools,
   canonicalContent,
+  netChangeBrowserOutputSchema,
   netChangeLedgerEntries,
-  type NetChangeOutcome,
 } from "@hashintel/brunch-agent";
 import {
   createJsonDocHandle,
@@ -411,7 +412,10 @@ test("an arc added again at another weight, and an update to a place that doesn'
   ]);
   expect(page.instance.handle.doc()?.places).toHaveLength(2);
 
-  const outcomes = (result?.output as { changes: NetChangeOutcome[] }).changes;
+  const outcomes = v.parse(
+    netChangeBrowserOutputSchema,
+    result?.output,
+  ).changes;
   expect(netChangeLedgerEntries({ input, outcomes })).toEqual({
     entries: [
       [
