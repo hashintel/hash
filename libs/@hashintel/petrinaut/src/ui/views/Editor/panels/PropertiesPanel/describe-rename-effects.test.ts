@@ -15,8 +15,10 @@ const effects = (code: number, unrewritten = 0): NameChangeEffects => ({
 });
 
 describe("describeRenameEffects", () => {
-  it("says so when no code reads the entity", () => {
-    expect(describeRenameEffects(effects(0))).toBe("No code reads it.");
+  it("says that it updates no code where the rename finds none, not that none reads the name", () => {
+    // What a rename of `Queue` gives for `const tokens = input; return
+    // tokens.Queue.length`: the code reads the name, and no rewrite sees it.
+    expect(describeRenameEffects(effects(0))).toBe("Updates no code.");
   });
 
   it("counts one piece of code in the singular", () => {
