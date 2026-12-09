@@ -25,10 +25,6 @@ CREATE TABLE audit_log (
 
 CREATE INDEX audit_log_target_kind_idx ON audit_log (target_kind, transaction_id, ordinal);
 
--- Monthly partitions are created ahead of time, so a row in the default partition means that the
--- partition for its month is missing.
-CREATE TABLE audit_log_default PARTITION OF audit_log DEFAULT;
-
 DO $$
 DECLARE
     first_month TIMESTAMP := date_trunc('month', now() AT TIME ZONE 'UTC');
