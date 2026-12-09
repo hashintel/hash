@@ -122,6 +122,19 @@ const entityDerivation = (scope: string, kind: string, entity: Raw): string =>
 const componentDerivation = (component: Raw): string =>
   `component:${nameOf(component)}`;
 
+/**
+ * A fusion has no name, so its id comes from what its members refer to. Only
+ * the texts a member holds are read, one member after the other: a file is
+ * not validated yet, and writing out whatever `members` holds would cost as
+ * much as a YAML file can make its aliases expand to.
+ */
+const fusionDerivation = (scope: string, fusion: Raw): string =>
+  `fusion:${scope}/${JSON.stringify(
+    recordsOf(fusion.members).map((member) =>
+      Object.entries(member).filter(([, value]) => typeof value === "string"),
+    ),
+  )}`;
+
 const keysOfDocument = (
   document: Raw,
   assign: Direction["assign"],
@@ -278,9 +291,11 @@ const convertNet = (
 
   /** The keys of the net an instance of this net is an instance of. */
   const keysBehind = (instanceKey: unknown): Keys | undefined => {
-    const instance = own.instances.find(
-      (candidate) => keyOf(candidate) === instanceKey,
-    );
+    // By `id` first and by `name` after, as `keysOf` finds an object: an
+    // instance written with an `id` can still be referred to by its name.
+    const instance =
+      own.instances.find((candidate) => keyOf(candidate) === instanceKey) ??
+      own.instances.find((candidate) => candidate.name === instanceKey);
     const componentKey = localComponentKey(instance?.component);
     return componentKey === undefined
       ? undefined
@@ -380,7 +395,7 @@ const convertNet = (
         mapKey(fusion, "members", (members) =>
           mapRecords(members, convertEndpoint),
         ),
-        keyFor(fusion, `fusion:${scope}/${JSON.stringify(fusion.members)}`),
+        keyFor(fusion, fusionDerivation(scope, fusion)),
       ),
     );
   }
