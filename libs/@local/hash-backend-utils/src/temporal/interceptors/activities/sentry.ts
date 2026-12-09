@@ -26,8 +26,8 @@ export class SentryActivityInboundInterceptor implements ActivityInboundCallsInt
         } catch (err) {
           Sentry.captureException(err, {
             tags: {
-              activityNamespace: this.context.info.activityNamespace,
-              workflowNamespace: this.context.info.workflowNamespace,
+              activityNamespace: this.context.info.namespace,
+              workflowNamespace: this.context.info.namespace,
               workflow: this.context.info.workflowType,
               queue: this.context.info.taskQueue,
             },

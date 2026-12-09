@@ -11,7 +11,7 @@ import {
   OpenTelemetryInboundInterceptor,
   OpenTelemetryInternalsInterceptor,
   OpenTelemetryOutboundInterceptor,
-} from "@temporalio/interceptors-opentelemetry-v2";
+} from "@temporalio/interceptors-opentelemetry-v2/workflow";
 
 import type { WorkflowInterceptors } from "@temporalio/workflow";
 
