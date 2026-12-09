@@ -1016,6 +1016,11 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       ["updateComponentInstance", repoint("m1")],
       ["petrinaut_update_place", forHash(unmarkPort())],
       ["petrinaut_update_component_instance", forHash(repoint("m1"))],
+      [brunchTools.netChange, { changes: [["updatePlace", unmarkPort()]] }],
+      [
+        brunchTools.netChange,
+        { changes: [["updateComponentInstance", repoint("m1")]] },
+      ],
     ])(
       "%s waits for approval when it would take arcs or fusion memberships",
       async (toolName, input) => {
@@ -1036,6 +1041,15 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       ["updateComponentInstance", repoint("m2")],
       ["petrinaut_update_place", forHash(unmarkPort({ name: "Inlet" }))],
       ["petrinaut_update_component_instance", forHash(repoint("m2"))],
+      [
+        brunchTools.netChange,
+        {
+          changes: [
+            ["updatePlace", unmarkPort({ name: "Inlet" })],
+            ["updateComponentInstance", repoint("m2")],
+          ],
+        },
+      ],
     ])(
       "%s runs without asking when it takes nothing",
       async (toolName, input) => {

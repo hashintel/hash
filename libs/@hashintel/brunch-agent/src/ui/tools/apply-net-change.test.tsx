@@ -7,7 +7,12 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { brunchTools, canonicalContent } from "@hashintel/brunch-agent";
+import {
+  brunchTools,
+  canonicalContent,
+  netChangeLedgerEntries,
+  type NetChangeOutcome,
+} from "@hashintel/brunch-agent";
 import {
   createJsonDocHandle,
   createPetrinaut,
@@ -86,13 +91,13 @@ const addTransition = (id: string, name: string) => [
     targetComponentId: null,
   },
 ];
-const addArc = (transitionId: string, placeId: string) => [
+const addArc = (transitionId: string, placeId: string, weight = 1) => [
   "addArc",
   {
     transitionId,
     arcDirection: "input",
     placeId,
-    weight: 1,
+    weight,
     targetComponentId: null,
   },
 ];
@@ -355,4 +360,79 @@ test("a denied call applies none of its changes", async () => {
   });
   expect(result?.output).toEqual({ applied: false, reason: "No." });
   expect(page.instance.handle.doc()?.places).toHaveLength(1);
+});
+
+test("an arc added again at another weight, and an update to a place that doesn't exist, come back unchanged; the call goes on, and reasons naming them are not recorded", async () => {
+  const page = createPage();
+  const input = {
+    changes: [
+      addPlace("queue", "Queue"),
+      addTransition("serve", "Serve"),
+      addArc("serve", "queue"),
+      addArc("serve", "queue", 5),
+      [
+        "updatePlace",
+        {
+          placeId: "ghost",
+          targetComponentId: null,
+          update: { name: "Ghost" },
+        },
+      ],
+      addPlace("after", "After"),
+    ],
+    reflections: [
+      { text: "Weight five.", netElements: [{ id: "$m3" }] },
+      { text: "Ghost renamed.", netElements: [{ id: "ghost" }] },
+      { text: "After the desk.", netElements: [{ id: "$m5" }] },
+    ],
+  };
+  const { failure, result } = await page.issue("call-1", input);
+  expect(failure).toBeUndefined();
+  // What the browser reports today: Petrinaut's mutation leaves the
+  // document as it was in both cases, though neither is as the change asked.
+  expect(result?.output).toEqual({
+    changes: [
+      { status: "applied", title: expect.any(String) as unknown },
+      { status: "applied", title: expect.any(String) as unknown },
+      { status: "applied", title: expect.any(String) as unknown },
+      {
+        status: "unchanged",
+        reason: "Added input arc left the document unchanged.",
+      },
+      {
+        status: "unchanged",
+        reason: "Updated place Ghost left the document unchanged.",
+      },
+      { status: "applied", title: expect.any(String) as unknown },
+    ],
+  });
+  expect(page.instance.handle.doc()?.transitions[0]?.inputArcs).toEqual([
+    { placeId: toPetrinautId("queue"), weight: 1, type: "standard" },
+  ]);
+  expect(page.instance.handle.doc()?.places).toHaveLength(2);
+
+  const outcomes = (result?.output as { changes: NetChangeOutcome[] }).changes;
+  expect(netChangeLedgerEntries({ input, outcomes })).toEqual({
+    entries: [
+      [
+        "reflection/create",
+        {
+          text: "After the desk.",
+          netElements: [{ id: toPetrinautId("after") }],
+        },
+      ],
+    ],
+    notRecorded: [
+      {
+        reflection: 0,
+        reason:
+          "$m3 left the net unchanged: Added input arc left the document unchanged.",
+      },
+      {
+        reflection: 1,
+        reason:
+          "ghost is a target of $m4, which left the net unchanged: Updated place Ghost left the document unchanged.",
+      },
+    ],
+  });
 });

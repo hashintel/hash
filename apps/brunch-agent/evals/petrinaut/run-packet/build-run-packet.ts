@@ -3,8 +3,9 @@ import * as v from "valibot";
 import {
   browserToolOutput,
   brunchTools,
-  ledgerAppendOutputSchema,
-  netChangeBrowserOutputSchema,
+  netChangeReceiptSchema,
+  netChangeResultSchema,
+  netChangeWritesLedger,
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 
@@ -143,8 +144,9 @@ export interface PacketStep {
 
 /**
  * What `net_change` calls came to: one call carries many changes, each
- * applied, applied without changing the net (`unchanged`), failed or refused
- * by the editor, or not attempted after one that was.
+ * applied, left the net as it was (`unchanged`, which does not say the net
+ * was already as the change asked), failed or refused by the editor, or not
+ * attempted after one that failed or was refused.
  */
 export interface NetChangeCallTotals {
   readonly calls: number;
@@ -433,26 +435,10 @@ const changedDocument = (output: unknown): boolean => {
   );
 };
 
-/**
- * A `net_change` call's recorded result: each change's outcome, and the
- * Ledger's receipt when it gave reasons. A call the Ledger refused returns
- * this bare; one that ran returns it inside the browser's envelope. A denied
- * call has neither.
- */
-const netChangeResultSchema = v.object({
-  ...netChangeBrowserOutputSchema.entries,
-  ledger: v.optional(v.unknown()),
-});
-
 const netChangeResultOf = (output: unknown) => {
   const parsed = v.safeParse(netChangeResultSchema, browserToolOutput(output));
   return parsed.success ? parsed.output : undefined;
 };
-
-const givesReasons = (input: unknown): boolean =>
-  isRecord(input) &&
-  Array.isArray(input.reflections) &&
-  input.reflections.length > 0;
 
 const emptyNetChangeCalls = (): NetChangeCallTotals => ({
   calls: 0,
@@ -815,8 +801,8 @@ const buildExchange = (
           refused: count("refused"),
           notAttempted: count("not-attempted"),
         });
-        if (givesReasons(call.arguments)) {
-          const receipt = v.safeParse(ledgerAppendOutputSchema, result?.ledger);
+        if (netChangeWritesLedger(call.arguments)) {
+          const receipt = v.safeParse(netChangeReceiptSchema, result?.ledger);
           const status = receipt.success ? receipt.output.status : undefined;
           netChangeLedgerWrites = addTotals(
             netChangeLedgerWrites ?? emptyNetChangeLedgerWrites(),

@@ -68,16 +68,15 @@ export const useGuidance = (
   useSkill(threeMove ? threeMovePetrinautSkill : petrinaut);
   for (const tool of threeMove
     ? [
-        createLedgerCommitTool(
-          readHistory,
-          ledgerAppendSchemaWith({
+        createLedgerCommitTool(readHistory, {
+          input: ledgerAppendSchemaWith({
             origin: originSchema,
             reflection: reflectionSchemaWith({
               descriptions: threeMoveReflectionDescriptions,
             }),
           }),
-          threeMoveCommitDescription,
-        ),
+          description: threeMoveCommitDescription,
+        }),
         createLedgerCompileTool(readHistory),
       ]
     : createLedgerTools(readHistory))

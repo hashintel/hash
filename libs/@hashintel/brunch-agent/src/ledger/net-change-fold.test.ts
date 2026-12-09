@@ -325,6 +325,68 @@ test("a net_change records only the reflections whose changes were applied, as i
   expect(state.reflections.map(({ address }) => address)).toEqual(["r1"]);
 });
 
+test("a reflection naming by ID an element a failed change targets, or a change left unchanged, is left out of the fold as the run left it out", () => {
+  const history: LedgerHistory = {
+    messages: [
+      userTurn,
+      {
+        id: "assistant-1",
+        role: "assistant",
+        parts: [
+          accountCommit,
+          netChangePart({
+            toolCallId: "change-1",
+            reflections: [
+              reasons[0],
+              {
+                text: "Serving takes one from the queue.",
+                netElements: [{ id: "serve" }],
+                entities: ["e1"],
+              },
+              {
+                text: "One clerk at a time.",
+                netElements: [{ id: "$m2" }],
+                entities: ["e1"],
+              },
+            ],
+            outcomes: [
+              applied("Added place Queue"),
+              { status: "failed", reason: "Unknown transition." },
+              {
+                status: "unchanged",
+                reason: "Added input arc left the document unchanged.",
+              },
+            ],
+            ledger: {
+              status: "recorded",
+              commitId: "change-1",
+              revision: 2,
+              ids: ["r1"],
+              notRecorded: [
+                {
+                  reflection: 1,
+                  reason:
+                    "serve is a target of $m1, which failed: Unknown transition.",
+                },
+                {
+                  reflection: 2,
+                  reason:
+                    "$m2 left the net unchanged: Added input arc left the document unchanged.",
+                },
+              ],
+            },
+          }),
+        ],
+      },
+    ],
+  };
+  const { state, rejected } = foldCommits(history);
+  expect(rejected).toEqual([]);
+  expect(state.reflections.map(({ address, text }) => [address, text])).toEqual(
+    [["r1", "The queue is where clerks pick up work."]],
+  );
+});
+
 test("the Ledger pane's selection and a trace by element find a reflection by the elements its positions named", () => {
   const { state } = foldCommits(threeMoveTurn);
   // As the canvas selects them: the document's stored IDs.

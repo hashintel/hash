@@ -71,8 +71,13 @@ export const closesWithCommit = (history: LedgerHistory, toolCallId: string) =>
  */
 export const createLedgerCommitTool = (
   readHistory: () => Promise<LedgerHistory>,
-  input: typeof ledgerAppendSchema = ledgerAppendSchema,
-  description: string = commitToolDescription,
+  {
+    input = ledgerAppendSchema,
+    description = commitToolDescription,
+  }: {
+    readonly input?: typeof ledgerAppendSchema;
+    readonly description?: string;
+  } = {},
 ) =>
   defineTool({
     name: brunchTools.ledgerCommit,
@@ -136,6 +141,6 @@ export const createLedgerTools = (
   input?: typeof ledgerAppendSchema,
   queryName?: string,
 ) => [
-  createLedgerCommitTool(readHistory, input),
+  createLedgerCommitTool(readHistory, input === undefined ? {} : { input }),
   createLedgerCompileTool(readHistory, queryName),
 ];

@@ -5,13 +5,13 @@ import * as v from "valibot";
 import {
   brunchTools,
   foldCommits,
-  type LedgerAppendOutput,
   type LedgerHistory,
   netChangeBrowserOutputSchema,
   netChangeInputSchemas,
   type NetChangeInput,
   netChangeLedgerEntries,
   type NetChangeOutcome,
+  type NetChangeReceipt,
   netChangeReflectionSchema,
   netChangeToolNames,
   prepareAppend,
@@ -24,7 +24,7 @@ import {
 } from "../conversation/browser-tool-executor.ts";
 
 export const netChangeToolDescription =
-  "Make a step's net changes, with why they were made, in one call. `changes` is an ordered list of [tool, input] tuples: each names one Petrinaut net-change tool and gives that tool's input, and the changes are applied to the net in order, as separate calls of those tools would be. `reflections` records in the Ledger why the changes were made, in the same call as the changes: each reflection gives the reason for the changes it names, what they represent, and any stand-in, approximation or omission they carry, and cites by ID the claims and entities that reason rests on, including those the exchange's opening commit has just recorded, instead of restating them in its text. A reflection may name one change or a group that shares a reason. In a reflection's netElements, give each address as { id }: name a change in this call by its position, as $m<n>, the zero-based index of that change in `changes`, and an element no change in this call touches by its ID. A change whose reason needs no words may go unnamed: the host records it. The USER's new account goes in the commit that opens the exchange, and obligations and what checks or runs show go in the exchange's closing ledger_commit, not here. Returns each change's result in order, then the Ledger's receipt for the reflections.";
+  "Make a step's net changes, with why they were made, in one call. `changes` is an ordered list of [tool, input] tuples: each names one Petrinaut net-change tool and gives that tool's input, and the changes are applied to the net in order, as separate calls of those tools would be. `reflections` records in the Ledger why the changes were made, in the same call as the changes: each reflection gives the reason for the changes it names, what they represent, and any stand-in, approximation or omission they carry, and cites by ID the claims and entities that reason rests on, including those the exchange's opening commit has just recorded, instead of restating them in its text. A reflection may name one change or a group that shares a reason. In a reflection's netElements, give each address as { id }: name a change in this call by its position, as $m<n>, the zero-based index of that change in `changes`, and an element no change in this call touches by its ID. A change whose reason needs no words may go unnamed: the host records it. The USER's new account goes in the commit that opens the exchange, and obligations and what checks or runs show go in the exchange's closing ledger_commit, not here. Returns each change's result in order, then the Ledger's receipt for the reflections. A reason is recorded only when every change it names was applied; one not recorded because its change left the net unchanged may go in the closing ledger_commit if the net really is as that change asked.";
 
 type JsonObject = Record<string, unknown>;
 
@@ -137,8 +137,8 @@ export const netChangeToolInputSchema: ToolInputSchema & {
 /** The model-facing result of a call refused before any change ran. */
 const refusedBeforeChanges = (
   input: NetChangeInput,
-  ledger: LedgerAppendOutput,
-): { changes: NetChangeOutcome[]; ledger: LedgerAppendOutput } => ({
+  ledger: NetChangeReceipt,
+): { changes: NetChangeOutcome[]; ledger: NetChangeReceipt } => ({
   changes: input.changes.map(() => ({ status: "not-attempted" })),
   ledger,
 });
@@ -146,7 +146,7 @@ const refusedBeforeChanges = (
 /**
  * `net_change`: check the call's reasons as a commit is checked, apply its
  * changes in the bound browser, then record the reasons whose changes were
- * all applied. A call the Ledger refuses sends nothing to the browser. The
+ * all applied (`netChangeLedgerEntries` holds that rule). A call the Ledger refuses sends nothing to the browser. The
  * result is each change's outcome and the Ledger's receipt, beside the
  * browser's revisions and read-back, so the next change is issued against
  * the net as it stands. Not durable: like every browser-run tool, an
@@ -174,7 +174,7 @@ export const createNetChangeTool = ({
             ? {
                 status: "refused" as const,
                 applied: false as const,
-                code: "unknown-address" as const,
+                code: derived.code,
                 message: derived.refusal,
                 revision: foldCommits(history, toolCallId).revision,
               }

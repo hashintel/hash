@@ -23,6 +23,8 @@ export {
   latestLedgerTurnId,
   ledgerAppendOutputSchema,
   type LedgerAppendOutput,
+  netChangeReceiptSchema,
+  type NetChangeReceipt,
   prepareAppend,
   type FoldedLedger,
   type LedgerHistory,
@@ -31,6 +33,8 @@ export {
 export {
   netChangeLedgerEntries,
   type NetChangeLedgerEntries,
+  netChangeRefusalCodes,
+  type NetChangeRefusalCode,
   type NotRecordedReflection,
 } from "./ledger/net-change-entries";
 export {

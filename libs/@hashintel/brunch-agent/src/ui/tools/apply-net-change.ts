@@ -56,8 +56,10 @@ const errorReason = (error: unknown): string =>
  * Apply a `net_change` call's changes to the bound document in order, each
  * as its own document change. The first change that throws or that the
  * editor refuses stops the call: the changes before it stay, and the ones
- * after it are not attempted. Returns each change's outcome, so a call that
- * stopped part-way settles as a normal result with the net as it stands.
+ * after it are not attempted. A change Petrinaut reports as leaving the
+ * document unchanged does not stop it. Returns each change's outcome, so a
+ * call that stopped part-way settles as a normal result with the net as it
+ * stands.
  */
 export const applyNetChange = ({
   input,

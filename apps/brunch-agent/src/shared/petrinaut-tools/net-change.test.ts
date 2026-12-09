@@ -191,6 +191,17 @@ test("a reflection naming a change the call does not hold is refused, and nothin
   });
 });
 
+test("a reflection naming a change the call does not hold is refused with unknown-address", async () => {
+  const { seen } = await runCall(
+    {
+      changes: [addPlace("queue", "Queue")],
+      reflections: [{ text: "Why.", netElements: [{ id: "$m3" }] }],
+    },
+    () => ({ changes: [applied] }),
+  );
+  expect(seen).toMatchObject({ ledger: { code: "unknown-address" } });
+});
+
 test("a clean call applies its changes, records its reasons, and the model sees each outcome and the receipt's IDs", async () => {
   const input = {
     changes: [addPlace("queue", "Queue"), addTransition("serve", "Serve")],

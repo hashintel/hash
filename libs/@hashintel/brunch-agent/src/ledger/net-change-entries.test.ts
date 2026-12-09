@@ -175,8 +175,25 @@ test("a position past the call's changes refuses the call", () => {
   expect(
     reflectionsOf([place("queue"), place("buffer")], [["$m0"], ["$m2"]]),
   ).toEqual({
+    code: "unknown-address",
     refusal:
       "Reflection 1 names $m2, but this call has 2 changes ($m0 to $m1).",
+  });
+});
+
+test("an input a schema rejects is refused with invalid-input, not as an unknown address", () => {
+  expect(
+    netChangeLedgerEntries({
+      input: {
+        changes: [["addPlace", { id: "queue" }]],
+        reflections: [{ text: "Why.", netElements: [{ id: "$m0" }] }],
+      },
+    }),
+  ).toMatchObject({
+    code: "invalid-input",
+    refusal: expect.stringContaining(
+      "The call's input is not one net_change takes",
+    ) as unknown,
   });
 });
 
@@ -199,16 +216,101 @@ test("a reflection naming a change that was not applied is not recorded, and say
   });
 });
 
-test("a change that left the document unchanged counts as applied", () => {
+test("a change that left the document unchanged is not applied: a reflection naming it is not recorded, with Petrinaut's reason, and the others are", () => {
+  const derived = reflectionsOf(
+    [place("queue"), place("ghost"), place("done")],
+    [["$m1"], ["$m0", "$m2"]],
+    [
+      { status: "applied", title: "Added place Queue" },
+      {
+        status: "unchanged",
+        reason: "Updated place Ghost left the document unchanged.",
+      },
+      { status: "applied", title: "Added place Done" },
+    ],
+  );
+  expect(addressesOf(derived)).toEqual([
+    [{ id: toPetrinautId("queue") }, { id: toPetrinautId("done") }],
+  ]);
+  expect(derived).toMatchObject({
+    notRecorded: [
+      {
+        reflection: 0,
+        reason:
+          "$m1 left the net unchanged: Updated place Ghost left the document unchanged.",
+      },
+    ],
+  });
+});
+
+test("a reflection naming by its ID an element a change that was not applied targets is not recorded, as by its position", () => {
+  const serveArc = generatedArcId({
+    transitionId: toPetrinautId("serve"),
+    arcDirection: "input",
+    placeId: toPetrinautId("queue"),
+  });
+  const derived = reflectionsOf(
+    [place("queue"), arc("serve", "queue"), place("done"), place("ghost")],
+    [["queue"], ["done"], [serveArc], ["ghost"]],
+    [
+      { status: "applied", title: "Added place Queue" },
+      { status: "failed", reason: "Unknown transition serve." },
+      { status: "not-attempted" },
+      { status: "not-attempted" },
+    ],
+  );
+  expect(addressesOf(derived)).toEqual([[{ id: "queue" }]]);
+  expect(derived).toMatchObject({
+    notRecorded: [
+      {
+        reflection: 1,
+        reason: "done is a target of $m2, which was not attempted.",
+      },
+      {
+        reflection: 2,
+        reason: `${serveArc} is a target of $m1, which failed: Unknown transition serve.`,
+      },
+      {
+        reflection: 3,
+        reason: "ghost is a target of $m3, which was not attempted.",
+      },
+    ],
+  });
+});
+
+test("a reflection naming by its stored ID an element an unchanged change targets is not recorded", () => {
+  expect(
+    reflectionsOf(
+      [place("queue")],
+      [[toPetrinautId("queue")]],
+      [
+        {
+          status: "unchanged",
+          reason: "Added place Queue left the document unchanged.",
+        },
+      ],
+    ),
+  ).toMatchObject({
+    entries: [],
+    notRecorded: [
+      {
+        reflection: 0,
+        reason: `${toPetrinautId("queue")} is a target of $m0, which left the net unchanged: Added place Queue left the document unchanged.`,
+      },
+    ],
+  });
+});
+
+test("a plain ID that no change of the call targets is recorded as written, whatever the outcomes", () => {
   expect(
     addressesOf(
       reflectionsOf(
         [place("queue")],
-        [["$m0"]],
-        [{ status: "unchanged", reason: "Add place left it unchanged." }],
+        [["intake"]],
+        [{ status: "failed", reason: "No." }],
       ),
     ),
-  ).toEqual([[{ id: toPetrinautId("queue") }]]);
+  ).toEqual([[{ id: "intake" }]]);
 });
 
 test("a recorded input and the input a call ran with derive alike", () => {

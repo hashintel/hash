@@ -398,23 +398,25 @@ export const changeTargets = ([toolName, input]: NetChange): string[] => [
 ];
 
 /** What one change of a call came to in the browser, in the call's order. */
-export type NetChangeOutcome =
-  | { readonly status: "applied"; readonly title: string }
-  /** Applied, and the document was already as it asked. */
-  | { readonly status: "unchanged"; readonly reason: string }
-  /** It threw, or the editor refused it; the changes after it were not attempted. */
-  | { readonly status: "failed" | "refused"; readonly reason: string }
-  | { readonly status: "not-attempted" };
-
 export const netChangeOutcomeSchema = v.variant("status", [
   v.object({ status: v.literal("applied"), title: v.string() }),
+  /**
+   * Petrinaut's mutation left the document as it was, with its reason. That
+   * may be because the document was already as the change asked, or because
+   * the mutation declined for a narrower reason (an arc between the same
+   * endpoints at another weight, an update to an element that doesn't
+   * exist). The changes after it are still attempted.
+   */
   v.object({ status: v.literal("unchanged"), reason: v.string() }),
+  /** It threw, or the editor refused it; the changes after it were not attempted. */
   v.object({
     status: v.picklist(["failed", "refused"]),
     reason: v.string(),
   }),
   v.object({ status: v.literal("not-attempted") }),
 ]);
+
+export type NetChangeOutcome = v.InferOutput<typeof netChangeOutcomeSchema>;
 
 /** What the browser returns for a call: one outcome per change, in order. */
 export const netChangeBrowserOutputSchema = v.object({
@@ -424,3 +426,14 @@ export const netChangeBrowserOutputSchema = v.object({
 export type NetChangeBrowserOutput = v.InferOutput<
   typeof netChangeBrowserOutputSchema
 >;
+
+/**
+ * A `net_change` call's recorded result: each change's outcome, and the
+ * Ledger's receipt when the call gave reasons. A call the Ledger refused
+ * returns it bare; one that ran returns it inside the browser's envelope.
+ * A call the person denied has neither.
+ */
+export const netChangeResultSchema = v.object({
+  ...netChangeBrowserOutputSchema.entries,
+  ledger: v.optional(v.unknown()),
+});

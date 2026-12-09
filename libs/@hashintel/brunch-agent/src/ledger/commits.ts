@@ -4,7 +4,7 @@ import { browserToolOutput } from "../client-tools/browser-tool-result";
 import { brunchSignals, brunchTools } from "../constants";
 import { petrinautUserMessageText } from "../petrinaut/contextual-user-message";
 import {
-  netChangeOutcomeSchema,
+  netChangeResultSchema,
   netChangeWritesLedger,
 } from "../petrinaut/net-change";
 import {
@@ -13,7 +13,10 @@ import {
   type LedgerAppend,
 } from "./append";
 import { parseLedgerComments, type LedgerComment } from "./comments";
-import { netChangeLedgerEntries } from "./net-change-entries";
+import {
+  netChangeLedgerEntries,
+  netChangeRefusalCodes,
+} from "./net-change-entries";
 import {
   openComments,
   owedObligations,
@@ -229,6 +232,23 @@ export const ledgerAppendOutputSchema = v.variant("status", [
 
 export type LedgerAppendOutput = v.InferOutput<typeof ledgerAppendOutputSchema>;
 
+/**
+ * The Ledger's receipt in a `net_change` result: a `ledger_commit`'s, or a
+ * refusal before any change ran, which may carry a code of its own.
+ */
+export const netChangeReceiptSchema = v.union([
+  ledgerAppendOutputSchema,
+  v.object({
+    status: v.literal("refused"),
+    applied: v.literal(false),
+    code: v.picklist(netChangeRefusalCodes),
+    message: v.string(),
+    revision: v.number(),
+  }),
+]);
+
+export type NetChangeReceipt = v.InferOutput<typeof netChangeReceiptSchema>;
+
 /** A `ledger_commit` result that recorded nothing and says why. */
 export const isRefusedLedgerCommit = (
   output: unknown,
@@ -236,12 +256,6 @@ export const isRefusedLedgerCommit = (
   const parsed = v.safeParse(ledgerAppendOutputSchema, output);
   return parsed.success && parsed.output.status === "refused";
 };
-
-/** A `net_change` call's recorded output: each change's outcome, and the Ledger's receipt. */
-const netChangeResultSchema = v.object({
-  changes: v.array(netChangeOutcomeSchema),
-  ledger: v.unknown(),
-});
 
 /**
  * What a settled Ledger-writing call recorded: its receipt, and the entries
