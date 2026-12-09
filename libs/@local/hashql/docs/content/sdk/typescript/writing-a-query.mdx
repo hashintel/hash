@@ -252,8 +252,8 @@ console.log(queryText);
     "::graph::head::entities",
     [
       "::kernel::special_form::input",
-      "axis",
-      "::graph::temporal::QueryTemporalAxes"
+      "`axis`",
+      "::`graph`::`temporal`::`QueryTemporalAxes`"
     ]
   ]
 ]
@@ -319,7 +319,7 @@ const briefing = Draft.program({ axis: axes }, ($, { axis }) => {
 ```json
 [
   "::kernel::special_form::use",
-  "::graph::types::ontology",
+  "::`graph`::`types`::`ontology`",
   "*",
   [
     "::graph::tail::collect",
@@ -329,8 +329,8 @@ const briefing = Draft.program({ axis: axes }, ($, { axis }) => {
         "::graph::head::entities",
         [
           "::kernel::special_form::input",
-          "axis",
-          "::graph::temporal::QueryTemporalAxes"
+          "`axis`",
+          "::`graph`::`temporal`::`QueryTemporalAxes`"
         ]
       ],
       [
@@ -340,7 +340,7 @@ const briefing = Draft.program({ axis: axes }, ($, { axis }) => {
         },
         {
           "#struct": {
-            "vertex": "_"
+            "`vertex`": "_"
           }
         },
         "_",
@@ -348,26 +348,26 @@ const briefing = Draft.program({ axis: axes }, ($, { axis }) => {
           "::core::cmp::eq",
           [
             "::kernel::special_form::access",
-            ["::kernel::special_form::access", "vertex", "metadata"],
-            "entity_type_ids"
+            ["::kernel::special_form::access", "`vertex`", "`metadata`"],
+            "`entity_type_ids`"
           ],
           {
             "#list": [
               [
-                "VersionedUrl",
+                "`VersionedUrl`",
                 {
                   "#struct": {
-                    "base_url": [
-                      "BaseUrl",
+                    "`base_url`": [
+                      "`BaseUrl`",
                       [
-                        "::core::url::Url",
+                        "::`core`::`url`::`Url`",
                         {
                           "#literal": "https://example.com/types/entity-type/task/"
                         }
                       ]
                     ],
-                    "version": [
-                      "OntologyTypeVersion",
+                    "`version`": [
+                      "`OntologyTypeVersion`",
                       {
                         "#literal": "1"
                       }
@@ -376,7 +376,7 @@ const briefing = Draft.program({ axis: axes }, ($, { axis }) => {
                 }
               ]
             ],
-            "#type": "::kernel::type::List<VersionedUrl>"
+            "#type": "::`kernel`::`type`::`List`<`VersionedUrl`>"
           }
         ]
       ]

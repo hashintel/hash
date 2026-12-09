@@ -52,7 +52,7 @@ The [construction error reference][program-error-construction] lists the typed r
 
 ### The binding name is invalid
 
-**Cause:** the string passed to a naming operation is not valid HashQL identifier syntax. In the example above, the space in `"not a name"` prevents it from being a plain identifier.
+**Cause:** the string passed to a naming operation is not a valid HashQL name. A name cannot contain whitespace, an apostrophe or a backtick. In the example above, the space in `"not a name"` rules it out.
 
 **Fix:** use a valid name such as `"nextRevision"`. Keep arbitrary user-provided labels as string values instead of turning them into binding names. A dictionary can hold arbitrary string keys when a struct field is the wrong representation for the data.
 
