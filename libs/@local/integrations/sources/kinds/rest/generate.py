@@ -52,6 +52,34 @@ def columns_of(item_name: str, schema: dict, description: Description) -> tuple[
     return columns, left_out
 
 
+def named_columns(
+    table_name: str, item_name: str, schema: dict, named: dict[str, str], description: Description
+) -> dict[str, dict]:
+    """Return the columns that `vendor.yaml` reads from deeper inside an item, by their path.
+
+    `payload.mimeType` is a property of an object of the item. `payload.headers.Subject` is the
+    value of the element with the name `Subject` in a list of names and values. Such a column can
+    always be null.
+    """
+    columns: dict[str, dict] = {}
+    for column, path in named.items():
+        steps = path.split(".")
+        found = description.walk(schema, steps)
+        if isinstance(found, str) and len(steps) > 1:
+            # The last step is no property: it names an element of a list of names and values.
+            pairs = description.walk(schema, steps[:-1])
+            element = {} if isinstance(pairs, str) else description.element(pairs.schema)
+            found = (
+                description.property_of(element, "value")
+                if "name" in element.get("properties", {})
+                else None
+            )
+        if found is None or isinstance(found, str):
+            sys.exit(f"{table_name}.{column}: the description has nothing at {path}")
+        columns[column] = {"data_type": found.data_type, "x-origin": f"{item_name}.{path}"}
+    return columns
+
+
 def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     """Return the fetch settings of a table, in the form dlt's REST source reads."""
     endpoint: dict = {"path": table["path"]}
@@ -177,6 +205,7 @@ def build(
         item_name, schema = read(table["path"])
         schemas[name] = schema
         columns, left_out = columns_of(item_name, schema, description)
+        columns |= named_columns(name, item_name, schema, table.get("columns", {}), description)
         key = table.get("key", "id")
         for column in key if isinstance(key, list) else [key]:
             if column in columns:

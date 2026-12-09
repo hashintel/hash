@@ -4,7 +4,7 @@ The translation layer between arbitrary APIs and stable, predictable tables. [dl
 
 The work ends at the tables. It transforms nothing and maps nothing to entities.
 
-Vendors today: [Linear](vendors/linear/README.md) over GraphQL, and [GitHub](vendors/github/README.md) and [Gmail](vendors/gmail/README.md) over REST. Each vendor's README lists its tables, what was written by hand and what is generated.
+Vendors today: [Linear](vendors/linear/README.md) over GraphQL, and [GitHub](vendors/github/README.md) and [Gmail](vendors/gmail/README.md) over REST. Gmail collects the metadata of a mailbox, without the body of a message. Each vendor's README lists its tables, what was written by hand and what is generated.
 
 ## What it guarantees
 
@@ -243,6 +243,7 @@ resources:
 - **`graphql`, or `endpoint` for REST,** says how the table is fetched. `endpoint` is the configuration of dlt's REST source.
 - **Keys that start with `x-`** are this folder's additions. dlt copies them into its schema and does not read them.
   - `x-origin`: the type or field of the vendor's description that a table or column comes from.
+    A path can go into an object, and into a list of names and values: `Message.payload.headers.Subject` is the value of the element with the name `Subject`.
   - `x-references`: the [references](#references) of a table. dlt's own `references` key keeps one per referenced table, and an issue refers to users twice.
   - `x-api`: the kind of API, which selects the fetcher.
   - `x-generated-from`: the SHA-256 digest of each file the version was generated from.

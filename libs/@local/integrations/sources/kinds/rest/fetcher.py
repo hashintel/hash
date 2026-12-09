@@ -31,11 +31,23 @@ def fetched(name: str) -> str:
 
 
 def value_at(item: Json, path: list[str]) -> Json:
-    """Return the value at `path` in `item`, or None when a step of the path is absent."""
+    """Return the value at `path` in `item`, or None when a step of the path is absent.
+
+    A step into a list reads a list of names and values: it takes the value of the element with
+    that name. Names match without regard to case, and of several elements the last one counts.
+    """
     for name in path:
-        if not isinstance(item, dict):
+        if isinstance(item, list):
+            values = [
+                element.get("value")
+                for element in item
+                if isinstance(element, dict) and str(element.get("name")).lower() == name.lower()
+            ]
+            item = values[-1] if values else None
+        elif isinstance(item, dict):
+            item = item.get(name)
+        else:
             return None
-        item = item.get(name)
     return item
 
 

@@ -56,6 +56,21 @@ tables:
     parent: { table: message_ids, id: id }
     params: { format: metadata }
     deletes: message_ids
+    # Columns that are read from deeper inside a message, by their path. A message's headers
+    # are a list of names and values, and the last step names the header. Every such column is
+    # text and can be null. They are the header fields that RFC 8621 gives an email.
+    columns:
+      subject: payload.headers.Subject
+      from: payload.headers.From
+      sender: payload.headers.Sender
+      reply_to: payload.headers.Reply-To
+      to: payload.headers.To
+      cc: payload.headers.Cc
+      bcc: payload.headers.Bcc
+      date: payload.headers.Date
+      internet_message_id: payload.headers.Message-ID
+      in_reply_to: payload.headers.In-Reply-To
+      references: payload.headers.References
   message_labels:
     link: { table: messages, array: labelIds, left: message_id, right: label_id, to: labels }
     deletes: message_ids

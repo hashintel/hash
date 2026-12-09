@@ -3,7 +3,7 @@ name: gmail
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:a3d20672b4d6f03015014373b98d9cfa65de37f0a682268842e32aac9ec3def2
+  vendor.yaml: sha256:4c5ad90f9f9c9124c2aeed78d1358eb1f3f6141afaa2eb59802dd9d217418213
   description.json: sha256:4eac690c5c7852da2ec81d163cdc60325795699295825c16f70d6f65e4be2893
   inventory.json: sha256:ad6d6f997bed51368b121cd09abf57d879fcf21c4c10ed7217919f665140dbd2
 client:
@@ -121,6 +121,39 @@ resources:
       thread_id:
         data_type: text
         x-origin: Message.threadId
+      subject:
+        data_type: text
+        x-origin: Message.payload.headers.Subject
+      from:
+        data_type: text
+        x-origin: Message.payload.headers.From
+      sender:
+        data_type: text
+        x-origin: Message.payload.headers.Sender
+      reply_to:
+        data_type: text
+        x-origin: Message.payload.headers.Reply-To
+      to:
+        data_type: text
+        x-origin: Message.payload.headers.To
+      cc:
+        data_type: text
+        x-origin: Message.payload.headers.Cc
+      bcc:
+        data_type: text
+        x-origin: Message.payload.headers.Bcc
+      date:
+        data_type: text
+        x-origin: Message.payload.headers.Date
+      internet_message_id:
+        data_type: text
+        x-origin: Message.payload.headers.Message-ID
+      in_reply_to:
+        data_type: text
+        x-origin: Message.payload.headers.In-Reply-To
+      references:
+        data_type: text
+        x-origin: Message.payload.headers.References
       deleted:
         data_type: bool
         hard_delete: true
