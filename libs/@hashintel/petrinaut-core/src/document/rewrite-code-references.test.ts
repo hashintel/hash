@@ -428,6 +428,24 @@ describe("rewriteCodeReferences in JSX", () => {
     expect(rewriteJsx(code)).toEqual({ code, count: 0, read: false });
   });
 
+  it("reads elements nested as deep as a visualizer nests them, and leaves deeper ones as they are", () => {
+    const nested = (depth: number, attribute: string) =>
+      `return ${"<g>".repeat(depth)}{tokens[0].${attribute}}${"</g>".repeat(depth)};`;
+    expect(rewriteJsx(nested(200, "waitTime"))).toEqual({
+      code: nested(200, "wait_time"),
+      count: 1,
+      read: true,
+    });
+    // Elements inside elements, inside expressions, and inside attributes.
+    for (const code of [
+      nested(100_000, "waitTime"),
+      `return ${"<g>{".repeat(100_000)}tokens[0].waitTime${"}</g>".repeat(100_000)};`,
+      `return ${"<g a={".repeat(100_000)}tokens[0].waitTime${"} />".repeat(100_000)};`,
+    ]) {
+      expect(rewriteJsx(code)).toEqual({ code, count: 0, read: false });
+    }
+  });
+
   it("reads no element in code that is not JSX", () => {
     // A type argument after an operator, which a kernel may hold.
     expect(
