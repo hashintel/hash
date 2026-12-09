@@ -124,7 +124,6 @@ export const comboboxMultiRecipe = sva({
       display: "inline-flex",
       position: "relative",
       "--clear-size": "round(0.625em, 2px)",
-      // Chips sit as far from each other as the first one sits from the edge
       "--overflow-row-gap": "var(--before-input-inset)",
     },
     frame: {

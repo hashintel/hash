@@ -23,9 +23,6 @@ export const styles = sva({
       alignItems: "center",
       position: "relative",
       "--breadcrumbs-gutter": "10px",
-      // A crumb's hover pill is as tall as a button or input of the same
-      // size: the form size's line height, with its padding and border width
-      // above and below.
       "--breadcrumbs-pill-inset":
         "calc(var(--form-padding-y) + var(--form-border-width))",
       "--breadcrumbs-pill-height":
@@ -70,9 +67,6 @@ export const styles = sva({
       // zero height.
       lineHeight:
         "[round(var(--form-line-height) * var(--leading-factor, 1), 2px)]",
-      // The hover-fill pill is the element's own padded box (the padding is
-      // cancelled in layout by equal negative margins), so popovers anchored
-      // to the crumb align with the pill automatically.
       paddingBlock: "var(--breadcrumbs-pill-inset)",
       marginBlock: "[calc(-1 * var(--breadcrumbs-pill-inset))]",
       boxSizing: "border-box",
@@ -184,10 +178,6 @@ export const styles = sva({
     },
   },
   variants: {
-    // Each size carries the form size of the same name, so a crumb's text and
-    // its pill match a button or input beside it. The pill's side padding is
-    // narrower than a button's, because the pill reaches into the separator's
-    // padding: it stops 1.5px short of the separator at every size.
     size: {
       xxs: {
         root: { ...formSizes.variants.sizes.xxs },

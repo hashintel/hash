@@ -90,7 +90,6 @@ const FormField = ({
   // inline additionally nests the label inside inlineControl, where a
   // <legend> would not name the fieldset — the label becomes a <span>
   const isLegend = as === "legend";
-  // beside a description the actions leave the label row, so they cannot push it down
   const hasHeader = layout === "block" && Boolean(description && labelActions);
   const labelType =
     as === "label"

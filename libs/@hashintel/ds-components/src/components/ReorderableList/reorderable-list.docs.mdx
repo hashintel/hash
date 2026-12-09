@@ -49,8 +49,8 @@ export const applyOrder = (rows, orderedIds) =>
   orderedIds.flatMap((id) => rows.filter((row) => row.id === id));
 
 export const rowNameStyle = {
-  fontSize: 16,
-  lineHeight: "22px",
+  fontSize: 15.5,
+  lineHeight: "20px",
   fontWeight: 500,
   flexGrow: 1,
 };
@@ -238,7 +238,7 @@ export const DisabledDemo = () => {
             <span style={rowNameStyle}>{column.name}</span>
             {column.pinned ? (
               <span
-                style={{ fontSize: 16, lineHeight: "22px", color: "#91A5BA" }}
+                style={{ fontSize: 15.5, lineHeight: "20px", color: "#91A5BA" }}
               >
                 Pinned
               </span>

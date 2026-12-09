@@ -64,7 +64,6 @@ export const styles = sva({
       gap: "1",
       flexShrink: "0",
       paddingX: "[var(--tabs-trigger-px)]",
-      // Tabs have no border, so its width is padding: a tab is as tall as a bordered control
       paddingTop: "[calc(var(--form-padding-y) + var(--form-border-width))]",
       paddingBottom: "[calc(var(--form-padding-y) + var(--form-border-width))]",
       minHeight:
@@ -197,7 +196,8 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.2",
-            "--tabs-trigger-py": "calc(var(--spacing-1) + 1px)",
+            "--tabs-trigger-py":
+              "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2 + 1px)",
             "--tabs-panel-p": "spacing.2",
             "--tabs-radius": "radii.md",
           },
@@ -220,8 +220,7 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.3",
-            "--tabs-trigger-py":
-              "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2 + 1px)",
+            "--tabs-trigger-py": "calc(var(--spacing-1) + 1px)",
             "--tabs-panel-p": "spacing.3",
             "--tabs-radius": "radii.lg",
           },
@@ -232,7 +231,8 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.4",
-            "--tabs-trigger-py": "calc(var(--spacing-1) + 1px)",
+            "--tabs-trigger-py":
+              "calc((var(--spacing-1) + var(--spacing-1\\.5)) / 2 + 1px)",
             "--tabs-panel-p": "spacing.4",
             "--tabs-radius": "radii.lg",
           },
@@ -366,9 +366,6 @@ export const styles = sva({
     {
       variant: "line",
       orientation: "horizontal",
-      // The hairline hangs in the row below the wrapper, which stays as tall
-      // as a control. The list and its tabs extend over that row so the
-      // indicator can cover it, and a sibling panel starts below it.
       css: {
         wrapper: {
           position: "relative",
@@ -404,11 +401,6 @@ export const styles = sva({
         wrapper: {
           position: "relative",
           ...folderCornerVarRules,
-          // As in line, the hairline hangs in the row below the wrapper. It
-          // is a pseudo rather than a shadow so it can stop short of the
-          // panel's rounded top corners; the panel's arc pseudos bridge it
-          // into the side borders. It paints before the list, so the flap
-          // still covers it.
           "&::before": {
             content: "''",
             position: "absolute",

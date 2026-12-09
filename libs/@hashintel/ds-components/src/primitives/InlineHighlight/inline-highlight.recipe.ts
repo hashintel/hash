@@ -26,15 +26,6 @@ export type InlineHighlightVariant = "defined" | "soft";
  * filter applies to the inline element's fragments as one image, so the
  * shadows trace the union outline.
  *
- * The default vertical padding grows each fragment to its line's height plus
- * half a pixel either side, so adjacent fragments merge into one shape at any
- * leading without covering the text on neighbouring lines. It takes the
- * font's text box (ascent plus descent) to be 1.2em tall, as it is in HASH
- * Sans and HASH Mono: a font with a shorter one can leave a seam between the
- * lines, and a taller one overlaps them slightly. A fixed
- * `--inline-highlight-padding-block` merges the fragments only while it
- * bridges the leading gap.
- *
  * Consumers override via custom properties the recipe only reads, never
  * declares — set them in a class on the element or any ancestor:
  * `--inline-highlight-bg`, `--inline-highlight-ring-color`,

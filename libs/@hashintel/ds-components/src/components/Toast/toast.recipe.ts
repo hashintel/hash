@@ -112,7 +112,6 @@ export const styles = sva({
       flex: "1",
       alignSelf: "center",
       minWidth: "0",
-      // The title and body pad each line to a 24px row; stacked, they overlap by 2px.
       "& > * + *": { marginTop: "[-2px]" },
     },
     titleRow: {
@@ -147,6 +146,7 @@ export const styles = sva({
       flexWrap: "wrap",
       alignItems: "center",
       gap: "[8px]",
+      rowGap: "[6px]",
       paddingTop: "[12px]",
     },
     closeTrigger: {
