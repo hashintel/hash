@@ -1176,3 +1176,102 @@ describe("paste — integration with existing data", () => {
     expect(sdcpn.places[1]!.x).toBe(50);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Return value (renamedItems)
+// ---------------------------------------------------------------------------
+
+describe("paste — renamedItems return value", () => {
+  const place = (id: string, name: string) => ({
+    id,
+    name,
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
+  const parameter = (id: string, name: string) => ({
+    id,
+    name,
+    type: "real" as const,
+    defaultValue: "1",
+  });
+
+  it("is empty where every pasted item keeps its name", () => {
+    const sdcpn = emptyNet();
+    sdcpn.places.push(place("place-arrivals", "Arrivals"));
+
+    const { renamedItems } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [place("place-queue", "Queue")],
+        parameters: [parameter("parameter-rate", "rate")],
+      }),
+    );
+
+    expect(renamedItems).toEqual([]);
+  });
+
+  it("lists each item that was numbered, with the name it came with, the name it took and its id in the net", () => {
+    const sdcpn = emptyNet();
+    sdcpn.places.push(place("place-queue", "Queue"));
+    sdcpn.parameters.push(parameter("parameter-rate", "rate"));
+
+    const { renamedItems } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [place("place-queue", "Queue"), place("place-done", "Done")],
+        parameters: [parameter("parameter-rate", "rate")],
+      }),
+    );
+
+    // `Done` kept its name, so it is not listed.
+    expect(renamedItems).toEqual([
+      { type: "place", id: sdcpn.places[1]!.id, from: "Queue", to: "Queue2" },
+      {
+        type: "parameter",
+        id: sdcpn.parameters[1]!.id,
+        from: "rate",
+        to: "rate_2",
+      },
+    ]);
+    expect(sdcpn.places.map(({ name }) => name)).toEqual([
+      "Queue",
+      "Queue2",
+      "Done",
+    ]);
+  });
+
+  it("lists an item whose name was put in the form of its kind", () => {
+    const sdcpn = emptyNet();
+
+    const { renamedItems } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({ places: [place("place-1", "waiting room")] }),
+    );
+
+    expect(renamedItems).toEqual([
+      {
+        type: "place",
+        id: sdcpn.places[0]!.id,
+        from: "waiting room",
+        to: "WaitingRoom",
+      },
+    ]);
+  });
+
+  it("lists the second of two items a payload gives one name", () => {
+    const sdcpn = emptyNet();
+
+    const { renamedItems } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [place("place-1", "Queue"), place("place-2", "Queue")],
+      }),
+    );
+
+    expect(renamedItems).toEqual([
+      { type: "place", id: sdcpn.places[1]!.id, from: "Queue", to: "Queue2" },
+    ]);
+  });
+});

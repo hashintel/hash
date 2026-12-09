@@ -1,4 +1,7 @@
-import { pastePayloadIntoSDCPN } from "../clipboard/paste";
+import {
+  pastePayloadIntoSDCPN,
+  type RenamedPastedItem,
+} from "../clipboard/paste";
 import { toPetrinautId } from "../document/petrinaut-id";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -22,6 +25,8 @@ import type { Component, SDCPN } from "../types/sdcpn";
 
 export type ApplyClipboardPasteResult = {
   newItemIds: Array<{ type: string; id: string }>;
+  /** The pasted items that took another name than the one they came with. */
+  renamedItems: RenamedPastedItem[];
 };
 
 export type ApplyAutoLayoutResult = {
@@ -43,7 +48,8 @@ export type CommandHelperFunctions = {
   /**
    * Paste a clipboard payload into the document, generating fresh IDs for
    * each item and deduplicating names. Returns the IDs of the newly created
-   * items so the caller can update selection.
+   * items so the caller can update selection, and the items that took
+   * another name so the caller can say so.
    */
   applyClipboardPaste: (input: {
     payload: ClipboardPayload;
@@ -150,6 +156,7 @@ export function createPetrinautCommands(
       const { payload, targetComponentId } =
         commandActionInputSchemas.applyClipboardPaste.parse(input);
       let newItemIds: Array<{ type: string; id: string }> = [];
+      let renamedItems: RenamedPastedItem[] = [];
       mutate((sdcpn) => {
         const targetNet = resolveTargetNet(sdcpn, targetComponentId);
         const result = pastePayloadIntoSDCPN(targetNet, payload);
@@ -157,9 +164,13 @@ export function createPetrinautCommands(
         newItemIds = result.newItemIds.filter((item) =>
           isSelectionTypeAvailableForExtensions(item.type, extensions),
         );
+        // An item a disabled extension strips is not in the net to be named.
+        renamedItems = result.renamedItems.filter((item) =>
+          isSelectionTypeAvailableForExtensions(item.type, extensions),
+        );
         validateNewlyPastedItems(targetNet, newItemIds);
       });
-      return { newItemIds };
+      return { newItemIds, renamedItems };
     },
 
     async applyAutoLayout(input) {

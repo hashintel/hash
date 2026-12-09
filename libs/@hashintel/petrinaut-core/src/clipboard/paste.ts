@@ -20,7 +20,21 @@ import type { ClipboardPayload } from "./types";
 /** Offset pasted nodes so they don't overlap originals */
 const PASTE_OFFSET = 50;
 
-type Pasted = { name: string; title?: string };
+type Pasted = { id: string; name: string; title?: string };
+
+/**
+ * A pasted item that took another name than the one it was copied with: the
+ * net had the name, or the name was not one of its kind.
+ */
+export type RenamedPastedItem = {
+  type: "place" | "parameter" | "transition" | "type" | "differentialEquation";
+  /** The id the item has in the net. */
+  id: string;
+  /** The name it was copied with. */
+  from: string;
+  /** The name it has in the net. */
+  to: string;
+};
 
 /**
  * Gives each pasted entity the name it takes in a namespace that has
@@ -61,12 +75,16 @@ const settlePastedNames = (
  * transition reads the copy of its place.
  * This mutates the sdcpn in place (designed to be called inside mutatePetriNetDefinition).
  *
- * Returns the IDs of the newly created items so they can be selected.
+ * Returns the IDs of the newly created items so they can be selected, and
+ * the items among them that took another name than the one they came with.
  */
 export function pastePayloadIntoSDCPN(
   sdcpn: SDCPN | Component,
   payload: ClipboardPayload,
-): { newItemIds: Array<{ type: string; id: string }> } {
+): {
+  newItemIds: Array<{ type: string; id: string }>;
+  renamedItems: RenamedPastedItem[];
+} {
   const newItemIds: Array<{ type: string; id: string }> = [];
 
   // The pasted entities as a net of their own, under the ids they were
@@ -87,19 +105,19 @@ export function pastePayloadIntoSDCPN(
     parameters: payload.data.parameters.map((parameter) => ({ ...parameter })),
   };
   const namesBefore = readCodeNames(data);
-  const entitiesOf = (kind: EntityNameKind, entities: Pasted[]) =>
-    entities.map((entity) => ({ kind, entity }));
-  settlePastedNames(
-    [
-      ...entitiesOf("place", data.places),
-      ...entitiesOf("parameter", data.parameters),
-      ...entitiesOf("transition", data.transitions),
-      ...entitiesOf("type", data.types),
-      ...entitiesOf("differentialEquation", data.differentialEquations),
-    ],
-    netEntityNames(sdcpn),
-    true,
-  );
+  const entitiesOf = <Kind extends EntityNameKind>(
+    kind: Kind,
+    entities: Pasted[],
+  ) => entities.map((entity) => ({ kind, entity }));
+  const items = [
+    ...entitiesOf("place", data.places),
+    ...entitiesOf("parameter", data.parameters),
+    ...entitiesOf("transition", data.transitions),
+    ...entitiesOf("type", data.types),
+    ...entitiesOf("differentialEquation", data.differentialEquations),
+  ];
+  const copiedNames = items.map(({ entity }) => entity.name);
+  settlePastedNames(items, netEntityNames(sdcpn), true);
   for (const type of data.types) {
     settlePastedNames(
       entitiesOf("typeElement", type.elements),
@@ -223,5 +241,14 @@ export function pastePayloadIntoSDCPN(
     newItemIds.push({ type: "transition", id: newId });
   }
 
-  return { newItemIds };
+  const renamedItems = items.flatMap(
+    ({ kind, entity }, index): RenamedPastedItem[] => {
+      const from = copiedNames[index]!;
+      return from === entity.name
+        ? []
+        : [{ type: kind, id: idMap.get(entity.id)!, from, to: entity.name }];
+    },
+  );
+
+  return { newItemIds, renamedItems };
 }

@@ -104,6 +104,69 @@ describe("applyClipboardPaste", () => {
     ]);
   });
 
+  test("reports the items a paste gave another name", () => {
+    const place = {
+      id: "place-1",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    };
+    const instance = createInstance({ ...emptySDCPN, places: [place] });
+
+    const { renamedItems } = instance.commands.applyClipboardPaste({
+      payload: buildClipboardPayload({
+        places: [place, { ...place, id: "place-2", name: "Done" }],
+      }),
+    });
+
+    const places = instance.definition.get().places;
+    expect(places.map(({ name }) => name)).toEqual(["Queue", "Queue2", "Done"]);
+    expect(renamedItems).toEqual([
+      { type: "place", id: places[1]!.id, from: "Queue", to: "Queue2" },
+    ]);
+  });
+
+  test("does not report an item a disabled extension strips", () => {
+    const instance = createPetrinaut({
+      document: createJsonDocHandle({
+        initial: {
+          ...emptySDCPN,
+          places: [
+            {
+              id: "place-1",
+              name: "Particle",
+              colorId: null,
+              dynamicsEnabled: false,
+              x: 0,
+              y: 0,
+            },
+          ],
+        },
+        capabilities: { disabledExtensions: ["colors"] },
+      }),
+    });
+
+    // The token type would be numbered, since a place has its name.
+    const result = instance.commands.applyClipboardPaste({
+      payload: buildClipboardPayload({
+        types: [
+          {
+            id: "type-1",
+            name: "Particle",
+            iconSlug: "circle",
+            displayColor: "#34a0fa",
+            elements: [],
+          },
+        ],
+      }),
+    });
+
+    expect(result).toEqual({ newItemIds: [], renamedItems: [] });
+    expect(instance.definition.get().types).toEqual([]);
+  });
+
   test("strips pasted items for disabled extensions", () => {
     const instance = createPetrinaut({
       document: createJsonDocHandle({

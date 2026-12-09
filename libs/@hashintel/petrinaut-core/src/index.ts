@@ -828,7 +828,10 @@ export {
 } from "./layout";
 
 // --- Clipboard: core.clipboard ---
-export { pastePayloadIntoSDCPN } from "./clipboard/paste";
+export {
+  pastePayloadIntoSDCPN,
+  type RenamedPastedItem,
+} from "./clipboard/paste";
 export {
   parseClipboardPayload,
   serializeSelection,
