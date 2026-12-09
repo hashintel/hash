@@ -64,7 +64,15 @@ export const NotificationsProvider = ({
 }) => {
   const keeper = use(KeptNotificationsContext);
   const [own, setOwn] = useState<ShownNotification[]>([]);
-  const notifications = [...own, ...(keeper?.notifications ?? [])];
+  // One id shows once. Each holder refuses an id it already has, and the
+  // same id can still be given to both: once to outlive a switch of net and
+  // once not.
+  const notifications = [
+    ...own,
+    ...(keeper?.notifications ?? []).filter(
+      (kept) => !own.some((shown) => shown.id === kept.id),
+    ),
+  ];
 
   const removeNotification = (id: string) => {
     const without = (previous: ShownNotification[]) =>
