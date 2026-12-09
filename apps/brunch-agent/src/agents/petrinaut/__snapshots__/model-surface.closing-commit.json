@@ -1,0 +1,345 @@
+{
+  "system": "25657850928e3cb1",
+  "instructions": [],
+  "tools": [
+    {
+      "name": "ledger_commit",
+      "description": "19c131715267cdc7",
+      "input": "5ee818661e6fb5b6"
+    },
+    {
+      "name": "ledger_compile",
+      "description": "571daaba862b229a",
+      "input": "ff1b2d8857c8e4a2"
+    },
+    {
+      "name": "offer_answers",
+      "description": "b705884d97160190",
+      "input": "0882f59b7a4cca7e"
+    },
+    {
+      "name": "draft_petrinaut_experiment",
+      "description": "401b4e35abcc673f",
+      "input": "cca60e3cf9b8a8f0"
+    },
+    {
+      "name": "addPlace",
+      "description": "44ec96843e981fa7",
+      "input": "47c1931eda2a25e9"
+    },
+    {
+      "name": "updatePlace",
+      "description": "faac72f4d7c633e8",
+      "input": "ba068ee3ba274041"
+    },
+    {
+      "name": "updatePlacePosition",
+      "description": "d2f34f104668d94a",
+      "input": "3f90209ec03789b4"
+    },
+    {
+      "name": "removePlace",
+      "description": "d2e489ec9f701a37",
+      "input": "be08e6c3e742cbf9"
+    },
+    {
+      "name": "addTransition",
+      "description": "d9b0f7b07a53a73f",
+      "input": "8863ac7707dbb0f8"
+    },
+    {
+      "name": "updateTransition",
+      "description": "c22da670aac54938",
+      "input": "8d1c7cf5d1bf67d2"
+    },
+    {
+      "name": "updateTransitionPosition",
+      "description": "ea9ec07c09bfae5b",
+      "input": "2cea78b2981d990c"
+    },
+    {
+      "name": "removeTransition",
+      "description": "f8bcadf48821de89",
+      "input": "f78a15bf9d1b75f7"
+    },
+    {
+      "name": "addArc",
+      "description": "6bc7af3260f0cea9",
+      "input": "6862e220e3605c61"
+    },
+    {
+      "name": "removeArc",
+      "description": "6a5705ad901356ad",
+      "input": "7a22c9407ffe4ffc"
+    },
+    {
+      "name": "updateArcWeight",
+      "description": "374b6e3c800a7a26",
+      "input": "aeb51d5960b06c6f"
+    },
+    {
+      "name": "updateArcType",
+      "description": "f1bb77fe3be6b989",
+      "input": "7703ae3efb769120"
+    },
+    {
+      "name": "updateArcPlace",
+      "description": "42b797a939eb7726",
+      "input": "cf12b73c4813f702"
+    },
+    {
+      "name": "addType",
+      "description": "93f5745bcca8f7ff",
+      "input": "61f42a0ebcbca699"
+    },
+    {
+      "name": "updateType",
+      "description": "ecf12aa73a5b0b2c",
+      "input": "77c14aac5f5dd188"
+    },
+    {
+      "name": "removeType",
+      "description": "53d23b1424157bbb",
+      "input": "5ebc1a53835f73e0"
+    },
+    {
+      "name": "addTypeElement",
+      "description": "3fd97935ae478a60",
+      "input": "96aea9b7fb7e4fc6"
+    },
+    {
+      "name": "updateTypeElement",
+      "description": "ac7baf241fec7dbe",
+      "input": "ff08ba9f753b4787"
+    },
+    {
+      "name": "removeTypeElement",
+      "description": "9d51cb7dc55b3e10",
+      "input": "7aee92b84a8c017a"
+    },
+    {
+      "name": "moveTypeElement",
+      "description": "0869dd442e57de0f",
+      "input": "c040f2d19b4c1d3f"
+    },
+    {
+      "name": "addDifferentialEquation",
+      "description": "1e5244aeab583a15",
+      "input": "8f8779064b9b3e8d"
+    },
+    {
+      "name": "updateDifferentialEquation",
+      "description": "64476a4abf3422de",
+      "input": "78a093c84033084b"
+    },
+    {
+      "name": "removeDifferentialEquation",
+      "description": "b34d527257add3cb",
+      "input": "aa9663dab7c60af5"
+    },
+    {
+      "name": "addParameter",
+      "description": "680870c1e1ac1df4",
+      "input": "eea753f6c63414b7"
+    },
+    {
+      "name": "updateParameter",
+      "description": "bb721cf3675d0936",
+      "input": "948995026343a37c"
+    },
+    {
+      "name": "removeParameter",
+      "description": "e5b1444749b72636",
+      "input": "08a82302b721afca"
+    },
+    {
+      "name": "addScenario",
+      "description": "108c4ae0e23c2473",
+      "input": "17d5accad3899e98"
+    },
+    {
+      "name": "updateScenario",
+      "description": "7b7fb8d64b6d5378",
+      "input": "43b43c40fde6bf61"
+    },
+    {
+      "name": "removeScenario",
+      "description": "48e26c0a19077705",
+      "input": "b43cbfc8d78ed293"
+    },
+    {
+      "name": "addMetric",
+      "description": "b7080d3598b31f3f",
+      "input": "7f489c9a844591a8"
+    },
+    {
+      "name": "updateMetric",
+      "description": "eac14917c3842ab4",
+      "input": "9a8e28cf3f7df52a"
+    },
+    {
+      "name": "removeMetric",
+      "description": "d0536b7c3a796e40",
+      "input": "eada114f455e4fd2"
+    },
+    {
+      "name": "addComponent",
+      "description": "190d355a016c699e",
+      "input": "acb6dca85e848c26"
+    },
+    {
+      "name": "updateComponent",
+      "description": "f0c60c7b469b475d",
+      "input": "537f9eb145820e43"
+    },
+    {
+      "name": "removeComponent",
+      "description": "ba4aa0227cbbee04",
+      "input": "ed9181e0685e6997"
+    },
+    {
+      "name": "addComponentInstance",
+      "description": "f314a0e99e05ebfc",
+      "input": "86331163c523ce72"
+    },
+    {
+      "name": "updateComponentInstance",
+      "description": "b79e7b5ea0360fb7",
+      "input": "cd06f43b8ae4c22d"
+    },
+    {
+      "name": "updateComponentInstancePosition",
+      "description": "e3b477ab65a4eac5",
+      "input": "ce857919b6d10322"
+    },
+    {
+      "name": "removeComponentInstance",
+      "description": "e511348c1bd1f49e",
+      "input": "8db1aee8413c95c8"
+    },
+    {
+      "name": "addFusion",
+      "description": "5074bcd9cedd90fb",
+      "input": "763c44503fb787c2"
+    },
+    {
+      "name": "updateFusion",
+      "description": "bf8b0e1d51c291c1",
+      "input": "e626214031c7c562"
+    },
+    {
+      "name": "removeFusion",
+      "description": "15c00d3971d452b0",
+      "input": "24e6ffd83e52d83b"
+    },
+    {
+      "name": "addFusionMember",
+      "description": "d39f78b50a14fcf0",
+      "input": "0d9cd0961cead22b"
+    },
+    {
+      "name": "removeFusionMember",
+      "description": "6626e4588f2cbe6c",
+      "input": "8d059800a4c2d507"
+    },
+    {
+      "name": "replaceFusionMember",
+      "description": "c8d29698beac69b8",
+      "input": "df69d6cadba932ed"
+    },
+    {
+      "name": "setImplementation",
+      "description": "84a3a9f7d9b283d1",
+      "input": "81995ac40b9b1282"
+    },
+    {
+      "name": "deleteItemsByIds",
+      "description": "1a508c37154617d8",
+      "input": "488229ead814b9a1"
+    },
+    {
+      "name": "commitNodePositions",
+      "description": "af526af7b0302708",
+      "input": "2f1703f2543a7e1b"
+    },
+    {
+      "name": "applyAutoLayout",
+      "description": "e314cc4976d96e35",
+      "input": "73bfae1d115a8159"
+    },
+    {
+      "name": "getLatestNetDefinition",
+      "description": "c84da55e264c3cec",
+      "input": "816da94d334adbff"
+    },
+    {
+      "name": "getNetCompilationErrors",
+      "description": "7e68693f41a1de04",
+      "input": "5893590b559296df"
+    },
+    {
+      "name": "setNetTitle",
+      "description": "13a577587f59057a",
+      "input": "4075627f2a2ab066"
+    },
+    {
+      "name": "readPetrinautDoc",
+      "description": "8f2bcd608ac5547c",
+      "input": "292c68807dbbb731"
+    },
+    {
+      "name": "createExperiment",
+      "description": "f6ed56fc83981827",
+      "input": "719d8626f806e2a8"
+    },
+    {
+      "name": "readNetOutline",
+      "description": "24e26ab672de847c",
+      "input": "ff1b2d8857c8e4a2"
+    },
+    {
+      "name": "readNetStructure",
+      "description": "2846a9bbacfce7d3",
+      "input": "ff1b2d8857c8e4a2"
+    },
+    {
+      "name": "query_basis",
+      "description": "3a01b0076fc47cb8",
+      "input": "24ac7ccf1524f0ae"
+    },
+    {
+      "name": "ping",
+      "description": "7ab7f3e504316a49",
+      "input": "eb4ddfe869e5395d"
+    }
+  ],
+  "skills": [
+    {
+      "name": "eliciting",
+      "packaged": true,
+      "files": {
+        "SKILL.md": "6bfd116590f7a641"
+      }
+    },
+    {
+      "name": "modelling",
+      "packaged": true,
+      "files": {
+        "SKILL.md": "577afc94c529a010",
+        "references/checks.md": "fd0a153c30623ba9",
+        "references/experiment-configuration.md": "5319989690d6baad",
+        "references/mapping.md": "11c6ce9c349c9bf7"
+      }
+    },
+    {
+      "name": "petrinaut",
+      "packaged": true,
+      "files": {
+        "SKILL.md": "9962c9781ccd25bd",
+        "references/docs.md": "4beeea0229c62e04",
+        "references/examples.md": "b730178da1a59a19",
+        "references/experiments.md": "0432c75ac29068b1"
+      }
+    }
+  ]
+}
