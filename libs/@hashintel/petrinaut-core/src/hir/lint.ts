@@ -18,6 +18,7 @@ import {
   emitBufferMetricJs,
 } from "./emit-buffer-js";
 import { walkHir } from "./hir";
+import { linkMetricReads, metricContextOf } from "./link-metrics";
 import {
   lowerStateConstraintToHir,
   lowerTypeScriptToHir,
@@ -265,17 +266,20 @@ export function lintHirUserCode(
   // --- Buffer compilability -------------------------------------------------
   // Every runtime surface has exactly one program shape. Surface emitter
   // failures here so editor gating matches `compileHirArtifacts` exactly.
-  if (
-    !diagnostics.some((diagnostic) => diagnostic.severity === "error") &&
-    !canEmitBufferProgram(fn, context)
-  ) {
-    diagnostics.push({
-      code: "hir:not-compilable",
-      severity: "error",
-      message:
-        "This code shape cannot be compiled to a buffer program (e.g. dynamic token indices, structurally-dynamic results). Restructure it as static token records / `.map(...)` over input tokens.",
-      span: fn.body.span,
-    });
+  if (!diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
+    // A program is emitted with the metrics it reads bound in it.
+    const linked = linkMetricReads(fn, metricContextOf(context));
+    if (!linked.ok) {
+      diagnostics.push(...linked.diagnostics);
+    } else if (!canEmitBufferProgram(linked.fn, context)) {
+      diagnostics.push({
+        code: "hir:not-compilable",
+        severity: "error",
+        message:
+          "This code shape cannot be compiled to a buffer program (e.g. dynamic token indices, structurally-dynamic results). Restructure it as static token records / `.map(...)` over input tokens.",
+        span: fn.body.span,
+      });
+    }
   }
 
   return { diagnostics, fn, analysis, typecheck };
