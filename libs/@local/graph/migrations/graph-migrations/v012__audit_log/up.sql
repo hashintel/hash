@@ -25,6 +25,17 @@ CREATE TABLE audit_log (
 
 CREATE INDEX audit_log_target_kind_idx ON audit_log (target_kind, transaction_id, ordinal);
 
+-- Rows are never changed or deleted. Old months are dropped as whole partitions, which this trigger
+-- does not prevent.
+CREATE FUNCTION audit_log_reject_change() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'rows of `audit_log` cannot be changed or deleted';
+END
+$$;
+
+CREATE TRIGGER audit_log_reject_change BEFORE UPDATE OR DELETE ON audit_log
+FOR EACH ROW EXECUTE FUNCTION audit_log_reject_change();
+
 DO $$
 DECLARE
     first_month TIMESTAMP := date_trunc('month', now() AT TIME ZONE 'UTC');
