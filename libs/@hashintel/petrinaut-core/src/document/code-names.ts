@@ -11,7 +11,10 @@
  * A caller reads the names before it changes them and hands them back
  * after: `followNameChanges` compares the two by id, so it serves an edit
  * that renames one entity and one that replaces a whole list alike.
+ * `nameChangeEffects` says what one rename would do before it is made.
  */
+import { Immer } from "immer";
+
 import { getArcEndpoint } from "./arc-endpoints";
 import {
   rewriteCodeReferences,
@@ -101,6 +104,51 @@ const netsOf = (sdcpn: SDCPN): [ID | null, Net][] => [
     component,
   ]),
 ];
+
+/**
+ * An entity whose name code reads, by where the document holds it.
+ * `componentId` is the component whose net holds the entity, or null for the
+ * root net.
+ */
+export type CodeNamedEntity =
+  | {
+      kind: "place" | "parameter" | "componentInstance";
+      componentId: ID | null;
+      id: ID;
+    }
+  | { kind: "typeElement"; componentId: ID | null; typeId: ID; id: ID }
+  | { kind: "scenarioParameter"; scenarioId: ID; id: ID };
+
+/** The entity of `sdcpn` that `entity` points at, where the document has it. */
+const codeNamedEntityIn = (
+  sdcpn: SDCPN,
+  entity: CodeNamedEntity,
+): Named | undefined => {
+  if (entity.kind === "scenarioParameter") {
+    return sdcpn.scenarios
+      ?.find(({ id }) => id === entity.scenarioId)
+      ?.scenarioParameters.find(({ id }) => id === entity.id);
+  }
+  const net: Net | undefined =
+    entity.componentId === null
+      ? sdcpn
+      : sdcpn.components?.find(({ id }) => id === entity.componentId);
+  if (net === undefined) {
+    return undefined;
+  }
+  switch (entity.kind) {
+    case "place":
+      return net.places.find(({ id }) => id === entity.id);
+    case "parameter":
+      return net.parameters.find(({ id }) => id === entity.id);
+    case "componentInstance":
+      return net.componentInstances?.find(({ id }) => id === entity.id);
+    case "typeElement":
+      return net.types
+        .find(({ id }) => id === entity.typeId)
+        ?.elements.find(({ id }) => id === entity.id);
+  }
+};
 
 /** The names code reads `sdcpn` by, as they are now. */
 export const readCodeNames = (sdcpn: SDCPN): CodeNames => {
@@ -669,5 +717,35 @@ export const followNameChanges = (
     }
   }
 
+  return effects;
+};
+
+const { produce: produceUnfrozen } = new Immer({ autoFreeze: false });
+
+/**
+ * What naming `entity` as `to` would do to the code of `sdcpn`: how many
+ * pieces of code a rename would rewrite, and the code it would leave reading
+ * the name the entity has now. `sdcpn` is left as it is. An entity the
+ * document does not hold, and one that has the name already, changes
+ * nothing.
+ */
+export const nameChangeEffects = (
+  sdcpn: SDCPN,
+  entity: CodeNamedEntity,
+  to: string,
+): NameChangeEffects => {
+  let effects: NameChangeEffects = { code: 0, unrewritten: [] };
+  const held = codeNamedEntityIn(sdcpn, entity);
+  if (held === undefined || held.name === to) {
+    return effects;
+  }
+  const namesBefore = readCodeNames(sdcpn);
+  produceUnfrozen(sdcpn, (draft) => {
+    const renamed = codeNamedEntityIn(draft as SDCPN, entity);
+    if (renamed !== undefined) {
+      renamed.name = to;
+      effects = followNameChanges(draft as SDCPN, namesBefore);
+    }
+  });
   return effects;
 };

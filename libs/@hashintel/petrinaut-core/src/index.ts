@@ -73,10 +73,12 @@ export {
   type PetrinautNonSemanticPart,
 } from "./document/hash-petrinaut-document";
 export { getNodeConnections } from "./document/get-connections";
-export type {
-  CodePart,
-  NameChangeEffects,
-  UnrewrittenCode,
+export {
+  nameChangeEffects,
+  type CodeNamedEntity,
+  type CodePart,
+  type NameChangeEffects,
+  type UnrewrittenCode,
 } from "./document/code-names";
 
 // --- Entity schemas: core.schemas ---

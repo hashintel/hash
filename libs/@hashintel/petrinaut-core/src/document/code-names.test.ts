@@ -1,7 +1,11 @@
 /* eslint-disable no-param-reassign -- each test edits the document it is handed, as an action edits its draft */
 import { describe, expect, it } from "vitest";
 
-import { followNameChanges, readCodeNames } from "./code-names";
+import {
+  followNameChanges,
+  nameChangeEffects,
+  readCodeNames,
+} from "./code-names";
 
 import type { SDCPN } from "../types/sdcpn";
 
@@ -545,5 +549,74 @@ describe("followNameChanges", () => {
         names: [{ from: "Queue", to: "Lobby" }],
       },
     ]);
+  });
+});
+
+describe("nameChangeEffects", () => {
+  it("counts the code a rename of a place would rewrite, and leaves the document as it is", () => {
+    const sdcpn = createNet();
+    const effects = nameChangeEffects(
+      sdcpn,
+      { kind: "place", componentId: null, id: "place-queue" },
+      "Lobby",
+    );
+    // The lambda and the kernel of `Serve`, the lambda of `Sort`, the metric.
+    expect(effects).toEqual({ code: 4, unrewritten: [] });
+    expect(sdcpn).toEqual(createNet());
+  });
+
+  it("counts the code that reads a parameter, and the code that reads a scenario parameter", () => {
+    expect(
+      nameChangeEffects(
+        createNet(),
+        { kind: "parameter", componentId: null, id: "parameter-rate" },
+        "rate",
+      ),
+    ).toEqual({ code: 4, unrewritten: [] });
+    expect(
+      nameChangeEffects(
+        createNet(),
+        {
+          kind: "scenarioParameter",
+          scenarioId: "scenario-rush",
+          id: "sp-arrivals",
+        },
+        "demand",
+      ),
+    ).toEqual({ code: 2, unrewritten: [] });
+  });
+
+  it("lists the code a rename of a token attribute would leave", () => {
+    const effects = nameChangeEffects(
+      createNet(),
+      {
+        kind: "typeElement",
+        componentId: null,
+        typeId: "type-customer",
+        id: "attribute-wait",
+      },
+      "delay",
+    );
+    expect(effects.code).toBeGreaterThan(0);
+    expect(
+      effects.unrewritten.map(({ itemId, part }) => [itemId, part]),
+    ).toEqual([["transition-sort", "lambda"]]);
+  });
+
+  it("changes nothing for the name the entity has, and for an entity the document does not hold", () => {
+    expect(
+      nameChangeEffects(
+        createNet(),
+        { kind: "place", componentId: null, id: "place-queue" },
+        "Queue",
+      ),
+    ).toEqual({ code: 0, unrewritten: [] });
+    expect(
+      nameChangeEffects(
+        createNet(),
+        { kind: "place", componentId: "component-missing", id: "place-queue" },
+        "Lobby",
+      ),
+    ).toEqual({ code: 0, unrewritten: [] });
   });
 });
