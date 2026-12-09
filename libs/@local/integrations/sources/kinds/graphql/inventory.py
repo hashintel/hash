@@ -75,7 +75,7 @@ def build(vendor: Vendor, schema: GraphQLSchema) -> dict[str, dict[str, str]]:
         if field.deprecation_reason or needs_arguments(field) or not is_connection(named):
             continue
         names, one_type = item_types(schema, get_named_type(named.fields["nodes"].type))
-        entry = {"via": name, "changes": changes_of(field, settings)}
+        entry = {"via": name, "changes": changes_of(field, settings["changes"])}
         for type_name in names:
             offer(type_name, {"access": "list" if one_type else "shared", **entry})
 

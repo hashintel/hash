@@ -1,39 +1,36 @@
-# Google Drive's settings: what the scripts and the source cannot read from
-# Drive's API description. Written by hand.
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# Google Drive's settings: what the scripts cannot read from Drive's API description.
+# Written by hand. `kinds/rest/vendor.schema.yaml` says what each setting means.
 name: google_drive
-# The kind of API, which names the folder of `kinds` that handles the vendor.
 api: rest
-url: https://www.googleapis.com
-# The description that Google publishes of the Drive API. It is a Google
-# Discovery document, which the scripts read in the shape of an OpenAPI
-# description.
-description_url: https://www.googleapis.com/discovery/v1/apis/drive/v3/rest
-description_format: discovery
 
-# How the OAuth access token of the Google account is sent: the `auth` setting
-# of dlt's REST source, without the token.
-auth:
-  type: bearer
+connection:
+  url: https://www.googleapis.com
+  # The OAuth access token of the Google account.
+  auth:
+    type: bearer
+  paginator:
+    type: cursor
+    cursor_path: nextPageToken
+    cursor_param: pageToken
+  absent:
+    - { status_code: 404 }
 
-# How lists are paged.
-paginator:
-  type: cursor
-  cursor_path: nextPageToken
-  cursor_param: pageToken
-# A list is an object with the rows in one array.
-wrapped: any
+description:
+  url: https://www.googleapis.com/discovery/v1/apis/drive/v3/rest
+  format: discovery
+  wrapped: any
+  identifier: id
+  # Google writes a 64-bit number as a string.
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
+  formats:
+    date-time: timestamp
+    google-datetime: timestamp
 
-# The dlt type of each type of the description. Google writes a 64-bit number
-# as a string. An array and an object without an id are json.
-scalars:
-  integer: bigint
-  number: double
-  boolean: bool
-  string: text
-
-# The tables that are collected. The comments in GitHub's vendor.yaml describe
-# the ways a table is filled.
-#
 # Every request names the fields it wants: without `fields`, Drive returns four
 # fields of a file and refuses to list comments. `*` asks for all of them.
 #
@@ -47,9 +44,8 @@ scalars:
 # The replies of a comment are inside the comment, in its column `replies`.
 #
 # Drive refuses two lists for a file that the account may read and not share:
-# who has access to it, and who asked for access. `refused` names such an
-# answer by its status code and a part of its text, and it then gives no rows.
-# Any other answer with that status code, such as a rate limit, still fails.
+# who has access to it, and who asked for access. Any other answer with that
+# status code, such as a rate limit, still fails.
 tables:
   drives:
     path: /drive/v3/drives
@@ -96,7 +92,7 @@ tables:
     embedded: [User]
     key: permission_id
   file_parents:
-    link: { table: files, array: parents, left: file_id, right: parent_id, to: files }
+    link: { table: files, array: parents, left: file_id, right: parent_id, to: files, labels: [file, parent] }
   file_owners:
     link: { table: files, array: owners, by: permissionId, left: file_id, right: user_id, to: users }
 

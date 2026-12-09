@@ -100,7 +100,9 @@ def link_rows(table: Mapping[str, Json]) -> Rows:
     """Return the function that yields one row for every element of an array of an item."""
     array = str(table["x-link"]["array"])
     left, right = table["primary_key"]
-    # The origin of the right column ends with the field of an element that holds its id.
+    # The origin of the left column is the key of the item. The origin of the right column ends
+    # with the field of an element that holds its id.
+    key = str(table["columns"][left]["x-origin"]).split(".")[1:]
     field = str(table["columns"][right]["x-origin"]).split(".")[2:]
 
     def rows(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
@@ -109,7 +111,7 @@ def link_rows(table: Mapping[str, Json]) -> Rows:
             # An element is an object with an id, or the id itself.
             identifier = value_at(element, field)
             if identifier is not None:
-                yield {left: item["id"], right: identifier}
+                yield {left: value_at(item, key), right: identifier}
 
     return rows
 
@@ -118,18 +120,20 @@ def delete_rows(table: Mapping[str, Json]) -> Rows:
     """Return the function that yields the rows to delete, which the items of a Python list name.
 
     An item with `deleted` deletes the row with its `id`. In a table with a row per element of an
-    array, each id in the item's `removed` deletes the row of that element.
+    array, each id in the item's `removed` deletes the row of that element. The column that
+    marks a row to delete is the one the source file declares with `hard_delete`.
     """
     key = table["primary_key"]
+    marker = next(name for name, column in table["columns"].items() if column.get("hard_delete"))
 
     def rows(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
         if isinstance(key, list):
             left, right = key
             removed = item.get("removed")
             for element in removed if isinstance(removed, list) else []:
-                yield {left: item["id"], right: element, "deleted": True}
+                yield {left: item["id"], right: element, marker: True}
         elif item.get("deleted"):
-            yield {key: item["id"], "deleted": True}
+            yield {key: item["id"], marker: True}
 
     return rows
 

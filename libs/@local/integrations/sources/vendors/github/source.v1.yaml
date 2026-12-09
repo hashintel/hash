@@ -3,7 +3,7 @@ name: github
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:97dc3b1e15c9173853a1e51af790108952d0a340e0b015c1c346474bf8ef877a
+  vendor.yaml: sha256:c114ebebceb64c421f70d5cd5510e8d97cb9829d116314aa1220f2d9b48a291c
   description.json: sha256:7dc2a60253d8ed49562d11db27d4175a4a1d4df88de64a1ba113e2f813495536
   inventory.json: sha256:a8d0570598cee3fc5f0807904d7a002a930008c47bf79ebf0f6d843a393a0e31
 client:

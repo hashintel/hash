@@ -3,7 +3,7 @@ name: google_drive
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:73b99a4d30bf91b630e1c815bd7e8a1bee18d3cccdf367bdb15a6ad732fde7b3
+  vendor.yaml: sha256:c57b70562d27f349db353f036c486ee7ebf516bce5d2281cafb1b8747a301193
   description.json: sha256:6c93d6984ad337237584f612cc23f2768121ac18cdde630bfa4a4c0d4ef3c37e
   inventory.json: sha256:264104bdaba917f0cbfadf35674118bea2337c1c3c8b9ea4eaba0a8bf1b9ded0
 client:

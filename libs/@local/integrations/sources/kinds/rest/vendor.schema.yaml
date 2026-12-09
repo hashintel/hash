@@ -1,0 +1,288 @@
+# What the `vendor.yaml` of a REST vendor can hold. It is a JSON Schema, written in YAML.
+#
+# Every choice about one vendor is a setting here. The steps that make a source file hold no
+# vendor's name and no value that fits one vendor only. A `vendor.yaml` with a setting that is
+# not listed, or with a value of another kind, is refused.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: The settings of a REST vendor
+type: object
+additionalProperties: false
+required: [name, api, connection, description, tables]
+
+properties:
+  name:
+    description: The vendor's name, which is the name of its folder and of the source.
+    type: string
+    examples: [github]
+  api:
+    description: The kind of API, which names the folder of `kinds` that handles the vendor.
+    const: rest
+
+  connection:
+    description: How the API is reached. Most of it is copied into the source file as it is.
+    type: object
+    additionalProperties: false
+    required: [url, auth, paginator]
+    properties:
+      url:
+        description: The address of the API.
+        type: string
+        examples: ["https://api.github.com"]
+      auth:
+        description: >-
+          How the tenant's secret is sent. It is the `auth` setting of dlt's REST source, without
+          the secret.
+        type: object
+        examples: [{ type: bearer }]
+      headers:
+        description: Headers that are sent with every request.
+        type: object
+        additionalProperties: { type: string }
+      paginator:
+        description: How lists are paged. It is the `paginator` setting of dlt's REST source.
+        type: [string, object]
+        examples:
+          - header_link
+          - { type: cursor, cursor_path: nextPageToken, cursor_param: pageToken }
+      page_size_param:
+        description: The query parameter that sets the size of a page, for every list.
+        type: string
+        examples: [per_page]
+      page_size:
+        description: The size of a page.
+        type: integer
+      absent:
+        description: >-
+          What a list answers that is read per row of a parent, when that row is gone since it
+          was collected. Such an answer gives no rows and is no failure.
+        type: array
+        items: { $ref: "#/$defs/answer" }
+        examples: [[{ status_code: 404 }]]
+
+  description:
+    description: The description the vendor publishes of its API, and how it is read.
+    type: object
+    additionalProperties: false
+    required: [url, identifier, scalars]
+    properties:
+      url:
+        description: Where the vendor publishes the description.
+        type: string
+      format:
+        description: "`discovery` for a Google Discovery document. An OpenAPI file when omitted."
+        enum: [discovery]
+      wrapped:
+        description: "`any` when a list is an object with the rows in one array."
+        enum: [any]
+      wrapped_count:
+        description: >-
+          The count beside the rows, where only some lists are an object with the rows in one
+          array.
+        type: string
+        examples: [total_count]
+      identifier:
+        description: >-
+          The field that names an object. An object that has it is a row of its own, and the
+          column that refers to it holds this field and ends in `_id`. It is also the key of a
+          table that names no other.
+        type: string
+        examples: [id]
+      left_out_prefix:
+        description: A field whose name starts with this is left out.
+        type: string
+        examples: [_]
+      scalars:
+        description: >-
+          The dlt type of each type of the description. An array, and an object without the
+          identifier, are json.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ integer: bigint, number: double, boolean: bool, string: text }]
+      formats:
+        description: The dlt type of a string with a format.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ date-time: timestamp }]
+
+  changes:
+    description: How the rows that changed since the last collection are found.
+    type: object
+    additionalProperties: false
+    properties:
+      cursor:
+        description: The field of a row that holds the time of its last change.
+        type: string
+        examples: [updated_at]
+      since_param:
+        description: A list can be asked for changed rows when it takes this query parameter.
+        type: string
+        examples: [since]
+      sort_param:
+        description: A list can be sorted by change time when this parameter can be `sort_value`.
+        type: string
+      sort_value:
+        description: The value of `sort_param` that sorts by change time.
+        type: string
+      start:
+        description: Where a first collection starts, for a list that is read from a cursor.
+        type: string
+        examples: ["1970-01-02T00:00:00Z"]
+      delete_marker:
+        description: The column that marks a row to delete, in a table with `deletes`.
+        type: string
+        examples: [deleted]
+
+  tables:
+    description: >-
+      The tables that are collected, by their names. A table is filled in one of these ways. With
+      a `path` it is read from that list, and with a `parent` once for every row of the parent.
+      With `item` it is filled from objects inside the rows of other tables. With a `link` it
+      gets one row for every element of an array of another table's rows. With `python` a
+      function of the vendor's folder yields the items.
+    type: object
+    additionalProperties: { $ref: "#/$defs/table" }
+
+  skip:
+    description: Tables that are defined under `tables` and are not collected.
+    type: array
+    items: { type: string }
+
+  references:
+    description: >-
+      The references that the description does not state. A reference that `from_parent`, a
+      `link` or an object with the identifier implies is generated.
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [table, label, columns, referenced_table, referenced_columns]
+      properties:
+        table: { description: The table the reference is of., type: string }
+        label: { description: What the reference is called., type: string }
+        columns: { description: The columns that hold it., type: array, items: { type: string } }
+        referenced_table: { description: The table it refers to., type: string }
+        referenced_columns:
+          description: The columns of that table.
+          type: array
+          items: { type: string }
+
+$defs:
+  answer:
+    description: An answer of the API, named by its status code and a part of its text.
+    type: object
+    additionalProperties: false
+    required: [status_code]
+    properties:
+      status_code: { description: The status code of the answer., type: integer }
+      content: { description: A part of the answer's text., type: string }
+
+  table:
+    type: object
+    additionalProperties: false
+    properties:
+      path:
+        description: The list the table is read from.
+        type: string
+        examples: ["/repos/{owner}/{repo}/issues"]
+      params:
+        description: Query parameters of the list.
+        type: object
+      parent:
+        description: >-
+          The table whose rows the list is read once for, and for each placeholder of the path
+          the field of the parent's row that fills it.
+        type: object
+        required: [table]
+        additionalProperties: { type: string }
+        examples: [{ table: teams, team_slug: slug }]
+      from_parent:
+        description: Columns that are copied from the parent's row, each with the parent's field.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ team_id: id }]
+      key:
+        description: The key, where it is not the identifier. A list of columns for a joint key.
+        type: [string, array]
+        items: { type: string }
+        examples: [[team_id, id]]
+      cursor:
+        description: >-
+          The field the list is read from the last value of, where the list has no parameter or
+          sort for changed rows.
+        type: string
+      order:
+        description: The order the list returns its rows in, by the cursor.
+        enum: [asc, desc]
+      fetch_only:
+        description: The list is read for the rows of another table and is no table itself.
+        type: boolean
+      python:
+        description: >-
+          The Python function of the vendor's folder that yields the items, as file and function.
+        type: string
+        examples: [feed.changed_messages]
+      deletes:
+        description: The list whose items say which rows of the table to delete.
+        type: string
+      columns:
+        description: >-
+          Columns that are read from deeper inside an item, each with its path. A step into a
+          list of names and values names the element.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ subject: payload.headers.Subject }]
+      refused:
+        description: >-
+          The answers that mean the tenant may not read the list for this row. Such an answer
+          gives no rows and is no failure.
+        type: array
+        items: { $ref: "#/$defs/answer" }
+        examples: [[{ status_code: 403, content: insufficientFilePermissions }]]
+      item:
+        description: >-
+          For a table that has no list of its own and is filled from objects inside the rows of
+          other tables, such as the user inside an issue. `item` names the type of the vendor's
+          description that gives the table its columns.
+        type: string
+        examples: [simple-user]
+      embedded:
+        description: >-
+          The types of the vendor's description that stand for a row of this table. Every
+          property of every other table that holds one of them fills this table, and becomes a
+          reference to it. GitHub's `users` is filled from the author of an issue, the reviewer
+          of a pull request and so on, without naming each.
+        type: array
+        items: { type: string }
+        examples: [[simple-user, nullable-simple-user]]
+      embedded_in:
+        description: >-
+          The properties to take the objects from, named one by one: for each table, its
+          properties. For a type that the description does not name. GitHub's `labels` is filled
+          from the `labels` of an issue.
+        type: object
+        additionalProperties: { type: array, items: { type: string } }
+        examples: [{ issues: [labels] }]
+      link:
+        description: One row for every element of an array of another table's rows.
+        type: object
+        additionalProperties: false
+        required: [table, array, left, right, to]
+        properties:
+          table: { description: The table whose rows hold the array., type: string }
+          array: { description: The property that holds the array., type: string }
+          left: { description: The column for the key of the row., type: string }
+          right: { description: The column for the element., type: string }
+          to: { description: The table the elements are rows of., type: string }
+          by:
+            description: The field of an element that names its row, where it is not the identifier.
+            type: string
+          labels:
+            description: >-
+              The labels of the two references, where they are not the names of the two tables
+              without their last `s`.
+            type: array
+            items: { type: string }
+            minItems: 2
+            maxItems: 2
+        examples:
+          - { table: issues, array: labels, left: issue_id, right: label_id, to: labels }

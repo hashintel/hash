@@ -32,6 +32,7 @@ def table(
 ) -> tuple[dict, dict]:
     """Return the table of `type_name` and a report of what went into it and what was left out."""
     settings = vendor.settings
+    connection = settings["connection"]
     fields = schema.type_map[type_name].fields
     columns: dict[str, dict] = {}
     references, outside, left_out = [], [], {}
@@ -75,7 +76,7 @@ def table(
             elif isinstance(named, GraphQLEnumType):
                 data_type = "text"
             else:
-                data_type = settings["scalars"].get(named.name)
+                data_type = settings["description"]["scalars"].get(named.name)
             if data_type is None:
                 left_out[name] = f"scalar {named.name} has no type in vendor.yaml"
             elif snake(name) in columns:
@@ -91,14 +92,21 @@ def table(
     arguments = {
         name: True
         for name, definition in list_field.args.items()
-        if name.startswith(settings["true_argument_prefix"])
+        if name.startswith(connection["true_argument_prefix"])
         and shape(definition.type)[0].name == "Boolean"
     }
-    cost = 1 + 1.1 * reference_count + 0.1 * (len(columns) - reference_count)
+    # What the vendor charges for one row of a query: a part for the row, one for each reference
+    # and one for each plain field.
+    costs = connection["complexity_cost"]
+    cost = (
+        costs["row"]
+        + costs["reference"] * reference_count
+        + costs["field"] * (len(columns) - reference_count)
+    )
     fetch = {
         "field": entry["via"],
-        "cursor": settings["cursor"],
-        "page_size": min(settings["page_size"], int(settings["complexity_limit"] / cost)),
+        "cursor": settings["changes"]["cursor"],
+        "page_size": min(connection["page_size"], int(connection["complexity_limit"] / cost)),
         **({"arguments": arguments} if arguments else {}),
     }
     result = {
@@ -153,7 +161,12 @@ def build(
             schema_path(vendor),
             vendor.inventory_path,
         ]),
-        "client": {key: settings[key] for key in ("url", "auth", "changed_since", "page_size")},
+        "client": {
+            "url": settings["connection"]["url"],
+            "auth": settings["connection"]["auth"],
+            "changed_since": settings["changes"]["changed_since"],
+            "page_size": settings["connection"]["page_size"],
+        },
         "resources": tables,
     }
     return source, reports

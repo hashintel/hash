@@ -38,7 +38,7 @@ def live_schema(vendor: Vendor, secret_from: str | None = None) -> GraphQLSchema
     The schema is asked for with the introspection query of the GraphQL specification. A key is
     sent when `secret_from` names an environment variable that holds one.
     """
-    settings = vendor.settings
+    settings = vendor.settings["connection"]
     key = os.environ.get(secret_from) if secret_from else None
     auth = create_auth(source_file.auth_with(settings["auth"], key)) if key else None
     response = requests.post(

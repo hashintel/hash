@@ -3,6 +3,7 @@
 # dependencies = [
 #     "dlt[duckdb]>=1.30,<2",
 #     "graphql-core>=3.2,<4",
+#     "jsonschema>=4,<5",
 #     "pyyaml>=6,<7",
 #     "requests>=2.32,<3",
 # ]

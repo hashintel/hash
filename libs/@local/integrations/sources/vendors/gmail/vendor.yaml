@@ -1,42 +1,37 @@
-# Gmail's settings: what the scripts and the source cannot read from Gmail's API
-# description. Written by hand.
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# Gmail's settings: what the scripts cannot read from Gmail's API description. Written by
+# hand. `kinds/rest/vendor.schema.yaml` says what each setting means.
 name: gmail
-# The kind of API, which names the folder of `kinds` that handles the vendor.
 api: rest
-url: https://gmail.googleapis.com
-# The description that Google publishes of the Gmail API. It is a Google
-# Discovery document, which the scripts read in the shape of an OpenAPI
-# description.
-description_url: https://gmail.googleapis.com/$discovery/rest?version=v1
-description_format: discovery
 
-# How the OAuth access token for the mailbox is sent: the `auth` setting of
-# dlt's REST source, without the token.
-auth:
-  type: bearer
+connection:
+  url: https://gmail.googleapis.com
+  # The OAuth access token for the mailbox.
+  auth:
+    type: bearer
+  paginator:
+    type: cursor
+    cursor_path: nextPageToken
+    cursor_param: pageToken
+  absent:
+    - { status_code: 404 }
 
-# How lists are paged.
-paginator:
-  type: cursor
-  cursor_path: nextPageToken
-  cursor_param: pageToken
-# A list is an object with the rows in one array.
-wrapped: any
+description:
+  url: https://gmail.googleapis.com/$discovery/rest?version=v1
+  format: discovery
+  wrapped: any
+  identifier: id
+  # Google writes a 64-bit number as a string.
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
 
-# A list can be asked for changes when it takes this query parameter.
-since_param: startHistoryId
+changes:
+  since_param: startHistoryId
+  delete_marker: deleted
 
-# The dlt type of each type of the description. Google writes a 64-bit number
-# as a string. An array and an object without an id are json.
-scalars:
-  integer: bigint
-  number: double
-  boolean: bool
-  string: text
-
-# The tables that are collected. The comments in GitHub's vendor.yaml describe
-# the ways a table is filled.
-#
 # `message_ids` is not a table. It is the Python function `changed_messages`
 # of `feed.py`, which yields the ids of the messages that are new, changed or
 # deleted since the last collection. Each of those messages is read by its id,

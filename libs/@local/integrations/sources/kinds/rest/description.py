@@ -61,7 +61,7 @@ class Property:
     """What a description says about one property of an item."""
 
     data_type: str
-    """The dlt type: a scalar's type, `json`, or `reference` for an object with an id."""
+    """The dlt type: a scalar's type, `json`, or `reference` for an object with an identifier."""
     required: bool
     """Whether the property is always present and never null."""
     deprecated: bool
@@ -161,11 +161,12 @@ class Description:
             return None
         resolved, nullable = self.follow(declared)
         kind = resolved.get("type")
-        if kind == "string" and resolved.get("format") in {"date-time", "google-datetime"}:
-            data_type = "timestamp"
+        formats = self.settings.get("formats", {})
+        if kind == "string" and resolved.get("format") in formats:
+            data_type = formats[resolved["format"]]
         elif kind in self.settings["scalars"]:
             data_type = self.settings["scalars"][kind]
-        elif "id" in resolved.get("properties", {}):
+        elif self.settings["identifier"] in resolved.get("properties", {}):
             data_type = "reference"
         else:
             data_type = "json"
@@ -229,6 +230,11 @@ class Description:
         return kept
 
 
+def reading(vendor: Vendor) -> dict:
+    """Return the settings of `vendor.yaml` that say how the vendor's description is read."""
+    return vendor.settings["description"]
+
+
 def description_path(vendor: Vendor) -> Path:
     """Return the path of the part of the description that the tables of `vendor.yaml` need."""
     return vendor.folder / "description.json"
@@ -240,7 +246,7 @@ def whole_path(vendor: Vendor) -> Path:
 
 
 def pinned(vendor: Vendor) -> Description:
-    return Description(json.loads(description_path(vendor).read_text()), vendor.settings)
+    return Description(json.loads(description_path(vendor).read_text()), reading(vendor))
 
 
 def whole(vendor: Vendor) -> Description:
@@ -248,17 +254,17 @@ def whole(vendor: Vendor) -> Description:
     path = whole_path(vendor)
     if not path.exists():
         sys.exit(f"{path.name} is not in the folder: run the pin step")
-    return Description(json.loads(path.read_text()), vendor.settings)
+    return Description(json.loads(path.read_text()), reading(vendor))
 
 
 def live(vendor: Vendor) -> Description:
     """Return the description that the vendor publishes right now."""
-    response = requests.get(vendor.settings["description_url"], timeout=120)
+    response = requests.get(reading(vendor)["url"], timeout=120)
     response.raise_for_status()
     document = response.json()
-    if vendor.settings.get("description_format") == "discovery":
+    if reading(vendor).get("format") == "discovery":
         document = from_discovery(document)
-    return Description(document, vendor.settings)
+    return Description(document, reading(vendor))
 
 
 def table_paths(vendor: Vendor) -> list[str]:

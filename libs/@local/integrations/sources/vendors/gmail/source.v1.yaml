@@ -3,7 +3,7 @@ name: gmail
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:4c5ad90f9f9c9124c2aeed78d1358eb1f3f6141afaa2eb59802dd9d217418213
+  vendor.yaml: sha256:5ddfd923d8bdfb57380c06d525d937080edba253177614b7ef024143a0c2908e
   description.json: sha256:4eac690c5c7852da2ec81d163cdc60325795699295825c16f70d6f65e4be2893
   inventory.json: sha256:ad6d6f997bed51368b121cd09abf57d879fcf21c4c10ed7217919f665140dbd2
 client:

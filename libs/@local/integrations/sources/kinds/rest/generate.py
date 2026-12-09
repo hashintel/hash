@@ -21,27 +21,26 @@ from kinds.rest.description import Description, description_path, pinned
 # dlt writes a column under this form of its name, so the file names it the same way.
 snake = NamingConvention().normalize_identifier
 
-# Where a first collection starts. GitHub's list of issues returns nothing for 1 January 1970.
-START = "1970-01-02T00:00:00Z"
-
 
 def columns_of(item_name: str, schema: dict, description: Description) -> tuple[dict, dict]:
     """Return the columns of a table and the properties left out, each with its reason."""
     columns: dict[str, dict] = {}
     left_out: dict[str, str] = {}
+    prefix = description.settings.get("left_out_prefix")
+    field = description.settings["identifier"]
     for name in schema.get("properties", {}):
         found = description.property_of(schema, name)
-        if found is None or name.startswith("_"):
-            left_out[name] = "links"
+        if found is None or (prefix and name.startswith(prefix)):
+            left_out[name] = "prefix"
         elif found.deprecated:
             left_out[name] = "deprecated"
         elif found.data_type == "reference":
-            identifier = description.property_of(found.schema, "id")
+            identifier = description.property_of(found.schema, field)
             required = found.required and identifier.required
             columns[snake(f"{name}_id")] = {
                 "data_type": identifier.data_type,
                 **({"nullable": False} if required else {}),
-                "x-origin": f"{item_name}.{name}.id",
+                "x-origin": f"{item_name}.{name}.{field}",
             }
         else:
             columns[snake(name)] = {
@@ -83,8 +82,12 @@ def named_columns(
 def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     """Return the fetch settings of a table, in the form dlt's REST source reads."""
     endpoint: dict = {"path": table["path"]}
+    changes = settings.get("changes", {})
     params = dict(table.get("params", {}))
-    cursor = {"cursor_path": table.get("cursor", settings.get("cursor")), "initial_value": START}
+    cursor = {
+        "cursor_path": table.get("cursor", changes.get("cursor")),
+        "initial_value": changes.get("start"),
+    }
     parent = table.get("parent")
     if parent:
         for placeholder, field in parent.items():
@@ -92,15 +95,20 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
                 endpoint["path"] = endpoint["path"].replace(
                     f"{{{placeholder}}}", f"{{resources.{parent['table']}.{field}}}"
                 )
-        # A parent that was deleted since it was collected has no list any more.
-        endpoint["response_actions"] = [{"status_code": 404, "action": "ignore"}]
+        # A parent that was deleted since it was collected has no list any more. `absent` names
+        # the answer that says so, which dlt then ignores.
+        absent = [
+            {**answer, "action": "ignore"} for answer in settings["connection"].get("absent", [])
+        ]
+        if absent:
+            endpoint["response_actions"] = absent
     elif "cursor" in table:
         endpoint["incremental"] = {
             **cursor,
             **({"row_order": table["order"]} if "order" in table else {}),
         }
     elif entry["changes"] == "since":
-        params[settings["since_param"]] = {"type": "incremental", **cursor}
+        params[changes["since_param"]] = {"type": "incremental", **cursor}
     elif entry["changes"] == "sort":
         # The list is read newest first, and reading stops at the first row older than the cursor.
         endpoint["incremental"] = {**cursor, "row_order": "desc"}
@@ -113,6 +121,9 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
         endpoint["data_selector"] = entry["selector"]
     if params:
         endpoint["params"] = params
+    reads_changes = "incremental" in endpoint or changes.get("since_param") in params
+    if reads_changes and "start" not in changes:
+        sys.exit(f"{table['path']} is read from a cursor: `start` has to say where it begins")
     return endpoint
 
 
@@ -162,7 +173,7 @@ def add_declared_references(settings: dict, tables: dict[str, dict]) -> int:
     return without_table
 
 
-def reference(label: str, column: str, table: str, referenced: str = "id") -> dict:
+def reference(label: str, column: str, table: str, referenced: str) -> dict:
     return {
         "label": label,
         "columns": [column],
@@ -176,6 +187,7 @@ def build(
 ) -> tuple[dict, dict[str, int]]:
     """Return the source file for `description`, and the counts of what was left out."""
     settings = vendor.settings
+    connection, identifier = settings["connection"], settings["description"]["identifier"]
     configured = collected(settings)
 
     tables: dict[str, dict] = {}
@@ -211,7 +223,7 @@ def build(
         schemas[name] = schema
         columns, left_out = columns_of(item_name, schema, description)
         columns |= named_columns(name, item_name, schema, table.get("columns", {}), description)
-        key = table.get("key", "id")
+        key = table.get("key", identifier)
         for column in key if isinstance(key, list) else [key]:
             if column in columns:
                 # A row without its key cannot be written, whatever the description allows.
@@ -247,7 +259,7 @@ def build(
         if "item" not in table:
             continue
         columns, _ = columns_of(table["item"], description.component(table["item"]), description)
-        key = table.get("key", "id")
+        key = table.get("key", identifier)
         # A row without its key cannot be written, whatever the description allows.
         columns[key] = {**columns[key], "nullable": False, "x-origin": columns[key].pop("x-origin")}
         places = [
@@ -280,17 +292,20 @@ def build(
         if link is None:
             continue
         origin = tables[link["table"]]["x-origin"]
-        left_type = tables[link["table"]]["columns"]["id"]["data_type"]
+        # The left column holds the key of the row that the array is in.
+        left = tables[link["table"]]["columns"][tables[link["table"]]["primary_key"]]
         array = description.property_of(schemas[link["table"]], link["array"])
         element = description.element(array.schema)
+        # The two references are called after the two tables, unless the link names them.
+        labels = link.get("labels", [link["table"].removesuffix("s"), link["to"].removesuffix("s")])
         if "properties" in element:
-            # The elements are objects, which name the row they stand for by `id` or by `by`.
-            field = link.get("by", "id")
+            # The elements are objects, which name the row they stand for by `by`.
+            field = link.get("by", identifier)
             right_type = description.property_of(element, field).data_type
             right_origin = f"{origin}.{link['array']}.{field}"
         else:
             # The array holds the ids themselves.
-            right_type = settings["scalars"][element["type"]]
+            right_type = settings["description"]["scalars"][element["type"]]
             right_origin = f"{origin}.{link['array']}"
         tables[name] = {
             "name": name,
@@ -299,9 +314,9 @@ def build(
             "x-link": {"table": link["table"], "array": link["array"]},
             "columns": {
                 link["left"]: {
-                    "data_type": left_type,
+                    "data_type": left["data_type"],
                     "nullable": False,
-                    "x-origin": f"{origin}.id",
+                    "x-origin": left["x-origin"],
                 },
                 link["right"]: {
                     "data_type": right_type,
@@ -310,13 +325,10 @@ def build(
                 },
             },
             "x-references": [
-                reference(link["left"].removesuffix("_id"), link["left"], link["table"]),
                 reference(
-                    link["right"].removesuffix("_id"),
-                    link["right"],
-                    link["to"],
-                    tables[link["to"]]["primary_key"],
+                    labels[0], link["left"], link["table"], tables[link["table"]]["primary_key"]
                 ),
+                reference(labels[1], link["right"], link["to"], tables[link["to"]]["primary_key"]),
             ],
         }
 
@@ -324,7 +336,8 @@ def build(
     for name, table in configured.items():
         if "deletes" in table:
             tables[name]["x-deletes"] = table["deletes"]
-            tables[name]["columns"]["deleted"] = {"data_type": "bool", "hard_delete": True}
+            marker = settings["changes"]["delete_marker"]
+            tables[name]["columns"][marker] = {"data_type": "bool", "hard_delete": True}
 
     without_table = add_declared_references(settings, tables)
     resources = []
@@ -344,18 +357,18 @@ def build(
             vendor.inventory_path,
         ]),
         "client": {
-            "base_url": settings["url"],
-            **({"headers": settings["headers"]} if "headers" in settings else {}),
-            "auth": settings["auth"],
-            "paginator": settings["paginator"],
+            "base_url": connection["url"],
+            **({"headers": connection["headers"]} if "headers" in connection else {}),
+            "auth": connection["auth"],
+            "paginator": connection["paginator"],
         },
         **(
             {
                 "resource_defaults": {
-                    "endpoint": {"params": {settings["page_size_param"]: settings["page_size"]}}
+                    "endpoint": {"params": {connection["page_size_param"]: connection["page_size"]}}
                 }
             }
-            if "page_size_param" in settings
+            if "page_size_param" in connection
             else {}
         ),
         "resources": resources,

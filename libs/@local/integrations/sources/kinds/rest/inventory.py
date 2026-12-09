@@ -14,7 +14,7 @@ from kinds.rest.description import Description, whole
 
 def build(vendor: Vendor, description: Description) -> dict[str, dict[str, str]]:
     """Return the inventory of `description`: one entry per list."""
-    settings = vendor.settings
+    settings = vendor.settings.get("changes", {})
     inventory = {}
     for path, parameters, items, selector in description.lists():
         sort_values = (

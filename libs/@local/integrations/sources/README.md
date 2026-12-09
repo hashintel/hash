@@ -253,6 +253,72 @@ resources:
 
 A folder keeps every version: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed after it is written, so an integration that still collects with an older version keeps a file that describes its tables.
 
+### What the shared code decides, and what a vendor file decides
+
+The code in `kinds` and `common` is the same for every vendor. A vendor is its folder.
+
+| Where                    | Holds                                                                    | Rule                                                              |
+| ------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `kinds`, `common`        | The mechanics: the ways a table is filled, and how a name is spelled     | No vendor's name, and no value that fits one vendor only          |
+| `vendor.yaml`            | Every choice: names, keys, labels, formats, what to leave out or ignore  | Only settings that the schema of the kind lists                   |
+| A vendor's Python file   | What no setting can describe, such as Gmail's history                    | Used before the shared code gets something new                    |
+
+- **`kinds/rest/vendor.schema.yaml` and `kinds/graphql/vendor.schema.yaml` are the reference.** Each is a JSON Schema, written in YAML: every setting, what it says, the kind of its value and an example. A `vendor.yaml` that does not fit is refused, with the setting that is wrong. So a misspelled setting is not passed over, and a vendor that needs something new shows as such.
+- **A `vendor.yaml` has the same blocks for every vendor:** `connection` for how the API is reached, `description` for how its description is read, `changes` for how changed rows are found, and `tables`. Its comments say only what is special about the vendor.
+- **A new mechanism enters the shared code when a second vendor needs it.** Until then it is the first vendor's Python.
+- **A change to the shared code must leave every source file as it is.** The [check on the definitions](#on-the-definitions) compares the bytes for every vendor.
+- **Collecting reads the source file and not the generator.** A change to the generate step alters source files that are written later. A change to a fetcher alters how every source file is read, and a live run or recorded answers test that.
+
+Two rules about names stay in the shared code, the same for every vendor: a column is called after its field in snake case, and a column that refers to an object ends in `_id`. For GraphQL, a list of children is a Relay connection and an entity is named by `id`: that is the kind of API, and not a vendor's choice.
+
+### From a vendor file to a source file
+
+GitHub's members of a team, as a person wrote the table in `vendors/github/vendor.yaml`:
+
+```yaml
+connection:
+  absent:
+    - { status_code: 404 }
+description:
+  identifier: id
+tables:
+  team_members:
+    path: /orgs/{org}/teams/{team_slug}/members
+    parent: { table: teams, team_slug: slug }
+    from_parent: { team_id: id }
+    key: [team_id, id]
+```
+
+The generate step writes this into `source.v1.yaml`, with 22 more columns:
+
+```yaml
+  - name: team_members
+    x-origin: team-member
+    primary_key: [team_id, id]
+    endpoint:
+      path: /orgs/{org}/teams/{resources.teams.slug}/members
+      response_actions:
+        - { status_code: 404, action: ignore }
+    x-parent-table: teams
+    include_from_parent: [id]
+    columns:
+      team_id: { data_type: bigint, nullable: false, x-origin: team.id, x-parent: id }
+      login: { data_type: text, nullable: false, x-origin: team-member.login }
+      id: { data_type: bigint, nullable: false, x-origin: team-member.id }
+    x-references:
+      - { label: team, columns: [team_id], referenced_table: teams, referenced_columns: [id] }
+```
+
+| In the source file                         | Comes from                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| `name`, `primary_key`                      | The table's name and its `key` in `vendor.yaml`                                 |
+| `endpoint.path`                            | `path`, with the placeholder that `parent` fills from the team's `slug`         |
+| `response_actions`                         | `connection.absent`: a team that is gone has no members                         |
+| `x-parent-table`, `include_from_parent`    | `parent` and `from_parent`                                                      |
+| The column `team_id` and the reference     | `from_parent`: the team's `id`, copied into each row                            |
+| Every other column, its type and `nullable` | GitHub's API description: the items of the list at `path`                       |
+| `x-origin`                                 | The type and field of the description that a column is read from                |
+
 ### GraphQL and REST
 
 The steps, the commands and the shape of the source file are the same. This differs:
@@ -278,9 +344,9 @@ A REST table is filled in one of three ways, and the source file states which. T
 sources.py      the one command: pin, inventory, generate, check, run, compare
 compare.yaml    the tenant that each vendor is compared with
 common/         the same for every source
-kinds/          one folder per kind of API, each with the same four parts
-  graphql/      pin, inventory, generate, fetcher
-  rest/         pin, inventory, generate, fetcher
+kinds/          one folder per kind of API, each with the same five parts
+  graphql/      pin, inventory, generate, fetcher, and vendor.schema.yaml: what a vendor.yaml can hold
+  rest/         pin, inventory, generate, fetcher, and vendor.schema.yaml: what a vendor.yaml can hold
 vendors/        one folder per vendor: vendor.yaml and what is generated from it
 ```
 
@@ -296,3 +362,7 @@ vendors/        one folder per vendor: vendor.yaml and what is generated from it
 - A row of a link table is not removed when the element leaves the array.
 - A vendor's Python file has no version. Every version of the source file uses the same one.
 - A vendor with no API description at all is not supported yet. It would need a small OpenAPI file written by hand.
+- A list inside a row cannot be a table of its own with the row's key, as the replies of a Drive comment or the permissions inside a Drive file.
+- The label of a reference to a parent is the parent table's name without its last `s`, and a `vendor.yaml` cannot state another.
+- Where a first collection of a GraphQL source starts is in its fetcher, and not a setting.
+- A fetcher has no test that runs without a key.

@@ -1,57 +1,45 @@
-# GitHub's settings for its REST API: what the scripts and the source cannot read
-# from GitHub's API description. Written by hand.
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# GitHub's settings for its REST API: what the scripts cannot read from GitHub's API
+# description. Written by hand. `kinds/rest/vendor.schema.yaml` says what each setting means.
 name: github
-# The kind of API, which names the folder of `kinds` that handles the vendor.
 api: rest
-url: https://api.github.com
-# The OpenAPI description that GitHub publishes of its REST API.
-description_url: https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json
 
-# How the token is sent: the `auth` setting of dlt's REST source, without the
-# token.
-auth:
-  type: bearer
-headers:
-  Accept: application/vnd.github+json
-  X-GitHub-Api-Version: "2022-11-28"
+connection:
+  url: https://api.github.com
+  auth:
+    type: bearer
+  headers:
+    Accept: application/vnd.github+json
+    X-GitHub-Api-Version: "2022-11-28"
+  paginator: header_link
+  page_size_param: per_page
+  page_size: 100
+  absent:
+    - { status_code: 404 }
 
-# How lists are paged.
-paginator: header_link
-page_size_param: per_page
-page_size: 100
-# Some lists are an object with the rows in one array beside this count.
-wrapped_count: total_count
+description:
+  url: https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json
+  # Some lists are an object with the rows in one array beside this count.
+  wrapped_count: total_count
+  identifier: id
+  # GitHub's `_links`.
+  left_out_prefix: _
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
+  formats:
+    date-time: timestamp
 
-# The field of a row that holds the time of its last change.
-cursor: updated_at
-# A list can be asked for changed rows when it takes this query parameter.
-since_param: since
-# A list can be sorted by change time when this parameter can have this value.
-sort_param: sort
-sort_value: updated
+changes:
+  cursor: updated_at
+  since_param: since
+  sort_param: sort
+  sort_value: updated
+  # GitHub's list of issues returns nothing for 1 January 1970.
+  start: "1970-01-02T00:00:00Z"
 
-# The dlt type of each type of the description. A string with the format
-# `date-time` is a timestamp. An array and an object without an id are json.
-scalars:
-  integer: bigint
-  number: double
-  boolean: bool
-  string: text
-
-# The tables that are collected. A table is filled in one of three ways.
-#
-# A table with a `path` is read from that list. With a `parent` it is read once
-# for every collected row of the parent, with the parent's field as the path
-# parameter, and `from_parent` copies fields of the parent into each row. With a
-# `cursor` it is read from that field's last value on, where the list has no
-# parameter or sort for changed rows that the inventory names.
-#
-# A table with `embedded` or `embedded_in` is filled from objects inside the
-# rows of other tables: `embedded` names the schemas to look for in every
-# table, and `embedded_in` names properties of one table.
-#
-# A table with a `link` gets one row for every element of an array of another
-# table's rows: the row's id and the element's id.
 tables:
   issues:
     path: /repos/{owner}/{repo}/issues
