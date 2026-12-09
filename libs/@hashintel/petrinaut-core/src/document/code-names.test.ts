@@ -186,6 +186,47 @@ const createNet = (): SDCPN => ({
   ],
 });
 
+/**
+ * The net with metrics written as expressions, one written by hand that reads
+ * them, a constraint over them, and a transition that reads one.
+ */
+const createNetWithExpressions = (): SDCPN => {
+  const net = createNet();
+  net.metrics = [
+    ...net.metrics!,
+    {
+      id: "metric-waiting",
+      name: "Waiting",
+      code: '// expression: Queue.count\nreturn state.places["Queue"].count;',
+    },
+    {
+      id: "metric-load",
+      name: "Load",
+      code: '// expression: Waiting * 2\nreturn (state.places["Queue"].count * 2);',
+    },
+    {
+      id: "metric-total-wait",
+      name: "TotalWait",
+      code: "// expression: SUM(Queue, .wait)\nreturn 0;",
+    },
+    {
+      id: "metric-handwritten",
+      name: "Handwritten",
+      code: "return metrics.Waiting + metrics.Backlog;",
+    },
+  ];
+  net.constraints = [
+    {
+      id: "constraint-short",
+      name: "ShortQueue",
+      expression: "Queue.count <= 10 AND Waiting < service_rate",
+    },
+  ];
+  net.transitions[1]!.lambdaCode = "return metrics.Waiting > 0;";
+  net.components![0]!.transitions[0]!.lambdaCode = "return metrics.Waiting;";
+  return net;
+};
+
 /** `edit` applied to the net, with the code following the names it changed. */
 const rename = (edit: (sdcpn: SDCPN) => void, sdcpn = createNet()) => {
   const before = readCodeNames(sdcpn);
@@ -402,6 +443,54 @@ describe("followNameChanges", () => {
     });
   });
 
+  it("carries the name of a metric into the code of the root net and the expressions that read it", () => {
+    const { sdcpn, effects } = rename((net) => {
+      net.metrics![1]!.name = "InLine";
+    }, createNetWithExpressions());
+    const codeOf = (id: string) =>
+      sdcpn.metrics!.find((metric) => metric.id === id)!.code;
+    expect(sdcpn.transitions[1]!.lambdaCode).toBe("return metrics.InLine > 0;");
+    expect(codeOf("metric-handwritten")).toBe(
+      "return metrics.InLine + metrics.Backlog;",
+    );
+    // The body of a metric carries the expressions it reads, not their names.
+    expect(codeOf("metric-load")).toBe(
+      '// expression: InLine * 2\nreturn (state.places["Queue"].count * 2);',
+    );
+    expect(sdcpn.constraints![0]!.expression).toBe(
+      "Queue.count <= 10 AND InLine < service_rate",
+    );
+    // The metrics belong to the document: a component reads none.
+    expect(sdcpn.components![0]!.transitions[0]!.lambdaCode).toBe(
+      "return metrics.Waiting;",
+    );
+    expect(effects).toEqual({ code: 4, unrewritten: [] });
+  });
+
+  it("carries a name into the expressions of metrics and constraints, and writes their bodies again", () => {
+    const { sdcpn, effects } = rename((net) => {
+      net.places[0]!.name = "Lobby";
+      net.parameters[0]!.name = "pace";
+      net.types[0]!.elements[0]!.name = "delay";
+    }, createNetWithExpressions());
+    const codeOf = (id: string) =>
+      sdcpn.metrics!.find((metric) => metric.id === id)!.code;
+    expect(codeOf("metric-waiting")).toBe(
+      '// expression: Lobby.count\nreturn state.places["Lobby"].count;',
+    );
+    // The text reads no name that changed, and the body it stands for does.
+    expect(codeOf("metric-load")).toBe(
+      '// expression: Waiting * 2\nreturn (state.places["Lobby"].count * 2);',
+    );
+    expect(codeOf("metric-total-wait")).toMatch(
+      /^\/\/ expression: SUM\(Lobby, \.delay\)\nreturn .*"Lobby".*delay/su,
+    );
+    expect(sdcpn.constraints![0]!.expression).toBe(
+      "Lobby.count <= 10 AND Waiting < pace",
+    );
+    expect(effects.unrewritten).toEqual([]);
+  });
+
   it("follows two names that trade places in one edit", () => {
     const { sdcpn } = rename((net) => {
       net.places[0]!.name = "Served";
@@ -602,6 +691,19 @@ describe("nameChangeEffects", () => {
     expect(
       effects.unrewritten.map(({ itemId, part }) => [itemId, part]),
     ).toEqual([["transition-sort", "lambda"]]);
+  });
+
+  it("counts the code and the expressions that read a metric", () => {
+    const sdcpn = createNetWithExpressions();
+    const untouched = createNetWithExpressions();
+    expect(
+      nameChangeEffects(
+        sdcpn,
+        { kind: "metric", id: "metric-waiting" },
+        "InLine",
+      ),
+    ).toEqual({ code: 4, unrewritten: [] });
+    expect(sdcpn).toEqual(untouched);
   });
 
   it("changes nothing for the name the entity has, and for an entity the document does not hold", () => {

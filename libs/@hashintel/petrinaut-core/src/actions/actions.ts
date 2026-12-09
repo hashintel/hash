@@ -46,6 +46,7 @@ import {
   differentialEquationSchema,
   fusionSchema,
   metricSchema,
+  modelConstraintSchema,
   parameterSchema,
   mutationActionInputSchemas,
   placeSchema,
@@ -1625,6 +1626,33 @@ export function createPetrinautActions(
         }
       });
     },
+    addConstraint(constraint) {
+      const parsedConstraint = modelConstraintSchema.parse(constraint);
+      mutateNames((sdcpn) => {
+        const targetSdcpn = sdcpn;
+        targetSdcpn.constraints ??= [];
+        targetSdcpn.constraints.push(parsedConstraint);
+      });
+    },
+    updateConstraint(input) {
+      const parsed = mutationActionInputSchemas.updateConstraint.parse(input);
+      mutateUpdate(parsed.update, (sdcpn) => {
+        for (const constraint of sdcpn.constraints ?? []) {
+          if (constraint.id === parsed.constraintId) {
+            assignUpdate(constraint, parsed.update);
+            modelConstraintSchema.parse(constraint);
+            break;
+          }
+        }
+      });
+    },
+    removeConstraint(input) {
+      const { constraintId } =
+        mutationActionInputSchemas.removeConstraint.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        removeWhere(sdcpn.constraints ?? [], ({ id }) => id === constraintId);
+      });
+    },
     addComponent(component) {
       const parsedComponent = componentSchema.parse(component);
       mutateNames((sdcpn) => {
@@ -1904,6 +1932,8 @@ export function createPetrinautActions(
         const typeIds = new Set<string>();
         const equationIds = new Set<string>();
         const parameterIds = new Set<string>();
+        const metricIds = new Set<string>();
+        const constraintIds = new Set<string>();
 
         for (const item of parsed.items) {
           const { id } = item;
@@ -1931,6 +1961,12 @@ export function createPetrinautActions(
               break;
             case "parameter":
               parameterIds.add(id);
+              break;
+            case "metric":
+              metricIds.add(id);
+              break;
+            case "constraint":
+              constraintIds.add(id);
               break;
           }
         }
@@ -2015,6 +2051,16 @@ export function createPetrinautActions(
         }
 
         removeWhere(net.parameters, ({ id }) => parameterIds.has(id));
+
+        // Metrics belong to the document, whichever net the delete aims at.
+        if (metricIds.size > 0) {
+          removeWhere(sdcpn.metrics ?? [], ({ id }) => metricIds.has(id));
+        }
+        if (constraintIds.size > 0) {
+          removeWhere(sdcpn.constraints ?? [], ({ id }) =>
+            constraintIds.has(id),
+          );
+        }
 
         if (hasCanvasDeletes || typeIds.size > 0) {
           sanitizeAllTransitions(sdcpn);

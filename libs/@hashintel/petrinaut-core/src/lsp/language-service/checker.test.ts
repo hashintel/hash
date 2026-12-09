@@ -1963,3 +1963,115 @@ describe("metric shapes", () => {
     });
   });
 });
+
+describe("metrics and constraints", () => {
+  const sdcpn: SDCPN = {
+    ...createSDCPN({
+      places: [
+        { id: "Queue", name: "Queue", colorId: null },
+        { id: "Served", name: "Served", colorId: null },
+      ],
+      transitions: [
+        {
+          id: "Serve",
+          name: "Serve",
+          lambdaType: "predicate",
+          inputArcs: [{ placeId: "Queue", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Served", weight: 1 }],
+          lambdaCode: "return metrics.Backlog > 0 && metrics.Total < 100;",
+          transitionKernelCode: "",
+        },
+      ],
+    }),
+    metrics: [
+      {
+        id: "Backlog",
+        name: "Backlog",
+        code: '// expression: Queue.count\nreturn state.places["Queue"].count;',
+      },
+      {
+        id: "Total",
+        name: "Total",
+        code: "return metrics.Backlog + state.places.Served.count;",
+      },
+      {
+        id: "Wrong",
+        name: "Wrong",
+        code: "// expression: Queue.count + Nowhere\nreturn 0;",
+      },
+      { id: "Typed", name: "Typed", code: "return metrics.Gone;" },
+    ],
+    constraints: [
+      { id: "StaysShort", name: "StaysShort", expression: "Queue.count <= 10" },
+      {
+        id: "WholeRun",
+        name: "WholeRun",
+        expression: "ALWAYS(Total < 100, 0, 50) AND Missing > 0",
+      },
+      { id: "NoCondition", name: "NoCondition", expression: "Backlog + 1" },
+      { id: "Draft", name: "Draft", expression: "" },
+    ],
+  };
+
+  it("types the metrics a lambda reads, and reports each metric and constraint that does not check", () => {
+    const result = check(sdcpn, DEFAULT_PETRINAUT_EXTENSIONS);
+    const reported = result.itemDiagnostics.map((item) => ({
+      item: `${item.itemType} ${item.itemId}`,
+      at: item.diagnostics.map((diagnostic) =>
+        item.content?.slice(
+          diagnostic.start,
+          (diagnostic.start ?? 0) + (diagnostic.length ?? 0),
+        ),
+      ),
+      messages: item.diagnostics.map((diagnostic) =>
+        ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+      ),
+    }));
+    expect(reported).toEqual([
+      {
+        item: "metric Wrong",
+        at: ["Nowhere"],
+        messages: ['No place, parameter or metric named "Nowhere".'],
+      },
+      {
+        item: "metric Typed",
+        at: ["metrics.Gone"],
+        messages: ["Unknown metric `Gone`."],
+      },
+      {
+        item: "constraint WholeRun",
+        at: ["Missing"],
+        messages: ['No place, parameter or metric named "Missing".'],
+      },
+      {
+        item: "constraint NoCondition",
+        // At the end of the text, where the comparison is missing.
+        at: [""],
+        messages: [expect.stringMatching(/^A constraint is a condition/u)],
+      },
+    ]);
+    // A metric or a constraint that does not check stops no run.
+    expect(result.isValid).toBe(true);
+  });
+
+  it("reports a metric a lambda reads that the model does not have", () => {
+    const result = check(
+      { ...sdcpn, metrics: sdcpn.metrics!.slice(0, 1), constraints: [] },
+      DEFAULT_PETRINAUT_EXTENSIONS,
+    );
+    expect(result.isValid).toBe(false);
+    expect(
+      result.itemDiagnostics.map((item) => [
+        item.itemType,
+        item.diagnostics.map((diagnostic) =>
+          ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+        ),
+      ]),
+    ).toEqual([
+      [
+        "transition-lambda",
+        [expect.stringContaining("Property 'Total' does not exist")],
+      ],
+    ]);
+  });
+});

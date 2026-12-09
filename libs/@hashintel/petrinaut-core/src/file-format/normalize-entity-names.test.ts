@@ -97,6 +97,13 @@ const olderNet = (): SDCPN =>
       },
     ],
     metrics: [{ id: "metric-served", name: "Served", code: "return 1;" }],
+    constraints: [
+      {
+        id: "constraint-short",
+        name: "Queue stays short",
+        expression: "",
+      },
+    ],
     scenarios: [
       {
         id: "scenario-peak",
@@ -134,6 +141,10 @@ describe("normalizeEntityNames", () => {
     expect(sdcpn.transitions[0]).toMatchObject({
       name: "ServeCustomer",
       title: "Serve customer",
+    });
+    expect(sdcpn.constraints![0]).toMatchObject({
+      name: "QueueStaysShort",
+      title: "Queue stays short",
     });
     expect(sdcpn.scenarios![0]).toMatchObject({
       name: "PeakHours",

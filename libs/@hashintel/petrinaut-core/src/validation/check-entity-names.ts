@@ -5,9 +5,9 @@
  *
  * A net is one namespace, whatever the kind: its places, transitions,
  * component instances, token types, differential equations and parameters,
- * and for the root net the metrics and scenarios of the document too. The
- * attributes of a token type are a namespace of their own, and so are the
- * parameters of a scenario and the components of a document.
+ * and for the root net the metrics, constraints and scenarios of the
+ * document too. The attributes of a token type are a namespace of their own,
+ * and so are the parameters of a scenario and the components of a document.
  */
 
 import {
@@ -34,7 +34,7 @@ export type NetEntityNameKind =
  */
 export type EntityNameSite =
   | { kind: NetEntityNameKind; componentId: ID | null }
-  | { kind: "metric" | "scenario" | "component" }
+  | { kind: "metric" | "constraint" | "scenario" | "component" }
   | { kind: "typeElement"; componentId: ID | null; typeId: ID }
   | { kind: "scenarioParameter"; scenarioId: ID };
 
@@ -75,8 +75,8 @@ type Scope = {
 };
 
 /**
- * What of a net shares one namespace. The metrics and the scenarios belong
- * to the document, so only the root net has them.
+ * What of a net shares one namespace. The metrics, the constraints and the
+ * scenarios belong to the document, so only the root net has them.
  */
 export type NamedNet = {
   places: readonly Named[];
@@ -86,6 +86,7 @@ export type NamedNet = {
   parameters: readonly Named[];
   componentInstances?: readonly Named[];
   metrics?: readonly Named[];
+  constraints?: readonly Named[];
   scenarios?: readonly Named[];
 };
 
@@ -106,6 +107,7 @@ const netEntries = (net: NamedNet): Entry[] => [
   ...entriesOf("differentialEquation", net.differentialEquations),
   ...entriesOf("parameter", net.parameters),
   ...entriesOf("metric", net.metrics),
+  ...entriesOf("constraint", net.constraints),
   ...entriesOf("scenario", net.scenarios),
 ];
 
@@ -121,7 +123,9 @@ type DocumentNet = Pick<
   SDCPN,
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > &
-  Partial<Pick<SDCPN, "componentInstances" | "metrics" | "scenarios">>;
+  Partial<
+    Pick<SDCPN, "componentInstances" | "metrics" | "constraints" | "scenarios">
+  >;
 
 const netOf = (
   sdcpn: SDCPN,
@@ -190,6 +194,7 @@ const scopeAt = (sdcpn: SDCPN, site: EntityNameSite): Scope | undefined => {
     case "component":
       return componentsScope(sdcpn);
     case "metric":
+    case "constraint":
     case "scenario":
       return netScope(sdcpn, null);
     case "typeElement":
