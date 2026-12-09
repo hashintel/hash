@@ -197,6 +197,25 @@ describe("serializeSDCPN", () => {
     });
   });
 
+  it("writes the ids of a net whose names all stand when asked to keep them", () => {
+    const sdcpn = parseFixture();
+    const text = serializeSDCPN({
+      petriNetDefinition: sdcpn,
+      title: "Test Net",
+      keepIds: true,
+    });
+
+    expect(text).toContain(`- id: ${sdcpn.places[0]!.id}\n`);
+    expect(text).toContain(`placeId: ${sdcpn.places[0]!.id}\n`);
+    const reimported = parseSDCPNDocument(text);
+    expect(reimported.ok && reimported.sdcpn.places[0]?.id).toBe(
+      sdcpn.places[0]!.id,
+    );
+    expect(reimported.ok && reimported.sdcpn.transitions[0]?.id).toBe(
+      sdcpn.transitions[0]!.id,
+    );
+  });
+
   it("keeps the title of each kind of object through a file", () => {
     const titled = <Item extends object>(item: Item, title: string) => ({
       ...item,
