@@ -39,11 +39,11 @@ export function usePetrinautCommands(): PetrinautCommands {
     applyClipboardPaste(input) {
       if (isReadOnly) {
         notifyReadOnly();
-        return { newItemIds: [] };
+        return { newItemIds: [], renamedItems: [] };
       }
       const targeted = { ...input, targetComponentId: activeComponentId };
       return refused("applyClipboardPaste", targeted)
-        ? { newItemIds: [] }
+        ? { newItemIds: [], renamedItems: [] }
         : commands.applyClipboardPaste(targeted);
     },
     async applyAutoLayout() {

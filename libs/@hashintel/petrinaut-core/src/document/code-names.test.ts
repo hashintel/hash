@@ -1,9 +1,14 @@
 /* eslint-disable no-param-reassign -- each test edits the document it is handed, as an action edits its draft */
 import { describe, expect, it } from "vitest";
 
-import { followNameChanges, readCodeNames } from "./code-names";
+import {
+  followNameChanges,
+  followNameChangesInAdHocScenario,
+  nameChangeEffects,
+  readCodeNames,
+} from "./code-names";
 
-import type { SDCPN } from "../types/sdcpn";
+import type { AdHocScenarioState, SDCPN } from "../types/sdcpn";
 
 /** A queue served into a typed place, in a root net that uses a component. */
 const createNet = (): SDCPN => ({
@@ -545,5 +550,183 @@ describe("followNameChanges", () => {
         names: [{ from: "Queue", to: "Lobby" }],
       },
     ]);
+  });
+});
+
+describe("nameChangeEffects", () => {
+  it("counts the code a rename of a place would rewrite, and leaves the document as it is", () => {
+    const sdcpn = createNet();
+    const effects = nameChangeEffects(
+      sdcpn,
+      { kind: "place", componentId: null, id: "place-queue" },
+      "Lobby",
+    );
+    // The lambda and the kernel of `Serve`, the lambda of `Sort`, the metric.
+    expect(effects).toEqual({ code: 4, unrewritten: [] });
+    expect(sdcpn).toEqual(createNet());
+  });
+
+  it("counts the code that reads a parameter, and the code that reads a scenario parameter", () => {
+    expect(
+      nameChangeEffects(
+        createNet(),
+        { kind: "parameter", componentId: null, id: "parameter-rate" },
+        "rate",
+      ),
+    ).toEqual({ code: 4, unrewritten: [] });
+    expect(
+      nameChangeEffects(
+        createNet(),
+        {
+          kind: "scenarioParameter",
+          scenarioId: "scenario-rush",
+          id: "sp-arrivals",
+        },
+        "demand",
+      ),
+    ).toEqual({ code: 2, unrewritten: [] });
+  });
+
+  it("lists the code a rename of a token attribute would leave", () => {
+    const effects = nameChangeEffects(
+      createNet(),
+      {
+        kind: "typeElement",
+        componentId: null,
+        typeId: "type-customer",
+        id: "attribute-wait",
+      },
+      "delay",
+    );
+    expect(effects.code).toBeGreaterThan(0);
+    expect(
+      effects.unrewritten.map(({ itemId, part }) => [itemId, part]),
+    ).toEqual([["transition-sort", "lambda"]]);
+  });
+
+  it("changes nothing for the name the entity has, and for an entity the document does not hold", () => {
+    expect(
+      nameChangeEffects(
+        createNet(),
+        { kind: "place", componentId: null, id: "place-queue" },
+        "Queue",
+      ),
+    ).toEqual({ code: 0, unrewritten: [] });
+    expect(
+      nameChangeEffects(
+        createNet(),
+        { kind: "place", componentId: "component-missing", id: "place-queue" },
+        "Lobby",
+      ),
+    ).toEqual({ code: 0, unrewritten: [] });
+  });
+});
+
+describe("followNameChangesInAdHocScenario", () => {
+  const value = (expression: string) => ({ expression, optimize: null });
+  const adHoc = (): AdHocScenarioState => ({
+    variables: [],
+    netParameters: [
+      {
+        parameterId: "parameter-rate",
+        ...value("parameters.service_rate * 2"),
+      },
+    ],
+    places: {
+      "place-queue": {
+        kind: "coloured",
+        variables: [],
+        rows: [],
+        sharedColumns: { wait: value("parameters.service_rate * 3") },
+      },
+      "place-served": { kind: "uncoloured", count: value("4") },
+    },
+  });
+
+  it("reads a renamed parameter in the bounds a value is optimized between", () => {
+    const next = createNet();
+    next.parameters[0]!.name = "rate";
+    const optimized: AdHocScenarioState = {
+      ...adHoc(),
+      netParameters: [
+        {
+          parameterId: "parameter-rate",
+          expression: "parameters.service_rate",
+          optimize: {
+            min: "parameters.service_rate / 2",
+            max: "parameters.service_rate * 2",
+            step: "parameters.service_rate / 10",
+            scale: "linear",
+          },
+        },
+      ],
+    };
+
+    expect(
+      followNameChangesInAdHocScenario(optimized, createNet(), next)
+        .netParameters,
+    ).toEqual([
+      {
+        parameterId: "parameter-rate",
+        expression: "parameters.rate",
+        optimize: {
+          min: "parameters.rate / 2",
+          max: "parameters.rate * 2",
+          step: "parameters.rate / 10",
+          scale: "linear",
+        },
+      },
+    ]);
+  });
+
+  it("reads a renamed parameter by the name it has now", () => {
+    const next = createNet();
+    next.parameters[0]!.name = "rate";
+
+    const followed = followNameChangesInAdHocScenario(
+      adHoc(),
+      createNet(),
+      next,
+    );
+
+    expect(followed.netParameters).toEqual([
+      { parameterId: "parameter-rate", ...value("parameters.rate * 2") },
+    ]);
+    expect(followed.places["place-queue"]).toMatchObject({
+      sharedColumns: { wait: value("parameters.rate * 3") },
+    });
+  });
+
+  it("keys the shared columns of a place by the attribute names of its token type", () => {
+    const next = createNet();
+    next.types[0]!.elements[0]!.name = "delay";
+
+    const followed = followNameChangesInAdHocScenario(
+      adHoc(),
+      createNet(),
+      next,
+    );
+
+    expect(followed.places["place-queue"]).toMatchObject({
+      sharedColumns: { delay: value("parameters.service_rate * 3") },
+    });
+  });
+
+  it("is the scenario itself when nothing it reads was renamed, and leaves the documents as they are", () => {
+    const scenario = adHoc();
+    const previous = createNet();
+    const edited = () => {
+      const net = createNet();
+      net.transitions[0]!.name = "Attend";
+      net.places[0]!.title = "Waiting room";
+      return net;
+    };
+    const next = edited();
+
+    expect(followNameChangesInAdHocScenario(scenario, previous, next)).toBe(
+      scenario,
+    );
+    expect(next).toEqual(edited());
+    expect(scenario).toEqual(adHoc());
   });
 });

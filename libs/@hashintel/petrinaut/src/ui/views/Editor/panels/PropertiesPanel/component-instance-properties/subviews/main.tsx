@@ -23,12 +23,14 @@ import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context"
 import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { useMutationRefusal } from "../../../../../../../react/editing/use-mutation-refusal";
+import { useNameChangeEffects } from "../../../../../../../react/editing/use-name-change-effects";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { Section, SectionList } from "../../../../../../shared/section";
 import { hintTextStyle } from "../../../../shared/hint-text";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { implementationItems } from "../../../shared/implementation-items";
 import { DeleteItemButton } from "../../delete-item-button";
+import { describeRenameEffects } from "../../describe-rename-effects";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
@@ -181,6 +183,7 @@ export const ComponentInstanceMainContent: React.FC = () => {
   const { instance, component } = useComponentInstancePropertiesContext();
   const { updateComponentInstance } = usePetrinautMutations();
   const names = useEntityNames();
+  const renameEffects = useNameChangeEffects();
   const componentParameters = component?.parameters ?? [];
   const isDisabled = useIsReadOnly();
   const readOnlyTooltip = isDisabled ? UI_MESSAGES.READ_ONLY_MODE : undefined;
@@ -201,6 +204,17 @@ export const ComponentInstanceMainContent: React.FC = () => {
               update: { name },
             })
           }
+          describeDraft={(draft) => {
+            const effects = renameEffects(
+              {
+                kind: "componentInstance",
+                id: instance.id,
+                name: instance.name,
+              },
+              draft,
+            );
+            return effects === null ? null : describeRenameEffects(effects);
+          }}
           monospace
         />
 
