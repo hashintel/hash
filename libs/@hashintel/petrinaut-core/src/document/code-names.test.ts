@@ -643,6 +643,42 @@ describe("followNameChangesInAdHocScenario", () => {
     },
   });
 
+  it("reads a renamed parameter in the bounds a value is optimized between", () => {
+    const next = createNet();
+    next.parameters[0]!.name = "rate";
+    const optimized: AdHocScenarioState = {
+      ...adHoc(),
+      netParameters: [
+        {
+          parameterId: "parameter-rate",
+          expression: "parameters.service_rate",
+          optimize: {
+            min: "parameters.service_rate / 2",
+            max: "parameters.service_rate * 2",
+            step: "parameters.service_rate / 10",
+            scale: "linear",
+          },
+        },
+      ],
+    };
+
+    expect(
+      followNameChangesInAdHocScenario(optimized, createNet(), next)
+        .netParameters,
+    ).toEqual([
+      {
+        parameterId: "parameter-rate",
+        expression: "parameters.rate",
+        optimize: {
+          min: "parameters.rate / 2",
+          max: "parameters.rate * 2",
+          step: "parameters.rate / 10",
+          scale: "linear",
+        },
+      },
+    ]);
+  });
+
   it("reads a renamed parameter by the name it has now", () => {
     const next = createNet();
     next.parameters[0]!.name = "rate";
