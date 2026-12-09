@@ -4,7 +4,7 @@ Collects a Linear workspace over Linear's GraphQL API. Each table holds one Line
 
 Every table is read from its own top-level list and asks only for the rows whose `updatedAt` is newer than the last collection. Archived rows are included.
 
-This describes `source.v1.yaml`: 29 tables, 633 columns and 103 references.
+This describes `source.v1.yaml`: 29 tables, 633 columns and 103 references. Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
 | Table                | Linear type      | Columns | Refers to                                                                               |
 | -------------------- | ---------------- | ------- | --------------------------------------------------------------------------------------- |

@@ -4,7 +4,16 @@ The translation layer between arbitrary APIs and stable, predictable tables. [dl
 
 The work ends at the tables. It transforms nothing and maps nothing to entities.
 
-Vendors today: [Linear](vendors/linear/README.md) over GraphQL, and [GitHub](vendors/github/README.md) and [Gmail](vendors/gmail/README.md) over REST. Gmail collects the metadata of a mailbox, without the body of a message. Each vendor's README lists its tables, what was written by hand and what is generated.
+Vendors today: [Linear](vendors/linear/README.md) over GraphQL, and [GitHub](vendors/github/README.md), [Gmail](vendors/gmail/README.md) and Google Drive over REST. Gmail collects the metadata of a mailbox, without the body of a message. Each vendor's README says what was written by hand and what is generated.
+
+What each vendor's collection writes is on one generated page per vendor, with a diagram of the tables and every column:
+
+| Vendor       | Tables                                         |
+| ------------ | ---------------------------------------------- |
+| Linear       | [tables.md](vendors/linear/tables.md)          |
+| GitHub       | [tables.md](vendors/github/tables.md)          |
+| Gmail        | [tables.md](vendors/gmail/tables.md)           |
+| Google Drive | [tables.md](vendors/google_drive/tables.md)    |
 
 ## What it guarantees
 
@@ -46,11 +55,12 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 | 4. Choose    | a person |                                                  | `vendor.yaml`: what to collect and what to leave out             |
 | 5. Generate  | script   | `uv run sources.py generate <name>`              | `source.v1.yaml`                                                 |
 | 6. Check     | script   | `uv run sources.py check <name>`                 | A report of what differs from the vendor's description           |
-| 7. Run       | script   | `uv run sources.py run <name> --secret-from VAR` | Two collections into a local DuckDB file, and checks of the data |
+| 7. Tables    | script   | `uv run sources.py tables <name>`                | `tables.md`: the tables of the source file, for a person to read |
+| 8. Run       | script   | `uv run sources.py run <name> --secret-from VAR` | Two collections into a local DuckDB file, and checks of the data |
 
 - **`vendor.yaml` is the only file a person writes.** A vendor whose changes no setting can describe also has one Python file, as Gmail does.
 - **Everything else in the folder is generated** and never edited by hand.
-- **Steps 2 to 6 need no key.** Step 7 calls the vendor's API with a real key and runs locally.
+- **Steps 2 to 7 need no key.** Step 8 calls the vendor's API with a real key and runs locally.
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
 - **In step 4** a person names the tables to leave out under `skip`. For a REST source a person also names the tables and declares the references.
 
@@ -319,6 +329,18 @@ The generate step writes this into `source.v1.yaml`, with 22 more columns:
 | Every other column, its type and `nullable` | GitHub's API description: the items of the list at `path`                       |
 | `x-origin`                                 | The type and field of the description that a column is read from                |
 
+### The page of the tables
+
+```sh
+uv run sources.py tables
+```
+
+`tables.md` in a vendor's folder is the source file in a form for a person: a diagram of the tables with their keys and references, and each table with its columns, their types, whether they can be null, what they refer to and which field of the vendor's API they are read from. It is made from the source file alone.
+
+- **It says what a collection writes.** A table has the declared columns and no others, because a row that does not fit fails the collection. A run against Google Drive wrote 124 columns, each with the declared name, type and nullability.
+- **It does not say whether a column is filled.** That depends on the vendor and on the tenant's data.
+- **It cannot fall behind.** The check on the definitions compares the page with what the tables step writes now.
+
 ### GraphQL and REST
 
 The steps, the commands and the shape of the source file are the same. This differs:
@@ -341,13 +363,13 @@ A REST table is filled in one of three ways, and the source file states which. T
 ### Layout
 
 ```text
-sources.py      the one command: pin, inventory, generate, check, run, compare
+sources.py      the one command: pin, inventory, generate, check, tables, run, compare
 compare.yaml    the tenant that each vendor is compared with
 common/         the same for every source
 kinds/          one folder per kind of API, each with the same five parts
   graphql/      pin, inventory, generate, fetcher, and vendor.schema.yaml: what a vendor.yaml can hold
   rest/         pin, inventory, generate, fetcher, and vendor.schema.yaml: what a vendor.yaml can hold
-vendors/        one folder per vendor: vendor.yaml and what is generated from it
+vendors/        one folder per vendor: vendor.yaml and what is generated from it, with tables.md to read
 ```
 
 `vendor.yaml` names the vendor's kind under `api`. `sources.py` hands `pin`, `inventory` and `generate` to that kind's file of the same name. `check`, `run` and `compare` are the same code for every kind. A fetcher turns a source file and what a tenant brings into a dlt source, and from there dlt collects.

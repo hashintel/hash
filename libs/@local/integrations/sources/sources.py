@@ -15,6 +15,7 @@
     uv run sources.py generate github
     uv run sources.py check github
     uv run sources.py check
+    uv run sources.py tables
     uv run sources.py tree github
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
     uv run sources.py compare
@@ -29,7 +30,7 @@ import importlib
 from pathlib import Path
 
 import yaml
-from common import check, compare, run, selection, source_file
+from common import check, compare, run, selection, source_file, tables
 from common.vendor import VENDORS, Vendor
 
 SECRET = {"metavar": "VARIABLE", "help": "the environment variable that holds a key or token"}
@@ -62,6 +63,9 @@ def arguments_of() -> argparse.Namespace:
     )
     check.add_argument("--version", **VERSION)
     check.add_argument("--secret-from", **SECRET)
+
+    page = steps.add_parser("tables", help="write the page of the tables a source file declares")
+    page.add_argument("vendor", nargs="?", help="the vendor; every vendor when omitted")
 
     tree = steps.add_parser("tree", help="print what can be selected of a source file")
     tree.add_argument("vendor")
@@ -127,6 +131,9 @@ def main() -> None:
         return
     if arguments.step == "tree":
         print_tree(arguments)
+        return
+    if arguments.step == "tables":
+        tables.main(arguments)
         return
     vendor = Vendor.load(arguments.vendor)
     importlib.import_module(f"kinds.{vendor.kind}.{arguments.step}").main(vendor, arguments)

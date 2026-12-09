@@ -2,7 +2,7 @@
 
 Collects the metadata of one Gmail mailbox over the Gmail REST API: which messages, threads and labels it holds, and the headers of each message. It does not collect what a message says: no body and no attachments.
 
-Each table has one row per item, keyed by Gmail's `id`.
+Each table has one row per item, keyed by Gmail's `id`. Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
 The mailbox is named by the setting `userId`: its address, or `me` for the owner of the token.
 

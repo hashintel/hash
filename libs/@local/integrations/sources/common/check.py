@@ -21,6 +21,9 @@ generated from. While those files are the same, the generate step has to write t
 file again, byte for byte: if it does not, the generator has changed. When one of the three
 files has changed, the newest version has to be what the generate step writes now.
 
+The step also compares `tables.md`, the page of the tables for a person to read, with what the
+tables step writes from the newest source file.
+
 The step writes no file, and exits with 1 on a breaking difference or an issue.
 Without a vendor's name it checks every vendor.
 """
@@ -35,6 +38,7 @@ import yaml
 
 from common import selection, source_file
 from common.connection import Connection
+from common.tables import PAGE, page_of
 from common.vendor import VENDORS, Vendor
 
 
@@ -174,6 +178,11 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
         bytes_summary = f"{summary}, "
         issues += of_bytes[:1]
         details = of_bytes[1:]
+        page = vendor.folder / PAGE
+        if source_path == vendor.source_path() and (
+            not page.exists() or page.read_text() != page_of(source_path)
+        ):
+            issues.append(f"{PAGE} is not what the tables step writes now: run it")
     else:
         details = []
     changes = source_file.changes_between(spec, generated)

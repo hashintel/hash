@@ -4,7 +4,7 @@ Collects a GitHub repository and its organization over GitHub's REST API. Each t
 
 The repository is named by the settings `owner` and `repo`, and the organization by `org`.
 
-This describes `source.v1.yaml`: 20 tables, 523 columns and 39 references.
+This describes `source.v1.yaml`: 20 tables, 523 columns and 39 references. Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
 ## Tables read from a list
 
