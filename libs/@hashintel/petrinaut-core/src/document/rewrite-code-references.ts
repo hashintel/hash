@@ -30,7 +30,8 @@ export type CodeRenames = {
   scenarioParameters?: ReadonlyMap<string, string>;
   /**
    * Token attributes: any other property read with a dot, and any key of a
-   * record or of a destructuring pattern.
+   * record or of a destructuring pattern. A property read straight off a
+   * place is not one: `input.Queue.count` is the number of its tokens.
    */
   attributes?: ReadonlyMap<string, string>;
 };
@@ -389,6 +390,9 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
 
 const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
 
+/** What the keys of a pattern are looked up in where none of them is a name the net gives. */
+const noRenames: ReadonlyMap<string, string> = new Map();
+
 type Edit = { from: number; to: number; text: string };
 
 export type RewrittenCode = {
@@ -426,25 +430,54 @@ export const rewriteCodeReferences = (
   /** The tokens an edit already covers, by index. */
   const settled = new Set<number>();
 
+  /** Whether the token is the last word of what code reads places off: `input`, or the `places` of `state.places`. */
+  const ownsPlaces = (index: number): boolean => {
+    const owner = tokens[index];
+    if (isWord(owner, "input")) {
+      return !isPunctuation(tokens[index - 1], ".");
+    }
+    return (
+      isWord(owner, "places") &&
+      isPunctuation(tokens[index - 1], ".") &&
+      isWord(tokens[index - 2], "state") &&
+      !isPunctuation(tokens[index - 3], ".")
+    );
+  };
+
+  /**
+   * The token after `owner.Place` or `owner["Place"]`, where the token at
+   * `index` is the last word of what code reads places off. What code reads
+   * there is the place's own, such as `count`, and no token attribute.
+   */
+  const afterPlace = (index: number): number | undefined => {
+    if (!ownsPlaces(index)) {
+      return undefined;
+    }
+    if (
+      isPunctuation(tokens[index + 1], ".") &&
+      tokens[index + 2]?.kind === "word"
+    ) {
+      return index + 3;
+    }
+    return isPunctuation(tokens[index + 1], "[") &&
+      tokens[index + 2]?.kind === "string" &&
+      isPunctuation(tokens[index + 3], "]")
+      ? index + 4
+      : undefined;
+  };
+
   /** The map a name read after `owner.` is looked up in, where the owner is one the net gives. */
   const ownedBy = (index: number): ReadonlyMap<string, string> | undefined => {
     // `index` is the token of the owner's last word: `input`, `parameters`,
     // `scenario`, or the `places` of `state.places`.
+    if (ownsPlaces(index)) {
+      return renames.places;
+    }
     const owner = tokens[index];
     if (owner?.kind !== "word" || isPunctuation(tokens[index - 1], ".")) {
-      if (
-        isWord(owner, "places") &&
-        isPunctuation(tokens[index - 1], ".") &&
-        isWord(tokens[index - 2], "state") &&
-        !isPunctuation(tokens[index - 3], ".")
-      ) {
-        return renames.places;
-      }
       return undefined;
     }
     switch (owner.text) {
-      case "input":
-        return renames.places;
       case "parameters":
         return renames.parameters;
       case "scenario":
@@ -504,8 +537,22 @@ export const rewriteCodeReferences = (
     const ownerIndex = isWord(tokens[index + 2], "state")
       ? index + 4
       : index + 2;
-    const map = ownedBy(ownerIndex);
-    if (map === undefined || isPunctuation(tokens[ownerIndex + 1], ".")) {
+    // `= input.Queue`, and nothing read off the place: the keys of the
+    // pattern are the place's own, and none of them is renamed.
+    const placeEnd = afterPlace(ownerIndex);
+    const readsOn =
+      placeEnd !== undefined &&
+      (isPunctuation(tokens[placeEnd], ".") ||
+        isPunctuation(tokens[placeEnd], "[") ||
+        isPunctuation(tokens[placeEnd], "(") ||
+        (isPunctuation(tokens[placeEnd], "?") &&
+          isPunctuation(tokens[placeEnd + 1], ".")));
+    const map =
+      placeEnd !== undefined && !readsOn ? noRenames : ownedBy(ownerIndex);
+    if (
+      map === undefined ||
+      (map !== noRenames && isPunctuation(tokens[ownerIndex + 1], "."))
+    ) {
       continue;
     }
     let depth = 0;
@@ -714,6 +761,24 @@ export const rewriteCodeReferences = (
 
   // Any other `.name`: a token attribute.
   if (renames.attributes && renames.attributes.size > 0) {
+    // Except what is read straight off a place, which is the place's own:
+    // `input.Queue.count` is how many tokens it holds. An attribute is read
+    // off a token, as in `input.Queue[0].count`.
+    for (const index of tokens.keys()) {
+      let after = afterPlace(index);
+      if (after === undefined) {
+        continue;
+      }
+      if (isPunctuation(tokens[after], "?")) {
+        after += 1;
+      }
+      if (
+        isPunctuation(tokens[after], ".") &&
+        tokens[after + 1]?.kind === "word"
+      ) {
+        settled.add(after + 1);
+      }
+    }
     for (const [index, token] of tokens.entries()) {
       if (
         token.kind !== "word" ||

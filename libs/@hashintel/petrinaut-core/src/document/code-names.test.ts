@@ -419,6 +419,105 @@ describe("followNameChanges", () => {
     expect(effects.code).toBe(0);
   });
 
+  it("follows a name two places shared into the code of a transition whose arcs reach one of them", () => {
+    const shared = createNet();
+    shared.places[1]!.name = "Queue";
+    shared.transitions.push({
+      id: "transition-leave",
+      name: "Leave",
+      inputArcs: [{ placeId: "place-served", weight: 1, type: "standard" }],
+      outputArcs: [],
+      lambdaType: "predicate",
+      lambdaCode: "return input.Queue.count > 0;",
+      transitionKernelCode: "return {};",
+      x: 0,
+      y: 0,
+    });
+    const { sdcpn, effects } = rename((net) => {
+      net.places[1]!.name = "Queue2";
+    }, shared);
+
+    // `Leave` takes from the second place alone, so its `Queue` is that one.
+    expect(sdcpn.transitions[2]!.lambdaCode).toBe(
+      "return input.Queue2.count > 0;",
+    );
+    // `Serve` reaches both, and its code does not say which it means.
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      createNet().transitions[0]!.lambdaCode,
+    );
+    expect(effects.code).toBe(1);
+  });
+
+  it("leaves the number of tokens of a place alone when an attribute named `count` is renamed", () => {
+    const counted = createNet();
+    counted.types[0]!.elements[0]!.name = "count";
+    counted.transitions[0]!.lambdaCode =
+      "return input.Queue.count > 1 && input.Queue[0].count > 2;";
+    const { sdcpn } = rename((net) => {
+      net.types[0]!.elements[0]!.name = "visits";
+    }, counted);
+
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      "return input.Queue.count > 1 && input.Queue[0].visits > 2;",
+    );
+  });
+
+  it("follows the bounds an ad-hoc value is optimized between", () => {
+    const bounds = { min: "parameters.service_rate / 2", max: "10", step: "1" };
+    const { sdcpn } = rename((net) => {
+      net.scenarios![0]!.initialState = {
+        type: "adhoc",
+        content: {
+          variables: [],
+          netParameters: [
+            {
+              parameterId: net.parameters[0]!.id,
+              expression: "parameters.service_rate",
+              optimize: { ...bounds, scale: "linear" },
+            },
+            {
+              parameterId: net.parameters[0]!.id,
+              expression: "1",
+              optimize: null,
+              retainedOptimize: {
+                ...bounds,
+                scale: "linear",
+                step: "parameters.service_rate",
+              },
+            },
+          ],
+          places: {},
+        },
+      };
+      net.parameters[0]!.name = "pace";
+    });
+
+    const state = sdcpn.scenarios![0]!.initialState;
+    expect(state.type === "adhoc" && state.content.netParameters).toEqual([
+      {
+        parameterId: sdcpn.parameters[0]!.id,
+        expression: "parameters.pace",
+        optimize: {
+          min: "parameters.pace / 2",
+          max: "10",
+          step: "1",
+          scale: "linear",
+        },
+      },
+      {
+        parameterId: sdcpn.parameters[0]!.id,
+        expression: "1",
+        optimize: null,
+        retainedOptimize: {
+          min: "parameters.pace / 2",
+          max: "10",
+          step: "parameters.pace",
+          scale: "linear",
+        },
+      },
+    ]);
+  });
+
   it("does not follow an entity that takes a new id", () => {
     const { sdcpn } = rename((net) => {
       net.places[0] = { ...net.places[0]!, id: "place-lobby", name: "Lobby" };
