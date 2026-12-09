@@ -1,4 +1,5 @@
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
+import { assertValidFlowDefinition } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 
 import type { EntityId } from "@blockprotocol/type-system";
 import type {
@@ -183,6 +184,9 @@ export const initializeFlow = (params: {
     name,
     temporalWorkflowId,
   } = params;
+
+  /* Persisted and scheduled flows can bypass save-time checks. Validate before resolving source provenance away. */
+  assertValidFlowDefinition(flowDefinition);
 
   return {
     name,

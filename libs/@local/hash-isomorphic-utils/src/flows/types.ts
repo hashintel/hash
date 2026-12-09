@@ -520,6 +520,8 @@ export type InputDefinition = {
   array: boolean;
   required: boolean;
   default?: Payload;
+  /** The author must save this input on the step; runtime sources cannot supply it. */
+  constantOnly?: boolean;
   /**
    * How much room a value typed for it takes in the editor, where its kind doesn't settle that (see `getInputSize`).
    * Only the editor reads it.

@@ -313,70 +313,99 @@ describe("classifyAction", () => {
     expect(getDecision).not.toHaveBeenCalled();
   });
 
-  it("sends only the selected property, even when a private property has the same title", async () => {
-    const selected = "https://example.com/types/property-type/work-email/";
-    const privateEmail =
-      "https://example.com/types/property-type/personal-email/";
-    const company = "https://example.com/types/entity-type/company/";
-    const entityId = entityIdOf(1);
-    const emailType = {
-      1: { kind: "propertyType", inner: { schema: { title: "Email" } } },
-    };
-    vi.mocked(queryEntitySubgraph).mockResolvedValueOnce({
-      subgraph: {
-        roots: [{ baseId: entityId }],
-        edges: {},
-        temporalAxes: {
-          resolved: {
-            variable: { interval: { end: { limit: "2026-01-01T00:00:00Z" } } },
+  it.each([
+    { selection: "one", properties: { Email: "work@example.com" } },
+    {
+      selection: "list",
+      properties: { Email: "work@example.com", Name: "Example" },
+    },
+    {
+      selection: "all",
+      properties: { Email: "private@example.com", Name: "Example" },
+    },
+  ])(
+    "sends the selected properties ($selection), filtering before resolving duplicate titles",
+    async ({ selection, properties }) => {
+      const selected = "https://example.com/types/property-type/work-email/";
+      const privateEmail =
+        "https://example.com/types/property-type/personal-email/";
+      const name = "https://example.com/types/property-type/name/";
+      const company = "https://example.com/types/entity-type/company/";
+      const entityId = entityIdOf(1);
+      const emailType = {
+        1: { kind: "propertyType", inner: { schema: { title: "Email" } } },
+      };
+      vi.mocked(queryEntitySubgraph).mockResolvedValueOnce({
+        subgraph: {
+          roots: [{ baseId: entityId }],
+          edges: {},
+          temporalAxes: {
+            resolved: {
+              variable: {
+                interval: { end: { limit: "2026-01-01T00:00:00Z" } },
+              },
+            },
           },
-        },
-        vertices: {
-          [selected]: emailType,
-          [privateEmail]: emailType,
-          [company]: {
-            1: {
-              kind: "entityType",
-              inner: {
-                schema: {
-                  title: "Company",
+          vertices: {
+            [selected]: emailType,
+            [privateEmail]: emailType,
+            [name]: {
+              1: { kind: "propertyType", inner: { schema: { title: "Name" } } },
+            },
+            [company]: {
+              1: {
+                kind: "entityType",
+                inner: {
+                  schema: {
+                    title: "Company",
+                    properties: {
+                      [selected]: { $ref: `${selected}v/1` },
+                      [privateEmail]: { $ref: `${privateEmail}v/1` },
+                      [name]: { $ref: `${name}v/1` },
+                    },
+                  },
+                },
+              },
+            },
+            [entityId]: {
+              edition: {
+                kind: "entity",
+                inner: {
+                  metadata: {
+                    entityTypeIds: [`${company}v/1`],
+                    recordId: { entityId },
+                  },
                   properties: {
-                    [selected]: { $ref: `${selected}v/1` },
-                    [privateEmail]: { $ref: `${privateEmail}v/1` },
+                    [selected]: "work@example.com",
+                    [privateEmail]: "private@example.com",
+                    [name]: "Example",
                   },
                 },
               },
             },
           },
-          [entityId]: {
-            edition: {
-              kind: "entity",
-              inner: {
-                metadata: {
-                  entityTypeIds: [`${company}v/1`],
-                  recordId: { entityId },
-                },
-                properties: {
-                  [selected]: "work@example.com",
-                  [privateEmail]: "private@example.com",
-                },
-              },
-            },
-          },
         },
-      },
-    } as unknown as Awaited<ReturnType<typeof queryEntitySubgraph>>);
-    const actual = await vi.importActual<{
-      getSimpleGraph: typeof getSimpleGraph;
-    }>("@local/hash-backend-utils/simplified-graph");
-    vi.mocked(getSimpleGraph).mockImplementationOnce(actual.getSimpleGraph);
-    answerWith("Organisation", 0.9);
-    await run({ entities: [entityId], entityProperties: selected });
-    expect(JSON.parse(firstCall().input)).toEqual({
-      entityTypes: ["Company"],
-      properties: { Email: "work@example.com" },
-    });
-  });
+      } as unknown as Awaited<ReturnType<typeof queryEntitySubgraph>>);
+      const actual = await vi.importActual<{
+        getSimpleGraph: typeof getSimpleGraph;
+      }>("@local/hash-backend-utils/simplified-graph");
+      vi.mocked(getSimpleGraph).mockImplementationOnce(actual.getSimpleGraph);
+      answerWith("Organisation", 0.9);
+      await run({
+        entities: [entityId],
+        entityProperties:
+          selection === "all"
+            ? "*"
+            : selection === "list"
+              ? `${selected} ${name}`
+              : selected,
+      });
+      expect(JSON.parse(firstCall().input)).toEqual({
+        entityTypes: ["Company"],
+        properties,
+      });
+    },
+  );
 
   it("fails for more than 20 entities, before reading them or calling the model", async () => {
     const entities = Array.from({ length: 21 }, (_, index) =>
