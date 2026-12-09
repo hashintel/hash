@@ -58,11 +58,11 @@ type ToolPart = v.InferOutput<typeof toolPartSchema>;
 interface LedgerCall {
   readonly part: ToolPart;
   /**
-   * Whether an earlier Ledger-writing call in the same response has not settled.
-   * A response's steps run in order, so only a sibling in the same proposal
-   * can still be running.
+   * The tool of the first earlier Ledger-writing call in the same response
+   * that has not settled, if any. A response's steps run in order, so only a
+   * sibling in the same proposal can still be running.
    */
-  readonly followsUnsettledCall: boolean;
+  readonly unsettledEarlierTool?: string;
   /** The user message the call followed, which anchors its records' turn. */
   readonly turn?: Turn;
 }
@@ -175,12 +175,17 @@ const ledgerEvents = (history: LedgerHistory): LedgerEvent[] => {
         : [];
     });
     return parts.map((part, index): LedgerEvent => {
-      const followsUnsettledCall = parts
+      const unsettledEarlier = parts
         .slice(0, index)
-        .some((earlier) => !isSettled(earlier));
-      return turn === undefined
-        ? { kind: "call", part, followsUnsettledCall }
-        : { kind: "call", part, followsUnsettledCall, turn };
+        .find((earlier) => !isSettled(earlier));
+      return {
+        kind: "call",
+        part,
+        ...(unsettledEarlier === undefined
+          ? {}
+          : { unsettledEarlierTool: unsettledEarlier.toolName }),
+        ...(turn === undefined ? {} : { turn }),
+      };
     });
   });
 };
@@ -686,13 +691,14 @@ export const prepareAppend = (call: {
     call.history,
     call.toolCallId,
   );
-  if (own.followsUnsettledCall)
+  // Names the unsettled call's own tool: a ledger_commit, or a net_change
+  // that gives reasons.
+  if (own.unsettledEarlierTool !== undefined)
     return {
       status: "refused",
       applied: false,
       code: "concurrent-commit",
-      message:
-        "An earlier ledger_commit in this response has not settled; wait for its result.",
+      message: `An earlier ${own.unsettledEarlierTool} in this response has not settled; wait for its result.`,
       revision,
     };
   const unshownClaim = claimWithoutEntity(call.entries);

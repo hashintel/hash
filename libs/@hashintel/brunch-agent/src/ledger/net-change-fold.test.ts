@@ -373,3 +373,63 @@ test("an unsettled net_change that gives reasons is a call the Ledger check find
   });
   expect(receipt).toMatchObject({ status: "recorded", revision: 2, ids: [] });
 });
+
+const unsettled = (part: { toolCallId: string }) => ({
+  ...part,
+  state: "input-available",
+  output: undefined,
+});
+
+const unsettledNetChange = {
+  type: "dynamic-tool",
+  toolName: "net_change",
+  toolCallId: "change-1",
+  state: "input-available",
+  input: { changes, reflections: reasons },
+};
+
+test("a call refused beside an unsettled net_change is told a net_change has not settled", () => {
+  const history: LedgerHistory = {
+    messages: [
+      userTurn,
+      {
+        id: "assistant-1",
+        role: "assistant",
+        parts: [accountCommit, unsettledNetChange, unsettled(closingCommit)],
+      },
+    ],
+  };
+  expect(
+    prepareAppend({ history, toolCallId: "closing", entries: [] }),
+  ).toEqual({
+    status: "refused",
+    applied: false,
+    code: "concurrent-commit",
+    message:
+      "An earlier net_change in this response has not settled; wait for its result.",
+    revision: 1,
+  });
+});
+
+test("a net_change refused beside an unsettled ledger_commit is told a ledger_commit has not settled", () => {
+  const history: LedgerHistory = {
+    messages: [
+      userTurn,
+      {
+        id: "assistant-1",
+        role: "assistant",
+        parts: [unsettled(accountCommit), unsettledNetChange],
+      },
+    ],
+  };
+  expect(
+    prepareAppend({ history, toolCallId: "change-1", entries: [] }),
+  ).toEqual({
+    status: "refused",
+    applied: false,
+    code: "concurrent-commit",
+    message:
+      "An earlier ledger_commit in this response has not settled; wait for its result.",
+    revision: 0,
+  });
+});
