@@ -17,6 +17,7 @@ import {
   maxDraftMessageEntities,
   maxEntitiesPerStep,
 } from "./limits.js";
+import { readEntityKinds } from "./read-entity.js";
 import { checkSortKeyInput } from "./sort-key.js";
 import { checkTakeCountInput } from "./take-count.js";
 import { allPayloadKinds } from "./types.js";
@@ -62,6 +63,7 @@ export type AiFlowActionDefinitionId =
   | "persistEntities"
   | "persistEntity"
   | "queryEntities"
+  | "readEntity"
   | "researchEntities"
   | "sendEmail"
   | "takeFirst"
@@ -1293,6 +1295,41 @@ const aiFlowActionDefinitionsAsConst = {
       },
     ],
   },
+  readEntity: {
+    actionDefinitionId: "readEntity",
+    activitySettings: defaultActivitySettings,
+    name: "Read Entity",
+    description:
+      "Read one property of an entity as a plain value, e.g. a person's email address to send an email to.",
+    kind: "action",
+    typeParameters: { T: readEntityKinds },
+    inputs: [
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "entityId",
+        description:
+          "The entity to read: the draft for an entity ID with a draft ID, otherwise the live entity.",
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["EntityProperty"],
+        name: "property",
+        description: "The property to read.",
+        required: true,
+        array: false,
+      },
+    ],
+    outputs: [
+      {
+        typeParameter: "T",
+        name: "value",
+        description: `The property's value, of the kind the step gives T: ${readEntityKinds.join(", ")}. Missing if the entity doesn't have the property.`,
+        array: false,
+        required: false,
+      },
+    ],
+  },
   classify: {
     actionDefinitionId: "classify",
     activitySettings: defaultActivitySettings,
@@ -1635,7 +1672,10 @@ export type TypedActionDefinitions = typeof typedActionDefinitions;
  * defined in a test.
  */
 export type ActionDefinitionTypes = DeepReadOnly<
-  Pick<ActionDefinition<FlowActionDefinitionId>, "inputs" | "outputs">
+  Pick<
+    ActionDefinition<FlowActionDefinitionId>,
+    "typeParameters" | "inputs" | "outputs"
+  >
 >;
 
 type InputDefinitionOf<Definition extends ActionDefinitionTypes> =
@@ -1913,9 +1953,11 @@ export const getSimplifiedFlowActionInputs = <
  *
  * An output with a derived kind is typed as a payload of the kind its kind source was given, out of `Kinds` (see
  * `InputKindsOf`). Where `Kinds` holds every kind each kind source accepts, as it does outside the action, the engine
- * checks the kind when the action returns.
+ * checks the kind when the action returns. An output whose kind is a type parameter (see `TypeParameterKind`) is typed
+ * as a payload of any kind the parameter allows, out of `TypeParameters`, and the engine checks it has the kind the step
+ * gives the parameter.
  */
-type ActionStepOutput<Output, Kinds> = Output extends {
+type ActionStepOutput<Output, Kinds, TypeParameters> = Output extends {
   name: infer OutputName extends string;
   array: infer IsArray extends boolean;
 }
@@ -1929,7 +1971,20 @@ type ActionStepOutput<Output, Kinds> = Output extends {
           outputName: OutputName;
           payload: PayloadWithKind<GivenKind<Kinds, KindSourceName>, IsArray>;
         }
-      : never
+      : Output extends { typeParameter: infer Parameter extends string }
+        ? {
+            outputName: OutputName;
+            payload: PayloadOfEachKind<
+              TypeParameters extends {
+                readonly [Name in Parameter]: readonly (infer Kind extends
+                  PayloadKind)[];
+              }
+                ? Kind
+                : never,
+              IsArray
+            >;
+          }
+        : never
   : never;
 
 /**
@@ -1938,7 +1993,11 @@ type ActionStepOutput<Output, Kinds> = Output extends {
 export type StepOutputOf<
   Definition extends ActionDefinitionTypes,
   Kinds = InputKindsOf<Definition>,
-> = ActionStepOutput<OutputDefinitionOf<Definition>, Kinds>;
+> = ActionStepOutput<
+  OutputDefinitionOf<Definition>,
+  Kinds,
+  Definition["typeParameters"]
+>;
 
 /**
  * Get the union of all typed StepOutput types for a given flow action.

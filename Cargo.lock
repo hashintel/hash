@@ -6603,6 +6603,7 @@ dependencies = [
  "sentry",
  "serde",
  "serde_json",
+ "serde_plain",
  "stacker",
  "time",
  "tokio",
@@ -6678,7 +6679,7 @@ dependencies = [
  "serde",
  "serde_json",
  "siphasher",
- "smallvec 2.0.0-alpha.12",
+ "smallvec 2.0.0-rc.1",
  "sprs",
  "steppe",
  "tiktoken-rs",
@@ -7453,7 +7454,7 @@ dependencies = [
  "roaring 0.11.4",
  "rstest",
  "serde",
- "smallvec 2.0.0-alpha.12",
+ "smallvec 2.0.0-rc.1",
  "test-strategy",
  "text-size",
  "tracing",
@@ -7473,6 +7474,7 @@ dependencies = [
  "anstyle-svg",
  "hash-doc-mermaid",
  "rstest",
+ "schemars 1.2.2",
  "serde",
  "serde_core",
  "serde_json",
@@ -7510,6 +7512,7 @@ dependencies = [
  "testcontainers-modules",
  "tokio",
  "tokio-postgres",
+ "tracing",
  "type-system",
  "url",
  "uuid",
@@ -7567,6 +7570,7 @@ dependencies = [
  "proptest",
  "rowan",
  "rstest",
+ "schemars 1.2.2",
  "serde",
  "serde_json",
  "stacker",
@@ -14465,9 +14469,9 @@ dependencies = [
 
 [[package]]
 name = "smallvec"
-version = "2.0.0-alpha.12"
+version = "2.0.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef784004ca8777809dcdad6ac37629f0a97caee4c685fcea805278d81dd8b857"
+checksum = "e3d021fcf0057090fef57c9807bd07e8fc22dfa0a6738ac1c3eff12ba580b500"
 
 [[package]]
 name = "smawk"

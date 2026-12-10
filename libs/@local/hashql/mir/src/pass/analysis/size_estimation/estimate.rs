@@ -326,7 +326,7 @@ mod tests {
         let Estimate::Affine(eq) = &result else {
             panic!("Expected Affine, got Constant");
         };
-        assert_eq!(eq.coefficients.as_slice(), &[3, 5]);
+        assert_eq!(eq.coefficients.as_ref(), &[3, 5]);
         assert_eq!(eq.constant, range(12, 24));
 
         let mut result2 = a.clone();
@@ -335,7 +335,7 @@ mod tests {
         let Estimate::Affine(eq2) = &result2 else {
             panic!("Expected Affine, got Constant");
         };
-        assert_eq!(eq2.coefficients.as_slice(), &[3, 5]);
+        assert_eq!(eq2.coefficients.as_ref(), &[3, 5]);
         assert_eq!(eq2.constant, range(12, 24));
 
         assert_eq!(result, result2);
@@ -354,7 +354,7 @@ mod tests {
         let Estimate::Affine(eq) = &result else {
             panic!("Expected Affine, got Constant");
         };
-        assert_eq!(eq.coefficients.as_slice(), &[2, 4]);
+        assert_eq!(eq.coefficients.as_ref(), &[2, 4]);
         assert_eq!(eq.constant, range(1, 10));
 
         let mut result2 = a.clone();
@@ -363,7 +363,7 @@ mod tests {
         let Estimate::Affine(eq2) = &result2 else {
             panic!("Expected Affine, got Constant");
         };
-        assert_eq!(eq2.coefficients.as_slice(), &[2, 4]);
+        assert_eq!(eq2.coefficients.as_ref(), &[2, 4]);
         assert_eq!(eq2.constant, range(1, 10));
 
         assert_eq!(result, result2);

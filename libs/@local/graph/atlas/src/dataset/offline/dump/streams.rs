@@ -147,7 +147,7 @@ where
         records.push(NodeRecord {
             id: node.id,
             confidence: node.confidence,
-            ontology: node.ontology.into_vec(),
+            ontology: Vec::from(node.ontology),
         });
         embeddings.push(
             &mut archive,
@@ -208,7 +208,7 @@ where
             id: edge.id,
             source: edge.source,
             target: edge.target,
-            ontology: edge.ontology.into_vec(),
+            ontology: Vec::from(edge.ontology),
             embedding,
             confidence: edge.confidence,
             source_confidence: edge.source_confidence,
@@ -252,7 +252,7 @@ where
     drain(dataset.ontology(), DumpError::Dataset, |entry| {
         records.push(OntologyRecord {
             id: entry.id,
-            parents: entry.parents.into_vec(),
+            parents: Vec::from(entry.parents),
         });
 
         Ok(())

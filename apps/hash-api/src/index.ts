@@ -25,12 +25,15 @@ import {
 } from "http-proxy-middleware";
 import httpTerminator from "http-terminator";
 import Keyv from "keyv";
-import { customAlphabet } from "nanoid";
+import { v7 as uuidv7 } from "uuid";
 
 import { JsonDecoder, JsonEncoder } from "@local/harpc-client/codec";
 import { Client as RpcClient, Transport } from "@local/harpc-client/net";
 import { RequestIdProducer } from "@local/harpc-client/wire-protocol";
-import { createGraphClient } from "@local/hash-backend-utils/create-graph-client";
+import {
+  createGraphClient,
+  forwardClientToGraph,
+} from "@local/hash-backend-utils/create-graph-client";
 import {
   getRequiredEnv,
   waitOnResource,
@@ -341,12 +344,6 @@ const kratosProxy = guardKratosProxy({
 const main = async () => {
   logger.info("Type System initialized");
 
-  // Request ID generator
-  const nanoid = customAlphabet(
-    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
-    14,
-  );
-
   // Configure the StatsD client for reporting metrics
   let statsd: StatsD | undefined;
   try {
@@ -397,12 +394,17 @@ const main = async () => {
     });
   }
 
+  app.use((req, res, next) => {
+    const requestId = uuidv7();
+    res.set("x-hash-request-id", requestId);
+    forwardClientToGraph(req, requestId, next);
+  });
+
   // Add logging of requests. /graphql is logged at the operation level
   // (query/mutation name) by the Apollo plugin in `create-apollo-server.ts`,
   // so logging it here would be a less informative duplicate.
   app.use((req, res, next) => {
-    const requestId = nanoid();
-    res.set("x-hash-request-id", requestId);
+    const requestId = res.get("x-hash-request-id");
 
     if (req.path !== "/graphql") {
       logger.info(`${req.method} ${req.path}`, {

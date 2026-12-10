@@ -12,6 +12,7 @@ import {
 import { compilePetrinautModel } from "@hashintel/petrinaut-core/compiled-model";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import {
+  constant,
   defineFlow,
   flowInput,
 } from "@local/hash-isomorphic-utils/flows/define-flow";
@@ -21,6 +22,7 @@ import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step
 import { compileFlowDefinition } from "./compile-flow-definition.js";
 import {
   failedStepRunsPlaceKey,
+  generateActionSubnetName,
   generateCopyOutputTransitionKey,
   generateCopyPlaceKey,
   generateDonePlaceKey,
@@ -36,6 +38,7 @@ import {
   generateOutputValueKey,
   generatePendingPlaceKey,
   generateStepTransitionKey,
+  generateSubnetKey,
   generateValuePlaceKey,
 } from "./flow-net-keys.js";
 import {
@@ -52,6 +55,7 @@ import type {
   ActionStepDefinition,
   FlowDefinition,
   PayloadKind,
+  PayloadKindValues,
   StepInputSource,
 } from "@local/hash-isomorphic-utils/flows/types";
 
@@ -1300,5 +1304,77 @@ describe("compileFlowDefinition", () => {
       description: false,
       displayName: false,
     });
+  });
+
+  it("gives each step of an action with a type parameter a subnet typed by its type argument", async () => {
+    const property = (name: string) =>
+      constant("EntityProperty", {
+        kind: "entityProperty",
+        propertyTypeBaseUrl:
+          `https://example.com/types/property-type/${name}/` as PayloadKindValues["EntityProperty"]["propertyTypeBaseUrl"],
+      });
+
+    const sdcpn = await compileFlowDefinition(
+      defineFlow(
+        {
+          flowDefinitionId: "read-two-kinds",
+          name: "Read two kinds",
+          description: "Read a Text property and a Number property",
+          inputs: { person: flowInput("EntityId") },
+        },
+        ({ inputs, step }) => {
+          const email = step("email", actions.readEntity, {
+            description: "Read email",
+            inputs: { entityId: inputs.person, property: property("email") },
+            typeArguments: { T: "Text" },
+          });
+          const age = step("age", actions.readEntity, {
+            description: "Read age",
+            inputs: { entityId: inputs.person, property: property("age") },
+            typeArguments: { T: "Number" },
+          });
+
+          return {
+            outputs: {
+              email: email.outputs.value,
+              age: age.outputs.value,
+            },
+          };
+        },
+      ).flowDefinition,
+    );
+
+    const subnetOf = (stepId: string) => {
+      const instance = sdcpn.componentInstances?.find(
+        byKey(generateInstanceKey(stepId)),
+      );
+      return sdcpn.components?.find(({ id }) => id === instance?.component.id);
+    };
+
+    const outputColorOf = (stepId: string) => {
+      const subnet = subnetOf(stepId);
+      const port = subnet?.places.find(({ name }) => name === "value");
+      return subnet?.types.find(({ id }) => id === port?.colorId)?.name;
+    };
+
+    expect(subnetOf("email")?.id).toBe(
+      toPetrinautId(
+        generateSubnetKey(
+          generateActionSubnetName("readEntity", { T: "Text" }),
+        ),
+      ),
+    );
+    expect(subnetOf("age")?.id).toBe(
+      toPetrinautId(
+        generateSubnetKey(
+          generateActionSubnetName("readEntity", { T: "Number" }),
+        ),
+      ),
+    );
+    expect(outputColorOf("email")).toBe("Text");
+    expect(outputColorOf("age")).toBe("Number");
+    expect(() =>
+      compilePetrinautModel({ sdcpn: canonicalizePetrinautIds(sdcpn) }),
+    ).not.toThrow();
   });
 });
