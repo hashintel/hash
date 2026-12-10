@@ -21,6 +21,7 @@ import {
   entitySchema,
   entityKindSchema,
   ledgerAppendSchema,
+  ledgerAppendSchemaWith,
   originSchema,
   reflectionSchema,
   statusSchema,
@@ -35,6 +36,7 @@ import {
   commitToolDescription,
   createLedgerCommitTool,
   createLedgerCompileTool,
+  createLedgerTools,
   droppedKindsNote,
   ledgerCommitInputSchemaWith,
 } from "./ledger-tools.ts";
@@ -1429,6 +1431,18 @@ test("the commit tool shows the model the schema Flue showed for it, which has n
   expect(JSON.stringify(flueParameters(ledgerAppendSchema))).not.toMatch(
     /"kind":\{"enum":\["place"/u,
   );
+});
+
+test("every mount of the commit tool with one append schema gets the same input", () => {
+  const readHistory = async (): Promise<LedgerHistory> => ({ messages: [] });
+  const otherSchema = ledgerAppendSchemaWith({ origin: originSchema });
+  const [first] = createLedgerTools(readHistory);
+  const [second] = createLedgerTools(readHistory, ledgerAppendSchema);
+  const [other] = createLedgerTools(readHistory, otherSchema);
+  const [otherAgain] = createLedgerTools(readHistory, otherSchema);
+  expect(second?.input).toBe(first?.input);
+  expect(otherAgain?.input).toBe(other?.input);
+  expect(other?.input).not.toBe(first?.input);
 });
 
 /** A batch whose reflection names the dryer place with each address given. */
