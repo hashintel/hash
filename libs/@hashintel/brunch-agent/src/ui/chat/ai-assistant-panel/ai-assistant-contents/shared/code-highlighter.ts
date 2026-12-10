@@ -31,7 +31,8 @@ export type HighlightCode = (
 
 /**
  * Resolves to `highlightCode`: one token array per line of `code`, or `null`
- * for a language not loaded here, which then draws as plain text.
+ * for a language not loaded here, which then draws as plain text. The
+ * language comes lowercased from the code block.
  */
 export const createCodeHighlighter = async (): Promise<HighlightCode> => {
   const highlighter = await createHighlighter({
@@ -52,12 +53,11 @@ export const createCodeHighlighter = async (): Promise<HighlightCode> => {
   const loadedLanguages = new Set(highlighter.getLoadedLanguages());
 
   return (code, language) => {
-    const lang = language.toLowerCase();
-    if (!loadedLanguages.has(lang)) {
+    if (!loadedLanguages.has(language)) {
       return null;
     }
     const { tokens } = highlighter.codeToTokens(code, {
-      lang,
+      lang: language,
       themes: { light: "github-light", dark: "github-dark" },
       defaultColor: false,
     });
