@@ -32,6 +32,7 @@ A personal access token works for every table but `users`: Notion answers that s
 - **`pages` has the one cursor.** Search is read newest edit first, and reading stops at the first page that is older than the last edit time collected.
 - **`comments` follows `pages`.** The comments are read again for every page that search returned.
 - **An edit of a block moves its page's edit time,** also for a block inside another block. A test page showed it, and of the 1,130 blocks of the workspace none was edited after its page.
+- **Deleting a block through the API does not move its page's edit time.** Adding a block does. A test page showed both. Whether a delete in the Notion app moves it is untested.
 - **An edit of a child page does not move its parent page.** The block that stands for a child page or a child database carries the child's edit time.
 - **Search shows a new page after about 3 seconds,** and an edit at once, in the one test.
 - **`users`, `data_sources` and `databases` are read whole** on every collection.
