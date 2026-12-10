@@ -37,9 +37,9 @@ export interface NetChangeCoverage {
 /**
  * Split changes into those a reflection names and those none does. A
  * reflection recorded in the change's turn or a later one names it when it
- * names the element, or, for an arc, the arc's transition: Petrinaut stores
- * an arc on its transition. Nothing else is named through a parent. A change
- * with no established element is unexplained.
+ * names the element or the parent Petrinaut stores it on: an arc's
+ * transition, a type element's type. A change with no established element
+ * is unexplained.
  */
 export const netChangeCoverage = (input: {
   readonly changes: readonly RecordedNetChange[];
@@ -55,9 +55,7 @@ export const netChangeCoverage = (input: {
     if (element === undefined) return false;
     const changedIn = positionOf(change.turn?.id);
     const via =
-      element.kind === "arc" && change.parent?.kind === "transition"
-        ? [element, change.parent]
-        : [element];
+      change.parent === undefined ? [element] : [element, change.parent];
     return input.reflections.some(
       (reflection) =>
         positionOf(reflection.turn === "" ? undefined : reflection.turn) >=
@@ -78,10 +76,12 @@ const unexplainedElementSchema = v.object({
   kind: v.picklist(netElementKinds),
   id: v.string(),
   name: v.optional(v.string()),
-  /** What happened to the element; absent when it is listed only for its arcs. */
+  /** What happened to the element; absent when it is listed only for what is stored on it. */
   change: v.optional(v.picklist(recordedChangeKinds)),
   /** For a transition: how many of its arcs were changed and are unexplained. */
   arcs: v.optional(v.number()),
+  /** For a type: how many of its elements were changed and are unexplained. */
+  typeElements: v.optional(v.number()),
 });
 
 /** A change whose elements history can't establish, by its call. */
@@ -91,8 +91,9 @@ const unexplainedCallSchema = v.object({
 });
 
 /**
- * Net elements a turn changed that no reflection names. An arc is counted
- * under its transition rather than listed.
+ * Net elements a turn changed that no reflection names. An element stored on
+ * a parent is counted under it rather than listed: an arc under its
+ * transition, a type element under its type.
  */
 export const unexplainedChangesSchema = v.array(
   v.union([unexplainedElementSchema, unexplainedCallSchema]),
@@ -103,6 +104,12 @@ export type UnexplainedChanges = v.InferOutput<typeof unexplainedChangesSchema>;
 type UnexplainedElement = v.InferOutput<typeof unexplainedElementSchema>;
 
 const elementKey = ({ kind, id }: NetElementAddress) => `${kind}\u0000${id}`;
+
+/** The field of its parent's entry that counts an element stored on a parent. */
+const countFieldOf = (
+  kind: NetElementAddress["kind"],
+): "arcs" | "typeElements" | undefined =>
+  kind === "arc" ? "arcs" : kind === "typeElement" ? "typeElements" : undefined;
 
 /** One element changed several times in a turn is listed once: removed if it ended removed, else as first changed. */
 const combinedChange = (
@@ -116,7 +123,8 @@ export const unexplainedChangesOf = (
   changes: readonly RecordedNetChange[],
 ): UnexplainedChanges => {
   const elements = new Map<string, UnexplainedElement>();
-  const arcsByTransition = new Map<string, Set<string>>();
+  /** By parent key, then count field: the IDs of the elements counted there. */
+  const counted = new Map<string, Map<string, Set<string>>>();
   const calls: v.InferOutput<typeof unexplainedCallSchema>[] = [];
   const listed = (
     address: NetElementAddress,
@@ -142,12 +150,14 @@ export const unexplainedChangesOf = (
         });
       continue;
     }
-    if (change.element.kind === "arc" && change.parent !== undefined) {
-      const transition = listed(change.parent, change.parent.name);
-      const key = elementKey(transition);
-      const arcs = arcsByTransition.get(key) ?? new Set<string>();
-      arcs.add(change.element.id);
-      arcsByTransition.set(key, arcs);
+    const field = countFieldOf(change.element.kind);
+    if (field !== undefined && change.parent !== undefined) {
+      const key = elementKey(listed(change.parent, change.parent.name));
+      const fields = counted.get(key) ?? new Map<string, Set<string>>();
+      const ids = fields.get(field) ?? new Set<string>();
+      ids.add(change.element.id);
+      fields.set(field, ids);
+      counted.set(key, fields);
       continue;
     }
     const entry = listed(change.element, change.name);
@@ -160,15 +170,17 @@ export const unexplainedChangesOf = (
     });
   }
   return [
-    ...[...elements].map(([key, entry]) => {
-      const arcs = arcsByTransition.get(key)?.size;
-      return arcs === undefined ? entry : { ...entry, arcs };
-    }),
+    ...[...elements].map(([key, entry]) => ({
+      ...entry,
+      ...Object.fromEntries(
+        [...(counted.get(key) ?? [])].map(([field, ids]) => [field, ids.size]),
+      ),
+    })),
     ...calls,
   ];
 };
 
-/** Whether an entry of a list stands for a change: by its element, its arc's transition, or its call. */
+/** Whether an entry of a list stands for a change: by its element, the parent it is counted under, or its call. */
 export const listsChange = (
   list: UnexplainedChanges,
   change: RecordedNetChange,
@@ -179,9 +191,10 @@ export const listsChange = (
         ? entry.toolCallId === change.toolCallId
         : false;
     if (change.element === undefined) return false;
-    if (change.element.kind === "arc" && change.parent !== undefined)
+    const field = countFieldOf(change.element.kind);
+    if (field !== undefined && change.parent !== undefined)
       return (
-        entry.arcs !== undefined && addressNamesElement(entry, change.parent)
+        entry[field] !== undefined && addressNamesElement(entry, change.parent)
       );
     return addressNamesElement(entry, change.element);
   });
