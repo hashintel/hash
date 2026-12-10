@@ -3,8 +3,8 @@
  * from short IDs: every short ID the assignment can give reads as one, and
  * no ID the rule lets a create use can ever be a later element's short ID.
  */
-import { fc, test } from "@fast-check/vitest";
-import { expect } from "vitest";
+import { fc } from "@fast-check/vitest";
+import { expect, test } from "vitest";
 
 import {
   type NetStructure,
@@ -31,12 +31,15 @@ const isUuid = (value: string) =>
     value,
   );
 
-test.prop([fc.uuid(), fc.integer({ min: 4, max: 35 })])(
-  "every prefix of a stored ID a short ID can be reads as a short ID",
-  (uuid, length) => {
-    expect(readsAsShortId(uuid.slice(0, length))).toBe(true);
-  },
-);
+test("every prefix of a stored ID a short ID can be reads as a short ID", () => {
+  expect(() =>
+    fc.assert(
+      fc.property(fc.uuid(), fc.integer({ min: 4, max: 35 }), (uuid, length) =>
+        readsAsShortId(uuid.slice(0, length)),
+      ),
+    ),
+  ).not.toThrow();
+});
 
 /** IDs a model might invent: free text, hex-like text, and near-prefixes of UUIDs. */
 const writtenIdArbitrary = fc.oneof(
@@ -47,19 +50,27 @@ const writtenIdArbitrary = fc.oneof(
     .map(([uuid, length, tail]) => `${uuid.slice(0, length)}${tail}`),
 );
 
-test.prop([
-  writtenIdArbitrary.filter(
-    (written) => !readsAsShortId(written) && !isUuid(written),
-  ),
-  fc.array(fc.uuid(), { minLength: 1, maxLength: 12 }),
-])(
-  "no ID a create may use is ever a later element's short ID",
-  (written, storedIds) => {
-    const assigned = shortElementIdsOf([
-      { net: netOf(storedIds), source: "read" },
-    ]);
-    for (const storedId of storedIds)
-      expect(assigned.shortOf(storedId)).not.toBe(written);
-    expect(assigned.storedOf(written)).toBeUndefined();
-  },
-);
+test("no ID a create may use is ever a later element's short ID", () => {
+  fc.assert(
+    fc.property(
+      writtenIdArbitrary.filter(
+        (written) => !readsAsShortId(written) && !isUuid(written),
+      ),
+      fc.array(fc.uuid(), { minLength: 1, maxLength: 12 }),
+      (written, storedIds) => {
+        const assigned = shortElementIdsOf([
+          { net: netOf(storedIds), source: "read" },
+        ]);
+        return (
+          assigned.storedOf(written) === undefined &&
+          storedIds.every((storedId) => assigned.shortOf(storedId) !== written)
+        );
+      },
+    ),
+  );
+  // Nothing above is vacuous: a short ID is refused, a descriptive name is not.
+  expect([readsAsShortId("804f"), readsAsShortId("place-intake")]).toEqual([
+    true,
+    false,
+  ]);
+});

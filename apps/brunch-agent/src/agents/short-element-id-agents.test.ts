@@ -229,11 +229,12 @@ const mountAgent = async (
   mounted.tools.clear();
   mounted.issued.length = 0;
   if (kind === "petrinaut") {
-    const { PetrinautAgent } = await import("./petrinaut/agent.ts");
-    PetrinautAgent({ id: crypto.randomUUID() });
+    const { PetrinautAgent: renderAgent } =
+      await import("./petrinaut/agent.ts");
+    renderAgent({ id: crypto.randomUUID() });
   } else {
-    const { HashAgent } = await import("./hash/agent.ts");
-    HashAgent({ id: crypto.randomUUID() });
+    const { HashAgent: renderAgent } = await import("./hash/agent.ts");
+    renderAgent({ id: crypto.randomUUID() });
   }
   const [projection] = mounted.projections as ContextProjection[];
   if (!projection) throw new Error("No context projection was mounted.");
@@ -337,13 +338,15 @@ describe.each(agentKinds)("the %s agent's arc addresses", (kind) => {
     "ledger_commit folds an arc address with $form to the stored arc ID, with no note",
     async ({ written }) => {
       const { receipt, folded } = await commitOn(kind, [written]);
-      expect(receipt.status).toBe("recorded");
-      if (receipt.status !== "recorded") return;
-      expect(receipt.notes ?? []).toEqual([]);
+      expect(receipt).toMatchObject({ status: "recorded" });
+      expect(receipt.status === "recorded" && (receipt.notes ?? [])).toEqual(
+        [],
+      );
       expect(folded).toEqual([{ id: storedArc }]);
-      if (written === storedArc)
-        expect(receipt).not.toHaveProperty("resolvedElementIds");
-      else expect(receipt.resolvedElementIds).toEqual({ [written]: storedArc });
+      // A map records only what resolved: nothing for an address written whole.
+      expect(
+        receipt.status === "recorded" ? receipt.resolvedElementIds : null,
+      ).toEqual(written === storedArc ? undefined : { [written]: storedArc });
     },
   );
 
