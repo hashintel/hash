@@ -51,6 +51,15 @@ export const useGuidance = (
   useTool(createOfferAnswersTool(readHistory));
   return {
     system: system.trim(),
-    createQueryBasisTool,
+    createQueryBasisTool: (
+      options: Omit<
+        Parameters<typeof createQueryBasisTool>[0],
+        "shortElementIdsOf"
+      >,
+    ) =>
+      createQueryBasisTool({
+        ...options,
+        shortElementIdsOf: shortElementIdsIn,
+      }),
   };
 };
