@@ -11,6 +11,10 @@ import {
   browserExecutedTools,
   browserToolFacts,
 } from "../../petrinaut/browser-executed-tools";
+import {
+  resolveElementReferences,
+  storedIdIn,
+} from "../../petrinaut/element-references";
 
 import type { BrunchConnection, BrunchFetch } from "../brunch-flue-client";
 import type { FlueClient } from "@flue/sdk";
@@ -122,10 +126,19 @@ export const createInBandBrowserCalls = (
       !inputParser
     )
       throw new Error("Browser call was not issued for this document.");
-    // Both sides parse, so ids compare converted whether or not the server
-    // that issued the call converts them.
+    // The model's call holds the short element IDs it wrote; the issued
+    // input holds what they resolved to. Both sides parse, so ids compare
+    // converted whether or not the server that issued the call converts them.
+    const admitted =
+      issued.resolvedElementIds === undefined
+        ? call.input
+        : resolveElementReferences({
+            toolName: call.toolName,
+            input: call.input,
+            storedOf: storedIdIn(issued.resolvedElementIds),
+          }).input;
     if (
-      canonicalContent(inputParser.parse(call.input)) !==
+      canonicalContent(inputParser.parse(admitted)) !==
       canonicalContent(inputParser.parse(issued.input))
     )
       throw new Error("Issued browser input does not match the admitted call.");

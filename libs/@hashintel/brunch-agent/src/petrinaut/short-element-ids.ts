@@ -1,0 +1,106 @@
+import { elementIds } from "./net-element-lookup";
+import { netElementKinds } from "./petrinaut-tool-effects";
+
+import type { NetStructure } from "./net-readers";
+
+const assignedIds = Symbol("assignedIds");
+
+/** The fewest characters of a stored ID a short ID takes. */
+const minimumLength = 4;
+
+/**
+ * The short ID each net element was first recorded under, in both directions.
+ * A short ID is the shortest prefix of the stored ID, of at least four
+ * characters, that no element assigned before it holds. An assignment is
+ * never revised and never reused, so an element keeps its short ID after it
+ * is removed, and no other element takes it.
+ */
+export interface ShortElementIds {
+  /** The short ID of a stored element ID; undefined for an ID no net result has held. */
+  readonly shortOf: (storedId: string) => string | undefined;
+  /** The stored ID a written reference names: an exact match on an assigned short ID, never a prefix search. */
+  readonly storedOf: (written: string) => string | undefined;
+  /** The net result that first held a stored element ID, by its tool call ID. */
+  readonly sourceOf: (storedId: string) => string | undefined;
+  /** The assignment itself, which only this module reads. */
+  readonly [assignedIds]: Assignment;
+}
+
+interface Assigned {
+  readonly short: string;
+  readonly source: string;
+}
+
+interface Assignment {
+  readonly byStored: ReadonlyMap<string, Assigned>;
+  readonly byShort: ReadonlyMap<string, string>;
+}
+
+const assignmentOf = (
+  byStored: ReadonlyMap<string, Assigned>,
+  byShort: ReadonlyMap<string, string>,
+): ShortElementIds => ({
+  shortOf: (storedId) => byStored.get(storedId)?.short,
+  storedOf: (written) => byShort.get(written),
+  sourceOf: (storedId) => byStored.get(storedId)?.source,
+  [assignedIds]: { byStored, byShort },
+});
+
+/** No element has a short ID yet. */
+export const noShortElementIds: ShortElementIds = assignmentOf(
+  new Map(),
+  new Map(),
+);
+
+/**
+ * The stored IDs of a net's elements, in `netElementKinds` order and then the
+ * net's order. An arc has no short ID of its own: its generated ID is shown
+ * with each of the IDs inside it shortened.
+ */
+const shortenableIds = (net: NetStructure): string[] =>
+  netElementKinds.flatMap((kind) =>
+    kind === "arc" ? [] : elementIds(net, kind),
+  );
+
+/**
+ * `assigned`, with each element of `net` it lacks added under the net result
+ * `source`. No earlier assignment changes.
+ */
+export const withElementsOf = (
+  assigned: ShortElementIds,
+  { net, source }: { readonly net: NetStructure; readonly source: string },
+): ShortElementIds => {
+  const held = assigned[assignedIds];
+  let byStored: Map<string, Assigned> | undefined;
+  let byShort: Map<string, string> | undefined;
+  for (const storedId of shortenableIds(net)) {
+    if ((byStored ?? held.byStored).has(storedId)) continue;
+    byStored ??= new Map(held.byStored);
+    byShort ??= new Map(held.byShort);
+    let length = Math.min(minimumLength, storedId.length);
+    while (length < storedId.length && byShort.has(storedId.slice(0, length)))
+      length += 1;
+    const short = storedId.slice(0, length);
+    byStored.set(storedId, { short, source });
+    byShort.set(short, storedId);
+  }
+  return byStored === undefined || byShort === undefined
+    ? assigned
+    : assignmentOf(byStored, byShort);
+};
+
+/** One recorded net result: the net it held and its tool call ID. */
+export interface RecordedNetResult {
+  readonly net: NetStructure;
+  readonly source: string;
+}
+
+/** The assignment over net results in canonical order. */
+export const shortElementIdsOf = (
+  results: Iterable<RecordedNetResult>,
+  assigned: ShortElementIds = noShortElementIds,
+): ShortElementIds => {
+  let current = assigned;
+  for (const result of results) current = withElementsOf(current, result);
+  return current;
+};

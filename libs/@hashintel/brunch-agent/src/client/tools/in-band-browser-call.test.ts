@@ -1,12 +1,19 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { brunchTools, canonicalContent } from "@hashintel/brunch-agent";
+import {
+  createJsonDocHandle,
+  createPetrinaut,
+  getArcEndpoint,
+} from "@hashintel/petrinaut-core";
 
+import { executePetrinautAiMutation } from "../../ui/chat/ai-assistant-panel/apply-petrinaut-ai-mutation";
 import { executeSetNetTitle } from "../../ui/chat/ai-assistant-panel/editor-commands";
 import {
   summarizePetrinautAiToolCall,
   toPetrinautAiToolOutput,
 } from "../../ui/chat/ai-assistant-panel/tool-summaries";
+import { createTestEditorApi } from "../../ui/chat/testing/create-test-editor-api";
 import { createInBandBrowserCalls } from "./in-band-browser-call";
 
 import type { FlueClient } from "@flue/sdk";
@@ -482,4 +489,145 @@ test("a HASH entity read whose host tool throws is reported failed", async () =>
     "http://brunch.local/agents/petrinaut/instance/browser-calls/read/fail",
   ]);
   expect(posted[0]?.body).toMatchObject({ disposition: "failed" });
+});
+
+const arcIds = {
+  place: "804f5a1e-0000-4000-8000-000000000001",
+  transition: "622c0d3a-0000-4000-8000-000000000002",
+};
+
+const runIssuedArc = async (issued: {
+  readonly input: unknown;
+  readonly resolvedElementIds?: Record<string, string>;
+}) => {
+  const executed: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (_url, init) =>
+      init?.method === "POST"
+        ? new Response(null, { status: 200 })
+        : Response.json({
+            capability: "capability",
+            binding: canonicalContent(binding),
+            toolName: "addArc",
+            ...issued,
+          }),
+    ),
+  );
+  const calls = createInBandBrowserCalls({
+    client: Promise.resolve({
+      url: "http://brunch.local/agents/petrinaut/instance",
+    } as FlueClient),
+    actorKey: "owner",
+    binding,
+    metadataFor: () => undefined,
+    prepareInput: () => {},
+    admit: async () => ({ admitted: true }),
+    acceptsRevision: () => true,
+  });
+  await calls.run(
+    {
+      toolCallId: "call",
+      toolName: "addArc",
+      input: {
+        transitionId: "622c",
+        arcDirection: "input",
+        placeId: "804f",
+        weight: 1,
+      },
+      signal: new AbortController().signal,
+    },
+    async (issuedInput) => {
+      executed.push(issuedInput);
+      return { applied: true };
+    },
+  );
+  return executed;
+};
+
+test("a call written with short element IDs matches the issued call holding what they resolved to, and the editor applies the stored IDs", async () => {
+  const issuedInput = {
+    transitionId: arcIds.transition,
+    arcDirection: "input",
+    placeId: arcIds.place,
+    weight: 1,
+  } as const;
+  const [executed] = await runIssuedArc({
+    input: issuedInput,
+    resolvedElementIds: { "622c": arcIds.transition, "804f": arcIds.place },
+  });
+  expect(executed).toEqual(issuedInput);
+
+  const instance = createPetrinaut({
+    document: createJsonDocHandle({
+      initial: {
+        places: [
+          {
+            id: arcIds.place,
+            name: "Queue",
+            colorId: null,
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          },
+        ],
+        transitions: [
+          {
+            id: arcIds.transition,
+            name: "Serve",
+            inputArcs: [],
+            outputArcs: [],
+            lambdaType: "predicate",
+            lambdaCode: "",
+            transitionKernelCode: "",
+            x: 100,
+            y: 0,
+          },
+        ],
+        types: [],
+        parameters: [],
+        differentialEquations: [],
+      },
+    }),
+  });
+  expect(
+    executePetrinautAiMutation({
+      aiToolCall: { toolName: "addArc", input: issuedInput },
+      getDefinition: () => instance.definition.get(),
+      edit: createTestEditorApi(instance).document.edit,
+    }),
+  ).toMatchObject({ applied: true });
+  expect(
+    instance.definition
+      .get()
+      .transitions[0]?.inputArcs.map((arc) => getArcEndpoint(arc)),
+  ).toEqual([{ kind: "place", placeId: arcIds.place }]);
+  instance.dispose();
+});
+
+test("a call whose short element IDs resolve to other elements than the issued call's is refused", async () => {
+  await expect(
+    runIssuedArc({
+      input: {
+        transitionId: arcIds.transition,
+        arcDirection: "input",
+        placeId: arcIds.place,
+        weight: 1,
+      },
+      resolvedElementIds: {
+        "622c": arcIds.transition,
+        "804f": "aaaa0000-0000-4000-8000-000000000003",
+      },
+    }),
+  ).rejects.toThrow("Issued browser input does not match the admitted call.");
+  await expect(
+    runIssuedArc({
+      input: {
+        transitionId: arcIds.transition,
+        arcDirection: "input",
+        placeId: arcIds.place,
+        weight: 1,
+      },
+    }),
+  ).rejects.toThrow("Issued browser input does not match the admitted call.");
 });

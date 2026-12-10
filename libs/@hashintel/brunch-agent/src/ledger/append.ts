@@ -10,6 +10,8 @@ import {
 import { originSchema } from "./shared/epistemics";
 import { entityIdGrammar } from "./shared/references";
 
+import type { ResolvedElementIds } from "../petrinaut/resolved-element-ids";
+
 const entityUpdateRouteSchema = v.pipe(
   v.string(),
   v.regex(new RegExp(`^entity/update/${entityIdGrammar}$`)),
@@ -156,15 +158,25 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isList = (value: unknown): value is unknown[] => Array.isArray(value);
 
-const readRecordedAddress = (address: unknown): unknown => {
+const readRecordedAddress = (
+  address: unknown,
+  resolved: ResolvedElementIds | undefined,
+): unknown => {
   if (!isRecord(address)) {
     return address;
   }
   const { kind: _kind, ...rest } = address;
-  return rest;
+  return typeof rest.id === "string" &&
+    resolved !== undefined &&
+    Object.hasOwn(resolved, rest.id)
+    ? { ...rest, id: resolved[rest.id] }
+    : rest;
 };
 
-const readRecordedEntry = (entry: unknown): unknown => {
+const readRecordedEntry = (
+  entry: unknown,
+  resolved: ResolvedElementIds | undefined,
+): unknown => {
   if (!isList(entry)) {
     return entry;
   }
@@ -176,7 +188,9 @@ const readRecordedEntry = (entry: unknown): unknown => {
         route,
         {
           ...payload,
-          netElements: payload.netElements.map(readRecordedAddress),
+          netElements: payload.netElements.map((address) =>
+            readRecordedAddress(address, resolved),
+          ),
         },
         ...rest,
       ]
@@ -191,11 +205,21 @@ const readRecordedEntry = (entry: unknown): unknown => {
  * one is recorded as if it had not, and conversations recorded while
  * addresses carried a kind still fold. Takes whatever was written, so it
  * reads no more of the shape than those addresses and leaves the rest for the
- * schema to judge.
+ * schema to judge. A recorded commit that used short element IDs carries
+ * what they resolved to in its receipt; with that map, each address it
+ * resolved reads as the stored ID.
  */
-export const readRecordedLedgerAppend = (input: unknown): unknown =>
+export const readRecordedLedgerAppend = (
+  input: unknown,
+  resolved?: ResolvedElementIds,
+): unknown =>
   isRecord(input) && isList(input.entries)
-    ? { ...input, entries: input.entries.map(readRecordedEntry) }
+    ? {
+        ...input,
+        entries: input.entries.map((entry) =>
+          readRecordedEntry(entry, resolved),
+        ),
+      }
     : input;
 
 /**

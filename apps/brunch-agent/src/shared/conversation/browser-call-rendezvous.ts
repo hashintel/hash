@@ -9,6 +9,7 @@ import type {
   BrowserCallLeaseBody,
   BrowserCallResultBody,
   ClientToolResult,
+  ResolvedElementIds,
 } from "@hashintel/brunch-agent";
 
 /**
@@ -36,6 +37,8 @@ interface IssuedCall {
   readonly capability: string;
   /** The document revision the model last saw; the browser refuses a change from any other. */
   readonly expectedRevision?: string;
+  /** What the model's short element IDs resolved to; the browser applies it to the model's call. */
+  readonly resolvedElementIds?: ResolvedElementIds;
   readonly result: PromiseWithResolvers<ClientToolResult>;
   readonly signal?: AbortSignal;
   deadline: number;
@@ -132,6 +135,7 @@ export const issueBrowserCall = (
     readonly binding: string;
     readonly canonicalInput: unknown;
     readonly expectedRevision?: string;
+    readonly resolvedElementIds?: ResolvedElementIds;
     readonly signal?: AbortSignal;
   },
 ): Promise<ClientToolResult> => {
@@ -149,6 +153,9 @@ export const issueBrowserCall = (
     ...(input.expectedRevision === undefined
       ? {}
       : { expectedRevision: input.expectedRevision }),
+    ...(input.resolvedElementIds === undefined
+      ? {}
+      : { resolvedElementIds: input.resolvedElementIds }),
     result,
     signal: input.signal,
     deadline: Date.now() + leaseMs,
@@ -205,6 +212,9 @@ export const claimBrowserCall = (
     ...(entry.expectedRevision === undefined
       ? {}
       : { expectedRevision: entry.expectedRevision }),
+    ...(entry.resolvedElementIds === undefined
+      ? {}
+      : { resolvedElementIds: entry.resolvedElementIds }),
   };
 };
 

@@ -1,6 +1,11 @@
 import * as v from "valibot";
 import { z } from "zod";
 
+import {
+  type ResolvedElementIds,
+  resolvedElementIdsSchema,
+} from "../petrinaut/resolved-element-ids";
+
 /**
  * `z.json()`, except that an object property may be `undefined`: what
  * `JSON.stringify` carries without loss, dropping only those properties.
@@ -36,11 +41,23 @@ export type ClientToolResult = Readonly<
   readonly toolName: string;
 };
 
-/** How the server records a settled browser result as the tool's output in history. */
+/**
+ * How the server records a settled browser result as the tool's output in
+ * history. `resolvedElementIds` is the server's, not the browser's: what the
+ * call's short element IDs resolved to, present only when it used any.
+ */
 export type BrowserToolEnvelope = Pick<
   ClientToolResult,
   "output" | "metadata"
-> & { readonly brunchBrowserResult: true };
+> & {
+  readonly brunchBrowserResult: true;
+  readonly resolvedElementIds?: ResolvedElementIds;
+};
+
+const browserToolEnvelopeSchema = v.object({
+  ...browserToolResultSchema.entries,
+  resolvedElementIds: v.optional(resolvedElementIdsSchema),
+});
 
 /** The settled browser-tool envelope a recorded tool output holds, if it is one. */
 export const browserToolEnvelopeOf = (
@@ -56,7 +73,7 @@ export const browserToolEnvelopeOf = (
     )
   )
     return undefined;
-  const parsed = v.safeParse(browserToolResultSchema, value);
+  const parsed = v.safeParse(browserToolEnvelopeSchema, value);
   return parsed.success
     ? { brunchBrowserResult: true, ...parsed.output }
     : undefined;

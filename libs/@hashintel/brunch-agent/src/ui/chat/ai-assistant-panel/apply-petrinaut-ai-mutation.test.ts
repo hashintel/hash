@@ -425,3 +425,76 @@ describe("applyPetrinautAiMutation", () => {
     instance.dispose();
   });
 });
+
+describe("a create whose ID the document already holds", () => {
+  const placeInput = (id: string) => ({
+    id,
+    name: "Queue",
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 10,
+    y: 20,
+  });
+
+  test("is refused, naming the element that holds it, and leaves the document unchanged", () => {
+    const instance = createPetrinaut({
+      document: createJsonDocHandle({ initial: definition }),
+    });
+    const { edit } = documentOf(instance);
+    const execute = (
+      aiToolCall: Parameters<
+        typeof executePetrinautAiMutation
+      >[0]["aiToolCall"],
+    ) =>
+      executePetrinautAiMutation({
+        aiToolCall,
+        getDefinition: () => instance.definition.get(),
+        edit,
+      });
+
+    expect(
+      execute({ toolName: "addPlace", input: placeInput("queue") }),
+    ).toMatchObject({ applied: true });
+    const afterFirst = instance.definition.get();
+
+    expect(
+      execute({ toolName: "addPlace", input: placeInput("queue") }),
+    ).toEqual({
+      applied: false,
+      reason:
+        'The ID queue is already held by the place "Queue". Give the new element an ID of its own.',
+    });
+    expect(
+      execute({
+        toolName: "addPlace",
+        input: placeInput(toPetrinautId("crew")),
+      }),
+    ).toEqual({
+      applied: false,
+      reason: `The ID ${toPetrinautId("crew")} is already held by the place "Crew". Give the new element an ID of its own.`,
+    });
+    expect(
+      execute({
+        toolName: "addTransition",
+        input: {
+          id: "crew",
+          name: "Dispatch",
+          inputArcs: [],
+          outputArcs: [],
+          lambdaType: "predicate",
+          lambdaCode: "",
+          transitionKernelCode: "",
+          x: 0,
+          y: 0,
+        },
+      }),
+    ).toEqual({
+      applied: false,
+      reason:
+        'The ID crew is already held by the place "Crew". Give the new element an ID of its own.',
+    });
+    expect(instance.definition.get()).toBe(afterFirst);
+
+    instance.dispose();
+  });
+});

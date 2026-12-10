@@ -5,6 +5,11 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
+import { createdIdOf } from "../../../petrinaut/element-references";
+import {
+  nameHoldingId,
+  netElementLookupOf,
+} from "../../../petrinaut/net-element-lookup";
 import {
   type AiToolCall,
   type AiToolOutput,
@@ -26,6 +31,24 @@ type PetrinautAiMutationCall = Extract<
 >;
 
 /**
+ * Why a create may not apply: the ID it gives its new element is already
+ * held by an element of the document, of any kind. Petrinaut stores the ID a
+ * create gives without checking it against the net, and two elements sharing
+ * an ID would make every later reference to it name both.
+ */
+const duplicateIdRefusal = (
+  aiToolCall: PetrinautAiMutationCall,
+  definition: SDCPN,
+): string | undefined => {
+  const created = createdIdOf(aiToolCall.toolName, aiToolCall.input);
+  if (created === undefined) return undefined;
+  const [held] = netElementLookupOf(definition)({ id: created });
+  if (held === undefined) return undefined;
+  const name = nameHoldingId(definition, held.id);
+  return `The ID ${created} is already held by the ${held.kind}${name === undefined ? "" : ` ${JSON.stringify(name)}`}. Give the new element an ID of its own.`;
+};
+
+/**
  * Execute one canonical mutation while Petrinaut owns its no-op detection and
  * model-facing output. Hosts may observe around this synchronous boundary,
  * but do not need a full editor instance to use it. An edit the plugin API
@@ -45,6 +68,11 @@ export const executePetrinautAiMutation = ({
 
   if (!Object.hasOwn(mutationActionInputSchemas, aiToolCall.toolName)) {
     throw new Error(`Unsupported Petrinaut mutation: ${aiToolCall.toolName}`);
+  }
+
+  const duplicate = duplicateIdRefusal(aiToolCall, definition);
+  if (duplicate !== undefined) {
+    return { applied: false, reason: duplicate };
   }
 
   const summary = summarizePetrinautAiToolCall(aiToolCall, { definition });

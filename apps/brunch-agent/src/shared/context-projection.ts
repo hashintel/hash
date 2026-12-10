@@ -3,6 +3,7 @@ import {
   browserToolEnvelopeOf,
   browserToolFacts,
   brunchSignals,
+  brunchTools,
   parsePetrinautUserMessageBody,
   petrinautContextualUserMessageBody,
   withoutLedgerCommentsVersionLoad,
@@ -15,7 +16,10 @@ import type {
   ContextProjectionEntry,
   ContextProjectionMessage,
 } from "@flue/runtime";
-import type { BrowserToolEnvelope } from "@hashintel/brunch-agent";
+import type {
+  BrowserToolEnvelope,
+  ShortElementIds,
+} from "@hashintel/brunch-agent";
 
 const browserEnvelope = (
   message: ContextProjectionMessage,
@@ -153,9 +157,100 @@ const projectCommentSignal = (
   };
 };
 
+/** The text parts of a tool result, each mapped by `mapText`. */
+const withToolResultText = (
+  entry: ContextProjectionEntry,
+  mapText: (text: string) => string,
+): ContextProjectionEntry => {
+  const { message } = entry;
+  if (message.role !== "toolResult") return entry;
+  const content = message.content.map((part) => {
+    if (part.type !== "text") return part;
+    const text = mapText(part.text);
+    return text === part.text ? part : { ...part, text };
+  });
+  return content.every((part, index) => part === message.content[index])
+    ? entry
+    : { ...entry, message: { ...message, content } };
+};
+
+/**
+ * What a commit's short element IDs resolved to is host data: the model sees
+ * its receipt without it.
+ */
+const projectCommitReceipt = (
+  entry: ContextProjectionEntry,
+): ContextProjectionEntry => {
+  const { message } = entry;
+  if (
+    message.role !== "toolResult" ||
+    message.toolName !== brunchTools.ledgerCommit
+  )
+    return entry;
+  return withToolResultText(entry, (text) => {
+    let receipt: unknown;
+    try {
+      receipt = JSON.parse(text);
+    } catch {
+      return text;
+    }
+    if (
+      typeof receipt !== "object" ||
+      receipt === null ||
+      !("resolvedElementIds" in receipt)
+    )
+      return text;
+    const { resolvedElementIds: _resolved, ...shown } = receipt;
+    return JSON.stringify(shown);
+  });
+};
+
+const storedIdPattern =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu;
+
+/**
+ * Every tool result's text with each stored element ID shown as its short
+ * ID; a UUID that is not an element ID is left. An entry shows only the short
+ * IDs assigned by net results at or before it, or before the request's
+ * entries begin, so its text is the same on every later request: a provider
+ * caches the prompt's prefix only while it is unchanged. The model's own
+ * calls are left as it wrote them.
+ */
+const showShortElementIds = (
+  entries: readonly ContextProjectionEntry[],
+  assigned: ShortElementIds,
+): readonly ContextProjectionEntry[] => {
+  const resultIndex = new Map<string, number>();
+  for (const [index, { message }] of entries.entries())
+    if (message.role === "toolResult")
+      resultIndex.set(message.toolCallId, index);
+  return entries.map((entry, index) =>
+    withToolResultText(entry, (text) =>
+      text.replace(storedIdPattern, (storedId) => {
+        const short = assigned.shortOf(storedId);
+        const source = assigned.sourceOf(storedId);
+        const assignedAt =
+          source === undefined ? undefined : resultIndex.get(source);
+        return short === undefined ||
+          (assignedAt !== undefined && assignedAt > index)
+          ? storedId
+          : short;
+      }),
+    ),
+  );
+};
+
 export type BrunchContextProjectionOptions = {
   /** Receives exactly the canonical entries of the model's next request. */
   observe?: (entries: readonly ContextProjectionEntry[]) => void;
+  /**
+   * The conversation's short element IDs for the model's next request, from
+   * exactly its canonical entries. When given, every tool result shows each
+   * stored element ID as its short ID.
+   */
+  shortElementIds?: (
+    entries: readonly ContextProjectionEntry[],
+  ) => ShortElementIds;
 };
 
 /**
@@ -167,19 +262,21 @@ export const createBrunchContextProjection =
   (entries) => {
     options.observe?.(entries);
     const readBackIndex = readBackEntryIndex(entries);
-    return entries.map((entry, entryIndex) => {
+    const projected = entries.map((entry, entryIndex) => {
       switch (entry.message.role) {
         case "user":
           return projectUserBody(entry);
         case "signal":
           return projectCommentSignal(entry);
         default:
-          return projectInBandBrowserResult(
-            entry,
-            entryIndex === readBackIndex,
+          return projectCommitReceipt(
+            projectInBandBrowserResult(entry, entryIndex === readBackIndex),
           );
       }
     });
+    return options.shortElementIds
+      ? showShortElementIds(projected, options.shortElementIds(entries))
+      : projected;
   };
 
 export const projectBrunchContext = createBrunchContextProjection();

@@ -14,6 +14,8 @@ import {
   readRecordedLedgerAppend,
   renderLedgerMarkdown,
   ledgerAppendSchema,
+  resolveElementReferences,
+  type ShortElementIds,
 } from "@hashintel/brunch-agent";
 
 export const commitToolDescription =
@@ -85,6 +87,31 @@ const ledgerCommitInputs = new WeakMap<
   typeof ledgerAppendSchema,
   LedgerCommitInput
 >();
+const shortIdLedgerCommitInputs = new WeakMap<
+  typeof ledgerAppendSchema,
+  LedgerCommitInput
+>();
+
+/** How the append schema describes a net element address's ID. */
+const addressIdDescription =
+  "The ID you gave the element when you created it, or for an element you did not create the ID from an inspection; never a display name or Ledger entity ID.";
+
+/** How a model that names existing elements by short ID is told the same. */
+const shortAddressIdDescription =
+  "The element's short ID (the first characters of its UUID) as tool results and net reads show it; never a display name or Ledger entity ID.";
+
+/** `jsonSchema` with a net element address's ID described as a short ID. */
+const withShortAddressIds = (jsonSchema: JsonSchema): JsonSchema => {
+  const reword = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(reword);
+    if (typeof value === "object" && value !== null)
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, reword(item)]),
+      );
+    return value === addressIdDescription ? shortAddressIdDescription : value;
+  };
+  return reword(jsonSchema) as JsonSchema;
+};
 
 /**
  * `ledger_commit`'s input as Flue takes a native schema: the model is shown
@@ -99,16 +126,23 @@ const ledgerCommitInputs = new WeakMap<
  */
 export const ledgerCommitInputSchemaWith = ({
   appendSchema,
+  shortElementIds = false,
 }: {
   appendSchema: typeof ledgerAppendSchema;
+  /** Whether the model names net elements by the short IDs results show. */
+  shortElementIds?: boolean;
 }): LedgerCommitInput => {
-  const cached = ledgerCommitInputs.get(appendSchema);
+  const inputs = shortElementIds
+    ? shortIdLedgerCommitInputs
+    : ledgerCommitInputs;
+  const cached = inputs.get(appendSchema);
   if (cached) {
     return cached;
   }
-  const { $schema: _schema, ...shown } = toJsonSchema(appendSchema, {
+  const { $schema: _schema, ...derived } = toJsonSchema(appendSchema, {
     errorMode: "ignore",
   });
+  const shown = shortElementIds ? withShortAddressIds(derived) : derived;
   const standard = appendSchema["~standard"];
   const input: LedgerCommitInput = {
     "~standard": {
@@ -117,7 +151,7 @@ export const ledgerCommitInputSchemaWith = ({
       jsonSchema: { input: () => shown, output: () => shown },
     },
   };
-  ledgerCommitInputs.set(appendSchema, input);
+  inputs.set(appendSchema, input);
   return input;
 };
 
@@ -144,32 +178,58 @@ const recordedInputOf = (history: LedgerHistory, toolCallId: string) =>
  * The durable `ledger_commit` over this agent's Ledger. An agent may describe
  * its entries with its own `ledgerAppendSchemaWith` schema.
  */
-export const createLedgerCommitTool = (
-  readHistory: () => Promise<LedgerHistory>,
+export const createLedgerCommitTool = <History extends LedgerHistory>(
+  readHistory: () => Promise<History>,
   appendSchema: typeof ledgerAppendSchema = ledgerAppendSchema,
+  {
+    shortElementIdsOf,
+  }: {
+    /**
+     * The conversation's short element IDs as its history assigns them.
+     * When given, the model addresses net elements by short ID, and each
+     * address is resolved to the stored ID before the commit is prepared;
+     * the receipt records what they resolved to.
+     */
+    readonly shortElementIdsOf?: (history: History) => ShortElementIds;
+  } = {},
 ) =>
   defineTool({
     name: brunchTools.ledgerCommit,
     description: commitToolDescription,
-    input: ledgerCommitInputSchemaWith({ appendSchema }),
+    input: ledgerCommitInputSchemaWith({
+      appendSchema,
+      shortElementIds: shortElementIdsOf !== undefined,
+    }),
     output: ledgerAppendOutputSchema,
     durable: true,
     async run({ data, toolCallId, signal }) {
       const history = await readHistory();
       signal?.throwIfAborted();
+      const { input, resolved } = shortElementIdsOf
+        ? resolveElementReferences({
+            toolName: brunchTools.ledgerCommit,
+            input: data,
+            storedOf: shortElementIdsOf(history).storedOf,
+          })
+        : { input: data, resolved: {} };
       const prepared = prepareAppend({
         history,
         toolCallId,
-        entries: data.entries,
+        // The walk changes only address IDs, which the schema took as strings.
+        entries: (input as typeof data).entries,
       });
       const dropped = droppedAddressKinds(recordedInputOf(history, toolCallId));
-      const output =
+      const noted =
         prepared.status === "recorded" && dropped > 0
           ? {
               ...prepared,
               notes: [...(prepared.notes ?? []), droppedKindsNote(dropped)],
             }
           : prepared;
+      const output =
+        noted.status === "recorded" && Object.keys(resolved).length > 0
+          ? { ...noted, resolvedElementIds: resolved }
+          : noted;
       return {
         output,
         // Ends the turn only when every call of the step terminates. Before the
@@ -213,11 +273,12 @@ export const createLedgerCompileTool = (
   });
 
 /** `ledger_commit` and the Ledger map over this agent's Ledger, the map under `queryName`. */
-export const createLedgerTools = (
-  readHistory: () => Promise<LedgerHistory>,
+export const createLedgerTools = <History extends LedgerHistory>(
+  readHistory: () => Promise<History>,
   appendSchema?: typeof ledgerAppendSchema,
   queryName?: string,
+  commitOptions?: Parameters<typeof createLedgerCommitTool<History>>[2],
 ) => [
-  createLedgerCommitTool(readHistory, appendSchema),
+  createLedgerCommitTool(readHistory, appendSchema, commitOptions),
   createLedgerCompileTool(readHistory, queryName),
 ];

@@ -8,6 +8,7 @@
  */
 
 import {
+  useAgentStart,
   useContextProjection,
   useDelivery,
   useInitialData,
@@ -37,6 +38,7 @@ import {
   createNetViewTracker,
   expectedNetRevision,
 } from "../../shared/conversation/net-freshness.ts";
+import { createShortElementIdTracker } from "../../shared/conversation/short-element-ids.ts";
 import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
@@ -58,6 +60,7 @@ const chatModelOptions = {
 
 /** Instance IDs are unique only within an agent name, so each copy keeps its own. */
 const netViewTracker = createNetViewTracker();
+const shortElementIdTracker = createShortElementIdTracker();
 
 export function PetrinautAgent({ id }: AgentProps) {
   const initialData = useInitialData<SdcpnInitialData>();
@@ -77,6 +80,7 @@ export function PetrinautAgent({ id }: AgentProps) {
   useContextProjection(
     createBrunchContextProjection({
       observe: (entries) => netViewTracker.observe(id, entries),
+      shortElementIds: (entries) => shortElementIdTracker.observe(id, entries),
     }),
   );
   // Agent-local acquisition of this already-authorized instance's public history.
@@ -91,6 +95,13 @@ export function PetrinautAgent({ id }: AgentProps) {
         ),
     }).history();
   };
+  // The projection sees the request's entries, which after compaction lack
+  // the earliest net results; the first delivery this process sees starts
+  // its short element IDs from canonical history instead.
+  useAgentStart(async () => {
+    if (initialData && !shortElementIdTracker.has(id))
+      shortElementIdTracker.seed(id, await history());
+  });
   const { system, createQueryBasisTool } = useGuidance(
     CHAT_MODEL_SPECIFIER,
     chatModelOptions,
@@ -110,11 +121,13 @@ export function PetrinautAgent({ id }: AgentProps) {
                 "Experiment draft requires a prior canonical net read.",
               );
           },
+          history,
           executeBrowserTool: async ({
             toolName,
             input,
             toolCallId,
             signal,
+            resolvedElementIds,
           }) => {
             const expected = browserToolFacts(toolName).requiresFreshView
               ? expectedNetRevision(
@@ -135,6 +148,9 @@ export function PetrinautAgent({ id }: AgentProps) {
               ...(expected === undefined
                 ? {}
                 : { expectedRevision: expected.revision }),
+              ...(resolvedElementIds === undefined
+                ? {}
+                : { resolvedElementIds }),
               signal,
             });
           },
