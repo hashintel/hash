@@ -415,7 +415,7 @@ impl Display for Ident<'_> {
 ///
 /// assert_eq!(path, T![::core::math::add]);
 /// assert_matches!(path, T![::core::math::add]);
-/// assert_matches!(path, T![::core::cmp::eq]);
+/// assert!(!matches!(path, T![::core::cmp::eq]));
 /// ```
 #[expect(
     clippy::min_ident_chars,
