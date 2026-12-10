@@ -26,19 +26,22 @@ vi.mock("./send-email-action/get-email-transporter.js", () => ({
 }));
 
 const currentContext = vi.hoisted(() => vi.fn());
+const captureException = vi.hoisted(() => vi.fn());
 
 vi.mock("@temporalio/activity", () => ({
   Context: { current: currentContext },
 }));
+vi.mock("@sentry/node", () => ({ captureException }));
 
 const temporalClient = {};
 let cancellation: AbortController;
 let warnLog: ReturnType<typeof vi.fn>;
+let errorLog: ReturnType<typeof vi.fn>;
 
 const onAttempt = (attempt: number) =>
   currentContext.mockReturnValue({
     info: { attempt, workflowExecution: { workflowId: "flow-run" } },
-    log: { warn: warnLog },
+    log: { warn: warnLog, error: errorLog },
     heartbeat: vi.fn(),
     cancellationSignal: cancellation.signal,
   });
@@ -52,6 +55,8 @@ beforeEach(() => {
   vi.mocked(getEmailTransporter).mockReset().mockReturnValue({ sendMail });
   cancellation = new AbortController();
   warnLog = vi.fn();
+  errorLog = vi.fn();
+  captureException.mockReset();
   onAttempt(1);
   vi.mocked(getTemporalClient)
     .mockReset()
@@ -219,21 +224,23 @@ describe("sendEmailAction", () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 
-  it("fails without sending when the allowance store is unavailable", async () => {
+  it("sends and reports the error when the allowance store is unavailable", async () => {
     const redisError = Object.assign(
       new Error("connect ECONNREFUSED 10.0.0.5:6379"),
       { code: "ECONNREFUSED" },
     );
     vi.mocked(reserveEmailSend).mockRejectedValue(redisError);
-    await expect(run()).resolves.toMatchObject({
-      code: StatusCode.Unavailable,
-      message: "The email could not be sent. Try again later.",
-    });
-    expect(warnLog).toHaveBeenCalledWith(
-      "Flow email allowance could not be reserved",
-      { errorName: "Error", errorCode: "ECONNREFUSED" },
+    await expect(run()).resolves.toEqual(sent);
+    expect(captureException).toHaveBeenCalledExactlyOnceWith(redisError);
+    expect(errorLog).toHaveBeenCalledWith(
+      "Flow email allowance could not be reserved, sending without it",
+      {
+        errorName: "Error",
+        errorMessage: "connect ECONNREFUSED 10.0.0.5:6379",
+        errorCode: "ECONNREFUSED",
+      },
     );
-    expect(sendMail).not.toHaveBeenCalled();
+    expect(sendMail).toHaveBeenCalledOnce();
   });
 
   it("fails when the worker has no email transporter", async () => {

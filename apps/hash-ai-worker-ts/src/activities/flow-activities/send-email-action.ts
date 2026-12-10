@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/node";
 import { Context } from "@temporalio/activity";
 import { backOff } from "exponential-backoff";
 import escape from "lodash/escape.js";
@@ -32,12 +33,13 @@ const notSetUp = "This HASH instance isn't set up to send emails from flows.";
 
 const maxTries = 3;
 
-/** Safe error metadata for worker logs: omits raw messages that may contain hostnames, IPs, or env details. */
+/** Error details for worker logs. Run viewers only see the step's fixed failure messages. */
 const errorSummary = (error: unknown): Record<string, string | number> => {
   const summary: Record<string, string | number> = {};
 
-  if (error instanceof Error && error.name) {
+  if (error instanceof Error) {
     summary.errorName = error.name;
+    summary.errorMessage = error.message;
   }
 
   if (typeof error === "object" && error !== null) {
@@ -209,14 +211,12 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
         );
       }
     } catch (error) {
+      /* The limits slow down abuse, but a broken allowance store shouldn't stop every flow email. */
       cancellationSignal.throwIfAborted();
-      activity.log.warn(
-        "Flow email allowance could not be reserved",
+      Sentry.captureException(error);
+      activity.log.error(
+        "Flow email allowance could not be reserved, sending without it",
         errorSummary(error),
-      );
-      return failure(
-        StatusCode.Unavailable,
-        "The email could not be sent. Try again later.",
       );
     }
 

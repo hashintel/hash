@@ -266,7 +266,7 @@ The AI worker reads `HASH_EMAIL_TRANSPORTER`, `HASH_FLOW_EMAIL_SENDER` and the `
 
 For flow emails, SMTP uses implicit TLS on port 465 and requires STARTTLS on other ports. To use a plaintext server on a loopback address in development, set `SMTP_ALLOW_INSECURE_LOCAL=true` on the worker.
 
-The worker reserves capacity in shared Redis before each flow email. In any rolling hour it allows 60 send attempts per actor, 200 per web and 10 per recipient across the instance. Failed sends consume their reservation. Retries within the same activity attempt share it. A reset that sends again needs a new reservation. Configure the worker with `HASH_REDIS_HOST` and `HASH_REDIS_PORT`, and set `HASH_REDIS_ENCRYPTED_TRANSIT=true` when Redis requires TLS. If Redis is unavailable, the step fails before sending.
+The worker reserves capacity in shared Redis before each flow email. In any rolling hour it allows 60 send attempts per actor, 200 per web and 10 per recipient across the instance. Failed sends consume their reservation. Retries within the same activity attempt share it. A reset that sends again needs a new reservation. Configure the worker with `HASH_REDIS_HOST` and `HASH_REDIS_PORT`, and set `HASH_REDIS_ENCRYPTED_TRANSIT=true` when Redis requires TLS. If Redis is unavailable, the step reports the error to Sentry and sends without a reservation, so the limits don't apply until it's back.
 
 #### Postgres
 

@@ -40,22 +40,7 @@ export const reserveEmailSend = async ({
     process.env.HASH_REDIS_ENCRYPTED_TRANSIT === "true" ? "rediss" : "redis";
   const client = createRedisClient({
     url: `${protocol}://${host}:${port}`,
-    logger: {
-      debug: logger.debug,
-      error: (entry: unknown) => {
-        const errorMessage =
-          typeof entry === "object" &&
-          entry !== null &&
-          "errorMessage" in entry &&
-          typeof entry.errorMessage === "string"
-            ? entry.errorMessage
-            : undefined;
-        const errorName = errorMessage?.split(":")[0];
-        return logger.error("Flow email Redis connection failed", {
-          ...(errorName ? { errorName } : {}),
-        });
-      },
-    },
+    logger,
     socket: { connectTimeout: reservationTimeoutMs, reconnectStrategy: false },
   });
   const recipient = createHash("sha256").update(to.toLowerCase()).digest("hex");
