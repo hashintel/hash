@@ -150,12 +150,6 @@ export const personaEnvironment = (
   // An explicit empty value also overrides Vite env files on backend startup.
   // Historical campaign ledgers must not gate persona requests or resumed runs.
   loaded[brunchEnv.stepAAccounting] = "";
-  // The dev server sends waiting spans when its store closes on stop. A server
-  // that does not close in time is killed, and then only spans already sent
-  // arrive: the SDK's default 5 s span delay is longer than the seconds
-  // between a run's last turn settling and the stop; 200 ms sends them inside
-  // that gap.
-  loaded.OTEL_BSP_SCHEDULE_DELAY = "200";
   return loaded;
 };
 
