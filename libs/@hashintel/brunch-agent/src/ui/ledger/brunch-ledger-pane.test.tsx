@@ -1126,6 +1126,51 @@ test("finds what a selected element is stored on in the open net when history ne
   );
 });
 
+test("explains a selected element inside a component through the reflection naming the component", () => {
+  const openNet = emptyNet({
+    components: [
+      {
+        ...emptyNet({ places: [{ id: "tray", name: "Tray", colorId: null }] }),
+        id: "desk",
+        name: "Desk",
+      },
+    ],
+  }) as unknown as SDCPN;
+  const deskReflected = [
+    user("user-why", "Why does every desk have a tray?"),
+    assistant(
+      commit(
+        "ledger-desk",
+        {},
+        [
+          [
+            "reflection/create",
+            {
+              text: "Each desk keeps its own tray of waiting forms.",
+              netElements: [{ kind: "component", id: "desk" }],
+            },
+          ],
+        ],
+        ["r1"],
+      ),
+    ),
+  ];
+  render(
+    <BrunchLedgerPane
+      messages={deskReflected}
+      selection={[{ type: "place", id: "tray" }]}
+      openNet={{ get: () => openNet }}
+    />,
+  );
+  const item = within(selectionBasis()).getByRole("listitem");
+  expect(item.textContent).toContain(
+    "Each desk keeps its own tray of waiting forms.",
+  );
+  expect(item.textContent).toContain(
+    namedThroughNote({ kind: "component", name: "Desk" }),
+  );
+});
+
 test("shows the reflections of a mixed selection, then the turns that changed the rest", () => {
   render(
     <BrunchLedgerPane
