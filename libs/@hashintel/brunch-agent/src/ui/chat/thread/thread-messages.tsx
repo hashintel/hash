@@ -15,6 +15,7 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { HashIcon } from "@hashintel/ds-icons";
 
+import { promptToResend } from "../../conversation-runtime";
 import { ModelMarkdown } from "../ai-assistant-panel/ai-assistant-contents/shared/model-markdown";
 import { markdownStyle } from "./markdown-style";
 import { SentUsingVoiceMark } from "./sent-using-voice-mark";
@@ -42,7 +43,10 @@ import {
 } from "./thread-settings";
 import { ThreadWorkingRow } from "./work-status";
 
-import type { ThreadAssistantMessagePart } from "@assistant-ui/react";
+import type {
+  AssistantState,
+  ThreadAssistantMessagePart,
+} from "@assistant-ui/react";
 
 /**
  * A system note: the thread's own plain note with its text, or the host's
@@ -264,22 +268,36 @@ const CopyAnswer = () => {
 };
 
 /**
+ * Retry is offered under an answer whose prompt has text to send again, while
+ * no reply runs and the provider can resend one. The rule reads the prompt the
+ * provider's reload sends, so the two agree.
+ */
+const offersRetry = (state: AssistantState) =>
+  state.thread.capabilities.reload &&
+  !state.thread.isRunning &&
+  promptToResend(state.thread.messages, state.message.parentId) !== undefined;
+
+/** Sends the answer's prompt again through assistant-ui's reload. */
+const RetryAnswer = () => (
+  <ActionBarPrimitive.Reload asChild>
+    <Button
+      size="xs"
+      variant="ghost"
+      aria-label="Retry answer"
+      tooltip="Retry as a new turn"
+      prefix={<HashIcon name="rotate" size={14} />}
+    />
+  </ActionBarPrimitive.Reload>
+);
+
+/**
  * A finished answer's actions. Every answer draws them; the stylesheet shows
  * only the latest answer's, and keeps the others reachable by keyboard.
  */
 const AnswerActions = () => {
-  const { offersRetry, callbacks } = use(ThreadSettingsContext);
-  const aui = useAui();
-  const messageId = useAuiState((state) => state.message.id);
   const latestAnswer = useAuiState(
     (state) =>
       answersOf(state.thread.messages).latestAnswerId === state.message.id,
-  );
-  const retryable = useAuiState(
-    (state) =>
-      offersRetry &&
-      !state.thread.isRunning &&
-      answersOf(state.thread.messages).retryPrompts.has(state.message.id),
   );
   return (
     <ActionBarPrimitive.Root
@@ -288,21 +306,9 @@ const AnswerActions = () => {
       data-latest-answer={latestAnswer || undefined}
     >
       <CopyAnswer />
-      {retryable && (
-        <Button
-          size="xs"
-          variant="ghost"
-          aria-label="Retry answer"
-          tooltip="Retry as a new turn"
-          prefix={<HashIcon name="rotate" size={14} />}
-          onClick={() => {
-            const prompt = answersOf(
-              aui.thread().getState().messages,
-            ).retryPrompts.get(messageId);
-            if (prompt !== undefined) callbacks.current.onRetry?.(prompt);
-          }}
-        />
-      )}
+      <AuiIf condition={offersRetry}>
+        <RetryAnswer />
+      </AuiIf>
     </ActionBarPrimitive.Root>
   );
 };

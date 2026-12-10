@@ -62,11 +62,6 @@ export const tailStatusOf = (
 export type ThreadAnswers = {
   /** The last assistant message with a written answer. */
   readonly latestAnswerId: string | undefined;
-  /**
-   * The text of the user message each assistant message replied to, for those
-   * whose user message has text a send can use.
-   */
-  readonly retryPrompts: ReadonlyMap<string, string>;
 };
 
 const answersByMessages = new WeakMap<
@@ -81,20 +76,8 @@ const answersByMessages = new WeakMap<
 export const answersOf = (messages: readonly ThreadMessage[]) => {
   const cached = answersByMessages.get(messages);
   if (cached !== undefined) return cached;
-  let latestAnswerId: string | undefined;
-  let prompt: string | undefined;
-  const retryPrompts = new Map<string, string>();
-  for (const message of messages) {
-    if (message.role === "user") {
-      const text = textOf(message.content);
-      // A send refuses blank text, so Retry would do nothing with it.
-      prompt = text.trim() === "" ? undefined : text;
-    } else if (message.role === "assistant") {
-      if (prompt !== undefined) retryPrompts.set(message.id, prompt);
-      if (hasAnswer(message)) latestAnswerId = message.id;
-    }
-  }
-  const answers: ThreadAnswers = { latestAnswerId, retryPrompts };
+  const latestAnswerId = messages.findLast(hasAnswer)?.id;
+  const answers: ThreadAnswers = { latestAnswerId };
   answersByMessages.set(messages, answers);
   return answers;
 };

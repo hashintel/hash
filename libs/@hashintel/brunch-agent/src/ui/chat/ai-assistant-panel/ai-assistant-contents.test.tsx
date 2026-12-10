@@ -758,13 +758,13 @@ describe("AiAssistantContents", () => {
       configurable: true,
       value: { writeText },
     });
-    const onRetryPrompt = vi.fn();
+    const resendPrompt = vi.fn();
     render(
       <AiAssistantContents
         input="Unsent draft"
         onStop={noop}
         onSubmit={noop}
-        onRetryPrompt={onRetryPrompt}
+        resendPrompt={resendPrompt}
         status="ready"
         messages={[
           {
@@ -802,7 +802,11 @@ describe("AiAssistantContents", () => {
     fireEvent.click(
       screen.getAllByRole("button", { name: "Retry answer" })[0]!,
     );
-    expect(onRetryPrompt).toHaveBeenCalledExactlyOnceWith("Explain the queue");
+    // Reload calls back a microtask after the click.
+    await act(async () => {});
+    expect(resendPrompt).toHaveBeenCalledExactlyOnceWith({
+      text: "Explain the queue",
+    });
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
       "Unsent draft",
     );
@@ -813,7 +817,7 @@ describe("AiAssistantContents", () => {
       <AiAssistantContents
         onStop={noop}
         onSubmit={noop}
-        onRetryPrompt={vi.fn()}
+        resendPrompt={vi.fn()}
         status="streaming"
         messages={[
           {

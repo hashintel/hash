@@ -104,7 +104,6 @@ const FollowOwnSends = ({
  */
 export const Thread = ({
   HostPiece,
-  onRetry,
   onCopyError,
   toolStatusLabel,
   workingLabel = "Working…",
@@ -112,14 +111,13 @@ export const Thread = ({
   className,
   ...viewportProps
 }: ThreadProps) => {
-  const callbacks = useRef<ThreadCallbacks>({ onRetry, onCopyError });
+  const callbacks = useRef<ThreadCallbacks>({ onCopyError });
   useLayoutEffect(() => {
-    callbacks.current = { onRetry, onCopyError };
+    callbacks.current = { onCopyError };
   });
-  const offersRetry = onRetry !== undefined;
   const settings = useMemo(
-    () => ({ HostPiece, offersRetry, workingLabel, callbacks }),
-    [HostPiece, offersRetry, workingLabel],
+    () => ({ HostPiece, workingLabel, callbacks }),
+    [HostPiece, workingLabel],
   );
 
   return (

@@ -7,7 +7,10 @@
 import { useAui } from "@assistant-ui/react";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { ConversationRuntimeProvider } from "../../conversation-runtime";
+import {
+  ConversationRuntimeProvider,
+  type ConversationRuntimeProviderProps,
+} from "../../conversation-runtime";
 import {
   AiAssistantContents,
   type AiAssistantContentsProps,
@@ -20,16 +23,17 @@ import {
   type BridgeViewInputs,
 } from "../ai-assistant-panel/use-panel-conversation/conversation-source";
 
-export type ContentsUnderRuntimeProps = AiAssistantContentsProps & {
-  /** The composer's text at mount; the composer holds it from then on. */
-  input?: string;
-  /** A typed send reached the source. */
-  onSubmit?: () => void;
-  /** Stop reached the source. */
-  onStop?: () => void;
-  /** The turn ended because a tool follow-up came back with nothing. */
-  noReply?: boolean;
-};
+export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
+  Pick<ConversationRuntimeProviderProps, "resendPrompt"> & {
+    /** The composer's text at mount; the composer holds it from then on. */
+    input?: string;
+    /** A typed send reached the source. */
+    onSubmit?: () => void;
+    /** Stop reached the source. */
+    onStop?: () => void;
+    /** The turn ended because a tool follow-up came back with nothing. */
+    noReply?: boolean;
+  };
 
 /** Writes the initial draft into the composer once, and never reads it back. */
 const SeedDraft = ({ text }: { text: string | undefined }) => {
@@ -73,6 +77,7 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
 };
 
 export const AiAssistantContentsUnderRuntime = ({
+  resendPrompt,
   noReply,
   input,
   onSubmit,
@@ -112,7 +117,10 @@ export const AiAssistantContentsUnderRuntime = ({
   store.update(conversationViewOf(inputs));
   useLayoutEffect(() => store.publish());
   return (
-    <ConversationRuntimeProvider source={store.source}>
+    <ConversationRuntimeProvider
+      source={store.source}
+      resendPrompt={resendPrompt}
+    >
       <SeedDraft text={input} />
       <AiAssistantContents
         {...props}
