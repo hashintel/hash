@@ -1,3 +1,5 @@
+import { isValidClayRoutineId } from "@local/hash-isomorphic-utils/clay-integration";
+
 import type {
   ClayRoutineRunItem,
   RawRoutineRunResultItem,
@@ -91,12 +93,6 @@ export type ClayClient = {
    */
   getRoutineRunResults(runId: string): Promise<ClayRoutineRunResults>;
 };
-
-/**
- * A routine ID with its `function:` prefix. Anything else is refused before a request is built, because the ID becomes
- * part of the URL path that carries the API key, and `/`, `?`, `#` or `.` in it could send the key to another endpoint.
- */
-const routineIdPattern = /^function:[A-Za-z0-9_-]+$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -353,7 +349,11 @@ export const createClayClient = ({
 
   return {
     submitRoutineRun: async (routineId, items) => {
-      if (!routineIdPattern.test(routineId)) {
+      /*
+       * Refused before a request is built: the ID becomes part of the URL path that carries the API key, and `/`, `?`,
+       * `#` or `.` in it could send the key to another endpoint.
+       */
+      if (!isValidClayRoutineId(routineId)) {
         throw new ClayRequestError(
           "rejected",
           "Not a Clay routine ID: expected `function:` followed by letters, digits, `_` or `-`",
