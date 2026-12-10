@@ -400,19 +400,19 @@ const sameConversationView = (
   sameCalls(left.calls, right.calls);
 
 /** What the actions call, read when an action runs. */
-export type BridgeHandlers = {
+export type BridgeHandlers = Pick<
+  ConversationActions,
+  "stop" | "retrySend" | "dismissNotice"
+> & {
   readonly isRunning: () => boolean;
   /** Shows that a send was refused because a reply runs. */
   readonly refuseBusySend: () => void;
   /** The typed composer's send, which restores the draft if it fails. */
   readonly submitTypedText: (text: string) => void;
-  readonly stop: () => void;
   readonly resolveApproval: (
     toolCallId: string,
     kind: ApprovalOptionKind,
   ) => void;
-  readonly retrySend: (messageId: string) => void;
-  readonly dismissNotice: () => void;
 };
 
 /** Stable actions over handlers read when each runs. */
