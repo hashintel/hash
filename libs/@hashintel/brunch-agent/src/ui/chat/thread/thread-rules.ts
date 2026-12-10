@@ -17,10 +17,6 @@ export const isStopped = (status: MessageStatus | undefined) =>
 export const isPlaceholder = (message: ThreadMessage) =>
   message.metadata.isOptimistic === true;
 
-/** Whether the thread holds no message of the conversation's own. */
-export const isEmptyThread = (messages: readonly ThreadMessage[]) =>
-  messages.every(isPlaceholder);
-
 /** The message's text parts, each a paragraph apart. */
 export const textOf = (content: Content) =>
   content
