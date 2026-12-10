@@ -38,6 +38,22 @@ $$;
 CREATE TRIGGER audit_log_reject_change BEFORE UPDATE OR DELETE ON audit_log
 FOR EACH ROW EXECUTE FUNCTION audit_log_reject_change();
 
+-- `transaction_time` comes from the clock of the writing Graph instance. Rejecting a time more than a
+-- day from the database clock lets a reader bound its page by the time of its cursor.
+CREATE FUNCTION audit_log_reject_wrong_clock() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.transaction_time NOT BETWEEN clock_timestamp() - INTERVAL '1 day'
+        AND clock_timestamp() + INTERVAL '1 day' THEN
+        RAISE EXCEPTION 'the `transaction_time` % of an `audit_log` row is more than a day from the database clock',
+            NEW.transaction_time;
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER audit_log_reject_wrong_clock BEFORE INSERT ON audit_log
+FOR EACH ROW EXECUTE FUNCTION audit_log_reject_wrong_clock();
+
 -- Creates the monthly partitions from the current month to twelve months after it that do not
 -- exist yet, in UTC. Only the owner of `audit_log` may attach partitions, so the function runs with
 -- the rights of its owner. Every role may call it, which is why the caller cannot choose how far
