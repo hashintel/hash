@@ -108,7 +108,10 @@ export {
   type NetStructure,
 } from "./petrinaut/net-readers";
 export {
+  netElementParentIn,
+  parentChainOf,
   recordedNetChanges,
+  type NetElementParent,
   type RecordedElementChange,
   type RecordedNetChange,
   type RecordedUnestablishedChange,

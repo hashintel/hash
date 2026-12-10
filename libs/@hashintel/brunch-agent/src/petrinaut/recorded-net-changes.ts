@@ -49,8 +49,21 @@ export const recordedChangeKinds = ["added", "updated", "removed"] as const;
 
 export type RecordedChangeKind = (typeof recordedChangeKinds)[number];
 
-/** An element's parent: an arc's transition, or a type element's type. */
-export type NetElementParent = NetElementAddress & { readonly name?: string };
+/**
+ * The element Petrinaut stores an element on: an arc's transition, a type
+ * element's type, or the component an element sits in. It has its own parent
+ * in turn when it sits in a component.
+ */
+export type NetElementParent = NetElementAddress & {
+  readonly name?: string;
+  readonly parent?: NetElementParent;
+};
+
+/** A parent, its parent, and so on up to the root net. */
+export const parentChainOf = (
+  parent: NetElementParent | undefined,
+): NetElementParent[] =>
+  parent === undefined ? [] : [parent, ...parentChainOf(parent.parent)];
 
 interface RecordedCall {
   readonly toolCallId: string;
@@ -166,24 +179,43 @@ const componentCollections = [
 const named = <Item extends { readonly id: string; readonly name?: string }>(
   kind: NetElementKind,
   items: readonly Item[] | undefined,
-  omitted: readonly string[] = [],
+  options: {
+    readonly omitted?: readonly string[];
+    readonly parent?: NetElementParent;
+  } = {},
 ): ComparedElement[] =>
   (items ?? []).map((item) => ({
     element: { kind, id: item.id },
     name: item.name,
-    content: contentWithout(item, omitted),
+    ...(options.parent === undefined ? {} : { parent: options.parent }),
+    content: contentWithout(item, options.omitted),
   }));
 
-/** The elements of the root net or one component that sit directly in it. */
-const netElementsIn = (net: NetLike): ComparedElement[] => [
-  ...named("place", net.places),
-  ...named("transition", net.transitions, transitionCollections),
+/** `parent` as the parent of an element stored on an element in `component`. */
+const inComponent = (
+  parent: NetElementParent,
+  component: NetElementParent | undefined,
+): NetElementParent =>
+  component === undefined ? parent : { ...parent, parent: component };
+
+/**
+ * The elements of the root net or one component that sit directly in it;
+ * those of a component carry it as their parent.
+ */
+const netElementsIn = (
+  net: NetLike,
+  component?: NetElementParent,
+): ComparedElement[] => [
+  ...named("place", net.places, { parent: component }),
+  ...named("transition", net.transitions, {
+    omitted: transitionCollections,
+    parent: component,
+  }),
   ...net.transitions.flatMap((transition) => {
-    const parent = {
-      kind: "transition",
-      id: transition.id,
-      name: transition.name,
-    } as const;
+    const parent = inComponent(
+      { kind: "transition", id: transition.id, name: transition.name },
+      component,
+    );
     const arcs = (
       arcDirection: ArcElement["arcDirection"],
       list:
@@ -213,19 +245,27 @@ const netElementsIn = (net: NetLike): ComparedElement[] => [
       ...arcs("output", transition.outputArcs),
     ];
   }),
-  ...named("type", net.types, typeCollections),
+  ...named("type", net.types, {
+    omitted: typeCollections,
+    parent: component,
+  }),
   ...net.types.flatMap((type) =>
     type.elements.map((element): ComparedElement => ({
       element: { kind: "typeElement", id: element.elementId },
       name: element.name,
-      parent: { kind: "type", id: type.id, name: type.name },
+      parent: inComponent(
+        { kind: "type", id: type.id, name: type.name },
+        component,
+      ),
       content: canonicalContent(element),
     })),
   ),
-  ...named("differentialEquation", net.differentialEquations),
-  ...named("parameter", net.parameters),
-  ...named("componentInstance", net.componentInstances),
-  ...named("fusion", net.fusions),
+  ...named("differentialEquation", net.differentialEquations, {
+    parent: component,
+  }),
+  ...named("parameter", net.parameters, { parent: component }),
+  ...named("componentInstance", net.componentInstances, { parent: component }),
+  ...named("fusion", net.fusions, { parent: component }),
 ];
 
 /** Every element the document holds, in the root net and in each component, by kind and ID. */
@@ -234,8 +274,16 @@ const elementsOf = (net: NetStructure): Map<string, ComparedElement> => {
     ...netElementsIn(net),
     ...named("scenario", net.scenarios),
     ...named("metric", net.metrics),
-    ...named("component", net.components, componentCollections),
-    ...(net.components ?? []).flatMap(netElementsIn),
+    ...named("component", net.components, {
+      omitted: componentCollections,
+    }),
+    ...(net.components ?? []).flatMap((component) =>
+      netElementsIn(component, {
+        kind: "component",
+        id: component.id,
+        name: component.name,
+      }),
+    ),
   ];
   return new Map(all.map((entry) => [keyOf(entry.element), entry]));
 };
@@ -391,6 +439,17 @@ const unmovedChangeOf = (
     "updated",
   );
 };
+
+/**
+ * The parent Petrinaut stores an element on in a net, with its own parents;
+ * absent for an element of the root net that sits on nothing, or one the net
+ * doesn't hold.
+ */
+export const netElementParentIn = (
+  definition: unknown,
+  element: NetElementAddress,
+): NetElementParent | undefined =>
+  elementsOf(structureOf(definition)).get(keyOf(element))?.parent;
 
 /**
  * Every element each applied net change added, updated or removed, in

@@ -361,6 +361,104 @@ test("query_basis matches a reflection that names an arc by Petrinaut's generate
   });
 });
 
+test("query_basis answers for an arc or a type element from a reflection that names only its parent, and says which element it names", () => {
+  const [queue] = definition.places;
+  const net = {
+    ...definition,
+    places: [queue],
+    transitions: [
+      {
+        id: "serve",
+        name: "Serve",
+        inputArcs: [{ placeId: "queue", weight: 1, type: "standard" }],
+        outputArcs: [],
+        lambdaType: "predicate",
+        lambdaCode: "",
+        transitionKernelCode: "",
+        x: 0,
+        y: 0,
+      },
+    ],
+    types: [
+      {
+        id: "order",
+        name: "Order",
+        iconSlug: "circle",
+        displayColor: "#000",
+        elements: [{ elementId: "size", name: "size", type: "real" }],
+      },
+    ],
+  };
+  const parentReflection = committed(
+    "ledger-2",
+    2,
+    [
+      [
+        "reflection/create",
+        {
+          text: "Serving takes from the queue; orders carry a size.",
+          netElements: [
+            { kind: "transition", id: "serve" },
+            { kind: "type", id: "order" },
+          ],
+          claims: ["c1"],
+        },
+      ],
+    ],
+    ["r1"],
+  );
+  const history = {
+    ...snapshot,
+    messages: [
+      user,
+      {
+        ...assistant,
+        parts: [
+          commit,
+          parentReflection,
+          readAt("read-net", "revision-2", net),
+        ],
+      },
+    ],
+  } as FlueConversationSnapshot;
+
+  expect(
+    queryBasis({
+      snapshot: history,
+      browser,
+      query: {
+        kind: "arc",
+        transitionId: "serve",
+        arcDirection: "input",
+        placeId: "queue",
+      },
+    }),
+  ).toMatchObject({
+    disposition: "basis-declared",
+    namedThrough: { kind: "transition", id: "serve", name: "Serve" },
+    basis: { reflections: [{ id: "r1" }] },
+  });
+  expect(
+    queryBasis({
+      snapshot: history,
+      browser,
+      query: { kind: "typeElement", name: "size" },
+    }),
+  ).toMatchObject({
+    disposition: "basis-declared",
+    namedThrough: { kind: "type", id: "order", name: "Order" },
+    basis: { reflections: [{ id: "r1" }] },
+  });
+  // A reflection naming the element itself is its own basis.
+  expect(
+    queryBasis({
+      snapshot: history,
+      browser,
+      query: { kind: "transition", name: "Serve" },
+    }),
+  ).not.toHaveProperty("namedThrough");
+});
+
 test("query_basis finds an element inside a component and the call that added it there", () => {
   const [queue] = definition.places;
   const intake = (places: unknown[]) => ({
