@@ -1,0 +1,338 @@
+# What the `vendor.yaml` of a REST vendor can hold. It is a JSON Schema, written in YAML.
+#
+# Every choice about one vendor is a setting here. The steps that make a source file hold no
+# vendor's name and no value that fits one vendor only. A `vendor.yaml` with a setting that is
+# not listed, or with a value of another kind, is refused.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: The settings of a REST vendor
+type: object
+additionalProperties: false
+required: [name, api, connection, description, tables]
+
+properties:
+  name:
+    description: The vendor's name, which is the name of its folder and of the source.
+    type: string
+    examples: [github]
+  api:
+    description: The kind of API, which names the folder of `kinds` that handles the vendor.
+    const: rest
+
+  connection:
+    description: How the API is reached. Most of it is copied into the source file as it is.
+    type: object
+    additionalProperties: false
+    required: [url, auth, paginator]
+    properties:
+      url:
+        description: The address of the API.
+        type: string
+        examples: ["https://api.github.com"]
+      auth:
+        description: >-
+          How the tenant's secret is sent. It is the `auth` setting of dlt's REST source, without
+          the secret.
+        type: object
+        examples: [{ type: bearer }]
+      headers:
+        description: Headers that are sent with every request.
+        type: object
+        additionalProperties: { type: string }
+      paginator:
+        description: How lists are paged. It is the `paginator` setting of dlt's REST source.
+        type: [string, object]
+        examples:
+          - header_link
+          - { type: cursor, cursor_path: nextPageToken, cursor_param: pageToken }
+      page_size_param:
+        description: The query parameter that sets the size of a page, for every list.
+        type: string
+        examples: [per_page]
+      page_size:
+        description: The size of a page.
+        type: integer
+      absent:
+        description: >-
+          What a list answers that is read per row of a parent, when that row is gone since it
+          was collected. Such an answer gives no rows and is no failure.
+        type: array
+        items: { $ref: "#/$defs/answer" }
+        examples: [[{ status_code: 404 }]]
+
+  description:
+    description: The description the vendor publishes of its API, and how it is read.
+    type: object
+    additionalProperties: false
+    required: [url, identifier, scalars]
+    properties:
+      url:
+        description: Where the vendor publishes the description.
+        type: string
+      format:
+        description: "`discovery` for a Google Discovery document. An OpenAPI file when omitted."
+        enum: [discovery]
+      wrapped:
+        description: "`any` when a list is an object with the rows in one array."
+        enum: [any]
+      wrapped_count:
+        description: >-
+          The count beside the rows, where only some lists are an object with the rows in one
+          array.
+        type: string
+        examples: [total_count]
+      identifier:
+        description: >-
+          The field that names an object. An object that has it is a row of its own, and the
+          column that refers to it holds this field and ends in `_id`. It is also the key of a
+          table that names no other.
+        type: string
+        examples: [id]
+      left_out_prefix:
+        description: A field whose name starts with this is left out.
+        type: string
+        examples: [_]
+      scalars:
+        description: >-
+          The dlt type of each type of the description. An array, and an object without the
+          identifier, are json.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ integer: bigint, number: double, boolean: bool, string: text }]
+      formats:
+        description: The dlt type of a string with a format.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ date-time: timestamp }]
+
+  changes:
+    description: How the rows that changed since the last collection are found.
+    type: object
+    additionalProperties: false
+    properties:
+      cursor:
+        description: The field of a row that holds the time of its last change.
+        type: string
+        examples: [updated_at]
+      since_param:
+        description: A list can be asked for changed rows when it takes this query parameter.
+        type: string
+        examples: [since]
+      sort_param:
+        description: A list can be sorted by change time when this parameter can be `sort_value`.
+        type: string
+      sort_value:
+        description: The value of `sort_param` that sorts by change time.
+        type: string
+      start:
+        description: Where a first collection starts, for a list that is read from a cursor.
+        type: string
+        examples: ["1970-01-02T00:00:00Z"]
+      delete_marker:
+        description: The column that marks a row to delete, in a table with `deletes`.
+        type: string
+        examples: [deleted]
+
+  tables:
+    description: >-
+      The tables that are collected, by their names. The settings of a table are listed under
+      `$defs.table`, in three groups: the ways to get a table, the ways to get a relation, and
+      what adjusts a table. The README has an overview that starts from the shape of the data.
+    type: object
+    additionalProperties: { $ref: "#/$defs/table" }
+
+  skip:
+    description: Tables that are defined under `tables` and are not collected.
+    type: array
+    items: { type: string }
+
+  references:
+    description: >-
+      The references that the description does not state. A reference that `from_parent`, a
+      `link` or an object with the identifier implies is generated.
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [table, label, columns, referenced_table, referenced_columns]
+      properties:
+        table: { description: The table the reference is of., type: string }
+        label: { description: What the reference is called., type: string }
+        columns: { description: The columns that hold it., type: array, items: { type: string } }
+        referenced_table: { description: The table it refers to., type: string }
+        referenced_columns:
+          description: The columns of that table.
+          type: array
+          items: { type: string }
+
+$defs:
+  answer:
+    description: An answer of the API, named by its status code and a part of its text.
+    type: object
+    additionalProperties: false
+    required: [status_code]
+    properties:
+      status_code: { description: The status code of the answer., type: integer }
+      content: { description: A part of the answer's text., type: string }
+
+  # The settings of one table. Each description says when to use the setting and what it gives.
+  table:
+    type: object
+    additionalProperties: false
+    properties:
+      # ---- The ways to get a table ------------------------------------------------------------
+
+      path:
+        description: >-
+          Use when the API has a list of the items. Gives a table with one row per item, and a
+          column for every field of an item that the vendor's description names.
+        type: string
+        examples: ["/repos/{owner}/{repo}/issues"]
+      parent:
+        description: >-
+          Use with `path` when the list exists once per row of another table, and its address
+          holds a field of that row. Gives a table that is read once for every row of the
+          parent. Names the parent, and for each placeholder of the path the parent's field that
+          fills it.
+        type: object
+        required: [table]
+        additionalProperties: { type: string }
+        examples: [{ table: pull_requests, pull_number: number }]
+      item:
+        description: >-
+          Use when the API has no list of the items, and they only come inside the rows of other
+          tables, as a user comes inside an issue. Gives a table with one row per object, however
+          often it appears. Names the type of the vendor's description that gives the table its
+          columns. `embedded` or `embedded_in` says where the objects are.
+        type: string
+        examples: [simple-user]
+      python:
+        description: >-
+          Use when no setting can describe how the items are found, as with a history of changes.
+          Gives the items that a Python function of the vendor's folder yields. Names the file
+          and the function.
+        type: string
+        examples: [feed.changed_messages]
+      fetch_only:
+        description: >-
+          Use with `path` when the list is only read for the rows of another table. Gives no
+          table.
+        type: boolean
+
+      # ---- The ways to get a relation ---------------------------------------------------------
+
+      embedded:
+        description: >-
+          Use with `item` when a field of a row holds one full object of this table, and the
+          vendor's description names its type. Gives a row in this table for every such object,
+          and in the other table a column with the object's identifier that refers to this
+          table: many to one. Names the types to look for, in every table.
+        type: array
+        items: { type: string }
+        examples: [[simple-user, nullable-simple-user]]
+      embedded_in:
+        description: >-
+          Use with `item` in place of `embedded` when the description does not name the type of
+          the objects. Gives the same rows. Names the fields that hold the objects, table by
+          table.
+        type: object
+        additionalProperties: { type: array, items: { type: string } }
+        examples: [{ issues: [labels] }]
+      link:
+        description: >-
+          Use when a field of a row holds an array of the rows of another table, as objects or
+          as their identifiers. Gives a table of its own with one row per element, which holds
+          the key of the row and the identifier of the element: many to many.
+        type: object
+        additionalProperties: false
+        required: [table, array, left, right, to]
+        properties:
+          table: { description: The table whose rows hold the array., type: string }
+          array: { description: The field that holds the array., type: string }
+          left: { description: The column for the key of the row., type: string }
+          right: { description: The column for the element., type: string }
+          to: { description: The table the elements are rows of., type: string }
+          by:
+            description: The field of an element that names its row, where it is not the identifier.
+            type: string
+          labels:
+            description: >-
+              The labels of the two references, where they are not the names of the two tables
+              without their last `s`.
+            type: array
+            items: { type: string }
+            minItems: 2
+            maxItems: 2
+        examples:
+          - { table: issues, array: labels, left: issue_id, right: label_id, to: labels }
+      rows_of:
+        description: >-
+          Use with `path` when the list returns full records that are really rows of another
+          table, as the members of a team are users. Gives a table that keeps the record's
+          identifier, which refers to the other table, and the fields that the other table does
+          not have. The records themselves fill the other table, where that table is filled from
+          objects. With a `parent` this is many to many, and without one a set of identifiers.
+        type: object
+        additionalProperties: false
+        required: [table, column]
+        properties:
+          table: { description: The table the records are rows of., type: string }
+          column: { description: The column that holds the record's identifier., type: string }
+          label:
+            description: >-
+              What the reference is called, where it is not the other table's name without its
+              last `s`.
+            type: string
+        examples: [{ table: users, column: user_id }]
+
+      # ---- What adjusts a table ---------------------------------------------------------------
+
+      from_parent:
+        description: >-
+          Use with `parent` when a row does not hold which parent it belongs to. Gives a column
+          with a field of the parent's row, which refers to the parent. Names the column and the
+          parent's field.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ team_id: id }]
+      key:
+        description: >-
+          Use when the key is not the identifier, or is made of several columns. Gives the
+          table's key.
+        type: [string, array]
+        items: { type: string }
+        examples: [[team_id, user_id]]
+      columns:
+        description: >-
+          Use when a value sits deeper inside an item and should be a column. Gives a column
+          that can be null, read at the path. A step into a list of names and values names the
+          element. Names each column and its path.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ subject: payload.headers.Subject }]
+      params:
+        description: Use when every request of the list needs fixed query parameters.
+        type: object
+        examples: [{ fields: "*", pageSize: 100 }]
+      cursor:
+        description: >-
+          Use when the list has no parameter and no sort for changed rows. Gives a list that is
+          read from the last value of this field on.
+        type: string
+        examples: [created_at]
+      order:
+        description: Use with `cursor` to say in which order the list returns its rows.
+        enum: [asc, desc]
+      deletes:
+        description: >-
+          Use when another list says which rows are gone. Gives a column that marks a row to
+          delete, and removes those rows. Names that list.
+        type: string
+        examples: [message_ids]
+      refused:
+        description: >-
+          Use with `parent` when the API refuses the list for some rows that the tenant may read,
+          as a file's sharing list. Gives no rows for such a row, and no failure. Names each
+          answer by its status code and a part of its text, so that any other answer still fails.
+        type: array
+        items: { $ref: "#/$defs/answer" }
+        examples: [[{ status_code: 403, content: insufficientFilePermissions }]]

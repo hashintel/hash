@@ -1,0 +1,103 @@
+# What the `vendor.yaml` of a GraphQL vendor can hold. It is a JSON Schema, written in YAML.
+#
+# Every choice about one vendor is a setting here. A `vendor.yaml` with a setting that is not
+# listed, or with a value of another kind, is refused.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: The settings of a GraphQL vendor
+type: object
+additionalProperties: false
+required: [name, api, connection, description, changes]
+
+properties:
+  name:
+    description: The vendor's name, which is the name of its folder and of the source.
+    type: string
+    examples: [linear]
+  api:
+    description: The kind of API, which names the folder of `kinds` that handles the vendor.
+    const: graphql
+
+  connection:
+    description: How the endpoint is reached, and how much one query may ask for.
+    type: object
+    additionalProperties: false
+    required: [url, auth, page_size, complexity_limit, complexity_cost, true_argument_prefix]
+    properties:
+      url:
+        description: The address of the endpoint.
+        type: string
+      auth:
+        description: >-
+          How the tenant's secret is sent. It is the `auth` setting of dlt's REST source, without
+          the secret.
+        type: object
+        examples: [{ type: api_key, name: Authorization, location: header }]
+      page_size:
+        description: The size of a page, at most.
+        type: integer
+      complexity_limit:
+        description: The cost a query has to stay below. A table's page is made smaller until it does.
+        type: number
+      complexity_cost:
+        description: What one row of a query costs.
+        type: object
+        additionalProperties: false
+        required: [row, reference, field]
+        properties:
+          row: { description: For the row itself., type: number }
+          reference: { description: For each reference to another entity., type: number }
+          field: { description: For each plain field., type: number }
+      true_argument_prefix:
+        description: >-
+          Boolean arguments of a list with this prefix are set to true, so that archived and
+          disabled rows are returned.
+        type: string
+        examples: [include]
+
+  description:
+    description: How the schema that the endpoint describes itself with is read.
+    type: object
+    additionalProperties: false
+    required: [scalars]
+    properties:
+      scalars:
+        description: >-
+          The dlt type each scalar of the schema is collected as. An enum is text, and a list is
+          json.
+        type: object
+        additionalProperties: { type: string }
+        examples: [{ ID: text, DateTime: timestamp }]
+
+  changes:
+    description: How the rows that changed since the last collection are found.
+    type: object
+    additionalProperties: false
+    required: [cursor, filter_argument, sort_argument, changed_since]
+    properties:
+      cursor:
+        description: The field of an entity that holds the time of its last change.
+        type: string
+        examples: [updatedAt]
+      filter_argument:
+        description: >-
+          A list can be asked for changed rows when it takes this argument and the argument's
+          input type has the cursor field.
+        type: string
+      filter_field:
+        description: The field of the filter that holds the change time, where it is not the cursor.
+        type: string
+      sort_argument:
+        description: A list can be sorted by change time when it takes this argument.
+        type: string
+      sort_value:
+        description: The value of the sort argument that sorts by change time.
+        type: string
+      changed_since:
+        description: How a list is asked for the rows changed since a value of the cursor.
+        type: string
+        examples: ['filter: { {cursor}: { gte: "{value}" } }']
+
+  skip:
+    description: Tables that the schema offers and that are not collected, by their names.
+    type: array
+    items: { type: string }
