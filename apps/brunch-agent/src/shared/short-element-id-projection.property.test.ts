@@ -57,7 +57,17 @@ interface NetResultStep {
   readonly kind: "read" | "change";
   /** Indices into the pool, in the net's order; a later net may lack one. */
   readonly members: readonly number[];
+  /** Collections the recorded net lacks, which the assignment reads as empty. */
+  readonly lacks: readonly LackedCollection[];
 }
+
+const lackedCollections = [
+  "transitions",
+  "types",
+  "parameters",
+  "differentialEquations",
+] as const;
+type LackedCollection = (typeof lackedCollections)[number];
 
 type Step =
   | { readonly type: "deliver"; readonly compactAt: number | null }
@@ -79,6 +89,7 @@ const stepsArbitrary = (poolSize: number): fc.Arbitrary<Step[]> => {
       Array.from({ length: poolSize }, (_, index) => index),
       { minLength: 1 },
     ),
+    lacks: fc.subarray([...lackedCollections]),
   });
   return fc.array(
     fc.oneof(
@@ -98,28 +109,33 @@ const stepsArbitrary = (poolSize: number): fc.Arbitrary<Step[]> => {
   );
 };
 
-const netOf = (ids: readonly string[]) => ({
-  places: ids.map((id, index) => ({
-    id,
-    name: `Place ${index}`,
-    colorId: null,
-    dynamicsEnabled: false,
-  })),
-  transitions: [],
-  types: [],
-  parameters: [],
-  differentialEquations: [],
-});
+const netOf = (ids: readonly string[], lacks: readonly LackedCollection[]) => {
+  const net: Record<string, unknown> = {
+    places: ids.map((id, index) => ({
+      id,
+      name: `Place ${index}`,
+      colorId: null,
+      dynamicsEnabled: false,
+    })),
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+  };
+  for (const key of lacks) delete net[key];
+  return net;
+};
 
 const envelopeOf = (
   toolCallId: string,
   kind: NetResultStep["kind"],
   ids: readonly string[],
+  lacks: readonly LackedCollection[],
 ) =>
   kind === "read"
     ? {
         brunchBrowserResult: true,
-        output: { title: "Net", definition: netOf(ids) },
+        output: { title: "Net", definition: netOf(ids, lacks) },
         metadata: { documentRevision: { before: `before-${toolCallId}` } },
       }
     : {
@@ -130,7 +146,7 @@ const envelopeOf = (
             before: `before-${toolCallId}`,
             after: `after-${toolCallId}`,
           },
-          readBack: netOf(ids),
+          readBack: netOf(ids, lacks),
         },
       };
 
@@ -398,18 +414,21 @@ describe.each(agentTools)(
                     kind: "assistant",
                     id: `assistant-${path.length}`,
                     // Committed in call order: Flue's batch order.
-                    calls: step.results.map(({ kind, members }, offset) => {
-                      const toolCallId = `call-${callsBefore + offset + 1}`;
-                      return {
-                        toolCallId,
-                        toolName: toolNameOf(kind),
-                        envelope: envelopeOf(
+                    calls: step.results.map(
+                      ({ kind, members, lacks }, offset) => {
+                        const toolCallId = `call-${callsBefore + offset + 1}`;
+                        return {
                           toolCallId,
-                          kind,
-                          members.flatMap((member) => pool[member] ?? []),
-                        ),
-                      };
-                    }),
+                          toolName: toolNameOf(kind),
+                          envelope: envelopeOf(
+                            toolCallId,
+                            kind,
+                            members.flatMap((member) => pool[member] ?? []),
+                            lacks,
+                          ),
+                        };
+                      },
+                    ),
                   });
                   if (step.endsTurn) {
                     turnOpen = false;

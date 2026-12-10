@@ -147,6 +147,7 @@ const agents = {
     queryBasis: brunchTools.queryBasis,
     addPlace: "addPlace",
     addType: "addType",
+    change: "updatePlace",
     editor: {},
   },
   hash: {
@@ -155,6 +156,7 @@ const agents = {
     queryBasis: brunchTools.ledgerQueryBasis,
     addPlace: "petrinaut_create_place",
     addType: "petrinaut_create_type",
+    change: "petrinaut_update_place",
     editor: { editor_id: hashProcessEditorId },
   },
 } as const;
@@ -356,3 +358,118 @@ describe.each(agentKinds)("the %s agent's arc addresses", (kind) => {
     ).toMatchObject({ disposition: "basis-absent", target: { id: storedArc } });
   });
 });
+
+/** A change's recorded result, whose read-back is `readBack`. */
+const changePart = (
+  kind: AgentKind,
+  toolCallId: string,
+  readBack: unknown,
+) => ({
+  type: "dynamic-tool",
+  toolCallId,
+  toolName: agents[kind].change,
+  state: "output-available",
+  input: { ...agents[kind].editor, placeId: queue, update: { name: "Queue" } },
+  output: {
+    brunchBrowserResult: true,
+    output: { applied: true },
+    metadata: { documentRevision: { before: "r1", after: "r2" }, readBack },
+  },
+});
+
+const toolResultOf = (part: {
+  readonly toolCallId: string;
+  readonly toolName: string;
+  readonly output: unknown;
+}): ContextProjectionEntry => ({
+  id: `result-${part.toolCallId}`,
+  message: {
+    role: "toolResult",
+    toolCallId: part.toolCallId,
+    toolName: part.toolName,
+    isError: false,
+    content: [{ type: "text", text: JSON.stringify(part.output) }],
+  },
+});
+
+const textOf = (entry: ContextProjectionEntry | undefined): string =>
+  entry?.message.role === "toolResult"
+    ? entry.message.content
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join("")
+    : "";
+
+describe.each(agentKinds)(
+  "the %s agent on recorded nets that lack a collection",
+  (kind) => {
+    const { types: _types, parameters: _parameters, ...lacking } = net;
+    const { differentialEquations: _equations, ...lackingAll } = lacking;
+    const parts = [
+      changePart(kind, "change-empty", {}),
+      changePart(kind, "change-list", ["not", "a", "net"]),
+      readPart(kind, "not a net", "read-text"),
+      readPart(kind, lackingAll, "read-lacking"),
+    ];
+
+    test("seeds, projects and resolves, giving the other elements their short IDs", async () => {
+      // query_basis reads the latest net view itself, which here is complete.
+      const { projection, run, startDelivery } = await mountAgent(
+        kind,
+        historyOf(...parts, readPart(kind, net, "read-complete")),
+      );
+      await startDelivery();
+      const projected = projection(parts.map(toolResultOf));
+      const shown = textOf(projected.at(-1));
+      expect(shown).toContain('"id":"804f"');
+      expect(shown).toContain('"id":"622c"');
+      expect(shown).not.toContain(queue);
+      expect(
+        await run(agents[kind].queryBasis, {
+          selector: { kind: "place", id: "804f" },
+        }),
+      ).toMatchObject({ target: { id: queue } });
+    });
+  },
+);
+
+describe.each(agentKinds)(
+  "the %s agent on a recorded net with the older component key",
+  (kind) => {
+    const depot = "c0de0000-0000-4000-8000-000000000005";
+    const dock = "d0c40000-0000-4000-8000-000000000006";
+    const older = {
+      ...net,
+      subnets: [
+        {
+          id: depot,
+          name: "Depot",
+          places: [
+            { id: dock, name: "Dock", colorId: null, dynamicsEnabled: false },
+          ],
+          transitions: [],
+          types: [],
+          parameters: [],
+          differentialEquations: [],
+        },
+      ],
+    };
+
+    test("gives its components' elements short IDs, shown and resolved alike", async () => {
+      const read = readPart(kind, older);
+      const { projection, run, startDelivery } = await mountAgent(
+        kind,
+        historyOf(read),
+      );
+      await startDelivery();
+      const shown = textOf(projection([toolResultOf(read)]).at(0));
+      expect(shown).toContain('"id":"d0c4"');
+      expect(shown).toContain('"id":"c0de"');
+      expect(shown).not.toContain(dock);
+      expect(
+        await run(agents[kind].queryBasis, {
+          selector: { kind: "place", id: "d0c4" },
+        }),
+      ).toMatchObject({ target: { id: dock } });
+    });
+  },
+);

@@ -23,6 +23,7 @@ import {
   type ShortElementIds,
   shortElementIdsOf,
 } from "@hashintel/brunch-agent";
+import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
 
 import { mayShowNet } from "./net-view.ts";
 
@@ -40,6 +41,49 @@ interface SettledToolResult {
   readonly output: unknown;
 }
 
+/** The element collections of a net or component that the document loader reads as empty when missing. */
+const netCollections = [
+  "places",
+  "transitions",
+  "types",
+  "parameters",
+  "differentialEquations",
+] as const;
+
+/** `net` with each missing collection empty; `net` itself when none is missing. */
+const withCollections = (
+  net: Record<string, unknown>,
+): Record<string, unknown> =>
+  netCollections.every((key) => net[key] !== undefined && net[key] !== null)
+    ? net
+    : {
+        ...net,
+        ...Object.fromEntries(
+          netCollections.map((key) => [key, net[key] ?? []]),
+        ),
+      };
+
+/**
+ * A recorded net, read as Petrinaut's document loader reads a file: older
+ * component keys migrated, and a collection the net or a component lacks
+ * read as empty. A value that is not a net at all holds none. The assignment
+ * runs on every request and delivery of a conversation, so a recorded result
+ * it could not read would fail each of them, not one tool call.
+ */
+const recordedNetOf = (value: unknown): NetStructure | undefined => {
+  const migrated = migrateLegacyComponentKeys(value);
+  if (!isRecord(migrated)) return undefined;
+  const root = withCollections(migrated);
+  const { components } = root;
+  if (!Array.isArray(components)) return root as unknown as NetStructure;
+  const read = components.map((component: unknown) =>
+    isRecord(component) ? withCollections(component) : component,
+  );
+  return (read.every((component, index) => component === components[index])
+    ? root
+    : { ...root, components: read }) as unknown as NetStructure;
+};
+
 /**
  * The net a settled browser result holds, if any: a read's definition, or a
  * change's read-back. A failed result holds none.
@@ -52,18 +96,13 @@ export const netResultOf = ({
   if (!mayShowNet(toolName)) return undefined;
   const envelope = browserToolEnvelopeOf(output);
   if (!envelope) return undefined;
-  if (browserToolFacts(toolName).observesNet) {
-    const definition = isRecord(envelope.output)
+  const recorded = browserToolFacts(toolName).observesNet
+    ? isRecord(envelope.output)
       ? envelope.output.definition
-      : undefined;
-    return isRecord(definition)
-      ? { net: definition as NetStructure, source: toolCallId }
-      : undefined;
-  }
-  const readBack = parseClientToolResultMetadata(envelope.metadata)?.readBack;
-  return readBack === undefined
-    ? undefined
-    : { net: readBack, source: toolCallId };
+      : undefined
+    : parseClientToolResultMetadata(envelope.metadata)?.readBack;
+  const net = recordedNetOf(recorded);
+  return net === undefined ? undefined : { net, source: toolCallId };
 };
 
 /**
