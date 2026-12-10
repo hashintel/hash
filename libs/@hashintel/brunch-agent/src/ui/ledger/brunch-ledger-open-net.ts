@@ -13,7 +13,7 @@ export const reflectionsNotInNet = (
     ledger.reflections
       .filter((reflection) =>
         (reflection.netElements ?? []).some(
-          (address) => openNetElements(address) === undefined,
+          (address) => openNetElements(address).length === 0,
         ),
       )
       .map(({ address }) => address),

@@ -1,9 +1,19 @@
 import { expect, test } from "vitest";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
+import {
+  createJsonDocHandle,
+  createPetrinaut,
+  toPetrinautId,
+} from "@hashintel/petrinaut-core";
 
+import {
+  sharedId,
+  sharedIdNet,
+  sharedIdPlace,
+  sharedIdTransition,
+} from "../ui/testing/shared-id-net";
 import { generatedArcId, namesId } from "./net-element-ids";
-import { netElementLookupOf } from "./net-element-lookup";
+import { addressNamesElement, netElementLookupOf } from "./net-element-lookup";
 import { netElementKinds } from "./petrinaut-tool-effects";
 
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -68,82 +78,77 @@ const arcId = generatedArcId({
 
 test("finds a place by the ID the model wrote or the ID the document stores", () => {
   const stored = { kind: "place", id: toPetrinautId("queue") };
-  expect(lookUpNetElement({ id: "queue" })).toEqual(stored);
-  expect(lookUpNetElement({ id: toPetrinautId("queue") })).toEqual(stored);
+  expect(lookUpNetElement({ id: "queue" })).toEqual([stored]);
+  expect(lookUpNetElement({ id: toPetrinautId("queue") })).toEqual([stored]);
 });
 
 test("finds a transition", () => {
-  expect(lookUpNetElement({ id: "serve" })).toEqual({
-    kind: "transition",
-    id: toPetrinautId("serve"),
-  });
+  expect(lookUpNetElement({ id: "serve" })).toEqual([
+    { kind: "transition", id: toPetrinautId("serve") },
+  ]);
 });
 
 test("finds an arc written by a non-canonical ID, under its canonical ID", () => {
   const written = "$A_place:queue___serve";
   expect(written).not.toBe(arcId);
-  expect(lookUpNetElement({ id: written })).toEqual({
-    kind: "arc",
-    id: arcId,
-  });
+  expect(lookUpNetElement({ id: written })).toEqual([
+    { kind: "arc", id: arcId },
+  ]);
 });
 
 test("finds an element inside a component, and the component itself", () => {
-  expect(lookUpNetElement({ id: "counter" })).toEqual({
-    kind: "place",
-    id: toPetrinautId("counter"),
-  });
-  expect(lookUpNetElement({ id: "desk" })).toEqual({
-    kind: "component",
-    id: toPetrinautId("desk"),
-  });
+  expect(lookUpNetElement({ id: "counter" })).toEqual([
+    { kind: "place", id: toPetrinautId("counter") },
+  ]);
+  expect(lookUpNetElement({ id: "desk" })).toEqual([
+    { kind: "component", id: toPetrinautId("desk") },
+  ]);
 });
 
 test("finds an element of a kind the editor cannot select", () => {
-  expect(lookUpNetElement({ id: "wait" })).toEqual({
-    kind: "metric",
-    id: toPetrinautId("wait"),
-  });
+  expect(lookUpNetElement({ id: "wait" })).toEqual([
+    { kind: "metric", id: toPetrinautId("wait") },
+  ]);
 });
 
 test("finds nothing for an ID the net does not hold", () => {
-  expect(lookUpNetElement({ id: "elsewhere" })).toBeUndefined();
+  expect(lookUpNetElement({ id: "elsewhere" })).toEqual([]);
 });
 
-test("an ID a place and a transition share resolves to the first kind in order", () => {
-  const shared = {
-    ...empty,
-    places: [place("queue")],
-    transitions: [transition("queue", "queue")],
+test("an ID a place and a transition share names both, by written or stored ID", () => {
+  const lookUp = netElementLookupOf(sharedIdNet);
+  for (const id of [sharedId, toPetrinautId(sharedId)]) {
+    expect(lookUp({ id }), id).toEqual([sharedIdPlace, sharedIdTransition]);
+    expect(addressNamesElement(lookUp, { id }, sharedIdPlace)).toBe(true);
+    expect(addressNamesElement(lookUp, { id }, sharedIdTransition)).toBe(true);
+  }
+  expect(addressNamesElement(lookUp, { id: "serve" }, sharedIdTransition)).toBe(
+    false,
+  );
+});
+
+test("places that share an ID are found once, as the editor selects them by kind and ID", () => {
+  const twice = {
+    ...sharedIdNet,
+    places: [...sharedIdNet.places, ...sharedIdNet.places],
   } satisfies SDCPN;
-  expect(netElementLookupOf(shared)({ id: "queue" })).toEqual({
-    kind: "place",
-    id: toPetrinautId("queue"),
-  });
+  expect(netElementLookupOf(twice)({ id: sharedId })).toEqual([
+    sharedIdPlace,
+    sharedIdTransition,
+  ]);
 });
 
-test("an ID whose forms match different stored IDs resolves to the first kind in order, whichever form matches it", () => {
+test("an ID whose forms match different stored IDs names the element under each", () => {
   // The written form matches the transition, the converted form the place.
-  const convertedFirst = {
+  const convertedForPlace = {
     ...empty,
     places: [place("queue")],
     transitions: [{ ...transition("queue", "queue"), id: "queue" }],
   } satisfies SDCPN;
-  expect(netElementLookupOf(convertedFirst)({ id: "queue" })).toEqual({
-    kind: "place",
-    id: toPetrinautId("queue"),
-  });
-
-  // The written form matches the place, the converted form the transition.
-  const writtenFirst = {
-    ...empty,
-    places: [{ ...place("queue"), id: "queue" }],
-    transitions: [transition("queue", "queue")],
-  } satisfies SDCPN;
-  expect(netElementLookupOf(writtenFirst)({ id: "queue" })).toEqual({
-    kind: "place",
-    id: "queue",
-  });
+  expect(netElementLookupOf(convertedForPlace)({ id: "queue" })).toEqual([
+    { kind: "place", id: toPetrinautId("queue") },
+    { kind: "transition", id: "queue" },
+  ]);
 });
 
 test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs", () => {
@@ -222,7 +227,7 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
     })),
   );
   const scan = (id: string) =>
-    stored.find((element) => namesId(id, element.id));
+    stored.filter((element) => namesId(id, element.id));
 
   const lookUp = netElementLookupOf(everyKind);
   const forms = [
@@ -234,7 +239,56 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
   for (const id of forms) {
     expect(lookUp({ id }), id).toEqual(scan(id));
   }
-  expect(forms.filter((id) => scan(id) !== undefined)).toHaveLength(
+  expect(forms.filter((id) => scan(id).length > 0)).toHaveLength(
     forms.length - 1,
   );
+});
+
+test("indexes a net once per net object, and a different net afresh", () => {
+  let reads = 0;
+  const counted = Object.defineProperty({ ...net }, "places", {
+    get: () => {
+      reads += 1;
+      return net.places;
+    },
+  });
+  const first = netElementLookupOf(counted);
+  expect(netElementLookupOf(counted)).toBe(first);
+  expect(reads).toBe(1);
+  expect(first({ id: "queue" })).toEqual([
+    { kind: "place", id: toPetrinautId("queue") },
+  ]);
+
+  const copy = { ...net, places: [] };
+  expect(netElementLookupOf(copy)).not.toBe(first);
+  expect(netElementLookupOf(copy)({ id: "queue" })).toEqual([]);
+});
+
+test("a Petrinaut edit produces a new net and leaves the one indexed unchanged", () => {
+  const instance = createPetrinaut({
+    document: createJsonDocHandle({
+      id: "document",
+      initial: structuredClone(empty),
+      capabilities: { disabledExtensions: [] },
+    }),
+  });
+  instance.mutations.addPlace({
+    ...place("queue"),
+    name: "Queue",
+    targetComponentId: null,
+  });
+  const indexed = instance.definition.get();
+  const lookUp = netElementLookupOf(indexed);
+
+  instance.mutations.addPlace({
+    ...place("backlog"),
+    name: "Backlog",
+    targetComponentId: null,
+  });
+  const edited = instance.definition.get();
+  expect(edited).not.toBe(indexed);
+  expect(indexed.places).toHaveLength(1);
+  expect(lookUp({ id: "backlog" })).toEqual([]);
+  expect(netElementLookupOf(edited)).not.toBe(lookUp);
+  expect(netElementLookupOf(edited)({ id: "backlog" })).toHaveLength(1);
 });

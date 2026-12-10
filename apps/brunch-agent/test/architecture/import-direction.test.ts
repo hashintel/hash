@@ -41,7 +41,7 @@ interface PackageManifest {
 interface PackageAlias {
   readonly alias: string;
   readonly name: string;
-  readonly onlyModule: true;
+  readonly onlyModule: boolean;
 }
 
 const libraryManifest = JSON.parse(
@@ -53,6 +53,22 @@ const packageAliases = Object.entries(libraryManifest.exports ?? {}).flatMap(
     const typesPath = typeof target === "string" ? target : target.types;
     if (typesPath === undefined) {
       return [];
+    }
+
+    // A pattern export (`./testing/*` to `./src/ui/testing/*.ts`) maps a
+    // path prefix: the rest of the specifier names a file in that directory.
+    if (subpath.endsWith("/*") && typesPath.endsWith("/*.ts")) {
+      return [
+        {
+          alias: join(
+            repoRoot,
+            libraryRoot,
+            typesPath.slice(0, -"/*.ts".length),
+          ),
+          name: `${libraryManifest.name}${subpath.slice(1, -"/*".length)}`,
+          onlyModule: false,
+        },
+      ];
     }
 
     return [

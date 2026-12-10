@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
 
+import {
+  sharedId,
+  sharedIdNet,
+} from "@hashintel/brunch-agent/testing/shared-id-net";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { queryBasis } from "./query-basis.ts";
@@ -683,3 +687,65 @@ test("query_basis answers from the read-back of a change made after the latest r
     changes: [{ toolCallId: "add-dryer", petrinautRevisionId: "revision-3" }],
   });
 });
+
+test.each([
+  { recorded: "by ID alone", address: { id: sharedId } },
+  // Recorded before addresses lost their kind: the fold drops the kind.
+  { recorded: "with a kind", address: { kind: "place", id: sharedId } },
+])(
+  "query_basis returns a reflection on an ID a place and a transition share for either, recorded $recorded",
+  ({ address }) => {
+    const readShared = {
+      ...read,
+      output: {
+        brunchBrowserResult: true,
+        output: { title: "Queue", definition: sharedIdNet },
+        metadata: { documentRevision: { before: "revision-2" } },
+      },
+    };
+    const sharedReflection = committed(
+      "ledger-2",
+      2,
+      [
+        [
+          "reflection/create",
+          {
+            text: "Cases wait in the queue until they are admitted.",
+            netElements: [address],
+            claims: ["c1"],
+          },
+        ],
+      ],
+      ["r1"],
+    );
+    const history = {
+      ...snapshot,
+      messages: [
+        user,
+        { ...assistant, parts: [commit, sharedReflection, readShared] },
+      ],
+    } as FlueConversationSnapshot;
+
+    for (const kind of ["place", "transition"] as const) {
+      expect(
+        queryBasis({
+          snapshot: history,
+          browser,
+          query: { kind, id: sharedId },
+        }),
+        kind,
+      ).toMatchObject({
+        disposition: "basis-declared",
+        target: { id: toPetrinautId(sharedId) },
+        basis: { reflections: [{ id: "r1", netElements: [{ id: sharedId }] }] },
+      });
+    }
+    expect(
+      queryBasis({
+        snapshot: history,
+        browser,
+        query: { kind: "transition", name: "Serve" },
+      }),
+    ).toMatchObject({ disposition: "basis-absent" });
+  },
+);

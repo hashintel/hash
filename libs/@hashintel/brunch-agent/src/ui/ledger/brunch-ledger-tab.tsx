@@ -29,12 +29,13 @@ const LedgerBesideCanvas = ({
     <BrunchLedgerPane
       messages={messages}
       highlightChanges={highlightChanges}
-      selection={selection}
-      onSelectNetElements={(items) =>
-        api.editor.navigate((current) => ({ ...current, selection: items }))
-      }
+      canvas={{
+        net,
+        selection,
+        select: (items) =>
+          api.editor.navigate((current) => ({ ...current, selection: items })),
+      }}
       comments={pendingCommentsFor(api.document.net, conversationId)}
-      openNet={net}
       versionLoaded={versionLoaded}
     />
   );

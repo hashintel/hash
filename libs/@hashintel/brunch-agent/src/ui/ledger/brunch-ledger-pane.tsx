@@ -204,32 +204,36 @@ const commentTargetOf = (
 };
 
 /**
- * The Ledger compiled from conversation history, read as a document. With a
- * canvas selection, it shows why the selection is modelled as it is and marks
- * the records behind it. With `comments`, the user can select text and comment
- * on the records it touches. With `openNet`, a reflection's net elements can be
- * selected on the canvas, and once `versionLoaded`, reflections on elements
- * that net lacks are marked as not in this version.
+ * The canvas the pane sits beside: the net open on it, its selection, and how
+ * to set that selection.
+ */
+export interface LedgerCanvas {
+  readonly net: SDCPN;
+  readonly selection: readonly SelectionItem[];
+  readonly select: (items: SelectionItem[]) => void;
+}
+
+/**
+ * The Ledger compiled from conversation history, read as a document beside
+ * the canvas. With a canvas selection, it shows why the selection is modelled
+ * as it is and marks the records behind it, and a reflection's net elements
+ * can be selected on the canvas. With `comments`, the user can select text and
+ * comment on the records it touches. Once `versionLoaded`, reflections on
+ * elements the open net lacks are marked as not in this version.
  */
 export const BrunchLedgerPane = ({
   messages,
-  selection = [],
-  onSelectNetElements,
+  canvas,
   comments,
   highlightChanges = true,
-  openNet,
   versionLoaded = false,
 }: {
   messages: readonly LedgerHistoryMessage[];
-  /** The editor's selection, when the pane sits beside a canvas. */
-  selection?: readonly SelectionItem[];
-  onSelectNetElements?: (items: SelectionItem[]) => void;
+  canvas: LedgerCanvas;
   /** The editor's pending comments, which the composer sends to Brunch. */
   comments?: PendingComments;
   /** Mark what the latest turn changed; off once the user has moved past it. */
   highlightChanges?: boolean;
-  /** The net open on the canvas, when the pane sits beside one. */
-  openNet?: SDCPN;
   /** The host has loaded another saved version of the net, which the open net builds on. */
   versionLoaded?: boolean;
 }) => {
@@ -248,14 +252,14 @@ export const BrunchLedgerPane = ({
     highlightChanges && ledger
       ? latestTurnChanges({ messages }, ledger)
       : undefined;
-  const trace = ledger && traceCanvasSelection(ledger, selection);
+  const openNetElements = netElementLookupOf(canvas.net);
+  const trace =
+    ledger && traceCanvasSelection(ledger, canvas.selection, openNetElements);
   const projection = ledger && projectLedger(ledger);
-  const openNetElements = openNet && netElementLookupOf(openNet);
   const notInThisVersion =
-    ledger &&
-    versionLoaded &&
-    openNetElements &&
-    reflectionsNotInNet(ledger, openNetElements);
+    ledger && versionLoaded
+      ? reflectionsNotInNet(ledger, openNetElements)
+      : undefined;
 
   useEffect(() => {
     if (!comments) return;
@@ -324,8 +328,8 @@ export const BrunchLedgerPane = ({
                 changed: changed ?? new Map(),
                 showReflections,
                 ...(notInThisVersion ? { notInThisVersion } : {}),
-                ...(openNetElements ? { openNetElements } : {}),
-                ...(onSelectNetElements ? { onSelectNetElements } : {}),
+                openNetElements,
+                onSelectNetElements: canvas.select,
                 comments: {
                   pending: pending.comments,
                   open: projection.openComments,
