@@ -7,9 +7,17 @@
  */
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Array, Effect, FileSystem, Record, Stream, pipe } from "effect";
+import {
+  Array,
+  Effect,
+  FileSystem,
+  Record,
+  Schema,
+  Stream,
+  pipe,
+} from "effect";
 import { Ndjson } from "effect/encoding";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ChildProcess } from "effect/process";
 import * as oxc from "oxc-codegen";
 
 import * as Declarations from "./stdlib/declarations.ts";
@@ -34,16 +42,36 @@ const header = `/**
 `;
 const options = { ts: true, indent: "  " } as const;
 
+/** `hashql-stdlib` exited with a status other than zero, so the manifest it wrote is incomplete. */
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema constructs the tagged error.
+class ManifestFailed extends Schema.TaggedError<ManifestFailed>()(
+  "ManifestFailed",
+  { status: Schema.Int },
+) {
+  override get message(): string {
+    return `hashql-stdlib exited with status ${this.status}`;
+  }
+}
+
 const generate = Effect.gen(function* () {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fs = yield* FileSystem.FileSystem;
 
-  const lines = yield* spawner
-    .streamString(manifest)
-    .pipe(
-      Stream.pipeThroughChannel(Ndjson.decodeSchemaString(Manifest.Line)()),
-      Stream.runCollect,
-    );
+  const child = yield* manifest;
+  const { status, lines } = yield* Effect.all(
+    {
+      status: child.exitCode,
+      lines: child.stdout.pipe(
+        Stream.decodeText(),
+        Stream.pipeThroughChannel(Ndjson.decodeSchemaString(Manifest.Line)()),
+        Stream.runCollect,
+      ),
+    },
+    { concurrency: "unbounded" },
+  );
+
+  if (status !== 0) {
+    return yield* ManifestFailed.make({ status });
+  }
 
   const declarations = Declarations.fromManifest(lines);
   const code = yield* Effect.try(() =>
@@ -95,6 +123,7 @@ const generate = Effect.gen(function* () {
 // oxlint-disable-next-line vitest/require-hook -- This command starts a runtime rather than registering test setup.
 NodeRuntime.runMain(
   generate.pipe(
+    Effect.scoped,
     // oxlint-disable-next-line effecttsgo/strict-effect-provide -- This is the script's entry point.
     Effect.provide(NodeServices.layer),
   ),

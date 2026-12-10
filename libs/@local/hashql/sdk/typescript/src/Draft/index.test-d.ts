@@ -396,7 +396,7 @@ describe("program", () => {
 
   test("prelude_capabilities", () => {
     Draft.program({}, ($) => {
-      const { "==": eq, "+": add, List, Integer } = $.prelude();
+      const { "==": eq, "+": add, List, Integer, None } = $.prelude();
       const { Uuid } = $.modules().core.uuid;
       // The child module `types` of `::graph` has the name of a module's own type table.
       const { EntityUuid } =
@@ -414,6 +414,9 @@ describe("program", () => {
       expectTypeOf($.modules().core.uuid.UnknownExport);
       // @ts-expect-error nominal constructor requires a Uuid
       EntityUuid("uuid");
+      None();
+      // @ts-expect-error the constructor of a type that holds `Null` takes no argument
+      None(null);
       return eq(comparison, comparison);
     });
     Draft.withPrelude({}).program({}, ($) => {
