@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useRef, useState } from "react";
 
+import { loadOnce } from "./load-once";
 import {
   markdownDiagramErrorStyle,
   markdownDiagramPlaceholderStyle,
@@ -17,23 +18,11 @@ export const MarkdownStreamingContext = createContext(false);
 
 type Pele = typeof import("pele/lazy");
 
-let loadedPele: Pele | undefined;
-let peleLoading: Promise<Pele> | undefined;
-
 /** Pele loads with the first diagram; each diagram type loads on first use. */
-const loadPele = (): Promise<Pele> => {
-  peleLoading ??= import("pele/lazy").then(
-    (pele) => {
-      loadedPele = pele;
-      return pele;
-    },
-    (error: unknown) => {
-      peleLoading = undefined;
-      throw error;
-    },
-  );
-  return peleLoading;
-};
+const pele = loadOnce<Pele>({
+  load: () => import("pele/lazy"),
+  failureMessage: "The diagram renderer failed to load",
+});
 
 /**
  * Links and images in a diagram are off, so the model's source can neither
@@ -41,54 +30,55 @@ const loadPele = (): Promise<Pele> => {
  */
 const renderOptions: RenderOptions = { links: false, images: false };
 
-type DiagramOutcome = { code: string } & ({ svg: string } | { error: string });
+/**
+ * What became of a source: its SVG, Pele's message for a diagram it can't
+ * draw, or `off` when Pele couldn't load and the source draws as code.
+ */
+type DiagramOutcome = { code: string } & (
+  | { svg: string }
+  | { error: string }
+  | { off: true }
+);
 
-const drawWith = (pele: Pele, code: string): DiagramOutcome => {
-  try {
-    return { code, svg: pele.render(code, renderOptions).svg };
-  } catch (error) {
-    return {
-      code,
-      error: error instanceof Error ? error.message : String(error),
-    };
+/**
+ * Draws at once when Pele has loaded and the source's diagram type with it,
+ * so a diagram mounted again (as when its reply settles) never shows the
+ * placeholder. Anything else is left to `drawDiagram`.
+ */
+const drawLoaded = (code: string): DiagramOutcome | undefined => {
+  const loaded = pele.current();
+  if (loaded === null) {
+    return { code, off: true };
   }
-};
-
-/** The diagram type a source names, or `null` when it names none. */
-const diagramType = (pele: Pele, code: string) => {
+  if (loaded === undefined) {
+    return undefined;
+  }
   try {
-    return pele.detectType(code);
+    return { code, svg: loaded.render(code, renderOptions).svg };
   } catch {
-    return null;
+    return undefined;
   }
 };
 
 /**
- * Draws at once when Pele and the source's diagram type have loaded, so a
- * diagram mounted again (as when its reply settles) never shows the
- * placeholder.
+ * Loads Pele and the source's diagram type, then draws. A `PeleError` is the
+ * diagram's own fault; any other failure is Pele's, and turns it off.
  */
-const drawLoaded = (code: string): DiagramOutcome | undefined => {
-  if (!loadedPele) {
-    return undefined;
-  }
-  const type = diagramType(loadedPele, code);
-  return type !== null && loadedPele.registered(type)
-    ? drawWith(loadedPele, code)
-    : undefined;
-};
-
 const drawDiagram = async (code: string): Promise<DiagramOutcome> => {
-  let pele: Pele;
-  try {
-    pele = await loadPele();
-    await pele.load(diagramType(pele, code));
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error("The diagram renderer failed to load", error);
-    return { code, error: "The diagram renderer failed to load." };
+  const loaded = await pele.load();
+  if (loaded === null) {
+    return { code, off: true };
   }
-  return drawWith(pele, code);
+  try {
+    const { svg } = await loaded.renderAsync(code, renderOptions);
+    return { code, svg };
+  } catch (error) {
+    if (error instanceof loaded.PeleError) {
+      return { code, error: error.message };
+    }
+    pele.turnOff(error);
+    return { code, off: true };
+  }
 };
 
 type Drawing = { outcome?: DiagramOutcome; lastSvg?: string };
@@ -107,8 +97,10 @@ const withOutcome = (
  * draw (usually a half-written line) leaves the last good diagram on
  * screen, dimmed, or a placeholder before the first; once the reply has
  * settled, a source that still doesn't draw shows as code with Pele's
- * message beneath. Pele escapes the source's text, so its SVG goes into the
- * page as markup.
+ * message beneath. If Pele fails to load, every diagram on the page draws
+ * as its source in a plain code block, with no message: the diagram isn't
+ * at fault. Pele escapes the source's text, so its SVG goes into the page as
+ * markup.
  */
 export const MarkdownDiagram = ({ code }: { code: string }) => {
   const isStreaming = use(MarkdownStreamingContext);
@@ -147,6 +139,14 @@ export const MarkdownDiagram = ({ code }: { code: string }) => {
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: drawn.svg }}
       />
+    );
+  }
+
+  if (drawn && "off" in drawn) {
+    return (
+      <pre data-diagram="off">
+        <code className="language-mermaid">{code}</code>
+      </pre>
     );
   }
 

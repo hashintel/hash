@@ -17,6 +17,10 @@ vi.mock("pele/lazy", async (importOriginal) => {
       drawCalls.count += 1;
       return actual.render(...args);
     },
+    renderAsync: (...args: Parameters<typeof actual.renderAsync>) => {
+      drawCalls.count += 1;
+      return actual.renderAsync(...args);
+    },
   };
 });
 
@@ -105,6 +109,23 @@ describe("mermaid diagrams", () => {
     expect(container.querySelector("pre > code span")).toBeNull();
     expect(container.querySelector("svg")).toBeNull();
     expect(container.textContent).toContain("Parse error on line 2");
+  });
+
+  test("a source naming no diagram type once settled shows its source as code and Pele's message", async () => {
+    const source = "just some words";
+    const { container, rerender } = render(
+      <Markdown isStreaming>{fence(source)}</Markdown>,
+    );
+    rerender(<Markdown>{fence(source)}</Markdown>);
+
+    await waitFor(() => expect(diagramState(container)).toBe("failed"));
+    expect(container.querySelector("pre > code")?.textContent).toBe(
+      `${source}\n`,
+    );
+    expect(container.querySelector("svg")).toBeNull();
+    expect(container.textContent).toContain(
+      "No diagram type detected for the given text.",
+    );
   });
 
   test("a settled failure shows Pele's message as text, never as markup", async () => {

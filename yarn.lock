@@ -6906,6 +6906,7 @@ __metadata:
     oxc-transform-react: "npm:0.152.0"
     oxlint: "catalog:"
     oxlint-tsgolint: "catalog:"
+    p-memoize: "npm:9.0.0"
     pele: "npm:1.13.0"
     react: "npm:19.2.6"
     react-dom: "npm:19.2.6"
@@ -32108,7 +32109,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mimic-function@npm:^5.0.0":
+"mimic-function@npm:^5.0.0, mimic-function@npm:^5.0.1":
   version: 5.0.1
   resolution: "mimic-function@npm:5.0.1"
   checksum: 10c0/f3d9464dd1816ecf6bdf2aec6ba32c0728022039d992f178237d8e289b48764fee4131319e72eedd4f7f094e22ded0af836c3187a7edc4595d28dd74368fd81d
@@ -33987,6 +33988,15 @@ __metadata:
   dependencies:
     p-limit: "npm:^3.0.2"
   checksum: 10c0/2290d627ab7903b8b70d11d384fee714b797f6040d9278932754a6860845c4d3190603a0772a663c8cb5a7b21d1b16acb3a6487ebcafa9773094edc3dfe6009a
+  languageName: node
+  linkType: hard
+
+"p-memoize@npm:9.0.0":
+  version: 9.0.0
+  resolution: "p-memoize@npm:9.0.0"
+  dependencies:
+    mimic-function: "npm:^5.0.1"
+  checksum: 10c0/14d8739e3a1aa195e5ef748d55bd640986b6c50f6ef724af2eb1ee418d4a4222994e5820635e29638229920e849512366de317ae670d27932ed01033dd105fcc
   languageName: node
   linkType: hard
 
