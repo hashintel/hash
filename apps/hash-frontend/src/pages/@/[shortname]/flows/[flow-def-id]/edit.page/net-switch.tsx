@@ -37,12 +37,12 @@ const floating = css({
 });
 const divider = css({
   alignSelf: "stretch",
+  // Match the control's one-pixel border, independent of the spacing density.
   width: "[1px]",
   my: "1",
   bg: "bd.subtle",
 });
 const netRow = css({ display: "flex", alignItems: "center", gap: "2" });
-/* The subnet's own color, as Petrinaut gives its glyph. */
 const netGlyph = css({ display: "flex", color: "fg.muted" });
 
 /* Over the net, below the switch, whose box there is wider for the net's subnets. */
@@ -86,18 +86,8 @@ export const NetSwitchHost = ({ children }: { children: ReactNode }) => (
   <div className={host}>{children}</div>
 );
 
-const NetGlyph = ({
-  componentId,
-  displayColor,
-}: {
-  componentId: string | null;
-  displayColor?: string;
-}) => (
-  <span
-    aria-hidden
-    className={netGlyph}
-    style={displayColor ? { color: displayColor } : undefined}
-  >
+const NetGlyph = ({ componentId }: { componentId: string | null }) => (
+  <span aria-hidden className={netGlyph}>
     <Icon
       name={componentId === null ? "diagramProject" : "diagramNested"}
       size="xs"
@@ -110,15 +100,15 @@ const NetPicker = ({ nets, openComponentId, onOpen }: FlowNetControls) => {
   const open =
     nets.find(({ componentId }) => componentId === openComponentId) ?? nets[0];
 
-  if (!open || nets.length < 2) {
+  if (!open) {
     return null;
   }
 
-  const items: MenuItem[] = nets.map(({ componentId, name, displayColor }) => ({
+  const items: MenuItem[] = nets.map(({ componentId, name }) => ({
     id: componentId ?? "root",
     text: (
       <span className={netRow}>
-        <NetGlyph componentId={componentId} displayColor={displayColor} />
+        <NetGlyph componentId={componentId} />
         {name}
       </span>
     ),
@@ -133,12 +123,7 @@ const NetPicker = ({ nets, openComponentId, onOpen }: FlowNetControls) => {
         <Button
           variant="ghost"
           size="sm"
-          prefix={
-            <NetGlyph
-              componentId={open.componentId}
-              displayColor={open.displayColor}
-            />
-          }
+          prefix={<NetGlyph componentId={open.componentId} />}
           suffix={<Icon name="chevronDown" size="xs" />}
           aria-label={`Select net. Current net: ${open.name}`}
         >

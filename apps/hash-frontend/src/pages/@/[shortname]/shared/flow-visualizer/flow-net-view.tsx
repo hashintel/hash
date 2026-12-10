@@ -27,9 +27,7 @@ import type { ReactNode } from "react";
 /** What the preview takes to leave its header out and open the net the host picks. */
 type HostOwnedHeader = Pick<PetrinautPreviewProps, "header" | "navigation">;
 
-type NetLocation = PetrinautPreviewNavigationState;
-
-const rootLocation: NetLocation = {
+const rootLocation: PetrinautPreviewNavigationState = {
   scenarioId: null,
   componentId: null,
   selection: [],
@@ -137,8 +135,6 @@ export type FlowNetEntry = {
   /** `null` for the root net. */
   componentId: string | null;
   name: string;
-  /** The subnet's icon color, when it has one. */
-  displayColor?: string;
 };
 
 /** The nets a host can open, and the one open, for controls it draws over the net in place of Petrinaut's header. */
@@ -301,34 +297,34 @@ export const FlowNetView = ({
   renderControls?: (netControls: FlowNetControls) => ReactNode;
 }) => {
   const compiledNet = useCompiledFlowNet(flowDefinition);
-  /* The net open and what's selected on it, held here once the page draws the way between nets. */
-  const [location, setLocation] = useState<NetLocation>(rootLocation);
+  const [location, setLocation] =
+    useState<PetrinautPreviewNavigationState>(rootLocation);
   const nets: FlowNetEntry[] =
     compiledNet.status === "compiled"
       ? [
           { componentId: null, name: "Root" },
-          ...(compiledNet.net.components ?? []).map(
-            ({ id, name, displayColor }) => ({
-              componentId: id,
-              name,
-              displayColor,
-            }),
-          ),
+          ...(compiledNet.net.components ?? []).map(({ id, name }) => ({
+            componentId: id,
+            name,
+          })),
         ]
       : [];
-  /* A recompiled flow can drop the subnet open, so the root net shows then. */
-  const currentLocation = nets.some(
-    ({ componentId }) => componentId === location.componentId,
-  )
-    ? location
-    : rootLocation;
+  // Forget a removed subnet so restoring it doesn't reopen it. While compiling,
+  // keep the location until the new net can tell us whether it still exists.
+  if (
+    compiledNet.status === "compiled" &&
+    location.componentId !== null &&
+    !nets.some(({ componentId }) => componentId === location.componentId)
+  ) {
+    setLocation(rootLocation);
+  }
 
   const host: HostOwnedHeader = renderControls
     ? {
         header: false,
         navigation: {
-          state: currentLocation,
-          onNavigate: (update) => setLocation(update),
+          state: location,
+          onNavigate: setLocation,
         },
       }
     : {};
@@ -376,7 +372,7 @@ export const FlowNetView = ({
       )}
       {renderControls?.({
         nets,
-        openComponentId: currentLocation.componentId,
+        openComponentId: location.componentId,
         onOpen: (componentId) => setLocation({ ...rootLocation, componentId }),
       })}
     </Box>
