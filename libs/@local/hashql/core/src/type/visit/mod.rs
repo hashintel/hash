@@ -15,6 +15,9 @@ use super::{
     recursion::RecursionBoundary,
 };
 
+#[cfg(test)]
+mod tests;
+
 pub mod filter {
     /// Controls the traversal behavior when visiting types.
     ///
@@ -659,6 +662,15 @@ where
     }
 }
 
+/// The types that a traversal of a type graph has reached.
+///
+/// A type can contain itself, and several types can share one component. The guard runs a visit the
+/// first time a traversal reaches a type and skips every later one. A traversal of a recursive type
+/// therefore ends, and a shared component is visited once, however many paths lead to it.
+///
+/// A traversal begins with the call that finds the guard empty. It ends when that call returns, and
+/// the guard is empty again. One guard serves any number of traversals in sequence, each with a
+/// visitor of its own.
 pub struct RecursiveVisitorGuard<'heap, A: Allocator = Global> {
     boundary: RecursionBoundary<'heap, A>,
 }
@@ -688,23 +700,44 @@ impl<'heap, A: Allocator> RecursiveVisitorGuard<'heap, A> {
         }
     }
 
-    pub const fn boundary_mut(&mut self) -> &mut RecursionBoundary<'heap, A> {
-        &mut self.boundary
-    }
-
+    /// Runs `visit` on `r#type` unless the traversal has reached that type before.
+    ///
+    /// A type that was reached before is skipped, and the traversal continues whatever the visit of
+    /// that type returned.
     pub fn with<T: Try<Output = ()>>(
         &mut self,
         visit: impl FnOnce(&mut Self, Type<'heap>) -> T,
         r#type: Type<'heap>,
     ) -> T {
-        if self.boundary.enter(r#type, r#type).is_break() {
-            return Ok!();
+        self.with_pair(|guard, r#type, _| visit(guard, r#type), r#type, r#type)
+            .unwrap_or_else(|| Ok!())
+    }
+
+    /// Runs `visit` on the pair `(lhs, rhs)` unless the traversal has reached that pair before.
+    ///
+    /// Returns `None` for a pair that was reached before. A walk of two types side by side reaches
+    /// pairs of their components.
+    pub fn with_pair<T>(
+        &mut self,
+        visit: impl FnOnce(&mut Self, Type<'heap>, Type<'heap>) -> T,
+        lhs: Type<'heap>,
+        rhs: Type<'heap>,
+    ) -> Option<T> {
+        // only the outermost call of a traversal finds the guard empty, because every call inside
+        // it finds the pair that the outermost call entered
+        let outermost = self.boundary.is_empty();
+
+        if self.boundary.enter(lhs, rhs).is_break() {
+            return None;
         }
 
-        let result = visit(self, r#type);
+        let result = visit(self, lhs, rhs);
 
-        self.boundary.exit(r#type, r#type);
-        result
+        if outermost {
+            self.boundary.clear();
+        }
+
+        Some(result)
     }
 }
 

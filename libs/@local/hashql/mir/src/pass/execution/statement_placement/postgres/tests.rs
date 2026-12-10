@@ -7,7 +7,7 @@ use hashql_core::{
     heap::Heap,
     symbol::sym,
     r#type::{
-        RecursionBoundary, TypeId,
+        TypeId,
         builder::{TypeBuilder, lazy},
         environment::Environment,
         visit::{RecursiveVisitorGuard, Visitor as _},
@@ -1088,7 +1088,7 @@ fn eq_safe_same_type_id() {
     let int_ty = builder.integer();
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         int_ty,
         int_ty
     ));
@@ -1114,7 +1114,7 @@ fn eq_safe_ptr_eq_after_peel() {
     assert_ne!(generic_a, generic_b);
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         generic_a,
         generic_b
     ));
@@ -1133,7 +1133,7 @@ fn eq_safe_union_all_safe() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         union_ty,
         int_ty
     ));
@@ -1155,7 +1155,7 @@ fn eq_unsafe_union_has_collision() {
     // Union contains Dict<String, Int> which collides with the struct
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         union_ty,
         struct_ty
     ));
@@ -1176,7 +1176,7 @@ fn eq_unsafe_intersection_has_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         intersection_ty,
         struct_ty
     ));
@@ -1195,7 +1195,7 @@ fn eq_safe_tuple_different_length() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         tuple2,
         tuple3
     ));
@@ -1214,7 +1214,7 @@ fn eq_safe_struct_different_length() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct1,
         struct2
     ));
@@ -1233,7 +1233,7 @@ fn eq_safe_struct_different_names() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_a,
         struct_b
     ));
@@ -1253,7 +1253,7 @@ fn eq_safe_dict_same_types() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         dict_a,
         dict_b
     ));
@@ -1272,7 +1272,7 @@ fn eq_safe_list_same_element() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         list_a,
         list_b
     ));
@@ -1296,7 +1296,7 @@ fn eq_unsafe_dict_value_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         dict_of_dict,
         dict_of_struct
     ));
@@ -1320,7 +1320,7 @@ fn eq_unsafe_list_element_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         list_of_dict,
         list_of_struct
     ));
@@ -1338,7 +1338,7 @@ fn eq_safe_closure() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         closure_ty,
         int_ty
     ));
@@ -1359,7 +1359,7 @@ fn eq_safe_cross_category() {
     // Dict (jsonb object) vs Tuple (jsonb array) → different categories → safe
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         dict_ty,
         tuple_ty
     ));
@@ -1381,7 +1381,7 @@ fn eq_unsafe_rhs_union_collision() {
     // Struct on LHS, union on RHS → hits lines 158-164
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_ty,
         union_ty
     ));
@@ -1405,7 +1405,7 @@ fn eq_unsafe_tuple_same_length_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         tuple_a,
         tuple_b
     ));
@@ -1426,7 +1426,7 @@ fn eq_safe_tuple_same_length() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         tuple_a,
         tuple_b
     ));
@@ -1450,7 +1450,7 @@ fn eq_unsafe_struct_same_names_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_a,
         struct_b
     ));
@@ -1471,7 +1471,7 @@ fn eq_safe_struct_same_names() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_a,
         struct_b
     ));
@@ -1489,13 +1489,13 @@ fn eq_safe_never() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         never_ty,
         int_ty
     ));
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         int_ty,
         never_ty
     ));
@@ -1514,7 +1514,7 @@ fn eq_safe_closure_vs_closure() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         closure_a,
         closure_b
     ));
@@ -1523,7 +1523,7 @@ fn eq_safe_closure_vs_closure() {
 /// Recursive types with identical structure are safe.
 ///
 /// Both `A = (Int, A)` and `B = (Int, B)` have the same recursive shape: a tuple with an
-/// integer and a self-reference. The boundary detects the cycle when it encounters the
+/// integer and a self-reference. The guard detects the cycle when it encounters the
 /// `(A, B)` pair a second time during the recursive field walk, and returns `true`.
 #[test]
 fn eq_safe_recursive_same_structure() {
@@ -1541,7 +1541,7 @@ fn eq_safe_recursive_same_structure() {
     assert_ne!(type_a, type_b);
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         type_a,
         type_b
     ));
@@ -1570,13 +1570,13 @@ fn eq_unsafe_recursive_different_structure() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         type_a,
         type_b
     ));
 }
 
-/// Recursive type compared against a finite type terminates without hitting the boundary.
+/// Recursive type compared against a finite type terminates without hitting the guard.
 ///
 /// `A = (Int, A)` is recursive, `B = (Int, (Int, Bool))` is finite. The traversal follows
 /// both sides in lockstep: at the second field, `A` recurses back to `(Int, A)` while `B`
@@ -1599,7 +1599,7 @@ fn eq_safe_recursive_vs_finite() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         type_a,
         type_b
     ));
@@ -1767,7 +1767,7 @@ fn eq_unsafe_opaque_vs_repr() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         uuid_ty,
         str_ty
     ));
@@ -1789,7 +1789,7 @@ fn eq_unsafe_different_opaques_same_repr() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         uuid_ty,
         email_ty
     ));
@@ -1814,7 +1814,7 @@ fn eq_unsafe_opaque_nested_in_tuple() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         tuple_with_opaque,
         tuple_with_repr
     ));
@@ -1836,7 +1836,7 @@ fn eq_unsafe_union_opaque_with_repr() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         union_ty,
         str_ty
     ));
@@ -1859,7 +1859,7 @@ fn eq_unsafe_opaque_compound_repr_vs_bare() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         opaque_ty,
         tuple_ty
     ));
@@ -1881,7 +1881,7 @@ fn eq_safe_same_named_opaques_safe_repr() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         opaque_a,
         opaque_b
     ));
@@ -1907,7 +1907,7 @@ fn eq_unsafe_same_named_opaques_repr_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         opaque_a,
         opaque_b
     ));
@@ -1927,7 +1927,7 @@ fn eq_unsafe_same_opaque_unknown_repr() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         opaque,
         opaque
     ));
@@ -1945,7 +1945,7 @@ fn eq_unsafe_same_struct_unknown_field() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_ty,
         struct_ty
     ));
@@ -1969,7 +1969,7 @@ fn eq_unsafe_same_union_dict_struct() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         union_ty,
         union_ty
     ));
@@ -1977,7 +1977,7 @@ fn eq_unsafe_same_union_dict_struct() {
 
 /// The same recursive type is safe.
 ///
-/// The walk reaches the `(A, A)` pair again and the boundary ends it.
+/// The walk reaches the `(A, A)` pair again and the guard ends it.
 #[test]
 fn eq_safe_same_recursive_type() {
     let heap = Heap::new();
@@ -1990,10 +1990,57 @@ fn eq_safe_same_recursive_type() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         type_a,
         type_a
     ));
+}
+
+/// A type whose components are shared is checked once per pair of components.
+///
+/// Every level of the struct holds the level below it in two fields. The 64 levels and the integer
+/// under them are 65 types, which 2⁶⁵ - 1 paths lead to.
+#[test]
+fn eq_safe_shared_component() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let mut tower = builder.integer();
+    for _ in 0..64 {
+        tower = builder.r#struct([("a", tower), ("b", tower)]);
+    }
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        tower,
+        tower
+    ));
+}
+
+/// A type visitor and the equality check take turns on one guard.
+///
+/// `?` passes the visitor and is unsafe to compare. The visitor reaches it as the pair `(?, ?)`,
+/// which is the pair that the comparison starts from.
+#[test]
+fn eq_unsafe_after_visitor() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let unknown = builder.unknown();
+    let mut guard = RecursiveVisitorGuard::new();
+
+    let supported = super::SupportedVisitor {
+        env: &env,
+        guard: &mut guard,
+    }
+    .visit_id(unknown);
+    assert!(supported.is_continue());
+
+    assert!(!super::is_equality_safe(&env, &mut guard, unknown, unknown));
+    assert!(!super::is_equality_safe(&env, &mut guard, unknown, unknown));
 }
 
 // =============================================================================

@@ -6,7 +6,7 @@ use hashql_core::{
     id::{Id as _, bit_vec::DenseBitSet},
     sync::lock::LocalLock,
     r#type::{
-        self, RecursionBoundary, Type, TypeId,
+        self, Type, TypeId,
         environment::Environment,
         kind::{IntrinsicType, TypeKind},
         visit::{RecursiveVisitorGuard, Visitor as _},
@@ -134,13 +134,13 @@ impl Peel {
 fn is_equality_safe_operand<'heap, A: Allocator>(
     env: &Environment<'heap>,
     locals: &LocalSlice<LocalDecl>,
-    boundary: &mut RecursionBoundary<'heap, A>,
+    guard: &mut RecursiveVisitorGuard<'heap, A>,
     lhs: &Operand<'heap>,
     rhs: &Operand<'heap>,
 ) -> bool {
     match (lhs, rhs) {
         (Operand::Place(lhs), Operand::Place(rhs)) => {
-            is_equality_safe(env, boundary, lhs.type_id(locals), rhs.type_id(locals))
+            is_equality_safe(env, guard, lhs.type_id(locals), rhs.type_id(locals))
         }
         // Constants are scalars (int, primitive, fnptr) or null (unit) in jsonb, so they never
         // cause representational collisions with compound types.
@@ -169,12 +169,11 @@ fn is_equality_safe_operand<'heap, A: Allocator>(
 ///
 /// For unions and intersections, checks all variant pairs against the other operand.
 ///
-/// Uses a [`RecursionBoundary`] to detect cycles in recursive types. When a type pair is
-/// encountered again during traversal, the recursive structure is the same on both sides,
-/// so equality is safe.
+/// A pair of types that the walk reaches a second time counts as safe. The walk therefore ends on a
+/// recursive type, and checks a type that several components share once.
 fn is_equality_safe<'heap, A: Allocator>(
     env: &Environment<'heap>,
-    boundary: &mut RecursionBoundary<'heap, A>,
+    guard: &mut RecursiveVisitorGuard<'heap, A>,
     lhs: TypeId,
     rhs: TypeId,
 ) -> bool {
@@ -183,21 +182,22 @@ fn is_equality_safe<'heap, A: Allocator>(
     let lhs = Peel::semantic(env, lhs);
     let rhs = Peel::semantic(env, rhs);
 
-    // Cycle detection: if we've seen this (lhs, rhs) pair before, the recursive structure
-    // matches on both sides, so equality is safe.
-    if boundary.enter(lhs, rhs).is_break() {
-        return true;
-    }
-
-    let result = is_equality_safe_inner(env, boundary, lhs, rhs);
-
-    boundary.exit(lhs, rhs);
-    result
+    // The result is the conjunction of the checks on every pair reachable from the operands, and
+    // the walk ends at the first check that fails. A pair reached before is either still being
+    // checked by an enclosing call, or was checked without a failure. Therefore it is safe to skip
+    // it.
+    guard
+        .with_pair(
+            |guard, lhs, rhs| is_equality_safe_inner(env, guard, lhs, rhs),
+            lhs,
+            rhs,
+        )
+        .unwrap_or(true)
 }
 
 fn is_equality_safe_inner<'heap, A: Allocator>(
     env: &Environment<'heap>,
-    boundary: &mut RecursionBoundary<'heap, A>,
+    guard: &mut RecursiveVisitorGuard<'heap, A>,
     lhs: Type<'heap>,
     rhs: Type<'heap>,
 ) -> bool {
@@ -213,14 +213,14 @@ fn is_equality_safe_inner<'heap, A: Allocator>(
             _,
         ) => variants
             .iter()
-            .all(|&variant| is_equality_safe(env, boundary, variant, rhs.id)),
+            .all(|&variant| is_equality_safe(env, guard, variant, rhs.id)),
         (
             _,
             TypeKind::Union(r#type::kind::UnionType { variants })
             | TypeKind::Intersection(r#type::kind::IntersectionType { variants }),
         ) => variants
             .iter()
-            .all(|&variant| is_equality_safe(env, boundary, lhs.id, variant)),
+            .all(|&variant| is_equality_safe(env, guard, lhs.id, variant)),
 
         // We cannot compare dict with struct, because they serialize to the same type
         (TypeKind::Intrinsic(IntrinsicType::Dict(_)), TypeKind::Struct(_))
@@ -243,7 +243,7 @@ fn is_equality_safe_inner<'heap, A: Allocator>(
             lhs.iter()
                 .zip(rhs.iter())
                 .all(|(&left_field, &right_field)| {
-                    is_equality_safe(env, boundary, left_field, right_field)
+                    is_equality_safe(env, guard, left_field, right_field)
                 })
         }
         (
@@ -267,20 +267,20 @@ fn is_equality_safe_inner<'heap, A: Allocator>(
             }
 
             lhs.iter().zip(rhs.iter()).all(|(left_field, right_field)| {
-                is_equality_safe(env, boundary, left_field.value, right_field.value)
+                is_equality_safe(env, guard, left_field.value, right_field.value)
             })
         }
         (
             TypeKind::Intrinsic(IntrinsicType::Dict(left_dict)),
             TypeKind::Intrinsic(IntrinsicType::Dict(right_dict)),
         ) => {
-            is_equality_safe(env, boundary, left_dict.key, right_dict.key)
-                && is_equality_safe(env, boundary, left_dict.value, right_dict.value)
+            is_equality_safe(env, guard, left_dict.key, right_dict.key)
+                && is_equality_safe(env, guard, left_dict.value, right_dict.value)
         }
         (
             TypeKind::Intrinsic(IntrinsicType::List(left_list)),
             TypeKind::Intrinsic(IntrinsicType::List(right_list)),
-        ) => is_equality_safe(env, boundary, left_list.element, right_list.element),
+        ) => is_equality_safe(env, guard, left_list.element, right_list.element),
 
         (
             &TypeKind::Opaque(r#type::kind::OpaqueType {
@@ -291,7 +291,7 @@ fn is_equality_safe_inner<'heap, A: Allocator>(
                 name: rhs_name,
                 repr: rhs_repr,
             }),
-        ) => lhs_name == rhs_name && is_equality_safe(env, boundary, lhs_repr, rhs_repr),
+        ) => lhs_name == rhs_name && is_equality_safe(env, guard, lhs_repr, rhs_repr),
         // The type is not safely comparable, because the semantic representation differs in jsonb,
         // and opaque type identifiers are not preserved in JSONB.
         (&TypeKind::Opaque(_), _) | (_, &TypeKind::Opaque(_)) => false,
@@ -404,13 +404,7 @@ impl<'heap, A: Allocator> Supported<'heap> for PostgresSupported<'_, 'heap, A> {
                 // `is_equality_safe_operand`) calls back to this.
                 if matches!(op, BinOp::Eq | BinOp::Ne)
                     && !self.guard.map(|guard| {
-                        is_equality_safe_operand(
-                            context.env,
-                            &body.local_decls,
-                            guard.boundary_mut(),
-                            left,
-                            right,
-                        )
+                        is_equality_safe_operand(context.env, &body.local_decls, guard, left, right)
                     })
                 {
                     return false;
@@ -668,12 +662,12 @@ pub(crate) struct PostgresStatementPlacement<'heap, S: Allocator> {
 
 impl<S: Allocator + Clone> PostgresStatementPlacement<'_, S> {
     pub(crate) fn new_in(scratch: S) -> Self {
-        const TYPICAL_RECURSION_DEPTH: usize = 32; // This is the usual upper limit, we usually don't have more than ~8-16 levels, 32 at the absolute maximum in types such as `Entity`.
+        const TYPICAL_TYPES_REACHED: usize = 128; // a traversal of `Entity` reaches 126 types
 
         Self {
             statement_cost: cost!(4),
             type_visitor_guard: RecursiveVisitorGuard::with_capacity_in(
-                TYPICAL_RECURSION_DEPTH,
+                TYPICAL_TYPES_REACHED,
                 scratch.clone(),
             ),
             scratch,
