@@ -274,9 +274,7 @@ test("a commit after the report whose receipt lists the later change leaves noth
     "ledger-1",
   );
   expect(commit.output).toMatchObject({
-    unexplainedChanges: expect.arrayContaining([
-      expect.objectContaining({ id: "exit" }),
-    ]),
+    unexplainedChanges: [{ id: "queue" }, { id: "desk" }, { id: "exit" }],
   });
   expect(
     turnEndUnexplainedChanges({
