@@ -165,6 +165,9 @@ const noPending: PendingCommentsState = { comments: [], sending: "idle" };
 const subscribeToNothing = () => () => {};
 const readNoPending = () => noPending;
 
+/** One empty selection for every render without one, so what depends on it holds. */
+const noSelection: readonly SelectionItem[] = [];
+
 const CommentForm = ({
   target,
   onAdd,
@@ -250,7 +253,7 @@ const commentTargetOf = (
  */
 export const BrunchLedgerPane = ({
   messages,
-  selection = [],
+  selection = noSelection,
   onSelectNetElements,
   comments,
   highlightChanges = true,
@@ -280,18 +283,28 @@ export const BrunchLedgerPane = ({
     comments?.subscribe ?? subscribeToNothing,
     comments?.get ?? readNoPending,
   );
-  const { ledger } = foldBrunchLedgerHistory(messages);
+  const { ledger } = useMemo(
+    () => foldBrunchLedgerHistory(messages),
+    [messages],
+  );
   const changed =
     highlightChanges && ledger
       ? latestTurnChanges({ messages }, ledger)
       : undefined;
   const changes = useMemo(() => recordedNetChanges({ messages }), [messages]);
-  const basis = canvasSelectionBasis({
-    ledger,
-    selection,
-    changes,
-    ...(openNet === undefined ? {} : { net: openNet.get() }),
-  });
+  // A Petrinaut document never changes a net in place, so the open net read
+  // now is the same object until the net changes.
+  const net = openNet?.get();
+  const basis = useMemo(
+    () =>
+      canvasSelectionBasis({
+        ledger,
+        selection,
+        changes,
+        ...(net === undefined ? {} : { net }),
+      }),
+    [ledger, selection, changes, net],
+  );
   const projection = ledger && projectLedger(ledger);
   const reflectionCount = {
     held: ledger?.reflections.length ?? 0,
