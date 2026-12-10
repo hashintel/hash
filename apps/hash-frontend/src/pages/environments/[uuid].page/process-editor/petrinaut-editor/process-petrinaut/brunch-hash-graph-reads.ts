@@ -387,7 +387,7 @@ type HashReadCursorEntry<PageCursor> = {
 };
 
 /** How many issued cursors one read tool, entity or type, remembers. */
-export const hashEntityReadMaxCursors = 64;
+export const hashReadMaxCursors = 64;
 
 /**
  * The page's memory of the cursors a read gave: each issued token is an
@@ -398,7 +398,7 @@ export const hashEntityReadMaxCursors = 64;
  * different read. Past `maxEntries`, the oldest token is forgotten.
  */
 const createHashReadCursorStore = <PageCursor>({
-  maxEntries = hashEntityReadMaxCursors,
+  maxEntries = hashReadMaxCursors,
 }: { readonly maxEntries?: number } = {}) => {
   const entries = new Map<string, HashReadCursorEntry<PageCursor>>();
   return {
@@ -439,7 +439,7 @@ const cursorFromAnotherReadWith = ({
   readonly pageFields: readonly string[];
   readonly scopedToUserWebs: boolean;
 }): HashReadFailure => ({
-  error: `The cursor belongs to a different read: its filters changed${scopedToUserWebs ? ", or, for a read without webIds, the user's webs it covers did" : ""}. Only ${hashReadFieldList(pageFields, "and")} may change between pages. Repeat the read without a cursor to start from the first page.`,
+  error: `The cursor belongs to a different read: its filters changed${scopedToUserWebs ? ", or, for a read without webIds or entityIds, the user's webs it covers did" : ""}. Only ${hashReadFieldList(pageFields, "and")} may change between pages. Repeat the read without a cursor to start from the first page.`,
 });
 
 const entityCursorFromAnotherRead = cursorFromAnotherReadWith({
@@ -943,7 +943,7 @@ const settlingQueryFailure = async <Result>(
  * Brunch's HASH entity read, run in the page, over the webs in scope for the
  * user signed in when it runs, marking entities outside their webs external.
  * One call reads one page, from the input's cursor if it has one: a token
- * this tool issued and still remembers (the last `hashEntityReadMaxCursors`),
+ * this tool issued and still remembers (the last `hashReadMaxCursors`),
  * standing for the graph's cursor and page 1's snapshot time, both of which
  * stay in the page. An input the agent's contract doesn't allow rejects; a
  * failed query, a cursor this tool didn't give (or has forgotten), a cursor
@@ -1272,7 +1272,7 @@ export type QueryEntityTypes = (
  * in HASH's shared webs) but marking types outside the webs of the user
  * signed in when it runs external. One call reads one page, from the input's
  * cursor if it has one: a token this tool issued and still remembers (the
- * last `hashEntityReadMaxCursors`), standing for the graph's cursor, which
+ * last `hashReadMaxCursors`), standing for the graph's cursor, which
  * stays in the page. An input the agent's contract doesn't allow rejects; a
  * failed query, a cursor this tool didn't give (or has forgotten), or one
  * given by a read that matched differently (`hashReadKey`) settles
@@ -1586,7 +1586,8 @@ const hashJoinGraph = (
                 : labelOf(closedType, entity);
             // Join counts always clip display labels at `hashReadLabelPreviewLength`
             // server-side; keeping one extra character preserves `isLongLabel`
-            // detection while keeping displayed labels well under 12 MiB.
+            // detection while keeping displayed labels well under
+            // `hashEntityReadMaxPayloadBytes`.
             label =
               rawLabel === undefined
                 ? undefined

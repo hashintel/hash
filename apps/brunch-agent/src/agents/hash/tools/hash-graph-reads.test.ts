@@ -3,6 +3,8 @@
  * page returns. The reads' path through the agent is in
  * `../hash-agent-graph-reads.test.ts`.
  */
+import { readFile } from "node:fs/promises";
+
 import { expect, test, vi } from "vitest";
 
 import {
@@ -12,6 +14,9 @@ import {
   type HashEntityCountJoinRead,
   type HashEntityCountJoinResult,
   type HashEntityReadResult,
+  hashEntityReadPageFields,
+  hashEntityTypeReadPageFields,
+  hashReadFieldList,
 } from "@hashintel/brunch-agent";
 
 import {
@@ -3180,5 +3185,23 @@ test("a type read by titles names the titles that matched no type, and claims no
       "No entity types matched that the signed-in user can see.",
       titlesNote,
     ].join("\n"),
+  );
+});
+
+test("the hash-graph skill names the same page fields as each read's cursor", async () => {
+  const skill = await readFile(
+    new URL("../skills/hash-graph/SKILL.md", import.meta.url),
+    "utf8",
+  );
+  const asCode = (fields: readonly string[]) =>
+    hashReadFieldList(
+      fields.map((field) => `\`${field}\``),
+      "or",
+    );
+  expect(skill).toContain(
+    `Between pages, change nothing except ${asCode(hashEntityReadPageFields)}.`,
+  );
+  expect(skill).toContain(
+    `between pages, change nothing except ${asCode(hashEntityTypeReadPageFields)}.`,
   );
 });

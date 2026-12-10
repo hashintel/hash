@@ -511,7 +511,7 @@ export const hashEntityReadInputSchema = v.strictObject({
       v.string(),
       v.minLength(1),
       v.description(
-        `The cursor a full page gave, copied exactly, to read the next page of the same read at the same snapshot time. Only ${hashReadFieldList(entityReadPageFields, "and")} may change between pages. A cursor is refused with an error when the read would match a different set of entities: any other field changed, or, for a read without webIds, a change in the user's webs. The same read restated (lists reordered or repeated, a default spelled out) is accepted. Omit it to read the first page.`,
+        `The cursor a full page gave, copied exactly, to read the next page of the same read at the same snapshot time. Only ${hashReadFieldList(entityReadPageFields, "and")} may change between pages. A cursor is refused with an error when the read would match a different set of entities: any other field changed, or, for a read without webIds or entityIds, a change in the user's webs. The same read restated (lists reordered or repeated, a default spelled out) is accepted. Omit it to read the first page.`,
       ),
     ),
   ),
@@ -828,7 +828,7 @@ const countSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
 
 /**
  * Settled by HASH's page when a read's or count's serialized payload would
- * exceed the browser-to-agent transport ceiling, so the model receives a
+ * exceed the browser-to-agent transport limit, so the model receives a
  * refusal instead of an HTTP 413 transport failure. A count settles exactly
  * this; each read adds what it held.
  */

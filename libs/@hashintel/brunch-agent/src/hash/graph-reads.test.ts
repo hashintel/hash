@@ -860,7 +860,7 @@ test("the entity cursor is refused only when the read would match a different se
     "refused with an error when the read would match a different set of entities",
   );
   expect(cursor).toContain(
-    "for a read without webIds, a change in the user's webs",
+    "for a read without webIds or entityIds, a change in the user's webs",
   );
   expect(cursor).toContain(
     "The same read restated (lists reordered or repeated, a default spelled out) is accepted.",

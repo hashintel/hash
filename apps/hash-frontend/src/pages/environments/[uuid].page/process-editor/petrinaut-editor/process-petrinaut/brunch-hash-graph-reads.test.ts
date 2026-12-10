@@ -22,7 +22,7 @@ import {
   createHashEntityTypeReadTool,
   createHashWebReadTool,
   hashEntityCountRequest,
-  hashEntityReadMaxCursors,
+  hashReadMaxCursors,
   hashEntityReadRequest,
   hashEntityReadWebIds,
   hashEntityTypeReadRequest,
@@ -1064,7 +1064,7 @@ test("a read given a cursor its tool issued passes page 1's graph cursor and pin
 
 const cursorFromAnotherRead = {
   error:
-    "The cursor belongs to a different read: its filters changed, or, for a read without webIds, the user's webs it covers did. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
+    "The cursor belongs to a different read: its filters changed, or, for a read without webIds or entityIds, the user's webs it covers did. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
 };
 
 test.each([
@@ -1231,9 +1231,24 @@ test("an unchanged read without webIds is refused once the user's webs change be
     runTool(tool, { ...input, cursor: page1.cursor }),
   ).resolves.toEqual(cursorFromAnotherRead);
   expect(cursorFromAnotherRead.error).toMatch(
-    /its filters changed, or, for a read without webIds, the user's webs it covers did\..*Repeat the read without a cursor/u,
+    /its filters changed, or, for a read without webIds or entityIds, the user's webs it covers did\..*Repeat the read without a cursor/u,
   );
   expect(query).not.toHaveBeenCalled();
+});
+
+test("a read by entityIds alone keeps paging when the user's webs change between pages, since it has no web scope", async () => {
+  let user: HashWebReadUser = reader;
+  const query = vi
+    .fn<QueryEntitySubgraph>()
+    .mockResolvedValue(pageEndingAt(graphCursor));
+  const tool = createHashEntityReadTool(query, () => user);
+  const input = { entityIds: [`${aliceWebId}~${supplierUuid}`] };
+  const page1 = (await runTool(tool, input)) as HashEntityReadResult;
+  user = { ...reader, memberOf: [] };
+  await expect(
+    runTool(tool, { ...input, cursor: page1.cursor }),
+  ).resolves.not.toHaveProperty("error");
+  expect(query).toHaveBeenCalledTimes(2);
 });
 
 test("the same read restated, or with only its page shape changed, keeps paging", async () => {
@@ -1324,16 +1339,16 @@ test("a cursor one read tool issued isn't accepted by another", async () => {
   expect(query).not.toHaveBeenCalled();
 });
 
-test(`a read tool remembers only its last ${hashEntityReadMaxCursors} cursors, forgetting the oldest first`, async () => {
+test(`a read tool remembers only its last ${hashReadMaxCursors} cursors, forgetting the oldest first`, async () => {
   const query = vi.fn<QueryEntitySubgraph>(() =>
     Promise.resolve(pageEndingAt(graphCursor)),
   );
   const tool = readTool(query);
   const issued: string[] = [];
-  for (let index = 0; index <= hashEntityReadMaxCursors; index++) {
+  for (let index = 0; index <= hashReadMaxCursors; index++) {
     issued.push(((await runTool(tool, {})) as HashEntityReadResult).cursor!);
   }
-  expect(new Set(issued).size).toBe(hashEntityReadMaxCursors + 1);
+  expect(new Set(issued).size).toBe(hashReadMaxCursors + 1);
   query.mockClear();
 
   await expect(runTool(tool, { cursor: issued[0] })).resolves.toEqual(
