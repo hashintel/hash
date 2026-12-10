@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { promptToResend } from "./prompt-to-resend";
 
@@ -49,6 +49,22 @@ describe("the prompt a Retry sends again", () => {
         "u4",
       ),
     ).toBeUndefined();
+  });
+
+  test("reads each message list once, however many answers ask", () => {
+    const list = [...messages];
+    const reads = vi.fn();
+    const watched = new Proxy(list, {
+      get: (target, key, receiver) => {
+        if (typeof key === "string" && /^\d+$/u.test(key)) reads();
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    expect(promptToResend(watched, "a1")).toBe("First question");
+    const firstReads = reads.mock.calls.length;
+    expect(promptToResend(watched, "a2")).toBe("Second\n\nquestion");
+    expect(promptToResend(watched, "u3")).toBeUndefined();
+    expect(reads).toHaveBeenCalledTimes(firstReads);
   });
 
   test("is none before any user message, or with no message before the answer", () => {
