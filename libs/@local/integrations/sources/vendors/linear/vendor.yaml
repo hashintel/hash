@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../kinds/graphql/vendor.schema.yaml
+# Linear's settings: what the scripts cannot read from Linear's schema. Written by hand.
+# `kinds/graphql/vendor.schema.yaml` says what each setting means.
+name: linear
+api: graphql
+
+connection:
+  url: https://api.linear.app/graphql
+  auth:
+    type: api_key
+    name: Authorization
+    location: header
+  # Linear refuses a query above 10,000 complexity points. A row costs one point
+  # for itself, a tenth of a point per plain field and 1.1 per reference.
+  page_size: 250
+  complexity_limit: 9000
+  complexity_cost: { row: 1, reference: 1.1, field: 0.1 }
+  # Archived and disabled rows are returned as well.
+  true_argument_prefix: include
+
+description:
+  scalars:
+    ID: text
+    String: text
+    UUID: text
+    Boolean: bool
+    Int: bigint
+    Float: double
+    DateTime: timestamp
+    TimelessDate: date
+    JSON: json
+    JSONObject: json
+
+changes:
+  cursor: updatedAt
+  filter_argument: filter
+  sort_argument: orderBy
+  changed_since: 'filter: { {cursor}: { gte: "{value}" } }'
+
+skip: []
