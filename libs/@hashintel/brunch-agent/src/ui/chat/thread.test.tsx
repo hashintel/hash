@@ -210,7 +210,7 @@ describe("Thread", () => {
     ).toEqual(["user", "assistant", "user"]);
   });
 
-  test("draws the thread and each message on assistant-ui's roots", () => {
+  test("draws each message on assistant-ui's message root, leaving the thread root to the host", () => {
     const { container, transcript } = mount(
       viewOf([
         user("u1", "Go"),
@@ -218,7 +218,7 @@ describe("Thread", () => {
         systemNote("n1", "Short interview"),
       ]),
     );
-    expect(transcript().hasAttribute("data-aui-thread-root")).toBe(true);
+    expect(transcript().closest("[data-aui-thread-root]")).toBeNull();
     expect(
       [...container.querySelectorAll("[data-message-id]")].map((element) => [
         element.getAttribute("data-message-id"),
