@@ -139,7 +139,12 @@ export const useBrunchHashEntityLookup = () => {
                   variables: { request },
                   // Each lookup reports the entities the graph holds now.
                   fetchPolicy: "network-only",
-                  context: { fetchOptions: { signal } },
+                  // Apollo would otherwise share one in-flight request between
+                  // identical lookups, and cancelling either cancels both.
+                  context: {
+                    queryDeduplication: false,
+                    fetchOptions: { signal },
+                  },
                 })
               ).data,
             webIdsKey.split("\n"),
