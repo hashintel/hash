@@ -291,7 +291,7 @@ test("each step shows its reasoning, reply-text timing, tool-argument streaming 
     "| turn-1 | 11 s | 9.8 s in 1 block | 10.1 s to 11.0 s | 11.1 s to 11.1 s: ledger_commit | 100 + 40000 cache read + 0 cache write | 436 (reasoning 96) | $0.0123 |",
   );
   expect(markdown).toContain(
-    "| turn-2 | 3.0 s | 4.0 s in 2 blocks | none | none | 100 + 40000 cache read + 0 cache write | 20 (reasoning not reported) | $0.0123 |",
+    "| turn-2 | 3.0 s | 4.0 s in 2 blocks | none | none | 100 + 40000 cache read + 0 cache write | 20 | $0.0123 |",
   );
   expect(markdown).toContain(
     "| turn-3 | 3.0 s | none | none | 1.0 s to 1.2 s: addPlace ×2, addArc |",
@@ -313,7 +313,7 @@ const stepRowOf = (loggedTurn: LoggedTurnChronology): string | undefined =>
 
 test("a step logged before the timing fields shows every one of them as unknown, not as none or unreported", () => {
   expect(stepRowOf(turn("turn-1", { stepTiming: null }))).toBe(
-    "| turn-1 | 3.0 s | – | – | none | 100 + 40000 cache read + – cache write | 20 (reasoning –) | – |",
+    "| turn-1 | 3.0 s | – | – | none | 100 + 40000 cache read + – cache write | 20 | – |",
   );
 });
 
@@ -336,7 +336,7 @@ test("a step whose provider reported no usage or cost says so, apart from a step
       }),
     ),
   ).toBe(
-    "| turn-1 | 3.0 s | none | none | none | not reported + not reported cache read + not reported cache write | not reported (reasoning not reported) | not reported |",
+    "| turn-1 | 3.0 s | none | none | none | not reported + not reported cache read + not reported cache write | not reported | not reported |",
   );
 });
 

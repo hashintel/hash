@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { stopServiceGroups } from "../../evals/persona/launch.ts";
 import { brunchEnv } from "../../src/env.ts";
@@ -55,6 +55,20 @@ const startCollector = async () => {
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 };
+
+/** Each started server's process group, killed after its test however it ends. */
+const serviceGroups = new Set<number>();
+
+afterEach(() => {
+  for (const pid of serviceGroups) {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // The group has already exited.
+    }
+  }
+  serviceGroups.clear();
+});
 
 const responds = async (url: string) => {
   try {
@@ -110,12 +124,17 @@ test("stopping the dev server the way the persona launcher does sends it one SIG
   const exited = once(service, "exit");
   const { pid } = service;
   if (pid === undefined) throw new Error("The dev server did not start");
+  serviceGroups.add(pid);
   try {
     const health = `http://127.0.0.1:${chatPort}/health`;
-    const deadline = Date.now() + 90_000;
+    // Under the file's 60 s test timeout, so this test reports the failure.
+    const deadline = Date.now() + 45_000;
+    // Each check waits on the one before it.
+    // eslint-disable-next-line no-await-in-loop
     while (!(await responds(health))) {
       if (service.exitCode !== null || Date.now() > deadline)
         throw new Error(`The dev server did not become ready:\n${output}`);
+      // eslint-disable-next-line no-await-in-loop
       await delay(200);
     }
     // The session check's fetch leaves a span waiting, and its failure a log record.
@@ -124,7 +143,11 @@ test("stopping the dev server the way the persona launcher does sends it one SIG
       { headers: { cookie: "ory_kratos_session=TEST" } },
     );
     expect(identity.status).toBe(503);
-    const exportsBeforeStop = [...collector.exports];
+    // Metrics export on the shared setup's 30 s interval, which no setting
+    // moves, so a slow start can send them before the stop.
+    const exportsBeforeStop = collector.exports.filter(
+      (path) => !path.includes(".metrics."),
+    );
 
     const stopStartedAt = Date.now();
     await stopServiceGroups([pid]);
@@ -151,7 +174,7 @@ test("stopping the dev server the way the persona launcher does sends it one SIG
     // The stop finished without the launcher's kill after its 10 s wait.
     expect(service.signalCode).not.toBe("SIGKILL");
     expect(stopMs).toBeLessThan(10_000);
-    // Nothing was sent before the stop; the store's close sent every signal.
+    // No span or log record was sent before the stop; the store's close sent them.
     expect(exportsBeforeStop).toEqual([]);
     expect(new Set(collector.exports)).toEqual(
       new Set([
@@ -161,11 +184,6 @@ test("stopping the dev server the way the persona launcher does sends it one SIG
       ]),
     );
   } finally {
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      // The group has already exited.
-    }
     await collector.close();
     await rm(directory, { recursive: true, force: true });
   }

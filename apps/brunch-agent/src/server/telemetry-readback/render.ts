@@ -226,10 +226,13 @@ const tokensInCell = (turn: LoggedTurnChronology): string =>
     (timing) => reported(timing.cacheWriteTokens),
   )} cache write`;
 
-const tokensOutCell = (turn: LoggedTurnChronology): string =>
-  `${reported(turn.outputTokens)} (reasoning ${timingCell(turn, (timing) =>
-    reported(timing.reasoningTokens),
-  )})`;
+/** Names reasoning tokens only when the provider reported them. */
+const tokensOutCell = (turn: LoggedTurnChronology): string => {
+  const reasoningTokens = turn.stepTiming?.reasoningTokens ?? null;
+  return reasoningTokens === null
+    ? reported(turn.outputTokens)
+    : `${reported(turn.outputTokens)} (reasoning ${reasoningTokens})`;
+};
 
 const costCell = (turn: LoggedTurnChronology): string =>
   timingCell(turn, ({ costEstimateUsd }) =>
