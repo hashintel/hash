@@ -173,26 +173,120 @@ test("a turn that changed the net after its commit gives only the later changes"
   ]);
 });
 
-test("a turn that already holds the report gives nothing", () => {
-  const signal = unexplainedChangesMessage([
-    { kind: "place", id: "queue", change: "added" },
+/** The end-of-turn signal as history stores it: after the whole response. */
+const storedSignal = (id: string, history: readonly LedgerHistoryMessage[]) => {
+  const list = turnEndUnexplainedChanges({ messages: history });
+  if (list === undefined) throw new Error("Nothing to report.");
+  const signal = unexplainedChangesMessage(list);
+  return {
+    id,
+    role: "system",
+    purpose: "dispatch",
+    signal: { tagName: signal.tagName },
+    parts: [{ type: "text", text: signal.body }],
+  } satisfies LedgerHistoryMessage;
+};
+
+const afterReport = [
+  netChange(
+    "exit",
+    "addPlace",
+    "r3",
+    "r4",
+    netWith([{ id: "queue" }, { id: "desk" }, { id: "exit" }]),
+  ),
+];
+
+test("a turn that holds the report and changed nothing since gives nothing", () => {
+  const reported = [...opening, assistant("assistant-1", changes)];
+  const signal = storedSignal("signal-1", reported);
+  expect(signal.signal.tagName).toBe(brunchSignals.unexplainedChanges);
+  expect(
+    turnEndUnexplainedChanges({ messages: [...reported, signal] }),
+  ).toBeUndefined();
+});
+
+test("a change after the report is reported again, alone", () => {
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", changes),
+  ]);
+  // The runtime adds the later steps to the same response and keeps the report after it.
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [...changes, ...afterReport]),
+        signal,
+      ],
+    }),
+  ).toEqual([{ kind: "place", id: "exit", name: "exit", change: "added" }]);
+});
+
+test("a second report covers what the first did not, so a third has nothing to give", () => {
+  const first = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", changes),
+  ]);
+  const grown = [
+    ...opening,
+    assistant("assistant-1", [...changes, ...afterReport]),
+    first,
+  ];
+  const second = storedSignal("signal-2", grown);
+  expect(
+    turnEndUnexplainedChanges({ messages: [...grown, second] }),
+  ).toBeUndefined();
+});
+
+test("an element the report listed, changed again after it, is not reported again", () => {
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", changes),
   ]);
   expect(
     turnEndUnexplainedChanges({
       messages: [
         ...opening,
-        assistant("assistant-1", changes),
-        {
-          id: "signal-1",
-          role: "system",
-          purpose: "dispatch",
-          signal: { tagName: signal.tagName },
-          parts: [{ type: "text", text: signal.body }],
-        },
+        assistant("assistant-1", [
+          ...changes,
+          netChange(
+            "rename",
+            "updatePlace",
+            "r3",
+            "r4",
+            netWith([{ id: "queue", name: "Waiting" }, { id: "desk" }]),
+          ),
+        ]),
+        signal,
       ],
     }),
   ).toBeUndefined();
-  expect(signal.type).toBe(brunchSignals.unexplainedChanges);
+});
+
+test("a commit after the report whose receipt lists the later change leaves nothing to report", () => {
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", changes),
+  ]);
+  const commit = recordedCommit(
+    [...opening, assistant("assistant-1", [...changes, ...afterReport])],
+    "ledger-1",
+  );
+  expect(commit.output).toMatchObject({
+    unexplainedChanges: expect.arrayContaining([
+      expect.objectContaining({ id: "exit" }),
+    ]),
+  });
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [...changes, ...afterReport, commit]),
+        signal,
+      ],
+    }),
+  ).toBeUndefined();
 });
 
 test("a type element a receipt counted under its type is not given again; one added after the commit is", () => {

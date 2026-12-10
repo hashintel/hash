@@ -3,7 +3,8 @@
  * built Flue mount with a local scripted model and a scripted browser; no
  * provider calls. The model reads the net, adds a place and replies without a
  * reflection; the host appends one signal listing the place; the model
- * records a reflection and ends the turn. The HASH agent, reached as HASH's
+ * records a reflection and ends the turn. A place added after the signal
+ * brings a second signal that lists only it. The HASH agent, reached as HASH's
  * page reaches it with a stand-in for hash-api, appends the same signal.
  * Prints the facts the test checks.
  */
@@ -378,6 +379,80 @@ try {
     offerFacts.modelCalls,
     4,
     "A reply after the signal ends the turn; the check does not run again.",
+  );
+
+  // A turn that changes the net, stops, reads the signal and changes the net
+  // again before stopping: the check runs again and lists only the new place,
+  // and the turn ends at the next stop, which changed nothing.
+  const entry = { ...queue, id: toPetrinautId("entry"), name: "Entry" };
+  const desk = { ...queue, id: toPetrinautId("desk"), name: "Desk" };
+  const addPlaceCall = (id: string, name: string, callId: string) =>
+    fauxAssistantMessage(
+      [
+        fauxToolCall(
+          "addPlace",
+          { id, name, colorId: null, dynamicsEnabled: false, x: 0, y: 0 },
+          { id: callId },
+        ),
+      ],
+      { stopReason: "toolUse" },
+    );
+  faux.setResponses([
+    () => addPlaceCall("entry", "Entry", "add-entry"),
+    () => fauxAssistantMessage([fauxText("I added an Entry place.")]),
+    () => addPlaceCall("desk", "Desk", "add-desk"),
+    () => fauxAssistantMessage([fauxText("I added a Desk place too.")]),
+    () => fauxAssistantMessage([fauxText("Nothing more to add.")]),
+    () => fauxAssistantMessage([fauxText("An unscripted extra step.")]),
+  ]);
+  const beforeAgain = faux.state.callCount;
+  const againAdmission = await client.send({
+    message: { kind: "user", body: "Cases enter and reach a desk." },
+  });
+  await settle("add-entry", () => ({
+    output: { title: "Added place Entry", applied: true },
+    metadata: {
+      documentRevision: { before: "revision-3", after: "revision-4" },
+      readBack: net([queue, exit, entry]),
+    },
+  }));
+  await settle("add-desk", () => ({
+    output: { title: "Added place Desk", applied: true },
+    metadata: {
+      documentRevision: { before: "revision-4", after: "revision-5" },
+      readBack: net([queue, exit, entry, desk]),
+    },
+  }));
+  await client.wait(againAdmission);
+  const againHistory = await client.history();
+  const againSignalBodies = againHistory.messages
+    .slice(offerHistory.messages.length)
+    .filter(
+      (message) =>
+        message.role === "system" &&
+        message.signal?.tagName === brunchSignals.unexplainedChanges,
+    )
+    .map((message) =>
+      message.parts.map((part) => ("text" in part ? part.text : "")).join(""),
+    );
+  const againFacts = {
+    modelCalls: faux.state.callCount - beforeAgain,
+    signalCount: againSignalBodies.length,
+    firstListsEntry: againSignalBodies[0]?.includes(entry.id) === true,
+    secondListsDesk: againSignalBodies[1]?.includes(desk.id) === true,
+    secondListsEntry: againSignalBodies[1]?.includes(entry.id) === true,
+  };
+  process.stdout.write(
+    `UNEXPLAINED_AGAIN_FACTS ${JSON.stringify(againFacts)}\n`,
+  );
+  assert.equal(againFacts.signalCount, 2, "A new change brings a new signal.");
+  assert(againFacts.firstListsEntry, "The first signal lists the Entry place.");
+  assert(againFacts.secondListsDesk, "The second lists the Desk place.");
+  assert(!againFacts.secondListsEntry, "The second lists only the new place.");
+  assert.equal(
+    againFacts.modelCalls,
+    5,
+    "A stop with no new change ends the turn.",
   );
 
   // The HASH agent: HASH's page sends its session cookie, and the agent's own

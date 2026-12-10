@@ -1,7 +1,7 @@
 /**
  * The check at the end of a turn: the net changes of the turn that no
- * reflection names and no receipt of the turn has listed, reported to the
- * model once, while it can still record a reason.
+ * reflection names and no receipt or earlier report of the turn has listed,
+ * reported to the model while it can still record a reason.
  */
 
 import * as v from "valibot";
@@ -15,12 +15,14 @@ import {
   foldCommits,
   ledgerAppendOutputSchema,
   type LedgerHistory,
+  type LedgerHistoryMessage,
 } from "./commits";
 import {
   historyBeforeCall,
   listsChange,
   turnUnexplainedChanges,
   unexplainedChangesOf,
+  unexplainedChangesSchema,
   type UnexplainedChanges,
 } from "./net-change-coverage";
 import { turnOpening } from "./turns";
@@ -35,6 +37,36 @@ const commitPartSchema = v.object({
   output: ledgerAppendOutputSchema,
 });
 
+const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
+
+const signalBodySchema = v.object({
+  unexplainedChanges: unexplainedChangesSchema,
+});
+
+/** The list an end-of-turn signal gave; absent for any other message. */
+export const signalUnexplainedChanges = (
+  message: LedgerHistoryMessage,
+): UnexplainedChanges | undefined => {
+  if (
+    message.role !== "system" ||
+    message.signal?.tagName !== brunchSignals.unexplainedChanges
+  )
+    return undefined;
+  for (const part of message.parts) {
+    const text = v.safeParse(textPartSchema, part);
+    if (!text.success) continue;
+    let body: unknown;
+    try {
+      body = JSON.parse(text.output.text);
+    } catch {
+      continue;
+    }
+    const parsed = v.safeParse(signalBodySchema, body);
+    if (parsed.success) return parsed.output.unexplainedChanges;
+  }
+  return undefined;
+};
+
 /** One change by its call and element, so a later change to the same element counts apart. */
 const changeIdentity = (change: RecordedNetChange) =>
   change.element === undefined
@@ -43,8 +75,16 @@ const changeIdentity = (change: RecordedNetChange) =>
 
 /**
  * What the end of the latest turn reports: its changes that no reflection
- * names, less those a receipt of the turn already listed. Absent when none
- * remain, when no turn has opened, or when the turn already holds the report.
+ * names, less those a receipt or an earlier report of the turn already
+ * listed. Absent when none remain or when no turn has opened.
+ *
+ * A receipt covers only the changes it could have seen, by call, because it
+ * sits among the turn's parts. A report covers a change when its list holds
+ * the change's element (or the parent it is counted under, or its call),
+ * because the runtime stores the report after the whole response, so its
+ * position can't tell which changes it saw; an element it listed stays listed
+ * for the turn. Each report therefore needs an element no earlier list of the
+ * turn holds, and the turn ends once the model stops adding them.
  */
 export const turnEndUnexplainedChanges = (
   history: LedgerHistory,
@@ -55,14 +95,6 @@ export const turnEndUnexplainedChanges = (
   const opening = history.messages[opened];
   if (opening === undefined) return undefined;
   const turn = history.messages.slice(opened + 1);
-  if (
-    turn.some(
-      (message) =>
-        message.role === "system" &&
-        message.signal?.tagName === brunchSignals.unexplainedChanges,
-    )
-  )
-    return undefined;
   const unexplained = turnUnexplainedChanges({
     history,
     reflections: foldCommits(history).state.reflections,
@@ -91,8 +123,13 @@ export const turnEndUnexplainedChanges = (
         })
       : [],
   );
+  const reported = turn.flatMap((message) => {
+    const list = signalUnexplainedChanges(message);
+    return list === undefined ? [] : [list];
+  });
   const unlisted = unexplained.filter(
     (change) =>
+      !reported.some((list) => listsChange(list, change)) &&
       !receipts.some(
         ({ list, saw }) =>
           saw.has(changeIdentity(change)) && listsChange(list, change),

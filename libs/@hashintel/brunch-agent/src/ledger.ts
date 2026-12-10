@@ -37,6 +37,7 @@ export {
   type UnexplainedChanges,
 } from "./ledger/net-change-coverage";
 export {
+  signalUnexplainedChanges,
   turnEndMessage,
   turnEndUnexplainedChanges,
   unexplainedChangesMessage,

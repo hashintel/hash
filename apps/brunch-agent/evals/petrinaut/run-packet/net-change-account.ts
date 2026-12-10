@@ -8,8 +8,8 @@ import {
   listsChange,
   netChangeCoverage,
   recordedNetChanges,
+  signalUnexplainedChanges,
   turnIdsOf,
-  unexplainedChangesSchema,
   type LedgerHistoryMessage,
   type RecordedNetChange,
   type UnexplainedChanges,
@@ -48,16 +48,13 @@ export interface NetChangeAccount {
   readonly listedInReceipt: number;
   /** Not named in the exchange, listed by an end-of-turn signal. */
   readonly listedAtTurnEnd: number;
-  /** Whether an end-of-turn signal fired in the exchange. */
-  readonly turnEndSignal: boolean;
+  /** How many end-of-turn signals fired in the exchange; each needs a newly unexplained element. */
+  readonly turnEndSignals: number;
   /** Neither named by any reflection nor listed: should be zero. */
   readonly neither: number;
 }
 
-export type NetChangeTotals = Omit<NetChangeAccount, "turnEndSignal"> & {
-  /** Exchanges in which an end-of-turn signal fired. */
-  readonly turnEndSignals: number;
-};
+export type NetChangeTotals = NetChangeAccount;
 
 const emptyAccount: NetChangeAccount = {
   elementsChanged: 0,
@@ -68,7 +65,7 @@ const emptyAccount: NetChangeAccount = {
   namedLater: 0,
   listedInReceipt: 0,
   listedAtTurnEnd: 0,
-  turnEndSignal: false,
+  turnEndSignals: 0,
   neither: 0,
 };
 
@@ -81,35 +78,6 @@ const commitPartSchema = v.object({
 });
 
 const toolCallPartSchema = v.object({ toolCallId: v.string() });
-
-const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
-
-const signalBodySchema = v.object({
-  unexplainedChanges: unexplainedChangesSchema,
-});
-
-const signalListOf = (
-  message: RunHistoryMessage,
-): UnexplainedChanges | undefined => {
-  if (
-    message.role !== "system" ||
-    message.signal?.tagName !== brunchSignals.unexplainedChanges
-  )
-    return undefined;
-  for (const part of message.parts) {
-    const text = v.safeParse(textPartSchema, part);
-    if (!text.success) continue;
-    let body: unknown;
-    try {
-      body = JSON.parse(text.output.text);
-    } catch {
-      continue;
-    }
-    const parsed = v.safeParse(signalBodySchema, body);
-    if (parsed.success) return parsed.output.unexplainedChanges;
-  }
-  return undefined;
-};
 
 /** A list of unexplained changes, where it sits in history, and whether it is a receipt or the end-of-turn signal. */
 interface PlacedList {
@@ -146,7 +114,7 @@ export const netChangeAccountsOf = (
       if (submission !== undefined)
         submissionOfTurn.set(message.id, submission);
     }
-    const signalList = signalListOf(message);
+    const signalList = signalUnexplainedChanges(message);
     if (signalList !== undefined && submission !== undefined)
       lists.push({
         submissionId: submission,
@@ -235,7 +203,8 @@ export const netChangeAccountsOf = (
       -readonly [Key in keyof NetChangeAccount]: NetChangeAccount[Key];
     } = {
       ...emptyAccount,
-      turnEndSignal: exchangeLists.some((list) => list.from === "signal"),
+      turnEndSignals: exchangeLists.filter((list) => list.from === "signal")
+        .length,
     };
     for (const elementChanges of byElement.values()) {
       counts.elementsChanged += 1;
@@ -291,19 +260,8 @@ export const netChangeTotalsOf = (
       namedLater: totals.namedLater + account.namedLater,
       listedInReceipt: totals.listedInReceipt + account.listedInReceipt,
       listedAtTurnEnd: totals.listedAtTurnEnd + account.listedAtTurnEnd,
-      turnEndSignals: totals.turnEndSignals + (account.turnEndSignal ? 1 : 0),
+      turnEndSignals: totals.turnEndSignals + account.turnEndSignals,
       neither: totals.neither + account.neither,
     }),
-    {
-      elementsChanged: 0,
-      withoutRevision: 0,
-      unestablished: 0,
-      namedByOwnId: 0,
-      namedThroughParent: 0,
-      namedLater: 0,
-      listedInReceipt: 0,
-      listedAtTurnEnd: 0,
-      turnEndSignals: 0,
-      neither: 0,
-    },
+    emptyAccount,
   );
