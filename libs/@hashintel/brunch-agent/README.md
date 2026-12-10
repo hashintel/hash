@@ -84,7 +84,7 @@ Turbo first builds this package's workspace dependencies, whose built output the
 portless run --name brunch-sandbox turbo run dev --filter @hashintel/brunch-agent
 ```
 
-Aesop is installed from a local checkout (a `portal:` dependency) until the package moves to its published npm version, so `yarn install` only succeeds on a machine that has that checkout.
+Aesop is installed from a local checkout (a `portal:` dependency) until the package moves to its published npm version, so `yarn install` only succeeds on a machine that has that checkout. The sandbox has been run against the maintainer's current checkout, which carries fixes made since the published 0.1.1; a checkout of the 0.1.1 release itself hasn't been tried here.
 
 The sandbox's setup is in `.aesop/`:
 
@@ -92,34 +92,41 @@ The sandbox's setup is in `.aesop/`:
 - `vite.config.ts` applies the build's React Compiler settings and the `@dev/source` condition, and runs this package's `panda.config.ts` as a PostCSS step, so Brunch's `css()` styles are generated as they would be in a host;
 - `components.tsx` wraps every story in `.petrinaut-root` with the theme Aesop selects, and loads Petrinaut's stylesheet, which carries the design system's component recipes.
 
-A story sits beside the component it shows, as `<component>.stories.tsx`. It renders the real components inside `ConversationRuntimeProvider` over a fixed `ConversationSource`: a literal `ConversationView`, a `subscribe` that never fires, and actions logged with Aesop's `action()`. `src/ui/chat/thread.stories.tsx` is the pattern:
+A story sits beside the component it shows, as `<component>.stories.tsx`. It renders the real components inside `ConversationRuntimeProvider` over a fixed source, made once at module level with `fixedSource` from `src/ui/conversation-runtime/testing/fixed-source.ts`: a `ConversationView` that never changes, and actions logged with Aesop's `action()`. The views themselves are literals of the view contract, kept in `src/ui/conversation-runtime/testing/fixed-views.ts` (an empty thread, a long conversation, a finished reply, a stopped reply, a failed turn and a turn with no reply). `src/ui/chat/thread.stories.tsx` is the pattern:
 
 ```tsx
 import { action, type Story, type StoryDefault } from "@lunelson/aesop";
 
-const source: ConversationSource = {
-  subscribe: () => () => {},
-  getView: () => view, // a literal ConversationView
-  actions: {
-    send: action("send"),
-    stop: action("stop"),
-    respondToApproval: action("respondToApproval"),
-    retrySend: action("retrySend"),
-    dismissNotice: action("dismissNotice"),
-  },
+import { fixedSource } from "../conversation-runtime/testing/fixed-source";
+import { finishedReply } from "../conversation-runtime/testing/fixed-views";
+
+const actions: ConversationActions = {
+  send: action("send"),
+  stop: action("stop"),
+  respondToApproval: action("respondToApproval"),
+  retrySend: action("retrySend"),
+  dismissNotice: action("dismissNotice"),
 };
 
-export default { title: "Chat / Thread" } satisfies StoryDefault;
+// One source per story, made once: the provider keeps its source for life.
+const finishedReplySource = fixedSource(finishedReply, actions);
 
-export const FinishedReply: Story = () => (
+// Not exported: every named export of a stories file is a story.
+const Chat = ({ source }: { readonly source: ConversationSource }) => (
   <ConversationRuntimeProvider source={source}>
     <Thread />
     <Composer inputRef={inputRef} textEntry isOpen />
   </ConversationRuntimeProvider>
 );
+
+export default { title: "Chat / Thread" } satisfies StoryDefault;
+
+export const FinishedReply: Story = () => <Chat source={finishedReplySource} />;
 ```
 
-Stories make no requests and replace no component. They aren't exported or built into `dist`, but Panda scans every file under `src/ui/`, so a story lays itself out with inline `style` rather than `css()`, whose classes would reach `panda.buildinfo.json`.
+A new ending or history is a new view in `fixed-views.ts`, written as a source would publish it (a stopped reply is an assistant message whose status is `incomplete` with `cancelled`, not a finished one with a note added), and a new export beside the others.
+
+Stories and fixtures make no requests and replace no component. They aren't exported or built into `dist`, but Panda scans every file under `src/ui/`, so a story lays itself out with inline `style` rather than `css()`, and a fixture uses no `css()`, whose classes would reach `panda.buildinfo.json`.
 
 In the dark theme, text coloured by an alias token (the composer's typed text, `neutral.fg.body`) keeps its light value, because the design system's scoped preset resolves aliases on `.petrinaut-root`. That is the preset's to fix; the sandbox doesn't override it.
 
