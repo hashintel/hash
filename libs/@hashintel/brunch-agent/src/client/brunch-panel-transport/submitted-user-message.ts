@@ -1,5 +1,4 @@
 import {
-  chosenReferences,
   ledgerCommentsMessage,
   parseLedgerComments,
   petrinautContextualUserMessageBody,
@@ -9,6 +8,7 @@ import { petrinautDiagnosticsContextMessageId } from "@hashintel/petrinaut-core"
 import { finalUserMessage } from "@local/flue-aisdk-transport";
 
 import { isLedgerCommentsMessage } from "../../shared/ledger-comments-turn";
+import { messageReferences } from "../references/message-references";
 
 import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
 import type { SubmittedUserMessage } from "@local/flue-aisdk-transport";
@@ -20,9 +20,9 @@ import type { UIMessage } from "ai";
  * data. Petrinaut's assistant appends a reserved diagnostics message after
  * client tool results; Brunch reads diagnostics through its own tools, so the
  * turn never carries it. A turn marked as Ledger comments goes to Brunch as
- * the comment signal, carrying the host's version load. The references the
- * person chose stay in their text as the composer wrote them, and are read
- * out of this turn's text alone into its context.
+ * the comment signal, carrying the host's version load. The text keeps
+ * its reference directives as written; those of a kind Brunch recognises are
+ * read out of this turn's text alone into its context.
  */
 export const brunchSubmittedUserMessage = (
   messages: readonly UIMessage[],
@@ -50,7 +50,7 @@ export const brunchSubmittedUserMessage = (
   }
   const submissionContext = petrinautSubmissionContext({
     ...context,
-    references: chosenReferences(submitted.message.body),
+    references: messageReferences(submitted.message.body),
   });
   if (submissionContext === undefined) return submitted;
   return {

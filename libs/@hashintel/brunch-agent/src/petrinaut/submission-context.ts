@@ -6,7 +6,7 @@ import {
 import {
   parseReferences,
   referencesContextKey,
-  type ChosenReference,
+  type MessageReference,
 } from "./references";
 import { parseSelection, selectionContextKey } from "./selection";
 import { parseWordSpellings, wordsContextKey } from "./words";
@@ -53,10 +53,10 @@ export interface PetrinautSubmissionContext {
    */
   readonly selection?: readonly SelectionItem[];
   /**
-   * The references the person chose in this message's text; absent or empty
-   * means none. They belong to that message only.
+   * The reference directives in this message's text; absent or empty means
+   * none. They belong to that message only.
    */
-  readonly references?: readonly ChosenReference[];
+  readonly references?: readonly MessageReference[];
 }
 
 /**

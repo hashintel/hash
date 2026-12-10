@@ -108,7 +108,7 @@ describe("brunchSubmittedUserMessage", () => {
     });
   });
 
-  test("keeps chosen references in the person's text and frames them into this turn's context", () => {
+  test("keeps reference directives in the person's text and frames them into this turn's context", () => {
     const queue = `:place[Queue]{name=${queueId}}`;
     const otherQueue = `:place[Queue]{name=${otherQueueId}}`;
     const entity = `:entity[Acme Ltd]{name=${entityId}}`;
