@@ -33,7 +33,6 @@ import { openPersonaBrowserBridge } from "./browser-bridge.ts";
 import {
   PersonaBrowserTurnError,
   dockedQuestionsOf,
-  offeredQuestionsOf,
   personaConversationClient,
   submitPersonaBrowserTurn,
 } from "./browser-turn.ts";
@@ -46,6 +45,7 @@ import {
   appendScriptStepFailed,
 } from "./launch/bridge-log.ts";
 import { writePersonaBrief, writePersonaResumeBrief } from "./launch/brief.ts";
+import { resolveAgainstConversation } from "./launch/docked-intent.ts";
 import {
   assertExclusiveDriverModes,
   personaAgentPresets,
@@ -86,7 +86,6 @@ import {
   refreshProofManifest,
   writeProofArtifacts,
 } from "./proof-artifacts.ts";
-import { resolvePersonaIntent } from "./shared/docked-answers.ts";
 
 import type { PersonaBrowserSession } from "./browser-turn.ts";
 import type { PersonaHost, PersonaHostName, PersonaHostRun } from "./host.ts";
@@ -667,20 +666,15 @@ const launchPersona = async ({
           throw new Error("Message limit reached; the run is stopping.");
         await verifyGuidanceResume(manifest, host.guidance);
         // An intent meets the questions docked now, read from the conversation.
-        const resolved =
-          utterance.kind === "opening"
-            ? { submission: utterance.text, unanswered: [], unmatchedPicks: [] }
-            : resolvePersonaIntent(
-                session === undefined
-                  ? []
-                  : dockedQuestionsOf(await sessionClient(session).history()),
-                utterance,
-              );
+        const current = session;
+        const resolved = await resolveAgainstConversation(utterance, {
+          history:
+            current === undefined
+              ? undefined
+              : () => sessionClient(current).history(),
+          warn: report,
+        });
         const { unanswered, unmatchedPicks } = resolved;
-        if (unmatchedPicks.length > 0)
-          report(
-            `Warning: ${unmatchedPicks.map((label) => `pick "${label}"`).join(", ")} matched no option of the docked questions.`,
-          );
         let logged = false;
         try {
           const result = await submitPersonaBrowserTurn(
@@ -741,10 +735,7 @@ const launchPersona = async ({
           return {
             text: result.reply.text,
             submissionIds: result.submissionIds,
-            questions: offeredQuestionsOf(
-              result.snapshot,
-              result.submissionIds,
-            ),
+            questions: dockedQuestionsOf(result.snapshot),
           };
         } catch (error) {
           if (error instanceof PersonaBrowserTurnError)

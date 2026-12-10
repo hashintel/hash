@@ -127,24 +127,6 @@ export const allowDestructiveEdits = async (
 };
 
 /**
- * The questions a settled turn docked on the composer: every question the
- * offers of its whole turn named, continuations included, merged as the
- * panel merges them.
- */
-export const offeredQuestionsOf = (
-  snapshot: FlueConversationSnapshot,
-  submissionIds: readonly string[],
-): PersonaQuestion[] =>
-  personaTurnsOf(snapshot)
-    .filter(({ messages }) =>
-      messages.some(
-        ({ submissionId }) =>
-          submissionId !== undefined && submissionIds.includes(submissionId),
-      ),
-    )
-    .flatMap(({ questions }) => questions);
-
-/**
  * The questions docked on the composer now: those the conversation's latest
  * turn offered, once all of it completed. Read from the conversation each
  * time, so nothing holds a copy that a resume would start without.
@@ -153,6 +135,9 @@ export const dockedQuestionsOf = (
   snapshot: FlueConversationSnapshot,
 ): readonly PersonaQuestion[] =>
   personaTurnsOf(snapshot).at(-1)?.questions ?? [];
+
+const dockOf = (page: Page) =>
+  page.getByRole("region", { name: "Brunch's questions", exact: true });
 
 /**
  * Give each docked question its answer the way a person would: a click on
@@ -164,10 +149,7 @@ const fillDockedAnswers = async (
   page: Page,
   answers: readonly DockedAnswer[],
 ) => {
-  const dock = page.getByRole("region", {
-    name: "Brunch's questions",
-    exact: true,
-  });
+  const dock = dockOf(page);
   const docked = (await dock.isVisible())
     ? Number(await dock.getAttribute("data-question-count"))
     : 0;
@@ -288,14 +270,10 @@ export const submitPersonaBrowserTurn = async (
   try {
     if (typeof utterance !== "string") await fillDockedAnswers(page, utterance);
     else {
-      // With several questions docked, Send would only move to the next one.
-      const steps = page.getByRole("button", {
-        name: "Next question",
-        exact: true,
-      });
+      // The message was resolved with nothing docked; the panel must agree.
       assert(
-        !(await steps.isVisible()),
-        "Brunch has several questions on the message box; answer them together.",
+        !(await dockOf(page).isVisible()),
+        "The conversation has no questions docked, but the message box shows some",
       );
       await composer.fill(utterance);
     }

@@ -40,8 +40,8 @@ export type PersonaUtterance =
 
 /** What the launcher tells the persona once Brunch has the utterance. */
 export type PersonaAdmission = {
-  /** The text Brunch received, when it isn't the utterance as given. */
-  readonly sent?: string;
+  /** The text Brunch received. */
+  readonly sent: string;
   /** Labels of the docked questions left unanswered. */
   readonly unanswered?: readonly string[];
   /** `pick` labels that named no option of any docked question. */
@@ -59,25 +59,13 @@ export type PersonaBridgeHandlers = {
     utterance: PersonaUtterance,
     turn: {
       readonly signal: AbortSignal;
-      readonly admitted: (admission?: PersonaAdmission) => void;
+      readonly admitted: (admission: PersonaAdmission) => void;
       readonly opening: boolean;
     },
   ): Promise<PersonaBrowserReply>;
   getState(): Record<string, unknown>;
   getTranscript(): Promise<readonly PersonaTranscriptEntry[]>;
   end(reason: string | undefined): void;
-};
-
-/** The utterance as written, for a launcher that did not say what Brunch received. */
-const utteranceText = (utterance: PersonaUtterance): string => {
-  switch (utterance.kind) {
-    case "opening":
-      return utterance.text;
-    case "say":
-      return utterance.message ?? utterance.pick?.join(", ") ?? "";
-    case "answer":
-      return utterance.answers.join("\n");
-  }
 };
 
 /** Browser-turn errors wrap the stop that caused them; read through `cause`. */
@@ -169,7 +157,7 @@ export const openPersonaBrowserBridge = async (
       const reply = await handlers.prompt(utterance, {
         signal: controller.signal,
         opening,
-        admitted: (admission = {}) => {
+        admitted: (admission) => {
           if (turn.admitted) return;
           turn.admitted = true;
           opened = true;
@@ -177,7 +165,7 @@ export const openPersonaBrowserBridge = async (
           const { sent, unanswered, unmatchedPicks } = admission;
           broadcast({
             type: "turn_start",
-            message: sent ?? utteranceText(utterance),
+            message: sent,
             ...(unanswered?.length ? { unanswered: [...unanswered] } : {}),
             ...(unmatchedPicks?.length
               ? { unmatchedPicks: [...unmatchedPicks] }

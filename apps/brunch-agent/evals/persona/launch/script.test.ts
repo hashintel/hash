@@ -42,7 +42,7 @@ const openBridge = async (handlers: Partial<PersonaBridgeHandlers>) => {
   const bridge = await openPersonaBrowserBridge({
     opening: undefined,
     prompt: async (_message, turn) => {
-      turn.admitted();
+      turn.admitted({ sent: "Sent." });
       return { text: "Brunch reply.", submissionIds: ["sub_1"] };
     },
     getState: () => ({ conversationId: "TEST-conversation" }),
@@ -154,7 +154,7 @@ test("runs open, say, and end sequentially without adapting to Brunch replies", 
     opening: "Opening from case.",
     prompt: async (message, turn) => {
       received.push({ message, opening: turn.opening });
-      turn.admitted();
+      turn.admitted({ sent: "Sent." });
       replyCount += 1;
       return {
         text:
@@ -232,7 +232,7 @@ test("stops immediately when an admitted turn settles as failed", async () => {
   const bridge = await openBridge({
     prompt: async (_message, turn) => {
       turns += 1;
-      turn.admitted();
+      turn.admitted({ sent: "Sent." });
       if (turns === 2) throw new Error("Provider rate limit");
       return { text: "OK", submissionIds: ["sub_1"] };
     },
@@ -280,7 +280,7 @@ test("a say hands its message and picks to the bridge as written; the runner res
   const bridge = await openBridge({
     prompt: async (utterance, turn) => {
       received.push(utterance);
-      turn.admitted();
+      turn.admitted({ sent: "Sent." });
       return {
         text: "Reply whose prose the script ignores.",
         submissionIds: ["sub_1"],
@@ -373,7 +373,7 @@ test("script runner CLI refuses to send any command when the script file changed
     JSON.stringify({ steps: [{ type: "say", message: "Mutated." }] }),
   );
   const prompt = vi.fn<PersonaBridgeHandlers["prompt"]>(async (_msg, turn) => {
-    turn.admitted();
+    turn.admitted({ sent: "Sent." });
     return { text: "Reply.", submissionIds: ["sub_1"] };
   });
   const bridge = await openBridge({ opening: undefined, prompt });
