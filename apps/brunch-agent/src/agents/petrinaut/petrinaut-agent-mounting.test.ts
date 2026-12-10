@@ -32,6 +32,7 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
   useContextProjection: () => {
     mounted.contextProjections += 1;
   },
+  useAgentFinish: () => {},
   useAgentStart: () => {},
   useInitialData: () => mounted.initialData,
   useDelivery: () => ({ kind: "user", body: mounted.body }),
