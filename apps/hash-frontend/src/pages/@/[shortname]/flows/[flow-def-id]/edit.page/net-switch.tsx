@@ -44,8 +44,11 @@ const notices = cva({
     gap: "2",
     maxWidth: "[560px]",
     mx: "auto",
+    /* A refusal can quote a long run without spaces, such as a list of payload kinds. */
+    overflowWrap: "anywhere",
   },
-  variants: { overNet: { false: { top: "4" }, true: { top: "16" } } },
+  /* Below the switch, which floats at the same left and would otherwise cover them on a narrow canvas. */
+  variants: { overNet: { false: { top: "16" }, true: { top: "28" } } },
 });
 
 /** Banners floating over the top of the canvas or the net, as the switch does. */

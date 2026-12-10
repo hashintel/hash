@@ -7,6 +7,7 @@ import { maxEntitiesPerStep } from "./limits.js";
 import {
   addStepIdsToDiagnostics,
   type FlowDefinitionDiagnostic,
+  formatFlowDefinitionDiagnostics,
   getOutputsAvailableToFlow,
   getValidFlowDefinition,
   validateFlowDefinition,
@@ -63,6 +64,58 @@ describe("validateFlowDefinition", () => {
     expect(result.diagnostics).toMatchObject([
       { severity: "error", code: "schema", path: ["steps", 0, "kind"] },
     ]);
+  });
+
+  it("names a payload kind it doesn't know, without listing those it does", () => {
+    const result = validateFlowDefinition({
+      ...baseDefinition,
+      steps: [
+        answerStep("answer", {
+          question: {
+            kind: "constant",
+            payload: { kind: "NotAKind", value: "Personal" },
+          },
+        }),
+      ],
+    });
+
+    expect(result.diagnostics).toEqual([
+      {
+        severity: "error",
+        code: "schema",
+        message:
+          'Values of kind "NotAKind" aren\'t supported by this version of HASH',
+        path: ["steps", 0, "inputs", "question", "payload", "kind"],
+      },
+    ]);
+  });
+
+  it("lists at most 20 schema problems, then how many more there are", () => {
+    const inputs = Object.fromEntries(
+      Array.from({ length: 25 }, (_, index) => [
+        `input${index}`,
+        { kind: "constant", payload: { kind: "NotAKind", value: index } },
+      ]),
+    );
+
+    const { diagnostics } = validateFlowDefinition({
+      ...baseDefinition,
+      steps: [answerStep("answer", inputs)],
+    });
+
+    expect(diagnostics).toHaveLength(21);
+    expect(diagnostics[19]).toMatchObject({
+      path: ["steps", 0, "inputs", "input19", "payload", "kind"],
+    });
+    expect(diagnostics[20]).toEqual({
+      severity: "error",
+      code: "schema",
+      message: "Not listed: 5 more problems with the definition's shape",
+      path: [],
+    });
+    expect(formatFlowDefinitionDiagnostics(diagnostics.slice(19))).toBe(
+      `- steps.0.inputs.input19.payload.kind: Values of kind "NotAKind" aren't supported by this version of HASH\n- Not listed: 5 more problems with the definition's shape`,
+    );
   });
 
   it('rejects "~" in step ids wherever a step is named, which the engine uses to name branch steps', () => {

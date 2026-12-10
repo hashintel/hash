@@ -10,7 +10,14 @@ import type {
   ValueSource,
 } from "./types.js";
 
-const payloadKindSchema = z.enum(allPayloadKinds);
+/*
+ * Says which kind isn't known rather than listing every kind that is. An editor newer than the API it saves to can
+ * send one.
+ */
+const payloadKindSchema = z.enum(allPayloadKinds, {
+  error: ({ input }) =>
+    `Values of kind ${JSON.stringify(input)} aren't supported by this version of HASH`,
+});
 
 const connectionOptionsShape = {
   access: z.enum(["read", "consume"]).optional(),
