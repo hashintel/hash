@@ -1,0 +1,4955 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Notion API",
+    "version": "1.0.0",
+    "termsOfService": "https://notion.notion.site/Terms-and-Privacy-28ffdd083dc3473e9c2da6ec011b58ac"
+  },
+  "paths": {
+    "/v1/users": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "start_cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/notionVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "User",
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "user"
+                    },
+                    "user": {
+                      "$ref": "#/components/schemas/emptyObject"
+                    },
+                    "object": {
+                      "type": "string",
+                      "const": "list"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/userObjectResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "user",
+                    "object",
+                    "next_cursor",
+                    "has_more",
+                    "results"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/search": {
+      "parameters": [],
+      "post": {
+        "parameters": [
+          {
+            "name": "filter_properties",
+            "in": "query",
+            "schema": {
+              "description": "Property names or IDs to include in each page's `properties` object. Other properties are left out. Repeat the parameter to pass more than one value, for example `filter_properties=title&filter_properties=Status`. Pages that aren't in a data source always return only `title`. From `2026-12-01`, a request without `filter_properties` returns only each page's title property. Search skips names or IDs that don't exist on a page.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/notionVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pageOrDataSourceListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/databases/{database_id}": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/idRequest",
+              "description": "ID of a Notion database, a container for one or more data sources."
+            }
+          },
+          {
+            "$ref": "#/components/parameters/notionVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/partialDatabaseObjectResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/databaseObjectResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/comments": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "block_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/idRequest",
+              "description": "Identifier for a Notion block or page."
+            }
+          },
+          {
+            "name": "start_cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "If supplied, this endpoint will return a page of results starting after the cursor provided. If not supplied, this endpoint will return the first page of results."
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "The number of items from the full list desired in the response. Maximum: 100"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/notionVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "const": "list",
+                      "description": "Always `list`"
+                    },
+                    "next_cursor": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/idResponse"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/commentObjectResponse"
+                      }
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "comment",
+                      "description": "Always `comment`"
+                    },
+                    "comment": {
+                      "$ref": "#/components/schemas/emptyObject"
+                    },
+                    "request_status": {
+                      "$ref": "#/components/schemas/requestStatusResponse"
+                    }
+                  },
+                  "required": [
+                    "object",
+                    "next_cursor",
+                    "has_more",
+                    "results",
+                    "type",
+                    "comment"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "notionVersion": {
+        "name": "Notion-Version",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "enum": [
+            "2026-03-11",
+            "2026-12-01"
+          ]
+        },
+        "description": "The [API version](/reference/versioning) to use for this request. The latest version is `2026-12-01`."
+      }
+    },
+    "schemas": {
+      "emptyObject": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "userObjectResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/userObjectResponseCommon"
+          },
+          {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/personUserObjectResponse"
+              },
+              {
+                "$ref": "#/components/schemas/botUserObjectResponse"
+              }
+            ]
+          }
+        ]
+      },
+      "userObjectResponseCommon": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the user."
+          },
+          "object": {
+            "type": "string",
+            "const": "user",
+            "description": "The user object type name."
+          },
+          "name": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the user."
+          },
+          "avatar_url": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The avatar URL of the user."
+          },
+          "agent_id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the Custom Agent this bot acts for. Only present when the user is a Custom Agent's bot."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "object",
+          "name",
+          "avatar_url"
+        ]
+      },
+      "idResponse": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "personUserObjectResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "person",
+            "description": "Indicates this user is a person."
+          },
+          "person": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string",
+                "description": "The email of the person."
+              },
+              "email_verified": {
+                "type": "boolean",
+                "description": "Whether the person's email is verified."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Details about the person, when the `type` of the user is `person`."
+          }
+        },
+        "required": [
+          "type",
+          "person"
+        ],
+        "title": "Person"
+      },
+      "botUserObjectResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "bot",
+            "description": "Indicates this user is a bot."
+          },
+          "bot": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/emptyObject"
+              },
+              {
+                "$ref": "#/components/schemas/botInfoResponse"
+              }
+            ],
+            "description": "Details about the bot, when the `type` of the user is `bot`."
+          }
+        },
+        "required": [
+          "type",
+          "bot"
+        ],
+        "title": "Bot"
+      },
+      "botInfoResponse": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "user",
+                    "description": "Always `user`"
+                  },
+                  "user": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "$ref": "#/components/schemas/idResponse",
+                            "description": "The ID of the user."
+                          },
+                          "object": {
+                            "type": "string",
+                            "const": "user",
+                            "description": "The user object type name."
+                          },
+                          "name": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The name of the user."
+                          },
+                          "avatar_url": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The avatar URL of the user."
+                          },
+                          "type": {
+                            "type": "string",
+                            "const": "person",
+                            "description": "The type of the user."
+                          },
+                          "person": {
+                            "type": "object",
+                            "properties": {
+                              "email": {
+                                "type": "string",
+                                "description": "The email of the person."
+                              },
+                              "email_verified": {
+                                "type": "boolean",
+                                "description": "Whether the person's email is verified."
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "The person info of the user."
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "object",
+                          "name",
+                          "avatar_url",
+                          "type",
+                          "person"
+                        ]
+                      },
+                      {
+                        "$ref": "#/components/schemas/partialUserObjectResponse"
+                      }
+                    ],
+                    "description": "Details about the owner of the bot, when the `type` of the owner is `user`. This means the bot is for a integration."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "user"
+                ],
+                "title": "User"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "workspace",
+                    "description": "Always `workspace`"
+                  },
+                  "workspace": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "Details about the owner of the bot, when the `type` of the owner is `workspace`. This means the bot is for an internal integration."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "workspace"
+                ],
+                "title": "Workspace"
+              }
+            ],
+            "description": "Details about the owner of the bot."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "The ID of the bot's workspace."
+          },
+          "workspace_limits": {
+            "type": "object",
+            "properties": {
+              "max_file_upload_size_in_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The maximum allowable size of a file upload, in bytes"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "max_file_upload_size_in_bytes"
+            ],
+            "description": "Limits and restrictions that apply to the bot's workspace"
+          },
+          "workspace_name": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the bot's workspace."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "owner",
+          "workspace_id",
+          "workspace_limits",
+          "workspace_name"
+        ]
+      },
+      "partialUserObjectResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/idResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "user",
+            "description": "Always `user`"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "object"
+        ]
+      },
+      "pageOrDataSourceListResponse": {
+        "title": "Page Or Data Source",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "page_or_data_source"
+          },
+          "page_or_data_source": {
+            "$ref": "#/components/schemas/emptyObject"
+          },
+          "object": {
+            "type": "string",
+            "const": "list"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/pageObjectResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/partialPageObjectResponse"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/partialDataSourceObjectResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/dataSourceObjectResponse"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "request_status": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "complete",
+                  "incomplete"
+                ]
+              },
+              "incomplete_reason": {
+                "type": "string",
+                "enum": [
+                  "query_result_limit_reached"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "page_or_data_source",
+          "object",
+          "next_cursor",
+          "has_more",
+          "results"
+        ]
+      },
+      "pageObjectResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "page",
+            "description": "The page object type name."
+          },
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the page."
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Date and time when this page was created."
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Date and time when this page was last edited."
+          },
+          "in_trash": {
+            "type": "boolean",
+            "description": "Whether the page is in trash."
+          },
+          "is_archived": {
+            "type": "boolean",
+            "description": "Whether the page has been archived."
+          },
+          "is_locked": {
+            "type": "boolean",
+            "description": "Whether the page is locked from editing in the Notion app UI."
+          },
+          "url": {
+            "type": "string",
+            "description": "The URL of the Notion page."
+          },
+          "public_url": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public URL of the Notion page, if it has been published to the web."
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse",
+            "description": "Information about the page's parent."
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/pagePropertyValueWithIdResponse"
+            },
+            "description": "Property values of this page."
+          },
+          "icon": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/pageIconResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Page icon."
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/pageCoverResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Page cover image."
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse",
+            "description": "User who created the page."
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse",
+            "description": "User who last edited the page."
+          },
+          "custom_page": {
+            "$ref": "#/components/schemas/customBlockConfigurationResponse",
+            "description": "Definition and data source bindings for a custom page."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "object",
+          "id",
+          "created_time",
+          "last_edited_time",
+          "in_trash",
+          "is_archived",
+          "is_locked",
+          "url",
+          "public_url",
+          "parent",
+          "properties",
+          "icon",
+          "cover",
+          "created_by",
+          "last_edited_by"
+        ]
+      },
+      "parentForBlockBasedObjectResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/databaseParentResponse"
+          },
+          {
+            "$ref": "#/components/schemas/dataSourceParentResponse"
+          },
+          {
+            "$ref": "#/components/schemas/pageIdParentForBlockBasedObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/blockIdParentForBlockBasedObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/agentIdParentForBlockBasedObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/workspaceParentForBlockBasedObjectResponse"
+          }
+        ]
+      },
+      "databaseParentResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "database_id",
+            "description": "The parent type."
+          },
+          "database_id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the parent database."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "database_id"
+        ]
+      },
+      "dataSourceParentResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "data_source_id",
+            "description": "The parent type."
+          },
+          "data_source_id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the parent data source."
+          },
+          "database_id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the data source's parent database."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "data_source_id",
+          "database_id"
+        ]
+      },
+      "pageIdParentForBlockBasedObjectResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "page_id",
+            "description": "The parent type."
+          },
+          "page_id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the parent page."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "page_id"
+        ]
+      },
+      "blockIdParentForBlockBasedObjectResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "block_id",
+            "description": "The parent type."
+          },
+          "block_id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the parent block."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "block_id"
+        ]
+      },
+      "agentIdParentForBlockBasedObjectResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "agent_id",
+            "description": "The parent type."
+          },
+          "agent_id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the parent agent."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "agent_id"
+        ]
+      },
+      "workspaceParentForBlockBasedObjectResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "workspace",
+            "description": "The parent type."
+          },
+          "workspace": {
+            "type": "boolean",
+            "const": true,
+            "description": "Always true for workspace parent."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "workspace"
+        ]
+      },
+      "pagePropertyValueWithIdResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/idObjectResponse"
+          },
+          {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/simpleOrArrayPropertyValueResponse"
+              },
+              {
+                "$ref": "#/components/schemas/partialRollupPropertyResponse"
+              }
+            ]
+          }
+        ]
+      },
+      "idObjectResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "simpleOrArrayPropertyValueResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/simplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/arrayBasedPropertyValueResponse"
+          }
+        ]
+      },
+      "simplePropertyValueResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/numberSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/urlSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/selectSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/multiSelectSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/statusSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/dateSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/emailSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/phoneNumberSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/checkboxSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/filesSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/createdBySimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/createdTimeSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/lastEditedBySimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/lastEditedTimeSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/formulaSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/buttonSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/uniqueIdSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/verificationSimplePropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/placeSimplePropertyValueResponse"
+          }
+        ]
+      },
+      "numberSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "number",
+            "description": "Always `number`"
+          },
+          "number": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "number"
+        ],
+        "title": "Number"
+      },
+      "urlSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "url",
+            "description": "Always `url`"
+          },
+          "url": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "url"
+        ],
+        "title": "Url"
+      },
+      "selectSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "select",
+            "description": "Always `select`"
+          },
+          "select": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/partialSelectPropertyValueResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "select"
+        ],
+        "title": "Select"
+      },
+      "partialSelectPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "default",
+              "gray",
+              "brown",
+              "orange",
+              "yellow",
+              "green",
+              "blue",
+              "purple",
+              "pink",
+              "red"
+            ],
+            "description": "One of: `default`, `gray`, `brown`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`, `red`"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "color"
+        ]
+      },
+      "multiSelectSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "multi_select",
+            "description": "Always `multi_select`"
+          },
+          "multi_select": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/partialSelectPropertyValueResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "multi_select"
+        ],
+        "title": "Multi Select"
+      },
+      "statusSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "status",
+            "description": "Always `status`"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/partialSelectPropertyValueResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "status"
+        ],
+        "title": "Status"
+      },
+      "dateSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "date",
+            "description": "Always `date`"
+          },
+          "date": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/dateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "date"
+        ],
+        "title": "Date"
+      },
+      "dateResponse": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "The start date of the date object."
+          },
+          "end": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The end date of the date object, if any."
+          },
+          "time_zone": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/timeZoneRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The time zone of the date object."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "end",
+          "time_zone"
+        ]
+      },
+      "timeZoneRequest": {
+        "type": "string",
+        "example": "Africa/Abidjan"
+      },
+      "emailSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "email",
+            "description": "Always `email`"
+          },
+          "email": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "email"
+        ],
+        "title": "Email"
+      },
+      "phoneNumberSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "phone_number",
+            "description": "Always `phone_number`"
+          },
+          "phone_number": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "phone_number"
+        ],
+        "title": "Phone Number"
+      },
+      "checkboxSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "checkbox",
+            "description": "Always `checkbox`"
+          },
+          "checkbox": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "checkbox"
+        ],
+        "title": "Checkbox"
+      },
+      "filesSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "files",
+            "description": "Always `files`"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/internalOrExternalFileWithNameResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "files"
+        ],
+        "title": "Files"
+      },
+      "internalOrExternalFileWithNameResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/internalOrExternalFileWithNameResponseCommon"
+          },
+          {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/fileInternalOrExternalFileWithNameResponse"
+              },
+              {
+                "$ref": "#/components/schemas/externalInternalOrExternalFileWithNameResponse"
+              }
+            ]
+          }
+        ]
+      },
+      "internalOrExternalFileWithNameResponseCommon": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the file."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "fileInternalOrExternalFileWithNameResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "file",
+            "description": "Type of attachment. In this case, a file uploaded to a Notion workspace."
+          },
+          "file": {
+            "$ref": "#/components/schemas/internalFileResponse",
+            "description": "The file URL."
+          }
+        },
+        "required": [
+          "type",
+          "file"
+        ],
+        "title": "File"
+      },
+      "internalFileResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The URL of the file."
+          },
+          "expiry_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time when the URL will expire."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "expiry_time"
+        ]
+      },
+      "externalInternalOrExternalFileWithNameResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "external",
+            "description": "Type of attachment. In this case, an external URL."
+          },
+          "external": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "The URL of the external file or resource."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "url"
+            ],
+            "description": "The external URL."
+          }
+        },
+        "required": [
+          "type",
+          "external"
+        ],
+        "title": "External"
+      },
+      "createdBySimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "created_by",
+            "description": "Always `created_by`"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/userValueResponse"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "created_by"
+        ],
+        "title": "Created By"
+      },
+      "userValueResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/userObjectResponse"
+          }
+        ]
+      },
+      "createdTimeSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "created_time",
+            "description": "Always `created_time`"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "created_time"
+        ],
+        "title": "Created Time"
+      },
+      "lastEditedBySimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "last_edited_by",
+            "description": "Always `last_edited_by`"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/userValueResponse"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "last_edited_by"
+        ],
+        "title": "Last Edited By"
+      },
+      "lastEditedTimeSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "last_edited_time",
+            "description": "Always `last_edited_time`"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "last_edited_time"
+        ],
+        "title": "Last Edited Time"
+      },
+      "formulaSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "formula",
+            "description": "Always `formula`"
+          },
+          "formula": {
+            "$ref": "#/components/schemas/formulaPropertyValueResponse"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "formula"
+        ],
+        "title": "Formula"
+      },
+      "formulaPropertyValueResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/booleanFormulaPropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/dateFormulaPropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/numberFormulaPropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/stringFormulaPropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/unsupportedFormulaPropertyValueResponse"
+          }
+        ]
+      },
+      "booleanFormulaPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "boolean",
+            "description": "Always `boolean`"
+          },
+          "boolean": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "boolean"
+        ],
+        "title": "Boolean"
+      },
+      "dateFormulaPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "date",
+            "description": "Always `date`"
+          },
+          "date": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/dateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "date"
+        ],
+        "title": "Date"
+      },
+      "numberFormulaPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "number",
+            "description": "Always `number`"
+          },
+          "number": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "number"
+        ],
+        "title": "Number"
+      },
+      "stringFormulaPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "string",
+            "description": "Always `string`"
+          },
+          "string": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "string"
+        ],
+        "title": "String"
+      },
+      "unsupportedFormulaPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unsupported",
+            "description": "Always `unsupported`"
+          },
+          "unsupported": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "unsupported"
+        ],
+        "title": "Unsupported"
+      },
+      "buttonSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "button",
+            "description": "Always `button`"
+          },
+          "button": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "button"
+        ],
+        "title": "Button"
+      },
+      "uniqueIdSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unique_id",
+            "description": "Always `unique_id`"
+          },
+          "unique_id": {
+            "$ref": "#/components/schemas/uniqueIdPropertyValueResponse"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "unique_id"
+        ],
+        "title": "Unique Id"
+      },
+      "uniqueIdPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "number": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "prefix",
+          "number"
+        ]
+      },
+      "verificationSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "verification",
+            "description": "Always `verification`"
+          },
+          "verification": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/verificationPropertyValueResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "verification"
+        ],
+        "title": "Verification"
+      },
+      "verificationPropertyValueResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/verificationPropertyUnverifiedResponse"
+          },
+          {
+            "$ref": "#/components/schemas/verificationPropertyResponse"
+          }
+        ]
+      },
+      "verificationPropertyUnverifiedResponse": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "unverified",
+            "description": "Always `unverified`"
+          },
+          "date": {
+            "type": "null"
+          },
+          "verified_by": {
+            "type": "null"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "date",
+          "verified_by"
+        ],
+        "title": "Unverified"
+      },
+      "verificationPropertyResponse": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "expired"
+            ],
+            "description": "One of: `verified`, `expired`"
+          },
+          "date": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/dateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verified_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/userValueResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "date",
+          "verified_by"
+        ],
+        "title": "Verified"
+      },
+      "placeSimplePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "place",
+            "description": "Always `place`"
+          },
+          "place": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/placePropertyValueResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "place"
+        ],
+        "title": "Place"
+      },
+      "placePropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "name": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "address": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aws_place_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "google_place_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "lat",
+          "lon"
+        ]
+      },
+      "arrayBasedPropertyValueResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/titleArrayBasedPropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/richTextArrayBasedPropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/peopleArrayBasedPropertyValueResponse"
+          },
+          {
+            "$ref": "#/components/schemas/relationArrayBasedPropertyValueResponse"
+          }
+        ]
+      },
+      "titleArrayBasedPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "title",
+            "description": "Always `title`"
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "title"
+        ],
+        "title": "Title"
+      },
+      "richTextItemResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/richTextItemResponseCommon"
+          },
+          {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/textRichTextItemResponse"
+              },
+              {
+                "$ref": "#/components/schemas/mentionRichTextItemResponse"
+              },
+              {
+                "$ref": "#/components/schemas/equationRichTextItemResponse"
+              }
+            ]
+          }
+        ]
+      },
+      "richTextItemResponseCommon": {
+        "type": "object",
+        "properties": {
+          "plain_text": {
+            "type": "string",
+            "description": "The plain text content of the rich text object, without any styling."
+          },
+          "href": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A URL that the rich text object links to or mentions."
+          },
+          "annotations": {
+            "$ref": "#/components/schemas/annotationResponse",
+            "description": "All rich text objects contain an annotations object that sets the styling for the rich text."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plain_text",
+          "href",
+          "annotations"
+        ]
+      },
+      "annotationResponse": {
+        "type": "object",
+        "properties": {
+          "bold": {
+            "type": "boolean"
+          },
+          "italic": {
+            "type": "boolean"
+          },
+          "strikethrough": {
+            "type": "boolean"
+          },
+          "underline": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "boolean"
+          },
+          "color": {
+            "$ref": "#/components/schemas/apiColor"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "bold",
+          "italic",
+          "strikethrough",
+          "underline",
+          "code",
+          "color"
+        ]
+      },
+      "apiColor": {
+        "type": "string",
+        "enum": [
+          "default",
+          "gray",
+          "brown",
+          "orange",
+          "yellow",
+          "green",
+          "blue",
+          "purple",
+          "pink",
+          "red",
+          "default_background",
+          "gray_background",
+          "brown_background",
+          "orange_background",
+          "yellow_background",
+          "green_background",
+          "blue_background",
+          "purple_background",
+          "pink_background",
+          "red_background"
+        ],
+        "description": "One of: `default`, `gray`, `brown`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`, `red`, `default_background`, `gray_background`, `brown_background`, `orange_background`, `yellow_background`, `green_background`, `blue_background`, `purple_background`, `pink_background`, `red_background`"
+      },
+      "textRichTextItemResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "text",
+            "description": "Always `text`"
+          },
+          "text": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "The actual text content of the text."
+              },
+              "link": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "examples": [
+                          "https://www.notion.com"
+                        ],
+                        "description": "The URL of the link."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "url"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "An object with information about any inline link in this text, if included."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "content",
+              "link"
+            ],
+            "description": "If a rich text object's type value is `text`, then the corresponding text field contains an object including the text content and any inline link."
+          }
+        },
+        "required": [
+          "type",
+          "text"
+        ],
+        "title": "Text"
+      },
+      "mentionRichTextItemResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "mention",
+            "description": "Always `mention`"
+          },
+          "mention": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "user",
+                    "description": "Always `user`"
+                  },
+                  "user": {
+                    "$ref": "#/components/schemas/userValueResponse",
+                    "description": "Details of the user mention."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "user"
+                ],
+                "title": "User"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "date",
+                    "description": "Always `date`"
+                  },
+                  "date": {
+                    "$ref": "#/components/schemas/dateResponse",
+                    "description": "Details of the date mention."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "date"
+                ],
+                "title": "Date"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "link_preview",
+                    "description": "Always `link_preview`"
+                  },
+                  "link_preview": {
+                    "$ref": "#/components/schemas/linkPreviewMentionResponse",
+                    "description": "Details of the link preview mention."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "link_preview"
+                ],
+                "title": "Link Preview"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "link_mention",
+                    "description": "Always `link_mention`"
+                  },
+                  "link_mention": {
+                    "$ref": "#/components/schemas/linkMentionResponse",
+                    "description": "Details of the link mention."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "link_mention"
+                ],
+                "title": "Link Mention"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "page",
+                    "description": "Always `page`"
+                  },
+                  "page": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "$ref": "#/components/schemas/idResponse",
+                        "description": "The ID of the page in the mention."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id"
+                    ],
+                    "description": "Details of the page mention."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "page"
+                ],
+                "title": "Page"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "database",
+                    "description": "Always `database`"
+                  },
+                  "database": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "$ref": "#/components/schemas/idResponse",
+                        "description": "The ID of the database in the mention."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id"
+                    ],
+                    "description": "Details of the database mention."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "database"
+                ],
+                "title": "Database"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template_mention",
+                    "description": "Always `template_mention`"
+                  },
+                  "template_mention": {
+                    "$ref": "#/components/schemas/templateMentionResponse",
+                    "description": "Details of the template mention."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "template_mention"
+                ],
+                "title": "Template Mention"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "custom_emoji",
+                    "description": "Always `custom_emoji`"
+                  },
+                  "custom_emoji": {
+                    "$ref": "#/components/schemas/customEmojiResponse",
+                    "description": "Details of the custom emoji mention."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "custom_emoji"
+                ],
+                "title": "Custom Emoji"
+              }
+            ],
+            "description": "Mention objects represent an inline mention of a database, date, link preview mention, page, template mention, or user. A mention is created in the Notion UI when a user types `@` followed by the name of the reference."
+          }
+        },
+        "required": [
+          "type",
+          "mention"
+        ],
+        "title": "Mention"
+      },
+      "linkPreviewMentionResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The URL of the link preview mention."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ]
+      },
+      "linkMentionResponse": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string",
+            "description": "The href of the link mention."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the link."
+          },
+          "description": {
+            "type": "string",
+            "description": "The description of the link."
+          },
+          "link_author": {
+            "type": "string",
+            "description": "The author of the link."
+          },
+          "link_provider": {
+            "type": "string",
+            "description": "The provider of the link."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "The thumbnail URL of the link."
+          },
+          "icon_url": {
+            "type": "string",
+            "description": "The icon URL of the link."
+          },
+          "iframe_url": {
+            "type": "string",
+            "description": "The iframe URL of the link."
+          },
+          "height": {
+            "type": "integer",
+            "description": "The height of the link preview iframe."
+          },
+          "padding": {
+            "type": "integer",
+            "description": "The padding of the link preview iframe."
+          },
+          "padding_top": {
+            "type": "integer",
+            "description": "The top padding of the link preview iframe."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "href"
+        ]
+      },
+      "templateMentionResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/templateMentionDateTemplateMentionResponse"
+          },
+          {
+            "$ref": "#/components/schemas/templateMentionUserTemplateMentionResponse"
+          }
+        ]
+      },
+      "templateMentionDateTemplateMentionResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template_mention_date",
+            "description": "Always `template_mention_date`"
+          },
+          "template_mention_date": {
+            "type": "string",
+            "enum": [
+              "today",
+              "now"
+            ],
+            "description": "The date of the template mention."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "template_mention_date"
+        ],
+        "title": "Template Mention Date"
+      },
+      "templateMentionUserTemplateMentionResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template_mention_user",
+            "description": "Always `template_mention_user`"
+          },
+          "template_mention_user": {
+            "type": "string",
+            "const": "me",
+            "description": "The user of the template mention."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "template_mention_user"
+        ],
+        "title": "Template Mention User"
+      },
+      "customEmojiResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the custom emoji."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the custom emoji."
+          },
+          "url": {
+            "type": "string",
+            "description": "The URL of the custom emoji."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "url"
+        ]
+      },
+      "equationRichTextItemResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "equation",
+            "description": "Always `equation`"
+          },
+          "equation": {
+            "type": "object",
+            "properties": {
+              "expression": {
+                "type": "string",
+                "examples": [
+                  "e=mc^2"
+                ],
+                "description": "A KaTeX compatible string."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "expression"
+            ],
+            "description": "Notion supports inline LaTeX equations as rich text objects with a type value of `equation`."
+          }
+        },
+        "required": [
+          "type",
+          "equation"
+        ],
+        "title": "Equation"
+      },
+      "richTextArrayBasedPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "rich_text",
+            "description": "Always `rich_text`"
+          },
+          "rich_text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "rich_text"
+        ],
+        "title": "Rich Text"
+      },
+      "peopleArrayBasedPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "people",
+            "description": "Always `people`"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/userValueResponse"
+                },
+                {
+                  "$ref": "#/components/schemas/groupObjectResponse"
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "people"
+        ],
+        "title": "People"
+      },
+      "groupObjectResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the group."
+          },
+          "object": {
+            "type": "string",
+            "const": "group",
+            "description": "The group object type name."
+          },
+          "name": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the group."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "object",
+          "name"
+        ]
+      },
+      "relationArrayBasedPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "relation",
+            "description": "Always `relation`"
+          },
+          "relation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/relationItemPropertyValueResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "relation"
+        ],
+        "title": "Relation"
+      },
+      "relationItemPropertyValueResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/idRequest"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "idRequest": {
+        "type": "string"
+      },
+      "partialRollupPropertyResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "rollup",
+            "description": "Always `rollup`"
+          },
+          "rollup": {
+            "$ref": "#/components/schemas/partialRollupValueResponse"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "rollup"
+        ]
+      },
+      "partialRollupValueResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/partialRollupValueResponseCommon"
+          },
+          {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/numberPartialRollupValueResponse"
+              },
+              {
+                "$ref": "#/components/schemas/datePartialRollupValueResponse"
+              },
+              {
+                "$ref": "#/components/schemas/arrayPartialRollupValueResponse"
+              },
+              {
+                "$ref": "#/components/schemas/unsupportedPartialRollupValueResponse"
+              }
+            ]
+          }
+        ]
+      },
+      "partialRollupValueResponseCommon": {
+        "type": "object",
+        "properties": {
+          "function": {
+            "$ref": "#/components/schemas/rollupFunction",
+            "description": "The function used for the rollup, e.g. count, count_values, percent_not_empty, max."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "function"
+        ]
+      },
+      "rollupFunction": {
+        "type": "string",
+        "enum": [
+          "count",
+          "count_values",
+          "empty",
+          "not_empty",
+          "unique",
+          "show_unique",
+          "percent_empty",
+          "percent_not_empty",
+          "sum",
+          "average",
+          "median",
+          "min",
+          "max",
+          "range",
+          "earliest_date",
+          "latest_date",
+          "date_range",
+          "checked",
+          "unchecked",
+          "percent_checked",
+          "percent_unchecked",
+          "count_per_group",
+          "percent_per_group",
+          "show_original"
+        ]
+      },
+      "numberPartialRollupValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "number",
+            "description": "Always `number`"
+          },
+          "number": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "number"
+        ],
+        "title": "Number"
+      },
+      "datePartialRollupValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "date",
+            "description": "Always `date`"
+          },
+          "date": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/dateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "date"
+        ],
+        "title": "Date"
+      },
+      "arrayPartialRollupValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "array",
+            "description": "Always `array`"
+          },
+          "array": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/simpleOrArrayPropertyValueResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "type",
+          "array"
+        ],
+        "title": "Array"
+      },
+      "unsupportedPartialRollupValueResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unsupported",
+            "description": "Always `unsupported`"
+          },
+          "unsupported": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "unsupported"
+        ],
+        "title": "Unsupported"
+      },
+      "pageIconResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/emojiPageIconResponse"
+          },
+          {
+            "$ref": "#/components/schemas/filePageIconResponse"
+          },
+          {
+            "$ref": "#/components/schemas/externalPageIconResponse"
+          },
+          {
+            "$ref": "#/components/schemas/customEmojiPageIconResponse"
+          },
+          {
+            "$ref": "#/components/schemas/iconPageIconResponse"
+          }
+        ]
+      },
+      "emojiPageIconResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "emoji",
+            "description": "Type of icon. In this case, an emoji."
+          },
+          "emoji": {
+            "$ref": "#/components/schemas/emojiRequest",
+            "description": "The emoji character used as the icon."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "emoji"
+        ],
+        "title": "Emoji"
+      },
+      "emojiRequest": {
+        "type": "string",
+        "example": "\ud83d\ude00"
+      },
+      "filePageIconResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "file",
+            "description": "Type of icon. In this case, a file."
+          },
+          "file": {
+            "$ref": "#/components/schemas/internalFileResponse",
+            "description": "The file URL for the icon."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "file"
+        ],
+        "title": "File"
+      },
+      "externalPageIconResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "external",
+            "description": "Type of icon. In this case, an external URL."
+          },
+          "external": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "The URL of the external file or resource."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "url"
+            ],
+            "description": "The external URL for the icon."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "external"
+        ],
+        "title": "External"
+      },
+      "customEmojiPageIconResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "custom_emoji",
+            "description": "Type of icon. In this case, a custom emoji."
+          },
+          "custom_emoji": {
+            "$ref": "#/components/schemas/customEmojiResponse",
+            "description": "The custom emoji details for the icon."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "custom_emoji"
+        ],
+        "title": "Custom Emoji"
+      },
+      "iconPageIconResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "icon",
+            "description": "Type of icon. In this case, a Notion native icon."
+          },
+          "icon": {
+            "$ref": "#/components/schemas/noticonIconResponse",
+            "description": "The Notion native icon, specified by name and color."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "icon"
+        ],
+        "title": "Icon"
+      },
+      "noticonIconResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/noticonName",
+            "description": "The name of the Notion icon (e.g. pizza, meeting, home). See the Notion icon picker for valid names."
+          },
+          "color": {
+            "$ref": "#/components/schemas/noticonColor",
+            "description": "The color variant of the icon. Valid values: gray, lightgray, brown, yellow, orange, green, blue, purple, pink, red."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "color"
+        ]
+      },
+      "noticonName": {
+        "type": "string",
+        "examples": [
+          "pizza",
+          "meeting",
+          "home",
+          "star",
+          "robot"
+        ]
+      },
+      "noticonColor": {
+        "type": "string",
+        "enum": [
+          "gray",
+          "lightgray",
+          "brown",
+          "yellow",
+          "orange",
+          "green",
+          "blue",
+          "purple",
+          "pink",
+          "red"
+        ],
+        "description": "One of: `gray`, `lightgray`, `brown`, `yellow`, `orange`, `green`, `blue`, `purple`, `pink`, `red`"
+      },
+      "pageCoverResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/filePageCoverResponse"
+          },
+          {
+            "$ref": "#/components/schemas/externalPageCoverResponse"
+          }
+        ]
+      },
+      "filePageCoverResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "file",
+            "description": "Type of cover. In this case, a file."
+          },
+          "file": {
+            "$ref": "#/components/schemas/internalFileResponse",
+            "description": "The file URL for the cover."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "file"
+        ],
+        "title": "File"
+      },
+      "externalPageCoverResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "external",
+            "description": "Type of cover. In this case, an external URL."
+          },
+          "external": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "The URL of the external file or resource."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "url"
+            ],
+            "description": "The external URL for the cover."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "external"
+        ],
+        "title": "External"
+      },
+      "customBlockConfigurationResponse": {
+        "type": "object",
+        "properties": {
+          "data_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/customBlockDataSourceResponse"
+            },
+            "maxItems": 100
+          },
+          "definition_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "data_sources"
+        ]
+      },
+      "customBlockDataSourceResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "data_source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "property_ids_by_key": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "data_source_id"
+        ]
+      },
+      "partialPageObjectResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "page",
+            "description": "The page object type name."
+          },
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the page."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "object",
+          "id"
+        ]
+      },
+      "partialDataSourceObjectResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "data_source",
+            "description": "The data source object type name."
+          },
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the data source."
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/databasePropertyConfigResponse"
+            },
+            "description": "The properties schema of the data source."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "object",
+          "id",
+          "properties"
+        ]
+      },
+      "databasePropertyConfigResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/databasePropertyConfigResponseCommon"
+          },
+          {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/numberDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/formulaDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/selectDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/multiSelectDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/statusDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/relationDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/rollupDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/uniqueIdDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/titleDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/richTextDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/urlDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/peopleDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/filesDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/emailDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/phoneNumberDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/dateDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/checkboxDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/createdByDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/createdTimeDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/lastEditedByDatabasePropertyConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/lastEditedTimeDatabasePropertyConfigResponse"
+              }
+            ]
+          }
+        ]
+      },
+      "databasePropertyConfigResponseCommon": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of the property."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the property."
+          },
+          "description": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/propertyDescriptionRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description of the property."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "description"
+        ]
+      },
+      "propertyDescriptionRequest": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 280
+      },
+      "numberDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "number",
+            "description": "Always `number`"
+          },
+          "number": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "$ref": "#/components/schemas/numberFormat",
+                "description": "The number format for the property."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "format"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "number"
+        ],
+        "title": "Number"
+      },
+      "numberFormat": {
+        "type": "string",
+        "example": "number"
+      },
+      "formulaDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "formula",
+            "description": "Always `formula`"
+          },
+          "formula": {
+            "type": "object",
+            "properties": {
+              "expression": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "expression"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "formula"
+        ],
+        "title": "Formula"
+      },
+      "selectDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "select",
+            "description": "Always `select`"
+          },
+          "select": {
+            "type": "object",
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/selectPropertyResponse"
+                },
+                "maxItems": 100
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "options"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "select"
+        ],
+        "title": "Select"
+      },
+      "selectPropertyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "$ref": "#/components/schemas/selectColor"
+          },
+          "description": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "color",
+          "description"
+        ]
+      },
+      "selectColor": {
+        "type": "string",
+        "enum": [
+          "default",
+          "gray",
+          "brown",
+          "orange",
+          "yellow",
+          "green",
+          "blue",
+          "purple",
+          "pink",
+          "red"
+        ],
+        "description": "One of: `default`, `gray`, `brown`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`, `red`"
+      },
+      "multiSelectDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "multi_select",
+            "description": "Always `multi_select`"
+          },
+          "multi_select": {
+            "type": "object",
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/selectPropertyResponse"
+                },
+                "maxItems": 100
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "options"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "multi_select"
+        ],
+        "title": "Multi Select"
+      },
+      "statusDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "status",
+            "description": "Always `status`"
+          },
+          "status": {
+            "type": "object",
+            "properties": {
+              "default_option": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The name of the configured default status option, or null when no default is configured. Read-only."
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/statusPropertyResponse"
+                },
+                "maxItems": 100,
+                "description": "The options for the status property."
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The ID of the status group."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The name of the status group."
+                    },
+                    "color": {
+                      "$ref": "#/components/schemas/selectColor",
+                      "description": "The color of the status group."
+                    },
+                    "option_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "description": "The IDs of the status options in this group."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "name",
+                    "color",
+                    "option_ids"
+                  ]
+                },
+                "maxItems": 100,
+                "description": "The groups for the status property."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "default_option",
+              "options",
+              "groups"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "status"
+        ],
+        "title": "Status"
+      },
+      "statusPropertyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of the status option."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the status option."
+          },
+          "color": {
+            "$ref": "#/components/schemas/selectColor",
+            "description": "The color of the status option."
+          },
+          "description": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description of the status option."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "color",
+          "description"
+        ]
+      },
+      "relationDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "relation",
+            "description": "Always `relation`"
+          },
+          "relation": {
+            "$ref": "#/components/schemas/databasePropertyRelationConfigResponse"
+          }
+        },
+        "required": [
+          "type",
+          "relation"
+        ],
+        "title": "Relation"
+      },
+      "databasePropertyRelationConfigResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/databasePropertyRelationConfigResponseCommon"
+          },
+          {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/singlePropertyDatabasePropertyRelationConfigResponse"
+              },
+              {
+                "$ref": "#/components/schemas/dualPropertyDatabasePropertyRelationConfigResponse"
+              }
+            ]
+          }
+        ]
+      },
+      "databasePropertyRelationConfigResponseCommon": {
+        "type": "object",
+        "properties": {
+          "database_id": {
+            "$ref": "#/components/schemas/idResponse"
+          },
+          "data_source_id": {
+            "$ref": "#/components/schemas/idResponse"
+          },
+          "limit": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The maximum number of pages each page can relate to, or null when there is no limit. Read-only."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "database_id",
+          "data_source_id",
+          "limit"
+        ]
+      },
+      "singlePropertyDatabasePropertyRelationConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "single_property",
+            "description": "Always `single_property`"
+          },
+          "single_property": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "single_property"
+        ],
+        "title": "Single Property"
+      },
+      "dualPropertyDatabasePropertyRelationConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "dual_property",
+            "description": "Always `dual_property`"
+          },
+          "dual_property": {
+            "type": "object",
+            "properties": {
+              "synced_property_id": {
+                "type": "string"
+              },
+              "synced_property_name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "synced_property_id",
+              "synced_property_name"
+            ]
+          }
+        },
+        "required": [
+          "dual_property"
+        ],
+        "title": "Dual Property"
+      },
+      "rollupDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "rollup",
+            "description": "Always `rollup`"
+          },
+          "rollup": {
+            "type": "object",
+            "properties": {
+              "function": {
+                "$ref": "#/components/schemas/rollupFunction",
+                "description": "The function to use for the rollup, e.g. count, count_values, percent_not_empty, max."
+              },
+              "rollup_property_name": {
+                "type": "string"
+              },
+              "relation_property_name": {
+                "type": "string"
+              },
+              "rollup_property_id": {
+                "type": "string"
+              },
+              "relation_property_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "function",
+              "rollup_property_name",
+              "relation_property_name",
+              "rollup_property_id",
+              "relation_property_id"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "rollup"
+        ],
+        "title": "Rollup"
+      },
+      "uniqueIdDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unique_id",
+            "description": "Always `unique_id`"
+          },
+          "unique_id": {
+            "type": "object",
+            "properties": {
+              "prefix": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The prefix for the unique ID."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "prefix"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "unique_id"
+        ],
+        "title": "Unique Id"
+      },
+      "titleDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "title",
+            "description": "Always `title`"
+          },
+          "title": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "title"
+        ],
+        "title": "Title"
+      },
+      "richTextDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "rich_text",
+            "description": "Always `rich_text`"
+          },
+          "rich_text": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "rich_text"
+        ],
+        "title": "Rich Text"
+      },
+      "urlDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "url",
+            "description": "Always `url`"
+          },
+          "url": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "url"
+        ],
+        "title": "Url"
+      },
+      "peopleDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "people",
+            "description": "Always `people`"
+          },
+          "people": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "people"
+        ],
+        "title": "People"
+      },
+      "filesDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "files",
+            "description": "Always `files`"
+          },
+          "files": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "files"
+        ],
+        "title": "Files"
+      },
+      "emailDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "email",
+            "description": "Always `email`"
+          },
+          "email": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "email"
+        ],
+        "title": "Email"
+      },
+      "phoneNumberDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "phone_number",
+            "description": "Always `phone_number`"
+          },
+          "phone_number": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "phone_number"
+        ],
+        "title": "Phone Number"
+      },
+      "dateDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "date",
+            "description": "Always `date`"
+          },
+          "date": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "date"
+        ],
+        "title": "Date"
+      },
+      "checkboxDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "checkbox",
+            "description": "Always `checkbox`"
+          },
+          "checkbox": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "checkbox"
+        ],
+        "title": "Checkbox"
+      },
+      "createdByDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "created_by",
+            "description": "Always `created_by`"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "created_by"
+        ],
+        "title": "Created By"
+      },
+      "createdTimeDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "created_time",
+            "description": "Always `created_time`"
+          },
+          "created_time": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "created_time"
+        ],
+        "title": "Created Time"
+      },
+      "lastEditedByDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "last_edited_by",
+            "description": "Always `last_edited_by`"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "last_edited_by"
+        ],
+        "title": "Last Edited By"
+      },
+      "lastEditedTimeDatabasePropertyConfigResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "last_edited_time",
+            "description": "Always `last_edited_time`"
+          },
+          "last_edited_time": {
+            "$ref": "#/components/schemas/emptyObject"
+          }
+        },
+        "required": [
+          "type",
+          "last_edited_time"
+        ],
+        "title": "Last Edited Time"
+      },
+      "dataSourceObjectResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "data_source",
+            "description": "The data source object type name."
+          },
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the data source."
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100,
+            "description": "The title of the data source."
+          },
+          "description": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100,
+            "description": "The description of the data source."
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentOfDataSourceResponse",
+            "description": "The parent of the data source."
+          },
+          "database_parent": {
+            "$ref": "#/components/schemas/parentOfDatabaseResponse",
+            "description": "The parent of the data source's containing database. This is typically a page, block, or workspace, but can be another database in the case of wikis."
+          },
+          "is_inline": {
+            "type": "boolean",
+            "description": "Whether the data source is inline."
+          },
+          "database_type": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tasks",
+                  "projects",
+                  "sprints",
+                  "docs",
+                  "wiki",
+                  "meetings",
+                  "meeting_notes",
+                  "skills",
+                  "github_prs"
+                ],
+                "description": "One of: `tasks`, `projects`, `sprints`, `docs`, `wiki`, `meetings`, `meeting_notes`, `skills`, `github_prs`"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The type of typed database this data source belongs to, or `null` for a regular data source."
+          },
+          "in_trash": {
+            "type": "boolean",
+            "description": "Whether the data source is in the trash."
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time when the data source was created."
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time when the data source was last edited."
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse",
+            "description": "The user who created the data source."
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse",
+            "description": "The user who last edited the data source."
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/databasePropertyConfigResponse"
+            },
+            "description": "The properties schema of the data source."
+          },
+          "icon": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/pageIconResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The icon of the data source."
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/pageCoverResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cover of the data source."
+          },
+          "url": {
+            "type": "string",
+            "description": "The URL of the data source."
+          },
+          "public_url": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public URL of the data source if it is publicly accessible."
+          },
+          "sync_metadata": {
+            "type": "object",
+            "properties": {
+              "health": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "checks": {
+                        "type": "object",
+                        "properties": {
+                          "sync_version_updated_at": {
+                            "type": "string"
+                          },
+                          "delta_synced_through_at": {
+                            "type": "string"
+                          },
+                          "last_execution_succeeded_at": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "sync_version_updated_at"
+                        ]
+                      },
+                      "error": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "severity": {
+                            "type": "string",
+                            "enum": [
+                              "action_required",
+                              "degraded",
+                              "failing"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "code",
+                          "severity"
+                        ]
+                      },
+                      "ok": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "paused": {
+                        "type": "boolean"
+                      },
+                      "stage": {
+                        "type": "string",
+                        "enum": [
+                          "backfilling",
+                          "initializing",
+                          "steady"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "checks",
+                      "error",
+                      "ok",
+                      "paused",
+                      "stage"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "checks": {
+                        "type": "object",
+                        "properties": {
+                          "sync_version_updated_at": {
+                            "type": "string"
+                          },
+                          "delta_synced_through_at": {
+                            "type": "string"
+                          },
+                          "last_execution_succeeded_at": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "sync_version_updated_at"
+                        ]
+                      },
+                      "ok": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "paused": {
+                        "type": "boolean"
+                      },
+                      "stage": {
+                        "type": "string",
+                        "enum": [
+                          "backfilling",
+                          "initializing",
+                          "steady"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "checks",
+                      "ok",
+                      "paused",
+                      "stage"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "paused": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "paused"
+                    ]
+                  }
+                ],
+                "description": "Live collection sync health. Null means unavailable, not unhealthy. Missing timestamps are unknown."
+              },
+              "owner_user_id": {
+                "$ref": "#/components/schemas/idResponse",
+                "description": "Notion user who owns the sync credential, included when health is available."
+              },
+              "resource": {
+                "type": "string",
+                "description": "Provider resource synced to this data source, when available."
+              },
+              "external_database_sync": {
+                "type": "object",
+                "properties": {
+                  "sync_id": {
+                    "$ref": "#/components/schemas/idResponse",
+                    "description": "The stored sync ID. This is not a credential."
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "github",
+                      "jira",
+                      "salesforce"
+                    ],
+                    "description": "The sync provider: github (GitHub), jira (Jira), or salesforce (Salesforce)."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "sync_id",
+                  "provider"
+                ],
+                "description": "Stored identity of an external database sync."
+              },
+              "external_collection_type": {
+                "type": "string",
+                "enum": [
+                  "Jira",
+                  "Salesforce"
+                ],
+                "description": "The provider of a legacy synced data source: Jira or Salesforce. Values are case-sensitive."
+              },
+              "sync_id": {
+                "$ref": "#/components/schemas/idResponse",
+                "description": "The stored sync ID when provider details are unavailable. This is not a credential."
+              },
+              "sync_state": {
+                "type": "object",
+                "properties": {
+                  "syncing": {
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string",
+                        "const": "row_limit_exceeded",
+                        "description": "Always `row_limit_exceeded`"
+                      }
+                    ],
+                    "description": "Stored legacy sync state: true means syncing, false means not syncing, and row_limit_exceeded means the row limit stopped syncing. False does not guarantee a successful sync."
+                  },
+                  "last_synced_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Stored legacy sync update time in UTC ISO 8601 format. This does not guarantee that all source changes have been imported."
+                  },
+                  "last_sync_checkpoint_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Stored legacy sync checkpoint time in UTC ISO 8601 format."
+                  },
+                  "last_sync_heartbeat_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Stored legacy sync heartbeat time in UTC ISO 8601 format."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "syncing"
+                ],
+                "description": "Stored state for a legacy synced data source. Missing or invalid timestamps are omitted. This is not a live health check."
+              },
+              "synced_collection_key": {
+                "type": "string",
+                "description": "Opaque, developer-defined collection key for a worker sync. It is not a globally unique ID or a credential. Worker status is not included."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Sync identity and available health, included when listing or retrieving data sources."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "object",
+          "id",
+          "title",
+          "description",
+          "parent",
+          "database_parent",
+          "is_inline",
+          "database_type",
+          "in_trash",
+          "created_time",
+          "last_edited_time",
+          "created_by",
+          "last_edited_by",
+          "properties",
+          "icon",
+          "cover",
+          "url",
+          "public_url"
+        ]
+      },
+      "parentOfDataSourceResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/databaseParentResponse"
+          },
+          {
+            "$ref": "#/components/schemas/dataSourceParentResponse"
+          }
+        ],
+        "description": "The parent of the data source. This is typically a database (`database_id`), but for externally synced data sources, can be another data source (`data_source_id`)."
+      },
+      "parentOfDatabaseResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/pageIdParentForBlockBasedObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/workspaceParentForBlockBasedObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/databaseParentResponse"
+          },
+          {
+            "$ref": "#/components/schemas/blockIdParentForBlockBasedObjectResponse"
+          }
+        ]
+      },
+      "partialDatabaseObjectResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "database",
+            "description": "The database object type name."
+          },
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the database."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "object",
+          "id"
+        ]
+      },
+      "databaseObjectResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "database",
+            "description": "The database object type name."
+          },
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the database."
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100,
+            "description": "The title of the database."
+          },
+          "description": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100,
+            "description": "The description of the database."
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentOfDatabaseResponse",
+            "description": "The parent of the database. This is typically a page, block, or workspace, but can be another database in the case of wikis."
+          },
+          "is_inline": {
+            "type": "boolean",
+            "description": "Whether the database is inline."
+          },
+          "database_type": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tasks",
+                  "projects",
+                  "sprints",
+                  "docs",
+                  "wiki",
+                  "meetings",
+                  "meeting_notes",
+                  "skills",
+                  "github_prs"
+                ],
+                "description": "One of: `tasks`, `projects`, `sprints`, `docs`, `wiki`, `meetings`, `meeting_notes`, `skills`, `github_prs`"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The type of typed database, such as `tasks`, `projects`, or `skills`, or `null` for a regular database. Create a database accepts `tasks`, `projects`, and `skills`."
+          },
+          "in_trash": {
+            "type": "boolean",
+            "description": "Whether the database is in the trash."
+          },
+          "is_locked": {
+            "type": "boolean",
+            "description": "Whether the database is locked from editing in the Notion app UI."
+          },
+          "show_data_source_title": {
+            "type": "boolean",
+            "description": "Whether the data source title is shown above the database's views, matching the Show data source title toggle in the Notion app. Full-page databases with one data source don't show this title even when this is `true`."
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time when the database was created."
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time when the database was last edited."
+          },
+          "data_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/dataSourceReferenceResponse"
+            },
+            "maxItems": 100,
+            "description": "The data sources of the database."
+          },
+          "icon": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/pageIconResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The icon of the database."
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/pageCoverResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cover of the database."
+          },
+          "url": {
+            "type": "string",
+            "description": "The URL of the database."
+          },
+          "public_url": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public URL of the database if it is publicly accessible."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "object",
+          "id",
+          "title",
+          "description",
+          "parent",
+          "is_inline",
+          "database_type",
+          "in_trash",
+          "is_locked",
+          "show_data_source_title",
+          "created_time",
+          "last_edited_time",
+          "data_sources",
+          "icon",
+          "cover",
+          "url",
+          "public_url"
+        ]
+      },
+      "dataSourceReferenceResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the data source."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the data source."
+          },
+          "sync_metadata": {
+            "type": "object",
+            "properties": {
+              "health": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "checks": {
+                        "type": "object",
+                        "properties": {
+                          "sync_version_updated_at": {
+                            "type": "string"
+                          },
+                          "delta_synced_through_at": {
+                            "type": "string"
+                          },
+                          "last_execution_succeeded_at": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "sync_version_updated_at"
+                        ]
+                      },
+                      "error": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "severity": {
+                            "type": "string",
+                            "enum": [
+                              "action_required",
+                              "degraded",
+                              "failing"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "code",
+                          "severity"
+                        ]
+                      },
+                      "ok": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "paused": {
+                        "type": "boolean"
+                      },
+                      "stage": {
+                        "type": "string",
+                        "enum": [
+                          "backfilling",
+                          "initializing",
+                          "steady"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "checks",
+                      "error",
+                      "ok",
+                      "paused",
+                      "stage"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "checks": {
+                        "type": "object",
+                        "properties": {
+                          "sync_version_updated_at": {
+                            "type": "string"
+                          },
+                          "delta_synced_through_at": {
+                            "type": "string"
+                          },
+                          "last_execution_succeeded_at": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "sync_version_updated_at"
+                        ]
+                      },
+                      "ok": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "paused": {
+                        "type": "boolean"
+                      },
+                      "stage": {
+                        "type": "string",
+                        "enum": [
+                          "backfilling",
+                          "initializing",
+                          "steady"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "checks",
+                      "ok",
+                      "paused",
+                      "stage"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "paused": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "paused"
+                    ]
+                  }
+                ],
+                "description": "Live collection sync health. Null means unavailable, not unhealthy. Missing timestamps are unknown."
+              },
+              "owner_user_id": {
+                "$ref": "#/components/schemas/idResponse",
+                "description": "Notion user who owns the sync credential, included when health is available."
+              },
+              "resource": {
+                "type": "string",
+                "description": "Provider resource synced to this data source, when available."
+              },
+              "external_database_sync": {
+                "type": "object",
+                "properties": {
+                  "sync_id": {
+                    "$ref": "#/components/schemas/idResponse",
+                    "description": "The stored sync ID. This is not a credential."
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "github",
+                      "jira",
+                      "salesforce"
+                    ],
+                    "description": "The sync provider: github (GitHub), jira (Jira), or salesforce (Salesforce)."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "sync_id",
+                  "provider"
+                ],
+                "description": "Stored identity of an external database sync."
+              },
+              "external_collection_type": {
+                "type": "string",
+                "enum": [
+                  "Jira",
+                  "Salesforce"
+                ],
+                "description": "The provider of a legacy synced data source: Jira or Salesforce. Values are case-sensitive."
+              },
+              "sync_id": {
+                "$ref": "#/components/schemas/idResponse",
+                "description": "The stored sync ID when provider details are unavailable. This is not a credential."
+              },
+              "sync_state": {
+                "type": "object",
+                "properties": {
+                  "syncing": {
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string",
+                        "const": "row_limit_exceeded",
+                        "description": "Always `row_limit_exceeded`"
+                      }
+                    ],
+                    "description": "Stored legacy sync state: true means syncing, false means not syncing, and row_limit_exceeded means the row limit stopped syncing. False does not guarantee a successful sync."
+                  },
+                  "last_synced_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Stored legacy sync update time in UTC ISO 8601 format. This does not guarantee that all source changes have been imported."
+                  },
+                  "last_sync_checkpoint_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Stored legacy sync checkpoint time in UTC ISO 8601 format."
+                  },
+                  "last_sync_heartbeat_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Stored legacy sync heartbeat time in UTC ISO 8601 format."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "syncing"
+                ],
+                "description": "Stored state for a legacy synced data source. Missing or invalid timestamps are omitted. This is not a live health check."
+              },
+              "synced_collection_key": {
+                "type": "string",
+                "description": "Opaque, developer-defined collection key for a worker sync. It is not a globally unique ID or a credential. Worker status is not included."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Sync identity and available health, included when retrieving a database."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "commentObjectResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "comment",
+            "description": "The comment object type name."
+          },
+          "id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the comment."
+          },
+          "parent": {
+            "$ref": "#/components/schemas/commentParentResponse",
+            "description": "The parent of the comment."
+          },
+          "discussion_id": {
+            "$ref": "#/components/schemas/idResponse",
+            "description": "The ID of the discussion thread this comment belongs to."
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time when the comment was created."
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time when the comment was last edited."
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse",
+            "description": "The user who created the comment."
+          },
+          "rich_text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100,
+            "description": "The rich text content of the comment."
+          },
+          "display_name": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "custom",
+                  "user",
+                  "integration"
+                ],
+                "description": "One of: `custom`, `user`, `integration`"
+              },
+              "resolved_name": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "resolved_name"
+            ],
+            "description": "The display name of the comment."
+          },
+          "original_content_deleted": {
+            "type": "boolean",
+            "description": "Whether this comment's original content was deleted."
+          },
+          "has_pending_attachments": {
+            "type": "boolean",
+            "description": "Whether any file attachments on this comment are still uploading. Pending files are not listed in `attachments` yet. A `comment.updated` webhook is sent when each upload finishes."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "audio",
+                    "image",
+                    "pdf",
+                    "productivity",
+                    "video"
+                  ],
+                  "description": "One of: `audio`, `image`, `pdf`, `productivity`, `video`"
+                },
+                "file": {
+                  "$ref": "#/components/schemas/internalFileResponse"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "category",
+                "file"
+              ]
+            },
+            "maxItems": 100,
+            "description": "Any file attachments associated with the comment."
+          },
+          "property_id": {
+            "type": "string",
+            "description": "The ID of the database property the comment is on, for comments on a page property. Matches the property's `id` in the page object. Omitted for other comments."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "object",
+          "id",
+          "parent",
+          "discussion_id",
+          "created_time",
+          "last_edited_time",
+          "created_by",
+          "rich_text",
+          "display_name",
+          "original_content_deleted",
+          "has_pending_attachments"
+        ]
+      },
+      "commentParentResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/pageIdCommentParentResponse"
+          },
+          {
+            "$ref": "#/components/schemas/blockIdCommentParentResponse"
+          }
+        ]
+      },
+      "pageIdCommentParentResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "page_id",
+            "description": "Always `page_id`"
+          },
+          "page_id": {
+            "$ref": "#/components/schemas/idResponse"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "page_id"
+        ],
+        "title": "Page Id"
+      },
+      "blockIdCommentParentResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "block_id",
+            "description": "Always `block_id`"
+          },
+          "block_id": {
+            "$ref": "#/components/schemas/idResponse"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "block_id"
+        ],
+        "title": "Block Id"
+      },
+      "requestStatusResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "incomplete"
+            ],
+            "description": "Whether the result set is complete or incomplete. `incomplete` means the response does not include all rows that match the query parameters (e.g. due to a server-side pagination depth limit)."
+          },
+          "incomplete_reason": {
+            "type": "string",
+            "const": "query_result_limit_reached",
+            "description": "Why the result set is incomplete. Only present when `type` is `incomplete`."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ]
+      }
+    }
+  }
+}

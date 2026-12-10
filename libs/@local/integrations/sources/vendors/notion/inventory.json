@@ -1,0 +1,52 @@
+{
+  "/v1/users": {
+    "item": "userObjectResponse",
+    "changes": "none",
+    "selector": "results"
+  },
+  "/v1/blocks/{block_id}/children": {
+    "item": "",
+    "changes": "none",
+    "selector": "results"
+  },
+  "/v1/data_sources/{data_source_id}/templates": {
+    "item": "",
+    "changes": "none",
+    "selector": "templates"
+  },
+  "/v1/comments": {
+    "item": "commentObjectResponse",
+    "changes": "none",
+    "selector": "results"
+  },
+  "/v1/file_uploads": {
+    "item": "fileUploadObjectResponse",
+    "changes": "none",
+    "selector": "results"
+  },
+  "/v1/custom_emojis": {
+    "item": "customEmojiResponse",
+    "changes": "none",
+    "selector": "results"
+  },
+  "/v1/custom_block_definitions/{id}": {
+    "item": "",
+    "changes": "none",
+    "selector": "data_sources"
+  },
+  "/v1/views": {
+    "item": "dataSourceViewReferenceResponse",
+    "changes": "none",
+    "selector": "results"
+  },
+  "/v1/views/{view_id}/queries/{query_id}": {
+    "item": "partialPageObjectResponse",
+    "changes": "none",
+    "selector": "results"
+  },
+  "/v1/ai/plugins": {
+    "item": "",
+    "changes": "none",
+    "selector": "results"
+  }
+}

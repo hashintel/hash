@@ -12,6 +12,7 @@ Each vendor has a README that says what was written by hand and what is generate
 | GitHub       | REST    | A repository and its organization                        | [README](vendors/github/README.md)       | [tables.md](vendors/github/tables.md)       |
 | Gmail        | REST    | The metadata of a mailbox, without the body of a message | [README](vendors/gmail/README.md)        | [tables.md](vendors/gmail/tables.md)        |
 | Google Drive | REST    | The Drive of an account, without what a file contains    | [README](vendors/google_drive/README.md) | [tables.md](vendors/google_drive/tables.md) |
+| Notion       | REST    | A workspace, without what a page contains                | [README](vendors/notion/README.md)       | [tables.md](vendors/notion/tables.md)       |
 
 ## What it guarantees
 
@@ -98,6 +99,9 @@ The other settings of a table create nothing. They adjust how a table is read or
 | `deletes`         | Another list says which rows are gone                                | Gmail's deleted messages                     |
 | `refused`         | The API refuses the list for some rows that the tenant may read      | The sharing list of a Drive file             |
 | `fetch_only`      | The list is only read for another table                              | Gmail's list of changed message ids          |
+| `item`            | The description gives the rows of the list a choice of types         | Notion's search: pages and data sources      |
+| `method`, `body`  | The list is read with a `POST` request that has a JSON body          | Notion's search                              |
+| `paginator`       | The list is paged in another way than the connection says            | Notion's search takes its cursor in the body |
 
 `kinds/rest/vendor.schema.yaml` has every setting with the kind of its value and an example.
 
@@ -384,7 +388,7 @@ The steps, the commands and the shape of the source file are the same. This diff
 
 |                          | GraphQL                                                           | REST                                                               |
 | ------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------ |
-| The vendor's description | The schema, by introspection                                      | An OpenAPI file or a Google Discovery document                     |
+| The vendor's description | The schema, by introspection                                      | An OpenAPI file, 3.0 or 3.1, or a Google Discovery document        |
 | Which tables             | Every type with its own list and a filter for changes             | The lists that `vendor.yaml` names                                 |
 | References               | All from the schema                                               | Declared in `vendor.yaml`, plus those that follow from the tables  |
 | How a table is filled    | From its own list                                                 | From its own list, per row of a parent, or from other tables' rows |
@@ -421,6 +425,7 @@ vendors/        one folder per vendor: vendor.yaml and what is generated from it
 - A row of a link table is not removed when the element leaves the array.
 - A vendor's Python file has no version. Every version of the source file uses the same one.
 - A vendor with no API description at all is not supported yet. It would need a small OpenAPI file written by hand.
+- The inventory holds the `GET` lists. A list that is read with `POST` is not in it.
 - A list inside a row cannot be a table of its own with the row's key, as the replies of a Drive comment or the permissions inside a Drive file.
 - The label of a reference to a parent is the parent table's name without its last `s`, and a `vendor.yaml` cannot state another.
 - Where a first collection of a GraphQL source starts is in its fetcher, and not a setting.

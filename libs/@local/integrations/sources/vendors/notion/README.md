@@ -1,0 +1,77 @@
+# Notion
+
+Collects a Notion workspace over Notion's REST API: its users, data sources, databases and pages, and the comments on its pages. It does not collect what a page contains: blocks are not read yet.
+
+Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
+
+This describes `source.v1.yaml`: 5 tables, 84 columns and 11 references. It has not run against a workspace yet.
+
+| Table          | Read from                                  | Key  | Refers to                             |
+| -------------- | ------------------------------------------ | ---- | ------------------------------------- |
+| `users`        | the list `/v1/users`                       | `id` |                                       |
+| `data_sources` | search, for data sources                   | `id` | databases, users                      |
+| `databases`    | `/v1/databases/{id}`, once per data source | `id` | pages                                 |
+| `pages`        | search, for pages, newest edit first       | `id` | pages, data sources, databases, users |
+| `comments`     | `/v1/comments`, once per page that changed | `id` | pages, users                          |
+
+The token is that of a connection with the capabilities to read content, comments and user information. The connection sees the pages that are shared with it, and every page below them.
+
+## How a workspace is laid out
+
+- **A database is a container.** It has a title and a place in a page.
+- **A data source is a table inside a database.** Its `properties` hold the columns: the name, the type and the settings of each.
+- **A row is a page whose parent is a data source.** Its `properties` hold one value per column.
+- **Any other page has a page or the workspace as its parent.** Its only property is the title.
+- **Every object names its parent.** `parent_type` says which kind, and the id is in the column of that kind: `parent_page_id`, `parent_data_source_id`, `parent_database_id` or `parent_block_id`. The tree of a workspace is a join over these columns.
+- **Teamspaces and folders are not in the API.** The top page of a teamspace has the workspace as its parent, like any top-level page.
+
+## Changes
+
+- **`pages` has the one cursor.** Search is read newest edit first, and reading stops at the first page that is older than the last edit time collected.
+- **`comments` follows `pages`.** The comments are read again for every page that search returned.
+- **`users`, `data_sources` and `databases` are read whole** on every collection.
+
+## API version
+
+The source sends `Notion-Version: 2026-03-11`. Notion's newest version is `2026-12-01`. Both return the same data. They differ in what a list of pages returns:
+
+|                                        | `2026-03-11`                | `2026-12-01`            |
+| -------------------------------------- | --------------------------- | ----------------------- |
+| A list of pages returns                | every property of each page | only the title property |
+| To get every property                  | nothing more                | one read per page       |
+| The pages of a workspace of 20,000     | about 200 requests          | about 20,200 requests   |
+| A later collection of 50 changed pages | 1 request                   | 51 requests             |
+
+- **Why the older version.** It needs fewer requests. Search returns 100 pages a request, each with all its properties.
+- **What it costs.** Notion says a list that computes every property is slow, and formulas, rollups and relations are the slowest.
+- **How to upgrade.** Change the header in `vendor.yaml`, and read each changed page by its id, which returns every property on both versions. The data stays the same and a collection sends more requests.
+- **Whether the version stays.** Notion states no plan to stop an older version and has retired no dated version so far. See [Versioning](https://developers.notion.com/reference/versioning).
+
+## Limits
+
+Finding pages:
+
+- **Search is not a complete list.** Notion says that search "can't provide a complete inventory" and that its index lags. A page that search does not return is not collected.
+- **A page that is shared later keeps its old edit time.** A later collection stops before it reaches that page.
+- **A comment on a page that did not change is not found,** unless a new comment moves the page's edit time. That is untested.
+- **Whether the comments of a page include those on its blocks is untested.**
+
+Pages that leave:
+
+| What happened            | What the API returns                                         | What is collected                                |
+| ------------------------ | ------------------------------------------------------------ | ------------------------------------------------ |
+| Moved to the trash       | The page has `in_trash: true`, and search can list the trash | The row stays as it was: the trash is not listed |
+| Deleted for good         | `404` with `object_not_found`                                | The row stays                                    |
+| No longer shared with us | `404` with `object_not_found`                                | The row stays                                    |
+
+A page that is deleted and a page that is no longer shared answer the same, so the two cannot be told apart.
+
+What a row holds:
+
+- **`properties` is one json column.** A relation or a people property holds at most 25 entries there.
+- **`users` does not hold guests.** A column that refers to a user can hold an id without a row.
+- **`parent_block_id` refers to no table.** A page inside a toggle or a column names that block, and blocks are not collected.
+- **A resolved comment cannot be read.** It looks like a deleted one.
+- **A file is a link that expires after an hour.**
+
+`inventory.json` lists the 10 `GET` lists that the inventory step finds in Notion's description. Search and the query of a data source are `POST` lists and are not in it.
