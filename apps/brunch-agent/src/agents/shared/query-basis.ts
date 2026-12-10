@@ -37,8 +37,7 @@ export const queryBasisToolDescription =
   "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the canonical calls that changed the element, with their document and Ledger revisions. A basis-absent disposition means no reflection names the element: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
 
 /** How a model that names existing elements by short ID is told an ID field takes one. */
-const shortIdSentence =
-  "short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net).";
+const shortIdSentence = "short ID, as results show it.";
 
 /**
  * The selector of one element. With `shortElementIds`, its three ID fields

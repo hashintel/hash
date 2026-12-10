@@ -105,7 +105,7 @@ const addressIdDescription =
 
 /** How a model that names existing elements by short ID is told the same. */
 const shortAddressIdDescription =
-  "The element's short ID (the first characters of its UUID) as tool results and net reads show it, or for an element created in this same step the ID you gave it; never a display name or Ledger entity ID.";
+  "The element's short ID, as results show it, or for one created in this step the ID you gave it; never a display name or Ledger entity ID.";
 
 /** `jsonSchema` with a net element address's ID described as a short ID. */
 const withShortAddressIds = (jsonSchema: JsonSchema): JsonSchema => {

@@ -317,7 +317,7 @@ describe("the model-facing schema of a canonical tool taking short element IDs",
   const idSentence =
     "Stable identifier for an SDCPN entity, a UUID. Use unique IDs within the net. Any other string is converted to a stable UUID, so the same string always names the same entity.";
   const referenceSentence =
-    "An existing SDCPN entity's short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net). For an entity created in this same step, the ID you gave it.";
+    "An existing SDCPN entity's short ID, as results show it; for one created in this step, the ID you gave it.";
 
   /** Every string in a JSON value, with its path. */
   const stringsOf = (
@@ -386,7 +386,7 @@ describe("the model-facing schema against the rule it replaced", () => {
   const idSentence =
     "Stable identifier for an SDCPN entity, a UUID. Use unique IDs within the net. Any other string is converted to a stable UUID, so the same string always names the same entity.";
   const referenceSentence =
-    "An existing SDCPN entity's short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net). For an entity created in this same step, the ID you gave it.";
+    "An existing SDCPN entity's short ID, as results show it; for one created in this step, the ID you gave it.";
 
   /**
    * The JSON Schema the branch showed before nested created IDs were told

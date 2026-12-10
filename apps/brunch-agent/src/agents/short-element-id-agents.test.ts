@@ -489,7 +489,7 @@ describe.each(agentKinds)(
 
 /** What the model is told a reference position takes. */
 const referenceSentence =
-  "An existing SDCPN entity's short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net). For an entity created in this same step, the ID you gave it.";
+  "An existing SDCPN entity's short ID, as results show it; for one created in this step, the ID you gave it.";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -595,11 +595,7 @@ describe.each(agentKinds)("the %s agent's model-facing schemas", (kind) => {
             ? shown.includes(referenceSentence)
               ? "shows the reference sentence"
               : undefined
-            : // The reference sentence names the UUID only as what a short
-              // ID is the start of.
-              shown.some(
-                  (text) => text !== referenceSentence && /uuid/iu.test(text),
-                )
+            : shown.some((text) => /uuid/iu.test(text))
               ? "tells the model to write a UUID"
               : shown.includes(referenceSentence) &&
                   !before.some((text) => /uuid/iu.test(text))

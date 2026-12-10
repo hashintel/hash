@@ -47,7 +47,7 @@ export const netReaderTools = (execute: BrowserToolExecutor) =>
 
 /** What the model is told an ID position takes when it names an existing element. */
 const referenceSentence =
-  "An existing SDCPN entity's short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net). For an entity created in this same step, the ID you gave it.";
+  "An existing SDCPN entity's short ID, as results show it; for one created in this step, the ID you gave it.";
 
 /** A JSON Schema document, as Flue hands it to the model. */
 type JsonSchema = Record<string, unknown>;

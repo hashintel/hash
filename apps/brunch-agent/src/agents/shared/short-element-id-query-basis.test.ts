@@ -236,8 +236,7 @@ describe("a query_basis mounted without short element IDs", () => {
 describe("query_basis's model-facing schema", () => {
   test("differs with and without short element IDs only in the three ID fields' descriptions", () => {
     const shown = (tool: Tool) => JSON.stringify(toJsonSchema(tool.input));
-    const sentence =
-      "short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net).";
+    const sentence = "short ID, as results show it.";
     expect(shown(fullIdTool)).toBe(
       shown(shortIdTool)
         .replace(`The element's ${sentence}`, "The element's ID.")

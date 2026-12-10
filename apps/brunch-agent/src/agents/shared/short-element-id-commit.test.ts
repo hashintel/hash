@@ -225,7 +225,7 @@ describe("ledger_commit's model-facing schema for short element IDs", () => {
     const before =
       "The ID you gave the element when you created it, or for an element you did not create the ID from an inspection; never a display name or Ledger entity ID.";
     const after =
-      "The element's short ID (the first characters of its UUID) as tool results and net reads show it, or for an element created in this same step the ID you gave it; never a display name or Ledger entity ID.";
+      "The element's short ID, as results show it, or for one created in this step the ID you gave it; never a display name or Ledger entity ID.";
     expect(shown(false)).toContain(before);
     expect(shown(true)).not.toContain(before);
     expect(shown(true)).toBe(shown(false).replaceAll(before, after));
