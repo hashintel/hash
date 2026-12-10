@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# Gmail's settings: what the scripts cannot read from Gmail's API description. Written by
+# hand. `kinds/rest/vendor.schema.yaml` says what each setting means.
+name: gmail
+api: rest
+
+connection:
+  url: https://gmail.googleapis.com
+  # The OAuth access token for the mailbox.
+  auth:
+    type: bearer
+  paginator:
+    type: cursor
+    cursor_path: nextPageToken
+    cursor_param: pageToken
+  absent:
+    - { status_code: 404 }
+
+description:
+  url: https://gmail.googleapis.com/$discovery/rest?version=v1
+  format: discovery
+  wrapped: any
+  identifier: id
+  # Google writes a 64-bit number as a string.
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
+
+changes:
+  since_param: startHistoryId
+  delete_marker: deleted
+
+# `message_ids` is not a table. It is the Python function `changed_messages`
+# of `feed.py`, which yields the ids of the messages that are new, changed or
+# deleted since the last collection. Each of those messages is read by its id,
+# without its body. `deletes` names the table whose items say which rows to
+# delete: a deleted message, and a label that was removed from a message.
+tables:
+  labels:
+    path: /gmail/v1/users/{userId}/labels
+  threads:
+    path: /gmail/v1/users/{userId}/threads
+    params: { maxResults: 500 }
+  message_ids:
+    python: feed.changed_messages
+    fetch_only: true
+  messages:
+    path: /gmail/v1/users/{userId}/messages/{id}
+    parent: { table: message_ids, id: id }
+    params: { format: metadata }
+    deletes: message_ids
+    # Columns that are read from deeper inside a message, by their path. A message's headers
+    # are a list of names and values, and the last step names the header. Every such column is
+    # text and can be null. They are the header fields that RFC 8621 gives an email.
+    columns:
+      subject: payload.headers.Subject
+      from: payload.headers.From
+      sender: payload.headers.Sender
+      reply_to: payload.headers.Reply-To
+      to: payload.headers.To
+      cc: payload.headers.Cc
+      bcc: payload.headers.Bcc
+      date: payload.headers.Date
+      internet_message_id: payload.headers.Message-ID
+      in_reply_to: payload.headers.In-Reply-To
+      references: payload.headers.References
+  message_labels:
+    link: { table: messages, array: labelIds, left: message_id, right: label_id, to: labels }
+    deletes: message_ids
+
+# Tables that are defined below and are not collected.
+skip: []
+
+# The references that the description does not state.
+references:
+  - table: messages
+    label: thread
+    columns: [thread_id]
+    referenced_table: threads
+    referenced_columns: [id]
