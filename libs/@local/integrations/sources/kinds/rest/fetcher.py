@@ -238,6 +238,10 @@ def source(path: Path, connection: Connection) -> DltSource:
         if in_path:
             endpoint["params"] = {**endpoint.get("params", {}), **in_path}
         endpoint["path"] = endpoint["path"].replace("{resources.", "{resources.fetched_")
+        # A parent's field can also fill a query parameter.
+        for name, value in endpoint.get("params", {}).items():
+            if isinstance(value, str):
+                endpoint["params"][name] = value.replace("{resources.", "{resources.fetched_")
         if since:
             set_initial_value(endpoint, since)
         lists.append({

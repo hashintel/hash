@@ -156,38 +156,57 @@ class Description:
     def component(self, name: str) -> dict:
         return self.combined(self.follow({"$ref": f"#/components/schemas/{name}"})[0])
 
-    def lists(self) -> Iterator[tuple[str, dict, dict, str | None]]:
-        """Yield the path, the parameters, the item schema and the selector of every list.
+    def listed(self, operation: dict) -> tuple[dict, str | None] | None:
+        """Return the item schema and the selector of the list that `operation` returns.
 
-        A list is a `GET` that returns an array, or an object that wraps one array beside a
-        count. The selector names the array in the object, and is None for a plain array.
+        A list is an array, or an object that wraps one array beside a count. The selector names
+        the array in the object, and is None for a plain array. Returns None when the operation
+        returns no list.
         """
+        answer, _ = self.follow(operation.get("responses", {}).get("200", {}))
+        content = answer.get("content", {}).get("application/json", {})
+        schema, _ = self.follow(content.get("schema", {}))
+        selector = None
+        properties = schema.get("properties", {})
+        count = self.settings.get("wrapped_count")
+        wrapped = self.settings.get("wrapped") == "any" or count in properties
+        if schema.get("type") == "object" and wrapped:
+            arrays = [
+                name
+                for name, declared in properties.items()
+                if self.follow(declared)[0].get("type") == "array"
+            ]
+            if len(arrays) != 1:
+                return None
+            selector = arrays[0]
+            schema, _ = self.follow(properties[selector])
+        if schema.get("type") != "array":
+            return None
+        return schema.get("items", {}), selector
+
+    def lists(self) -> Iterator[tuple[str, dict, dict, str | None]]:
+        """Yield the path, the parameters, the item schema and the selector of every `GET` list."""
         for path, entry in self.spec["paths"].items():
             operation = entry.get("get")
-            if operation is None:
+            found = self.listed(operation) if operation else None
+            if found is None:
                 continue
-            answer, _ = self.follow(operation.get("responses", {}).get("200", {}))
-            content = answer.get("content", {}).get("application/json", {})
-            schema, _ = self.follow(content.get("schema", {}))
-            selector = None
-            properties = schema.get("properties", {})
-            count = self.settings.get("wrapped_count")
-            wrapped = self.settings.get("wrapped") == "any" or count in properties
-            if schema.get("type") == "object" and wrapped:
-                arrays = [
-                    name
-                    for name, declared in properties.items()
-                    if self.follow(declared)[0].get("type") == "array"
-                ]
-                if len(arrays) != 1:
-                    continue
-                selector = arrays[0]
-                schema, _ = self.follow(properties[selector])
-            if schema.get("type") != "array":
-                continue
+            items, selector = found
             declared = [*entry.get("parameters", []), *operation.get("parameters", [])]
             parameters = {found["name"]: found for found in (self.follow(p)[0] for p in declared)}
-            yield path, parameters, schema.get("items", {}), selector
+            yield path, parameters, items, selector
+
+    def posted(self, path: str) -> tuple[str, dict, str | None]:
+        """Return the name and the schema of the items of the list a `POST` to `path` returns.
+
+        The third value is the list's selector.
+        """
+        found = self.listed(self.spec["paths"][path].get("post", {}))
+        if found is None:
+            raise KeyError(f"the description has no list that a POST to {path} returns")
+        items, selector = found
+        name = items.get("$ref", "").split("/")[-1] or path
+        return name, self.combined(self.follow(items)[0]), selector
 
     def item(self, path: str) -> tuple[str, dict]:
         """Return the name and the schema of the items of the list at `path`."""
@@ -248,8 +267,11 @@ class Description:
             schema = found.schema
         return replace(found, required=required)
 
-    def kept_for(self, paths: list[str], components: list[str]) -> dict:
-        """Return the part of the description that the lists at `paths` and `components` need."""
+    def kept_for(self, lists: list[tuple[str, str]], components: list[str]) -> dict:
+        """Return the part of the description that `lists` and `components` need.
+
+        A list is named by its path and the method it is read with.
+        """
         kept: dict = {
             "openapi": self.spec["openapi"],
             "info": self.spec["info"],
@@ -271,17 +293,15 @@ class Description:
                 for child in node.values():
                     keep(child)
 
-        for path in paths:
+        for path, method in lists:
             entry = self.spec["paths"][path]
-            operation = entry["get"]
-            kept["paths"][path] = {
-                "parameters": entry.get("parameters", []),
-                "get": {
-                    "parameters": operation.get("parameters", []),
-                    "responses": {"200": operation["responses"]["200"]},
-                },
+            operation = entry[method]
+            of_path = kept["paths"].setdefault(path, {"parameters": entry.get("parameters", [])})
+            of_path[method] = {
+                "parameters": operation.get("parameters", []),
+                "responses": {"200": operation["responses"]["200"]},
             }
-            keep(kept["paths"][path])
+            keep(of_path)
         for name in components:
             keep({"$ref": f"#/components/schemas/{name}"})
         return kept
@@ -324,9 +344,13 @@ def live(vendor: Vendor) -> Description:
     return Description(document, reading(vendor))
 
 
-def table_paths(vendor: Vendor) -> list[str]:
-    """Return the paths of the lists that `vendor.yaml` names as tables."""
-    return [table["path"] for table in vendor.settings["tables"].values() if "path" in table]
+def table_lists(vendor: Vendor) -> list[tuple[str, str]]:
+    """Return the path and the method of each list that `vendor.yaml` names as a table."""
+    return [
+        (table["path"], table.get("method", "GET").lower())
+        for table in vendor.settings["tables"].values()
+        if "path" in table
+    ]
 
 
 def table_components(vendor: Vendor) -> list[str]:

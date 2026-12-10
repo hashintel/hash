@@ -192,7 +192,7 @@ $defs:
           Use with `path` when the list exists once per row of another table, and its address
           holds a field of that row. Gives a table that is read once for every row of the
           parent. Names the parent, and for each placeholder of the path the parent's field that
-          fills it.
+          fills it. A name that is no placeholder of the path is sent as a query parameter.
         type: object
         required: [table]
         additionalProperties: { type: string }
@@ -315,6 +315,23 @@ $defs:
         description: Use when every request of the list needs fixed query parameters.
         type: object
         examples: [{ fields: "*", pageSize: 100 }]
+      method:
+        description: >-
+          Use with `path` when the list is read with a `POST` request, as a search is. Gives a
+          list that is read with that method. The inventory does not hold it.
+        const: POST
+      body:
+        description: >-
+          Use with `method` when every request of the list needs a JSON body, as a search needs
+          its filter and its sort.
+        type: object
+        examples: [{ filter: { property: object, value: page } }]
+      paginator:
+        description: >-
+          Use when the list is paged in another way than `connection.paginator` says, as a list
+          that takes its cursor in the body. It is the `paginator` setting of dlt's REST source.
+        type: [string, object]
+        examples: [{ type: cursor, cursor_path: next_cursor, cursor_body_path: start_cursor }]
       cursor:
         description: >-
           Use when the list has no parameter and no sort for changed rows. Gives a list that is

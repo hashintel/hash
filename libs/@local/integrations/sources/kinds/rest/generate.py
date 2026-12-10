@@ -82,6 +82,10 @@ def named_columns(
 def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     """Return the fetch settings of a table, in the form dlt's REST source reads."""
     endpoint: dict = {"path": table["path"]}
+    # These three are settings of dlt's REST source, under the names it gives them.
+    for setting, of_dlt in (("method", "method"), ("body", "json"), ("paginator", "paginator")):
+        if setting in table:
+            endpoint[of_dlt] = table[setting]
     changes = settings.get("changes", {})
     params = dict(table.get("params", {}))
     cursor = {
@@ -91,10 +95,14 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     parent = table.get("parent")
     if parent:
         for placeholder, field in parent.items():
-            if placeholder != "table":
-                endpoint["path"] = endpoint["path"].replace(
-                    f"{{{placeholder}}}", f"{{resources.{parent['table']}.{field}}}"
-                )
+            if placeholder == "table":
+                continue
+            of_parent = f"{{resources.{parent['table']}.{field}}}"
+            if f"{{{placeholder}}}" in endpoint["path"]:
+                endpoint["path"] = endpoint["path"].replace(f"{{{placeholder}}}", of_parent)
+            else:
+                # A name that the path does not hold is a query parameter.
+                params[placeholder] = of_parent
         # A parent that was deleted since it was collected has no list any more. `absent` names
         # the answer that says so, which dlt then ignores.
         absent = [
@@ -244,7 +252,13 @@ def build(
                 "x-references": [],
             }
             continue
-        entry = inventory.get(table["path"], {"changes": "none"})
+        posted = None
+        if table.get("method") == "POST":
+            # The inventory holds the `GET` lists. A `POST` list is read from the description.
+            posted = description.posted(table["path"])
+            entry = {"changes": "none", **({"selector": posted[2]} if posted[2] else {})}
+        else:
+            entry = inventory.get(table["path"], {"changes": "none"})
         if table.get("fetch_only"):
             # The list is read for the rows of another table and is not a table itself.
             tables[name] = {
@@ -257,6 +271,8 @@ def build(
         if "item" in table:
             # The description gives the rows a choice of types, and the table names theirs.
             item_name, schema = table["item"], description.component(table["item"])
+        elif posted:
+            item_name, schema = posted[0], posted[1]
         else:
             # A path that is no list returns one object, which is read once per row of a parent.
             read = description.item if table["path"] in inventory else description.single

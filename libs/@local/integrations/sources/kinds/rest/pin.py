@@ -16,7 +16,7 @@ from kinds.rest.description import (
     description_path,
     live,
     table_components,
-    table_paths,
+    table_lists,
     whole,
     whole_path,
 )
@@ -28,7 +28,7 @@ def main(vendor: Vendor, arguments: argparse.Namespace) -> None:
     else:
         description = live(vendor)
         whole_path(vendor).write_text(json.dumps(description.spec) + "\n")
-    kept = description.kept_for(table_paths(vendor), table_components(vendor))
+    kept = description.kept_for(table_lists(vendor), table_components(vendor))
     path = description_path(vendor)
     path.write_text(json.dumps(kept, indent=2) + "\n")
     schemas = len(kept["components"].get("schemas", {}))
