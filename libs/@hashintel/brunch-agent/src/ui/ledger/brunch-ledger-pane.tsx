@@ -11,7 +11,10 @@ import {
   latestTurnChanges,
   projectLedger,
   recordedNetChanges,
+  recordedNetChangesInputKey,
+  type LedgerHistory,
   type LedgerHistoryMessage,
+  type RecordedNetChange,
 } from "@hashintel/brunch-agent";
 import { Button, TextArea, Toggle } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -165,6 +168,20 @@ const noPending: PendingCommentsState = { comments: [], sending: "idle" };
 const subscribeToNothing = () => () => {};
 const readNoPending = () => noPending;
 
+/**
+ * `recordedNetChanges` that derives again only when what it reads changes:
+ * history is a new array on every streamed delta of a reply, which changes
+ * nothing it reads.
+ */
+const keptRecordedNetChanges = () => {
+  let kept: { key: string; changes: RecordedNetChange[] } | undefined;
+  return (history: LedgerHistory): RecordedNetChange[] => {
+    const key = recordedNetChangesInputKey(history);
+    if (kept?.key !== key) kept = { key, changes: recordedNetChanges(history) };
+    return kept.changes;
+  };
+};
+
 /** One empty selection for every render without one, so what depends on it holds. */
 const noSelection: readonly SelectionItem[] = [];
 
@@ -291,7 +308,8 @@ export const BrunchLedgerPane = ({
     highlightChanges && ledger
       ? latestTurnChanges({ messages }, ledger)
       : undefined;
-  const changes = useMemo(() => recordedNetChanges({ messages }), [messages]);
+  const [readRecordedChanges] = useState(keptRecordedNetChanges);
+  const changes = readRecordedChanges({ messages });
   // A Petrinaut document never changes a net in place, so the open net read
   // now is the same object until the net changes.
   const net = openNet?.get();

@@ -112,6 +112,7 @@ export {
   netElementParentIn,
   parentChainOf,
   recordedNetChanges,
+  recordedNetChangesInputKey,
   type NetElementParent,
   type RecordedElementChange,
   type RecordedNetChange,
