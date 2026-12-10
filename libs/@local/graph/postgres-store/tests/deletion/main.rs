@@ -8,6 +8,7 @@ mod drafts;
 mod erase;
 mod feed;
 mod links;
+mod outbox;
 mod purge;
 mod validation;
 
@@ -351,29 +352,35 @@ pub(crate) async fn count_entities(
         .expect("summarize_entities should include `count` when `include_count` is true")
 }
 
+pub(crate) fn person_params(
+    api: &DatabaseApi<'_>,
+    properties: PropertyObject,
+    draft: bool,
+) -> CreateEntityParams {
+    CreateEntityParams {
+        web_id: WebId::new(api.account_id),
+        entity_uuid: None,
+        decision_time: None,
+        entity_type_ids: HashSet::from([person_type_id()]),
+        properties: PropertyObjectWithMetadata::from_parts(properties, None)
+            .expect("could not create property with metadata object"),
+        confidence: None,
+        link_data: None,
+        draft,
+        policies: Vec::new(),
+        provenance: provenance(),
+        read_only: false,
+    }
+}
+
 pub(crate) async fn create_person(
     api: &mut DatabaseApi<'_>,
     properties: PropertyObject,
     draft: bool,
 ) -> Entity {
+    let params = person_params(api, properties, draft);
     api.store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: WebId::new(api.account_id),
-                entity_uuid: None,
-                decision_time: None,
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(properties, None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .create_entity(api.account_id, params)
         .await
         .expect("could not create entity")
 }
