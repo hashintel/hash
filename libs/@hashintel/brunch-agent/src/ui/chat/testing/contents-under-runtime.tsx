@@ -5,7 +5,7 @@
  */
 
 import { useAui } from "@assistant-ui/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   ConversationRuntimeProvider,
@@ -22,13 +22,16 @@ import {
   type BridgeHandlers,
   type BridgeViewInputs,
 } from "../ai-assistant-panel/use-panel-conversation/conversation-source";
+import { suggestionOf, type PromptChip } from "../prompt-chips";
 
 export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
   Pick<ConversationRuntimeProviderProps, "resendPrompt"> & {
+    /** The host's chips, which reach the runtime as its suggestions. */
+    promptChips?: readonly PromptChip[];
     /** The composer's text at mount; the composer holds it from then on. */
     input?: string;
-    /** A typed send reached the source. */
-    onSubmit?: () => void;
+    /** A typed send reached the source, with its text. */
+    onSubmit?: (text: string) => void;
     /** Stop reached the source. */
     onStop?: () => void;
     /** The turn ended because a tool follow-up came back with nothing. */
@@ -78,6 +81,7 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
 
 export const AiAssistantContentsUnderRuntime = ({
   resendPrompt,
+  promptChips,
   noReply,
   input,
   onSubmit,
@@ -102,9 +106,9 @@ export const AiAssistantContentsUnderRuntime = ({
           propsRef.current.status === "submitted" ||
           propsRef.current.status === "streaming",
         refuseBusySend: () => {},
-        submitTypedText: () => {
+        submitTypedText: (text) => {
           setTypedSendCount((count) => count + 1);
-          propsRef.current.onSubmit?.();
+          propsRef.current.onSubmit?.(text);
         },
         stop: () => propsRef.current.onStop?.(),
         resolveApproval: () => {},
@@ -114,12 +118,17 @@ export const AiAssistantContentsUnderRuntime = ({
       conversationViewOf(inputs),
     ),
   );
+  const suggestions = useMemo(
+    () => promptChips?.map(suggestionOf),
+    [promptChips],
+  );
   store.update(conversationViewOf(inputs));
   useLayoutEffect(() => store.publish());
   return (
     <ConversationRuntimeProvider
       source={store.source}
       resendPrompt={resendPrompt}
+      suggestions={suggestions}
     >
       <SeedDraft text={input} />
       <AiAssistantContents

@@ -1,9 +1,12 @@
-import { REVIEW_CHIPS, type PromptChip } from "./prompt-chips";
+import { REVIEW_CHIPS, type PromptChip } from "../../prompt-chips";
+
+/** One list for no chips, so the runtime's suggestions keep their identity. */
+const noChips: PromptChip[] = [];
 
 export const selectPromptChips = ({
   hasConversation,
   isNetEmpty,
-  starterChips = [],
+  starterChips = noChips,
 }: {
   hasConversation: boolean;
   isNetEmpty: boolean;
@@ -13,7 +16,7 @@ export const selectPromptChips = ({
     return REVIEW_CHIPS;
   }
   if (hasConversation) {
-    return [];
+    return noChips;
   }
 
   return starterChips;
