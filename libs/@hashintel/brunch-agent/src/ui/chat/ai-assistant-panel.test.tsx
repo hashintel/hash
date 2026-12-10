@@ -5512,8 +5512,33 @@ describe("AiAssistantPanel composer submissions", () => {
       name: "Message AI assistant",
     });
     fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    // The reader has scrolled up from the end of a transcript taller than
+    // the panel.
+    const transcript = screen.getByTestId("ai-transcript");
+    Object.defineProperty(transcript, "scrollHeight", {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(transcript, "clientHeight", {
+      configurable: true,
+      value: 200,
+    });
+    transcript.scrollTo = ((options?: ScrollToOptions) => {
+      transcript.scrollTop = Math.min(options?.top ?? 0, 800);
+    }) as typeof transcript.scrollTo;
+    act(() => {
+      transcript.scrollTop = 800;
+      fireEvent.scroll(transcript);
+    });
+    act(() => {
+      transcript.scrollTop = 100;
+      fireEvent.scroll(transcript);
+    });
     fireEvent.click(retry);
     await screen.findByText("Answer 2");
+    expect(transcript.scrollTop, "A retry takes the reader to the end.").toBe(
+      800,
+    );
     expect((composer as HTMLTextAreaElement).value).toBe("Unsent draft");
     expect(screen.getByText("Answer 1")).toBeTruthy();
     expect(requestMessages).toHaveLength(2);

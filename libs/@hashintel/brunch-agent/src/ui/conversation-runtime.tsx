@@ -4,11 +4,19 @@ import {
   useAssistantToolUI,
   useAuiState,
   useExternalStoreRuntime,
+  type AssistantRuntime,
   type RespondToToolApprovalOptions,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
+import { promptToResend } from "./conversation-runtime/prompt-to-resend";
 import {
   hasPendingApproval,
   toThreadMessages,
@@ -22,6 +30,8 @@ import type {
   ConversationView,
 } from "../client/conversation/conversation-view";
 import type { ConversationBlock } from "./conversation-runtime/conversation-block";
+
+export { promptToResend } from "./conversation-runtime/prompt-to-resend";
 
 export type ConversationExtras = Pick<
   ConversationView,
@@ -135,16 +145,28 @@ const noBlocks: readonly ConversationBlock[] = [];
  */
 const keepMessage = (message: ThreadMessageLike) => message;
 
+export type ConversationRuntimeProviderProps = {
+  readonly source: ConversationSource;
+  readonly blocks?: readonly ConversationBlock[];
+  /**
+   * Sends a prompt again as a new message, for Retry: assistant-ui's reload of
+   * an answer resends the prompt `promptToResend` finds before it. Without it
+   * the thread offers no Retry.
+   */
+  readonly resendPrompt?: ConversationActions["send"];
+  readonly children?: ReactNode;
+};
+
 export const ConversationRuntimeProvider = ({
   source,
   blocks = noBlocks,
+  resendPrompt,
   children,
-}: {
-  source: ConversationSource;
-  blocks?: readonly ConversationBlock[];
-  children?: ReactNode;
-}) => {
+}: ConversationRuntimeProviderProps) => {
   const view = useSyncExternalStore(source.subscribe, source.getView);
+  // Reload hands over the id of the message before the answer; the prompt
+  // is read from the thread's own messages, as the thread's Retry rule reads it.
+  const runtimeRef = useRef<AssistantRuntime | null>(null);
   const { actions } = source;
   const { calls, stopPending, outOfDate, notice } = view;
   const { retrySend, dismissNotice } = actions;
@@ -168,12 +190,26 @@ export const ConversationRuntimeProvider = ({
     onNew: async (message) =>
       actions.send({ text: messageTextOf(message.content) }),
     onCancel: view.mayStop ? async () => actions.stop() : undefined,
+    onReload:
+      resendPrompt === undefined
+        ? undefined
+        : async (parentId) => {
+            const messages = runtimeRef.current?.thread.getState().messages;
+            const prompt =
+              messages === undefined
+                ? undefined
+                : promptToResend(messages, parentId);
+            if (prompt !== undefined) resendPrompt({ text: prompt });
+          },
     // Read at the answer, not from this render: assistant-ui installs the
     // handler in an effect, so it can run after the source has a newer view.
     onRespondToToolApproval: (response) =>
       actions.respondToApproval(toApprovalResponse(source.getView(), response)),
     extras,
   });
+  useLayoutEffect(() => {
+    runtimeRef.current = runtime;
+  }, [runtime]);
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       {blocks.map((block) =>

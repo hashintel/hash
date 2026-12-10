@@ -269,9 +269,6 @@ const ConversationAiAssistantPanel = ({
       onSendAnswer={(answer) => {
         panel.submitUserText(answer, "message");
       }}
-      onRetryPrompt={(prompt) => {
-        panel.submitUserText(prompt, "message", true);
-      }}
       promptChips={promptChips}
       primaryAttention={primaryAttention}
       primaryLabel={aiAssistant.primaryLabel}
@@ -288,7 +285,13 @@ const ConversationAiAssistantPanel = ({
         deliveries: panel.toolCallDeliveries,
       }}
     >
-      <ConversationRuntimeProvider source={source}>
+      <ConversationRuntimeProvider
+        source={source}
+        // Retry sends the answer's prompt as a new message and keeps the draft.
+        resendPrompt={({ text }) => {
+          panel.submitUserText(text, "message", true);
+        }}
+      >
         <ComposerHandleBinder ref={composerHandleRef} />
         {contents}
       </ConversationRuntimeProvider>

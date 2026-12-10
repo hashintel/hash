@@ -80,7 +80,6 @@ export type AiAssistantContentsProps = {
   onSendPrompt?: (prompt: string) => void;
   /** Sends the answers to Brunch's questions as the next message. */
   onSendAnswer?: (answer: string) => void;
-  onRetryPrompt?: (prompt: string) => void;
   promptChips?: PromptChip[];
   status: AiAssistantStatus;
   stopped?: boolean;
@@ -263,7 +262,6 @@ export const AiAssistantContents = ({
   onSelectToolTarget,
   onSendPrompt,
   onSendAnswer,
-  onRetryPrompt,
   promptChips,
   primaryLabel,
   primaryAttention = false,
@@ -439,7 +437,6 @@ export const AiAssistantContents = ({
             hidden={showingHostTab}
             className={panelContentStyle({ visible: !showingHostTab })}
             HostPiece={BrunchTranscriptPiece}
-            onRetry={onRetryPrompt}
             toolStatusLabel={toolStatusLabelOf(
               resolveToolPresentation,
               hiddenToolNames,

@@ -10,7 +10,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
-import { ConversationRuntimeProvider } from "../conversation-runtime";
+import {
+  ConversationRuntimeProvider,
+  type ConversationRuntimeProviderProps,
+} from "../conversation-runtime";
 import { Thread, type ThreadPieceProps } from "./thread";
 import { scrollToLatestStyle } from "./thread/styles";
 
@@ -124,10 +127,11 @@ const failed = { type: "incomplete", reason: "error" } as const;
 const mount = (
   view: ConversationView,
   props: Parameters<typeof Thread>[0] = {},
+  { resendPrompt }: Pick<ConversationRuntimeProviderProps, "resendPrompt"> = {},
 ) => {
   const { source, set } = settableSource(view);
   const result = render(
-    <ConversationRuntimeProvider source={source}>
+    <ConversationRuntimeProvider source={source} resendPrompt={resendPrompt}>
       <Thread {...props} />
     </ConversationRuntimeProvider>,
   );
@@ -732,7 +736,8 @@ describe("Thread", () => {
     test("are hidden while the reply runs and shown once it ends", () => {
       const { setView } = mount(
         viewOf([user("u1", "Go"), assistant("a1", running)], true),
-        { onRetry: vi.fn() },
+        {},
+        { resendPrompt: vi.fn() },
       );
       expect(screen.queryByRole("button", { name: "Copy answer" })).toBeNull();
       setView(viewOf([user("u1", "Go"), assistant("a1", complete)]));
@@ -836,8 +841,8 @@ describe("Thread", () => {
       expect(screen.queryByTestId("message-copied")).not.toBeNull();
     });
 
-    test("retry the user message an answer replied to", () => {
-      const onRetry = vi.fn();
+    test("retry the user message an answer replied to", async () => {
+      const resendPrompt = vi.fn();
       mount(
         viewOf([
           user("u1", "First question"),
@@ -845,15 +850,20 @@ describe("Thread", () => {
           user("u2", "Second question"),
           assistant("a2", complete),
         ]),
-        { onRetry },
+        {},
+        { resendPrompt },
       );
       const buttons = screen.getAllByRole("button", { name: "Retry answer" });
       fireEvent.click(found(buttons[1], "second Retry answer button"));
-      expect(onRetry).toHaveBeenCalledWith("Second question");
+      // Reload calls back a microtask after the click.
+      await act(async () => {});
+      expect(resendPrompt).toHaveBeenCalledExactlyOnceWith({
+        text: "Second question",
+      });
     });
 
-    test("retry the user's message past a note and a spoken line before the answer", () => {
-      const onRetry = vi.fn();
+    test("retry the user's message past a note and a spoken line before the answer", async () => {
+      const resendPrompt = vi.fn();
       mount(
         viewOf([
           user("u1", "First question"),
@@ -863,16 +873,21 @@ describe("Thread", () => {
           spokenLine("v1"),
           assistant("a2", complete),
         ]),
-        { onRetry },
+        {},
+        { resendPrompt },
       );
       const buttons = screen.getAllByRole("button", { name: "Retry answer" });
       expect(buttons).toHaveLength(2);
       fireEvent.click(found(buttons[1], "second Retry answer button"));
-      expect(onRetry).toHaveBeenCalledWith("Second question");
+      // Reload calls back a microtask after the click.
+      await act(async () => {});
+      expect(resendPrompt).toHaveBeenCalledExactlyOnceWith({
+        text: "Second question",
+      });
     });
 
-    test("offer a retry only after a user message with text to send again", () => {
-      const onRetry = vi.fn();
+    test("offer a retry only after a user message with text to send again", async () => {
+      const resendPrompt = vi.fn();
       mount(
         viewOf([
           user("u1", "First question"),
@@ -889,14 +904,19 @@ describe("Thread", () => {
           },
           assistant("a2", complete),
         ]),
-        { onRetry },
+        {},
+        { resendPrompt },
       );
       const buttons = screen.getAllByRole("button", { name: "Retry answer" });
       expect(buttons, "only the answer to the text message").toHaveLength(1);
       const answers = screen.getAllByRole("button", { name: "Copy answer" });
       expect(answers).toHaveLength(2);
       fireEvent.click(found(buttons[0], "Retry answer button"));
-      expect(onRetry).toHaveBeenCalledWith("First question");
+      // Reload calls back a microtask after the click.
+      await act(async () => {});
+      expect(resendPrompt).toHaveBeenCalledExactlyOnceWith({
+        text: "First question",
+      });
       expect(
         found(answers[1], "second answer's Copy button")
           .closest("[data-answer-actions]")
@@ -911,7 +931,7 @@ describe("Thread", () => {
       );
       expect(screen.queryByRole("button", { name: "Retry answer" })).toBeNull();
       unmount();
-      mount(viewOf([assistant("a0", complete)]), { onRetry: vi.fn() });
+      mount(viewOf([assistant("a0", complete)]), {}, { resendPrompt: vi.fn() });
       expect(
         screen.getByRole("button", { name: "Copy answer" }),
       ).not.toBeNull();
@@ -971,10 +991,11 @@ describe("Thread", () => {
           configurable: true,
           value: { writeText },
         });
-        const { container, setView } = mount(onTail(parts), {
-          onRetry: vi.fn(),
-          toolStatusLabel,
-        });
+        const { container, setView } = mount(
+          onTail(parts),
+          { toolStatusLabel },
+          { resendPrompt: vi.fn() },
+        );
         expect(tailStatus()?.textContent).toBe(label);
         expect(container.querySelector("[data-streaming]")).toBeNull();
         expect(
