@@ -435,11 +435,11 @@ describe("Thread", () => {
         container.querySelector('[data-role="assistant"]'),
         "assistant message",
       );
-      const note = within(reply).getByText("Response failed");
+      const note = within(reply).getByRole("alert");
+      expect(note.textContent).toBe("Response failed");
       expect(note.previousElementSibling?.getAttribute("data-piece")).toBe(
         "after-answer",
       );
-      expect(note.getAttribute("role")).toBeNull();
       expect(reply.textContent).toContain("An answer");
       expect(reply.textContent).not.toContain("Response stopped");
       expect(screen.queryByText("No reply received")).toBeNull();
@@ -452,7 +452,8 @@ describe("Thread", () => {
       const stoppedNote = screen.getByText("Response stopped");
       const form = [stoppedNote.tagName, stoppedNote.className];
       setView(viewOf([user("u1", "Go"), assistant("a1", failed)]));
-      const failedNote = screen.getByText("Response failed");
+      const failedNote = screen.getByRole("alert");
+      expect(failedNote.textContent).toBe("Response failed");
       expect([failedNote.tagName, failedNote.className]).toEqual(form);
       expect(failedNote.parentElement).toBe(
         container.querySelector('[data-role="assistant"]'),
