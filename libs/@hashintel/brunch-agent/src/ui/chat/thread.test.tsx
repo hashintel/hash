@@ -167,6 +167,14 @@ describe("Thread", () => {
     );
   });
 
+  test("leaves the empty state once the runtime holds a message, even its stand-in for a reply", () => {
+    const { setView, transcript } = mount(viewOf([]));
+    setView(viewOf([], true));
+    expect(transcript().textContent).not.toContain("Describe your process");
+    setView(viewOf([]));
+    expect(transcript().textContent).toContain("Describe your process");
+  });
+
   test("draws a user message's bubble and voice mark, and an assistant's answer", () => {
     const { container, transcript } = mount(
       viewOf([

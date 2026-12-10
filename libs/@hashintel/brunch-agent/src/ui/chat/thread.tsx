@@ -7,6 +7,7 @@
  */
 
 import {
+  AuiIf,
   ThreadPrimitive,
   useAuiState,
   useThreadViewport,
@@ -32,7 +33,7 @@ import {
   viewportStyle,
 } from "./thread/styles";
 import { renderThreadMessage } from "./thread/thread-messages";
-import { isEmptyThread, showsWorkingRow } from "./thread/thread-rules";
+import { showsWorkingRow } from "./thread/thread-rules";
 import {
   ThreadSettingsContext,
   ToolStatusLabelContext,
@@ -164,7 +165,6 @@ export const Thread = ({
     () => ({ HostPiece, offersRetry, workingLabel, callbacks }),
     [HostPiece, offersRetry, workingLabel],
   );
-  const empty = useAuiState((state) => isEmptyThread(state.thread.messages));
   const working = useAuiState((state) =>
     showsWorkingRow(
       state.thread.messages,
@@ -184,7 +184,9 @@ export const Thread = ({
             scrollToBottomOnRunStart={false}
           >
             <FollowOwnSends sendCount={sendCount} />
-            {empty && <EmptyThread />}
+            <AuiIf condition={(state) => state.thread.isEmpty}>
+              <EmptyThread />
+            </AuiIf>
             <ThreadPrimitive.Messages>
               {renderThreadMessage}
             </ThreadPrimitive.Messages>
