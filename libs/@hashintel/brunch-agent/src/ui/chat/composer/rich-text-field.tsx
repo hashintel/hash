@@ -4,20 +4,21 @@ import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { css } from "@hashintel/ds-helpers/css";
 
 import {
+  type EntityLookup,
+  EntityTrigger,
+} from "./rich-text-field/entity-lookup";
+import {
   type ComposerFieldHandle,
   FieldHandlePlugin,
 } from "./rich-text-field/field-handle-plugin";
 import { FormEnterPlugin } from "./rich-text-field/form-enter-plugin";
-import {
-  ReferenceChip,
-  type ReferenceSource,
-  ReferenceTrigger,
-} from "./rich-text-field/references";
+import { ReferenceChip, ReferenceTrigger } from "./rich-text-field/references";
 
+import type { TriggerAdapter } from "@assistant-ui/react";
 import type { ReactNode, Ref } from "react";
 
 export type { ComposerFieldHandle } from "./rich-text-field/field-handle-plugin";
-export type { ReferenceSource } from "./rich-text-field/references";
+export type { EntityLookup } from "./rich-text-field/entity-lookup";
 
 // Caps how tall the field grows before it scrolls, as the textarea did.
 const fieldMaxHeight = 160;
@@ -65,9 +66,9 @@ export type ComposerRichTextFieldProps = {
   /** The host's focus requests. */
   readonly ref?: Ref<ComposerFieldHandle>;
   /** `$`: the net's named elements. Without it, `$` is plain text. */
-  readonly netElements?: ReferenceSource;
-  /** `#`: the host's entities. Without it, `#` is plain text. */
-  readonly entities?: ReferenceSource;
+  readonly netElements?: TriggerAdapter;
+  /** `#`: looks up the host's entities. Without it, `#` is plain text. */
+  readonly entities?: EntityLookup;
   /** Further plugins of the rich input, rendered inside its editor context. */
   readonly children?: ReactNode;
 };
@@ -88,11 +89,9 @@ export const ComposerRichTextField = ({
   <ComposerPrimitive.TriggerPopoverRoot>
     <div className={fieldStyle} data-composer-field>
       {netElements && (
-        <ReferenceTrigger char="$" label="Net elements" source={netElements} />
+        <ReferenceTrigger char="$" label="Net elements" adapter={netElements} />
       )}
-      {entities && (
-        <ReferenceTrigger char="#" label="Entities" source={entities} />
-      )}
+      {entities && <EntityTrigger lookup={entities} />}
       <LexicalComposerInput
         className={editorStyle}
         placeholder="Continue iterating..."
