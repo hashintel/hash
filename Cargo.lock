@@ -6760,12 +6760,15 @@ dependencies = [
  "regex",
  "reqwest 0.13.4",
  "rstest",
+ "serde",
+ "serde_json",
  "time",
  "tokio",
  "tokio-postgres",
  "tokio-util",
  "tracing",
  "type-system",
+ "url",
  "uuid",
 ]
 

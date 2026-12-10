@@ -32,12 +32,10 @@ pub enum WebhookSignatureScheme {
     /// HMAC-SHA256 with secrets that the receiver also has, read from Vault.
     #[serde(rename_all = "camelCase")]
     V1 {
-        /// The path of the current secret in the key-value engine, under its mount. It is under
-        /// `webhooks/<webId>/<entityUuid>/` of the subscription, or the worker parks the job.
-        secret_path: String,
-        /// The paths of the secrets that the current one replaced, while a rotation lasts, under
-        /// the same prefix.
-        previous_secret_paths: Vec<String>,
+        /// Vault paths under the subscription's `webhooks/<webId>/<entityUuid>/` prefix. The
+        /// worker parks a job that names a path outside this prefix. During rotation, each secret
+        /// that exists signs the delivery, regardless of the order of the paths.
+        secret_paths: Vec<String>,
     },
     /// Ed25519 with the key pair that every subscription of the environment shares.
     V2a,
@@ -64,10 +62,8 @@ pub enum EntityEventType {
     Archived,
     #[serde(rename = "entity.unarchived")]
     Unarchived,
-    #[serde(rename = "entity.purged")]
-    Purged,
-    #[serde(rename = "entity.erased")]
-    Erased,
+    #[serde(rename = "entity.deleted")]
+    Deleted,
 }
 
 impl Queue for WebhookDelivery {
@@ -75,8 +71,8 @@ impl Queue for WebhookDelivery {
         "webhook.delivery"
     }
 
-    /// Short, so that every attempt of a delivery happens within a minute of the relay checking
-    /// the subscription and its permissions, which the job does not do again.
+    /// Short, because the relay checks the subscription and its permissions when it creates the
+    /// job, and the job does not check them again.
     fn retry_delays() -> Vec<Duration> {
         vec![Duration::from_secs(2), Duration::from_secs(8)]
     }
