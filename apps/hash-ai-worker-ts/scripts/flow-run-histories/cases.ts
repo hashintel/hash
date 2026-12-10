@@ -335,6 +335,38 @@ const researchFlow = defineFlow(
   }),
 );
 
+const forEachTwoStepsFlow = defineFlow(
+  {
+    flowDefinitionId: "00000000-0000-4000-8000-000000002029",
+    name: "For each, two steps",
+    description:
+      "Wraps each number in a list of one, then takes the list's first number, and collects them",
+    inputs: { numbers: flowInput("Number", { array: true }) },
+  },
+  ({ inputs, forEach }) => ({
+    outputs: {
+      collected: forEach("eachNumber", inputs.numbers, {
+        description: "For each number",
+        collectAs: "numbers",
+        steps: (number, scope) => {
+          const wrapped = scope.step("a", actions.takeFirst, {
+            description: "The number as a list of one",
+            inputs: { items: number.wrap(), count: constant("Number", 1) },
+          });
+
+          return scope.step("b", actions.takeFirst, {
+            description: "The list's first number",
+            inputs: {
+              items: wrapped.outputs.items,
+              count: constant("Number", 1),
+            },
+          }).outputs.items;
+        },
+      }),
+    },
+  }),
+);
+
 /** A flow of integration actions only, which the integration worker runs. */
 const scheduledFlightsFlow = defineFlow(
   {
@@ -459,6 +491,54 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
       flowInputs: numbers,
       actions: { takeFirstAction: takeFirst },
     }),
+
+    /*
+     * Each item's second step waits only for its own first step: the first item's first step blocks until the second
+     * item's second step has been scheduled. Code that waits for each batch of steps never schedules it, so the case
+     * fails.
+     */
+    "for-each-blocked-item": () => {
+      const release = Promise.withResolvers<void>();
+
+      return {
+        replayOnly: true,
+        flow: forEachTwoStepsFlow,
+        flowInputs: { numbers: { kind: "Number", value: [3, 1] } },
+        actions: {
+          takeFirstAction: async (params) => {
+            if (getActivityRun().activityId === "a~0") {
+              await waitInActivity(release.promise);
+            }
+            return takeFirst(params);
+          },
+        },
+        steer: async ({ handle }) => {
+          const deadline = Date.now() + 10_000;
+          try {
+            for (;;) {
+              const { events } = await handle.fetchHistory();
+              if (
+                events?.some(
+                  (event) =>
+                    event.activityTaskScheduledEventAttributes?.activityId ===
+                    "b~1",
+                )
+              ) {
+                return;
+              }
+              if (Date.now() > deadline) {
+                throw new Error(
+                  "b~1 wasn't scheduled while a~0 was blocked: the run waited for a~0 before starting it",
+                );
+              }
+              await sleep(250);
+            }
+          } finally {
+            release.resolve();
+          }
+        },
+      };
+    },
 
     "for-each-empty": () => ({
       flow: forEachFlow,
