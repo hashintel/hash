@@ -1207,7 +1207,17 @@ export type StepAttemptFailedSignal = {
   error: { message: string };
 };
 
-type ExternalInputRequestType = "human-input" | "get-urls-html-content";
+type ExternalInputRequestType =
+  | "human-input"
+  | "get-urls-html-content"
+  | "decision";
+
+/** One answer a person can give to a `decision` request. */
+export type DecisionChoice = {
+  /** What the answer records, which stays the same when its label changes. */
+  value: string;
+  label: string;
+};
 
 type ExternalInputRequestDataByType = {
   "human-input": {
@@ -1215,6 +1225,13 @@ type ExternalInputRequestDataByType = {
   };
   "get-urls-html-content": {
     urls: string[];
+  };
+  decision: {
+    question: string;
+    context?: string;
+    /** Entities the person should look at before choosing. */
+    entityIds?: EntityId[];
+    choices: DecisionChoice[];
   };
 };
 
@@ -1226,6 +1243,13 @@ export type ExternalInputRequestSignal<
     stepId: string;
     type: Type;
     data: ExternalInputRequestDataByType[Type];
+    /**
+     * The accounts asked to answer. A `decision` request accepts an answer only from one of them, so one without
+     * assignees accepts none.
+     */
+    assignees?: ActorEntityUuid[];
+    /** When the request stops waiting for an answer, as an ISO 8601 datetime, if it does. */
+    expiresAt?: string;
   };
 }[RequestType];
 
@@ -1235,6 +1259,11 @@ export type ExternalInputResponseByType = {
   };
   "get-urls-html-content": {
     webPages: WebPage[];
+  };
+  decision: {
+    /** The `value` of one of the request's choices. */
+    choice: string;
+    comment?: string;
   };
 };
 

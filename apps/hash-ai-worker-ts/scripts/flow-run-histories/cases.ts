@@ -26,6 +26,7 @@ import {
 
 import type { UserId } from "@blockprotocol/type-system";
 import type {
+  ExternalInputResponseSignal,
   FlowDefinitionWithId,
   FlowInputValues,
   Payload,
@@ -563,6 +564,83 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
             data: { answers: ["Terminal 5"] },
             resolvedBy: answeringUserId,
           });
+        },
+      };
+    },
+
+    /*
+     * A decision that gets five answers before the action reads the one the workflow took, which it gives as its
+     * status's message. The request accepts the fourth: the first has no data, the second is from someone it didn't
+     * ask, the third isn't one of its choices, and the fifth comes once it has its answer.
+     */
+    "decision-request": (client) => {
+      const requested = Promise.withResolvers<void>();
+      const answered = Promise.withResolvers<void>();
+      const requestId = generateUuid();
+      const otherAssigneeId = "00000000-0000-4000-8000-0000000000b2" as UserId;
+      const unaskedUserId = "00000000-0000-4000-8000-0000000000c3" as UserId;
+
+      return {
+        flow: researchFlow,
+        flowInputs: prompt,
+        actions: {
+          researchEntitiesAction: async () => {
+            const { activityId, workflowId, runId } = getActivityRun();
+            const handle = client.workflow.getHandle(workflowId, runId);
+
+            await handle.signal(externalInputRequestSignal, {
+              requestId,
+              stepId: activityId,
+              type: "decision",
+              data: {
+                question: "Research this?",
+                choices: [
+                  { value: "approved", label: "Approved" },
+                  { value: "rejected", label: "Rejected" },
+                ],
+              },
+              assignees: [answeringUserId, otherAssigneeId],
+            });
+            requested.resolve();
+            await answered.promise;
+
+            const response = await handle.query(getExternalInputResponseQuery, {
+              requestId,
+            });
+
+            return {
+              ...researched,
+              message:
+                response?.type === "decision"
+                  ? `${response.data.choice} by ${response.resolvedBy}`
+                  : "no answer",
+            };
+          },
+        },
+        steer: async ({ handle }) => {
+          await requested.promise;
+
+          /* The API passes an answer on as it gets it, so one can lack its data. */
+          await handle.signal(externalInputResponseSignal, {
+            requestId,
+            type: "decision",
+            resolvedBy: answeringUserId,
+          } as unknown as ExternalInputResponseSignal);
+
+          for (const [choice, resolvedBy] of [
+            ["approved", unaskedUserId],
+            ["maybe", answeringUserId],
+            ["rejected", answeringUserId],
+            ["approved", otherAssigneeId],
+          ] as const) {
+            await handle.signal(externalInputResponseSignal, {
+              requestId,
+              type: "decision",
+              data: { choice },
+              resolvedBy,
+            });
+          }
+          answered.resolve();
         },
       };
     },

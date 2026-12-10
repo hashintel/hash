@@ -1,0 +1,62 @@
+{
+  "stepRuns": [
+    {
+      "stepId": "research",
+      "stepType": "researchEntitiesAction",
+      "startedAt": "2026-12-10T18:45:11.068Z",
+      "scheduledAt": "2026-12-10T18:45:11.059Z",
+      "closedAt": "2026-12-10T18:45:11.107Z",
+      "inputs": [
+        {
+          "inputName": "prompt",
+          "payload": {
+            "kind": "Text",
+            "value": "Who makes HASH?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "COMPLETED",
+      "attempt": 1,
+      "outputs": [
+        {
+          "outputName": "proposedEntities",
+          "payload": {
+            "kind": "ProposedEntity",
+            "value": []
+          }
+        },
+        {
+          "outputName": "highlightedEntities",
+          "payload": {
+            "kind": "EntityId",
+            "value": []
+          }
+        }
+      ],
+      "outputsMessage": "rejected by 00000000-0000-4000-8000-0000000000a1"
+    }
+  ],
+  "inputRequests": [
+    {
+      "data": {
+        "question": "Research this?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "requestId": "01a26146-0e3d-704b-ae3b-5d993f7a4cc2",
+      "stepId": "unresolved",
+      "type": "decision",
+      "raisedAt": "2026-12-10T18:45:11.072Z",
+      "resolvedAt": "2026-12-10T18:45:11.081Z"
+    }
+  ]
+}
