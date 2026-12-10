@@ -25,6 +25,7 @@ import { pendingCommentsFor } from "./brunch-ledger-comments";
 import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
 import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
 import { BrunchLedgerPane } from "./brunch-ledger-pane";
+import { reasoningAboutTheNetHeading } from "./brunch-ledger-wording";
 
 import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -850,14 +851,14 @@ test("lists reflections that cite only net elements in their own section when sw
   const document = screen.getByTestId("brunch-ledger-document");
   expect(document.querySelector('[data-ledger-address="r2"]')).toBeNull();
   expect(
-    screen.queryByRole("heading", { name: "Reasoning about the net" }),
+    screen.queryByRole("heading", { name: reasoningAboutTheNetHeading }),
   ).toBeNull();
 
   fireEvent.click(
     screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
   );
   const heading = await screen.findByRole("heading", {
-    name: "Reasoning about the net",
+    name: reasoningAboutTheNetHeading,
   });
   const section = heading.closest("section");
   expect(section?.querySelector('[data-ledger-address="r2"]')).not.toBeNull();
@@ -886,6 +887,6 @@ test("has no section for reasoning about the net when every reflection sits unde
     ).not.toBeNull(),
   );
   expect(
-    screen.queryByRole("heading", { name: "Reasoning about the net" }),
+    screen.queryByRole("heading", { name: reasoningAboutTheNetHeading }),
   ).toBeNull();
 });

@@ -5,6 +5,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { shortQuote } from "./brunch-ledger-comment-messages";
 import { reflectionSelection } from "./brunch-ledger-selection";
+import { reasoningAboutTheNetHeading } from "./brunch-ledger-wording";
 
 import type {
   CommentRecord,
@@ -636,7 +637,7 @@ export const BrunchLedgerDocument = ({
       )}
       {options.showReflections && projection.otherReflections.length > 0 && (
         <section>
-          <h2>Reasoning about the net</h2>
+          <h2>{reasoningAboutTheNetHeading}</h2>
           <ul>
             {projection.otherReflections.map((reflection) => (
               <ReflectionItem
