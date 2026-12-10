@@ -23,6 +23,12 @@ export const brunchEnv = {
   chatModel: "BRUNCH_CHAT_MODEL",
   chatPort: "BRUNCH_CHAT_PORT",
   chatThinking: "BRUNCH_CHAT_THINKING",
+  /**
+   * `true` has the Petrinaut agent tell Brunch, once, when a turn is about to
+   * end without recording anything from the person's message, so it can still
+   * commit; anything else leaves the check off.
+   */
+  commitCheck: "BRUNCH_COMMIT_CHECK",
   corsAllowedOrigins: "BRUNCH_CORS_ALLOWED_ORIGINS",
   dbKind: "BRUNCH_DB_KIND",
   devDbPath: "BRUNCH_DEV_DB_PATH",

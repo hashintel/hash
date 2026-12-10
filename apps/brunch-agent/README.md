@@ -118,26 +118,27 @@ The image runs the generated `dist/server.mjs` under the repository-locked Node 
 
 Production configuration uses dedicated fields:
 
-| Variable                           | Required when   | Purpose                                                                                                                |
-| ---------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `BRUNCH_POSTGRES_AUTH_MODE`        | Always          | `iam` or `password`                                                                                                    |
-| `BRUNCH_POSTGRES_HOST`             | Always          | Exact RDS endpoint used for TLS and IAM signing                                                                        |
-| `BRUNCH_POSTGRES_PORT`             | Always          | PostgreSQL port                                                                                                        |
-| `BRUNCH_POSTGRES_DATABASE`         | Always          | Flue database                                                                                                          |
-| `BRUNCH_POSTGRES_USER`             | Always          | PostgreSQL role                                                                                                        |
-| `BRUNCH_POSTGRES_TLS_CA_PATH`      | Always          | Trusted RDS CA bundle; the image sets it to the bundled AWS global bundle, override only for another CA                |
-| `BRUNCH_POSTGRES_AWS_REGION`       | IAM only        | Region used by the RDS signer; rejected in password mode                                                               |
-| `BRUNCH_POSTGRES_PASSWORD`         | Password only   | Runtime-injected database password; rejected in IAM mode                                                               |
-| `HASH_OTLP_ENDPOINT`               | Always          | HASH OTLP/gRPC collector endpoint                                                                                      |
-| `OPENAI_API_KEY`                   | OpenAI model    | Credential for the default chat model (`petrinautAiModel`) or an `openai/...` override                                 |
-| `ANTHROPIC_API_KEY`                | Anthropic model | Credential when `BRUNCH_CHAT_MODEL` selects an Anthropic model                                                         |
-| `BRUNCH_CHAT_MODEL`                | Optional        | `provider/model` override; a bare id means Anthropic. Unset runs `petrinautAiModel`                                    |
-| `BRUNCH_CHAT_THINKING`             | Optional        | Thinking level for an overriding model; the default model carries its own                                              |
-| `OTEL_SERVICE_NAME`                | Optional        | OTel service name; defaults to `Brunch Agent`                                                                          |
-| `BRUNCH_CORS_ALLOWED_ORIGINS`      | Optional        | Browser JavaScript allowlist for the website's agents: exact origins or `https://*.domain`; blank grants no access     |
-| `BRUNCH_HASH_CORS_ALLOWED_ORIGINS` | HASH route      | HASH's exact origins, which may call the HASH agent's route with the user's session; blank grants no access            |
-| `API_ORIGIN`                       | HASH route      | hash-api's origin, whose `sessionAccount` query names the HASH route's user; unset refuses every request on that route |
-| `BRUNCH_HASH_AGENT_ENABLED`        | HASH route      | `true` serves the HASH agent's route in production; anything else leaves it unmounted there                            |
+| Variable                           | Required when   | Purpose                                                                                                                 |
+| ---------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `BRUNCH_POSTGRES_AUTH_MODE`        | Always          | `iam` or `password`                                                                                                     |
+| `BRUNCH_POSTGRES_HOST`             | Always          | Exact RDS endpoint used for TLS and IAM signing                                                                         |
+| `BRUNCH_POSTGRES_PORT`             | Always          | PostgreSQL port                                                                                                         |
+| `BRUNCH_POSTGRES_DATABASE`         | Always          | Flue database                                                                                                           |
+| `BRUNCH_POSTGRES_USER`             | Always          | PostgreSQL role                                                                                                         |
+| `BRUNCH_POSTGRES_TLS_CA_PATH`      | Always          | Trusted RDS CA bundle; the image sets it to the bundled AWS global bundle, override only for another CA                 |
+| `BRUNCH_POSTGRES_AWS_REGION`       | IAM only        | Region used by the RDS signer; rejected in password mode                                                                |
+| `BRUNCH_POSTGRES_PASSWORD`         | Password only   | Runtime-injected database password; rejected in IAM mode                                                                |
+| `HASH_OTLP_ENDPOINT`               | Always          | HASH OTLP/gRPC collector endpoint                                                                                       |
+| `OPENAI_API_KEY`                   | OpenAI model    | Credential for the default chat model (`petrinautAiModel`) or an `openai/...` override                                  |
+| `ANTHROPIC_API_KEY`                | Anthropic model | Credential when `BRUNCH_CHAT_MODEL` selects an Anthropic model                                                          |
+| `BRUNCH_CHAT_MODEL`                | Optional        | `provider/model` override; a bare id means Anthropic. Unset runs `petrinautAiModel`                                     |
+| `BRUNCH_CHAT_THINKING`             | Optional        | Thinking level for an overriding model; the default model carries its own                                               |
+| `BRUNCH_COMMIT_CHECK`              | Optional        | `true` has the Petrinaut agent tell Brunch, once, when a turn is ending without a `ledger_commit`; anything else is off |
+| `OTEL_SERVICE_NAME`                | Optional        | OTel service name; defaults to `Brunch Agent`                                                                           |
+| `BRUNCH_CORS_ALLOWED_ORIGINS`      | Optional        | Browser JavaScript allowlist for the website's agents: exact origins or `https://*.domain`; blank grants no access      |
+| `BRUNCH_HASH_CORS_ALLOWED_ORIGINS` | HASH route      | HASH's exact origins, which may call the HASH agent's route with the user's session; blank grants no access             |
+| `API_ORIGIN`                       | HASH route      | hash-api's origin, whose `sessionAccount` query names the HASH route's user; unset refuses every request on that route  |
+| `BRUNCH_HASH_AGENT_ENABLED`        | HASH route      | `true` serves the HASH agent's route in production; anything else leaves it unmounted there                             |
 
 `BRUNCH_CORS_ALLOWED_ORIGINS` is a comma-separated list of origins whose browser JavaScript may
 read cross-origin responses from the website's agents (`/agents/petrinaut/*` and its alias). An entry is either an exact origin or a wildcard for
