@@ -7,14 +7,7 @@
  */
 
 import { AuiIf, ThreadPrimitive, useThreadViewport } from "@assistant-ui/react";
-import {
-  type ComponentPropsWithoutRef,
-  type ComponentType,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { cx } from "@hashintel/ds-helpers/css";
@@ -31,7 +24,7 @@ import {
   ThreadSettingsContext,
   ToolStatusLabelContext,
   type ThreadCallbacks,
-  type ThreadPieceProps,
+  type ThreadProps,
 } from "./thread/thread-settings";
 
 export { markdownStyle } from "./thread/markdown-style";
@@ -40,39 +33,13 @@ export { ThreadSystemNote } from "./thread/thread-messages";
 export type {
   ThreadPiecePlace,
   ThreadPieceProps,
+  ThreadProps,
 } from "./thread/thread-settings";
 export {
   WorkIcon,
   workFoldStyle,
   workTriggerStyle,
 } from "./thread/work-status";
-
-export type ThreadProps = Omit<
-  ComponentPropsWithoutRef<"div">,
-  "children" | "onScroll"
-> & {
-  /**
-   * Draws what the thread places but doesn't draw itself. Must be a stable
-   * component: the thread draws nothing in those places without it.
-   */
-  readonly HostPiece?: ComponentType<ThreadPieceProps>;
-  /** Offers "Retry answer"; called with the text of the user message the answer replied to. */
-  readonly onRetry?: (prompt: string) => void;
-  /** "Copy answer" failed. */
-  readonly onCopyError?: (error: unknown) => void;
-  /**
-   * Names a tool call still running after an answer's text is finished, for
-   * the status under the answer. Undefined falls back to `workingLabel`.
-   */
-  readonly toolStatusLabel?: (toolName: string) => string | undefined;
-  /** What the thread says while it works and names nothing more specific. Defaults to "Working…". */
-  readonly workingLabel?: string;
-  /**
-   * Goes up each time this page's person sends, from the composer or from
-   * anywhere else; the thread takes the reader to the end when it changes.
-   */
-  readonly sendCount?: number;
-};
 
 const EmptyThread = () => (
   <div className={emptyStyle}>
@@ -114,7 +81,9 @@ const ScrollToLatest = () => {
  * says; assistant-ui's following keeps them there as the message and its
  * reply arrive. A run alone doesn't move them.
  */
-const FollowOwnSends = ({ sendCount }: { readonly sendCount: number }) => {
+const FollowOwnSends = ({
+  sendCount,
+}: Required<Pick<ThreadProps, "sendCount">>) => {
   const scrollToBottom = useThreadViewport((state) => state.scrollToBottom);
   const followedCount = useRef(sendCount);
   useEffect(() => {
