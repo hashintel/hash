@@ -1,7 +1,7 @@
 /**
  * `@hashintel/brunch-agent/client`: Brunch's browser runtime, with no React
  * value imports. Exports the Flue adapter, the panel transport and its
- * conversation tracker, the durable agents server's chat transport, stop and
+ * conversation tracker, the HASH agent server's chat transport, stop and
  * browser calls,
  * conversation IDs, the client tool-name sets, canonical speech selection,
  * the OpenAI Realtime session and the Realtime bridge; the rest of

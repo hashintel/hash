@@ -125,11 +125,11 @@ vi.mock("./process-petrinaut/top-bar-plugin", () => ({
 const deployment = vi.hoisted(
   (): {
     brunchOrigin: string | null;
-    durableAgentsOrigin: string | null;
+    hashAgentOrigin: string | null;
     accountSignupComplete: boolean;
   } => ({
     brunchOrigin: "https://brunch.test",
-    durableAgentsOrigin: null,
+    hashAgentOrigin: null,
     accountSignupComplete: true,
   }),
 );
@@ -138,8 +138,8 @@ vi.mock("../../../../../lib/public-env", () => ({
   get brunchAgentOrigin() {
     return deployment.brunchOrigin;
   },
-  get durableAgentsOrigin() {
-    return deployment.durableAgentsOrigin;
+  get hashAgentOrigin() {
+    return deployment.hashAgentOrigin;
   },
 }));
 
@@ -184,7 +184,7 @@ beforeEach(() => {
   captureException.mockClear();
   fetchMock.mockClear();
   deployment.brunchOrigin = "https://brunch.test";
-  deployment.durableAgentsOrigin = null;
+  deployment.hashAgentOrigin = null;
   deployment.accountSignupComplete = true;
   identityResponse = () =>
     Promise.resolve(Response.json({ actorKey: "hash:alice-account" }));
@@ -296,10 +296,10 @@ test.each([
   ["beside Brunch", "https://brunch.test"],
   ["without Brunch", null],
 ])(
-  "runs on the durable agents server when this deployment names one %s, in the process's web",
+  "runs on the HASH agent server when this deployment names one %s, in the process's web",
   async (_case, brunchOrigin) => {
     deployment.brunchOrigin = brunchOrigin;
-    deployment.durableAgentsOrigin = "https://durable.test";
+    deployment.hashAgentOrigin = "https://durable.test";
     renderEditor({ savedEntityId, readonly: false });
     await settleIdentity();
 
@@ -321,7 +321,7 @@ test.each([
 test.each([
   [
     "this deployment has no Brunch",
-    { brunchOrigin: null, durableAgentsOrigin: null },
+    { brunchOrigin: null, hashAgentOrigin: null },
   ],
   ["the account hasn't completed signup", { accountSignupComplete: false }],
 ])("offers no Brunch, and asks nothing, when %s", async (_case, overrides) => {

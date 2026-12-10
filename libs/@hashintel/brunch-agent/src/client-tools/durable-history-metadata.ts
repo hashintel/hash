@@ -1,5 +1,5 @@
 /**
- * The metadata the durable agents server's history (`GET /chat/:id/messages`)
+ * The metadata the HASH agent server's history (`GET /chat/:id/messages`)
  * sets on a message, for a panel that reopens a conversation: how a
  * response's turn ended, an input that never ran, and an input that told the
  * model of a version load. `stopped` and `failed` are the panel's own

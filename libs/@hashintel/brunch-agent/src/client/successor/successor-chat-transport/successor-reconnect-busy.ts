@@ -1,5 +1,5 @@
 /**
- * A reconnect the durable agents server still had no room for (429) once
+ * A reconnect the HASH agent server still had no room for (429) once
  * every attempt was spent. The turn may well be running; nothing was
  * followed.
  */

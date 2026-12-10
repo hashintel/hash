@@ -42,7 +42,7 @@
         "ENVIRONMENT",
         "GOOGLE_OAUTH_CLIENT_ID",
         "HASH_BRUNCH_AGENT_ORIGIN",
-        "HASH_DURABLE_AGENTS_ORIGIN",
+        "HASH_AGENT_ORIGIN",
         "NODE_ENV",
         "NOTIFICATION_POLL_INTERVAL",
         "SELF_HOSTED_HASH",
@@ -65,11 +65,11 @@
     "dev": {
       "dependsOn": ["codegen", "^build", "build:pyodide"],
       // `next.config.js` reads `HASH_BRUNCH_AGENT_ORIGIN` and
-      // `HASH_DURABLE_AGENTS_ORIGIN` to offer Brunch's assistant on the
+      // `HASH_AGENT_ORIGIN` to offer Brunch's assistant on the
       // process page.
       "passThroughEnv": [
         "HASH_BRUNCH_AGENT_ORIGIN",
-        "HASH_DURABLE_AGENTS_ORIGIN",
+        "HASH_AGENT_ORIGIN",
         "PORT"
       ]
     },
