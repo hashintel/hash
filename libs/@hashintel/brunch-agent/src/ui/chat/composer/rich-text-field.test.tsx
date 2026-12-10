@@ -11,6 +11,7 @@ import { createRef, useEffect } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { ConversationRuntimeProvider } from "../../conversation-runtime";
+import { netElementReferences } from "../../references/net-element-references";
 import {
   type ComposerFieldHandle,
   ComposerRichTextField,
@@ -289,6 +290,60 @@ describe("ComposerRichTextField", () => {
     expect(send).toHaveBeenCalledExactlyOnceWith({
       text: `How long in ${queueDirective} now`,
     });
+  });
+
+  test("$ tells elements of the same name apart by what holds them, and picks the one chosen", async () => {
+    const shipmentCostId = "4f0c7c9e-0000-4000-8000-00000000b001";
+    const batchCostId = "4f0c7c9e-0000-4000-8000-00000000b002";
+    const typeOf = (id: string, name: string, elementId: string) => ({
+      id,
+      name,
+      iconSlug: "circle",
+      displayColor: "#000000",
+      elements: [{ elementId, name: "cost", type: "real" as const }],
+    });
+    const { handle } = mount({
+      field: {
+        netElements: {
+          adapter: netElementReferences({
+            places: [],
+            transitions: [],
+            types: [
+              typeOf(
+                "4f0c7c9e-0000-4000-8000-00000000b003",
+                "Shipment",
+                shipmentCostId,
+              ),
+              typeOf(
+                "4f0c7c9e-0000-4000-8000-00000000b004",
+                "Production batch",
+                batchCostId,
+              ),
+            ],
+            differentialEquations: [],
+            parameters: [],
+          }),
+        },
+      },
+    });
+    await focusEnd(handle);
+    await type("$cost");
+    expect(
+      screen
+        .getAllByRole("option")
+        .map((option) =>
+          Array.from(option.children, (part) => part.textContent),
+        ),
+    ).toEqual([
+      ["cost", "Shipment", "typeElement"],
+      ["cost", "Production batch", "typeElement"],
+    ]);
+
+    await press("ArrowDown");
+    await press("Enter");
+    expect(draft.read()).toBe(`:typeElement[cost]{name=${batchCostId}} `);
+    // The chip reads as the name alone; what holds it is not in the draft.
+    expect(chips().map((chip) => chip.textContent)).toEqual(["cost"]);
   });
 
   test("arrow keys move the popover's highlight before Enter picks", async () => {

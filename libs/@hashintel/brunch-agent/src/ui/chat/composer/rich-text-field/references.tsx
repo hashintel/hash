@@ -67,6 +67,18 @@ const itemTypeStyle = css({
   fontSize: "xs",
 });
 
+/** What holds the item, which tells items of the same name apart. */
+const itemScopeStyle = css({
+  flexShrink: 1,
+  minWidth: "[0]",
+  marginLeft: "auto",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  color: "neutral.fg.muted",
+  fontSize: "xs",
+});
+
 const emptyStyle = css({
   paddingX: "2",
   paddingY: "1",
@@ -111,6 +123,9 @@ export const ReferenceTrigger = ({
               className={itemStyle}
             >
               <span className={itemLabelStyle}>{item.label}</span>
+              {item.description !== undefined && (
+                <span className={itemScopeStyle}>{item.description}</span>
+              )}
               <span className={itemTypeStyle}>{item.type}</span>
             </ComposerPrimitive.TriggerPopoverItem>
           ))
