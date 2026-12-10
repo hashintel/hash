@@ -6,6 +6,11 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import {
+  createdIdsOf,
+  heldIdRefusal,
+} from "../../../petrinaut/element-references";
+import { netElementLookupOf } from "../../../petrinaut/net-element-lookup";
+import {
   type AiToolCall,
   type AiToolOutput,
   summarizePetrinautAiToolCall,
@@ -24,6 +29,26 @@ type PetrinautAiMutationCall = Extract<
   AiToolCall,
   { toolName: PetrinautAiMutationToolName }
 >;
+
+/**
+ * Why a create may not apply: an ID it gives an element it adds, its own or
+ * a nested part's, is already held by an element of the document, of any
+ * kind. Petrinaut stores the ID a create gives without checking it against
+ * the net, and two elements sharing an ID would make every later reference to
+ * it name both.
+ */
+const duplicateIdRefusal = (
+  aiToolCall: PetrinautAiMutationCall,
+  definition: SDCPN,
+): string | undefined => {
+  const lookup = netElementLookupOf(definition);
+  for (const created of createdIdsOf(aiToolCall.toolName, aiToolCall.input)) {
+    const [held] = lookup({ id: created });
+    if (held !== undefined)
+      return heldIdRefusal({ id: created, storedId: held.id, net: definition });
+  }
+  return undefined;
+};
 
 /**
  * Execute one canonical mutation while Petrinaut owns its no-op detection and
@@ -45,6 +70,11 @@ export const executePetrinautAiMutation = ({
 
   if (!Object.hasOwn(mutationActionInputSchemas, aiToolCall.toolName)) {
     throw new Error(`Unsupported Petrinaut mutation: ${aiToolCall.toolName}`);
+  }
+
+  const duplicate = duplicateIdRefusal(aiToolCall, definition);
+  if (duplicate !== undefined) {
+    return { applied: false, reason: duplicate };
   }
 
   const summary = summarizePetrinautAiToolCall(aiToolCall, { definition });

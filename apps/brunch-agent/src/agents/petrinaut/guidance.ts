@@ -1,5 +1,9 @@
 import { useInstruction, useModel, useSkill, useTool } from "@flue/runtime";
 
+import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
+
+import { latestNetDefinition } from "../../shared/conversation/net-changes.ts";
+import { shortElementIdsIn } from "../../shared/conversation/short-element-ids.ts";
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
 import { createLedgerTools } from "../shared/ledger-tools.ts";
 import { createOfferAnswersTool } from "../shared/offer-answers.ts";
@@ -11,10 +15,8 @@ import eliciting from "./skills/eliciting/SKILL.md";
 import modelling from "./skills/modelling/SKILL.md";
 import petrinaut from "./skills/petrinaut/SKILL.md";
 
-import type {
-  LedgerHistory,
-  PetrinautSubmissionContext,
-} from "@hashintel/brunch-agent";
+import type { FlueConversationSnapshot } from "@flue/sdk";
+import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
 
 /**
  * Everything the model reads, and every tool that writes or reads the Ledger.
@@ -26,7 +28,7 @@ import type {
 export const useGuidance = (
   model: string,
   options: Parameters<typeof useModel>[1],
-  readHistory: () => Promise<LedgerHistory>,
+  readHistory: () => Promise<FlueConversationSnapshot>,
   /**
    * The current submission's allowance and selection, and the conversation's
    * spellings.
@@ -45,10 +47,28 @@ export const useGuidance = (
   useSkill(eliciting);
   useSkill(modelling);
   useSkill(petrinaut);
-  for (const tool of createLedgerTools(readHistory)) useTool(tool);
+  for (const tool of createLedgerTools(readHistory, undefined, undefined, {
+    shortElementIdsOf: shortElementIdsIn,
+    latestNetOf: (snapshot) => {
+      // A stored view can list its components under `subnets`: it is read
+      // the way a file is, as `query_basis` reads it.
+      const latest = latestNetDefinition(snapshot);
+      return latest && migrateLegacyComponentKeys(latest.definition);
+    },
+  }))
+    useTool(tool);
   useTool(createOfferAnswersTool(readHistory));
   return {
     system: system.trim(),
-    createQueryBasisTool,
+    createQueryBasisTool: (
+      options: Omit<
+        Parameters<typeof createQueryBasisTool>[0],
+        "shortElementIdsOf"
+      >,
+    ) =>
+      createQueryBasisTool({
+        ...options,
+        shortElementIdsOf: shortElementIdsIn,
+      }),
   };
 };

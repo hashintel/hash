@@ -13,6 +13,7 @@ import {
 } from "@hashintel/petrinaut-core";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
+import { callInputAsAdmitted } from "../../client-tools/call-element-ids";
 import { parseHashSaveInput, type HashSaveOutcome } from "../../hash/save";
 import {
   browserExecutedToolNames,
@@ -586,6 +587,9 @@ export const createBrunchMutationApprovalWidget = (
     readonly net: BrunchEditorApi["document"]["net"];
   }) => {
     const nameOf = nameLookupOf(useStore(net));
+    // The transcript holds the call as the model wrote it, short element IDs
+    // included; the card names what it touches as the call was admitted.
+    const admitted = callInputAsAdmitted({ toolCallId, toolName, input });
     return (
       <section
         className={containerStyle}
@@ -599,9 +603,11 @@ export const createBrunchMutationApprovalWidget = (
             fontSize: "sm",
           })}
         >
-          {removalDescriptions(toolName, input, nameOf).map((description) => (
-            <li key={description}>{description}</li>
-          ))}
+          {removalDescriptions(toolName, admitted, nameOf).map(
+            (description) => (
+              <li key={description}>{description}</li>
+            ),
+          )}
         </ul>
         <p className={css({ fontSize: "xs", color: "neutral.s90" })}>
           Associated arcs or references may also be removed. Always allow
@@ -729,8 +735,13 @@ export const createBrunchMutationApprovalInteractiveTools = (
         : [
             definePetrinautAiInteractiveTool<unknown, unknown>({
               toolName,
+              // Checked, then handed on as written: parsing converts a short
+              // element ID to an ID of its own, which nothing can resolve.
               inputParser: {
-                parse: (value) => parseIssuedInput(toolName, value),
+                parse: (value) => {
+                  parseIssuedInput(toolName, value);
+                  return value;
+                },
               },
               outputParser: passthrough,
               // Earlier rows of the same tool keep their normal presentation.

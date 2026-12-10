@@ -421,38 +421,54 @@ describe("IDs the model writes", () => {
     targetComponentId: null,
   };
 
-  test("a place and a transition written with one ID are both stored under it", () => {
+  test("a transition written with a place's ID is refused, naming the place, and only the place is stored", () => {
     const { adapter, instance, tool, params } = setup();
-    for (const [toolName, input] of [
-      ["addPlace", place],
-      ["addTransition", transition],
-    ] as const) {
-      adapter.mapClientToolInput({ toolName, toolCallId: toolName, input });
-      expect(tool(toolName).execute(params(input, toolName))).not.toMatchObject(
-        { applied: false },
-      );
-    }
+    adapter.mapClientToolInput({
+      toolName: "addPlace",
+      toolCallId: "addPlace",
+      input: place,
+    });
+    expect(
+      tool("addPlace").execute(params(place, "addPlace")),
+    ).not.toMatchObject({ applied: false });
+    adapter.mapClientToolInput({
+      toolName: "addTransition",
+      toolCallId: "addTransition",
+      input: transition,
+    });
+    expect(
+      tool("addTransition").execute(params(transition, "addTransition")),
+    ).toEqual({
+      applied: false,
+      reason: expect.stringContaining(
+        'already held by the place "Queue"',
+      ) as string,
+    });
     const net = instance.handle.doc();
     expect(net?.places.map(({ id }) => id)).toEqual([toPetrinautId("queue")]);
-    expect(net?.transitions.map(({ id }) => id)).toEqual([
-      toPetrinautId("queue"),
-    ]);
+    expect(net?.transitions).toEqual([]);
   });
 
-  test("two places written with one ID are both stored under it", () => {
+  test("a second place written with one ID is refused, naming the first, and only the first is stored", () => {
     const { adapter, instance, tool, params } = setup();
-    for (const [toolCallId, input] of [
-      ["first", place],
-      ["second", { ...place, name: "Backlog" }],
-    ] as const) {
+    const outputs = (
+      [
+        ["first", place],
+        ["second", { ...place, name: "Backlog" }],
+      ] as const
+    ).map(([toolCallId, input]) => {
       adapter.mapClientToolInput({ toolName: "addPlace", toolCallId, input });
-      tool("addPlace").execute(params(input, toolCallId));
-    }
+      return tool("addPlace").execute(params(input, toolCallId));
+    });
+    expect(outputs[0]).not.toMatchObject({ applied: false });
+    expect(outputs[1]).toEqual({
+      applied: false,
+      reason: expect.stringContaining(
+        'already held by the place "Queue"',
+      ) as string,
+    });
     expect(
       instance.handle.doc()?.places.map(({ id, name }) => [id, name]),
-    ).toEqual([
-      [toPetrinautId("queue"), "Queue"],
-      [toPetrinautId("queue"), "Backlog"],
-    ]);
+    ).toEqual([[toPetrinautId("queue"), "Queue"]]);
   });
 });

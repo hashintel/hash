@@ -115,10 +115,35 @@ export {
 } from "./petrinaut/net-element-ids";
 export {
   addressNamesElement,
+  nameHoldingId,
   netElementLookupOf,
   type NetElement,
   type NetElementLookup,
 } from "./petrinaut/net-element-lookup";
+export {
+  createdIdsOf,
+  elementIdPositionsOf,
+  heldIdRefusal,
+  resolveElementReferences,
+  resolvesElementReferences,
+  storedElementIdOf,
+  storedIdIn,
+  type ElementIdPosition,
+  type ElementIdRole,
+  type StoredIdOf,
+} from "./petrinaut/element-references";
+export {
+  resolvedElementIdsSchema,
+  type ResolvedElementIds,
+} from "./petrinaut/resolved-element-ids";
+export {
+  noShortElementIds,
+  readsAsShortId,
+  shortElementIdsOf,
+  withElementsOf,
+  type RecordedNetResult,
+  type ShortElementIds,
+} from "./petrinaut/short-element-ids";
 export {
   netElementKinds,
   petrinautToolEffects,

@@ -18,6 +18,12 @@ import {
   browserResultEnvelope,
 } from "../../../shared/conversation/browser-tool-executor.ts";
 import { noNetViewRefusalNaming } from "../../../shared/conversation/net-freshness.ts";
+import {
+  resolveShortIdCall,
+  shortIdReferenceInputOf,
+} from "../../../shared/petrinaut-tools/petrinaut-construction.ts";
+
+import type { FlueConversationSnapshot } from "@flue/sdk";
 
 /** Why a call naming another editor was not started. */
 export const unknownEditorRefusal = (editorId: string) =>
@@ -26,25 +32,68 @@ export const unknownEditorRefusal = (editorId: string) =>
 /** Why a change with no current view of the net in context was not started, naming HASH's read. */
 export const hashNoNetViewRefusal = noNetViewRefusalNaming("petrinaut_get_net");
 
-/** HASH's Petrinaut tools, executed by whatever `execute` reaches HASH's page through. */
-export const createHashPetrinautTools = (execute: BrowserToolExecutor) =>
+/**
+ * HASH's Petrinaut tools, executed by whatever `execute` reaches HASH's page
+ * through. With the conversation's `history`, the model names existing
+ * elements by the short IDs its net results assign, and each call is resolved
+ * to stored IDs from that history before it is issued, as the Petrinaut
+ * agent's canonical tools are.
+ */
+export const createHashPetrinautTools = (
+  execute: BrowserToolExecutor,
+  {
+    history,
+  }: {
+    readonly history?: () => Promise<FlueConversationSnapshot>;
+  } = {},
+) =>
   (Object.keys(hashPetrinautTools) as HashPetrinautToolName[]).map(
     (toolName) => {
       const { description, inputSchema } = hashPetrinautTools[toolName];
+      if (!history)
+        return defineTool({
+          name: toolName,
+          description,
+          input: inputSchema,
+          run: async ({ data, toolCallId, signal }) => {
+            if (data.editor_id !== hashProcessEditorId)
+              throw new Error(unknownEditorRefusal(data.editor_id));
+            const result = await execute({
+              toolName,
+              input: data,
+              toolCallId,
+              signal,
+            });
+            return { output: browserResultEnvelope(result), terminate: false };
+          },
+        });
       return defineTool({
         name: toolName,
         description,
-        input: inputSchema,
+        input: shortIdReferenceInputOf({ toolName, inputSchema }),
         run: async ({ data, toolCallId, signal }) => {
-          if (data.editor_id !== hashProcessEditorId)
-            throw new Error(unknownEditorRefusal(data.editor_id));
+          // Judged by the tool's own schema already; read here for the editor
+          // it names, which is refused before anything else.
+          const { editor_id: editorId } = inputSchema.parse(data);
+          if (editorId !== hashProcessEditorId)
+            throw new Error(unknownEditorRefusal(editorId));
+          const { input, resolvedElementIds } = await resolveShortIdCall({
+            toolName,
+            data,
+            history,
+            ...(signal === undefined ? {} : { signal }),
+          });
           const result = await execute({
             toolName,
-            input: data,
+            input: inputSchema.parse(input),
             toolCallId,
             signal,
+            ...(resolvedElementIds === undefined ? {} : { resolvedElementIds }),
           });
-          return { output: browserResultEnvelope(result), terminate: false };
+          return {
+            output: browserResultEnvelope(result, resolvedElementIds),
+            terminate: false,
+          };
         },
       });
     },

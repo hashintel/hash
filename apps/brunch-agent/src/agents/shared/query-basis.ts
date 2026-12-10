@@ -10,6 +10,7 @@ import {
   namesId,
   netElementKinds,
   netElementLookupOf,
+  storedElementIdOf,
   traceLedger,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
@@ -29,42 +30,83 @@ import type {
   BrowserContext,
   LedgerTrace,
   NetStructure,
+  ShortElementIds,
 } from "@hashintel/brunch-agent";
 
 export const queryBasisToolDescription =
   "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the canonical calls that changed the element, with their document and Ledger revisions. A basis-absent disposition means no reflection names the element: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
 
-const elementSchema = v.object({
-  selector: v.pipe(
-    v.object({
-      kind: v.picklist(netElementKinds),
-      name: v.optional(
-        v.pipe(
-          v.string(),
-          v.description("The element's recorded name, unique within its kind."),
-        ),
-      ),
-      id: v.optional(v.pipe(v.string(), v.description("The element's ID."))),
-      transitionId: v.optional(
-        v.pipe(v.string(), v.description("For an arc: its transition's ID.")),
-      ),
-      arcDirection: v.optional(
-        v.pipe(
-          v.picklist(arcDirections),
-          v.description(
-            "For an arc: its direction relative to the transition.",
+/** How a model that names existing elements by short ID is told an ID field takes one. */
+const shortIdSentence = "short ID, as results show it.";
+
+/**
+ * The selector of one element. With `shortElementIds`, its three ID fields
+ * are described as taking the short IDs results show; nothing else differs.
+ */
+const elementSchemaWith = ({
+  shortElementIds,
+}: {
+  readonly shortElementIds: boolean;
+}) =>
+  v.object({
+    selector: v.pipe(
+      v.object({
+        kind: v.picklist(netElementKinds),
+        name: v.optional(
+          v.pipe(
+            v.string(),
+            v.description(
+              "The element's recorded name, unique within its kind.",
+            ),
           ),
         ),
+        id: v.optional(
+          v.pipe(
+            v.string(),
+            v.description(
+              shortElementIds
+                ? `The element's ${shortIdSentence}`
+                : "The element's ID.",
+            ),
+          ),
+        ),
+        transitionId: v.optional(
+          v.pipe(
+            v.string(),
+            v.description(
+              shortElementIds
+                ? `For an arc: its transition's ${shortIdSentence}`
+                : "For an arc: its transition's ID.",
+            ),
+          ),
+        ),
+        arcDirection: v.optional(
+          v.pipe(
+            v.picklist(arcDirections),
+            v.description(
+              "For an arc: its direction relative to the transition.",
+            ),
+          ),
+        ),
+        placeId: v.optional(
+          v.pipe(
+            v.string(),
+            v.description(
+              shortElementIds
+                ? `For an arc: its place's ${shortIdSentence}`
+                : "For an arc: its place's ID.",
+            ),
+          ),
+        ),
+      }),
+      v.description(
+        "One element by kind and its name or ID; an arc by transitionId, arcDirection and placeId.",
       ),
-      placeId: v.optional(
-        v.pipe(v.string(), v.description("For an arc: its place's ID.")),
-      ),
-    }),
-    v.description(
-      "One element by kind and its name or ID; an arc by transitionId, arcDirection and placeId.",
     ),
-  ),
-});
+  });
+
+const elementSchema = elementSchemaWith({ shortElementIds: false });
+const shortIdElementSchema = elementSchemaWith({ shortElementIds: true });
 type Selector = v.InferOutput<typeof elementSchema>["selector"];
 
 /** A net element the selector can match: by ID, by name, or by its arc's endpoints. */
@@ -259,6 +301,34 @@ export const queryBasis = (input: {
 };
 
 /**
+ * The selector with each ID field that holds a short ID, or an arc ID with
+ * short IDs inside it, read as the stored ID it names, as the change tools'
+ * references are. Anything else, a full ID or an ID the model gave an element
+ * it created, is left as written and matched as before.
+ */
+const withStoredIds = (
+  selector: Selector,
+  { storedOf }: ShortElementIds,
+): Selector => {
+  const stored = (written: string | undefined) =>
+    written === undefined
+      ? undefined
+      : (storedElementIdOf(written, storedOf) ?? written);
+  const { id, transitionId, placeId, ...rest } = selector;
+  const storedId = stored(id);
+  const storedTransitionId = stored(transitionId);
+  const storedPlaceId = stored(placeId);
+  return {
+    ...rest,
+    ...(storedId === undefined ? {} : { id: storedId }),
+    ...(storedTransitionId === undefined
+      ? {}
+      : { transitionId: storedTransitionId }),
+    ...(storedPlaceId === undefined ? {} : { placeId: storedPlaceId }),
+  };
+};
+
+/**
  * The basis query over the net's recorded changes and this agent's Ledger:
  * `query_basis` for the Petrinaut agent, `ledger_query_basis` for the HASH
  * agent.
@@ -267,18 +337,28 @@ export const createQueryBasisTool = (options: {
   browser: BrowserContext;
   history: () => Promise<FlueConversationSnapshot>;
   name?: string;
+  /**
+   * The conversation's short element IDs as its history assigns them. When
+   * given, the model names elements by short ID, and each ID field is
+   * resolved to the stored ID when the tool runs, as the change tools'
+   * references are. The query records nothing, so nothing is kept of it.
+   */
+  shortElementIdsOf?: (snapshot: FlueConversationSnapshot) => ShortElementIds;
 }) =>
   defineTool({
     name: options.name ?? brunchTools.queryBasis,
     description: queryBasisToolDescription,
-    input: elementSchema,
+    input: options.shortElementIdsOf ? shortIdElementSchema : elementSchema,
     output: v.custom<ReturnType<typeof queryBasis>>(() => true),
     async run({ data }) {
+      const snapshot = await options.history();
       return {
         output: queryBasis({
-          snapshot: await options.history(),
+          snapshot,
           browser: options.browser,
-          query: data.selector,
+          query: options.shortElementIdsOf
+            ? withStoredIds(data.selector, options.shortElementIdsOf(snapshot))
+            : data.selector,
         }),
         terminate: false,
       };

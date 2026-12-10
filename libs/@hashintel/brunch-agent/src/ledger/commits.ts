@@ -2,6 +2,7 @@ import * as v from "valibot";
 
 import { brunchSignals, brunchTools } from "../constants";
 import { petrinautUserMessageText } from "../petrinaut/contextual-user-message";
+import { resolvedElementIdsSchema } from "../petrinaut/resolved-element-ids";
 import {
   ledgerAppendSchema,
   readRecordedLedgerAppend,
@@ -202,6 +203,11 @@ export const ledgerAppendOutputSchema = v.variant("status", [
     ),
     /** Consequences of this commit the model should weigh; absent when there are none. */
     notes: v.optional(v.array(v.string())),
+    /**
+     * What the commit's short element IDs resolved to, host-only: the
+     * context projection removes it from what the model sees.
+     */
+    resolvedElementIds: v.optional(resolvedElementIdsSchema),
   }),
   v.object({
     status: v.literal("refused"),
@@ -566,7 +572,7 @@ const foldWithReservations = (
       continue;
     const input = v.safeParse(
       ledgerAppendSchema,
-      readRecordedLedgerAppend(call.part.input),
+      readRecordedLedgerAppend(call.part.input, recorded.resolvedElementIds),
     );
     const derived = input.success
       ? deriveBatch(state, input.output.entries, call.turn, reserved)

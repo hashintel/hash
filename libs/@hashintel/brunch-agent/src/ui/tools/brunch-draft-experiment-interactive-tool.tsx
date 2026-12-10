@@ -280,9 +280,16 @@ export const BrunchDraftExperimentWidget = ({
    */
   handle: Pick<PetrinautDocHandle, "doc">;
   readDraftAuthority: (toolCallId: string) => Promise<string>;
-  /** Claim the issued call, then submit what `prepareOutput` resolves to, so the lease covers preparation. */
+  /**
+   * Claim the issued call, then submit what `prepareOutput` resolves to, so
+   * the lease covers preparation. `prepareOutput` is handed the call as
+   * admitted: the draft with each short element ID the model wrote read as
+   * the stored ID the server resolved it to.
+   */
   claimAndSubmit: (
-    prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
+    prepareOutput: (
+      admitted: DraftPetrinautExperimentInput,
+    ) => Promise<DraftPetrinautExperimentOutput>,
   ) => Promise<void>;
   api: BrunchDraftExperimentApi;
 }) => {
@@ -343,7 +350,9 @@ export const BrunchDraftExperimentWidget = ({
       return;
     }
     let candidate: Parameters<typeof editorDrafts.register>[0] | undefined;
-    const prepareOutput = async (): Promise<DraftPetrinautExperimentOutput> => {
+    const prepareOutput = async (
+      admitted: DraftPetrinautExperimentInput,
+    ): Promise<DraftPetrinautExperimentOutput> => {
       let definition: SDCPN = initialDefinition;
       let outcome: ReturnType<typeof prepareOrExplain>;
       try {
@@ -353,7 +362,7 @@ export const BrunchDraftExperimentWidget = ({
         outcome =
           latestDefinition &&
           documentRevisionOf(latestDefinition) === readRevision
-            ? prepareOrExplain(input.experiment, definition, readTitle())
+            ? prepareOrExplain(admitted.experiment, definition, readTitle())
             : {
                 prepared: null,
                 error:
@@ -367,7 +376,7 @@ export const BrunchDraftExperimentWidget = ({
       }
       candidate = {
         toolCallId,
-        input,
+        input: admitted,
         definition,
         prepared: outcome.prepared,
         invalid: outcome.error,
@@ -787,7 +796,9 @@ export const BrunchDraftExperimentWidget = ({
 const settleIssuedDraft = async (
   browserCalls: ReturnType<typeof createInBandBrowserCalls>,
   call: { readonly toolCallId: string; readonly input: unknown },
-  prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
+  prepareOutput: (
+    admitted: DraftPetrinautExperimentInput,
+  ) => Promise<DraftPetrinautExperimentOutput>,
 ) => {
   const issued = await browserCalls.claim({
     ...call,
@@ -795,7 +806,11 @@ const settleIssuedDraft = async (
     signal: new AbortController().signal,
   });
   try {
-    await issued.submit(await prepareOutput());
+    await issued.submit(
+      await prepareOutput(
+        draftPetrinautExperimentInputSchema.parse(issued.admittedInput),
+      ),
+    );
   } catch (error) {
     await issued.fail("failed").catch(() => {});
     throw error;
@@ -809,6 +824,24 @@ const settleIssuedDraft = async (
  * records, the active indicator and the Experiments view behave as shipped.
  * Only View experiment navigates; drafts stay in this editor's memory.
  */
+/**
+ * A draft call as the card reads it: the call as the model wrote it, which
+ * the claim checks against the issued call, and the draft parsed from it,
+ * which the card shows. Parsing converts a short element ID the model wrote
+ * to an ID of its own, so only the written call can be resolved.
+ */
+type WrittenDraft = {
+  readonly written: unknown;
+  readonly draft: DraftPetrinautExperimentInput;
+};
+
+const writtenDraftParser = {
+  parse: (value: unknown): WrittenDraft => ({
+    written: value,
+    draft: draftPetrinautExperimentInputSchema.parse(value),
+  }),
+};
+
 export const createBrunchDraftExperimentInteractiveTool = ({
   browserCalls,
   readTitle,
@@ -821,23 +854,24 @@ export const createBrunchDraftExperimentInteractiveTool = ({
   readDraftAuthority: (toolCallId: string) => Promise<string>;
 }) =>
   definePetrinautAiInteractiveTool<
-    DraftPetrinautExperimentInput,
+    WrittenDraft,
     DraftPetrinautExperimentOutput
   >({
     toolName: brunchTools.draftPetrinautExperiment,
     placement: "card",
-    inputParser: draftPetrinautExperimentInputSchema,
+    inputParser: writtenDraftParser,
     outputParser: draftPetrinautExperimentOutputSchema,
     component: (props) => (
       <WithBrunchEditorApi>
         {(api) => (
           <BrunchDraftExperimentWidget
             {...props}
+            input={props.input.draft}
             api={api}
             claimAndSubmit={(prepareOutput) =>
               settleIssuedDraft(
                 browserCalls,
-                { toolCallId: props.toolCallId, input: props.input },
+                { toolCallId: props.toolCallId, input: props.input.written },
                 prepareOutput,
               )
             }

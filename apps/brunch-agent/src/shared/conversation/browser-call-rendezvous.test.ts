@@ -375,3 +375,36 @@ it("addresses a call only through the agent that issued it, even under the same 
   expect(settleBrowserCall({ ...call, ...proof, output: {} })).toBe("settled");
   await expect(result).resolves.toMatchObject({ output: {} });
 });
+
+it("hands the claiming browser what the call's short element IDs resolved to", async () => {
+  const stop = new AbortController();
+  const call = {
+    agentName: "agent",
+    instanceId: "owner",
+    toolCallId: crypto.randomUUID(),
+    toolName: "removePlace",
+    canonicalInput: { placeId: "804f5a1e-0000-4000-8000-000000000001" },
+    binding: "document",
+    signal: stop.signal,
+  };
+  const resolvedElementIds = {
+    "804f": "804f5a1e-0000-4000-8000-000000000001",
+  };
+  const results = [
+    issueBrowserCall({ ...call, resolvedElementIds }),
+    issueBrowserCall({ ...call, toolCallId: `${call.toolCallId}-plain` }),
+  ];
+  expect(claimBrowserCall(call)).toMatchObject({
+    input: call.canonicalInput,
+    resolvedElementIds,
+  });
+  expect(
+    claimBrowserCall({ ...call, toolCallId: `${call.toolCallId}-plain` }),
+  ).not.toHaveProperty("resolvedElementIds");
+  stop.abort();
+  await Promise.all(
+    results.map((result) =>
+      expect(result).rejects.toThrow("Browser call stopped"),
+    ),
+  );
+});

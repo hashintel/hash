@@ -35,7 +35,10 @@ const arcIdsOf = (transition: NetTransition): string[] => [
 ];
 
 /** The stored IDs of the net's elements of one kind, in the root net and its components. */
-const elementIds = (net: NetStructure, kind: NetElementKind): string[] => {
+export const elementIds = (
+  net: NetStructure,
+  kind: NetElementKind,
+): string[] => {
   const nets = [net, ...(net.components ?? [])];
   switch (kind) {
     case "place":
@@ -146,3 +149,32 @@ export const addressNamesElement = (
   lookup(address).some(
     ({ kind, id }) => kind === element.kind && id === element.id,
   );
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The name of the first item of the net or its components that holds `storedId`. */
+export const nameHoldingId = (
+  net: NetStructure,
+  storedId: string,
+): string | undefined => {
+  const search = (value: unknown): string | undefined => {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = search(item);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }
+    if (!isRecord(value)) return undefined;
+    if (
+      (value.id === storedId || value.elementId === storedId) &&
+      typeof value.name === "string"
+    )
+      return value.name;
+    return search(
+      Object.values(value).filter((item) => typeof item === "object"),
+    );
+  };
+  return search(net);
+};

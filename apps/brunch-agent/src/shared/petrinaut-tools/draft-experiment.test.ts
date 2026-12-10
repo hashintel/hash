@@ -10,6 +10,8 @@ import { toPetrinautId } from "@hashintel/petrinaut-core";
 import { createDraftExperimentTool } from "./draft-experiment.ts";
 
 import type { BrowserToolExecutor } from "../conversation/browser-tool-executor.ts";
+import type { FlueLogger } from "@flue/runtime";
+import type { FlueConversationSnapshot } from "@flue/sdk";
 
 const experiment = {
   name: "Vans on the parcel route",
@@ -278,5 +280,128 @@ describe("createDraftExperimentTool", () => {
       }).run({ toolCallId: "draft-1", data: input } as never),
     ).rejects.toThrow(/Absent canonical read/u);
     expect(executeBrowserTool).not.toHaveBeenCalled();
+  });
+});
+
+describe("createDraftExperimentTool with short element IDs", () => {
+  const scenarioId = "5ce0a1e0-0000-4000-8000-000000000001";
+  const waitId = "3e7a0000-0000-4000-8000-000000000002";
+  const lateId = "1a7e0000-0000-4000-8000-000000000003";
+
+  /** A conversation that read a net with one scenario and two metrics. */
+  const history = async (): Promise<FlueConversationSnapshot> =>
+    ({
+      messages: [
+        {
+          id: "a1",
+          role: "assistant",
+          purpose: "assistant",
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolCallId: "read",
+              toolName: "readNetStructure",
+              state: "output-available",
+              input: {},
+              output: {
+                brunchBrowserResult: true,
+                output: {
+                  title: "Net",
+                  definition: {
+                    places: [],
+                    transitions: [],
+                    types: [],
+                    parameters: [],
+                    differentialEquations: [],
+                    scenarios: [{ id: scenarioId, name: "Peak" }],
+                    metrics: [
+                      { id: waitId, name: "Wait" },
+                      { id: lateId, name: "Late" },
+                    ],
+                  },
+                },
+                metadata: { documentRevision: { before: "r1" } },
+              },
+            },
+          ],
+        },
+      ],
+    }) as unknown as FlueConversationSnapshot;
+
+  const written = {
+    ...input,
+    experiment: {
+      ...experiment,
+      scenarioId: "5ce0",
+      metricIds: ["3e7a", "1a7e"],
+      execution: { ...experiment.execution, objectiveMetricId: "3e7a" },
+    },
+    unsupported: [{ ...input.unsupported[0], reportedByMetricId: "1a7e" }],
+  };
+
+  test("resolves the scenario and metrics, issues stored IDs, and records what it resolved", async () => {
+    const executeBrowserTool = vi.fn<BrowserToolExecutor>(async () => ({
+      output: { status: "drafted", summary: "Drafted.", diagnostics: [] },
+    }));
+    const tool = createDraftExperimentTool({
+      authorizeDraft: async () => {},
+      executeBrowserTool,
+      history,
+    });
+    const validated = await tool.input["~standard"].validate(written);
+    expect(validated.issues).toBeUndefined();
+    const result = await tool.run({
+      data: (validated as { value: unknown }).value as never,
+      toolCallId: "draft-1",
+      log: {
+        info: vi.fn<FlueLogger["info"]>(),
+        warn: vi.fn<FlueLogger["warn"]>(),
+        error: vi.fn<FlueLogger["error"]>(),
+      },
+    });
+    const resolvedElementIds = {
+      "5ce0": scenarioId,
+      "3e7a": waitId,
+      "1a7e": lateId,
+    };
+    expect(executeBrowserTool).toHaveBeenCalledWith({
+      toolName: brunchTools.draftPetrinautExperiment,
+      input: draftPetrinautExperimentInputSchema.parse({
+        ...input,
+        experiment: {
+          ...experiment,
+          scenarioId,
+          metricIds: [waitId, lateId],
+          execution: { ...experiment.execution, objectiveMetricId: waitId },
+        },
+        unsupported: [{ ...input.unsupported[0], reportedByMetricId: lateId }],
+      }),
+      toolCallId: "draft-1",
+      signal: undefined,
+      resolvedElementIds,
+    });
+    expect(result).toEqual({
+      output: {
+        brunchBrowserResult: true,
+        output: { status: "drafted", summary: "Drafted.", diagnostics: [] },
+        resolvedElementIds,
+      },
+      terminate: false,
+    });
+  });
+
+  test("shows the model the draft's JSON Schema unchanged", () => {
+    const tool = createDraftExperimentTool({
+      authorizeDraft: async () => {},
+      executeBrowserTool: async () => ({ output: null }),
+      history,
+    });
+    expect(
+      tool.input["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
+    ).toEqual(
+      draftPetrinautExperimentInputSchema["~standard"].jsonSchema.input({
+        target: "draft-2020-12",
+      }),
+    );
   });
 });

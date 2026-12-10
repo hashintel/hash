@@ -262,7 +262,13 @@ test("a step proposing the read beside a net read issues both to the browser, an
   expect(netClaim.toolName).toBe("petrinaut_get_net");
   const outline = {
     title: "Supply",
-    definition: { places: [] },
+    definition: {
+      places: [],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+    },
     extensions: {},
   };
   expect(

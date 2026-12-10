@@ -16,12 +16,19 @@ import {
 } from "./petrinaut-tools/petrinaut-construction.ts";
 
 import type { BrowserToolExecutor } from "./conversation/browser-tool-executor.ts";
+import type { FlueConversationSnapshot } from "@flue/sdk";
 
 /** Petrinaut's canonical tools, each executed through the browser-call rendezvous. */
 export { asyncCanonicalPetrinautTools };
 
 type SdcpnToolOptions = {
   readonly executeBrowserTool?: BrowserToolExecutor;
+  /**
+   * The conversation's canonical history. When given, the canonical tools
+   * and the experiment draft take short element IDs and resolve them from it
+   * before issuing a call.
+   */
+  readonly history?: () => Promise<FlueConversationSnapshot>;
   readonly authorizeDraft?: Parameters<
     typeof createDraftExperimentTool
   >[0]["authorizeDraft"];
@@ -43,9 +50,13 @@ export const usePetrinautTools = (options?: SdcpnToolOptions): void => {
       createDraftExperimentTool({
         authorizeDraft: options.authorizeDraft,
         executeBrowserTool: options.executeBrowserTool,
+        ...(options.history === undefined ? {} : { history: options.history }),
       }),
     );
-    for (const tool of asyncCanonicalPetrinautTools(options.executeBrowserTool))
+    for (const tool of asyncCanonicalPetrinautTools(
+      options.executeBrowserTool,
+      options.history === undefined ? {} : { history: options.history },
+    ))
       useTool(tool);
     for (const tool of netReaderTools(options.executeBrowserTool))
       useTool(tool);

@@ -383,6 +383,7 @@ __metadata:
   dependencies:
     "@aws-sdk/rds-signer": "npm:3.1117.0"
     "@earendil-works/pi-ai": "npm:1.2.0"
+    "@fast-check/vitest": "catalog:"
     "@flue/opentelemetry": "npm:2.3.0"
     "@flue/postgres": "npm:2.3.0"
     "@flue/react": "npm:2.3.0"

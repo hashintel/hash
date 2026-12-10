@@ -8,6 +8,10 @@ import {
 
 import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
 import {
+  callInputAsAdmitted,
+  recordCallElementIds,
+} from "../../client-tools/call-element-ids";
+import {
   browserExecutedTools,
   browserToolFacts,
 } from "../../petrinaut/browser-executed-tools";
@@ -34,7 +38,9 @@ type IssuedCall = {
 
 /**
  * Decides, after the claim and before `prepareInput`, whether a call may
- * start. A refused call settles with the given output and never starts.
+ * start. A refused call settles with the given output and never starts. It
+ * is handed the call as admitted: the model's input with each short element
+ * ID it wrote read as the stored ID the server resolved it to.
  */
 export type InBandBrowserCallAdmission = (
   call: IssuedCall,
@@ -122,14 +128,18 @@ export const createInBandBrowserCalls = (
       !inputParser
     )
       throw new Error("Browser call was not issued for this document.");
-    // Both sides parse, so ids compare converted whether or not the server
-    // that issued the call converts them.
+    // The model's call holds the short element IDs it wrote; the issued
+    // input holds what they resolved to. Both sides parse, so ids compare
+    // converted whether or not the server that issued the call converts them.
+    recordCallElementIds(call.toolCallId, issued.resolvedElementIds);
+    const admitted = callInputAsAdmitted(call);
     if (
-      canonicalContent(inputParser.parse(call.input)) !==
+      canonicalContent(inputParser.parse(admitted)) !==
       canonicalContent(inputParser.parse(issued.input))
     )
       throw new Error("Issued browser input does not match the admitted call.");
     const claimed = issued;
+    const admittedInput = admitted;
     const lease = setInterval(() => {
       if (call.signal.aborted) return;
       void request(`${url}/lease`, {
@@ -148,6 +158,8 @@ export const createInBandBrowserCalls = (
     let stale = false;
     return {
       input: claimed.input,
+      /** The model's input with its short element IDs resolved, as checked against `input`. */
+      admittedInput,
       prepare: () => {
         // Checked at the start of this call's document-lane turn, after the
         // same proposal's earlier changes have settled.
@@ -230,7 +242,10 @@ export const createInBandBrowserCalls = (
       let started = false;
       try {
         if (call.signal.aborted) return;
-        const admission = await input.admit(call);
+        const admission = await input.admit({
+          ...call,
+          input: issued.admittedInput,
+        });
         if (!admission.admitted) {
           await issued.submit(admission.output);
           return;

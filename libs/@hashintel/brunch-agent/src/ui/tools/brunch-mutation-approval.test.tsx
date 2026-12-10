@@ -598,6 +598,8 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     hostSave?: BrunchHostSave,
     /** The open document, as the admission reads it. */
     definition?: SDCPN,
+    /** What the call's short element IDs resolved to, issued with it. */
+    resolvedElementIds?: Record<string, string>,
   ) => {
     const posted: unknown[] = [];
     vi.stubGlobal(
@@ -614,6 +616,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
           binding: canonicalContent(binding),
           toolName,
           input,
+          ...(resolvedElementIds === undefined ? {} : { resolvedElementIds }),
         });
       }),
     );
@@ -943,6 +946,195 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     );
     expect(request).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledOnce();
+  });
+
+  describe("a call written with short element IDs", () => {
+    /** A short ID, as the server assigns one: the first characters of the stored ID. */
+    const shortIdOf = (written: string) => toPetrinautId(written).slice(0, 6);
+
+    test("waits for approval of an update that prunes, as the same call by full IDs does", async () => {
+      const written = {
+        placeId: shortIdOf("in"),
+        targetComponentId: shortIdOf("machine"),
+        update: { isPort: false },
+      };
+      const issued = {
+        placeId: toPetrinautId("in"),
+        targetComponentId: toPetrinautId("machine"),
+        update: { isPort: false },
+      };
+      const { calls, coordinator } = issuedCalls(
+        "updatePlace",
+        issued,
+        undefined,
+        netWith(wiredNet).get(),
+        {
+          [shortIdOf("in")]: toPetrinautId("in"),
+          [shortIdOf("machine")]: toPetrinautId("machine"),
+        },
+      );
+      const execute = vi.fn(async () => ({ applied: true }));
+      const run = calls.run(
+        {
+          toolCallId: "update-1",
+          toolName: "updatePlace",
+          input: written,
+          signal: new AbortController().signal,
+        },
+        execute,
+      );
+      await vi.waitFor(() =>
+        expect(coordinator.hasPending("update-1")).toBe(true),
+      );
+      expect(execute).not.toHaveBeenCalled();
+      coordinator.resolve("update-1", "allow");
+
+      await run;
+      expect(execute).toHaveBeenCalledOnce();
+    });
+
+    test("waits for approval of a removal, and its card names what it removes", async () => {
+      const net = netWith({
+        places: [{ id: "queue", name: "Queue", x: 0, y: 0 }],
+        transitions: [],
+      });
+      const written = { placeId: shortIdOf("queue") };
+      const { calls, coordinator, posted } = issuedCalls(
+        "removePlace",
+        { placeId: toPetrinautId("queue") },
+        undefined,
+        net.get(),
+        { [shortIdOf("queue")]: toPetrinautId("queue") },
+      );
+      const run = calls.run(
+        {
+          toolCallId: "remove-1",
+          toolName: "removePlace",
+          input: written,
+          signal: new AbortController().signal,
+        },
+        vi.fn(async () => ({ applied: true })),
+      );
+      await vi.waitFor(() =>
+        expect(coordinator.hasPending("remove-1")).toBe(true),
+      );
+      const ApprovalWidget = createBrunchMutationApprovalWidget(
+        coordinator,
+        "removePlace",
+      );
+      // The transcript hands the card the call as the model wrote it.
+      render(
+        <ApprovalWidget
+          input={written}
+          net={net}
+          state="awaiting"
+          submit={vi.fn()}
+          submitAndWait={vi.fn()}
+          toolCallId="remove-1"
+        />,
+      );
+      expect(screen.getByText("Remove place — Queue")).not.toBeNull();
+      coordinator.resolve("remove-1", "deny");
+
+      await run;
+      expect(posted).toEqual([
+        expect.objectContaining({
+          output: {
+            applied: false,
+            reason: "The user denied this destructive edit.",
+          },
+        }),
+      ]);
+    });
+
+    test("waits for approval of HASH's merged place update that prunes, as the same call by full IDs does", async () => {
+      const written = {
+        editor_id: hashProcessEditorId,
+        placeId: shortIdOf("in"),
+        targetComponentId: shortIdOf("machine"),
+        update: { isPort: false },
+        position: { x: 1, y: 2 },
+      };
+      const { calls, coordinator } = issuedCalls(
+        "petrinaut_update_place",
+        {
+          ...written,
+          placeId: toPetrinautId("in"),
+          targetComponentId: toPetrinautId("machine"),
+        },
+        undefined,
+        netWith(wiredNet).get(),
+        {
+          [shortIdOf("in")]: toPetrinautId("in"),
+          [shortIdOf("machine")]: toPetrinautId("machine"),
+        },
+      );
+      const execute = vi.fn(async () => ({ applied: true }));
+      const run = calls.run(
+        {
+          toolCallId: "update-1",
+          toolName: "petrinaut_update_place",
+          input: written,
+          signal: new AbortController().signal,
+        },
+        execute,
+      );
+      await vi.waitFor(() =>
+        expect(coordinator.hasPending("update-1")).toBe(true),
+      );
+      expect(execute).not.toHaveBeenCalled();
+      coordinator.resolve("update-1", "allow");
+
+      await run;
+      expect(execute).toHaveBeenCalledOnce();
+    });
+
+    test("names what HASH's removal removes on its card", async () => {
+      const net = netWith({
+        places: [{ id: "queue", name: "Queue", x: 0, y: 0 }],
+        transitions: [],
+      });
+      const written = {
+        editor_id: hashProcessEditorId,
+        placeId: shortIdOf("queue"),
+      };
+      const { calls, coordinator } = issuedCalls(
+        "petrinaut_remove_place",
+        { ...written, placeId: toPetrinautId("queue") },
+        undefined,
+        net.get(),
+        { [shortIdOf("queue")]: toPetrinautId("queue") },
+      );
+      const run = calls.run(
+        {
+          toolCallId: "remove-hash",
+          toolName: "petrinaut_remove_place",
+          input: written,
+          signal: new AbortController().signal,
+        },
+        vi.fn(async () => ({ applied: true })),
+      );
+      await vi.waitFor(() =>
+        expect(coordinator.hasPending("remove-hash")).toBe(true),
+      );
+      const ApprovalWidget = createBrunchMutationApprovalWidget(
+        coordinator,
+        "petrinaut_remove_place",
+      );
+      render(
+        <ApprovalWidget
+          input={written}
+          net={net}
+          state="awaiting"
+          submit={vi.fn()}
+          submitAndWait={vi.fn()}
+          toolCallId="remove-hash"
+        />,
+      );
+      expect(screen.getByText("Remove place — Queue")).not.toBeNull();
+      coordinator.resolve("remove-hash", "deny");
+      await run;
+    });
   });
 
   describe("an update of a port or a component instance", () => {

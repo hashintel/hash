@@ -8,6 +8,7 @@ import {
   setNetTitleToolName,
 } from "@hashintel/petrinaut-core";
 
+import { callInputAsAdmitted } from "../../../../client-tools/call-element-ids";
 import {
   hashPetrinautPrimaryOperation,
   hashPetrinautTools,
@@ -223,7 +224,15 @@ const summarizeHashPetrinautCall = (
   }
   try {
     const summaries = hashPetrinautTools[toolName]
-      .parseCall(part.input)
+      // As admitted: a short element ID the model wrote names the element
+      // it resolved to, not an ID of its own.
+      .parseCall(
+        callInputAsAdmitted({
+          toolCallId: part.toolCallId ?? "",
+          toolName,
+          input: part.input,
+        }),
+      )
       .calls.map((call) => summarizePetrinautAiToolCall(call, context));
     const [first] = summaries;
     if (first === undefined || summaries.length === 1) {
@@ -337,7 +346,13 @@ export const getToolSummaryFromPart = (
     return summarizePetrinautAiToolCall(
       {
         toolName: toolName as never,
-        input: part.input as never,
+        // As admitted: a short element ID the model wrote names the element
+        // it resolved to, not an ID of its own.
+        input: callInputAsAdmitted({
+          toolCallId: part.toolCallId ?? "",
+          toolName,
+          input: part.input,
+        }) as never,
       },
       { wording: succeeded ? "result" : "action" },
     );

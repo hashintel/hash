@@ -152,7 +152,7 @@ test("a hydrated draft that another panel's stream delivered is never claimed he
   expect(claim).not.toHaveBeenCalled();
 });
 
-test("a draft this panel's stream delivers is claimed here", async () => {
+test("a draft this panel's stream delivers is claimed here, with the call as the model wrote it", async () => {
   const { claim } = await openDraftPanel({
     sendMessages: () =>
       Promise.resolve(
@@ -184,7 +184,12 @@ test("a draft this panel's stream delivers is claimed here", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await vi.waitFor(() =>
     expect(claim).toHaveBeenCalledWith(
-      expect.objectContaining({ toolCallId: "draft-this-panel" }),
+      // As written: the claim resolves short element IDs only in the
+      // written call, never in the card's parsed draft.
+      expect.objectContaining({
+        toolCallId: "draft-this-panel",
+        input: draftInput,
+      }),
     ),
   );
 });

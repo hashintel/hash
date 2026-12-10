@@ -8,6 +8,8 @@ import * as v from "valibot";
 
 import { browserToolResultSchema } from "./browser-tool-result";
 
+import type { ResolvedElementIds } from "../petrinaut/resolved-element-ids";
+
 /** Why a claimed call ended without a result: never started, refused as stale, or failed. */
 const browserCallFailureDispositions = [
   "unstarted",
@@ -27,6 +29,12 @@ export interface BrowserCallClaim {
   readonly input: unknown;
   /** The document revision the model last saw; a change from any other is refused. */
   readonly expectedRevision?: string;
+  /**
+   * What the model's short element IDs resolved to. The issued input holds
+   * the stored IDs; the browser applies this map to the model's own call
+   * before comparing the two.
+   */
+  readonly resolvedElementIds?: ResolvedElementIds;
 }
 
 export const browserCallLeaseBodySchema = v.object({
