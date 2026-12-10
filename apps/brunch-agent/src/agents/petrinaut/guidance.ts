@@ -1,5 +1,8 @@
 import { useInstruction, useModel, useSkill, useTool } from "@flue/runtime";
 
+import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
+
+import { latestNetDefinition } from "../../shared/conversation/net-changes.ts";
 import { shortElementIdsIn } from "../../shared/conversation/short-element-ids.ts";
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
 import { createLedgerTools } from "../shared/ledger-tools.ts";
@@ -46,6 +49,12 @@ export const useGuidance = (
   useSkill(petrinaut);
   for (const tool of createLedgerTools(readHistory, undefined, undefined, {
     shortElementIdsOf: shortElementIdsIn,
+    latestNetOf: (snapshot) => {
+      // A stored view can list its components under `subnets`: it is read
+      // the way a file is, as `query_basis` reads it.
+      const latest = latestNetDefinition(snapshot);
+      return latest && migrateLegacyComponentKeys(latest.definition);
+    },
   }))
     useTool(tool);
   useTool(createOfferAnswersTool(readHistory));
