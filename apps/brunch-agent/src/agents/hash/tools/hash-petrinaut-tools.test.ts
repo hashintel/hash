@@ -80,7 +80,7 @@ const editor = { editor_id: hashProcessEditorId };
 const runTool = async (
   toolName: HashPetrinautToolName,
   written: unknown,
-  readHistory = vi.fn(history),
+  readHistory = vi.fn<typeof history>(history),
 ) => {
   const issued: Parameters<BrowserToolExecutor>[0][] = [];
   const execute: BrowserToolExecutor = async (call) => {
@@ -326,7 +326,7 @@ describe("HASH's Petrinaut tools taking short element IDs", () => {
   );
 
   test("refuses a call naming another editor before reading history or issuing it", async () => {
-    const readHistory = vi.fn(history);
+    const readHistory = vi.fn<typeof history>(history);
     await expect(
       runTool(
         "petrinaut_remove_place",

@@ -201,8 +201,8 @@ const mountHashAgent = async (history: FlueConversationSnapshot) => {
   mounted.agentStart.length = 0;
   mounted.projections.length = 0;
   mounted.tools.clear();
-  const { HashAgent } = await import("./agent.ts");
-  HashAgent({ id: crypto.randomUUID() });
+  const { HashAgent: renderAgent } = await import("./agent.ts");
+  renderAgent({ id: crypto.randomUUID() });
   const [projection] = mounted.projections as ContextProjection[];
   if (!projection) throw new Error("No context projection was mounted.");
   const tool = (name: string): MountedTool => {
@@ -340,7 +340,7 @@ describe("the HASH agent's projection", () => {
           .replaceAll(queue, "804f")
           .replaceAll(serve, "622c")
           .replaceAll(done, "804f9"),
-      ),
+      ) as unknown,
     });
     // The note is the projection's without short IDs, at the same place.
     const withoutShortIds = withPetrinautVersionLoadNotes(
@@ -382,9 +382,10 @@ describe("the HASH agent's Ledger tools and ledger_query_basis", () => {
     const hashSchema = toJsonSchema(
       tool(brunchTools.ledgerQueryBasis).input as v.GenericSchema,
     );
-    const { PetrinautAgent } = await import("../petrinaut/agent.ts");
+    const { PetrinautAgent: renderPetrinautAgent } =
+      await import("../petrinaut/agent.ts");
     mounted.tools.clear();
-    PetrinautAgent({ id: "petrinaut" });
+    renderPetrinautAgent({ id: "petrinaut" });
     const petrinautSchema = toJsonSchema(
       (mounted.tools.get(brunchTools.queryBasis) as MountedTool)
         .input as v.GenericSchema,
