@@ -194,3 +194,51 @@ test("a turn that already holds the report gives nothing", () => {
   ).toBeUndefined();
   expect(signal.type).toBe(brunchSignals.unexplainedChanges);
 });
+
+test("a type element a receipt counted under its type is not given again; one added after the commit is", () => {
+  const withOrder = (elementNames: string[]) => ({
+    ...netWith([]),
+    types: [
+      {
+        id: "order",
+        name: "Order",
+        elements: elementNames.map((name) => ({
+          elementId: name,
+          name,
+          type: "real",
+        })),
+      },
+    ],
+  });
+  const typed = [
+    netRead("r1", netWith([])),
+    netChange("add-order", "addType", "r1", "r2", withOrder(["size"])),
+  ];
+  const before = [...opening, assistant("assistant-1", typed)];
+  const commit = recordedCommit(before, "ledger-1");
+  expect(commit.output).toMatchObject({
+    unexplainedChanges: [
+      { kind: "type", id: "order", change: "added", typeElements: 1 },
+    ],
+  });
+  const committed = [...opening, assistant("assistant-1", [...typed, commit])];
+  expect(turnEndUnexplainedChanges({ messages: committed })).toBeUndefined();
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [
+          ...typed,
+          commit,
+          netChange(
+            "add-weight",
+            "addTypeElement",
+            "r2",
+            "r3",
+            withOrder(["size", "weight"]),
+          ),
+        ]),
+      ],
+    }),
+  ).toEqual([{ kind: "type", id: "order", name: "Order", typeElements: 1 }]);
+});

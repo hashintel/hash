@@ -83,17 +83,15 @@ test("a reflection naming a transition names its arcs", () => {
   ).toEqual([arc.id]);
 });
 
-test("a reflection naming a type doesn't name its type elements", () => {
+test("a reflection naming a type names its type elements", () => {
   const order = { kind: "type", id: "order" } as const;
+  const size = changed({ kind: "typeElement", id: "size" }, "user-1", {
+    parent: order,
+  });
+  expect(namedIds([size], [reflection("user-1", [order])])).toEqual(["size"]);
+  // A reflection naming another type names none of this type's elements.
   expect(
-    namedIds(
-      [
-        changed({ kind: "typeElement", id: "size" }, "user-1", {
-          parent: order,
-        }),
-      ],
-      [reflection("user-1", [order])],
-    ),
+    namedIds([size], [reflection("user-1", [{ kind: "type", id: "other" }])]),
   ).toEqual([]);
 });
 
@@ -120,6 +118,33 @@ test("a change with no element is unexplained", () => {
   });
   expect(coverage.named).toEqual([]);
   expect(coverage.unexplained).toHaveLength(1);
+});
+
+test("the list counts type elements under their type, which carries no change when listed only for them", () => {
+  const order = { kind: "type", id: "order", name: "Order" } as const;
+  const element = (id: string, change: "added" | "removed") =>
+    changed({ kind: "typeElement", id }, "user-1", { parent: order, change });
+  expect(
+    unexplainedChangesOf([
+      element("size", "added"),
+      element("weight", "added"),
+      element("size", "removed"),
+    ]),
+  ).toEqual([{ kind: "type", id: "order", name: "Order", typeElements: 2 }]);
+  expect(
+    unexplainedChangesOf([
+      changed(order, "user-1", { name: "Order" }),
+      element("size", "added"),
+    ]),
+  ).toEqual([
+    {
+      kind: "type",
+      id: "order",
+      name: "Order",
+      change: "added",
+      typeElements: 1,
+    },
+  ]);
 });
 
 test("the list counts arcs under their transition and gives a call with no element by its operation", () => {
