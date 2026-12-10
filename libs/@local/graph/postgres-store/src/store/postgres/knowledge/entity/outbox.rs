@@ -5,7 +5,7 @@ use core::{error::Error, num::NonZero};
 use bytes::{BufMut as _, BytesMut};
 use error_stack::{Report, ResultExt as _};
 use futures::{Stream, StreamExt as _, TryFutureExt as _};
-use hash_graph_store::error::QueryError;
+use hash_graph_store::error::{QueryError, UpdateError};
 use hash_graph_temporal_versioning::{DecisionTime, Timestamp, TransactionTime};
 use postgres_types::{FromSql, IsNull, ToSql, Type, to_sql_checked};
 use tokio_postgres::{GenericClient as _, Row};
@@ -206,6 +206,130 @@ where
             row.and_then(|row| decode_event(&row))
                 .map_err(|error| Report::new(error).change_context(QueryError))
         })
+    }
+
+    /// Returns the cursor of the last event `relay` has published, or [`None`] if it has stored
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// - if the cursor could not be read
+    /// - if the cursor names a transaction that this database cluster has not reached. Transaction
+    ///   ids belong to one cluster, so a cursor that a dump or logical replication copied into
+    ///   another cluster can lie ahead of the events recorded there, and reading from it would skip
+    ///   them. A copied cursor is only told apart while it lies ahead: once the cluster has reached
+    ///   its transaction id, the cursor is taken for one of the cluster's own.
+    #[tracing::instrument(level = "debug", skip(self))]
+    pub async fn entity_outbox_cursor(
+        &self,
+        relay: &str,
+    ) -> Result<Option<EntityOutboxCursor>, Report<QueryError>> {
+        let row = self
+            .as_client()
+            .query_opt(
+                "SELECT transaction_id,
+                        ordinal,
+                        transaction_id < pg_snapshot_xmax(pg_current_snapshot())
+                 FROM entity_outbox_cursor
+                 WHERE relay = $1",
+                &[&relay],
+            )
+            .instrument(tracing::info_span!(
+                "SELECT entity outbox cursor",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .change_context(QueryError)?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let (cursor, reached) = (|| {
+            Ok((
+                EntityOutboxCursor {
+                    transaction_id: row.try_get(0)?,
+                    ordinal: row.try_get(1)?,
+                },
+                row.try_get::<_, bool>(2)?,
+            ))
+        })()
+        .map_err(|error: tokio_postgres::Error| Report::new(error).change_context(QueryError))?;
+        if !reached {
+            return Err(Report::new(QueryError).attach(format!(
+                "the cursor of relay `{relay}` names transaction {}, which this database cluster \
+                 has not reached",
+                cursor.transaction_id.get()
+            )));
+        }
+        Ok(Some(cursor))
+    }
+
+    /// Stores `cursor` as the cursor of the last event `relay` has published.
+    ///
+    /// # Errors
+    ///
+    /// - if the cursor could not be stored
+    #[tracing::instrument(level = "debug", skip(self))]
+    pub async fn store_entity_outbox_cursor(
+        &self,
+        relay: &str,
+        cursor: EntityOutboxCursor,
+    ) -> Result<(), Report<UpdateError>> {
+        self.as_client()
+            .execute(
+                "
+                INSERT INTO entity_outbox_cursor (relay, transaction_id, ordinal)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (relay) DO UPDATE
+                SET transaction_id = excluded.transaction_id,
+                    ordinal = excluded.ordinal;",
+                &[&relay, &cursor.transaction_id, &cursor.ordinal],
+            )
+            .instrument(tracing::info_span!(
+                "UPSERT entity outbox cursor",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .change_context(UpdateError)?;
+
+        Ok(())
+    }
+
+    /// Tries to become the only connection that publishes the outbox as `relay`.
+    ///
+    /// Returns `false` if another connection holds that role. The role is a session-level advisory
+    /// lock: the database releases it when the connection of this store closes, also when the
+    /// process holding it dies.
+    ///
+    /// # Errors
+    ///
+    /// - if the lock could not be requested
+    #[tracing::instrument(level = "debug", skip(self))]
+    pub async fn try_lock_entity_outbox_relay(
+        &self,
+        relay: &str,
+    ) -> Result<bool, Report<QueryError>> {
+        self.as_client()
+            .query_one(
+                "SELECT pg_try_advisory_lock(
+                    'entity_outbox_cursor'::regclass::oid::integer,
+                    hashtext($1)
+                 )",
+                &[&relay],
+            )
+            .instrument(tracing::info_span!(
+                "LOCK entity outbox relay",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .and_then(|row| row.try_get(0))
+            .change_context(QueryError)
     }
 }
 
