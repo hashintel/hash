@@ -2,7 +2,7 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { ModelMarkdown } from "./model-markdown";
+import { Markdown } from "./markdown";
 
 import type * as PeleLazy from "pele/lazy";
 
@@ -45,9 +45,7 @@ const drawnSvg = async (container: HTMLElement) => {
 
 describe("mermaid diagrams", () => {
   test("draws a valid diagram as an SVG", async () => {
-    const { container } = render(
-      <ModelMarkdown>{fence(validSource)}</ModelMarkdown>,
-    );
+    const { container } = render(<Markdown>{fence(validSource)}</Markdown>);
 
     const svg = await drawnSvg(container);
     expect(svg.textContent).toContain("Order placed");
@@ -58,7 +56,7 @@ describe("mermaid diagrams", () => {
   test("a malformed source while streaming shows a placeholder and no error", async () => {
     const callsBefore = drawCalls.count;
     const { container } = render(
-      <ModelMarkdown isStreaming>{fence(malformedSource)}</ModelMarkdown>,
+      <Markdown isStreaming>{fence(malformedSource)}</Markdown>,
     );
     await waitFor(() => expect(drawCalls.count).toBeGreaterThan(callsBefore));
     // Let the failed draw land.
@@ -73,14 +71,14 @@ describe("mermaid diagrams", () => {
 
   test("a half-written source while streaming keeps the last good diagram", async () => {
     const { container, rerender } = render(
-      <ModelMarkdown isStreaming>{fence(validSource)}</ModelMarkdown>,
+      <Markdown isStreaming>{fence(validSource)}</Markdown>,
     );
     await drawnSvg(container);
 
     rerender(
-      <ModelMarkdown isStreaming>
+      <Markdown isStreaming>
         {`${fence(validSource).slice(0, -4)}\n  C --> D[`}
-      </ModelMarkdown>,
+      </Markdown>,
     );
     await waitFor(() => expect(diagramState(container)).toBe("stale"));
     // Let the failed draw land.
@@ -96,9 +94,9 @@ describe("mermaid diagrams", () => {
 
   test("a malformed source once settled shows its source as code and Pele's message", async () => {
     const { container, rerender } = render(
-      <ModelMarkdown isStreaming>{fence(malformedSource)}</ModelMarkdown>,
+      <Markdown isStreaming>{fence(malformedSource)}</Markdown>,
     );
-    rerender(<ModelMarkdown>{fence(malformedSource)}</ModelMarkdown>);
+    rerender(<Markdown>{fence(malformedSource)}</Markdown>);
 
     await waitFor(() => expect(diagramState(container)).toBe("failed"));
     expect(container.querySelector("pre > code")?.textContent).toBe(
@@ -111,9 +109,7 @@ describe("mermaid diagrams", () => {
 
   test("a settled failure shows Pele's message as text, never as markup", async () => {
     const source = "flowchart TD\n  A --> <img src=x onerror=alert(1)>";
-    const { container } = render(
-      <ModelMarkdown>{fence(source)}</ModelMarkdown>,
-    );
+    const { container } = render(<Markdown>{fence(source)}</Markdown>);
 
     await waitFor(() => expect(diagramState(container)).toBe("failed"));
     const failed = container.querySelector("[data-diagram='failed']")!;
@@ -125,14 +121,12 @@ describe("mermaid diagrams", () => {
 
   test("a settled diagram is not drawn again on re-render", async () => {
     const markdown = fence(validSource);
-    const { container, rerender } = render(
-      <ModelMarkdown>{markdown}</ModelMarkdown>,
-    );
+    const { container, rerender } = render(<Markdown>{markdown}</Markdown>);
     await drawnSvg(container);
     const callsWhenSettled = drawCalls.count;
 
-    rerender(<ModelMarkdown>{markdown}</ModelMarkdown>);
-    rerender(<ModelMarkdown>{markdown}</ModelMarkdown>);
+    rerender(<Markdown>{markdown}</Markdown>);
+    rerender(<Markdown>{markdown}</Markdown>);
 
     expect(drawCalls.count).toBe(callsWhenSettled);
     expect(diagramState(container)).toBe("drawn");
@@ -141,12 +135,12 @@ describe("mermaid diagrams", () => {
   test("settling a streamed diagram does not draw it again", async () => {
     const markdown = fence(validSource);
     const { container, rerender } = render(
-      <ModelMarkdown isStreaming>{markdown}</ModelMarkdown>,
+      <Markdown isStreaming>{markdown}</Markdown>,
     );
     await drawnSvg(container);
     const callsWhenDrawn = drawCalls.count;
 
-    rerender(<ModelMarkdown>{markdown}</ModelMarkdown>);
+    rerender(<Markdown>{markdown}</Markdown>);
 
     expect(drawCalls.count).toBe(callsWhenDrawn);
     expect(diagramState(container)).toBe("drawn");
@@ -154,11 +148,11 @@ describe("mermaid diagrams", () => {
 
   test("a diagram mounted again once Pele has loaded draws without the placeholder", async () => {
     const markdown = fence(validSource);
-    const first = render(<ModelMarkdown isStreaming>{markdown}</ModelMarkdown>);
+    const first = render(<Markdown isStreaming>{markdown}</Markdown>);
     await drawnSvg(first.container);
     first.unmount();
 
-    const { container } = render(<ModelMarkdown>{markdown}</ModelMarkdown>);
+    const { container } = render(<Markdown>{markdown}</Markdown>);
 
     expect(diagramState(container)).toBe("drawn");
     expect(container.textContent).not.toContain("Drawing diagram");
@@ -262,9 +256,9 @@ describe("mermaid diagrams", () => {
       ],
     ])("draws %s with nothing live in it", async (_label, source) => {
       const { container, rerender } = render(
-        <ModelMarkdown isStreaming>{fence(source)}</ModelMarkdown>,
+        <Markdown isStreaming>{fence(source)}</Markdown>,
       );
-      rerender(<ModelMarkdown>{fence(source)}</ModelMarkdown>);
+      rerender(<Markdown>{fence(source)}</Markdown>);
 
       await waitFor(() => expect(diagramState(container)).toBe("drawn"));
       expectInert(container);
@@ -319,9 +313,9 @@ describe("mermaid diagrams", () => {
       "draws %s with nothing live in it, or not at all",
       async (_label, source) => {
         const { container, rerender } = render(
-          <ModelMarkdown isStreaming>{fence(source)}</ModelMarkdown>,
+          <Markdown isStreaming>{fence(source)}</Markdown>,
         );
-        rerender(<ModelMarkdown>{fence(source)}</ModelMarkdown>);
+        rerender(<Markdown>{fence(source)}</Markdown>);
 
         await waitFor(() =>
           expect(["drawn", "failed"]).toContain(diagramState(container)),
@@ -346,11 +340,11 @@ describe("mermaid diagrams", () => {
 
     test("draws a plain style and link style", async () => {
       const { container } = render(
-        <ModelMarkdown>
+        <Markdown>
           {fence(
             "flowchart TD\n  A --> B\n  style A fill:#f9f,stroke:#333\n  linkStyle 0 stroke:#f00,stroke-width:4px",
           )}
-        </ModelMarkdown>,
+        </Markdown>,
       );
 
       const svg = await drawnSvg(container);

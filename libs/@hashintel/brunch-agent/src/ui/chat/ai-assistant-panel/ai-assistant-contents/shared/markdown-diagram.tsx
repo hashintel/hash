@@ -13,7 +13,7 @@ import type { RenderOptions } from "pele/lazy";
  * fails to draw shows its error only once the reply has settled: while it
  * streams, a failure is usually a line the model hasn't finished.
  */
-export const ModelMarkdownStreamingContext = createContext(false);
+export const MarkdownStreamingContext = createContext(false);
 
 type Pele = typeof import("pele/lazy");
 
@@ -110,8 +110,8 @@ const withOutcome = (
  * message beneath. Pele escapes the source's text, so its SVG goes into the
  * page as markup.
  */
-export const ModelMarkdownDiagram = ({ code }: { code: string }) => {
-  const isStreaming = use(ModelMarkdownStreamingContext);
+export const MarkdownDiagram = ({ code }: { code: string }) => {
+  const isStreaming = use(MarkdownStreamingContext);
   const [{ outcome, lastSvg }, setDrawing] = useState(() =>
     withOutcome({}, drawLoaded(code)),
   );

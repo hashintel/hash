@@ -1,7 +1,7 @@
 import { isValidElement, useEffect, useMemo, useState } from "react";
 
+import { MarkdownDiagram } from "./markdown-diagram";
 import { markdownCodeTokenStyle } from "./markdown-style";
-import { ModelMarkdownDiagram } from "./model-markdown-diagram";
 
 import type { HighlightCode } from "./code-highlighter";
 
@@ -62,7 +62,7 @@ type CodeElementProps = {
  * A fenced code block. Streamdown hands `pre` its `code` element. A
  * `mermaid` block draws as a diagram; any other draws as code.
  */
-export const ModelMarkdownCodeBlock = ({
+export const MarkdownCodeBlock = ({
   node: _node,
   children,
   ...props
@@ -81,7 +81,7 @@ export const ModelMarkdownCodeBlock = ({
   }
 
   if (language === "mermaid") {
-    return <ModelMarkdownDiagram code={code} />;
+    return <MarkdownDiagram code={code} />;
   }
 
   return <HighlightedCode {...props} code={code} language={language} />;

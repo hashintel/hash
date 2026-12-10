@@ -2,7 +2,7 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { ModelMarkdown } from "./model-markdown";
+import { Markdown } from "./markdown";
 
 import type * as PeleLazy from "pele/lazy";
 
@@ -20,18 +20,16 @@ afterEach(cleanup);
 
 test("Pele loads only once a reply has a mermaid block", async () => {
   const { container, rerender } = render(
-    <ModelMarkdown>
+    <Markdown>
       {"# Plan\n\n```ts\nconst a = 1;\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |"}
-    </ModelMarkdown>,
+    </Markdown>,
   );
   await waitFor(() =>
     expect(container.querySelector("pre > code span[style]")).not.toBeNull(),
   );
   expect(peleLoads.count).toBe(0);
 
-  rerender(
-    <ModelMarkdown>{"```mermaid\nflowchart TD\n  A --> B\n```"}</ModelMarkdown>,
-  );
+  rerender(<Markdown>{"```mermaid\nflowchart TD\n  A --> B\n```"}</Markdown>);
   await waitFor(() =>
     expect(
       container.querySelector("[data-diagram='drawn'] > svg"),

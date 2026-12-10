@@ -2,7 +2,7 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { ModelMarkdown } from "./model-markdown";
+import { Markdown } from "./markdown";
 
 const loadAttempts = vi.hoisted(() => ({ count: 0 }));
 
@@ -19,9 +19,7 @@ test("a code block stays plain text when highlighting fails to load", async () =
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
   const { container } = render(
-    <ModelMarkdown>
-      {"```ts\nconst a = 1;\n```\n\n```py\nx = 1\n```"}
-    </ModelMarkdown>,
+    <Markdown>{"```ts\nconst a = 1;\n```\n\n```py\nx = 1\n```"}</Markdown>,
   );
   await waitFor(() => expect(consoleError).toHaveBeenCalled());
 

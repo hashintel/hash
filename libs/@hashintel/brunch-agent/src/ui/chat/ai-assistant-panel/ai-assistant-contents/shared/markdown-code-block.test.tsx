@@ -2,8 +2,8 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { ModelMarkdown } from "./model-markdown";
-import { ModelMarkdownCodeBlock } from "./model-markdown-code-block";
+import { Markdown } from "./markdown";
+import { MarkdownCodeBlock } from "./markdown-code-block";
 
 import type * as CodeHighlighter from "./code-highlighter";
 
@@ -41,9 +41,9 @@ const colouredTokens = (container: HTMLElement) =>
 describe("highlighted code blocks", () => {
   test("colours tokens and keeps each line on its own line", async () => {
     const { container } = render(
-      <ModelMarkdown>
+      <Markdown>
         {"```ts\nconst a = 1;\nconst b = 2;\n\nconst c = 3;\n```"}
-      </ModelMarkdown>,
+      </Markdown>,
     );
     await waitFor(() =>
       expect(tokenSpans(container).length).toBeGreaterThan(0),
@@ -88,7 +88,7 @@ describe("highlighted code blocks", () => {
     ["TS", "const a = 1;"],
   ])("colours a %s block", async (language, code) => {
     const { container } = render(
-      <ModelMarkdown>{`\`\`\`${language}\n${code}\n\`\`\``}</ModelMarkdown>,
+      <Markdown>{`\`\`\`${language}\n${code}\n\`\`\``}</Markdown>,
     );
     await waitFor(() =>
       expect(colouredTokens(container).length).toBeGreaterThan(0),
@@ -98,11 +98,11 @@ describe("highlighted code blocks", () => {
 
   test("draws an unknown language as plain text", async () => {
     const { container } = render(
-      <ModelMarkdown>
+      <Markdown>
         {
           "```ts\nlet x;\n```\n\n```klingon\nqapla'\n```\n\n```rust\nfn main() {}\n```\n\n```\nno lang\n```"
         }
-      </ModelMarkdown>,
+      </Markdown>,
     );
     await waitFor(() =>
       expect(tokenSpans(container).length).toBeGreaterThan(0),
@@ -119,11 +119,11 @@ describe("highlighted code blocks", () => {
 
   test("model text in a code block never becomes markup", async () => {
     const { container } = render(
-      <ModelMarkdown>
+      <Markdown>
         {
           '```html\n<img src=x onerror="alert(1)"><script>alert(2)</script>\n```'
         }
-      </ModelMarkdown>,
+      </Markdown>,
     );
     await waitFor(() =>
       expect(tokenSpans(container).length).toBeGreaterThan(0),
@@ -136,9 +136,9 @@ describe("highlighted code blocks", () => {
 
   test("keeps only a plain language word in the code's class", async () => {
     const { container } = render(
-      <ModelMarkdown>
+      <Markdown>
         {'```ts\nlet x;\n```\n\n```js" onclick="x\nlet y;\n```'}
-      </ModelMarkdown>,
+      </Markdown>,
     );
     await waitFor(() =>
       expect(tokenSpans(container).length).toBeGreaterThan(0),
@@ -158,9 +158,7 @@ describe("highlighted code blocks", () => {
 
   test("highlights an unclosed fence while streaming", async () => {
     const { container } = render(
-      <ModelMarkdown isStreaming>
-        {"```ts\nconst a = 1;\nconst b"}
-      </ModelMarkdown>,
+      <Markdown isStreaming>{"```ts\nconst a = 1;\nconst b"}</Markdown>,
     );
     await waitFor(() =>
       expect(tokenSpans(container).length).toBeGreaterThan(0),
@@ -172,16 +170,14 @@ describe("highlighted code blocks", () => {
 
   test("a settled block is not tokenised again on re-render", async () => {
     const markdown = "```ts\nconst a = 1;\n```";
-    const { container, rerender } = render(
-      <ModelMarkdown>{markdown}</ModelMarkdown>,
-    );
+    const { container, rerender } = render(<Markdown>{markdown}</Markdown>);
     await waitFor(() =>
       expect(tokenSpans(container).length).toBeGreaterThan(0),
     );
     const callsWhenSettled = highlightCalls.count;
 
-    rerender(<ModelMarkdown>{markdown}</ModelMarkdown>);
-    rerender(<ModelMarkdown>{markdown}</ModelMarkdown>);
+    rerender(<Markdown>{markdown}</Markdown>);
+    rerender(<Markdown>{markdown}</Markdown>);
 
     expect(highlightCalls.count).toBe(callsWhenSettled);
     expect(tokenSpans(container).length).toBeGreaterThan(0);
@@ -189,9 +185,9 @@ describe("highlighted code blocks", () => {
 
   test("the block itself re-tokenises only when its code or language changes", async () => {
     const block = (code: string, language: string) => (
-      <ModelMarkdownCodeBlock>
+      <MarkdownCodeBlock>
         <code className={`language-${language}`}>{code}</code>
-      </ModelMarkdownCodeBlock>
+      </MarkdownCodeBlock>
     );
     const { container, rerender } = render(block("let a;", "ts"));
     await waitFor(() =>

@@ -1,12 +1,12 @@
 import { Streamdown, type StreamdownProps } from "streamdown";
 
+import { MarkdownCodeBlock } from "./markdown-code-block";
+import { MarkdownStreamingContext } from "./markdown-diagram";
 import {
   markdownRootStyle,
   markdownTableWrapperStyle,
   markdownVisuallyHiddenStyle,
 } from "./markdown-style";
-import { ModelMarkdownCodeBlock } from "./model-markdown-code-block";
-import { ModelMarkdownStreamingContext } from "./model-markdown-diagram";
 
 const linkProtocols = new Set(["https:", "http:", "mailto:"]);
 
@@ -15,7 +15,7 @@ const linkProtocols = new Set(["https:", "http:", "mailto:"]);
  * `mailto:` URL. Relative and protocol-relative URLs are dropped too, so
  * model text cannot point at a host through the page's own origin rules.
  */
-export const modelMarkdownUrlTransform = (url: string): string => {
+export const markdownUrlTransform = (url: string): string => {
   if (!URL.canParse(url)) {
     return "";
   }
@@ -32,7 +32,7 @@ const disallowedElements = ["img"];
  */
 const rehypePlugins: NonNullable<StreamdownProps["rehypePlugins"]> = [];
 
-const ModelMarkdownTable = ({
+const MarkdownTable = ({
   node: _node,
   ...props
 }: StreamdownComponentProps<"table">) => (
@@ -45,7 +45,7 @@ const ModelMarkdownTable = ({
  * A link whose URL was dropped draws as its text alone: an `<a>` with an
  * empty `href` would still look like a link and point at the current page.
  */
-const ModelMarkdownLink = ({
+const MarkdownLink = ({
   node: _node,
   href,
   children,
@@ -63,7 +63,7 @@ const ModelMarkdownLink = ({
  * GFM marks the "Footnotes" label above a reply's footnotes `sr-only`, a
  * Tailwind class the hosts don't ship; it is hidden here instead.
  */
-const ModelMarkdownHeading2 = ({
+const MarkdownHeading2 = ({
   node: _node,
   className,
   children,
@@ -90,11 +90,11 @@ type StreamdownComponentProps<Tag extends keyof React.JSX.IntrinsicElements> =
  * highlighted tokens inside once the highlighter loads.
  */
 const components: NonNullable<StreamdownProps["components"]> = {
-  a: ModelMarkdownLink,
+  a: MarkdownLink,
   blockquote: "blockquote",
   code: "code",
   h1: "h1",
-  h2: ModelMarkdownHeading2,
+  h2: MarkdownHeading2,
   h3: "h3",
   h4: "h4",
   h5: "h5",
@@ -103,12 +103,12 @@ const components: NonNullable<StreamdownProps["components"]> = {
   li: "li",
   ol: "ol",
   p: "p",
-  pre: ModelMarkdownCodeBlock,
+  pre: MarkdownCodeBlock,
   section: "section",
   strong: "strong",
   sub: "sub",
   sup: "sup",
-  table: ModelMarkdownTable,
+  table: MarkdownTable,
   tbody: "tbody",
   td: "td",
   th: "th",
@@ -127,14 +127,14 @@ const components: NonNullable<StreamdownProps["components"]> = {
  * settled reply renders exactly the text it ends with. A `mermaid` block
  * draws as a diagram, which shows an error only once the reply has settled.
  */
-export const ModelMarkdown = ({
+export const Markdown = ({
   children,
   isStreaming = false,
 }: {
   children: string;
   isStreaming?: boolean;
 }) => (
-  <ModelMarkdownStreamingContext value={isStreaming}>
+  <MarkdownStreamingContext value={isStreaming}>
     <Streamdown
       className={markdownRootStyle}
       components={components}
@@ -142,9 +142,9 @@ export const ModelMarkdown = ({
       isAnimating={isStreaming}
       parseIncompleteMarkdown={isStreaming}
       rehypePlugins={rehypePlugins}
-      urlTransform={modelMarkdownUrlTransform}
+      urlTransform={markdownUrlTransform}
     >
       {children}
     </Streamdown>
-  </ModelMarkdownStreamingContext>
+  </MarkdownStreamingContext>
 );
