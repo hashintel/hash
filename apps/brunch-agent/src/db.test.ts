@@ -10,11 +10,8 @@ const telemetry = vi.hoisted(() => ({
 }));
 
 vi.mock("./server/telemetry-bootstrap.ts", () => ({
-  shutdownBrunchTelemetry: telemetry.shutdown,
-}));
-vi.mock("./server/telemetry.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./server/telemetry.ts")>()),
   flushBrunchTelemetry: telemetry.flush,
+  shutdownBrunchTelemetry: telemetry.shutdown,
 }));
 
 afterEach(() => {

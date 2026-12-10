@@ -2,12 +2,7 @@ import { connect } from "node:net";
 
 import { createOpenTelemetryInstrumentation } from "@flue/opentelemetry";
 import { instrument } from "@flue/runtime";
-import {
-  metrics,
-  ProxyTracerProvider,
-  SpanStatusCode,
-  trace,
-} from "@opentelemetry/api";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 
 import {
   createHttpInstrumentation,
@@ -29,7 +24,9 @@ interface TelemetryDependencies {
  * process through the same providers.
  *
  * Disposal runs Flue first and the exporters last, so Flue's final spans are
- * flushed rather than dropped.
+ * flushed rather than dropped. `flush` sends what the exporters hold and
+ * leaves them running; without a collector there are none, and it has nothing
+ * to send.
  */
 export function createBrunchTelemetryInstrumentation(
   environment: NodeJS.ProcessEnv = process.env,
@@ -64,6 +61,9 @@ export function createBrunchTelemetryInstrumentation(
     async dispose(): Promise<void> {
       flueInstrumentation.dispose();
       await setup?.shutdown();
+    },
+    async flush(): Promise<void> {
+      await setup?.flush();
     },
   };
 }
@@ -125,38 +125,19 @@ export const withReachableCollector = async (
   return rest;
 };
 
-interface FlushableProvider {
-  forceFlush(): Promise<void>;
-}
-
-const isFlushable = (provider: object): provider is FlushableProvider =>
-  "forceFlush" in provider && typeof provider.forceFlush === "function";
-
-/**
- * Send the spans and metrics recorded so far without shutting the exporters
- * down, so a development server whose app reloads keeps exporting after the
- * old store closes. The shared setup exposes only `shutdown`, so this reaches
- * the providers through the OpenTelemetry globals it registered them with.
- * Log records are not reached: their global lives in a package this app does
- * not depend on. With no providers registered, it does nothing.
- */
-export const flushBrunchTelemetry = async (): Promise<void> => {
-  const tracerProvider = trace.getTracerProvider();
-  const providers: object[] = [
-    tracerProvider instanceof ProxyTracerProvider
-      ? tracerProvider.getDelegate()
-      : tracerProvider,
-    metrics.getMeterProvider(),
-  ];
-  await Promise.all(
-    providers.filter(isFlushable).map((provider) => provider.forceFlush()),
+/** Installs Brunch's telemetry into Flue; `shutdown` disposes it, `flush` sends what it holds. */
+export const installBrunchTelemetry = async (): Promise<{
+  readonly shutdown: () => Promise<void>;
+  readonly flush: () => Promise<void>;
+}> => {
+  const instrumentation = createBrunchTelemetryInstrumentation(
+    await withReachableCollector(),
   );
+  return {
+    shutdown: instrument(instrumentation),
+    flush: () => instrumentation.flush(),
+  };
 };
-
-export const installBrunchTelemetry = async (): Promise<() => Promise<void>> =>
-  instrument(
-    createBrunchTelemetryInstrumentation(await withReachableCollector()),
-  );
 
 /** The machine-readable code Node, TLS, and `pg` attach to their errors, if any. */
 export const errorCode = (error: unknown): string | undefined =>
