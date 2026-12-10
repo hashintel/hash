@@ -1,4 +1,10 @@
-import { MessagePrimitive, useAui, useAuiState } from "@assistant-ui/react";
+import {
+  AuiIf,
+  ErrorPrimitive,
+  MessagePrimitive,
+  useAui,
+  useAuiState,
+} from "@assistant-ui/react";
 import { use, useEffect, useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
@@ -21,7 +27,6 @@ import {
   answerFinished,
   answersOf,
   isActive,
-  isFailed,
   isPlaceholder,
   isStopped,
   tailStatusOf,
@@ -219,10 +224,6 @@ const AssistantMessage = () => {
   const content = useAuiState((state) => state.message.content);
   const active = useAuiState((state) => isActive(state.message.status));
   const stopped = useAuiState((state) => isStopped(state.message.status));
-  const failed = useAuiState((state) => isFailed(state.message.status));
-  const noReply = useAuiState(
-    (state) => state.message.metadata.custom.noReply === true,
-  );
   const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
   const textIndices = content.flatMap((part, index) =>
     part.type === "text" ? [index] : [],
@@ -265,18 +266,27 @@ const AssistantMessage = () => {
           </div>
         )}
         {hostPiece("after-answer")}
-        {stopped && <div className={endingNoteStyle}>Response stopped</div>}
-        {failed && <div className={endingNoteStyle}>Response failed</div>}
+        <AuiIf condition={(state) => isStopped(state.message.status)}>
+          <div className={endingNoteStyle}>Response stopped</div>
+        </AuiIf>
+        <MessagePrimitive.Error>
+          <ErrorPrimitive.Root className={endingNoteStyle}>
+            {/* The view carries no error text, so the note says Brunch's own words. */}
+            <ErrorPrimitive.Message>Response failed</ErrorPrimitive.Message>
+          </ErrorPrimitive.Root>
+        </MessagePrimitive.Error>
         <AnswerTailStatus />
         {answerFinished(content) && (
           <AnswerActions messageId={messageId} answer={textOf(content)} />
         )}
       </MessagePrimitive.Root>
-      {noReply && (
+      <AuiIf
+        condition={(state) => state.message.metadata.custom.noReply === true}
+      >
         <div className={endingNoteStyle} role="status">
           No reply received
         </div>
-      )}
+      </AuiIf>
     </>
   );
 };
