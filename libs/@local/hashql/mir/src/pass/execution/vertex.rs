@@ -63,7 +63,7 @@ impl VertexType {
         let opaque = peel(env, decl.r#type, 0)?;
 
         match opaque.name.as_constant()? {
-            sym::path::Entity::CONST => Some(Self::Entity),
+            sym::path::graph::types::knowledge::entity::Entity::CONST => Some(Self::Entity),
             _ => None,
         }
     }

@@ -268,14 +268,14 @@ impl<'heap> Symbol<'heap> {
     }
 }
 
-impl From<ConstantSymbol> for Symbol<'_> {
+const impl From<ConstantSymbol> for Symbol<'_> {
     #[inline]
     fn from(value: ConstantSymbol) -> Self {
         Self::from_constant(value)
     }
 }
 
-impl AsRef<Self> for Symbol<'_> {
+const impl AsRef<Self> for Symbol<'_> {
     #[inline]
     fn as_ref(&self) -> &Self {
         self
@@ -311,6 +311,11 @@ impl Display for Symbol<'_> {
         Display::fmt(self.as_str(), fmt)
     }
 }
+
+const _: () = {
+    assert!(size_of::<Symbol>() == size_of::<usize>());
+    assert!(size_of::<Option<Symbol>>() == size_of::<usize>());
+};
 
 /// A named identifier in HashQL with source location information.
 ///
@@ -395,10 +400,37 @@ impl Display for Ident<'_> {
     }
 }
 
-const _: () = {
-    assert!(size_of::<Symbol>() == size_of::<usize>());
-    assert!(size_of::<Option<Symbol>>() == size_of::<usize>());
-};
+/// Spells a path as an array of [`ConstantSymbol`]s, one per segment.
+///
+/// Each `::`-separated segment `name` expands to `sym::name::CONST`. The array is a constant
+/// expression, and it is usable as a pattern as well.
+///
+/// # Example
+///
+/// ```
+/// # use core::assert_matches;
+/// use hashql_core::symbol::{T, sym};
+///
+/// let path = [sym::core::CONST, sym::math::CONST, sym::add::CONST];
+///
+/// assert_eq!(path, T![::core::math::add]);
+/// assert_matches!(path, T![::core::math::add]);
+/// assert_matches!(path, T![::core::cmp::eq]);
+/// ```
+#[expect(
+    clippy::min_ident_chars,
+    reason = "single-letter macro, read as part of the path it spells"
+)]
+#[macro_export]
+macro_rules! T {
+    [:: $($segment:ident)::+] => {
+        [
+            $($crate::symbol::sym::$segment::CONST),+
+        ]
+    };
+}
+
+pub use T;
 
 #[cfg(test)]
 mod tests {

@@ -21,11 +21,9 @@ const SEED_STRIDE: u64 = 0x9E37_79B9_7F4A_7C15;
 const STATIC_MIX: u64 = 0xC0AC_29B7_C97C_50DD;
 const STATIC_MIX_ALT: u64 = 0x3F84_D5B5_B547_0917;
 const SCRAMBLE_MIX: u64 = 0x243F_6A88_85A3_08D3;
-/// Seeds tried for one bucket count before the table doubles.
-///
-/// Each seed costs one hash per symbol at compile time. The share of seeds that fit grows quickly
-/// with the bucket count, and doubling the table early costs less than a long search for a seed
-/// that fits the smaller one.
+
+// We keep the attempts deliberately small, so that compile times are low. We double a bit more
+// aggressively early, which is considered fine.
 const MAX_PACK_ATTEMPTS: u64 = 64;
 
 // see: https://github.com/orlp/foldhash/blob/77d8e3dae0d43abe65753e888b9e74efbe4ee3f7/src/lib.rs#L143
@@ -188,8 +186,8 @@ const fn try_pack_table(
         let mut previous = 0;
         while previous < lane {
             if ((existing_tags >> (previous * 16)) as u16) == tag16 {
-                // Under every seed, a value listed twice hashes to one bucket and one tag, and no
-                // table holds it. Different values that collide under this seed need another one.
+                // we need to make sure that duplicates are tested on creation, otherwise we loop
+                // forever
                 let other = symbols[indices[bucket][previous] as usize];
                 assert!(
                     !other.as_bytes().eq(symbols[symbol_index].as_bytes()),
@@ -220,9 +218,8 @@ const fn build_static_table(symbols: &[&str]) -> StaticTable {
         "define_symbols! supports at most 65535 constant symbols"
     );
 
-    // A seed fits only when no bucket receives more symbols than its four lanes hold. Starting
-    // with at least one bucket per symbol keeps such seeds common. At two symbols per bucket they
-    // are too rare to search for.
+    // start with ~1 bucket per symbol, at two per bucket they become too rare to search for during
+    // comp time (although it would be more ideal re: space)
     let mut num_buckets = symbols.len().max(16).next_power_of_two();
     let mut counts = Vec::new();
     let mut tags = Vec::new();

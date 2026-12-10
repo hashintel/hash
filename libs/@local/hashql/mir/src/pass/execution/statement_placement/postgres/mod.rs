@@ -169,11 +169,6 @@ fn is_equality_safe_operand<'heap, A: Allocator>(
 ///
 /// For unions and intersections, checks all variant pairs against the other operand.
 ///
-/// Operands of the same type are walked like any other pair, because a shared type does not
-/// give the values a shared representation. `?` and a union of a dict and a struct both admit a
-/// struct on one side and a dict on the other. Those collide in jsonb while the interpreter tells
-/// them apart.
-///
 /// Uses a [`RecursionBoundary`] to detect cycles in recursive types. When a type pair is
 /// encountered again during traversal, the recursive structure is the same on both sides,
 /// so equality is safe.
@@ -183,6 +178,8 @@ fn is_equality_safe<'heap, A: Allocator>(
     lhs: TypeId,
     rhs: TypeId,
 ) -> bool {
+    // unlike the type system we cannot return early on types that are identical, as they may have
+    // components that are unsupported when doing equality.
     let lhs = Peel::semantic(env, lhs);
     let rhs = Peel::semantic(env, rhs);
 

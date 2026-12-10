@@ -4,72 +4,31 @@
 //! leaves out an absent field and an empty list, and it writes entity IDs and timestamps as
 //! strings. A HashQL value is read back by its type alone: a struct takes an object with exactly
 //! its fields, and an enum is a union that takes the first variant an object fits. The
-//! expressions built here produce that form from the stored one, as a `tstzrange` is decomposed
-//! into the fields of an interval.
+//! expressions built here produce that form from the stored one.
 
-use alloc::borrow::Cow;
 use core::alloc::Allocator;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, ColumnName, ColumnReference, Constant, Expression, FromItem, Identifier, OrderByClause,
-    PostgresType, SelectExpression, SimpleSelect, SortBy, TableName, TableReference,
+    self, ColumnName, Constant, Expression, FromItem, Identifier, OrderByClause, PostgresType,
+    SelectExpression, SimpleSelect, SortBy, TableName, TableReference,
 };
-use hash_graph_store::filter::PathToken;
 use hashql_core::{
     symbol::{Symbol, sym},
     value::{Primitive, String},
 };
 
+use super::{object, optional};
 use crate::postgres::DatabaseContext;
 
-/// Reads `key` of a stored object as `jsonb`, `NULL` when the store left the key out.
-fn field(object: &Expression, key: &'static str) -> Expression {
-    Expression::Function(query::Function::JsonExtract(
-        Box::new(object.clone()),
-        PathToken::Field(Cow::Borrowed(key)),
-    ))
-}
-
-/// Reads `key` of a stored object as text, `NULL` when the store left the key out.
-fn text(object: &Expression, key: &'static str) -> Expression {
-    Expression::Function(query::Function::JsonExtractAsText(
-        Box::new(object.clone()),
-        PathToken::Field(Cow::Borrowed(key)),
-    ))
-}
-
-/// A string the store writes, as a text parameter.
+/// Allocates a text parameter for a string the store writes.
 fn stored<A: Allocator>(db: &mut DatabaseContext<'_, A>, value: Symbol<'static>) -> Expression {
     db.parameters
         .primitive(Primitive::String(String::new(value)))
         .to_expr()
 }
 
-/// Builds a `jsonb` object under HashQL field names.
-///
-/// An SQL `NULL` value becomes JSON `null`, which an optional field reads as `None`.
-fn object<A: Allocator, const N: usize>(
-    db: &mut DatabaseContext<'_, A>,
-    fields: [(Symbol<'static>, Expression); N],
-) -> Expression {
-    Expression::Function(query::Function::JsonBuildObject(
-        fields
-            .into_iter()
-            .map(|(name, value)| (db.parameters.symbol(name).to_expr(), value))
-            .collect(),
-    ))
-}
-
 const fn empty_list() -> Expression {
     Expression::Function(query::Function::JsonBuildArray(Vec::new()))
-}
-
-/// Yields `NULL` where `stored` is `NULL`, and `value` otherwise.
-fn optional(stored: Expression, value: Expression) -> Expression {
-    Expression::CaseWhen {
-        conditions: vec![(stored.is_null(), Expression::Constant(Constant::Null))],
-        else_result: Some(Box::new(value)),
-    }
 }
 
 /// Reads a timestamp stored as an RFC 3339 string under `key`, as epoch milliseconds.
@@ -82,9 +41,12 @@ pub(super) fn eval_jsonb_timestamp_as_epoch_ms(
     key: &'static str,
 ) -> Expression {
     // Group the extraction so the cast applies to its result rather than to the key literal.
-    Expression::Function(query::Function::ExtractEpochMs(Box::new(
-        text(object, key).grouped().cast(PostgresType::TimestampTz),
-    )))
+    object
+        .clone()
+        .json_extract_as_text(key)
+        .grouped()
+        .cast(PostgresType::TimestampTz)
+        .extract_epoch_ms()
 }
 
 /// Builds the representation of an enum variant without fields, `{"<key>": null}`.
@@ -95,20 +57,19 @@ fn unit_variant<A: Allocator>(db: &mut DatabaseContext<'_, A>, key: Symbol<'stat
 /// Selects the representation of an enum by the tag the store wrote.
 ///
 /// Produces `CASE WHEN <tag> = <stored> THEN <variant> ... END`. A tag that names none of
-/// `variants` yields `NULL`. No variant decodes from it, and the read fails rather than passing
-/// the value off as another variant.
+/// `variants` yields `NULL`. No variant decodes from `NULL`, and the read fails instead of
+/// reporting another variant.
 fn tagged<A: Allocator, const N: usize>(
     db: &mut DatabaseContext<'_, A>,
     tag: &Expression,
     variants: [(Symbol<'static>, Expression); N],
 ) -> Expression {
-    Expression::CaseWhen {
-        conditions: variants
+    Expression::case_when(
+        variants
             .into_iter()
-            .map(|(name, variant)| (tag.clone().equal(stored(db, name)), variant))
-            .collect(),
-        else_result: None,
-    }
+            .map(|(name, variant)| (tag.clone().equal(stored(db, name)), variant)),
+        None,
+    )
 }
 
 /// Selects the representation of an enum of variants without fields.
@@ -129,14 +90,17 @@ pub(super) fn eval_origin_type<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     provenance: &Expression,
 ) -> Expression {
-    let origin = field(provenance, "origin");
+    let origin = provenance.clone().json_extract("origin");
 
     // The store leaves `stepIds` out when a flow names no step.
     let flow = object(
         db,
         [(
             sym::step_ids,
-            field(&origin, "stepIds").coalesce(empty_list()),
+            origin
+                .clone()
+                .json_extract("stepIds")
+                .coalesce(empty_list()),
         )],
     );
     let variants = [
@@ -152,12 +116,11 @@ pub(super) fn eval_origin_type<A: Allocator>(
         (sym::external, unit_variant(db, sym::external)),
     ];
 
-    tagged(db, &text(&origin, "type"), variants)
+    tagged(db, &origin.json_extract_as_text("type"), variants)
 }
 
-/// Reads `key` of the `origin` of a stored edition provenance, `NULL` when the store left it out.
 pub(super) fn eval_origin_field(provenance: &Expression, key: &'static str) -> Expression {
-    field(&field(provenance, "origin"), key)
+    provenance.clone().json_extract("origin").json_extract(key)
 }
 
 /// Splits a stored entity ID into the fields of an `EntityId`.
@@ -190,9 +153,12 @@ fn eval_location<A: Allocator>(
     object(
         db,
         [
-            (sym::name, field(location, "name")),
-            (sym::uri, field(location, "uri")),
-            (sym::description, field(location, "description")),
+            (sym::name, location.clone().json_extract("name")),
+            (sym::uri, location.clone().json_extract("uri")),
+            (
+                sym::description,
+                location.clone().json_extract("description"),
+            ),
         ],
     )
 }
@@ -200,7 +166,7 @@ fn eval_location<A: Allocator>(
 fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expression) -> Expression {
     let r#type = unit_enum(
         db,
-        &text(source, "type"),
+        &source.clone().json_extract_as_text("type"),
         [
             (sym::webpage, sym::webpage),
             (sym::document, sym::document),
@@ -208,10 +174,10 @@ fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expressio
         ],
     );
 
-    let entity_id = text(source, "entityId");
+    let entity_id = source.clone().json_extract_as_text("entityId");
     let entity_id = optional(entity_id.clone(), eval_entity_id(db, entity_id));
 
-    let location = field(source, "location");
+    let location = source.clone().json_extract("location");
     let location = optional(location.clone(), eval_location(db, &location));
 
     object(
@@ -222,7 +188,10 @@ fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expressio
             // The store leaves `authors` out when the list is empty.
             (
                 sym::authors,
-                field(source, "authors").coalesce(empty_list()),
+                source
+                    .clone()
+                    .json_extract("authors")
+                    .coalesce(empty_list()),
             ),
             (sym::location, location),
             (
@@ -264,13 +233,13 @@ pub(super) fn eval_sources<A: Allocator>(
     let ordinality = ColumnName::from(Identifier::from("ordinality"));
 
     let column = |name: &ColumnName<'static>| {
-        Expression::ColumnReference(ColumnReference {
-            correlation: Some(TableReference {
+        Expression::column(
+            TableReference {
                 schema: None,
                 name: alias.clone(),
-            }),
-            name: name.clone(),
-        })
+            },
+            name.clone(),
+        )
     };
 
     let elements = Expression::Function(query::Function::ArrayAgg {
@@ -284,7 +253,9 @@ pub(super) fn eval_sources<A: Allocator>(
         ))])
         .from(FromItem::Function {
             lateral: false,
-            function: query::Function::JsonArrayElements(Box::new(field(provenance, "sources"))),
+            function: query::Function::JsonArrayElements(Box::new(
+                provenance.clone().json_extract("sources"),
+            )),
             with_ordinality: true,
             alias: Some(alias.clone()),
             column_aliases: vec![value, ordinality],
@@ -298,9 +269,9 @@ pub(super) fn eval_sources<A: Allocator>(
 
 /// Rebuilds the stored `PropertyProvenance` of a link endpoint.
 ///
-/// `edge` is a column the join always fills for an edge, and the result is `NULL` where it is:
-/// the entity is no link. The provenance column of an edge may itself be `NULL`, which the store
-/// reads as no sources.
+/// `edge` is a column that the join fills for every edge. Where `edge` is `NULL` the entity is no
+/// link, and the result is `NULL`. The provenance column of an edge may itself be `NULL`, which the
+/// store reads as no sources.
 pub(super) fn eval_property_provenance<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     edge: Expression,
@@ -318,7 +289,7 @@ pub(super) fn eval_actor_type<A: Allocator>(
 ) -> Expression {
     unit_enum(
         db,
-        &text(provenance, "actorType"),
+        &provenance.clone().json_extract_as_text("actorType"),
         [
             (sym::user, sym::user),
             (sym::machine, sym::machine),

@@ -5,7 +5,7 @@ use hashql_core::{
     id::IdVec,
     intern::Interned,
     span::{SpanId, Spanned},
-    symbol::{ConstantSymbol, sym},
+    symbol::{ConstantSymbol, T, sym},
     r#type::{TypeBuilder, TypeId},
 };
 use hashql_hir::{node::HirId, path::QualifiedPath};
@@ -32,27 +32,6 @@ use crate::{
     def::{DefId, DefIdVec},
     reify::unwrap_closure_type,
 };
-
-/// Constructs a path array of [`ConstantSymbol`]s.
-///
-/// Each `::`-separated segment maps to `sym::<segment>::CONST`.
-///
-/// These examples use `ignore` because the macro is private to this module.
-///
-/// ```ignore
-/// // Expands to [sym::core::CONST, sym::math::CONST, sym::add::CONST].
-/// T![::core::math::add]
-/// // Expands to [sym::core::CONST, sym::cmp::CONST, sym::eq::CONST].
-/// T![::core::cmp::eq]
-/// ```
-#[expect(clippy::min_ident_chars)]
-macro_rules! T {
-    [:: $($segment:ident)::+] => {
-        [
-            $(::hashql_core::symbol::sym::$segment::CONST),+
-        ]
-    };
-}
 
 const MAX_LENGTH: usize = 3;
 
@@ -248,21 +227,21 @@ impl<S: Allocator> Synthetics<S> {
             // graph syntactic forms (not first-classable)
             &T![::graph::head::entities] => {
                 diagnostics.push(
-                    intrinsic_not_first_class(hir_id.span, sym::path::graph_head_entities)
+                    intrinsic_not_first_class(hir_id.span, sym::path::graph::head::entities)
                         .generalize(),
                 );
                 None
             }
             &T![::graph::body::filter] => {
                 diagnostics.push(
-                    intrinsic_not_first_class(hir_id.span, sym::path::graph_body_filter)
+                    intrinsic_not_first_class(hir_id.span, sym::path::graph::body::filter)
                         .generalize(),
                 );
                 None
             }
             &T![::graph::tail::collect] => {
                 diagnostics.push(
-                    intrinsic_not_first_class(hir_id.span, sym::path::graph_tail_collect)
+                    intrinsic_not_first_class(hir_id.span, sym::path::graph::tail::collect)
                         .generalize(),
                 );
                 None

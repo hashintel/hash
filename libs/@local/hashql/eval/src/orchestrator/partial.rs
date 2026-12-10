@@ -204,12 +204,14 @@ impl<'heap, A: Allocator> Hydrated<Value<'heap, A>, ()> {
     ) {
         let value = match self {
             Self::Skipped => return,
-            Self::Null(()) => {
-                Value::Opaque(Opaque::new(sym::path::None, Rc::new_in(Value::Unit, alloc)))
-            }
-            Self::Value(value) => {
-                Value::Opaque(Opaque::new(sym::path::Some, Rc::new_in(value, alloc)))
-            }
+            Self::Null(()) => Value::Opaque(Opaque::new(
+                sym::path::core::option::None,
+                Rc::new_in(Value::Unit, alloc),
+            )),
+            Self::Value(value) => Value::Opaque(Opaque::new(
+                sym::path::core::option::Some,
+                Rc::new_in(value, alloc),
+            )),
         };
 
         builder.push(field, value);
@@ -245,7 +247,7 @@ impl<'heap, A: Allocator> PartialEncodings<'heap, A> {
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
         Value::Opaque(Opaque::new(
-            sym::path::EntityEncodings,
+            sym::path::graph::types::knowledge::entity::EntityEncodings,
             Rc::new_in(value, alloc),
         ))
     }
@@ -281,13 +283,16 @@ impl<'heap, A: Allocator> PartialLinkEntityId<'heap, A> {
         builder.push(
             sym::draft_id,
             Value::Opaque(Opaque::new(
-                sym::path::None,
+                sym::path::core::option::None,
                 Rc::new_in(Value::Unit, alloc.clone()),
             )),
         );
 
         let inner = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
-        Value::Opaque(Opaque::new(sym::path::EntityId, Rc::new_in(inner, alloc)))
+        Value::Opaque(Opaque::new(
+            sym::path::graph::types::knowledge::entity::EntityId,
+            Rc::new_in(inner, alloc),
+        ))
     }
 }
 
@@ -302,8 +307,8 @@ impl<A: Allocator> Default for PartialLinkEntityId<'_, A> {
 
 /// Partial representation of `OriginProvenance`.
 ///
-/// Every field but `type` holds an `Option` value decoded against its type, so absence is a
-/// `None` value rather than [`Hydrated::Null`].
+/// Every schema field except `type` is an `Option`. Each is decoded against that type and held as
+/// [`Required`], an absent one as its `None` value.
 pub(crate) struct PartialOriginProvenance<'heap, A: Allocator> {
     pub r#type: Required<Value<'heap, A>>,
     pub id: Required<Value<'heap, A>>,
@@ -337,7 +342,7 @@ impl<'heap, A: Allocator> PartialOriginProvenance<'heap, A> {
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
 
         Value::Opaque(Opaque::new(
-            sym::path::OriginProvenance,
+            sym::path::graph::types::provenance::OriginProvenance,
             Rc::new_in(value, alloc),
         ))
     }
@@ -381,7 +386,7 @@ impl<'heap, A: Allocator> PartialProvidedProvenance<'heap, A> {
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
 
         Value::Opaque(Opaque::new(
-            sym::path::ProvidedEntityEditionProvenance,
+            sym::path::graph::types::knowledge::entity::ProvidedEntityEditionProvenance,
             Rc::new_in(value, alloc),
         ))
     }
@@ -399,8 +404,8 @@ impl<A: Allocator> Default for PartialProvidedProvenance<'_, A> {
 
 /// Partial representation of `EntityEditionProvenance`.
 ///
-/// `archived_by_id` and `created_from_draft_id` hold `Option` values decoded against their
-/// types, so absence is a `None` value rather than [`Hydrated::Null`].
+/// Schema fields `archived_by_id` and `created_from_draft_id` are `Option`s. Each is decoded
+/// against that type and held as [`Required`], an absent one as its `None` value.
 pub(crate) struct PartialEditionProvenance<'heap, A: Allocator> {
     pub created_by_id: Required<Value<'heap, A>>,
     pub archived_by_id: Required<Value<'heap, A>>,
@@ -427,7 +432,7 @@ impl<'heap, A: Allocator> PartialEditionProvenance<'heap, A> {
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
 
         Value::Opaque(Opaque::new(
-            sym::path::EntityEditionProvenance,
+            sym::path::graph::types::knowledge::entity::EntityEditionProvenance,
             Rc::new_in(value, alloc),
         ))
     }
@@ -446,8 +451,8 @@ impl<A: Allocator> Default for PartialEditionProvenance<'_, A> {
 
 /// Partial representation of `EntityProvenance`.
 ///
-/// The first-non-draft timestamps and `deletion` hold `Option` values decoded against their
-/// schema types, so absence is a `None` value rather than [`Hydrated::Null`].
+/// The first-non-draft timestamps and `deletion` are `Option`s in the schema. Each is decoded
+/// against that type and held as [`Required`], an absent one as its `None` value.
 pub(crate) struct PartialProvenance<'heap, A: Allocator> {
     pub created_by_id: Required<Value<'heap, A>>,
     pub created_at_transaction_time: Required<Value<'heap, A>>,
@@ -484,7 +489,7 @@ impl<'heap, A: Allocator> PartialProvenance<'heap, A> {
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
 
         Value::Opaque(Opaque::new(
-            sym::path::EntityProvenance,
+            sym::path::graph::types::knowledge::entity::EntityProvenance,
             Rc::new_in(value, alloc),
         ))
     }
@@ -523,7 +528,7 @@ impl<'heap, A: Allocator> PartialTemporalVersioning<'heap, A> {
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
         Value::Opaque(Opaque::new(
-            sym::path::TemporalMetadata,
+            sym::path::graph::types::knowledge::entity::TemporalMetadata,
             Rc::new_in(value, alloc),
         ))
     }
@@ -562,7 +567,10 @@ impl<'heap, A: Allocator> PartialEntityId<'heap, A> {
             .finish_in(&mut builder, sym::draft_id, alloc.clone());
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
-        Value::Opaque(Opaque::new(sym::path::EntityId, Rc::new_in(value, alloc)))
+        Value::Opaque(Opaque::new(
+            sym::path::graph::types::knowledge::entity::EntityId,
+            Rc::new_in(value, alloc),
+        ))
     }
 }
 
@@ -597,7 +605,10 @@ impl<'heap, A: Allocator> PartialRecordId<'heap, A> {
         self.edition_id.finish_in(&mut builder, sym::edition_id);
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
-        Value::Opaque(Opaque::new(sym::path::RecordId, Rc::new_in(value, alloc)))
+        Value::Opaque(Opaque::new(
+            sym::path::graph::types::knowledge::entity::RecordId,
+            Rc::new_in(value, alloc),
+        ))
     }
 }
 
@@ -655,7 +666,10 @@ impl<'heap, A: Allocator> PartialLinkData<'heap, A> {
             .finish_in(&mut builder, sym::right_entity_provenance);
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
-        Value::Opaque(Opaque::new(sym::path::LinkData, Rc::new_in(value, alloc)))
+        Value::Opaque(Opaque::new(
+            sym::path::graph::types::knowledge::entity::LinkData,
+            Rc::new_in(value, alloc),
+        ))
     }
 
     const fn has_value(&self) -> bool {
@@ -736,7 +750,7 @@ impl<'heap, A: Allocator> PartialMetadata<'heap, A> {
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
         Value::Opaque(Opaque::new(
-            sym::path::EntityMetadata,
+            sym::path::graph::types::knowledge::entity::EntityMetadata,
             Rc::new_in(value, alloc),
         ))
     }
@@ -757,10 +771,6 @@ impl<A: Allocator> Default for PartialMetadata<'_, A> {
     }
 }
 
-/// Reads a nullable confidence column as the `Confidence` it stores, or `None` for `NULL`.
-///
-/// The column holds the bare number, and the field of the entity is an `Option<Confidence>`. The
-/// newtype is added here, and `Some` when the partial entity is finished.
 fn confidence<'heap, A: Allocator + Clone>(
     env: &Environment<'heap>,
     decoder: &Decoder<'_, 'heap, A>,
@@ -771,13 +781,13 @@ fn confidence<'heap, A: Allocator + Clone>(
         .try_get(column.index)
         .map_err(|source| BridgeError::RowHydration { column, source })?;
 
+    // the column holds the bare number, the `Option` is added once the `Optional` field is finished
     let r#type = entity::confidence(&TypeBuilder::synthetic(env));
     value
         .map(|value| decoder.try_decode(r#type, (&serde_json::Value::from(value)).into(), column))
         .transpose()
 }
 
-/// Reads a `jsonb` column that is `NULL` where the store holds no value, as JSON `null`.
 fn nullable_json<'heap>(
     row: &Row,
     column: Indexed<ColumnDescriptor>,
@@ -786,7 +796,7 @@ fn nullable_json<'heap>(
         .try_get(column.index)
         .map_err(|source| BridgeError::RowHydration { column, source })?;
 
-    Ok(value.unwrap_or_default())
+    Ok(value.unwrap_or(serde_json::Value::Null))
 }
 
 /// Partial representation of `Entity<T>`.
@@ -825,7 +835,10 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
             .finish_in(&mut builder, sym::encodings);
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
-        Value::Opaque(Opaque::new(sym::path::Entity, Rc::new_in(value, alloc)))
+        Value::Opaque(Opaque::new(
+            sym::path::graph::types::knowledge::entity::Entity,
+            Rc::new_in(value, alloc),
+        ))
     }
 
     #[expect(clippy::too_many_lines)]

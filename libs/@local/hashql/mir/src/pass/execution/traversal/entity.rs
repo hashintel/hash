@@ -31,7 +31,6 @@ macro_rules! sym {
     };
 }
 
-/// Builds the field path of `metadata.provenance.edition.provided`, followed by the given fields.
 macro_rules! provided {
     ($($field:ident),*) => {
         &[
@@ -108,8 +107,8 @@ pub enum EntityPath {
     /// `metadata.provenance.deletion`: the `entity_ids.deleted_*` columns, `None` while they
     /// are `NULL`.
     ///
-    /// The deletion tombstone is assembled from its three columns. No path addresses them on
-    /// their own, because `deletion` is an `Option` and a projection cannot reach through it.
+    /// No path addresses the three columns on their own, because `deletion` is an `Option` and a
+    /// projection cannot reach through it.
     ProvenanceDeletion,
     /// `metadata.provenance.edition`: composite of [`EditionCreatedById`] +
     /// [`EditionArchivedById`] + [`EditionCreatedFromDraftId`] + [`EditionProvided`].
@@ -213,7 +212,7 @@ pub(crate) struct TransferCostConfig {
     /// Size of the `sources` list of the `PropertyProvenance` JSONB on entity edges
     /// (`entity_edge.provenance`).
     ///
-    /// Incoming edges are always empty; outgoing edges carry the caller-provided provenance,
+    /// Incoming edges are always empty. Outgoing edges carry the caller-provided provenance,
     /// typically 0-1 sources.
     pub edge_provenance_size: InformationRange,
     /// Divisor for estimating property metadata size from properties size.
@@ -461,9 +460,7 @@ impl EntityPath {
     /// Types are constructed from the canonical factory functions in the standard library,
     /// ensuring they match the definitions registered by the module system.
     ///
-    /// The type is the one the standard library's `Entity` has at [`Self::field_path`], where an
-    /// `Option` on the way stands for the value it holds. [`DraftId`](Self::DraftId) alone resolves
-    /// to the type of a draft ID that is present, without the `Option` of its field.
+    /// The type is the type of the field at [`Self::field_path`] in the standard library's `Entity`. An `Option` between the root and the field is read as the value it holds, as for the paths below `link_data`. [`DraftId`](Self::DraftId) alone also resolves without the `Option` of its own field.
     pub fn resolve_type(self, env: &Environment<'_>) -> Option<TypeId> {
         use hashql_core::module::std_lib::{
             core::option::types as option,
@@ -526,7 +523,7 @@ impl EntityPath {
             Self::EditionProvided => entity::provided_entity_edition_provenance(&ty, None),
             Self::ProvidedSources => ty.list(provenance::source_provenance(&ty, None)),
             Self::ProvidedActorType => actor::actor_type(&ty),
-            Self::ProvidedOrigin => provenance::origin_provenance(&ty),
+            Self::ProvidedOrigin => provenance::origin_provenance(&ty, None),
             Self::OriginType => provenance::origin_type(&ty),
             Self::OriginId
             | Self::OriginVersion
@@ -800,34 +797,17 @@ impl EntityPath {
             Self::Vectors => config.embedding_size,
 
             // Composites: sum of leaf children
-            Self::RecordId => InformationRange::value(InformationUnit::new(4)),
-            Self::EntityId => InformationRange::value(InformationUnit::new(3)),
-            Self::TemporalVersioning => InformationRange::value(InformationUnit::new(4)),
-            Self::ProvenanceEdition => {
-                let mut size = Self::EditionCreatedById.estimate_size(config);
-                size += Self::EditionArchivedById.estimate_size(config);
-                size += Self::EditionCreatedFromDraftId.estimate_size(config);
-                size += Self::EditionProvided.estimate_size(config);
-                size
-            }
-            Self::EditionProvided => {
-                let mut size = Self::ProvidedSources.estimate_size(config);
-                size += Self::ProvidedActorType.estimate_size(config);
-                size += Self::ProvidedOrigin.estimate_size(config);
-                size
-            }
-            Self::ProvidedOrigin => {
-                let mut size = Self::OriginType.estimate_size(config);
-                size += Self::OriginId.estimate_size(config);
-                size += Self::OriginVersion.estimate_size(config);
-                size += Self::OriginSemanticVersion.estimate_size(config);
-                size += Self::OriginEnvironment.estimate_size(config);
-                size += Self::OriginDeviceId.estimate_size(config);
-                size += Self::OriginSessionId.estimate_size(config);
-                size += Self::OriginApiKeyPublicId.estimate_size(config);
-                size += Self::OriginUserAgent.estimate_size(config);
-                size
-            }
+            Self::RecordId
+            | Self::EntityId
+            | Self::TemporalVersioning
+            | Self::ProvenanceEdition
+            | Self::EditionProvided
+            | Self::ProvidedOrigin => self
+                .children()
+                .iter()
+                .filter(|child| child.children().is_empty())
+                .map(|child| child.estimate_size(config))
+                .sum(),
 
             // UUID fields
             Self::WebId

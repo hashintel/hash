@@ -320,7 +320,7 @@ fn island_joins_traversal_paths() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val1: ?, val2: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val1: ?, val2: ?;
         @proj props = vertex.properties: ?,
               metadata = vertex.metadata: ?,
               prov = metadata.provenance: ?,

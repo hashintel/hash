@@ -494,18 +494,15 @@ mod tests {
             namespace::{ImportOptions, ResolutionMode, ResolveOptions},
             std_lib,
         },
+        symbol::{ConstantSymbol, Symbol, T},
         r#type::{TypeBuilder, TypeId, environment::Environment},
     };
 
     #[track_caller]
-    fn resolve_type<'heap>(
-        namespace: &ModuleNamespace<'_, 'heap>,
-        heap: &'heap Heap,
-        path: &[&str],
-    ) -> TypeId {
+    fn resolve_type(namespace: &ModuleNamespace<'_, '_>, path: &[ConstantSymbol]) -> TypeId {
         let item = namespace
             .resolve_absolute(
-                path.iter().map(|segment| heap.alloc_symbol(segment)),
+                path.iter().copied().map(Symbol::from),
                 ResolveOptions {
                     mode: ResolutionMode::Absolute,
                     universe: Universe::Type,
@@ -1134,13 +1131,11 @@ mod tests {
 
         let actor_entity_uuid = resolve_type(
             &namespace,
-            &heap,
-            &["graph", "types", "principal", "actor", "ActorEntityUuid"],
+            &T![::graph::types::principal::actor::ActorEntityUuid],
         );
         let entity_uuid = resolve_type(
             &namespace,
-            &heap,
-            &["graph", "types", "knowledge", "entity", "EntityUuid"],
+            &T![::graph::types::knowledge::entity::EntityUuid],
         );
 
         let repr = environment
@@ -1165,16 +1160,12 @@ mod tests {
 
         let source_provenance = resolve_type(
             &namespace,
-            &heap,
-            &["graph", "types", "provenance", "SourceProvenance"],
+            &T![::graph::types::provenance::SourceProvenance],
         );
-        let entity_id = resolve_type(
-            &namespace,
-            &heap,
-            &["graph", "types", "knowledge", "entity", "EntityId"],
-        );
+        let entity_id = resolve_type(&namespace, &T![::graph::types::knowledge::entity::EntityId]);
 
         let ty = TypeBuilder::synthetic(&environment);
+        let source_type = std_lib::graph::types::provenance::types::source_type(&ty);
         let location = std_lib::graph::types::provenance::types::location(&ty, None);
         let timestamp = std_lib::graph::temporal::types::timestamp(&ty);
 
@@ -1184,6 +1175,7 @@ mod tests {
                 &ty,
                 Some(
                     std_lib::graph::types::provenance::types::SourceProvenanceDependencies {
+                        source_type,
                         entity_id,
                         location,
                         timestamp,
@@ -1205,14 +1197,7 @@ mod tests {
 
         let provided = resolve_type(
             &namespace,
-            &heap,
-            &[
-                "graph",
-                "types",
-                "knowledge",
-                "entity",
-                "ProvidedEntityEditionProvenance",
-            ],
+            &T![::graph::types::knowledge::entity::ProvidedEntityEditionProvenance],
         );
 
         let ty = TypeBuilder::synthetic(&environment);

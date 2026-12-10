@@ -32,7 +32,7 @@ fn all_statements_supported() {
     let def_id = DefId::new(42);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Int, y: Int, sum: Int, neg: Int,
              tup: (Int, Int), s: (a: Int, b: Int),
              capture: (Int), func: [fn(Int) -> Int], call_result: Int,
@@ -83,7 +83,7 @@ fn traversal_single_path_cost() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], archived: Bool, result: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], archived: Bool, result: Bool;
         @proj metadata = vertex.metadata: ?, archived_proj = metadata.archived: Bool;
 
         bb0() {
@@ -122,7 +122,7 @@ fn traversal_multiple_paths_cost() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> (?, Bool) {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              single: ?, both: (?, Bool);
         @proj properties = vertex.properties: ?,
               metadata = vertex.metadata: ?,
@@ -164,7 +164,7 @@ fn traversal_swallowing_reduces_cost() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> (?, ?) {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], result: (?, ?);
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: (?, ?);
         @proj metadata = vertex.metadata: ?,
               record_id = metadata.record_id: ?,
               entity_id = record_id.entity_id: ?,
@@ -205,7 +205,7 @@ fn non_traversal_unaffected_by_costs() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              props: ?, x: Int, result: Bool;
         @proj properties = vertex.properties: ?;
 
@@ -247,7 +247,7 @@ fn storage_statements_zero_cost() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, y: Int, result: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, y: Int, result: Int;
 
         bb0() {
             let (x.local);

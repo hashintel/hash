@@ -1,11 +1,13 @@
-use core::ops::{ControlFlow, Deref};
+use core::{
+    cmp::Ordering,
+    ops::{ControlFlow, Deref},
+};
 
 use smallvec::SmallVec;
 
 use super::TypeKind;
 use crate::{
     algorithms::cartesian_product,
-    collections::{FastHashMap, FastHashSet},
     intern::Interned,
     symbol::{Ident, Symbol},
     r#type::{
@@ -81,6 +83,30 @@ impl<'heap> Deref for StructFields<'heap> {
     }
 }
 
+/// Advances `fields` past the field named `name`, and returns that field.
+///
+/// `fields` must be sorted by name. Fields ordered before `name` are removed from `fields` as well,
+/// and a field ordered after it is kept. Successive lookups in one slice must ask for names in
+/// ascending order.
+fn take_field<'heap>(
+    fields: &mut &[StructField<'heap>],
+    name: Symbol<'heap>,
+) -> Option<StructField<'heap>> {
+    while let [field, rest @ ..] = *fields {
+        match field.name.cmp(&name) {
+            Ordering::Less => *fields = rest,
+            Ordering::Equal => {
+                *fields = rest;
+
+                return Some(*field);
+            }
+            Ordering::Greater => return None,
+        }
+    }
+
+    None
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct StructType<'heap> {
     pub fields: StructFields<'heap>,
@@ -96,7 +122,6 @@ impl<'heap> StructType<'heap> {
             .any(|(lhs, rhs)| lhs.name != rhs.name)
     }
 
-    /// Checks whether two structs name the same fields.
     fn has_same_keys(self: Type<'heap, Self>, other: Type<'heap, Self>) -> bool {
         self.kind.fields.len() == other.kind.fields.len() && !self.is_disjoint_by_keys(other)
     }
@@ -170,13 +195,13 @@ impl<'heap> Lattice<'heap> for StructType<'heap> {
         other: Type<'heap, Self>,
         env: &mut LatticeEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 4> {
-        // A struct is closed in width. Structs of different fields have no struct above both, and
-        // their join is the union of the two.
+        // HACK(BE-645): structs are supposed to be able to be open/closed, we only support closed
+        // structs until the polymorphic type core due to coherence and soundness concerns.
         if !self.has_same_keys(other) {
             return SmallVec::from(&[self.id, other.id]);
         }
 
-        // The fields are ordered by name, and structs of the same fields are joined point-wise.
+        // join pointwise
         let mut fields = SmallVec::<_, 16>::with_capacity(self.kind.fields.len());
 
         for (&self_field, &other_field) in self.kind.fields.iter().zip(other.kind.fields.iter()) {
@@ -194,12 +219,13 @@ impl<'heap> Lattice<'heap> for StructType<'heap> {
         other: Type<'heap, Self>,
         env: &mut LatticeEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 4> {
-        // A struct is closed in width. No value is a struct of two different sets of fields.
+        // HACK(BE-645): structs are supposed to be able to be open/closed, we only support closed
+        // structs until the polymorphic type core due to coherence and soundness concerns.
         if !self.has_same_keys(other) {
             return SmallVec::new();
         }
 
-        // The fields are ordered by name, and structs of the same fields are met point-wise.
+        // meet pointwise
         let mut fields = SmallVec::<_, 16>::with_capacity(self.kind.fields.len());
 
         for (&self_field, &other_field) in self.kind.fields.iter().zip(other.kind.fields.iter()) {
@@ -335,20 +361,15 @@ impl<'heap> Lattice<'heap> for StructType<'heap> {
         supertype: Type<'heap, Self>,
         env: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> bool {
-        // Structs are closed in width: a subtype names the fields of its supertype and no other,
-        // and each of them is a subtype of the field of that name.
-        let self_fields_by_key: FastHashMap<_, _> = self
-            .kind
-            .fields
-            .iter()
-            .map(|field| (field.name, field))
-            .collect();
-
+        // HACK(BE-645): structs are width invariant: the fields must be the same.
         let mut compatible = true;
         let mut shared = 0_usize;
 
+        // both lists of fields are sorted by name, each lookup continues where the last one ended
+        let mut self_fields = self.kind.fields.as_slice();
+
         for &super_field in &*supertype.kind.fields {
-            let Some(self_field) = self_fields_by_key.get(&super_field.name) else {
+            let Some(self_field) = take_field(&mut self_fields, super_field.name) else {
                 if env
                     .record_diagnostic(|_| missing_struct_field(self, supertype, super_field.name))
                     .is_break()
@@ -373,15 +394,10 @@ impl<'heap> Lattice<'heap> for StructType<'heap> {
             return compatible;
         }
 
-        let super_keys: FastHashSet<_> = supertype
-            .kind
-            .fields
-            .iter()
-            .map(|field| field.name)
-            .collect();
+        let mut super_fields = supertype.kind.fields.as_slice();
 
         for &self_field in &*self.kind.fields {
-            if !super_keys.contains(&self_field.name)
+            if take_field(&mut super_fields, self_field.name).is_none()
                 && env
                     .record_diagnostic(|_| {
                         unexpected_struct_field(self, supertype, self_field.name)
@@ -473,17 +489,12 @@ impl<'heap> Inference<'heap> for StructType<'heap> {
         supertype: Type<'heap, Self>,
         env: &mut InferenceEnvironment<'_, 'heap>,
     ) {
-        // Constraints are collected for the fields both structs name. A field only one of them
-        // names is an error of `is_subtype_of`.
-        let self_fields_by_key: FastHashMap<_, _> = self
-            .kind
-            .fields
-            .iter()
-            .map(|field| (field.name, field))
-            .collect();
+        // HACK(BE-645): structs are width invariant: only collect common fields, errors are
+        // propagated through `is_subtype_of` instead.
+        let mut self_fields = self.kind.fields.as_slice();
 
         for &super_field in &*supertype.kind.fields {
-            let Some(self_field) = self_fields_by_key.get(&super_field.name) else {
+            let Some(self_field) = take_field(&mut self_fields, super_field.name) else {
                 // During constraint collection we ignore any errors, as these will be caught during
                 // `is_subtype_of` checking later
                 continue;

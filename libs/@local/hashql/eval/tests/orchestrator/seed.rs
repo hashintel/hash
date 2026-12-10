@@ -474,9 +474,8 @@ async fn seed_data(
         .change_context(SetupError::Seed)
         .attach("could not create friend-of link entity")?;
 
-    // An edge written before edges carried provenance holds `NULL` in the column, which the store
-    // reads as no sources. The store writes an empty object today. The right endpoint is set to
-    // `NULL` by hand.
+    // The provenance column of an edge may hold `NULL`, which the store reads as no sources. The
+    // store itself writes an empty object, and the right endpoint is set to `NULL` by hand.
     let friend_link_uuid = friend_link.metadata.record_id.entity_id.entity_uuid;
     let updated = store
         .as_client()

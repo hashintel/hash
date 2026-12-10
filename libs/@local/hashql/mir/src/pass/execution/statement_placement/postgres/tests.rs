@@ -75,7 +75,7 @@ fn binary_unary_ops_supported() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, y: Int, sum: Int, cond: Bool, neg_cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, y: Int, sum: Int, cond: Bool, neg_cond: Bool;
 
         bb0() {
             x = load 10;
@@ -117,7 +117,7 @@ fn aggregate_tuple_supported() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], tup: (Int, Int), s: (a: Int, b: Int), result: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], tup: (Int, Int), s: (a: Int, b: Int), result: Bool;
 
         bb0() {
             tup = tuple 1, 2;
@@ -159,7 +159,7 @@ fn aggregate_closure_rejected() {
     let def_id = DefId::new(42);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], closure_env: Int, closure: [fn(Int) -> Int], result: Bool;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], closure_env: Int, closure: [fn(Int) -> Int], result: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -204,7 +204,7 @@ fn apply_rejected() {
     let def_id = DefId::new(99);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], capture: Int, func: [fn(Int) -> Int], result: Int, cond: Bool;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], capture: Int, func: [fn(Int) -> Int], result: Int, cond: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -246,7 +246,7 @@ fn input_supported() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], param: Int, result: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], param: Int, result: Bool;
 
         bb0() {
             param = input.load! "threshold";
@@ -286,7 +286,7 @@ fn env_with_closure_type_rejected() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::Entity; ?], val: Int, result: Bool;
+        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int, result: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -326,7 +326,7 @@ fn env_without_closure_accepted() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int, Bool), vertex: [Opaque sym::path::Entity; ?], val: Int, result: Bool;
+        decl env: (Int, Bool), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int, result: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -367,7 +367,7 @@ fn entity_projection_column() {
 
     // Access entity.metadata.archived which maps to a Postgres column
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?];
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?];
         @proj metadata = vertex.metadata: ?, archived = metadata.archived: Bool;
 
         bb0() {
@@ -406,7 +406,7 @@ fn entity_projection_jsonb() {
 
     // Access entity.properties which maps to JSONB in Postgres
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], props: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], props: ?;
         @proj properties = vertex.properties: ?;
 
         bb0() {
@@ -445,7 +445,7 @@ fn storage_statements_zero_cost() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, y: Int, result: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, y: Int, result: Int;
 
         bb0() {
             let (x.local);
@@ -497,7 +497,7 @@ fn diamond_must_analysis() {
     let def_id = DefId::new(77);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], cond: Bool, env_val: Int, capture: (Int), func: [fn(Int) -> Int], x: Int, result: Bool;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, env_val: Int, capture: (Int), func: [fn(Int) -> Int], x: Int, result: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -556,7 +556,8 @@ fn graph_read_edge_unsupported() {
     let int_ty = TypeBuilder::synthetic(&env).integer();
     let bool_ty = TypeBuilder::synthetic(&env).boolean();
     let unit_ty = TypeBuilder::synthetic(&env).tuple([] as [TypeId; 0]);
-    let entity_ty = TypeBuilder::synthetic(&env).opaque(sym::path::Entity, bool_ty);
+    let entity_ty = TypeBuilder::synthetic(&env)
+        .opaque(sym::path::graph::types::knowledge::entity::Entity, bool_ty);
 
     let mut builder = BodyBuilder::new(&interner);
 
@@ -627,7 +628,7 @@ fn env_closure_field_rejected_other_accepted() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::Entity; ?], val: Int, closure_val: [fn(Int) -> Int], result: Bool;
+        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int, closure_val: [fn(Int) -> Int], result: Bool;
         @proj env_int = env.0: Int, env_closure = env.1: [fn(Int) -> Int];
 
         bb0() {
@@ -668,7 +669,7 @@ fn env_dict_non_string_key_rejected() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: ([Dict Int Int]), vertex: [Opaque sym::path::Entity; ?], val: [Dict Int Int], result: Bool;
+        decl env: ([Dict Int Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: [Dict Int Int], result: Bool;
         @proj env_dict = env.0: [Dict Int Int];
 
         bb0() {
@@ -707,7 +708,7 @@ fn env_dict_string_key_accepted() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: ([Dict String Int]), vertex: [Opaque sym::path::Entity; ?], val: [Dict String Int], result: Bool;
+        decl env: ([Dict String Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: [Dict String Int], result: Bool;
         @proj env_dict = env.0: [Dict String Int];
 
         bb0() {
@@ -747,11 +748,11 @@ fn env_dict_opaque_string_key_accepted() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: ([Dict [Opaque sym::path::Entity; String] Int]),
-             vertex: [Opaque sym::path::Entity; ?],
-             val: [Dict [Opaque sym::path::Entity; String] Int],
+        decl env: ([Dict [Opaque sym::path::graph::types::knowledge::entity::Entity; String] Int]),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             val: [Dict [Opaque sym::path::graph::types::knowledge::entity::Entity; String] Int],
              result: Bool;
-        @proj env_dict = env.0: [Dict [Opaque sym::path::Entity; String] Int];
+        @proj env_dict = env.0: [Dict [Opaque sym::path::graph::types::knowledge::entity::Entity; String] Int];
 
         bb0() {
             val = load env_dict;
@@ -792,8 +793,8 @@ fn env_dict_union_string_key_accepted() {
 
     let str_ty = builder.string();
     let int_ty = builder.integer();
-    let opaque_a = builder.opaque(sym::path::Entity, str_ty);
-    let opaque_b = builder.opaque(sym::path::Entity, str_ty);
+    let opaque_a = builder.opaque(sym::path::graph::types::knowledge::entity::Entity, str_ty);
+    let opaque_b = builder.opaque(sym::path::graph::types::knowledge::entity::Entity, str_ty);
     let union_key = builder.union([opaque_a, opaque_b]);
     let dict_ty = builder.dict(union_key, int_ty);
 
@@ -820,7 +821,7 @@ fn fnptr_constant_rejected() {
     let callee_id = DefId::new(99);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], func: [fn(Int) -> Int], result: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], func: [fn(Int) -> Int], result: Bool;
 
         bb0() {
             func = load callee_id;
@@ -860,7 +861,7 @@ fn eq_dict_vs_struct_rejected() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Dict String Int], (a: Int)),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              dict_val: [Dict String Int],
              struct_val: (a: Int),
              result: Bool;
@@ -905,7 +906,7 @@ fn eq_list_vs_tuple_rejected() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([List Int], (Int, Int)),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              list_val: [List Int],
              tuple_val: (Int, Int),
              result: Bool;
@@ -950,7 +951,7 @@ fn eq_unknown_type_rejected() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (Int, ?),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              int_val: Int,
              unknown_val: ?,
              result: Bool;
@@ -995,7 +996,7 @@ fn eq_same_type_accepted() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (Int, Int),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val_a: Int,
              val_b: Int,
              result: Bool;
@@ -1040,7 +1041,7 @@ fn ne_dict_vs_struct_rejected() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Dict String Int], (a: Int)),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              dict_val: [Dict String Int],
              struct_val: (a: Int),
              result: Bool;
@@ -1616,7 +1617,7 @@ fn eq_place_vs_constant_accepted() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Dict String Int]),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              dict_val: [Dict String Int],
              result: Bool;
         @proj env_dict = env.0: [Dict String Int];
@@ -2229,7 +2230,7 @@ fn serialization_unsafe_statement_no_cost() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Union [Opaque "Uuid"; String], String], Int),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              ambig: [Union [Opaque "Uuid"; String], String],
              safe: Int,
              derived: [Union [Opaque "Uuid"; String], String],
@@ -2280,7 +2281,7 @@ fn serialization_unsafe_edge_propagates() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Union [Opaque "Uuid"; String], String], Int),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              ambig: [Union [Opaque "Uuid"; String], String],
              safe: Int,
              use_ambig: [Union [Opaque "Uuid"; String], String],

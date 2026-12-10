@@ -77,16 +77,18 @@ where
     }
 
     let kind = match type_intrinsic.name.as_constant() {
-        Some(sym::path::Union::CONST) => TypeKind::Union(UnionType {
+        Some(sym::path::kernel::r#type::Union::CONST) => TypeKind::Union(UnionType {
             id: NodeId::PLACEHOLDER,
             span: call.span,
             types,
         }),
-        Some(sym::path::Intersection::CONST) => TypeKind::Intersection(IntersectionType {
-            id: NodeId::PLACEHOLDER,
-            span: call.span,
-            types,
-        }),
+        Some(sym::path::kernel::r#type::Intersection::CONST) => {
+            TypeKind::Intersection(IntersectionType {
+                id: NodeId::PLACEHOLDER,
+                span: call.span,
+                types,
+            })
+        }
         _ => {
             expander.diagnostics.push(error::type_is_not_callable(
                 type_intrinsic.name,
@@ -413,7 +415,8 @@ where
                 && let Some(const_name) = intrinsic_name.as_constant()
                 && matches!(
                     const_name,
-                    sym::path::Union::CONST | sym::path::Intersection::CONST
+                    sym::path::kernel::r#type::Union::CONST
+                        | sym::path::kernel::r#type::Intersection::CONST
                 )
             {
                 // We rebound an intrinsic, instead of erroring out, we use the body

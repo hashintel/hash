@@ -141,7 +141,8 @@ fn index_for_composite_early_exit() {
     );
 }
 
-/// The edition creator lives under `provenance.edition`, not beside the entity creator.
+/// The edition creator resolves below `provenance.edition`, and the entity creator below
+/// `provenance`.
 #[test]
 fn edition_creator_is_nested_under_edition() {
     let projections = &[
@@ -165,7 +166,7 @@ fn edition_creator_is_nested_under_edition() {
         Some((EntityPath::CreatedById, 3))
     );
 
-    // The former top-level position no longer resolves.
+    // `provenance` has no `edition_created_by_id` field.
     let projections = &[
         proj(sym::metadata),
         proj(sym::provenance),
@@ -643,8 +644,8 @@ fn join_normalizes_ancestor_descendant_pairs() {
 /// Each composite's `transfer_size` equals the sum of its immediate children's `transfer_sizes`.
 ///
 /// Immediate children are identified automatically via `ancestors()`: a path is an immediate
-/// child of composite C if C is its nearest ancestor (`ancestors()[0] == C`). This catches
-/// drift if a new child is added to the hierarchy without updating the composite constant.
+/// child of composite C if C is its nearest ancestor (`ancestors()[0] == C`). A composite sums the
+/// leaves that `children()` lists, and this catches a child that only one of the two tables names.
 #[test]
 fn composite_transfer_size_matches_children() {
     let config = TransferCostConfig::new(InformationRange::zero());
@@ -711,7 +712,7 @@ fn field_type(env: &Environment<'_>, mut r#type: TypeId, name: Symbol<'_>) -> Ty
                     env.r#type(variant)
                         .kind
                         .opaque()
-                        .is_some_and(|opaque| opaque.name == sym::path::Some)
+                        .is_some_and(|opaque| opaque.name == sym::path::core::option::Some)
                 })
                 .unwrap_or_else(|| panic!("the union before `{name}` should be an `Option`")),
             TypeKind::Struct(r#struct) => {

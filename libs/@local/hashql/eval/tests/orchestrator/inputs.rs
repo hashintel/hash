@@ -23,7 +23,7 @@ use crate::{
 /// Constructs `Opaque(Timestamp, Integer(ms))`.
 fn timestamp_value(heap: &Heap, ms: i128) -> Value<'_, &Heap> {
     Value::Opaque(value::Opaque::new(
-        sym::path::Timestamp,
+        sym::path::graph::temporal::Timestamp,
         Rc::new_in(Value::Integer(value::Int::from(ms)), heap),
     ))
 }
@@ -31,7 +31,7 @@ fn timestamp_value(heap: &Heap, ms: i128) -> Value<'_, &Heap> {
 /// Constructs `Opaque(UnboundedTemporalBound, Unit)`.
 fn unbounded_bound(heap: &Heap) -> Value<'_, &Heap> {
     Value::Opaque(value::Opaque::new(
-        sym::path::UnboundedTemporalBound,
+        sym::path::graph::temporal::UnboundedTemporalBound,
         Rc::new_in(Value::Unit, heap),
     ))
 }
@@ -39,7 +39,7 @@ fn unbounded_bound(heap: &Heap) -> Value<'_, &Heap> {
 /// Constructs `Opaque(ExclusiveTemporalBound, Timestamp(ms))`.
 fn exclusive_bound(heap: &Heap, ms: i128) -> Value<'_, &Heap> {
     Value::Opaque(value::Opaque::new(
-        sym::path::ExclusiveTemporalBound,
+        sym::path::graph::temporal::ExclusiveTemporalBound,
         Rc::new_in(timestamp_value(heap, ms), heap),
     ))
 }
@@ -61,7 +61,7 @@ fn interval_value<'heap>(
     let inner = builder.finish(symbols, heap);
 
     Value::Opaque(value::Opaque::new(
-        sym::path::Interval,
+        sym::path::graph::temporal::Interval,
         Rc::new_in(Value::Struct(inner), heap),
     ))
 }
@@ -76,7 +76,7 @@ fn axis_interval_to_value<'heap>(
     let start = match interval.start {
         AxisBound::Unbounded => unbounded_bound(heap),
         AxisBound::Included(ms) => Value::Opaque(value::Opaque::new(
-            sym::path::InclusiveTemporalBound,
+            sym::path::graph::temporal::InclusiveTemporalBound,
             Rc::new_in(timestamp_value(heap, ms), heap),
         )),
         AxisBound::Excluded(ms) => exclusive_bound(heap, ms),
@@ -84,7 +84,7 @@ fn axis_interval_to_value<'heap>(
     let end = match interval.end {
         AxisBound::Unbounded => unbounded_bound(heap),
         AxisBound::Included(ms) => Value::Opaque(value::Opaque::new(
-            sym::path::InclusiveTemporalBound,
+            sym::path::graph::temporal::InclusiveTemporalBound,
             Rc::new_in(timestamp_value(heap, ms), heap),
         )),
         AxisBound::Excluded(ms) => exclusive_bound(heap, ms),
@@ -124,18 +124,18 @@ fn temporal_axes_from_directives<'heap>(
     let (pinned_axis, pinned_ms, variable_axis_name, variable_interval) =
         match (&directives.decision, &directives.transaction) {
             (None, None) => (
-                sym::path::TransactionTime,
+                sym::path::graph::temporal::TransactionTime,
                 far_future_ms,
-                sym::path::DecisionTime,
+                sym::path::graph::temporal::DecisionTime,
                 default_variable(),
             ),
             (Some(decision), None) => {
                 let ms =
                     is_point(decision).expect("pinned decision axis must be a point interval (T)");
                 (
-                    sym::path::DecisionTime,
+                    sym::path::graph::temporal::DecisionTime,
                     ms,
-                    sym::path::TransactionTime,
+                    sym::path::graph::temporal::TransactionTime,
                     default_variable(),
                 )
             }
@@ -143,9 +143,9 @@ fn temporal_axes_from_directives<'heap>(
                 let ms = is_point(transaction)
                     .expect("pinned transaction axis must be a point interval (T)");
                 (
-                    sym::path::TransactionTime,
+                    sym::path::graph::temporal::TransactionTime,
                     ms,
-                    sym::path::DecisionTime,
+                    sym::path::graph::temporal::DecisionTime,
                     default_variable(),
                 )
             }
@@ -153,15 +153,15 @@ fn temporal_axes_from_directives<'heap>(
                 // One must be a point (pinned), the other a range (variable).
                 match (is_point(transaction), is_point(decision)) {
                     (Some(ms), _) => (
-                        sym::path::TransactionTime,
+                        sym::path::graph::temporal::TransactionTime,
                         ms,
-                        sym::path::DecisionTime,
+                        sym::path::graph::temporal::DecisionTime,
                         decision.clone(),
                     ),
                     (_, Some(ms)) => (
-                        sym::path::DecisionTime,
+                        sym::path::graph::temporal::DecisionTime,
                         ms,
-                        sym::path::TransactionTime,
+                        sym::path::graph::temporal::TransactionTime,
                         transaction.clone(),
                     ),
                     _ => panic!("when both axes are specified, one must be a point interval"),
@@ -187,10 +187,10 @@ fn temporal_axes_from_directives<'heap>(
 
     let inner = builder.finish(symbols, heap);
 
-    let wrapper_name = if pinned_axis == sym::path::TransactionTime {
-        sym::path::PinnedTransactionTimeTemporalAxes
+    let wrapper_name = if pinned_axis == sym::path::graph::temporal::TransactionTime {
+        sym::path::graph::temporal::PinnedTransactionTimeTemporalAxes
     } else {
-        sym::path::PinnedDecisionTimeTemporalAxes
+        sym::path::graph::temporal::PinnedDecisionTimeTemporalAxes
     };
 
     Value::Opaque(value::Opaque::new(
@@ -207,13 +207,13 @@ fn option<'heap, T>(
     value.map_or_else(
         || {
             value::Value::Opaque(value::Opaque::new(
-                sym::path::None,
+                sym::path::core::option::None,
                 Rc::new_in(value::Value::Unit, heap),
             ))
         },
         |value| {
             value::Value::Opaque(value::Opaque::new(
-                sym::path::Some,
+                sym::path::core::option::Some,
                 Rc::new_in(on_value(heap, value), heap),
             ))
         },
@@ -240,28 +240,28 @@ pub(crate) fn build_inputs<'heap>(
 
     let uuid = |value: Uuid| {
         value::Value::Opaque(value::Opaque::new(
-            sym::path::Uuid,
+            sym::path::core::uuid::Uuid,
             Rc::new_in(string(value.to_string().as_str()), heap),
         ))
     };
 
     let entity_uuid = |value: EntityUuid| {
         value::Value::Opaque(value::Opaque::new(
-            sym::path::EntityUuid,
+            sym::path::graph::types::knowledge::entity::EntityUuid,
             Rc::new_in(uuid(value.into()), heap),
         ))
     };
 
     let actor_group_entity_uuid = |value: ActorGroupEntityUuid| {
         value::Value::Opaque(value::Opaque::new(
-            sym::path::ActorGroupEntityUuid,
+            sym::path::graph::types::principal::actor_group::ActorGroupEntityUuid,
             Rc::new_in(uuid(value.into()), heap),
         ))
     };
 
     let web_id = |value: WebId| {
         value::Value::Opaque(value::Opaque::new(
-            sym::path::WebId,
+            sym::path::graph::types::principal::actor_group::web::WebId,
             Rc::new_in(actor_group_entity_uuid(value.into()), heap),
         ))
     };
@@ -269,7 +269,7 @@ pub(crate) fn build_inputs<'heap>(
     let draft_id = |value: Option<type_system::knowledge::entity::id::DraftId>| {
         option(heap, value, |heap, value| {
             value::Value::Opaque(value::Opaque::new(
-                sym::path::DraftId,
+                sym::path::graph::types::knowledge::entity::DraftId,
                 Rc::new_in(uuid(value.into()), heap),
             ))
         })
@@ -284,7 +284,7 @@ pub(crate) fn build_inputs<'heap>(
         let r#struct = builder.finish(symbols, heap);
         let inner = value::Value::Struct(r#struct);
         value::Value::Opaque(value::Opaque::new(
-            sym::path::EntityId,
+            sym::path::graph::types::knowledge::entity::EntityId,
             Rc::new_in(inner, heap),
         ))
     };
@@ -341,7 +341,7 @@ pub(crate) fn build_inputs<'heap>(
     inputs.insert(
         heap.alloc_symbol("creator_uuid"),
         value::Value::Opaque(value::Opaque::new(
-            sym::path::ActorEntityUuid,
+            sym::path::graph::types::principal::actor::ActorEntityUuid,
             Rc::new_in(entity_uuid(EntityUuid::new(entities.alice.web_id)), heap),
         )),
     );

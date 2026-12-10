@@ -93,11 +93,11 @@ fn join_structs_with_different_fields() {
 
     let mut lattice_env = LatticeEnvironment::new(&env);
 
-    // A struct is closed in width. No struct is above two structs of different fields, and their
-    // join is the union of the two.
+    // A struct is closed in width. No struct is a supertype of two structs with different fields,
+    // and their join is the union of the two.
     assert_equiv!(env, a.join(b, &mut lattice_env), [a.id, b.id]);
 
-    // The join is above both operands.
+    // Both operands are subtypes of the join.
     let mut analysis_env = AnalysisEnvironment::new(&env);
     let join = union!(env, [a.id, b.id]);
     assert!(analysis_env.is_subtype_of(Variance::Covariant, a.id, join));
@@ -356,6 +356,75 @@ fn subtype_relationship() {
 
     // (name, value) is not a subtype of (name)
     assert!(!struct_a.is_subtype_of(struct_d, &mut analysis_env));
+}
+
+#[test]
+fn subtype_different_fields() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+
+    let number = primitive!(env, PrimitiveType::Number);
+    let integer = primitive!(env, PrimitiveType::Integer);
+    let string = primitive!(env, PrimitiveType::String);
+
+    r#struct!(
+        env,
+        subtype,
+        [
+            struct_field!(env, "a", string),
+            struct_field!(env, "c", number),
+            struct_field!(env, "e", string)
+        ]
+    );
+
+    r#struct!(
+        env,
+        supertype,
+        [
+            struct_field!(env, "b", string),
+            struct_field!(env, "c", integer),
+            struct_field!(env, "d", string)
+        ]
+    );
+
+    let mut analysis_env = AnalysisEnvironment::new(&env);
+    analysis_env.with_diagnostics();
+
+    assert!(!subtype.is_subtype_of(supertype, &mut analysis_env));
+
+    let diagnostics = analysis_env
+        .take_diagnostics()
+        .expect("should collect diagnostics")
+        .into_vec();
+    let reported: Vec<_> = diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.category, diagnostic.labels.primary().message()))
+        .collect();
+
+    // the fields of the supertype are reported in their order, followed by the fields only the
+    // subtype has
+    assert_matches!(
+        *reported,
+        [
+            (
+                TypeCheckDiagnosticCategory::MissingStructField,
+                "missing field `b`"
+            ),
+            (TypeCheckDiagnosticCategory::TypeMismatch, _),
+            (
+                TypeCheckDiagnosticCategory::MissingStructField,
+                "missing field `d`"
+            ),
+            (
+                TypeCheckDiagnosticCategory::StructFieldMismatch,
+                "unexpected field `a`"
+            ),
+            (
+                TypeCheckDiagnosticCategory::StructFieldMismatch,
+                "unexpected field `e`"
+            ),
+        ]
+    );
 }
 
 #[test]

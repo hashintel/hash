@@ -30,25 +30,40 @@ pub mod types {
                 entity_uuid: entity::types::entity_uuid(ty, None),
             });
 
-        ty.opaque(sym::path::ActorEntityUuid, entity_uuid)
+        ty.opaque(
+            sym::path::graph::types::principal::actor::ActorEntityUuid,
+            entity_uuid,
+        )
     }
 
     // newtype UserActorType = (user: Null)
     #[must_use]
     pub fn user_actor_type(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        unit_variant(ty, sym::path::UserActorType, sym::user)
+        unit_variant(
+            ty,
+            sym::path::graph::types::principal::actor::UserActorType,
+            sym::user,
+        )
     }
 
     // newtype MachineActorType = (machine: Null)
     #[must_use]
     pub fn machine_actor_type(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        unit_variant(ty, sym::path::MachineActorType, sym::machine)
+        unit_variant(
+            ty,
+            sym::path::graph::types::principal::actor::MachineActorType,
+            sym::machine,
+        )
     }
 
     // newtype AiActorType = (ai: Null)
     #[must_use]
     pub fn ai_actor_type(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        unit_variant(ty, sym::path::AiActorType, sym::ai)
+        unit_variant(
+            ty,
+            sym::path::graph::types::principal::actor::AiActorType,
+            sym::ai,
+        )
     }
 
     // type ActorType = UserActorType | MachineActorType | AiActorType
@@ -81,8 +96,9 @@ impl<'heap> StandardLibraryModule<'heap> for Actor {
     ) -> ModuleDef<'heap, S> {
         let mut def = ModuleDef::new_in(context.alloc.clone());
 
-        // The entity module requests this one, and requesting it back would be a cycle. The type
-        // builder interns `EntityUuid` to the type the entity module registers.
+        // HashQL modules will not feature cycle resolution. Because of the current types we're
+        // cheating a bit here, and just define the type twice. Interning will only create a single
+        // one.
         let uuid_ty = cache
             .request::<std_lib::core::uuid::Uuid>(context)
             .expect_newtype(sym::Uuid)

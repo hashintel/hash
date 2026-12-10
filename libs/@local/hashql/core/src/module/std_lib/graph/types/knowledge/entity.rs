@@ -26,7 +26,7 @@ pub mod types {
             uuid: std_lib::core::uuid::types::uuid(ty),
         });
 
-        ty.opaque(sym::path::EntityUuid, uuid)
+        ty.opaque(sym::path::graph::types::knowledge::entity::EntityUuid, uuid)
     }
 
     // newtype DraftId = Uuid;
@@ -40,7 +40,7 @@ pub mod types {
             uuid: std_lib::core::uuid::types::uuid(ty),
         });
 
-        ty.opaque(sym::path::DraftId, uuid)
+        ty.opaque(sym::path::graph::types::knowledge::entity::DraftId, uuid)
     }
 
     // newtype EntityEditionId = Uuid;
@@ -58,7 +58,10 @@ pub mod types {
                 uuid: std_lib::core::uuid::types::uuid(ty),
             });
 
-        ty.opaque(sym::path::EntityEditionId, uuid)
+        ty.opaque(
+            sym::path::graph::types::knowledge::entity::EntityEditionId,
+            uuid,
+        )
     }
 
     // newtype EntityId = (web_id: WebId, entity_uuid: EntityUuid, draft_id: Option<DraftId>)
@@ -81,7 +84,7 @@ pub mod types {
         });
 
         ty.opaque(
-            sym::path::EntityId,
+            sym::path::graph::types::knowledge::entity::EntityId,
             ty.r#struct([
                 (sym::web_id, web_id),
                 (sym::entity_uuid, entity_uuid),
@@ -107,7 +110,7 @@ pub mod types {
         });
 
         ty.opaque(
-            sym::path::RecordId,
+            sym::path::graph::types::knowledge::entity::RecordId,
             ty.r#struct([(sym::entity_id, entity_id), (sym::edition_id, edition_id)]),
         )
     }
@@ -131,7 +134,7 @@ pub mod types {
             });
 
         ty.opaque(
-            sym::path::TemporalMetadata,
+            sym::path::graph::types::knowledge::entity::TemporalMetadata,
             ty.r#struct([
                 (
                     sym::decision_time,
@@ -148,7 +151,10 @@ pub mod types {
     // newtype Confidence = Number
     #[must_use]
     pub fn confidence(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::Confidence, ty.number())
+        ty.opaque(
+            sym::path::graph::types::knowledge::entity::Confidence,
+            ty.number(),
+        )
     }
 
     // newtype EntityDeletionProvenance = (
@@ -177,7 +183,7 @@ pub mod types {
         });
 
         ty.opaque(
-            sym::path::EntityDeletionProvenance,
+            sym::path::graph::types::knowledge::entity::EntityDeletionProvenance,
             ty.r#struct([
                 (sym::deleted_by_id, actor_entity_uuid),
                 (
@@ -215,11 +221,11 @@ pub mod types {
         } = deps.unwrap_or_else(|| ProvidedEntityEditionProvenanceDependencies {
             source: std_lib::graph::types::provenance::types::source_provenance(ty, None),
             actor_type: std_lib::graph::types::principal::actor::types::actor_type(ty),
-            origin: std_lib::graph::types::provenance::types::origin_provenance(ty),
+            origin: std_lib::graph::types::provenance::types::origin_provenance(ty, None),
         });
 
         ty.opaque(
-            sym::path::ProvidedEntityEditionProvenance,
+            sym::path::graph::types::knowledge::entity::ProvidedEntityEditionProvenance,
             ty.r#struct([
                 (sym::sources, ty.list(source)),
                 (sym::actor_type, actor_type),
@@ -258,7 +264,7 @@ pub mod types {
         });
 
         ty.opaque(
-            sym::path::EntityEditionProvenance,
+            sym::path::graph::types::knowledge::entity::EntityEditionProvenance,
             ty.r#struct([
                 (sym::created_by_id, actor_entity_uuid),
                 (sym::archived_by_id, option(ty, actor_entity_uuid)),
@@ -307,7 +313,7 @@ pub mod types {
         let decision_time = std_lib::graph::temporal::types::decision_time(ty, timestamp);
 
         ty.opaque(
-            sym::path::EntityProvenance,
+            sym::path::graph::types::knowledge::entity::EntityProvenance,
             ty.r#struct([
                 (sym::created_by_id, actor_entity_uuid),
                 (sym::created_at_transaction_time, transaction_time),
@@ -342,7 +348,7 @@ pub mod types {
             });
 
         ty.opaque(
-            sym::path::PropertyProvenance,
+            sym::path::graph::types::knowledge::entity::PropertyProvenance,
             ty.r#struct([(sym::sources, ty.list(source))]),
         )
     }
@@ -353,7 +359,10 @@ pub mod types {
     // metadata (confidence, provenance) rather than property values.
     #[must_use]
     pub fn property_object_metadata(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::PropertyObjectMetadata, ty.unknown())
+        ty.opaque(
+            sym::path::graph::types::knowledge::entity::PropertyObjectMetadata,
+            ty.unknown(),
+        )
     }
 
     // newtype EntityMetadata = (
@@ -399,7 +408,7 @@ pub mod types {
         });
 
         ty.opaque(
-            sym::path::EntityMetadata,
+            sym::path::graph::types::knowledge::entity::EntityMetadata,
             ty.r#struct([
                 (sym::record_id, record_id),
                 (sym::temporal_versioning, temporal_versioning),
@@ -440,7 +449,7 @@ pub mod types {
         });
 
         ty.opaque(
-            sym::path::LinkData,
+            sym::path::graph::types::knowledge::entity::LinkData,
             ty.r#struct([
                 (sym::left_entity_id, entity_id),
                 (sym::right_entity_id, entity_id),
@@ -460,7 +469,7 @@ pub mod types {
     #[must_use]
     pub fn entity_encodings(ty: &TypeBuilder<'_, '_>) -> TypeId {
         ty.opaque(
-            sym::path::EntityEncodings,
+            sym::path::graph::types::knowledge::entity::EntityEncodings,
             ty.r#struct([(sym::vectors, ty.unknown())]),
         )
     }
@@ -494,7 +503,7 @@ pub mod types {
         });
 
         ty.opaque(
-            sym::path::Entity,
+            sym::path::graph::types::knowledge::entity::Entity,
             ty.r#struct([
                 (sym::properties, properties),
                 (sym::link_data, option(ty, link_data)),

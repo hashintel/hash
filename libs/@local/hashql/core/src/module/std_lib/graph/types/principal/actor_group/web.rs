@@ -30,7 +30,10 @@ pub mod types {
                 ),
         });
 
-        ty.opaque(sym::path::WebId, actor_group_entity_uuid)
+        ty.opaque(
+            sym::path::graph::types::principal::actor_group::web::WebId,
+            actor_group_entity_uuid,
+        )
     }
 }
 

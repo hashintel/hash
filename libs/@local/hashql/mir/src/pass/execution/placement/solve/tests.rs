@@ -229,7 +229,7 @@ fn forward_pass_assigns_all_blocks() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -293,7 +293,7 @@ fn backward_pass_improves_suboptimal_forward() {
     // only forces bb3=I after backward). Backward then re-evaluates bb1 with
     // bb3=I known and sees P→I=50, correcting bb1 to I.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -371,7 +371,7 @@ fn rewind_triggers_on_join_with_conflicting_predecessors() {
     //   bb3=P: bb1→bb3 I→P missing → infeasible
     // bb3 heap empty → rewind flips bb2 (or bb1) to resolve the conflict.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -456,7 +456,7 @@ fn rewind_skips_exhausted_region() {
     //   bb1=P, resume. bb2=I (re-estimated). bb3: bb1→bb3 P→I ok, bb2→bb3 I→I ok.
     //   bb3=I succeeds.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             x = load 0;
@@ -519,7 +519,7 @@ fn single_block_trivial_region() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int;
 
         bb0() {
             x = load 0;
@@ -555,7 +555,7 @@ fn cyclic_region_in_forward_backward() {
 
     // bb0 → bb1, bb1 → bb2, bb2 → bb1 (loop), bb2 → bb3 (exit)
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -634,7 +634,7 @@ fn rewind_retries_cyclic_region() {
     // Rewind reaches the SCC; retry() picks all-P. With SCC=all-P:
     //   bb3=P: diagonal P→P ok, bb3→bb4 P→I ok → feasible.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -734,7 +734,7 @@ fn rewind_skips_exhausted_cyclic_region() {
     //   SCC: all-P (forced). bb3 predecessors: bb0=P, bb2=P.
     //   bb3=I: bb0→bb3 P→I ok. bb2→bb3 P→I ok. bb3→bb4 I→I ok. Feasible!
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             cond = load true;
@@ -814,7 +814,7 @@ fn rewind_exhausts_all_regions() {
 
     // Diamond: bb0→bb1(then), bb0→bb2(else), bb1→bb3, bb2→bb3. All trivial SCCs.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -877,7 +877,7 @@ fn forward_pass_rewinds_on_cyclic_failure() {
 
     // bb0→bb1→bb2→bb1(loop)/bb2→bb3.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -946,7 +946,7 @@ fn backward_pass_keeps_assignment_when_csp_fails() {
 
     // bb0→bb1→bb2→bb1(loop)/bb2→bb3→bb4.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -1052,7 +1052,7 @@ fn backward_pass_adopts_better_cyclic_solution() {
 
     // bb0→bb1→bb2→bb1(loop)/bb2→bb3→bb4.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -1128,7 +1128,7 @@ fn trivial_failure_emits_diagnostic() {
     // No assignment for bb3 satisfies both predecessors simultaneously, and
     // rewind exhausts all alternatives.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -1195,7 +1195,7 @@ fn cyclic_failure_emits_diagnostic() {
     // bb0 branches to bb1(then) and bb2(else). bb1→bb0 closes the cycle.
     // bb2 is the exit. SCC = {bb0, bb1}, processed first.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -1265,7 +1265,7 @@ fn path_premiums_influence_placement() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> (?, ?) {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], result: (?, ?);
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: (?, ?);
         @proj properties = vertex.properties: ?,
               encodings = vertex.encodings: ?,
               vectors = encodings.vectors: ?;
@@ -1333,7 +1333,7 @@ fn provenance_variants_produce_different_premiums() {
     let env = Environment::new(&heap);
 
     let body_edition = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj metadata = vertex.metadata: ?,
               prov = metadata.provenance: ?,
               edition = prov.edition: ?;
@@ -1345,7 +1345,7 @@ fn provenance_variants_produce_different_premiums() {
     });
 
     let body_deletion = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj metadata = vertex.metadata: ?,
               prov = metadata.provenance: ?,
               deletion = prov.deletion: ?;

@@ -246,7 +246,7 @@ fn diamond_cfg_merge() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              cond: Bool, result: Bool;
 
         bb0() {
@@ -280,7 +280,7 @@ fn switch_int_many_branches() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              selector: Int, result: Bool;
 
         bb0() {
@@ -311,7 +311,7 @@ fn straight_line_goto_chain() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              a: Bool, b: Bool, result: Bool;
 
         bb0() {
@@ -346,7 +346,7 @@ fn island_exit_goto() {
     let callee_id = DefId::new(99);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              rec: ?, temporal: ?, eid: ?, props: ?, archived: ?,
              func: [fn() -> ?], result: ?;
         @proj v_meta = vertex.metadata: ?,
@@ -391,7 +391,7 @@ fn island_exit_with_live_out() {
     let callee_id = DefId::new(99);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              rec: ?, temporal: ?, props: ?, extra: ?,
              func: [fn() -> ?], result: ?;
         @proj v_meta = vertex.metadata: ?,
@@ -434,7 +434,7 @@ fn island_exit_switch_int() {
     // Entity path loads anchor bb0 to Postgres. bb1 returns (stays in Postgres);
     // bb2 does a closure apply (forces Interpreter).
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              rec: ?, temporal: ?, props: ?, cond: Bool,
              func: [fn() -> ?], result: ?;
         @proj v_meta = vertex.metadata: ?,
@@ -481,7 +481,7 @@ fn island_exit_empty_arrays() {
     // Entity path loads anchor bb0 to Postgres, but none of its locals are used by bb1.
     // bb1 starts fresh with its own closure apply (Interpreter).
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              rec: ?, temporal: ?, props: ?,
              func: [fn() -> ?], result: ?;
         @proj v_meta = vertex.metadata: ?,
@@ -605,7 +605,7 @@ fn property_field_equality() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              field_val: String, input_val: String, result: Bool;
         @proj v_props = vertex.properties: ?,
               v_name = v_props.name: ?;
@@ -635,7 +635,7 @@ fn nested_property_access() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: String, input_val: String, result: Bool;
         @proj v_props = vertex.properties: ?,
               v_address = v_props.address: ?,
@@ -666,7 +666,7 @@ fn created_by_id_column_equality() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: String, input_val: String, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
@@ -697,7 +697,7 @@ fn created_at_column_comparison() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: Int, input_val: Int, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
@@ -728,7 +728,7 @@ fn edition_created_by_id_column_equality() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: String, input_val: String, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
@@ -760,7 +760,7 @@ fn edition_archived_by_id_jsonb_equality() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: String, input_val: String, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
@@ -792,7 +792,7 @@ fn edition_created_from_draft_id_jsonb_equality() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: String, input_val: String, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
@@ -828,7 +828,7 @@ fn edition_provided_actor_type() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: String, input_val: String, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
@@ -862,7 +862,7 @@ fn first_non_draft_created_at_jsonb_comparison() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: Int, input_val: Int, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
@@ -896,7 +896,7 @@ fn deletion_tombstone_equality() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: (deleted_at_decision_time: Int, deleted_at_transaction_time: Int, deleted_by_id: String), input_val: (deleted_at_decision_time: Int, deleted_at_transaction_time: Int, deleted_by_id: String), result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
@@ -927,7 +927,7 @@ fn left_entity_filter() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              left_uuid: String, input_id: String, result: Bool;
         @proj v_link = vertex.link_data: ?,
               v_left = v_link.left_entity_id: ?,
@@ -958,7 +958,7 @@ fn field_index_projection() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              tup: (Int, Int), result: Int;
         @proj first = tup.0: Int;
 
@@ -986,7 +986,7 @@ fn field_by_name_projection() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              s: (x: Int, y: Int), result: Int;
         @proj x_field = s.x: Int;
 
@@ -1018,7 +1018,10 @@ fn dynamic_index_projection() {
 
     let int_ty = types.integer();
     let unknown_ty = types.unknown();
-    let entity_ty = types.opaque(sym::path::Entity, unknown_ty);
+    let entity_ty = types.opaque(
+        sym::path::graph::types::knowledge::entity::Entity,
+        unknown_ty,
+    );
     let unit_ty = types.tuple([] as [TypeId; 0]);
     let list_ty = types.list(int_ty);
 
@@ -1065,7 +1068,7 @@ fn unary_neg() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Int, result: Int;
 
         bb0() {
@@ -1091,7 +1094,7 @@ fn unary_not() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Bool, result: Bool;
 
         bb0() {
@@ -1117,7 +1120,7 @@ fn binary_sub_numeric_cast() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Int, y: Int, result: Int;
 
         bb0() {
@@ -1144,7 +1147,7 @@ fn unary_bitnot() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Int, result: Int;
 
         bb0() {
@@ -1174,7 +1177,7 @@ fn temporal_decision_time_interval() {
     let callee_id = DefId::new(99);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              decision: ?, func: [fn() -> ?], result: ?;
         @proj v_meta = vertex.metadata: ?,
               v_temporal = v_meta.temporal_versioning: ?,
@@ -1207,7 +1210,7 @@ fn binary_bitand_bigint_cast() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Int, y: Int, result: Int;
 
         bb0() {
@@ -1234,7 +1237,7 @@ fn binary_bitand_boolean_and() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Bool, y: Bool, result: Bool;
 
         bb0() {
@@ -1261,7 +1264,7 @@ fn binary_bitor_bigint_cast() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Int, y: Int, result: Int;
 
         bb0() {
@@ -1288,7 +1291,7 @@ fn binary_bitor_boolean_or() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Bool, y: Bool, result: Bool;
 
         bb0() {

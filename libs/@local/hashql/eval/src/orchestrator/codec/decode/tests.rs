@@ -288,7 +288,10 @@ fn opaque_wraps_inner() {
     let types = TypeBuilder::synthetic(&env);
     let decoder = decoder(&env, &interner);
 
-    let opaque_type = types.opaque(sym::path::Entity, types.string());
+    let opaque_type = types.opaque(
+        sym::path::graph::types::knowledge::entity::Entity,
+        types.string(),
+    );
 
     let result = decoder
         .decode(opaque_type, JsonValueRef::String("inner"))
@@ -296,7 +299,10 @@ fn opaque_wraps_inner() {
     let Value::Opaque(opaque) = &result else {
         panic!("expected Value::Opaque, got {result:?}");
     };
-    assert_eq!(opaque.name(), sym::path::Entity);
+    assert_eq!(
+        opaque.name(),
+        sym::path::graph::types::knowledge::entity::Entity
+    );
     assert_eq!(*opaque.value(), str_value("inner"));
 }
 
@@ -512,7 +518,7 @@ fn provenance_deletion_tombstone() {
     let Value::Opaque(opaque) = &result else {
         panic!("expected Value::Opaque, got {result:?}");
     };
-    assert_eq!(opaque.name(), sym::path::Some);
+    assert_eq!(opaque.name(), sym::path::core::option::Some);
     assert_matches!(opaque.value(), Value::Opaque(_));
 }
 
@@ -533,7 +539,7 @@ fn provenance_deletion_absent() {
     let Value::Opaque(opaque) = &result else {
         panic!("expected Value::Opaque, got {result:?}");
     };
-    assert_eq!(opaque.name(), sym::path::None);
+    assert_eq!(opaque.name(), sym::path::core::option::None);
 }
 
 /// A tombstone missing one of its three fields is rejected rather than decoded partially.
@@ -568,28 +574,31 @@ fn origin_type_variants() {
     for (input, expected) in [
         (
             serde_json::json!({ "web_app": null }),
-            sym::path::WebAppOriginType,
+            sym::path::graph::types::provenance::WebAppOriginType,
         ),
         (
             serde_json::json!({ "mobile_app": null }),
-            sym::path::MobileAppOriginType,
+            sym::path::graph::types::provenance::MobileAppOriginType,
         ),
         (
             serde_json::json!({ "browser_extension": null }),
-            sym::path::BrowserExtensionOriginType,
+            sym::path::graph::types::provenance::BrowserExtensionOriginType,
         ),
-        (serde_json::json!({ "api": null }), sym::path::ApiOriginType),
+        (
+            serde_json::json!({ "api": null }),
+            sym::path::graph::types::provenance::ApiOriginType,
+        ),
         (
             serde_json::json!({ "step_ids": ["collect"] }),
-            sym::path::FlowOriginType,
+            sym::path::graph::types::provenance::FlowOriginType,
         ),
         (
             serde_json::json!({ "migration": null }),
-            sym::path::MigrationOriginType,
+            sym::path::graph::types::provenance::MigrationOriginType,
         ),
         (
             serde_json::json!({ "external": null }),
-            sym::path::ExternalOriginType,
+            sym::path::graph::types::provenance::ExternalOriginType,
         ),
     ] {
         let result = decoder

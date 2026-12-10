@@ -76,7 +76,7 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
     ) -> Option<GraphRead<'heap>> {
         // The first argument is always the graph we're referring to.
         let tail = match intrinsic.as_constant() {
-            Some(sym::path::graph_tail_collect::CONST) => GraphReadTail::Collect,
+            Some(sym::path::graph::tail::collect::CONST) => GraphReadTail::Collect,
             _ => unreachable!(),
         };
 
@@ -107,7 +107,7 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
             };
 
             match intrinsic.as_constant() {
-                Some(sym::path::graph_body_filter::CONST) => {
+                Some(sym::path::graph::body::filter::CONST) => {
                     let &[follow, closure] = &*call.arguments else {
                         unreachable!()
                     };
@@ -115,7 +115,7 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
                     body.push(GraphReadBody::Filter(closure.value));
                     next = follow.value;
                 }
-                Some(sym::path::graph_head_entities::CONST) => {
+                Some(sym::path::graph::head::entities::CONST) => {
                     let head = GraphReadHead::Entity {
                         axis: call.arguments[0].value,
                     };
@@ -204,7 +204,9 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
             }
             Some(sym::path::core::bool::and::CONST) => OpKind::Bin(BinOp::And),
             Some(sym::path::core::bool::or::CONST) => OpKind::Bin(BinOp::Or),
-            Some(sym::path::graph_head_entities::CONST | sym::path::graph_body_filter::CONST) => {
+            Some(
+                sym::path::graph::head::entities::CONST | sym::path::graph::body::filter::CONST,
+            ) => {
                 // We ignore this on purpose, as `graph::tail::collect` will process these
                 return Ok(None);
             }
@@ -212,7 +214,7 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
                 // currently a stand-in and not specialized in any way
                 return Ok(None);
             }
-            Some(sym::path::graph_tail_collect::CONST) => {
+            Some(sym::path::graph::tail::collect::CONST) => {
                 let Some(read) = self.fold_call_into_graph_read(call, intrinsic) else {
                     return Ok(None);
                 };

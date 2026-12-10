@@ -337,7 +337,8 @@ where
                 if let Some(const_name) = name.as_constant()
                     && matches!(
                         const_name,
-                        sym::path::Union::CONST | sym::path::Intersection::CONST
+                        sym::path::kernel::r#type::Union::CONST
+                            | sym::path::kernel::r#type::Intersection::CONST
                     )
                     && !ident.arguments.is_empty() =>
             {
@@ -412,43 +413,43 @@ where
             && let Some(constant) = value.name.as_constant()
         {
             match constant {
-                sym::path::r#if::CONST => {
+                sym::path::kernel::special_form::r#if::CONST => {
                     self.trampoline = Some(lower_if(self, expr));
                     return;
                 }
-                sym::path::r#as::CONST => {
+                sym::path::kernel::special_form::r#as::CONST => {
                     self.trampoline = Some(lower_as(self, expr));
                     return;
                 }
-                sym::path::r#let::CONST => {
+                sym::path::kernel::special_form::r#let::CONST => {
                     self.trampoline = Some(lower_let(self, expr));
                     return;
                 }
-                sym::path::r#type::CONST => {
+                sym::path::kernel::special_form::r#type::CONST => {
                     self.trampoline = Some(lower_type(self, expr));
                     return;
                 }
-                sym::path::newtype::CONST => {
+                sym::path::kernel::special_form::newtype::CONST => {
                     self.trampoline = Some(lower_newtype(self, expr));
                     return;
                 }
-                sym::path::r#use::CONST => {
+                sym::path::kernel::special_form::r#use::CONST => {
                     self.trampoline = Some(lower_use(self, expr));
                     return;
                 }
-                sym::path::r#fn::CONST => {
+                sym::path::kernel::special_form::r#fn::CONST => {
                     self.trampoline = Some(lower_fn(self, expr));
                     return;
                 }
-                sym::path::input::CONST => {
+                sym::path::kernel::special_form::input::CONST => {
                     self.trampoline = Some(lower_input(self, expr));
                     return;
                 }
-                sym::path::index::CONST => {
+                sym::path::kernel::special_form::index::CONST => {
                     self.trampoline = Some(lower_index(self, expr));
                     return;
                 }
-                sym::path::access::CONST => {
+                sym::path::kernel::special_form::access::CONST => {
                     self.trampoline = Some(lower_access(self, expr));
                     return;
                 }

@@ -15,11 +15,9 @@ pub mod principal;
 pub mod provenance;
 
 /// Builds `newtype <name> = (<key>: Null)`, the type of an enum variant without fields.
-///
-/// An enum is a union of one newtype per variant. JSON keeps no newtype name, and a value read back
-/// from it becomes the first variant of the union whose representation fits. Variants over `Null`
-/// alone would all be read back as the first of them. The field gives each variant a key set of its
-/// own, and a JSON object fits a closed struct only when their key sets are equal.
+// HACK(BE-551, BE-645): the key is what tells the variants of an enum apart once a value is decoded
+// from JSON. It is needed until the semantic collapse (BE-551) is addressed and the new polymorphic
+// type core exists (BE-645).
 fn unit_variant(ty: &TypeBuilder<'_, '_>, name: Symbol<'static>, key: Symbol<'static>) -> TypeId {
     ty.opaque(name, ty.r#struct([(key, ty.null())]))
 }
