@@ -232,6 +232,35 @@ describe("a call recorded under a name that has not changed", () => {
     ).toEqual([{ toolName: "removePlace", input: { placeId: queue } }]);
   });
 
+  test("reads a HASH merged update by its one map, each canonical call it makes naming stored IDs", () => {
+    const queue = "804f5a1e-0000-4000-8000-000000000001";
+    const serve = "622c0d3a-0000-4000-8000-000000000002";
+    const done = "804f9b2c-0000-4000-8000-000000000003";
+    expect(
+      recordedCanonicalCallsOf(
+        "petrinaut_update_arc",
+        {
+          ...editor,
+          transitionId: "622c",
+          arcDirection: "input",
+          placeId: "804f",
+          newPlaceId: "804f9",
+          weight: 2,
+        },
+        { "622c": serve, "804f": queue, "804f9": done },
+      ),
+    ).toMatchObject([
+      {
+        toolName: "updateArcPlace",
+        input: { transitionId: serve, oldPlaceId: queue, newPlaceId: done },
+      },
+      {
+        toolName: "updateArcWeight",
+        input: { transitionId: serve, placeId: done, weight: 2 },
+      },
+    ]);
+  });
+
   test("makes no canonical call when its tool does not take its input, and does not throw", () => {
     expect(
       recordedCanonicalCallsOf("petrinaut_remove_place", {

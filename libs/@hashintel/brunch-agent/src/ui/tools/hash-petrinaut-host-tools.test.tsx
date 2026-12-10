@@ -6,7 +6,7 @@
  * revision as one call.
  */
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { canonicalContent, hashProcessEditorId } from "@hashintel/brunch-agent";
 import {
@@ -109,9 +109,18 @@ const runIssuedCall = async (
     initial = emptyNet,
     admit,
     editor = {},
+    issued,
   }: {
     initial?: SDCPN;
     admit?: InBandBrowserCallAdmission;
+    /**
+     * The call as the server issued it, when the model named elements by
+     * short ID: its input with stored IDs, and what they resolved to.
+     */
+    issued?: {
+      readonly input: unknown;
+      readonly resolvedElementIds: Record<string, string>;
+    };
     /** The editor's title, title setter, refusal and experiment runner. */
     editor?: Parameters<typeof createTestEditorApi>[1];
   } = {},
@@ -150,7 +159,7 @@ const runIssuedCall = async (
         capability: "capability",
         binding: canonicalContent(binding),
         toolName,
-        input,
+        ...(issued ?? { input }),
       });
     }),
   );
@@ -565,4 +574,88 @@ test("the revision chain survives a reload through a settled HASH Petrinaut chan
   });
   expect(host.acceptsRevision("r-seen")).toBe(true);
   expect(host.acceptsRevision("r-other")).toBe(false);
+});
+
+describe("a call written with short element IDs", () => {
+  const queue = "804f5a1e-0000-4000-8000-000000000001";
+  const buffer = "804f9b2c-0000-4000-8000-000000000003";
+  const serve = "622c0d3a-0000-4000-8000-000000000002";
+  /** `servedNet` with stored IDs, as the server's short IDs name them. */
+  const storedNet: SDCPN = {
+    ...emptyNet,
+    places: [placeNamed(queue, "Queue"), placeNamed(buffer, "Buffer")],
+    transitions: [
+      {
+        id: serve,
+        name: "Serve",
+        inputArcs: [{ placeId: queue, weight: 1, type: "standard" }],
+        outputArcs: [],
+        lambdaType: "predicate",
+        lambdaCode: "",
+        transitionKernelCode: "",
+        x: 0,
+        y: 0,
+      },
+    ],
+  };
+  const written = {
+    editor_id: hashProcessEditorId,
+    transitionId: "622c",
+    arcDirection: "input",
+    placeId: "804f",
+    newPlaceId: "804f9",
+    weight: 3,
+  };
+  const resolvedElementIds = { "622c": serve, "804f": queue, "804f9": buffer };
+  const issuedInput = {
+    ...written,
+    transitionId: serve,
+    placeId: queue,
+    newPlaceId: buffer,
+  };
+
+  test("runs a merged update's every canonical call on the stored IDs it was issued with", async () => {
+    const { definition, result, failure } = await (
+      await runIssuedCall("petrinaut_update_arc", written, {
+        initial: storedNet,
+        issued: { input: issuedInput, resolvedElementIds },
+      })
+    ).outcome();
+    expect(failure).toBeUndefined();
+    expect(result?.output).toMatchObject({ applied: true });
+    expect(definition.transitions[0]?.inputArcs).toEqual([
+      { placeId: buffer, weight: 3, type: "standard" },
+    ]);
+  });
+
+  test("is not started when the issued call is not the model's with its map applied", async () => {
+    const { definition, definitionBefore, failure } = await (
+      await runIssuedCall("petrinaut_update_arc", written, {
+        initial: storedNet,
+        issued: {
+          input: { ...issuedInput, newPlaceId: queue },
+          resolvedElementIds,
+        },
+      })
+    ).outcome();
+    expect(failure).toEqual(
+      new Error("Issued browser input does not match the admitted call."),
+    );
+    expect(definition).toEqual(definitionBefore);
+  });
+
+  test("a create whose ID an element of the document holds is refused there, naming the holder", async () => {
+    const { definition, definitionBefore, result } = await (
+      await runIssuedCall(
+        "petrinaut_create_place",
+        { ...place, editor_id: hashProcessEditorId, id: queue },
+        { initial: storedNet },
+      )
+    ).outcome();
+    expect(result?.output).toEqual({
+      applied: false,
+      reason: `The ID ${queue} is already held by the place "Queue". Give the new element an ID of its own.`,
+    });
+    expect(definition).toEqual(definitionBefore);
+  });
 });

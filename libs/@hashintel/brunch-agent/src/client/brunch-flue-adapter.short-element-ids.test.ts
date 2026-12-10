@@ -236,3 +236,74 @@ describe("a transcript row for a call written with short element IDs", () => {
     });
   });
 });
+
+const done = "804f9b2c-0000-4000-8000-000000000003";
+
+/** HASH's own tools, a merged update among them, written with short IDs. */
+const hashShortIdRows: readonly Row[] = [
+  {
+    toolCallId: "hash-remove-queue",
+    toolName: "petrinaut_remove_place",
+    written: { editor_id: "process-editor", placeId: "804f" },
+    resolvedElementIds: { "804f": queue },
+  },
+  {
+    toolCallId: "hash-move-queue",
+    toolName: "petrinaut_update_place",
+    written: {
+      editor_id: "process-editor",
+      placeId: "804f",
+      update: { name: "Waiting" },
+      position: { x: 10, y: 20 },
+    },
+    resolvedElementIds: { "804f": queue },
+  },
+  {
+    toolCallId: "hash-retarget-arc",
+    toolName: "petrinaut_update_arc",
+    written: {
+      editor_id: "process-editor",
+      transitionId: "622c",
+      arcDirection: "input",
+      placeId: "804f",
+      newPlaceId: "804f9",
+      weight: 2,
+    },
+    resolvedElementIds: { "622c": serve, "804f": queue, "804f9": done },
+  },
+];
+
+const hashFullIdRows: readonly Row[] = hashShortIdRows.map((row) => ({
+  toolCallId: `${row.toolCallId}-full`,
+  toolName: row.toolName,
+  written: JSON.parse(
+    JSON.stringify(row.written)
+      .replaceAll('"804f9"', JSON.stringify(done))
+      .replaceAll('"804f"', JSON.stringify(queue))
+      .replaceAll('"622c"', JSON.stringify(serve)),
+  ) as Record<string, unknown>,
+}));
+
+describe("a transcript row for a HASH call written with short element IDs", () => {
+  test.each([
+    ["rebuilt from history", reopened],
+    ["streamed live", streamed],
+  ] as const)(
+    "reads, %s, as the same call written with stored IDs, each of a merged update's calls included",
+    async (_how, project) => {
+      const shortIds = summaries(await project(hashShortIdRows));
+      const fullIds = summaries(await project(hashFullIdRows));
+      expect(Object.keys(shortIds)).toEqual([
+        "hash-remove-queue",
+        "hash-move-queue",
+        "hash-retarget-arc",
+      ]);
+      expect(shortIds).toEqual(fullIds);
+      expect(shortIds["hash-remove-queue"]?.title).toContain(queue);
+      expect(shortIds["hash-move-queue"]?.target).toMatchObject({
+        item: { type: "place", id: queue },
+      });
+      expect(shortIds["hash-retarget-arc"]?.title).toContain(";");
+    },
+  );
+});

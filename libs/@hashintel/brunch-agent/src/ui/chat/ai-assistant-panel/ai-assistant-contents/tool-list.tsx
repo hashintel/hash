@@ -224,7 +224,15 @@ const summarizeHashPetrinautCall = (
   }
   try {
     const summaries = hashPetrinautTools[toolName]
-      .parseCall(part.input)
+      // As admitted: a short element ID the model wrote names the element
+      // it resolved to, not an ID of its own.
+      .parseCall(
+        callInputAsAdmitted({
+          toolCallId: part.toolCallId ?? "",
+          toolName,
+          input: part.input,
+        }),
+      )
       .calls.map((call) => summarizePetrinautAiToolCall(call, context));
     const [first] = summaries;
     if (first === undefined || summaries.length === 1) {

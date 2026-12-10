@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
-import { callsForElement } from "./net-changes.ts";
+import { callsForElement, netCalls } from "./net-changes.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
 
@@ -208,5 +208,101 @@ describe("a change written with short IDs", () => {
     expect(
       shortIdAttributed({ kind: "place", id: toPetrinautId("804f") }),
     ).toEqual(["update-unmapped"]);
+  });
+});
+
+const done = "804f9b2c-0000-4000-8000-000000000003";
+const editor = { editor_id: "process-editor" };
+
+/** HASH's own tools, written with short IDs, each with its recorded map. */
+const hashShortIdSnapshot = {
+  ...snapshot,
+  messages: [
+    {
+      id: "assistant-hash",
+      role: "assistant",
+      purpose: "assistant",
+      display: "visible",
+      parts: [
+        appliedWith(
+          "hash-rename",
+          "petrinaut_update_place",
+          { ...editor, placeId: "804f", update: { name: "Waiting" } },
+          { "804f": queue },
+        ),
+        // A merged update: a retarget, then a reweight at the new endpoint.
+        appliedWith(
+          "hash-retarget",
+          "petrinaut_update_arc",
+          {
+            ...editor,
+            transitionId: "622c",
+            arcDirection: "input",
+            placeId: "804f",
+            newPlaceId: "804f9",
+            weight: 2,
+          },
+          { "622c": serve, "804f": queue, "804f9": done },
+        ),
+        appliedWith(
+          "hash-remove",
+          "petrinaut_remove_transition",
+          { ...editor, transitionId: "622c" },
+          { "622c": serve },
+        ),
+      ],
+    },
+  ],
+} as unknown as FlueConversationSnapshot;
+
+const hashAttributed = (element: Parameters<typeof callsForElement>[1]) =>
+  callsForElement(hashShortIdSnapshot, element).map(
+    ({ toolCallId }) => toolCallId,
+  );
+
+describe("a HASH change written with short IDs", () => {
+  test("reads, in netCalls, as the call with the stored IDs its map resolved", () => {
+    expect(
+      netCalls(hashShortIdSnapshot).map(({ toolCallId, input }) => ({
+        toolCallId,
+        input,
+      })),
+    ).toEqual([
+      {
+        toolCallId: "hash-rename",
+        input: { ...editor, placeId: queue, update: { name: "Waiting" } },
+      },
+      {
+        toolCallId: "hash-retarget",
+        input: {
+          ...editor,
+          transitionId: serve,
+          arcDirection: "input",
+          placeId: queue,
+          newPlaceId: done,
+          weight: 2,
+        },
+      },
+      {
+        toolCallId: "hash-remove",
+        input: { ...editor, transitionId: serve },
+      },
+    ]);
+  });
+
+  test("is credited to the elements its map resolved them to, through each of a merged update's calls", () => {
+    expect(hashAttributed({ kind: "place", id: queue })).toEqual([
+      "hash-rename",
+    ]);
+    expect(hashAttributed({ kind: "transition", id: serve })).toEqual([
+      "hash-remove",
+    ]);
+    expect(
+      hashAttributed({
+        kind: "arc",
+        id: "arc",
+        arc: { transitionId: serve, arcDirection: "input", placeId: done },
+      }),
+    ).toEqual(["hash-retarget"]);
   });
 });
