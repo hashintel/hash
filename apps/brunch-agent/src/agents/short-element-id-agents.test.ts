@@ -671,3 +671,109 @@ describe.each(agentKinds)("the %s agent's ID-named fields", (kind) => {
     expect([...new Set(unread)]).toEqual([]);
   });
 });
+
+/** A place create's input on the agent, giving the place `id`. */
+const placeCreate = (kind: AgentKind, id: string) => ({
+  ...agents[kind].editor,
+  id,
+  name: "Other",
+  colorId: null,
+  dynamicsEnabled: false,
+  x: 0,
+  y: 0,
+});
+
+/** A type create's input on the agent, giving its one element `elementId`. */
+const typeCreate = (kind: AgentKind, elementId: string) => ({
+  ...agents[kind].editor,
+  id: "parcel",
+  name: "Parcel",
+  iconSlug: "circle",
+  displayColor: "#000000",
+  elements: [{ elementId, name: "weight", type: "real" }],
+});
+
+/**
+ * Runs a change on the agent after a read of `net` its projection has shown,
+ * with the call in history as Flue records it before it runs.
+ */
+const issue = async (kind: AgentKind, toolName: string, input: unknown) => {
+  const read = readPart(kind, net);
+  const { projection, run } = await mountAgent(
+    kind,
+    historyOf(read, {
+      type: "dynamic-tool",
+      toolCallId: "call",
+      toolName,
+      state: "input-available",
+      input,
+    }),
+  );
+  projection([toolResultOf(read)]);
+  return await run(toolName, input);
+};
+
+describe.each(agentKinds)("the %s agent's created-ID refusals", (kind) => {
+  test("refuses an element's short ID after the element was removed, saying so", async () => {
+    const { run } = await mountAgent(
+      kind,
+      historyOf(
+        readPart(kind, net),
+        changePart(kind, "remove-queue", { ...net, places: [] }),
+      ),
+    );
+    await expect(
+      run(agents[kind].addPlace, placeCreate(kind, "804f")),
+    ).rejects.toThrow(
+      "The ID 804f was the short ID of an element since removed. Give the new element an ID of its own.",
+    );
+    expect(mounted.issued).toEqual([]);
+  });
+
+  test("keeps the refusal for an element still in the net as it was", async () => {
+    const { run } = await mountAgent(kind, historyOf(readPart(kind, net)));
+    await expect(
+      run(agents[kind].addPlace, placeCreate(kind, "804f")),
+    ).rejects.toThrow(
+      'The ID 804f is already held by the place "Queue". Give the new element an ID of its own.',
+    );
+  });
+
+  const readsAsShortId = (id: string) =>
+    `The ID ${id} reads as a short ID, which only existing elements have. Give the new element an ID that is not only hex digits, such as a descriptive name.`;
+
+  test.each(["beef", "1001", "804f0a00-1"])(
+    "refuses %s, which reads as a short ID, as a create's own ID and as a nested part's, issuing nothing",
+    async (id) => {
+      const { run } = await mountAgent(kind, historyOf(readPart(kind, net)));
+      await expect(
+        run(agents[kind].addPlace, placeCreate(kind, id)),
+      ).rejects.toThrow(readsAsShortId(id));
+      await expect(
+        run(agents[kind].addType, typeCreate(kind, id)),
+      ).rejects.toThrow(readsAsShortId(id));
+      expect(mounted.issued).toEqual([]);
+    },
+  );
+
+  test.each([
+    "place-intake",
+    "p1",
+    "abc",
+    "beef-valve",
+    "a1b2c3d4-0000-4000-8000-000000000009",
+  ])("issues a create with the ID %s", async (id) => {
+    await issue(kind, agents[kind].addType, typeCreate(kind, id));
+    expect(mounted.issued).toHaveLength(1);
+  });
+
+  test("passes a reference written as an unassigned hex string as written", async () => {
+    await issue(kind, agents[kind].addPlace, {
+      ...placeCreate(kind, "intake"),
+      colorId: "beef",
+    });
+    expect(mounted.issued).toMatchObject([
+      { canonicalInput: { colorId: toPetrinautId("beef") } },
+    ]);
+  });
+});

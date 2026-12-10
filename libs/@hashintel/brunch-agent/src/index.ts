@@ -138,6 +138,7 @@ export {
 } from "./petrinaut/resolved-element-ids";
 export {
   noShortElementIds,
+  readsAsShortId,
   shortElementIdsOf,
   withElementsOf,
   type RecordedNetResult,

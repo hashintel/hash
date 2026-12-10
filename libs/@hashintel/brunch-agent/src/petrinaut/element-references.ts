@@ -691,22 +691,31 @@ export const createdIdsOf = (toolName: string, input: unknown): string[] => {
 };
 
 /**
- * Why a call may not give an element the ID `id`: the element `storedId`
- * names already holds it. The server refuses before a call is issued, when
- * `id` is an element's short ID; the browser refuses when the document holds
- * an element with that ID. Both name the holder's kind and name as `net`
- * shows them, so the model reads the same refusal from either.
+ * Why a call may not give an element the ID `id`. Either the element
+ * `storedId` names holds it: the server refuses before a call is issued,
+ * when `id` is an element's short ID, and the browser refuses when the
+ * document holds an element with that ID. Both name the holder's kind and
+ * name as `net` shows them, so the model reads the same refusal from either,
+ * and the server says so when `net` no longer holds the element. Or `id`
+ * reads as a short ID, which the server refuses whether or not an element
+ * holds it.
  */
-export const heldIdRefusal = ({
-  id,
-  storedId,
-  net,
-}: {
-  readonly id: string;
-  readonly storedId: string;
-  readonly net: NetStructure | undefined;
-}): string => {
+export const heldIdRefusal = (
+  refused:
+    | {
+        readonly id: string;
+        readonly storedId: string;
+        readonly net: NetStructure | undefined;
+      }
+    | { readonly id: string; readonly readsAsShortId: true },
+): string => {
+  const { id } = refused;
+  if ("readsAsShortId" in refused)
+    return `The ID ${id} reads as a short ID, which only existing elements have. Give the new element an ID that is not only hex digits, such as a descriptive name.`;
+  const { storedId, net } = refused;
   const [held] = net ? netElementLookupOf(net)({ id: storedId }) : [];
+  if (net && !held)
+    return `The ID ${id} was the short ID of an element since removed. Give the new element an ID of its own.`;
   const name = net ? nameHoldingId(net, storedId) : undefined;
   return `The ID ${id} is already held by the ${held?.kind ?? "element"}${name === undefined ? "" : ` ${JSON.stringify(name)}`}. Give the new element an ID of its own.`;
 };

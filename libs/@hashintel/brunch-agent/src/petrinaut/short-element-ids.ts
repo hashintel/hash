@@ -8,6 +8,23 @@ const assignedIds = Symbol("assignedIds");
 /** The fewest characters of a stored ID a short ID takes. */
 const minimumLength = 4;
 
+/** The shape of a stored ID: Petrinaut stores every element ID as a lowercase UUID. */
+const uuidShape = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
+
+/**
+ * Whether a written ID could be read as a short ID: a proper prefix of a
+ * lowercase UUID, of at least four characters, which is every short ID the
+ * assignment can give. Lowercase hex digits, with a hyphen wherever a UUID
+ * has one, and never a whole UUID. An ID the model gives an element it
+ * creates must not, or a later element's short ID could equal it.
+ */
+export const readsAsShortId = (written: string): boolean =>
+  written.length >= minimumLength &&
+  written.length < uuidShape.length &&
+  [...written].every((character, index) =>
+    uuidShape[index] === "-" ? character === "-" : /[0-9a-f]/u.test(character),
+  );
+
 /**
  * The short ID each net element was first recorded under, in both directions.
  * A short ID is the shortest prefix of the stored ID, of at least four

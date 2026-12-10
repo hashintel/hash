@@ -31,7 +31,7 @@ A change is refused unless a read of the net is in context, so read it before th
 
 ### Making changes
 
-Send one bounded connected fragment in one step, as parallel mutation calls in dependency order: the types, parameters and differential equations it needs; then places and transitions; then arcs. The host runs a step's calls in that order. You choose every new ID, so the calls that build one fragment do not depend on each other's results. References to existing elements, endpoints and experiment inputs use the short IDs reads and results show, never IDs guessed from names.
+Send one bounded connected fragment in one step, as parallel mutation calls in dependency order: the types, parameters and differential equations it needs; then places and transitions; then arcs. The host runs a step's calls in that order. You choose every new ID, never only hex digits, so the calls that build one fragment do not depend on each other's results. References to existing elements, endpoints and experiment inputs use the short IDs reads and results show, never IDs guessed from names.
 
 The host owns immutable binding, protocol correlation, document-base checks, persistence and record attachment. Never copy document hashes, document revisions, observation call IDs or Ledger record IDs into tool inputs.
 

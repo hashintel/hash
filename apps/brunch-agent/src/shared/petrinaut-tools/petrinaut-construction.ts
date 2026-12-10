@@ -10,6 +10,7 @@ import {
   netReaderInputSchema,
   type NetReaderLevel,
   netReaderToolNames,
+  readsAsShortId,
   resolveElementReferences,
   type ResolvedElementIds,
 } from "@hashintel/brunch-agent";
@@ -246,8 +247,9 @@ export const shortIdToolJsonSchemaOf = (toolName: PetrinautAiToolName) =>
  * A call as written, with its element references resolved from the
  * conversation's history, and what they resolved to, if anything. Refuses,
  * by throwing before the call is issued, an ID the call gives an element it
- * creates, its own or a nested part's, that is another element's short ID:
- * a later reference to it would name that element.
+ * creates, its own or a nested part's, that is another element's short ID,
+ * since a later reference to it would name that element, or that reads as a
+ * short ID, since a later element's short ID could equal it.
  */
 export const resolveShortIdCall = async ({
   toolName,
@@ -276,6 +278,8 @@ export const resolveShortIdCall = async ({
           net: latestNetDefinition(snapshot)?.definition,
         }),
       );
+    if (readsAsShortId(created))
+      throw new Error(heldIdRefusal({ id: created, readsAsShortId: true }));
   }
   const { input, resolved } = resolveElementReferences({
     toolName,
