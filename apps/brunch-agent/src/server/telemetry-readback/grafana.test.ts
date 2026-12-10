@@ -23,19 +23,27 @@ const turn = {
   isError: false,
   inputTokens: 9_416,
   cacheReadTokens: 0,
-  cacheWriteTokens: 0,
   outputTokens: 49,
-  reasoningTokens: 0,
-  costEstimateUsd: 0.004,
-  reasoningBlocks: 0,
-  reasoningMs: 0,
-  firstTextDeltaMs: null,
-  lastTextDeltaMs: null,
+  stepTiming: {
+    reasoningBlocks: 0,
+    reasoningMs: 0,
+    firstTextDeltaMs: null,
+    lastTextDeltaMs: null,
+    cacheWriteTokens: 0,
+    reasoningTokens: 0,
+    costEstimateUsd: 0.004,
+  },
   toolCalls: [],
 };
 
 /** The same turn as the server logs it, with fields readback does not read. */
-const loggedTurn = { ...turn, requestShape: null, responseShape: null };
+const { stepTiming, ...flatTurn } = turn;
+const loggedTurn = {
+  ...flatTurn,
+  ...stepTiming,
+  requestShape: null,
+  responseShape: null,
+};
 
 const string = (value: string) => ({ stringValue: value });
 
