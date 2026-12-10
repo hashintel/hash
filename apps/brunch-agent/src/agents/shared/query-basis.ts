@@ -9,6 +9,8 @@ import {
   generatedArcId,
   namesId,
   netElementKinds,
+  netElementParentIn,
+  parentChainOf,
   recordedNetChanges,
   traceLedger,
 } from "@hashintel/brunch-agent";
@@ -204,11 +206,20 @@ const recordedChangesOf = (
 };
 
 /** Which outcome a found element has, and why. */
-const undeclaredOutcome = (declared: boolean, changes: readonly unknown[]) => {
-  if (declared)
+const undeclaredOutcome = (
+  declared: "itself" | "through-parent" | undefined,
+  changes: readonly unknown[],
+) => {
+  if (declared === "itself")
     return {
       disposition: "basis-declared" as const,
       reason: "Reflections name this element; the basis is what they rest on.",
+    };
+  if (declared === "through-parent")
+    return {
+      disposition: "basis-declared" as const,
+      reason:
+        "No reflection names this element itself; reflections name the element Petrinaut stores it on (namedThrough), which names it. The basis is what they rest on.",
     };
   if (changes.length > 0)
     return {
@@ -286,18 +297,55 @@ export const queryBasis = (input: {
     kind: input.query.kind,
     id: target.id,
   });
-  const trace = traceLedger(foldCommits(input.snapshot).state, {
+  const state = foldCommits(input.snapshot).state;
+  const own = traceLedger(state, {
     netElement: namesTarget(input.query.kind, target),
   });
-  const declared = trace.reflections.length > 0;
+  // Petrinaut stores an arc on its transition, a type element on its type, and
+  // a component's contents in the component: a reflection naming the nearest
+  // of those names the element, as the commit receipt counts it.
+  const through =
+    own.reflections.length > 0 || latest === undefined
+      ? undefined
+      : parentChainOf(
+          netElementParentIn(latest.definition, {
+            kind: input.query.kind,
+            id: target.id,
+          }),
+        )
+          .map((parent) => ({
+            parent,
+            trace: traceLedger(state, {
+              netElement: (address) => addressNamesElement(address, parent),
+            }),
+          }))
+          .find(({ trace }) => trace.reflections.length > 0);
+  const trace = through?.trace ?? own;
+  const declared =
+    own.reflections.length > 0
+      ? ("itself" as const)
+      : through === undefined
+        ? undefined
+        : ("through-parent" as const);
   const { disposition, reason } = undeclaredOutcome(declared, changes);
   return {
     binding: input.browser.binding,
     disposition,
     reason,
     target,
+    ...(through === undefined
+      ? {}
+      : {
+          namedThrough: {
+            kind: through.parent.kind,
+            id: through.parent.id,
+            ...(through.parent.name === undefined
+              ? {}
+              : { name: through.parent.name }),
+          },
+        }),
     readToolCallId: latest?.call.toolCallId,
-    basis: declared ? basisContent(trace) : undefined,
+    basis: declared === undefined ? undefined : basisContent(trace),
     changes,
   };
 };

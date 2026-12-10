@@ -329,16 +329,17 @@ test("removing a place gives the place and each arc the removal took with it", (
   ]);
 });
 
-test("a change inside a component gives the component's element, not the component", () => {
-  const component = (places: object[]) => ({
-    id: "desk",
-    name: "Desk",
-    places,
-    transitions: [],
-    types: [],
-    parameters: [],
-    differentialEquations: [],
-  });
+const component = (places: object[], transitions: object[] = []) => ({
+  id: "desk",
+  name: "Desk",
+  places,
+  transitions,
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+});
+
+test("a change inside a component gives the component's element, not the component, with the component as its parent", () => {
   const changes = recordedNetChanges({
     messages: [
       user("user-1", "Every desk has a tray."),
@@ -357,6 +358,50 @@ test("a change inside a component gives the component's element, not the compone
   expect(changes).toEqual([
     expect.objectContaining({
       element: { kind: "place", id: "tray" },
+      parent: { kind: "component", id: "desk", name: "Desk" },
+      change: "added",
+    }),
+  ]);
+});
+
+test("an arc inside a component has its transition as parent, and the component as the transition's", () => {
+  const places = [place("tray", "Tray")];
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "The desk files from its tray."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          net({
+            components: [component(places, [transition("file", "File")])],
+          }),
+        ),
+        change(
+          "arc",
+          "addArc",
+          { targetComponentId: "desk" },
+          { before: "r1", after: "r2" },
+          net({
+            components: [
+              component(places, [
+                transition("file", "File", { inputs: ["tray"] }),
+              ]),
+            ],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    expect.objectContaining({
+      element: { kind: "arc", id: arcId("file", "input", "tray") },
+      parent: {
+        kind: "transition",
+        id: "file",
+        name: "File",
+        parent: { kind: "component", id: "desk", name: "Desk" },
+      },
       change: "added",
     }),
   ]);

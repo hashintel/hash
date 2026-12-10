@@ -95,6 +95,44 @@ test("a reflection naming a type names its type elements", () => {
   ).toEqual([]);
 });
 
+test("a reflection naming a component names a place inside it, which the list gives as its own entry", () => {
+  const desk = { kind: "component", id: "desk", name: "Desk" } as const;
+  const tray = changed({ kind: "place", id: "tray" }, "user-1", {
+    name: "Tray",
+    parent: desk,
+  });
+  expect(namedIds([tray], [reflection("user-1", [desk])])).toEqual(["tray"]);
+  expect(namedIds([tray], [reflection("user-1", [queue])])).toEqual([]);
+  expect(unexplainedChangesOf([tray])).toEqual([
+    { kind: "place", id: "tray", name: "Tray", change: "added" },
+  ]);
+});
+
+test("an arc inside a component is named through its transition or the component, and the list counts it under its transition", () => {
+  const desk = { kind: "component", id: "desk", name: "Desk" } as const;
+  const file = { kind: "transition", id: "file", name: "File" } as const;
+  const arc = changed(
+    {
+      kind: "arc",
+      id: generatedArcId({
+        transitionId: "file",
+        arcDirection: "input",
+        placeId: "tray",
+      }),
+    },
+    "user-1",
+    { parent: { ...file, parent: desk } },
+  );
+  for (const named of [arc.element, file, desk])
+    expect(
+      namedIds([arc], [reflection("user-1", [named as NetElementAddress])]),
+    ).toEqual([arc.element?.id]);
+  expect(namedIds([arc], [reflection("user-1", [queue])])).toEqual([]);
+  expect(unexplainedChangesOf([arc])).toEqual([
+    { kind: "transition", id: "file", name: "File", arcs: 1 },
+  ]);
+});
+
 test("an address as the model writes it names the element Petrinaut stored", () => {
   const stored = { kind: "place", id: toPetrinautId("queue") } as const;
   expect(stored.id).not.toBe("queue");

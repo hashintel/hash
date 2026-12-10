@@ -8,6 +8,7 @@ import * as v from "valibot";
 import { namesId } from "../petrinaut/net-element-ids";
 import { netElementKinds } from "../petrinaut/petrinaut-tool-effects";
 import {
+  parentChainOf,
   recordedChangeKinds,
   recordedNetChanges,
   type RecordedElementChange,
@@ -37,9 +38,9 @@ export interface NetChangeCoverage {
 /**
  * Split changes into those a reflection names and those none does. A
  * reflection recorded in the change's turn or a later one names it when it
- * names the element or the parent Petrinaut stores it on: an arc's
- * transition, a type element's type. A change with no established element
- * is unexplained.
+ * names the element or any parent along the chain Petrinaut stores it on: an
+ * arc's transition, a type element's type, the component either sits in. A
+ * change with no established element is unexplained.
  */
 export const netChangeCoverage = (input: {
   readonly changes: readonly RecordedNetChange[];
@@ -54,8 +55,7 @@ export const netChangeCoverage = (input: {
     const { element } = change;
     if (element === undefined) return false;
     const changedIn = positionOf(change.turn?.id);
-    const via =
-      change.parent === undefined ? [element] : [element, change.parent];
+    const via = [element, ...parentChainOf(change.parent)];
     return input.reflections.some(
       (reflection) =>
         positionOf(reflection.turn === "" ? undefined : reflection.turn) >=
