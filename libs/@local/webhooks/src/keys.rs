@@ -1,11 +1,11 @@
 use alloc::vec::Vec;
 use core::iter;
 
-use http::{HeaderMap, HeaderValue};
+use http::HeaderMap;
 
 use crate::{
-    AsymmetricKey, SymmetricKey, WEBHOOK_ID, WEBHOOK_SIGNATURE, WEBHOOK_TIMESTAMP, WebhookMessage,
-    headers::{Signature, signature_value},
+    AsymmetricKey, SymmetricKey, WebhookMessage,
+    headers::{Signature, signed_headers},
     message::SignedContent,
 };
 
@@ -80,13 +80,6 @@ impl SigningKeys {
             .chain(&self.previous)
             .map(|key| key.sign(&content));
 
-        HeaderMap::from_iter([
-            (WEBHOOK_ID, HeaderValue::from(message.id)),
-            (
-                WEBHOOK_TIMESTAMP,
-                HeaderValue::from(message.timestamp.unix_timestamp()),
-            ),
-            (WEBHOOK_SIGNATURE, signature_value(signatures)),
-        ])
+        signed_headers(message, signatures)
     }
 }

@@ -3,7 +3,8 @@
   "dependencies": [
     "error-stack",
     "hash-crypto",
-    "hash-doc-mermaid"
+    "hash-doc-mermaid",
+    "type-system"
   ],
   "tasks": {
     "doc:dependency-diagram": {

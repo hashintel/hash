@@ -1,12 +1,13 @@
 //! Checks the headers against the Standard Webhooks spec: `v1` against `standardwebhooks`, its
 //! reference implementation, and `v2a` against the spec's example and Ed25519 verification.
 
-use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
+use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, UnparsedPublicKey};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hash_crypto::digest::Sha256Digest;
 use hash_webhooks::{
-    AsymmetricKey, AsymmetricSecret, EndpointId, MessageId, SigningKey, SigningKeys, SymmetricKey,
-    SymmetricSecret, WEBHOOK_ID, WEBHOOK_SIGNATURE, WEBHOOK_TIMESTAMP, WebhookMessage,
+    AsymmetricKey, AsymmetricSecret, AsymmetricSignature, EndpointId, MessageId, SigningKey,
+    SigningKeys, SymmetricKey, SymmetricSecret, WEBHOOK_ID, WEBHOOK_SIGNATURE, WEBHOOK_TIMESTAMP,
+    WebhookMessage,
 };
 use proptest::{
     arbitrary::any, collection, prop_assert, prop_assert_eq, property_test,
@@ -147,6 +148,30 @@ fn sign_asymmetric_known_answer() {
         headers[WEBHOOK_SIGNATURE],
         "v2a,kG9XaxZjAEpKB8KeQQb5G1Xp73YH5Rf5gxoWe7cg1kYMiyspdtZXe9w+dAwKeOurAwxfqmlOG/\
          QR4m9s37DzAg=="
+    );
+}
+
+/// Spec: the example of asymmetric signatures, in "Signature scheme".
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot run AWS-LC's C code")]
+fn headers_of_external_signature_known_answer() {
+    let seed = STANDARD
+        .decode(SPEC_SECRET.trim_start_matches("whsk_"))
+        .expect("the secret should be base64");
+    let external_key =
+        Ed25519KeyPair::from_seed_unchecked(&seed).expect("the seed should be an Ed25519 seed");
+    let attempt = Attempt::spec();
+    let message = attempt.message();
+
+    let signature = external_key.sign(&message.asymmetric_digest());
+    let headers = message.headers(AsymmetricSignature::from(
+        <[u8; 64]>::try_from(signature.as_ref()).expect("an Ed25519 signature should be 64 bytes"),
+    ));
+
+    assert_eq!(
+        headers,
+        SigningKeys::new(asymmetric_key(SPEC_SECRET)).sign(&message),
+        "a signature made elsewhere over the digest should give the headers of the key itself"
     );
 }
 

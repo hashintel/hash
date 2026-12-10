@@ -23,14 +23,12 @@ url     = { workspace = true, public = true }
 hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-derive_more = { workspace = true, features = ["display", "error"] }
+derive_more = { workspace = true, features = ["debug", "display", "error"] }
 httpdate    = { workspace = true }
 tracing     = { workspace = true, features = ["attributes"] }
 
 [dev-dependencies]
-http-body-util   = { workspace = true }
-hyper            = { workspace = true, features = ["http1", "server"] }
-hyper-util       = { workspace = true, features = ["tokio"] }
+axum             = { workspace = true }
 rcgen            = { workspace = true, features = ["aws_lc_rs"] }
 rstest           = { workspace = true }
 similar-asserts  = { workspace = true }
