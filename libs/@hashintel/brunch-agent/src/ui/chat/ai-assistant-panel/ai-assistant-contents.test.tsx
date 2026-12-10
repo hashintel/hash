@@ -438,6 +438,26 @@ describe("AiAssistantContents", () => {
     expect(pending.getAttribute("aria-busy")).not.toBe("true");
   });
 
+  test("holds the transcript and the composer under one thread root", () => {
+    render(
+      <AiAssistantContents
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+        messages={[]}
+      />,
+    );
+    const roots = document.querySelectorAll("[data-aui-thread-root]");
+    expect(roots).toHaveLength(1);
+    const root = roots[0];
+    expect(root?.contains(screen.getByTestId("ai-transcript"))).toBe(true);
+    expect(
+      root?.contains(
+        screen.getByRole("textbox", { name: "Message AI assistant" }),
+      ),
+    ).toBe(true);
+  });
+
   test("keeps the stopped note out of a user turn stopped before any reply", () => {
     render(
       <AiAssistantContents

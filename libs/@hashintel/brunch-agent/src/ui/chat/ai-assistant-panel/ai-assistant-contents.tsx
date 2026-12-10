@@ -1,4 +1,9 @@
-import { AuiIf, useAui, useAuiState } from "@assistant-ui/react";
+import {
+  AuiIf,
+  ThreadPrimitive,
+  useAui,
+  useAuiState,
+} from "@assistant-ui/react";
 import {
   type ReactNode,
   type RefObject,
@@ -410,103 +415,107 @@ export const AiAssistantContents = ({
           />
         )}
       </AssistantPanelTitle>
-      <div ref={contentRef} className={contentStyle}>
-        <BrunchTranscriptHost
-          messages={messages}
-          interactiveTools={interactiveTools}
-          resolveToolPresentation={resolveToolPresentation}
-          hiddenToolNames={hiddenToolNames}
-          experimentStates={experimentStates}
-          renderSystemMessage={renderSystemMessage}
-          offersExperimentCancel={onCancelExperiment !== undefined}
-          handlers={{
-            onInteractiveToolSubmit,
-            onSelectToolTarget,
-            onCancelExperiment,
-          }}
-        >
-          <Thread
-            id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
-            role={additionalTab ? "tabpanel" : undefined}
-            aria-labelledby={additionalTab ? `tab-${aiTabId}` : undefined}
-            hidden={showingHostTab}
-            className={panelContentStyle({ visible: !showingHostTab })}
-            HostPiece={BrunchTranscriptPiece}
-            toolStatusLabel={toolStatusLabelOf(
-              resolveToolPresentation,
-              hiddenToolNames,
-            )}
-            workingLabel={workingLabel}
-            sendCount={sendCount}
-            onCopyError={() =>
-              notifications.add(errorNotification("Could not copy the answer"))
-            }
-          />
-        </BrunchTranscriptHost>
-
-        {additionalTab && (
-          <div
-            id={`tabpanel-${hostTabId}`}
-            role="tabpanel"
-            aria-labelledby={`tab-${hostTabId}`}
-            hidden={!showingHostTab}
-            className={`${messagesStyle} ${panelContentStyle({
-              visible: showingHostTab,
-            })}`}
-          >
-            {additionalTab.content}
-          </div>
-        )}
-
-        {showingHostTab && (
-          <BrunchResponseStatus busy={isBusy} workingLabel={workingLabel} />
-        )}
-
-        {composerStatus}
-        <div
-          className={reviewingHostTab ? reviewFooterStyle : composerWrapStyle}
-          data-review={reviewingHostTab || undefined}
-        >
-          {showChips && (
-            <AuiIf
-              condition={(state) => state.suggestions.suggestions.length > 0}
-            >
-              {/* Suppressed chips keep their space, hidden and out of reach. */}
-              <div
-                className={css({
-                  display: "block",
-                  '&[data-suppressed="true"]': { visibility: "hidden" },
-                })}
-                data-brunch
-                data-suppressed={suppressChips || undefined}
-                aria-hidden={suppressChips || undefined}
-                inert={suppressChips}
-              >
-                <PromptChips
-                  disabled={suppressChips}
-                  onDismiss={() => setChipsDismissed(true)}
-                />
-              </div>
-            </AuiIf>
-          )}
-          {!reviewingHostTab && <ComposerSelection />}
-          <DockedComposer
+      <ThreadPrimitive.Root asChild>
+        <div ref={contentRef} className={contentStyle}>
+          <BrunchTranscriptHost
             messages={messages}
-            dockEnabled={
-              onSendAnswer !== undefined &&
-              !isBusy &&
-              !stopped &&
-              !reviewingHostTab
-            }
-            onSendAnswer={(text) => onSendAnswer?.(text)}
-            control={composerControl}
-            hint={composerHint}
-            inputRef={inputRef}
-            isOpen={isOpen}
-            textEntry={!reviewingHostTab}
-          />
+            interactiveTools={interactiveTools}
+            resolveToolPresentation={resolveToolPresentation}
+            hiddenToolNames={hiddenToolNames}
+            experimentStates={experimentStates}
+            renderSystemMessage={renderSystemMessage}
+            offersExperimentCancel={onCancelExperiment !== undefined}
+            handlers={{
+              onInteractiveToolSubmit,
+              onSelectToolTarget,
+              onCancelExperiment,
+            }}
+          >
+            <Thread
+              id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
+              role={additionalTab ? "tabpanel" : undefined}
+              aria-labelledby={additionalTab ? `tab-${aiTabId}` : undefined}
+              hidden={showingHostTab}
+              className={panelContentStyle({ visible: !showingHostTab })}
+              HostPiece={BrunchTranscriptPiece}
+              toolStatusLabel={toolStatusLabelOf(
+                resolveToolPresentation,
+                hiddenToolNames,
+              )}
+              workingLabel={workingLabel}
+              sendCount={sendCount}
+              onCopyError={() =>
+                notifications.add(
+                  errorNotification("Could not copy the answer"),
+                )
+              }
+            />
+          </BrunchTranscriptHost>
+
+          {additionalTab && (
+            <div
+              id={`tabpanel-${hostTabId}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${hostTabId}`}
+              hidden={!showingHostTab}
+              className={`${messagesStyle} ${panelContentStyle({
+                visible: showingHostTab,
+              })}`}
+            >
+              {additionalTab.content}
+            </div>
+          )}
+
+          {showingHostTab && (
+            <BrunchResponseStatus busy={isBusy} workingLabel={workingLabel} />
+          )}
+
+          {composerStatus}
+          <div
+            className={reviewingHostTab ? reviewFooterStyle : composerWrapStyle}
+            data-review={reviewingHostTab || undefined}
+          >
+            {showChips && (
+              <AuiIf
+                condition={(state) => state.suggestions.suggestions.length > 0}
+              >
+                {/* Suppressed chips keep their space, hidden and out of reach. */}
+                <div
+                  className={css({
+                    display: "block",
+                    '&[data-suppressed="true"]': { visibility: "hidden" },
+                  })}
+                  data-brunch
+                  data-suppressed={suppressChips || undefined}
+                  aria-hidden={suppressChips || undefined}
+                  inert={suppressChips}
+                >
+                  <PromptChips
+                    disabled={suppressChips}
+                    onDismiss={() => setChipsDismissed(true)}
+                  />
+                </div>
+              </AuiIf>
+            )}
+            {!reviewingHostTab && <ComposerSelection />}
+            <DockedComposer
+              messages={messages}
+              dockEnabled={
+                onSendAnswer !== undefined &&
+                !isBusy &&
+                !stopped &&
+                !reviewingHostTab
+              }
+              onSendAnswer={(text) => onSendAnswer?.(text)}
+              control={composerControl}
+              hint={composerHint}
+              inputRef={inputRef}
+              isOpen={isOpen}
+              textEntry={!reviewingHostTab}
+            />
+          </div>
         </div>
-      </div>
+      </ThreadPrimitive.Root>
     </>
   );
 };
