@@ -6,11 +6,12 @@ The work ends at the tables. It transforms nothing and maps nothing to entities.
 
 Each vendor has a README that says what was written by hand and what is generated, and one generated page with a diagram of its tables and every column:
 
-| Vendor | API     | Collects                                                 | About                              | Tables                                |
-| ------ | ------- | -------------------------------------------------------- | ---------------------------------- | ------------------------------------- |
-| Linear | GraphQL | A workspace                                              | [README](vendors/linear/README.md) | [tables.md](vendors/linear/tables.md) |
-| GitHub | REST    | A repository and its organization                        | [README](vendors/github/README.md) | [tables.md](vendors/github/tables.md) |
-| Gmail  | REST    | The metadata of a mailbox, without the body of a message | [README](vendors/gmail/README.md)  | [tables.md](vendors/gmail/tables.md)  |
+| Vendor       | API     | Collects                                                 | About                                    | Tables                                      |
+| ------------ | ------- | -------------------------------------------------------- | ---------------------------------------- | ------------------------------------------- |
+| Linear       | GraphQL | A workspace                                              | [README](vendors/linear/README.md)       | [tables.md](vendors/linear/tables.md)       |
+| GitHub       | REST    | A repository and its organization                        | [README](vendors/github/README.md)       | [tables.md](vendors/github/tables.md)       |
+| Gmail        | REST    | The metadata of a mailbox, without the body of a message | [README](vendors/gmail/README.md)        | [tables.md](vendors/gmail/tables.md)        |
+| Google Drive | REST    | The Drive of an account, without what a file contains    | [README](vendors/google_drive/README.md) | [tables.md](vendors/google_drive/tables.md) |
 
 ## What it guarantees
 
