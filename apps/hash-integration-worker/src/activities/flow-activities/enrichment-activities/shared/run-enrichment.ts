@@ -61,6 +61,12 @@ const enrichmentDeadlineMs = 15 * 60_000;
 /** Well inside the 60 seconds the actions' activity settings allow between heartbeats. */
 const heartbeatIntervalMs = 15_000;
 
+/**
+ * How long starting a lookup may take before the attempt heartbeats without a run ID. A start that isn't waiting out a
+ * rate limit is done by then, so its run ID is still the attempt's first heartbeat.
+ */
+const startHeartbeatDelayMs = 30_000;
+
 const failure = (code: StatusCode, message: string): Status<never> => ({
   code,
   message,
@@ -75,9 +81,13 @@ const notStartedAgain =
  * nothing, which succeeds so that a flow can branch on it.
  *
  * Providers charge for every lookup they start and don't deduplicate them, so a step never starts a second one:
- * - It heartbeats the lookup's run ID as soon as it starts, and not before. Temporal records an attempt's first
- *   heartbeat at once, so an attempt that ends after starting a lookup leaves its run ID to the next attempt, which
- *   waits for that lookup instead.
+ * - It heartbeats the lookup's run ID as soon as it starts. Temporal records an attempt's first heartbeat at once, so
+ *   an attempt that ends after starting a lookup leaves its run ID to the next attempt, which waits for that lookup
+ *   instead.
+ * - It doesn't heartbeat before that unless starting takes over 30 seconds, as it can while the provider's client waits
+ *   out a rate limit. Without a heartbeat the attempt would time out and be retried, and still go on to start a lookup
+ *   that nobody reads. The run ID is then not the attempt's first heartbeat, and Temporal throttles later ones, so an
+ *   attempt that ends soon after such a start can leave no run ID.
  * - An attempt after the first with no run ID to resume fails: the attempt before may have started a lookup without
  *   having recorded it.
  * - A start that ended without an answer fails the step, saying the lookup may have started.
@@ -117,6 +127,15 @@ export const runEnrichment = async <Input, Result, Output>({
       `An earlier attempt of this step ended without finishing, and may have started a lookup that is paid for. ${notStartedAgain}`,
     );
   } else {
+    let heartbeatingStart: ReturnType<typeof setInterval> | undefined;
+
+    const firstStartHeartbeat = setTimeout(() => {
+      context.heartbeat();
+      heartbeatingStart = setInterval(() => {
+        context.heartbeat();
+      }, heartbeatIntervalMs);
+    }, startHeartbeatDelayMs);
+
     try {
       const { runId } = await lookup.start(input);
       details = { runId, submittedAt: Date.now() };
@@ -144,6 +163,9 @@ export const runEnrichment = async <Input, Result, Output>({
             `The lookup may have started: starting it ended without an answer (${reason}). ${notStartedAgain}`,
           );
       }
+    } finally {
+      clearTimeout(firstStartHeartbeat);
+      clearInterval(heartbeatingStart);
     }
 
     context.heartbeat(details);

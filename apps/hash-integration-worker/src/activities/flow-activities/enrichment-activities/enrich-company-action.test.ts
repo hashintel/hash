@@ -55,7 +55,13 @@ const runReports = (...states: EnrichmentRunState<EnrichedCompany>[]) => {
 
 beforeEach(() => {
   vi.useFakeTimers({
-    toFake: ["Date", "setInterval", "clearInterval"],
+    toFake: [
+      "Date",
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+    ],
     now: startedAt,
   });
   events = [];
@@ -195,6 +201,63 @@ describe("enrichCompanyAction", () => {
 
       await expect(run()).resolves.toMatchObject({ code: StatusCode.Ok });
     });
+  });
+
+  it("heartbeats without a run while starting the lookup is slow, then records the run", async () => {
+    let finishStart: (run: { runId: string }) => void;
+    start.mockReturnValue(
+      new Promise((resolve) => {
+        finishStart = resolve;
+      }),
+    );
+    runReports({ status: "notFound" });
+
+    const running = run();
+    await vi.advanceTimersByTimeAsync(29_000);
+
+    /* A start this quick leaves the attempt's first heartbeat to the run ID. */
+    expect(heartbeat).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    /* At 30 seconds, then every 15 seconds. */
+    expect(heartbeat.mock.calls).toEqual([[], [], []]);
+
+    heartbeat.mockClear();
+    finishStart!({ runId: "run-1" });
+    await expect(running).resolves.toMatchObject({ code: StatusCode.Ok });
+
+    expect(heartbeat).toHaveBeenNthCalledWith(1, {
+      runId: "run-1",
+      submittedAt: startedAt + 60_000,
+    });
+
+    heartbeat.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(heartbeat).not.toHaveBeenCalled();
+  });
+
+  it("stops heartbeating once a slow start fails", async () => {
+    let failStart: (error: Error) => void;
+    start.mockReturnValue(
+      new Promise((_, reject) => {
+        failStart = reject;
+      }),
+    );
+
+    const running = run();
+    await vi.advanceTimersByTimeAsync(30_000);
+    failStart!(new EnrichmentError("unavailable", "HTTP 429"));
+
+    await expect(running).resolves.toMatchObject({
+      code: StatusCode.Unavailable,
+    });
+
+    heartbeat.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(heartbeat).not.toHaveBeenCalled();
   });
 
   it("keeps heartbeating while reading the run's state is slow, and stops once done", async () => {
