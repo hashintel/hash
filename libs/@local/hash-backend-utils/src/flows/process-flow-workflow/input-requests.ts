@@ -5,6 +5,7 @@ import {
   workflowInfo,
 } from "@temporalio/workflow";
 
+import { getAcceptedDecision } from "@local/hash-isomorphic-utils/flows/decision-request";
 import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/signals";
 
 import {
@@ -133,6 +134,15 @@ export const setInputRequestHandlers = ({
             `Response for external input request ${requestId} has type ${response.type}, but expected ${inputRequestRecord.request.type}`,
           ),
         );
+        return;
+      }
+
+      /* A decision keeps the first answer it accepts, and ignores every other. */
+      if (
+        inputRequestRecord.request.type === "decision" &&
+        (inputRequestRecord.response ||
+          !getAcceptedDecision(inputRequestRecord.request, response))
+      ) {
         return;
       }
 
