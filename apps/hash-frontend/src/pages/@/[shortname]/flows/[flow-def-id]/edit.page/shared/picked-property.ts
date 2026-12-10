@@ -1,9 +1,7 @@
 import { useContext, useEffect, useMemo } from "react";
 
-import {
-  compareOntologyTypeVersions,
-  validateBaseUrl,
-} from "@blockprotocol/type-system";
+import { compareOntologyTypeVersions } from "@blockprotocol/type-system";
+import { payloadKindSchemas } from "@local/hash-isomorphic-utils/flows/payload-schemas";
 
 import { PropertyTypesContext } from "../../../../../../../shared/property-types-context";
 import { getOutputLabel } from "./name-label";
@@ -20,40 +18,19 @@ import type {
   StepInputSource,
 } from "@local/hash-isomorphic-utils/flows/types";
 
-const isEntityPropertyValue = (
-  value: unknown,
-): value is { kind: "entityProperty"; propertyTypeBaseUrl: BaseUrl } => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-
-  const keys = Object.keys(value);
-
-  if (
-    keys.length !== 2 ||
-    !keys.includes("kind") ||
-    !keys.includes("propertyTypeBaseUrl")
-  ) {
-    return false;
-  }
-
-  const record = value as Record<string, unknown>;
-
-  return (
-    record.kind === "entityProperty" &&
-    typeof record.propertyTypeBaseUrl === "string" &&
-    validateBaseUrl(record.propertyTypeBaseUrl).type === "Ok"
-  );
-};
-
 /** The base URL of an `EntityProperty` payload's property, if it carries one. */
 export const getEntityPropertyBaseUrl = (payload: {
   kind: PayloadKind;
   value: unknown;
-}): BaseUrl | null =>
-  payload.kind === "EntityProperty" && isEntityPropertyValue(payload.value)
-    ? payload.value.propertyTypeBaseUrl
-    : null;
+}): BaseUrl | null => {
+  if (payload.kind !== "EntityProperty") {
+    return null;
+  }
+
+  const parsed = payloadKindSchemas.EntityProperty.safeParse(payload.value);
+
+  return parsed.success ? parsed.data.propertyTypeBaseUrl : null;
+};
 
 /** The base URL of the property an input that takes an entity property is given, if it's given one as a fixed value. */
 export const getPickedProperty = (
