@@ -101,7 +101,7 @@ test("open sends the case's opening once, and say waits for it", async () => {
     { type: "turn_settled", outcome: "replied", submissionIds: ["sub_1"] },
   ]);
   expect(prompt).toHaveBeenLastCalledWith(
-    "Hello, I run a desk.",
+    { kind: "opening", text: "Hello, I run a desk." },
     expect.objectContaining({ opening: true }),
   );
   expect(await sendPersonaCommand(bridge.socketPath, { type: "open" })).toEqual(
@@ -117,7 +117,7 @@ test("open sends the case's opening once, and say waits for it", async () => {
     message: "Six agents.",
   });
   expect(prompt).toHaveBeenLastCalledWith(
-    "Six agents.",
+    { kind: "say", message: "Six agents." },
     expect.objectContaining({ opening: false }),
   );
 });
@@ -222,7 +222,7 @@ test("a failure before admission is a failed response; after admission it settle
   });
 });
 
-test("answer submits one answer per question, and the reply carries the questions docked next", async () => {
+test("answer hands over one answer per question, and the reply carries the questions docked next", async () => {
   const questions = [
     {
       kind: "choose",
@@ -234,7 +234,10 @@ test("answer submits one answer per question, and the reply carries the question
   ];
   const prompt = vi.fn<PersonaBridgeHandlers["prompt"]>(
     async (_utterance, turn) => {
-      turn.admitted("1. Quarantined shipment: It stays counted as open");
+      turn.admitted({
+        sent: "1. Quarantined shipment: It stays counted as open",
+        unanswered: ["Recent order"],
+      });
       return { text: "Two things.", submissionIds: ["sub_1"], questions };
     },
   );
@@ -243,15 +246,42 @@ test("answer submits one answer per question, and the reply carries the question
     type: "answer",
     answers: ["Stays open", ""],
   });
-  expect(prompt.mock.calls[0]?.[0]).toEqual(["Stays open", ""]);
+  expect(prompt.mock.calls[0]?.[0]).toEqual({
+    kind: "answer",
+    answers: ["Stays open", ""],
+  });
   expect(records.slice(1)).toEqual([
     {
       type: "turn_start",
       message: "1. Quarantined shipment: It stays counted as open",
+      unanswered: ["Recent order"],
     },
     { type: "assistant_message", text: "Two things.", questions },
     { type: "turn_settled", outcome: "replied", submissionIds: ["sub_1"] },
   ]);
+});
+
+test("a say hands over its message and picks as given, and its turn says which picks matched nothing", async () => {
+  const prompt = vi.fn<PersonaBridgeHandlers["prompt"]>(
+    async (_utterance, turn) => {
+      turn.admitted({ sent: "1. Depth: Quick", unmatchedPicks: ["Deep"] });
+      return { text: "Noted.", submissionIds: ["sub_1"] };
+    },
+  );
+  const bridge = await openBridge({ prompt });
+  const records = await sendPersonaCommand(bridge.socketPath, {
+    type: "prompt",
+    pick: ["Quick", "Deep"],
+  });
+  expect(prompt.mock.calls[0]?.[0]).toEqual({
+    kind: "say",
+    pick: ["Quick", "Deep"],
+  });
+  expect(records[1]).toEqual({
+    type: "turn_start",
+    message: "1. Depth: Quick",
+    unmatchedPicks: ["Deep"],
+  });
 });
 
 test("turns are sequential, and disconnecting the sender aborts its turn", async () => {

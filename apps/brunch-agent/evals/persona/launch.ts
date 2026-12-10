@@ -32,6 +32,7 @@ import { writeRunPacket } from "../petrinaut/run-packet.ts";
 import { openPersonaBrowserBridge } from "./browser-bridge.ts";
 import {
   PersonaBrowserTurnError,
+  dockedQuestionsOf,
   offeredQuestionsOf,
   personaConversationClient,
   submitPersonaBrowserTurn,
@@ -85,6 +86,7 @@ import {
   refreshProofManifest,
   writeProofArtifacts,
 } from "./proof-artifacts.ts";
+import { resolvePersonaIntent } from "./shared/docked-answers.ts";
 
 import type { PersonaBrowserSession } from "./browser-turn.ts";
 import type { PersonaHost, PersonaHostName, PersonaHostRun } from "./host.ts";
@@ -664,11 +666,26 @@ const launchPersona = async ({
         if (lifecycle.stoppedByLimit)
           throw new Error("Message limit reached; the run is stopping.");
         await verifyGuidanceResume(manifest, host.guidance);
+        // An intent meets the questions docked now, read from the conversation.
+        const resolved =
+          utterance.kind === "opening"
+            ? { submission: utterance.text, unanswered: [], unmatchedPicks: [] }
+            : resolvePersonaIntent(
+                session === undefined
+                  ? []
+                  : dockedQuestionsOf(await sessionClient(session).history()),
+                utterance,
+              );
+        const { unanswered, unmatchedPicks } = resolved;
+        if (unmatchedPicks.length > 0)
+          report(
+            `Warning: ${unmatchedPicks.map((label) => `pick "${label}"`).join(", ")} matched no option of the docked questions.`,
+          );
         let logged = false;
         try {
           const result = await submitPersonaBrowserTurn(
             personaPage,
-            utterance,
+            resolved.submission,
             {
               session,
               signal: AbortSignal.any([turn.signal, stop.signal]),
@@ -682,7 +699,7 @@ const launchPersona = async ({
                 if (logged) return;
                 logged = true;
                 // Brunch has the utterance; a failed log write must not read as unadmitted.
-                turn.admitted(sent);
+                turn.admitted({ sent, unanswered, unmatchedPicks });
                 if (firstAdmission) {
                   // Retained even if the reply fails; resume needs the identity.
                   await writeFile(
@@ -696,6 +713,7 @@ const launchPersona = async ({
                   message: sent,
                   submissionId: receipt.submissionId,
                   personaDriver: effectiveDriver,
+                  ...(unmatchedPicks.length > 0 ? { unmatchedPicks } : {}),
                 });
               },
             },

@@ -15,7 +15,6 @@ import {
   type PersonaUtterance,
 } from "../browser-bridge.ts";
 import { personaSocketVariable } from "../persona-cli.ts";
-import { type PersonaQuestion } from "../rpc-protocol.ts";
 import {
   personaScriptEventSchema,
   runPersonaScript,
@@ -184,9 +183,9 @@ test("runs open, say, and end sequentially without adapting to Brunch replies", 
 
   expect(result).toEqual({ ok: true, completedSteps: 4 });
   expect(received).toEqual([
-    { message: "Opening from case.", opening: true },
-    { message: "Fixed follow-up 1.", opening: false },
-    { message: "Fixed follow-up 2.", opening: false },
+    { message: { kind: "opening", text: "Opening from case." }, opening: true },
+    { message: { kind: "say", message: "Fixed follow-up 1." }, opening: false },
+    { message: { kind: "say", message: "Fixed follow-up 2." }, opening: false },
   ]);
   await vi.waitFor(() => expect(ended).toHaveBeenCalledWith("Completed"));
   expect(events.filter((event) => event.type === "step_ok")).toHaveLength(4);
@@ -267,152 +266,47 @@ test("accepts a say step with labels to pick", () => {
   ).toEqual([{ type: "say", message: "Hi.", pick: ["Quick", "Standard"] }]);
 });
 
-const depthQuestion: PersonaQuestion = {
-  kind: "choose",
-  label: "Session depth",
-  text: "How much depth?",
-  options: [
-    { label: "Quick", value: "Quick: only what is essential." },
-    { label: "Standard", value: "Standard: the main decision." },
-  ],
-};
+test("a say step needs a message or a pick, and may have only picks", () => {
+  expect(() => parsePersonaScript({ steps: [{ type: "say" }] })).toThrow(
+    /needs a message, a pick or both/,
+  );
+  expect(
+    parsePersonaScript({ steps: [{ type: "say", pick: ["Quick"] }] }).steps,
+  ).toEqual([{ type: "say", pick: ["Quick"] }]);
+});
 
-const openingQuestions: readonly PersonaQuestion[] = [
-  { kind: "open", label: "Decision and success", text: "What to choose?" },
-  { kind: "open", label: "Shipment scope", text: "Which stretch?" },
-  depthQuestion,
-];
-
-/** A bridge whose first reply docks `questions`; later replies dock nothing. */
-const dockingBridge = async (
-  questions: readonly PersonaQuestion[],
-  options: { failAnswer?: boolean } = {},
-) => {
+test("a say hands its message and picks to the bridge as written; the runner resolves nothing", async () => {
   const received: PersonaUtterance[] = [];
-  let turns = 0;
   const bridge = await openBridge({
-    opening: "Opening from case.",
     prompt: async (utterance, turn) => {
       received.push(utterance);
       turn.admitted();
-      turns += 1;
-      if (options.failAnswer && typeof utterance !== "string")
-        throw new Error("Provider rate limit");
       return {
         text: "Reply whose prose the script ignores.",
-        submissionIds: [`sub_${turns}`],
-        ...(turns === 1 ? { questions } : {}),
+        submissionIds: ["sub_1"],
+        questions: [
+          { kind: "open", label: "Decision", text: "What to choose?" },
+          { kind: "open", label: "Scope", text: "Which stretch?" },
+        ],
       };
     },
   });
-  return { bridge, received };
-};
-
-test("a say answers several docked questions: picks where a label matches, the message in the first other question", async () => {
-  const { bridge, received } = await dockingBridge(openingQuestions);
 
   const result = await runPersonaScript({
     script: parsePersonaScript({
       steps: [
-        { type: "open" },
         { type: "say", message: "Detail on the lane.", pick: ["quick"] },
-        { type: "say", message: "Build a first version." },
-        { type: "end" },
+        { type: "say", pick: ["Standard"] },
       ],
     }),
     socketPath: bridge.socketPath,
   });
 
-  expect(result).toEqual({ ok: true, completedSteps: 4 });
+  expect(result).toEqual({ ok: true, completedSteps: 2 });
   expect(received).toEqual([
-    "Opening from case.",
-    ["Detail on the lane.", "", "Quick"],
-    "Build a first version.",
+    { kind: "say", message: "Detail on the lane.", pick: ["quick"] },
+    { kind: "say", pick: ["Standard"] },
   ]);
-});
-
-test("a say with several docked questions and no pick types its message into the first question", async () => {
-  const { bridge, received } = await dockingBridge(openingQuestions);
-
-  const result = await runPersonaScript({
-    script: parsePersonaScript({
-      steps: [{ type: "open" }, { type: "say", message: "Detail." }],
-    }),
-    socketPath: bridge.socketPath,
-  });
-
-  expect(result).toEqual({ ok: true, completedSteps: 2 });
-  expect(received[1]).toEqual(["Detail.", "", ""]);
-});
-
-test("a say with one docked question sends its message as typed and ignores its pick", async () => {
-  const { bridge, received } = await dockingBridge([depthQuestion]);
-
-  const result = await runPersonaScript({
-    script: parsePersonaScript({
-      steps: [
-        { type: "open" },
-        { type: "say", message: "Detail.", pick: ["Quick"] },
-      ],
-    }),
-    socketPath: bridge.socketPath,
-  });
-
-  expect(result).toEqual({ ok: true, completedSteps: 2 });
-  expect(received[1]).toBe("Detail.");
-});
-
-test("a say whose picks take every docked question fails without sending, logs the step and runs nothing after it", async () => {
-  const { bridge, received } = await dockingBridge([
-    depthQuestion,
-    { ...depthQuestion, label: "Second depth" },
-  ]);
-
-  const events: PersonaScriptEvent[] = [];
-  const result = await runPersonaScript({
-    script: parsePersonaScript({
-      steps: [
-        { type: "open" },
-        { type: "say", message: "Detail.", pick: ["Quick"] },
-        { type: "say", message: "Must never run." },
-      ],
-    }),
-    socketPath: bridge.socketPath,
-    onEvent: (event) => events.push(event),
-  });
-
-  expect(result).toMatchObject({
-    ok: false,
-    stepIndex: 1,
-    error: expect.stringContaining("no docked question left") as unknown,
-  });
-  expect(received).toEqual(["Opening from case."]);
-  expect(events.at(-1)).toMatchObject({ type: "step_failed", stepIndex: 1 });
-});
-
-test("a say sent as answers stops the script when its turn settles as failed", async () => {
-  const { bridge, received } = await dockingBridge(openingQuestions, {
-    failAnswer: true,
-  });
-
-  const result = await runPersonaScript({
-    script: parsePersonaScript({
-      steps: [
-        { type: "open" },
-        { type: "say", message: "Detail." },
-        { type: "say", message: "Must never run." },
-      ],
-    }),
-    socketPath: bridge.socketPath,
-  });
-
-  expect(result).toEqual({
-    ok: false,
-    stepIndex: 1,
-    step: { type: "say", message: "Detail." },
-    error: "Brunch turn failed: Provider rate limit",
-  });
-  expect(received).toHaveLength(2);
 });
 
 test("script runner CLI runs non-interactively over BRUNCH_PERSONA_SOCKET and exits non-zero on failure", async () => {

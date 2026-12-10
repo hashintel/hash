@@ -97,7 +97,7 @@ test("answer keeps each argument as one question's answer, and a reply lists the
     [
       "Recorded. Two more things.",
       "",
-      'Brunch asks 3 questions on its message box. Answer them together with `answer`, one quoted argument each in this order, "" to skip one:',
+      'Brunch asks 3 questions on its message box. Answer them together with `answer`, one quoted argument each in this order, "" to skip one; `say` answers only the first:',
       "1. Reorder timing: Reorder timing?",
       "   Pick one by its label, or answer in your own words:",
       "   - At once: We reorder as soon as it is found",
@@ -107,6 +107,22 @@ test("answer keeps each argument as one question's answer, and a reply lists the
       "3. Recent order: Recent order?",
     ].join("\n"),
   );
+});
+
+test("a say that left docked questions unanswered says which, ahead of Brunch's reply", async () => {
+  const command = await personaCommandFromArguments(["say", "Two shifts."]);
+  expect(
+    formatPersonaResult(command, [
+      { type: "response", command: "prompt", success: true },
+      {
+        type: "turn_start",
+        message: "1. Decision: Two shifts.",
+        unanswered: ["Scope", "Depth"],
+      },
+      { type: "assistant_message", text: "Thanks." },
+      { type: "turn_settled", outcome: "replied", submissionIds: ["sub_2"] },
+    ]),
+  ).toBe("You left unanswered: Scope, Depth.\n\nThanks.");
 });
 
 test("a confirmation offer lists the dock's Yes option in JSON and printed replies", () => {

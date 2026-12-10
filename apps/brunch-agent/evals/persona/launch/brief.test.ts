@@ -117,7 +117,7 @@ test("a resumed persona sees the pending questions in answer order", async () =>
     [
       "Two things to check.",
       "",
-      'Brunch asks 2 questions on its message box. Answer them together with `answer`, one quoted argument each in this order, "" to skip one:',
+      'Brunch asks 2 questions on its message box. Answer them together with `answer`, one quoted argument each in this order, "" to skip one; `say` answers only the first:',
       "1. Production demand: Is demand fixed for the week?",
       "   Pick one by its label, or answer in your own words:",
       "   - Yes",

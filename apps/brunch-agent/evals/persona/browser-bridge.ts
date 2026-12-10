@@ -21,6 +21,8 @@ import {
   type PersonaTranscriptEntry,
 } from "./rpc-protocol.ts";
 
+import type { PersonaIntent } from "./shared/docked-answers.ts";
+
 export type PersonaBrowserReply = {
   readonly text: string;
   readonly submissionIds: readonly string[];
@@ -28,8 +30,23 @@ export type PersonaBrowserReply = {
   readonly questions?: readonly PersonaQuestion[];
 };
 
-/** One typed message, or one answer for each docked question, in order. */
-export type PersonaUtterance = string | readonly string[];
+/**
+ * What the persona sent: the case's opening, or an intent the launcher
+ * resolves against the questions docked when it submits.
+ */
+export type PersonaUtterance =
+  | { readonly kind: "opening"; readonly text: string }
+  | PersonaIntent;
+
+/** What the launcher tells the persona once Brunch has the utterance. */
+export type PersonaAdmission = {
+  /** The text Brunch received, when it isn't the utterance as given. */
+  readonly sent?: string;
+  /** Labels of the docked questions left unanswered. */
+  readonly unanswered?: readonly string[];
+  /** `pick` labels that named no option of any docked question. */
+  readonly unmatchedPicks?: readonly string[];
+};
 
 export type PersonaBridgeHandlers = {
   /**
@@ -37,21 +54,30 @@ export type PersonaBridgeHandlers = {
    * undefined when the conversation already exists, as on resume.
    */
   opening: string | undefined;
-  /**
-   * Submit through the real composer; call `admitted` once Brunch accepts it,
-   * with the text it received when that isn't the utterance as given.
-   */
+  /** Submit through the real composer; call `admitted` once Brunch accepts it. */
   prompt(
     utterance: PersonaUtterance,
     turn: {
       readonly signal: AbortSignal;
-      readonly admitted: (sent?: string) => void;
+      readonly admitted: (admission?: PersonaAdmission) => void;
       readonly opening: boolean;
     },
   ): Promise<PersonaBrowserReply>;
   getState(): Record<string, unknown>;
   getTranscript(): Promise<readonly PersonaTranscriptEntry[]>;
   end(reason: string | undefined): void;
+};
+
+/** The utterance as written, for a launcher that did not say what Brunch received. */
+const utteranceText = (utterance: PersonaUtterance): string => {
+  switch (utterance.kind) {
+    case "opening":
+      return utterance.text;
+    case "say":
+      return utterance.message ?? utterance.pick?.join(", ") ?? "";
+    case "answer":
+      return utterance.answers.join("\n");
+  }
 };
 
 /** Browser-turn errors wrap the stop that caused them; read through `cause`. */
@@ -108,13 +134,19 @@ export const openPersonaBrowserBridge = async (
     const opening = command.type === "open";
     // `open` only before the conversation exists, the others only after.
     const utterance: PersonaUtterance | undefined = opening
-      ? opened
+      ? opened || handlers.opening === undefined
         ? undefined
-        : handlers.opening
+        : { kind: "opening", text: handlers.opening }
       : opened
         ? command.type === "answer"
-          ? command.answers
-          : command.message
+          ? { kind: "answer", answers: command.answers }
+          : {
+              kind: "say",
+              ...(command.message === undefined
+                ? {}
+                : { message: command.message }),
+              ...(command.pick === undefined ? {} : { pick: command.pick }),
+            }
         : undefined;
     if (utterance === undefined) {
       send(
@@ -137,18 +169,19 @@ export const openPersonaBrowserBridge = async (
       const reply = await handlers.prompt(utterance, {
         signal: controller.signal,
         opening,
-        admitted: (sent) => {
+        admitted: (admission = {}) => {
           if (turn.admitted) return;
           turn.admitted = true;
           opened = true;
           send(socket, succeed(command));
+          const { sent, unanswered, unmatchedPicks } = admission;
           broadcast({
             type: "turn_start",
-            message:
-              sent ??
-              (typeof utterance === "string"
-                ? utterance
-                : utterance.join("\n")),
+            message: sent ?? utteranceText(utterance),
+            ...(unanswered?.length ? { unanswered: [...unanswered] } : {}),
+            ...(unmatchedPicks?.length
+              ? { unmatchedPicks: [...unmatchedPicks] }
+              : {}),
           });
         },
       });
