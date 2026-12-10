@@ -9,6 +9,8 @@
  */
 import { z } from "zod";
 
+import { readRoutineOutput } from "./shared/read-routine-output.js";
+
 /** What Clay knows about a person. Each field is absent if Clay didn't return it, or returned it as another type. */
 export type ClayPerson = {
   name?: string;
@@ -142,32 +144,10 @@ const selectCurrentRole = (
 export const parseEnrichPersonResult = (
   result: Record<string, unknown>,
 ): ClayPerson | null => {
-  if (!(outputKey in result)) {
-    if (Object.keys(result).length === 0) {
-      return null;
-    }
+  const output = readRoutineOutput(result, outputKey);
 
-    throw new Error(
-      `Clay's Enrich person result has no "${outputKey}" output, only ${Object.keys(
-        result,
-      )
-        .map((key) => `"${key}"`)
-        .join(", ")}.`,
-    );
-  }
-
-  const output = result[outputKey];
-
-  if (typeof output !== "object" || output === null || Array.isArray(output)) {
-    throw new Error(
-      `Clay's "${outputKey}" output is ${output === null ? "null" : Array.isArray(output) ? "an array" : `a ${typeof output}`}, not an object.`,
-    );
-  }
-
-  if (Object.keys(output).length === 0) {
-    throw new Error(
-      `Clay's "${outputKey}" output is empty, which doesn't say whether anyone was found.`,
-    );
+  if (output === null) {
+    return null;
   }
 
   // Never throws: every field falls back to `undefined`, or to no roles.
