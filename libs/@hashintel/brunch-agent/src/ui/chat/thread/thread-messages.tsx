@@ -1,6 +1,7 @@
 import {
   AuiIf,
   ErrorPrimitive,
+  MessagePartPrimitive,
   MessagePrimitive,
   useAui,
   useAuiState,
@@ -86,10 +87,14 @@ const SystemMessage = () => {
 
 const isVoice = (custom: Record<string, unknown>) => custom.source === "voice";
 
+const UserText = () => <MessagePartPrimitive.Text component="div" />;
+
+/** The bubble draws the user's text; a data part draws nothing in it while no renderer is registered for its name. */
+const userPartComponents = { Text: UserText };
+
 const UserMessage = () => {
   const { HostPiece } = use(ThreadSettingsContext);
   const messageId = useAuiState((state) => state.message.id);
-  const content = useAuiState((state) => state.message.content);
   const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
   return (
     <MessagePrimitive.Root
@@ -100,12 +105,7 @@ const UserMessage = () => {
       <div className={userTextStyle} data-user-bubble>
         {voice && <SentUsingVoiceMark />}
         <div className={css({ minWidth: "[0]" })}>
-          {content.map((part, index) =>
-            part.type === "text" ? (
-              // eslint-disable-next-line react/no-array-index-key -- a part's place in its message is its identity
-              <div key={index}>{part.text}</div>
-            ) : null,
-          )}
+          <MessagePrimitive.Parts components={userPartComponents} />
         </div>
       </div>
       {HostPiece && (
