@@ -1,12 +1,13 @@
 import {
   AuiIf,
   ErrorPrimitive,
+  groupPartByType,
   MessagePartPrimitive,
   MessagePrimitive,
   useAui,
   useAuiState,
 } from "@assistant-ui/react";
-import { use, useEffect, useState } from "react";
+import { type ReactNode, use, useEffect, useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -38,6 +39,8 @@ import {
   ToolStatusLabelContext,
 } from "./thread-settings";
 import { ThreadWorkingRow } from "./work-status";
+
+import type { ThreadAssistantMessagePart } from "@assistant-ui/react";
 
 /**
  * A system note: the thread's own plain note with its text, or the host's
@@ -124,15 +127,73 @@ const AnswerText = () => {
   const text = useAuiState((state) =>
     state.part.type === "text" ? state.part.text : "",
   );
-  // This part's own state: a finished text part stops streaming while its turn runs on.
-  const streaming = useAuiState(
-    (state) => state.part.status.type === "running",
-  );
   return (
-    <div className={markdownStyle} data-streaming={streaming || undefined}>
+    <div className={markdownStyle}>
       <ModelMarkdown>{text}</ModelMarkdown>
+      {/* This part's own state: a finished text part stops streaming while its turn runs on. */}
+      <MessagePartPrimitive.InProgress>
+        <span data-streaming hidden />
+      </MessagePartPrimitive.InProgress>
     </div>
   );
+};
+
+/**
+ * A reply's parts, inside the answer's frame once the reply has text. Its
+ * calls and reasoning draw nothing here, so all its text shares one frame.
+ */
+const ReplyAnswer = ({ children }: { readonly children: ReactNode }) => {
+  const hasText = useAuiState((state) =>
+    state.message.parts.some((part) => part.type === "text"),
+  );
+  const active = useAuiState((state) => isActive(state.message.status));
+  const streaming = useAuiState((state) =>
+    state.message.parts.some(
+      (part) => part.type === "text" && part.status.type === "running",
+    ),
+  );
+  return hasText ? (
+    <div
+      className={answerStyle}
+      data-answer="brunch"
+      data-active={active || undefined}
+      data-streaming={streaming || undefined}
+    >
+      {children}
+    </div>
+  ) : (
+    children
+  );
+};
+
+const inReply = ["group-reply"] as const;
+
+/** Every kind of part a reply holds goes in its one group. */
+const replyGroups = groupPartByType({
+  text: inReply,
+  reasoning: inReply,
+  "tool-call": inReply,
+  source: inReply,
+  file: inReply,
+  image: inReply,
+  data: inReply,
+  "generative-ui": inReply,
+} satisfies Record<ThreadAssistantMessagePart["type"], typeof inReply>);
+
+const renderReplyPart = ({
+  part,
+  children,
+}: MessagePrimitive.GroupedParts.RenderInfo<(typeof inReply)[number]>) => {
+  switch (part.type) {
+    case "group-reply":
+      return <ReplyAnswer>{children}</ReplyAnswer>;
+    case "text":
+      return <AnswerText />;
+    default:
+      // The host's pieces draw a reply's reasoning, calls and data; an empty
+      // fragment keeps a component the runtime has for one from drawing it again.
+      return <></>;
+  }
 };
 
 /** Under an answer whose text is finished while its turn runs on: what still runs. */
@@ -149,8 +210,6 @@ const AnswerTailStatus = () => {
   });
   return label === undefined ? null : <ThreadWorkingRow label={label} tail />;
 };
-
-const answerTextComponents = { Text: AnswerText };
 
 const AnswerActions = ({
   messageId,
@@ -225,12 +284,6 @@ const AssistantMessage = () => {
   const active = useAuiState((state) => isActive(state.message.status));
   const stopped = useAuiState((state) => isStopped(state.message.status));
   const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
-  const textIndices = content.flatMap((part, index) =>
-    part.type === "text" ? [index] : [],
-  );
-  const textStreaming = content.some(
-    (part) => part.type === "text" && part.status?.type === "running",
-  );
   const hostPiece = (place: "before-answer" | "after-answer") =>
     HostPiece && (
       <HostPiece
@@ -249,22 +302,9 @@ const AssistantMessage = () => {
         data-voice-origin={voice || undefined}
       >
         {hostPiece("before-answer")}
-        {textIndices.length > 0 && (
-          <div
-            className={answerStyle}
-            data-answer="brunch"
-            data-active={active || undefined}
-            data-streaming={textStreaming || undefined}
-          >
-            {textIndices.map((index) => (
-              <MessagePrimitive.PartByIndex
-                key={index}
-                index={index}
-                components={answerTextComponents}
-              />
-            ))}
-          </div>
-        )}
+        <MessagePrimitive.GroupedParts groupBy={replyGroups} indicator="never">
+          {renderReplyPart}
+        </MessagePrimitive.GroupedParts>
         {hostPiece("after-answer")}
         <AuiIf condition={(state) => isStopped(state.message.status)}>
           <div className={endingNoteStyle}>Response stopped</div>

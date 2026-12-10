@@ -575,6 +575,71 @@ describe("Thread", () => {
     ).toBe("after-user-text");
   });
 
+  test("draws a reply's text, calls and later text in one answer, in part order", () => {
+    const { container } = mount(
+      viewOf([
+        user("u1", "Go"),
+        assistant("a1", complete, [
+          { type: "text", text: "Reading the net.", state: "done" },
+          {
+            type: "dynamic-tool",
+            toolName: "read_net",
+            toolCallId: "r1",
+            state: "output-available",
+            input: {},
+            output: { ok: true },
+          },
+          { type: "reasoning", text: "Thinking it over", state: "done" },
+          { type: "text", text: "Two exits.", state: "done" },
+        ]),
+      ]),
+      { HostPiece: NamedPiece },
+    );
+    const answers = container.querySelectorAll('[data-answer="brunch"]');
+    expect(answers).toHaveLength(1);
+    expect(answers[0]?.textContent).toBe("Reading the net.Two exits.");
+  });
+
+  test("leaves a reply's calls and data parts to the host even when the runtime has their components", () => {
+    const ToolBlock = () => <div data-registered="tool">registered tool</div>;
+    const DataBlock = () => <div data-registered="data">registered data</div>;
+    const { source } = settableSource(
+      viewOf([
+        user("u1", "Go"),
+        assistant("a1", complete, [
+          {
+            type: "dynamic-tool",
+            toolName: "read_net",
+            toolCallId: "r1",
+            state: "output-available",
+            input: {},
+            output: { ok: true },
+          },
+          {
+            type: "data-voiceAgentWrapUp",
+            data: { text: "Wrapped up", state: "done" },
+          },
+          { type: "text", text: "Two exits.", state: "done" },
+        ]),
+      ]),
+    );
+    const { container } = render(
+      <ConversationRuntimeProvider
+        source={source}
+        blocks={[
+          { kind: "tool", toolName: "read_net", render: ToolBlock },
+          { kind: "data", name: "voiceAgentWrapUp", render: DataBlock },
+        ]}
+      >
+        <Thread />
+      </ConversationRuntimeProvider>,
+    );
+    expect(container.querySelector("[data-registered]")).toBeNull();
+    expect(container.querySelector('[data-answer="brunch"]')?.textContent).toBe(
+      "Two exits.",
+    );
+  });
+
   test("hands a running message's pieces that it is active", () => {
     const { container } = mount(
       viewOf([user("u1", "Go"), assistant("a1", running)], true),
