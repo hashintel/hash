@@ -23,6 +23,7 @@ import type {
   RunSubmission,
   StreamEvent,
 } from "./build-run-packet.ts";
+import type { RunHistory, RunHistoryMessage } from "./net-change-account.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -165,6 +166,22 @@ const isHistoryMessage = (message: unknown): message is LedgerHistoryMessage =>
     message.role === "system") &&
   Array.isArray(message.parts);
 
+/** The snapshot's history, each message with the submission it belongs to. */
+const runHistoryOf = (snapshot: unknown): RunHistory | null => {
+  if (!isRecord(snapshot) || !Array.isArray(snapshot.messages)) return null;
+  return {
+    messages: snapshot.messages.flatMap(
+      (message: unknown): RunHistoryMessage[] => {
+        const submissionId = isRecord(message)
+          ? stringOrNull(message.submissionId)
+          : null;
+        if (!isHistoryMessage(message)) return [];
+        return [submissionId === null ? message : { ...message, submissionId }];
+      },
+    ),
+  };
+};
+
 const finalLedgerOf = (history: unknown): FinalLedgerSummary | null => {
   if (!isRecord(history) || !Array.isArray(history.messages)) return null;
   const { state, commits } = foldCommits({
@@ -182,7 +199,8 @@ const finalLedgerOf = (history: unknown): FinalLedgerSummary | null => {
  * Everything a packet reads from a persona run or turn-probe directory:
  * `conversation.db` (required), and when present `dev-brunch-server.log`,
  * `run.json`, `evidence/net.json`, and `evidence/snapshot.json` or
- * `history.json` for the final Ledger.
+ * `history.json` for the final Ledger. Net-change accounts need the
+ * snapshot, whose messages carry their submissions.
  */
 export const readRunDirectory = async (
   directory: string,
@@ -215,5 +233,6 @@ export const readRunDirectory = async (
     },
     finalLedger: finalLedgerOf(snapshot ?? history),
     finalNet: finalNetOf(net),
+    history: runHistoryOf(snapshot),
   };
 };
