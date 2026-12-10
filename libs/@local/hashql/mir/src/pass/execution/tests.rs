@@ -31,7 +31,11 @@ use crate::{
 };
 
 /// Looks up a type from the stdlib module registry by path segments.
-fn lookup_stdlib_type<'heap>(heap: &'heap Heap, env: &Environment<'heap>, path: &[&str]) -> TypeId {
+pub(super) fn lookup_stdlib_type<'heap>(
+    heap: &'heap Heap,
+    env: &Environment<'heap>,
+    path: &[&str],
+) -> TypeId {
     let registry = ModuleRegistry::new(env);
     let item = registry
         .lookup(path.iter().map(|s| heap.alloc_symbol(s)), Universe::Type)

@@ -1322,9 +1322,9 @@ fn path_premiums_influence_placement() {
 
 /// Provenance variants produce different path premiums due to different size estimates.
 ///
-/// `ProvenanceEdition` has size `3..=20` (midpoint 11) while `ProvenanceInferred` has size
-/// `3..=5` (midpoint 4). A block accessing edition provenance should have a higher load cost
-/// than one accessing inferred provenance, and this difference should be visible in the
+/// `ProvenanceEdition` has size `3..=23` (midpoint 13) while `ProvenanceDeletion` has size
+/// `0..=3` (midpoint 1). A block accessing edition provenance should have a higher load cost
+/// than one accessing deletion provenance, and this difference should be visible in the
 /// solver's block cost inputs.
 #[test]
 fn provenance_variants_produce_different_premiums() {
@@ -1344,14 +1344,14 @@ fn provenance_variants_produce_different_premiums() {
         }
     });
 
-    let body_inferred = body!(interner, env; [graph::read::filter]@0/2 -> ? {
+    let body_deletion = body!(interner, env; [graph::read::filter]@0/2 -> ? {
         decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
         @proj metadata = vertex.metadata: ?,
               prov = metadata.provenance: ?,
-              inferred = prov.inferred: ?;
+              deletion = prov.deletion: ?;
 
         bb0() {
-            val = load inferred;
+            val = load deletion;
             return val;
         }
     });
@@ -1366,14 +1366,14 @@ fn provenance_variants_produce_different_premiums() {
     let edition_costs =
         make_block_costs_with_config(&body_edition, &domains, &statements_edition, &config, &heap);
 
-    let statements_inferred: TargetArray<StatementCostVec<&Heap>> =
+    let statements_deletion: TargetArray<StatementCostVec<&Heap>> =
         IdArray::from_fn(|_: TargetId| {
-            StatementCostVec::new_in(&body_inferred.basic_blocks, &heap)
+            StatementCostVec::new_in(&body_deletion.basic_blocks, &heap)
         });
-    let inferred_costs = make_block_costs_with_config(
-        &body_inferred,
+    let deletion_costs = make_block_costs_with_config(
+        &body_deletion,
         &domains,
-        &statements_inferred,
+        &statements_deletion,
         &config,
         &heap,
     );
@@ -1381,16 +1381,16 @@ fn provenance_variants_produce_different_premiums() {
     // Both are Postgres-origin, so Interpreter pays the premium, Postgres doesn't.
     let edition_interp = edition_costs.cost(bb(0), I);
     let edition_pg = edition_costs.cost(bb(0), P);
-    let inferred_interp = inferred_costs.cost(bb(0), I);
-    let inferred_pg = inferred_costs.cost(bb(0), P);
+    let deletion_interp = deletion_costs.cost(bb(0), I);
+    let deletion_pg = deletion_costs.cost(bb(0), P);
 
     // Postgres pays no premium for either (it's the origin).
-    assert_eq!(edition_pg, inferred_pg, "Postgres is origin for both");
+    assert_eq!(edition_pg, deletion_pg, "Postgres is origin for both");
 
-    // Edition premium (midpoint 11) > Inferred premium (midpoint 4) on Interpreter.
+    // Edition premium (midpoint 13) > Deletion premium (midpoint 1) on Interpreter.
     assert!(
-        edition_interp > inferred_interp,
-        "Edition ({edition_interp}) should cost more than Inferred ({inferred_interp}) on \
+        edition_interp > deletion_interp,
+        "Edition ({edition_interp}) should cost more than Deletion ({deletion_interp}) on \
          Interpreter"
     );
 }

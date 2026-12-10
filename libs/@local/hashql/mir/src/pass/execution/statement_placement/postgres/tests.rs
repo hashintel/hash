@@ -1077,7 +1077,7 @@ fn ne_dict_vs_struct_rejected() {
 // Unit tests for `is_equality_safe`
 // =============================================================================
 
-/// Same `TypeId` short-circuits before any type walking.
+/// Same `TypeId` over a resolved type is safe.
 #[test]
 fn eq_safe_same_type_id() {
     let heap = Heap::new();
@@ -1093,10 +1093,10 @@ fn eq_safe_same_type_id() {
     ));
 }
 
-/// Two different `TypeId`s that peel to the same interned kind are safe via `ptr::eq`.
+/// Two different `TypeId`s that peel to the same interned kind are safe.
 ///
-/// Uses Apply wrappers (not Opaque) since semantic peel preserves opaques but strips Apply.
-/// Both Apply types peel to the same interned Integer kind.
+/// Uses generic wrappers (not opaque) since semantic peel preserves opaques but strips
+/// generics. Both wrappers peel to the same interned integer kind.
 #[test]
 fn eq_safe_ptr_eq_after_peel() {
     let heap = Heap::new();
@@ -1909,6 +1909,89 @@ fn eq_unsafe_same_named_opaques_repr_collision() {
         &mut RecursionBoundary::new(),
         opaque_a,
         opaque_b
+    ));
+}
+
+/// The same opaque over `?` is unsafe.
+///
+/// `?` admits a struct on one side and a dict on the other. Both serialize to the same jsonb
+/// object, while the interpreter compares them as unequal.
+#[test]
+fn eq_unsafe_same_opaque_unknown_repr() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let opaque = builder.opaque("Wrapper", builder.unknown());
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursionBoundary::new(),
+        opaque,
+        opaque
+    ));
+}
+
+/// The same struct with a `?` field is unsafe.
+#[test]
+fn eq_unsafe_same_struct_unknown_field() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let int_ty = builder.integer();
+    let struct_ty = builder.r#struct([("a", int_ty), ("b", builder.unknown())]);
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursionBoundary::new(),
+        struct_ty,
+        struct_ty
+    ));
+}
+
+/// The same union of a dict and a struct is unsafe.
+///
+/// One side may hold the dict variant and the other the struct variant, which collide in
+/// jsonb.
+#[test]
+fn eq_unsafe_same_union_dict_struct() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let int_ty = builder.integer();
+    let str_ty = builder.string();
+    let dict_ty = builder.dict(str_ty, int_ty);
+    let struct_ty = builder.r#struct([("a", int_ty)]);
+    let union_ty = builder.union([dict_ty, struct_ty]);
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursionBoundary::new(),
+        union_ty,
+        union_ty
+    ));
+}
+
+/// The same recursive type is safe.
+///
+/// The walk reaches the `(A, A)` pair again and the boundary ends it.
+#[test]
+fn eq_safe_same_recursive_type() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let int_ty = builder.integer();
+    // type A = (Int, A)
+    let type_a = builder.tuple(lazy(|self_id, _| [int_ty, self_id.value()]));
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursionBoundary::new(),
+        type_a,
+        type_a
     ));
 }
 

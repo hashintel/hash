@@ -151,91 +151,136 @@ pub mod types {
         ty.opaque(sym::path::Confidence, ty.number())
     }
 
-    // newtype CreatedById = Uuid;
-    pub struct CreatedByIdDependencies {
-        pub uuid: TypeId,
+    // newtype EntityDeletionProvenance = (
+    //     deleted_by_id: ActorEntityUuid,
+    //     deleted_at_transaction_time: TransactionTime<Timestamp>,
+    //     deleted_at_decision_time: DecisionTime<Timestamp>,
+    // )
+    pub struct EntityDeletionProvenanceDependencies {
+        pub actor_entity_uuid: TypeId,
+        pub timestamp: TypeId,
     }
 
     #[must_use]
-    pub fn created_by_id(
+    pub fn entity_deletion_provenance(
         ty: &TypeBuilder<'_, '_>,
-        deps: Option<CreatedByIdDependencies>,
+        deps: Option<EntityDeletionProvenanceDependencies>,
     ) -> TypeId {
-        let CreatedByIdDependencies { uuid } = deps.unwrap_or_else(|| CreatedByIdDependencies {
-            uuid: std_lib::core::uuid::types::uuid(ty),
+        let EntityDeletionProvenanceDependencies {
+            actor_entity_uuid,
+            timestamp,
+        } = deps.unwrap_or_else(|| EntityDeletionProvenanceDependencies {
+            actor_entity_uuid: std_lib::graph::types::principal::actor::types::actor_entity_uuid(
+                ty, None,
+            ),
+            timestamp: std_lib::graph::temporal::types::timestamp(ty),
         });
 
-        ty.opaque(sym::path::CreatedById, uuid)
-    }
-
-    // newtype CreatedAtTransactionTime = Timestamp;
-    #[must_use]
-    pub fn created_at_transaction_time(ty: &TypeBuilder<'_, '_>) -> TypeId {
         ty.opaque(
-            sym::path::CreatedAtTransactionTime,
-            std_lib::graph::temporal::types::timestamp(ty),
+            sym::path::EntityDeletionProvenance,
+            ty.r#struct([
+                (sym::deleted_by_id, actor_entity_uuid),
+                (
+                    sym::deleted_at_transaction_time,
+                    std_lib::graph::temporal::types::transaction_time(ty, timestamp),
+                ),
+                (
+                    sym::deleted_at_decision_time,
+                    std_lib::graph::temporal::types::decision_time(ty, timestamp),
+                ),
+            ]),
         )
     }
 
-    // newtype CreatedAtDecisionTime = Timestamp;
-    #[must_use]
-    pub fn created_at_decision_time(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(
-            sym::path::CreatedAtDecisionTime,
-            std_lib::graph::temporal::types::timestamp(ty),
-        )
-    }
-
-    // newtype EditionCreatedById = Uuid;
-    pub struct EditionCreatedByIdDependencies {
-        pub uuid: TypeId,
+    // newtype ProvidedEntityEditionProvenance = (
+    //     sources: List<SourceProvenance>,
+    //     actor_type: ActorType,
+    //     origin: OriginProvenance,
+    // )
+    pub struct ProvidedEntityEditionProvenanceDependencies {
+        pub source: TypeId,
+        pub actor_type: TypeId,
+        pub origin: TypeId,
     }
 
     #[must_use]
-    pub fn edition_created_by_id(
+    pub fn provided_entity_edition_provenance(
         ty: &TypeBuilder<'_, '_>,
-        deps: Option<EditionCreatedByIdDependencies>,
+        deps: Option<ProvidedEntityEditionProvenanceDependencies>,
     ) -> TypeId {
-        let EditionCreatedByIdDependencies { uuid } =
-            deps.unwrap_or_else(|| EditionCreatedByIdDependencies {
-                uuid: std_lib::core::uuid::types::uuid(ty),
-            });
+        let ProvidedEntityEditionProvenanceDependencies {
+            source,
+            actor_type,
+            origin,
+        } = deps.unwrap_or_else(|| ProvidedEntityEditionProvenanceDependencies {
+            source: std_lib::graph::types::provenance::types::source_provenance(ty, None),
+            actor_type: std_lib::graph::types::principal::actor::types::actor_type(ty),
+            origin: std_lib::graph::types::provenance::types::origin_provenance(ty),
+        });
 
-        ty.opaque(sym::path::EditionCreatedById, uuid)
+        ty.opaque(
+            sym::path::ProvidedEntityEditionProvenance,
+            ty.r#struct([
+                (sym::sources, ty.list(source)),
+                (sym::actor_type, actor_type),
+                (sym::origin, origin),
+            ]),
+        )
     }
 
-    // newtype InferredEntityProvenance = Unknown
-    //
-    // JSONB blob in `entity_ids.provenance`. Contains the optional
-    // `first_non_draft_created_at_*` timestamps and deletion provenance.
-    #[must_use]
-    pub fn inferred_entity_provenance(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::InferredEntityProvenance, ty.unknown())
+    // newtype EntityEditionProvenance = (
+    //     created_by_id: ActorEntityUuid,
+    //     archived_by_id: Option<ActorEntityUuid>,
+    //     created_from_draft_id: Option<DraftId>,
+    //     provided: ProvidedEntityEditionProvenance,
+    // )
+    pub struct EntityEditionProvenanceDependencies {
+        pub actor_entity_uuid: TypeId,
+        pub draft_id: TypeId,
+        pub provided: TypeId,
     }
 
-    // newtype EntityEditionProvenance = Unknown
-    //
-    // JSONB blob in `entity_editions.provenance`. Contains the optional `archived_by_id` and
-    // `created_from_draft_id`, plus `actor_type`, `OriginProvenance`, and `Vec<SourceProvenance>`.
     #[must_use]
-    pub fn entity_edition_provenance(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::EntityEditionProvenance, ty.unknown())
+    pub fn entity_edition_provenance(
+        ty: &TypeBuilder<'_, '_>,
+        deps: Option<EntityEditionProvenanceDependencies>,
+    ) -> TypeId {
+        let EntityEditionProvenanceDependencies {
+            actor_entity_uuid,
+            draft_id,
+            provided,
+        } = deps.unwrap_or_else(|| EntityEditionProvenanceDependencies {
+            actor_entity_uuid: std_lib::graph::types::principal::actor::types::actor_entity_uuid(
+                ty, None,
+            ),
+            draft_id: self::draft_id(ty, None),
+            provided: self::provided_entity_edition_provenance(ty, None),
+        });
+
+        ty.opaque(
+            sym::path::EntityEditionProvenance,
+            ty.r#struct([
+                (sym::created_by_id, actor_entity_uuid),
+                (sym::archived_by_id, option(ty, actor_entity_uuid)),
+                (sym::created_from_draft_id, option(ty, draft_id)),
+                (sym::provided, provided),
+            ]),
+        )
     }
 
     // newtype EntityProvenance = (
-    //     created_by_id: CreatedById,
-    //     created_at_transaction_time: CreatedAtTransactionTime,
-    //     created_at_decision_time: CreatedAtDecisionTime,
-    //     edition_created_by_id: EditionCreatedById,
-    //     inferred: InferredEntityProvenance,
+    //     created_by_id: ActorEntityUuid,
+    //     created_at_transaction_time: TransactionTime<Timestamp>,
+    //     created_at_decision_time: DecisionTime<Timestamp>,
+    //     first_non_draft_created_at_transaction_time: Option<TransactionTime<Timestamp>>,
+    //     first_non_draft_created_at_decision_time: Option<DecisionTime<Timestamp>>,
+    //     deletion: Option<EntityDeletionProvenance>,
     //     edition: EntityEditionProvenance,
     // )
     pub struct EntityProvenanceDependencies {
-        pub created_by_id: TypeId,
-        pub created_at_transaction_time: TypeId,
-        pub created_at_decision_time: TypeId,
-        pub edition_created_by_id: TypeId,
-        pub inferred: TypeId,
+        pub actor_entity_uuid: TypeId,
+        pub timestamp: TypeId,
+        pub deletion: TypeId,
         pub edition: TypeId,
     }
 
@@ -245,44 +290,61 @@ pub mod types {
         deps: Option<EntityProvenanceDependencies>,
     ) -> TypeId {
         let EntityProvenanceDependencies {
-            created_by_id,
-            created_at_transaction_time,
-            created_at_decision_time,
-            edition_created_by_id,
-            inferred,
+            actor_entity_uuid,
+            timestamp,
+            deletion,
             edition,
         } = deps.unwrap_or_else(|| EntityProvenanceDependencies {
-            created_by_id: self::created_by_id(ty, None),
-            created_at_transaction_time: self::created_at_transaction_time(ty),
-            created_at_decision_time: self::created_at_decision_time(ty),
-            edition_created_by_id: self::edition_created_by_id(ty, None),
-            inferred: self::inferred_entity_provenance(ty),
-            edition: self::entity_edition_provenance(ty),
+            actor_entity_uuid: std_lib::graph::types::principal::actor::types::actor_entity_uuid(
+                ty, None,
+            ),
+            timestamp: std_lib::graph::temporal::types::timestamp(ty),
+            deletion: self::entity_deletion_provenance(ty, None),
+            edition: self::entity_edition_provenance(ty, None),
         });
+
+        let transaction_time = std_lib::graph::temporal::types::transaction_time(ty, timestamp);
+        let decision_time = std_lib::graph::temporal::types::decision_time(ty, timestamp);
 
         ty.opaque(
             sym::path::EntityProvenance,
             ty.r#struct([
-                (sym::created_by_id, created_by_id),
+                (sym::created_by_id, actor_entity_uuid),
+                (sym::created_at_transaction_time, transaction_time),
+                (sym::created_at_decision_time, decision_time),
                 (
-                    sym::created_at_transaction_time,
-                    created_at_transaction_time,
+                    sym::first_non_draft_created_at_transaction_time,
+                    option(ty, transaction_time),
                 ),
-                (sym::created_at_decision_time, created_at_decision_time),
-                (sym::edition_created_by_id, edition_created_by_id),
-                (sym::inferred, inferred),
+                (
+                    sym::first_non_draft_created_at_decision_time,
+                    option(ty, decision_time),
+                ),
+                (sym::deletion, option(ty, deletion)),
                 (sym::edition, edition),
             ]),
         )
     }
 
-    // newtype PropertyProvenance = Unknown
-    //
-    // JSONB blob on entity edges (`entity_edge.provenance`). Just
-    // `Vec<SourceProvenance>`.
+    // newtype PropertyProvenance = (sources: List<SourceProvenance>)
+    pub struct PropertyProvenanceDependencies {
+        pub source: TypeId,
+    }
+
     #[must_use]
-    pub fn property_provenance(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::PropertyProvenance, ty.unknown())
+    pub fn property_provenance(
+        ty: &TypeBuilder<'_, '_>,
+        deps: Option<PropertyProvenanceDependencies>,
+    ) -> TypeId {
+        let PropertyProvenanceDependencies { source } =
+            deps.unwrap_or_else(|| PropertyProvenanceDependencies {
+                source: std_lib::graph::types::provenance::types::source_provenance(ty, None),
+            });
+
+        ty.opaque(
+            sym::path::PropertyProvenance,
+            ty.r#struct([(sym::sources, ty.list(source))]),
+        )
     }
 
     // newtype PropertyObjectMetadata = Unknown
@@ -374,7 +436,7 @@ pub mod types {
         } = deps.unwrap_or_else(|| LinkDataDependencies {
             entity_id: self::entity_id(ty, None),
             confidence: self::confidence(ty),
-            property_provenance: self::property_provenance(ty),
+            property_provenance: self::property_provenance(ty, None),
         });
 
         ty.opaque(
@@ -446,8 +508,10 @@ pub mod types {
 pub(in crate::module::std_lib) struct Entity {
     _dependencies: (
         std_lib::core::uuid::Uuid,
+        std_lib::graph::types::principal::actor::Actor,
         std_lib::graph::types::principal::actor_group::web::Web,
         std_lib::graph::types::ontology::Ontology,
+        std_lib::graph::types::provenance::Provenance,
         std_lib::graph::temporal::Temporal,
     ),
 }
@@ -483,6 +547,26 @@ impl<'heap> StandardLibraryModule<'heap> for Entity {
         let left_closed_interval_ty = cache
             .request::<std_lib::graph::temporal::Temporal>(context)
             .expect_type(sym::LeftClosedTemporalInterval)
+            .id;
+        let timestamp_ty = cache
+            .request::<std_lib::graph::temporal::Temporal>(context)
+            .expect_newtype(sym::Timestamp)
+            .id;
+        let actor_entity_uuid_ty = cache
+            .request::<std_lib::graph::types::principal::actor::Actor>(context)
+            .expect_newtype(sym::ActorEntityUuid)
+            .id;
+        let actor_type_ty = cache
+            .request::<std_lib::graph::types::principal::actor::Actor>(context)
+            .expect_type(sym::ActorType)
+            .id;
+        let origin_provenance_ty = cache
+            .request::<std_lib::graph::types::provenance::Provenance>(context)
+            .expect_newtype(sym::OriginProvenance)
+            .id;
+        let source_provenance_ty = cache
+            .request::<std_lib::graph::types::provenance::Provenance>(context)
+            .expect_newtype(sym::SourceProvenance)
             .id;
 
         let ty = &context.ty;
@@ -542,41 +626,39 @@ impl<'heap> StandardLibraryModule<'heap> for Entity {
             ItemDef::newtype(ty.env, confidence_ty, &[]),
         );
 
-        let created_by_id_ty =
-            types::created_by_id(ty, Some(types::CreatedByIdDependencies { uuid: uuid_ty }));
-        def.push(
-            sym::CreatedById,
-            ItemDef::newtype(ty.env, created_by_id_ty, &[]),
-        );
-
-        let created_at_transaction_time_ty = types::created_at_transaction_time(ty);
-        def.push(
-            sym::CreatedAtTransactionTime,
-            ItemDef::newtype(ty.env, created_at_transaction_time_ty, &[]),
-        );
-
-        let created_at_decision_time_ty = types::created_at_decision_time(ty);
-        def.push(
-            sym::CreatedAtDecisionTime,
-            ItemDef::newtype(ty.env, created_at_decision_time_ty, &[]),
-        );
-
-        let edition_created_by_id_ty = types::edition_created_by_id(
+        let deletion_provenance_ty = types::entity_deletion_provenance(
             ty,
-            Some(types::EditionCreatedByIdDependencies { uuid: uuid_ty }),
+            Some(types::EntityDeletionProvenanceDependencies {
+                actor_entity_uuid: actor_entity_uuid_ty,
+                timestamp: timestamp_ty,
+            }),
         );
         def.push(
-            sym::EditionCreatedById,
-            ItemDef::newtype(ty.env, edition_created_by_id_ty, &[]),
+            sym::EntityDeletionProvenance,
+            ItemDef::newtype(ty.env, deletion_provenance_ty, &[]),
         );
 
-        let inferred_provenance_ty = types::inferred_entity_provenance(ty);
+        let provided_edition_provenance_ty = types::provided_entity_edition_provenance(
+            ty,
+            Some(types::ProvidedEntityEditionProvenanceDependencies {
+                source: source_provenance_ty,
+                actor_type: actor_type_ty,
+                origin: origin_provenance_ty,
+            }),
+        );
         def.push(
-            sym::InferredEntityProvenance,
-            ItemDef::newtype(ty.env, inferred_provenance_ty, &[]),
+            sym::ProvidedEntityEditionProvenance,
+            ItemDef::newtype(ty.env, provided_edition_provenance_ty, &[]),
         );
 
-        let edition_provenance_ty = types::entity_edition_provenance(ty);
+        let edition_provenance_ty = types::entity_edition_provenance(
+            ty,
+            Some(types::EntityEditionProvenanceDependencies {
+                actor_entity_uuid: actor_entity_uuid_ty,
+                draft_id: draft_id_ty,
+                provided: provided_edition_provenance_ty,
+            }),
+        );
         def.push(
             sym::EntityEditionProvenance,
             ItemDef::newtype(ty.env, edition_provenance_ty, &[]),
@@ -585,11 +667,9 @@ impl<'heap> StandardLibraryModule<'heap> for Entity {
         let entity_provenance_ty = types::entity_provenance(
             ty,
             Some(types::EntityProvenanceDependencies {
-                created_by_id: created_by_id_ty,
-                created_at_transaction_time: created_at_transaction_time_ty,
-                created_at_decision_time: created_at_decision_time_ty,
-                edition_created_by_id: edition_created_by_id_ty,
-                inferred: inferred_provenance_ty,
+                actor_entity_uuid: actor_entity_uuid_ty,
+                timestamp: timestamp_ty,
+                deletion: deletion_provenance_ty,
                 edition: edition_provenance_ty,
             }),
         );
@@ -598,7 +678,12 @@ impl<'heap> StandardLibraryModule<'heap> for Entity {
             ItemDef::newtype(ty.env, entity_provenance_ty, &[]),
         );
 
-        let property_provenance_ty = types::property_provenance(ty);
+        let property_provenance_ty = types::property_provenance(
+            ty,
+            Some(types::PropertyProvenanceDependencies {
+                source: source_provenance_ty,
+            }),
+        );
         def.push(
             sym::PropertyProvenance,
             ItemDef::newtype(ty.env, property_provenance_ty, &[]),

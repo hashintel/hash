@@ -1,5 +1,6 @@
 use core::alloc::Allocator;
 
+pub mod actor;
 pub mod actor_group;
 
 use crate::{
@@ -14,7 +15,7 @@ pub(in crate::module::std_lib) struct Principal {
 }
 
 impl<'heap> StandardLibraryModule<'heap> for Principal {
-    type Children = (self::actor_group::ActorGroup,);
+    type Children = (self::actor::Actor, self::actor_group::ActorGroup);
 
     const CACHE_ID: CacheId = CacheId::GraphTypesPrincipal;
 

@@ -606,7 +606,7 @@ fn property_field_equality() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: [Opaque sym::path::Entity; ?],
-             field_val: ?, input_val: ?, result: Bool;
+             field_val: String, input_val: String, result: Bool;
         @proj v_props = vertex.properties: ?,
               v_name = v_props.name: ?;
 
@@ -636,7 +636,7 @@ fn nested_property_access() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: [Opaque sym::path::Entity; ?],
-             val: ?, input_val: ?, result: Bool;
+             val: String, input_val: String, result: Bool;
         @proj v_props = vertex.properties: ?,
               v_address = v_props.address: ?,
               v_city = v_address.city: ?;
@@ -667,7 +667,7 @@ fn created_by_id_column_equality() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: [Opaque sym::path::Entity; ?],
-             val: ?, input_val: ?, result: Bool;
+             val: String, input_val: String, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
               v_created_by = v_provenance.created_by_id: ?;
@@ -698,7 +698,7 @@ fn created_at_column_comparison() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: [Opaque sym::path::Entity; ?],
-             val: ?, input_val: ?, result: Bool;
+             val: Int, input_val: Int, result: Bool;
         @proj v_metadata = vertex.metadata: ?,
               v_provenance = v_metadata.provenance: ?,
               v_created_at = v_provenance.created_at_transaction_time: ?;
@@ -719,6 +719,205 @@ fn created_at_column_comparison() {
     assert_snapshot!("created_at_column_comparison", report.to_string());
 }
 
+/// Edition creator access: `vertex.metadata.provenance.edition.created_by_id` →
+/// the `entity_editions.created_by_id` column.
+#[test]
+fn edition_created_by_id_column_equality() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+             val: String, input_val: String, result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_provenance = v_metadata.provenance: ?,
+              v_edition = v_provenance.edition: ?,
+              v_created_by = v_edition.created_by_id: ?;
+
+        bb0() {
+            val = load v_created_by;
+            input_val = input.load! "value";
+            result = bin.== val input_val;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let report = compile_filter_islands(&fixture, &heap);
+
+    let settings = snapshot_settings();
+    let _guard = settings.bind_to_scope();
+    assert_snapshot!("edition_created_by_id_column_equality", report.to_string());
+}
+
+/// Edition archiver access: `vertex.metadata.provenance.edition.archived_by_id` →
+/// `archivedById` extracted from the `entity_editions.provenance` JSONB.
+#[test]
+fn edition_archived_by_id_jsonb_equality() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+             val: String, input_val: String, result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_provenance = v_metadata.provenance: ?,
+              v_edition = v_provenance.edition: ?,
+              v_archived_by = v_edition.archived_by_id: ?;
+
+        bb0() {
+            val = load v_archived_by;
+            input_val = input.load! "value";
+            result = bin.== val input_val;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let report = compile_filter_islands(&fixture, &heap);
+
+    let settings = snapshot_settings();
+    let _guard = settings.bind_to_scope();
+    assert_snapshot!("edition_archived_by_id_jsonb_equality", report.to_string());
+}
+
+/// Edition draft origin access: `vertex.metadata.provenance.edition.created_from_draft_id` →
+/// `createdFromDraftId` extracted from the `entity_editions.provenance` JSONB.
+#[test]
+fn edition_created_from_draft_id_jsonb_equality() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+             val: String, input_val: String, result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_provenance = v_metadata.provenance: ?,
+              v_edition = v_provenance.edition: ?,
+              v_draft = v_edition.created_from_draft_id: ?;
+
+        bb0() {
+            val = load v_draft;
+            input_val = input.load! "value";
+            result = bin.== val input_val;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let report = compile_filter_islands(&fixture, &heap);
+
+    let settings = snapshot_settings();
+    let _guard = settings.bind_to_scope();
+    assert_snapshot!(
+        "edition_created_from_draft_id_jsonb_equality",
+        report.to_string()
+    );
+}
+
+/// Provided provenance field: `vertex.metadata.provenance.edition.provided.actor_type` → the
+/// variant of `ActorType` that the `actorType` tag of the `entity_editions.provenance` JSONB
+/// names, without the rest of `provided`.
+#[test]
+fn edition_provided_actor_type() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+             val: String, input_val: String, result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_provenance = v_metadata.provenance: ?,
+              v_edition = v_provenance.edition: ?,
+              v_provided = v_edition.provided: ?,
+              v_actor_type = v_provided.actor_type: ?;
+
+        bb0() {
+            val = load v_actor_type;
+            input_val = input.load! "value";
+            result = bin.== val input_val;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let report = compile_filter_islands(&fixture, &heap);
+
+    let settings = snapshot_settings();
+    let _guard = settings.bind_to_scope();
+    assert_snapshot!("edition_provided_actor_type", report.to_string());
+}
+
+/// First-non-draft timestamp access:
+/// `vertex.metadata.provenance.first_non_draft_created_at_transaction_time` → the JSONB string
+/// cast to `timestamptz` and read as epoch milliseconds, like the dedicated timestamp columns.
+#[test]
+fn first_non_draft_created_at_jsonb_comparison() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+             val: Int, input_val: Int, result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_provenance = v_metadata.provenance: ?,
+              v_first = v_provenance.first_non_draft_created_at_transaction_time: ?;
+
+        bb0() {
+            val = load v_first;
+            input_val = input.load! "value";
+            result = bin.== val input_val;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let report = compile_filter_islands(&fixture, &heap);
+
+    let settings = snapshot_settings();
+    let _guard = settings.bind_to_scope();
+    assert_snapshot!(
+        "first_non_draft_created_at_jsonb_comparison",
+        report.to_string()
+    );
+}
+
+/// Deletion access: `vertex.metadata.provenance.deletion` → the `entity_ids.deleted_*` columns,
+/// `NULL` while `deleted_by_id` is `NULL` and an object of all three otherwise.
+#[test]
+fn deletion_tombstone_equality() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+             val: (deleted_at_decision_time: Int, deleted_at_transaction_time: Int, deleted_by_id: String), input_val: (deleted_at_decision_time: Int, deleted_at_transaction_time: Int, deleted_by_id: String), result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_provenance = v_metadata.provenance: ?,
+              v_deletion = v_provenance.deletion: ?;
+
+        bb0() {
+            val = load v_deletion;
+            input_val = input.load! "value";
+            result = bin.== val input_val;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let report = compile_filter_islands(&fixture, &heap);
+
+    let settings = snapshot_settings();
+    let _guard = settings.bind_to_scope();
+    assert_snapshot!("deletion_tombstone_equality", report.to_string());
+}
+
 /// Link data field access: `vertex.link_data.left_entity_id.entity_uuid` →
 /// LEFT OUTER JOIN on `entity_has_left_entity`, correct column reference.
 #[test]
@@ -729,7 +928,7 @@ fn left_entity_filter() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: [Opaque sym::path::Entity; ?],
-             left_uuid: ?, input_id: ?, result: Bool;
+             left_uuid: String, input_id: String, result: Bool;
         @proj v_link = vertex.link_data: ?,
               v_left = v_link.left_entity_id: ?,
               v_left_uuid = v_left.entity_uuid: ?;

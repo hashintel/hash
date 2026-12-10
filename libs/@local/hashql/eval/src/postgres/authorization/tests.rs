@@ -479,7 +479,7 @@ fn patch_with_policy_and_protection() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
-             field_val: ?, input_val: ?, result: Bool;
+             field_val: String, input_val: String, result: Bool;
         @proj v_props = vertex.properties: ?,
               v_name = v_props.name: ?;
 
@@ -590,7 +590,7 @@ fn patch_blank_forbid_denies_all() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
-             field_val: ?, input_val: ?, result: Bool;
+             field_val: String, input_val: String, result: Bool;
         @proj v_props = vertex.properties: ?,
               v_name = v_props.name: ?;
 
@@ -625,7 +625,7 @@ fn patch_instance_admin_bypasses_protection() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
-             field_val: ?, input_val: ?, result: Bool;
+             field_val: String, input_val: String, result: Bool;
         @proj v_props = vertex.properties: ?,
               v_name = v_props.name: ?;
 
@@ -661,7 +661,7 @@ fn patch_protection_with_type_base_urls() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
-             field_val: ?, input_val: ?, result: Bool;
+             field_val: String, input_val: String, result: Bool;
         @proj v_props = vertex.properties: ?,
               v_name = v_props.name: ?;
 

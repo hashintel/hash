@@ -27,11 +27,12 @@ use alloc::rc::Rc;
 use core::alloc::Allocator;
 
 use hashql_core::{
+    module::std_lib::graph::types::knowledge::entity::types as entity,
     symbol::{Symbol, sym},
-    r#type::{TypeId, environment::Environment},
+    r#type::{TypeBuilder, TypeId, environment::Environment},
 };
 use hashql_mir::{
-    interpret::value::{Int, Num, Opaque, StructBuilder, Value},
+    interpret::value::{Int, Opaque, StructBuilder, Value},
     pass::execution::{
         VertexType,
         traversal::{EntityPath, TraversalPath},
@@ -299,14 +300,162 @@ impl<A: Allocator> Default for PartialLinkEntityId<'_, A> {
     }
 }
 
+/// Partial representation of `OriginProvenance`.
+///
+/// Every field but `type` holds an `Option` value decoded against its type, so absence is a
+/// `None` value rather than [`Hydrated::Null`].
+pub(crate) struct PartialOriginProvenance<'heap, A: Allocator> {
+    pub r#type: Required<Value<'heap, A>>,
+    pub id: Required<Value<'heap, A>>,
+    pub version: Required<Value<'heap, A>>,
+    pub semantic_version: Required<Value<'heap, A>>,
+    pub environment: Required<Value<'heap, A>>,
+    pub device_id: Required<Value<'heap, A>>,
+    pub session_id: Required<Value<'heap, A>>,
+    pub api_key_public_id: Required<Value<'heap, A>>,
+    pub user_agent: Required<Value<'heap, A>>,
+}
+
+impl<'heap, A: Allocator> PartialOriginProvenance<'heap, A> {
+    pub(crate) fn finish_in(self, interner: &Interner<'heap>, alloc: A) -> Value<'heap, A>
+    where
+        A: Clone,
+    {
+        let mut builder: StructBuilder<'heap, A, 9> = StructBuilder::new();
+        self.r#type.finish_in(&mut builder, sym::r#type);
+        self.id.finish_in(&mut builder, sym::id);
+        self.version.finish_in(&mut builder, sym::version);
+        self.semantic_version
+            .finish_in(&mut builder, sym::semantic_version);
+        self.environment.finish_in(&mut builder, sym::environment);
+        self.device_id.finish_in(&mut builder, sym::device_id);
+        self.session_id.finish_in(&mut builder, sym::session_id);
+        self.api_key_public_id
+            .finish_in(&mut builder, sym::api_key_public_id);
+        self.user_agent.finish_in(&mut builder, sym::user_agent);
+
+        let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
+
+        Value::Opaque(Opaque::new(
+            sym::path::OriginProvenance,
+            Rc::new_in(value, alloc),
+        ))
+    }
+}
+
+impl<A: Allocator> Default for PartialOriginProvenance<'_, A> {
+    fn default() -> Self {
+        Self {
+            r#type: Required::Skipped,
+            id: Required::Skipped,
+            version: Required::Skipped,
+            semantic_version: Required::Skipped,
+            environment: Required::Skipped,
+            device_id: Required::Skipped,
+            session_id: Required::Skipped,
+            api_key_public_id: Required::Skipped,
+            user_agent: Required::Skipped,
+        }
+    }
+}
+
+/// Partial representation of `ProvidedEntityEditionProvenance`.
+pub(crate) struct PartialProvidedProvenance<'heap, A: Allocator> {
+    pub sources: Required<Value<'heap, A>>,
+    pub actor_type: Required<Value<'heap, A>>,
+    pub origin: Required<PartialOriginProvenance<'heap, A>>,
+}
+
+impl<'heap, A: Allocator> PartialProvidedProvenance<'heap, A> {
+    pub(crate) fn finish_in(self, interner: &Interner<'heap>, alloc: A) -> Value<'heap, A>
+    where
+        A: Clone,
+    {
+        let mut builder: StructBuilder<'heap, A, 3> = StructBuilder::new();
+        self.sources.finish_in(&mut builder, sym::sources);
+        self.actor_type.finish_in(&mut builder, sym::actor_type);
+        self.origin
+            .map(|partial| partial.finish_in(interner, alloc.clone()))
+            .finish_in(&mut builder, sym::origin);
+
+        let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
+
+        Value::Opaque(Opaque::new(
+            sym::path::ProvidedEntityEditionProvenance,
+            Rc::new_in(value, alloc),
+        ))
+    }
+}
+
+impl<A: Allocator> Default for PartialProvidedProvenance<'_, A> {
+    fn default() -> Self {
+        Self {
+            sources: Required::Skipped,
+            actor_type: Required::Skipped,
+            origin: Required::Skipped,
+        }
+    }
+}
+
+/// Partial representation of `EntityEditionProvenance`.
+///
+/// `archived_by_id` and `created_from_draft_id` hold `Option` values decoded against their
+/// types, so absence is a `None` value rather than [`Hydrated::Null`].
+pub(crate) struct PartialEditionProvenance<'heap, A: Allocator> {
+    pub created_by_id: Required<Value<'heap, A>>,
+    pub archived_by_id: Required<Value<'heap, A>>,
+    pub created_from_draft_id: Required<Value<'heap, A>>,
+    pub provided: Required<PartialProvidedProvenance<'heap, A>>,
+}
+
+impl<'heap, A: Allocator> PartialEditionProvenance<'heap, A> {
+    pub(crate) fn finish_in(self, interner: &Interner<'heap>, alloc: A) -> Value<'heap, A>
+    where
+        A: Clone,
+    {
+        let mut builder: StructBuilder<'heap, A, 4> = StructBuilder::new();
+        self.created_by_id
+            .finish_in(&mut builder, sym::created_by_id);
+        self.archived_by_id
+            .finish_in(&mut builder, sym::archived_by_id);
+        self.created_from_draft_id
+            .finish_in(&mut builder, sym::created_from_draft_id);
+        self.provided
+            .map(|partial| partial.finish_in(interner, alloc.clone()))
+            .finish_in(&mut builder, sym::provided);
+
+        let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
+
+        Value::Opaque(Opaque::new(
+            sym::path::EntityEditionProvenance,
+            Rc::new_in(value, alloc),
+        ))
+    }
+}
+
+impl<A: Allocator> Default for PartialEditionProvenance<'_, A> {
+    fn default() -> Self {
+        Self {
+            created_by_id: Required::Skipped,
+            archived_by_id: Required::Skipped,
+            created_from_draft_id: Required::Skipped,
+            provided: Required::Skipped,
+        }
+    }
+}
+
 /// Partial representation of `EntityProvenance`.
+///
+/// The first-non-draft timestamps and `deletion` hold `Option` values decoded against their
+/// schema types, so absence is a `None` value rather than [`Hydrated::Null`].
 pub(crate) struct PartialProvenance<'heap, A: Allocator> {
     pub created_by_id: Required<Value<'heap, A>>,
     pub created_at_transaction_time: Required<Value<'heap, A>>,
     pub created_at_decision_time: Required<Value<'heap, A>>,
-    pub edition_created_by_id: Required<Value<'heap, A>>,
-    pub inferred: Required<Value<'heap, A>>,
-    pub edition: Required<Value<'heap, A>>,
+    pub first_non_draft_created_at_transaction_time: Required<Value<'heap, A>>,
+    pub first_non_draft_created_at_decision_time: Required<Value<'heap, A>>,
+    pub deletion: Required<Value<'heap, A>>,
+    pub edition: Required<PartialEditionProvenance<'heap, A>>,
 }
 
 impl<'heap, A: Allocator> PartialProvenance<'heap, A> {
@@ -314,17 +463,23 @@ impl<'heap, A: Allocator> PartialProvenance<'heap, A> {
     where
         A: Clone,
     {
-        let mut builder: StructBuilder<'heap, A, 6> = StructBuilder::new();
+        let mut builder: StructBuilder<'heap, A, 7> = StructBuilder::new();
         self.created_by_id
             .finish_in(&mut builder, sym::created_by_id);
         self.created_at_transaction_time
             .finish_in(&mut builder, sym::created_at_transaction_time);
         self.created_at_decision_time
             .finish_in(&mut builder, sym::created_at_decision_time);
-        self.edition_created_by_id
-            .finish_in(&mut builder, sym::edition_created_by_id);
-        self.inferred.finish_in(&mut builder, sym::inferred);
-        self.edition.finish_in(&mut builder, sym::edition);
+        self.first_non_draft_created_at_transaction_time.finish_in(
+            &mut builder,
+            sym::first_non_draft_created_at_transaction_time,
+        );
+        self.first_non_draft_created_at_decision_time
+            .finish_in(&mut builder, sym::first_non_draft_created_at_decision_time);
+        self.deletion.finish_in(&mut builder, sym::deletion);
+        self.edition
+            .map(|partial| partial.finish_in(interner, alloc.clone()))
+            .finish_in(&mut builder, sym::edition);
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
 
@@ -341,8 +496,9 @@ impl<A: Allocator> Default for PartialProvenance<'_, A> {
             created_by_id: Required::Skipped,
             created_at_transaction_time: Required::Skipped,
             created_at_decision_time: Required::Skipped,
-            edition_created_by_id: Required::Skipped,
-            inferred: Required::Skipped,
+            first_non_draft_created_at_transaction_time: Required::Skipped,
+            first_non_draft_created_at_decision_time: Required::Skipped,
+            deletion: Required::Skipped,
             edition: Required::Skipped,
         }
     }
@@ -601,6 +757,38 @@ impl<A: Allocator> Default for PartialMetadata<'_, A> {
     }
 }
 
+/// Reads a nullable confidence column as the `Confidence` it stores, or `None` for `NULL`.
+///
+/// The column holds the bare number, and the field of the entity is an `Option<Confidence>`. The
+/// newtype is added here, and `Some` when the partial entity is finished.
+fn confidence<'heap, A: Allocator + Clone>(
+    env: &Environment<'heap>,
+    decoder: &Decoder<'_, 'heap, A>,
+    column: Indexed<ColumnDescriptor>,
+    row: &Row,
+) -> Result<Option<Value<'heap, A>>, BridgeError<'heap>> {
+    let value: Option<f64> = row
+        .try_get(column.index)
+        .map_err(|source| BridgeError::RowHydration { column, source })?;
+
+    let r#type = entity::confidence(&TypeBuilder::synthetic(env));
+    value
+        .map(|value| decoder.try_decode(r#type, (&serde_json::Value::from(value)).into(), column))
+        .transpose()
+}
+
+/// Reads a `jsonb` column that is `NULL` where the store holds no value, as JSON `null`.
+fn nullable_json<'heap>(
+    row: &Row,
+    column: Indexed<ColumnDescriptor>,
+) -> Result<serde_json::Value, BridgeError<'heap>> {
+    let value: Option<serde_json::Value> = row
+        .try_get(column.index)
+        .map_err(|source| BridgeError::RowHydration { column, source })?;
+
+    Ok(value.unwrap_or_default())
+}
+
 /// Partial representation of `Entity<T>`.
 ///
 /// Mirrors the top-level entity struct with four fields:
@@ -750,8 +938,8 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                 hydrate!(self->metadata->archived = Value::Integer(Int::from(value)));
             }
             EntityPath::Confidence => {
-                let value: Option<f64> = row.try_get(column.index).map_err(row_hydration_error)?;
-                hydrate!(self->metadata->confidence = value.map(Num::from).map(Value::Number));
+                let value = confidence(env, decoder, column, row)?;
+                hydrate!(self->metadata->confidence = value);
             }
             EntityPath::ReadOnly => {
                 let value: bool = row.try_get(column.index).map_err(row_hydration_error)?;
@@ -784,6 +972,42 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     &serde_json::Value::from(value),
                 )?;
             }
+            EntityPath::FirstNonDraftCreatedAtTransactionTime => {
+                let value: Option<i64> = row.try_get(column.index).map_err(row_hydration_error)?;
+                let value = value.map_or(serde_json::Value::Null, serde_json::Value::from);
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->first_non_draft_created_at_transaction_time = value);
+            }
+            EntityPath::FirstNonDraftCreatedAtDecisionTime => {
+                let value: Option<i64> = row.try_get(column.index).map_err(row_hydration_error)?;
+                let value = value.map_or(serde_json::Value::Null, serde_json::Value::from);
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->first_non_draft_created_at_decision_time = value);
+            }
+            EntityPath::ProvenanceDeletion => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->deletion = value);
+            }
+            EntityPath::ProvenanceEdition => {
+                let value: serde_json::Value =
+                    row.try_get(column.index).map_err(row_hydration_error)?;
+
+                self.hydrate_edition_created_by_id(env, decoder, column, &value["created_by_id"])?;
+                self.hydrate_edition_archived_by_id(
+                    env,
+                    decoder,
+                    column,
+                    &value["archived_by_id"],
+                )?;
+                self.hydrate_edition_created_from_draft_id(
+                    env,
+                    decoder,
+                    column,
+                    &value["created_from_draft_id"],
+                )?;
+                self.hydrate_edition_provided(env, decoder, column, &value["provided"])?;
+            }
             EntityPath::EditionCreatedById => {
                 let value: Uuid = row.try_get(column.index).map_err(row_hydration_error)?;
                 self.hydrate_edition_created_by_id(
@@ -793,19 +1017,79 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     JsonValueRef::String(&value.hyphenated().to_string()),
                 )?;
             }
-            EntityPath::ProvenanceInferred => {
-                let value: serde_json::Value =
-                    row.try_get(column.index).map_err(row_hydration_error)?;
-
-                let value = decoder.try_decode(r#type, (&value).into(), column)?;
-                hydrate!(self->metadata->provenance->inferred = value);
+            EntityPath::EditionArchivedById => {
+                let value = nullable_json(row, column)?;
+                self.hydrate_edition_archived_by_id(env, decoder, column, &value)?;
             }
-            EntityPath::ProvenanceEdition => {
+            EntityPath::EditionCreatedFromDraftId => {
+                let value = nullable_json(row, column)?;
+                self.hydrate_edition_created_from_draft_id(env, decoder, column, &value)?;
+            }
+            EntityPath::EditionProvided => {
                 let value: serde_json::Value =
                     row.try_get(column.index).map_err(row_hydration_error)?;
-
+                self.hydrate_edition_provided(env, decoder, column, &value)?;
+            }
+            EntityPath::ProvidedSources => {
+                let value: serde_json::Value =
+                    row.try_get(column.index).map_err(row_hydration_error)?;
                 let value = decoder.try_decode(r#type, (&value).into(), column)?;
-                hydrate!(self->metadata->provenance->edition = value);
+                hydrate!(self->metadata->provenance->edition->provided->sources = value);
+            }
+            EntityPath::ProvidedActorType => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->actor_type = value);
+            }
+            EntityPath::ProvidedOrigin => {
+                let value: serde_json::Value =
+                    row.try_get(column.index).map_err(row_hydration_error)?;
+                self.hydrate_provided_origin(env, decoder, column, &value)?;
+            }
+            EntityPath::OriginType => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->r#type = value);
+            }
+            EntityPath::OriginId => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->id = value);
+            }
+            EntityPath::OriginVersion => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->version = value);
+            }
+            EntityPath::OriginSemanticVersion => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->semantic_version = value);
+            }
+            EntityPath::OriginEnvironment => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->environment = value);
+            }
+            EntityPath::OriginDeviceId => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->device_id = value);
+            }
+            EntityPath::OriginSessionId => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->session_id = value);
+            }
+            EntityPath::OriginApiKeyPublicId => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->api_key_public_id = value);
+            }
+            EntityPath::OriginUserAgent => {
+                let value = nullable_json(row, column)?;
+                let value = decoder.try_decode(r#type, (&value).into(), column)?;
+                hydrate!(self->metadata->provenance->edition->provided->origin->user_agent = value);
             }
             EntityPath::PropertyMetadata => {
                 let value: serde_json::Value =
@@ -875,12 +1159,12 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                 hydrate!(self->link_data->right_entity_id->entity_uuid = value);
             }
             EntityPath::LeftEntityConfidence => {
-                let value: Option<f64> = row.try_get(column.index).map_err(row_hydration_error)?;
-                hydrate!(self->link_data->left_entity_confidence = value.map(Num::from).map(Value::Number));
+                let value = confidence(env, decoder, column, row)?;
+                hydrate!(self->link_data->left_entity_confidence = value);
             }
             EntityPath::RightEntityConfidence => {
-                let value: Option<f64> = row.try_get(column.index).map_err(row_hydration_error)?;
-                hydrate!(self->link_data->right_entity_confidence = value.map(Num::from).map(Value::Number));
+                let value = confidence(env, decoder, column, row)?;
+                hydrate!(self->link_data->right_entity_confidence = value);
             }
             EntityPath::LeftEntityProvenance => {
                 let value: Option<serde_json::Value> =
@@ -1119,7 +1403,110 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
             value.into(),
             column,
         )?;
-        hydrate!(self->metadata->provenance->edition_created_by_id = value);
+        hydrate!(self->metadata->provenance->edition->created_by_id = value);
+
+        Ok(())
+    }
+
+    fn hydrate_edition_archived_by_id<'value>(
+        &mut self,
+        env: &Environment<'heap>,
+        decoder: &Decoder<'_, 'heap, A>,
+        column: Indexed<ColumnDescriptor>,
+        value: impl Into<JsonValueRef<'value>>,
+    ) -> Result<(), BridgeError<'heap>>
+    where
+        A: Clone,
+    {
+        let value = decoder.try_decode(
+            EntityPath::EditionArchivedById.expect_type(env),
+            value.into(),
+            column,
+        )?;
+        hydrate!(self->metadata->provenance->edition->archived_by_id = value);
+
+        Ok(())
+    }
+
+    fn hydrate_edition_created_from_draft_id<'value>(
+        &mut self,
+        env: &Environment<'heap>,
+        decoder: &Decoder<'_, 'heap, A>,
+        column: Indexed<ColumnDescriptor>,
+        value: impl Into<JsonValueRef<'value>>,
+    ) -> Result<(), BridgeError<'heap>>
+    where
+        A: Clone,
+    {
+        let value = decoder.try_decode(
+            EntityPath::EditionCreatedFromDraftId.expect_type(env),
+            value.into(),
+            column,
+        )?;
+        hydrate!(self->metadata->provenance->edition->created_from_draft_id = value);
+
+        Ok(())
+    }
+
+    fn hydrate_edition_provided(
+        &mut self,
+        env: &Environment<'heap>,
+        decoder: &Decoder<'_, 'heap, A>,
+        column: Indexed<ColumnDescriptor>,
+        value: &serde_json::Value,
+    ) -> Result<(), BridgeError<'heap>>
+    where
+        A: Clone,
+    {
+        let sources = decoder.try_decode(
+            EntityPath::ProvidedSources.expect_type(env),
+            (&value["sources"]).into(),
+            column,
+        )?;
+        hydrate!(self->metadata->provenance->edition->provided->sources = sources);
+
+        let actor_type = decoder.try_decode(
+            EntityPath::ProvidedActorType.expect_type(env),
+            (&value["actor_type"]).into(),
+            column,
+        )?;
+        hydrate!(self->metadata->provenance->edition->provided->actor_type = actor_type);
+
+        self.hydrate_provided_origin(env, decoder, column, &value["origin"])
+    }
+
+    fn hydrate_provided_origin(
+        &mut self,
+        env: &Environment<'heap>,
+        decoder: &Decoder<'_, 'heap, A>,
+        column: Indexed<ColumnDescriptor>,
+        value: &serde_json::Value,
+    ) -> Result<(), BridgeError<'heap>>
+    where
+        A: Clone,
+    {
+        let decode = |path: EntityPath, key| {
+            decoder.try_decode(path.expect_type(env), (&value[key]).into(), column)
+        };
+
+        let r#type = decode(EntityPath::OriginType, "type")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->r#type = r#type);
+        let id = decode(EntityPath::OriginId, "id")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->id = id);
+        let version = decode(EntityPath::OriginVersion, "version")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->version = version);
+        let semantic_version = decode(EntityPath::OriginSemanticVersion, "semantic_version")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->semantic_version = semantic_version);
+        let environment = decode(EntityPath::OriginEnvironment, "environment")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->environment = environment);
+        let device_id = decode(EntityPath::OriginDeviceId, "device_id")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->device_id = device_id);
+        let session_id = decode(EntityPath::OriginSessionId, "session_id")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->session_id = session_id);
+        let api_key_public_id = decode(EntityPath::OriginApiKeyPublicId, "api_key_public_id")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->api_key_public_id = api_key_public_id);
+        let user_agent = decode(EntityPath::OriginUserAgent, "user_agent")?;
+        hydrate!(self->metadata->provenance->edition->provided->origin->user_agent = user_agent);
 
         Ok(())
     }

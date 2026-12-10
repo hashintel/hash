@@ -31,6 +31,19 @@ macro_rules! sym {
     };
 }
 
+/// Builds the field path of `metadata.provenance.edition.provided`, followed by the given fields.
+macro_rules! provided {
+    ($($field:ident),*) => {
+        &[
+            sym::metadata,
+            sym::provenance,
+            sym::edition,
+            sym::provided
+            $(, sym::$field)*
+        ]
+    };
+}
+
 /// Resolved entity field path.
 ///
 /// Each variant identifies a specific storage location in the entity schema. Consumers can
@@ -39,85 +52,143 @@ macro_rules! sym {
 #[derive(Debug, Copy, Clone, Id)]
 #[id(const)]
 pub enum EntityPath {
-    /// `properties.*` — JSONB column in `entity_editions`.
+    /// `properties.*`: JSONB column in `entity_editions`.
     Properties,
-    /// `encodings.vectors` — embedding backend.
+    /// `encodings.vectors`: embedding backend.
     Vectors,
 
-    /// `metadata.record_id` — composite of [`EntityId`] + [`EditionId`].
+    /// `metadata.record_id`: composite of [`EntityId`] + [`EditionId`].
     ///
     /// [`EntityId`]: Self::EntityId
     /// [`EditionId`]: Self::EditionId
     RecordId,
-    /// `metadata.record_id.entity_id` — composite of `web_id` + `entity_uuid` + `draft_id`.
+    /// `metadata.record_id.entity_id`: composite of `web_id` + `entity_uuid` + `draft_id`.
     EntityId,
-    /// `metadata.record_id.entity_id.web_id` — `entity_temporal_metadata.web_id`.
+    /// `metadata.record_id.entity_id.web_id`: `entity_temporal_metadata.web_id`.
     WebId,
-    /// `metadata.record_id.entity_id.entity_uuid` — `entity_temporal_metadata.entity_uuid`.
+    /// `metadata.record_id.entity_id.entity_uuid`: `entity_temporal_metadata.entity_uuid`.
     EntityUuid,
-    /// `metadata.record_id.entity_id.draft_id` — `entity_temporal_metadata.draft_id`.
+    /// `metadata.record_id.entity_id.draft_id`: `entity_temporal_metadata.draft_id`.
     DraftId,
-    /// `metadata.record_id.edition_id` — `entity_temporal_metadata.entity_edition_id`.
+    /// `metadata.record_id.edition_id`: `entity_temporal_metadata.entity_edition_id`.
     EditionId,
 
-    /// `metadata.temporal_versioning` — composite of [`DecisionTime`] + [`TransactionTime`].
+    /// `metadata.temporal_versioning`: composite of [`DecisionTime`] + [`TransactionTime`].
     ///
     /// [`DecisionTime`]: Self::DecisionTime
     /// [`TransactionTime`]: Self::TransactionTime
     TemporalVersioning,
-    /// `metadata.temporal_versioning.decision_time` — `entity_temporal_metadata.decision_time`.
+    /// `metadata.temporal_versioning.decision_time`: `entity_temporal_metadata.decision_time`.
     DecisionTime,
-    /// `metadata.temporal_versioning.transaction_time` —
+    /// `metadata.temporal_versioning.transaction_time`:
     /// `entity_temporal_metadata.transaction_time`.
     TransactionTime,
 
-    /// `metadata.entity_type_ids` — `entity_is_of_type` table (via JOIN).
+    /// `metadata.entity_type_ids`: `entity_is_of_type` table (via JOIN).
     EntityTypeIds,
-    /// `metadata.archived` — `entity_editions.archived`.
+    /// `metadata.archived`: `entity_editions.archived`.
     Archived,
-    /// `metadata.read_only` — `entity_ids.read_only`.
+    /// `metadata.read_only`: `entity_ids.read_only`.
     ReadOnly,
-    /// `metadata.confidence` — `entity_editions.confidence`.
+    /// `metadata.confidence`: `entity_editions.confidence`.
     Confidence,
-    /// `metadata.provenance.created_by_id` — `entity_ids.created_by_id`.
+    /// `metadata.provenance.created_by_id`: `entity_ids.created_by_id`.
     CreatedById,
-    /// `metadata.provenance.created_at_transaction_time` —
+    /// `metadata.provenance.created_at_transaction_time`:
     /// `entity_ids.created_at_transaction_time`.
     CreatedAtTransactionTime,
-    /// `metadata.provenance.created_at_decision_time` — `entity_ids.created_at_decision_time`.
+    /// `metadata.provenance.created_at_decision_time`: `entity_ids.created_at_decision_time`.
     CreatedAtDecisionTime,
-    /// `metadata.provenance.edition_created_by_id` — `entity_editions.created_by_id`.
-    EditionCreatedById,
-
-    /// `metadata.provenance.inferred` — JSONB in `entity_ids.provenance`.
-    ProvenanceInferred,
-    /// `metadata.provenance.edition` — JSONB in `entity_editions.provenance`.
+    /// `metadata.provenance.first_non_draft_created_at_transaction_time`:
+    /// `firstNonDraftCreatedAtTransactionTime` in the `entity_ids.provenance` JSONB.
+    FirstNonDraftCreatedAtTransactionTime,
+    /// `metadata.provenance.first_non_draft_created_at_decision_time`:
+    /// `firstNonDraftCreatedAtDecisionTime` in the `entity_ids.provenance` JSONB.
+    FirstNonDraftCreatedAtDecisionTime,
+    /// `metadata.provenance.deletion`: the `entity_ids.deleted_*` columns, `None` while they
+    /// are `NULL`.
+    ///
+    /// The deletion tombstone is assembled from its three columns. No path addresses them on
+    /// their own, because `deletion` is an `Option` and a projection cannot reach through it.
+    ProvenanceDeletion,
+    /// `metadata.provenance.edition`: composite of [`EditionCreatedById`] +
+    /// [`EditionArchivedById`] + [`EditionCreatedFromDraftId`] + [`EditionProvided`].
+    ///
+    /// [`EditionCreatedById`]: Self::EditionCreatedById
+    /// [`EditionArchivedById`]: Self::EditionArchivedById
+    /// [`EditionCreatedFromDraftId`]: Self::EditionCreatedFromDraftId
+    /// [`EditionProvided`]: Self::EditionProvided
     ProvenanceEdition,
-    /// `metadata.properties.*` — JSONB (`property_metadata`) in `entity_editions`.
+    /// `metadata.provenance.edition.created_by_id`: `entity_editions.created_by_id`.
+    EditionCreatedById,
+    /// `metadata.provenance.edition.archived_by_id`: `archivedById` in the
+    /// `entity_editions.provenance` JSONB.
+    EditionArchivedById,
+    /// `metadata.provenance.edition.created_from_draft_id`: `createdFromDraftId` in the
+    /// `entity_editions.provenance` JSONB.
+    EditionCreatedFromDraftId,
+    /// `metadata.provenance.edition.provided`: composite of [`ProvidedSources`] +
+    /// [`ProvidedActorType`] + [`ProvidedOrigin`].
+    ///
+    /// [`ProvidedSources`]: Self::ProvidedSources
+    /// [`ProvidedActorType`]: Self::ProvidedActorType
+    /// [`ProvidedOrigin`]: Self::ProvidedOrigin
+    EditionProvided,
+    /// `metadata.provenance.edition.provided.sources`: `sources` in the
+    /// `entity_editions.provenance` JSONB, the empty list while the key is absent.
+    ProvidedSources,
+    /// `metadata.provenance.edition.provided.actor_type`: `actorType` in the
+    /// `entity_editions.provenance` JSONB.
+    ProvidedActorType,
+    /// `metadata.provenance.edition.provided.origin`: composite of the `origin` object's fields
+    /// in the `entity_editions.provenance` JSONB.
+    ProvidedOrigin,
+    /// `metadata.provenance.edition.provided.origin.type`: the `type` tag of `origin`, with
+    /// `stepIds` for a flow.
+    OriginType,
+    /// `metadata.provenance.edition.provided.origin.id`: `id` in `origin`.
+    OriginId,
+    /// `metadata.provenance.edition.provided.origin.version`: `version` in `origin`.
+    OriginVersion,
+    /// `metadata.provenance.edition.provided.origin.semantic_version`: `semanticVersion` in
+    /// `origin`.
+    OriginSemanticVersion,
+    /// `metadata.provenance.edition.provided.origin.environment`: `environment` in `origin`.
+    OriginEnvironment,
+    /// `metadata.provenance.edition.provided.origin.device_id`: `deviceId` in `origin`.
+    OriginDeviceId,
+    /// `metadata.provenance.edition.provided.origin.session_id`: `sessionId` in `origin`.
+    OriginSessionId,
+    /// `metadata.provenance.edition.provided.origin.api_key_public_id`: `apiKeyPublicId` in
+    /// `origin`.
+    OriginApiKeyPublicId,
+    /// `metadata.provenance.edition.provided.origin.user_agent`: `userAgent` in `origin`.
+    OriginUserAgent,
+    /// `metadata.properties.*`: JSONB (`property_metadata`) in `entity_editions`.
     PropertyMetadata,
 
-    /// `link_data.left_entity_id.web_id` — `entity_edge.target_web_id` (via
+    /// `link_data.left_entity_id.web_id`: `entity_edge.target_web_id` (via
     /// `entity_has_left_entity`).
     LeftEntityWebId,
-    /// `link_data.left_entity_id.entity_uuid` — `entity_edge.target_entity_uuid` (via
+    /// `link_data.left_entity_id.entity_uuid`: `entity_edge.target_entity_uuid` (via
     /// `entity_has_left_entity`).
     LeftEntityUuid,
-    /// `link_data.right_entity_id.web_id` — `entity_edge.target_web_id` (via
+    /// `link_data.right_entity_id.web_id`: `entity_edge.target_web_id` (via
     /// `entity_has_right_entity`).
     RightEntityWebId,
-    /// `link_data.right_entity_id.entity_uuid` — `entity_edge.target_entity_uuid` (via
+    /// `link_data.right_entity_id.entity_uuid`: `entity_edge.target_entity_uuid` (via
     /// `entity_has_right_entity`).
     RightEntityUuid,
-    /// `link_data.left_entity_confidence` — `entity_edge.confidence` (via
+    /// `link_data.left_entity_confidence`: `entity_edge.confidence` (via
     /// `entity_has_left_entity`).
     LeftEntityConfidence,
-    /// `link_data.right_entity_confidence` — `entity_edge.confidence` (via
+    /// `link_data.right_entity_confidence`: `entity_edge.confidence` (via
     /// `entity_has_right_entity`).
     RightEntityConfidence,
-    /// `link_data.left_entity_provenance` — JSONB in `entity_edge.provenance` (via
+    /// `link_data.left_entity_provenance`: JSONB in `entity_edge.provenance` (via
     /// `entity_has_left_entity`).
     LeftEntityProvenance,
-    /// `link_data.right_entity_provenance` — JSONB in `entity_edge.provenance` (via
+    /// `link_data.right_entity_provenance`: JSONB in `entity_edge.provenance` (via
     /// `entity_has_right_entity`).
     RightEntityProvenance,
 }
@@ -134,16 +205,16 @@ pub(crate) struct TransferCostConfig {
     pub properties_size: InformationRange,
     /// Size of a single embedding vector.
     pub embedding_size: InformationRange,
-    /// Size of the `entity_editions.provenance` JSONB.
+    /// Size of the `sources` list in the `entity_editions.provenance` JSONB, which backs
+    /// [`EntityPath::ProvidedSources`].
     ///
-    /// Variable structure: optional `archived_by_id` + optional `created_from_draft_id` +
-    /// `actor_type` + `OriginProvenance` (tag + optional strings) + `Vec<SourceProvenance>`
-    /// (typically 0-2 items, each with optional entity ID, authors, location, and timestamps).
-    pub edition_provenance_size: InformationRange,
-    /// Size of `PropertyProvenance` JSONB on entity edges (`entity_edge.provenance`).
+    /// Typically 0-2 items, each with optional entity ID, authors, location, and timestamps.
+    pub edition_sources_size: InformationRange,
+    /// Size of the `sources` list of the `PropertyProvenance` JSONB on entity edges
+    /// (`entity_edge.provenance`).
     ///
-    /// Just `Vec<SourceProvenance>`. Incoming edges are always empty; outgoing edges
-    /// carry the caller-provided provenance, typically 0-1 sources.
+    /// Incoming edges are always empty; outgoing edges carry the caller-provided provenance,
+    /// typically 0-1 sources.
     pub edge_provenance_size: InformationRange,
     /// Divisor for estimating property metadata size from properties size.
     ///
@@ -171,9 +242,9 @@ impl TransferCostConfig {
         Self {
             properties_size,
             embedding_size: InformationRange::value(InformationUnit::new(3072)),
-            edition_provenance_size: InformationRange::new(
-                InformationUnit::new(3),
-                Bound::Included(InformationUnit::new(20)),
+            edition_sources_size: InformationRange::new(
+                InformationUnit::new(0),
+                Bound::Included(InformationUnit::new(10)),
             ),
             edge_provenance_size: InformationRange::new(
                 InformationUnit::new(0),
@@ -188,7 +259,7 @@ impl TransferCostConfig {
 /// Integer type backing the [`FiniteBitSet`] for [`EntityPath`].
 ///
 /// Must have at least as many bits as there are [`EntityPath`] variants (asserted below).
-type FiniteBitSetWidth = u32;
+type FiniteBitSetWidth = u64;
 const _: () = {
     assert!(
         (FiniteBitSetWidth::BITS as usize) >= core::mem::variant_count::<EntityPath>(),
@@ -231,9 +302,30 @@ impl EntityPath {
             Self::CreatedById => sym::created_by_id,
             Self::CreatedAtTransactionTime => sym::created_at_transaction_time,
             Self::CreatedAtDecisionTime => sym::created_at_decision_time,
-            Self::EditionCreatedById => sym::edition_created_by_id,
-            Self::ProvenanceInferred => sym::provenance_inferred,
+            Self::FirstNonDraftCreatedAtTransactionTime => {
+                sym::first_non_draft_created_at_transaction_time
+            }
+            Self::FirstNonDraftCreatedAtDecisionTime => {
+                sym::first_non_draft_created_at_decision_time
+            }
+            Self::ProvenanceDeletion => sym::provenance_deletion,
             Self::ProvenanceEdition => sym::provenance_edition,
+            Self::EditionCreatedById => sym::edition_created_by_id,
+            Self::EditionArchivedById => sym::edition_archived_by_id,
+            Self::EditionCreatedFromDraftId => sym::edition_created_from_draft_id,
+            Self::EditionProvided => sym::edition_provided,
+            Self::ProvidedSources => sym::provided_sources,
+            Self::ProvidedActorType => sym::provided_actor_type,
+            Self::ProvidedOrigin => sym::provided_origin,
+            Self::OriginType => sym::origin_type,
+            Self::OriginId => sym::origin_id,
+            Self::OriginVersion => sym::origin_version,
+            Self::OriginSemanticVersion => sym::origin_semantic_version,
+            Self::OriginEnvironment => sym::origin_environment,
+            Self::OriginDeviceId => sym::origin_device_id,
+            Self::OriginSessionId => sym::origin_session_id,
+            Self::OriginApiKeyPublicId => sym::origin_api_key_public_id,
+            Self::OriginUserAgent => sym::origin_user_agent,
             Self::PropertyMetadata => sym::property_metadata,
             Self::LeftEntityWebId => sym::left_entity_web_id,
             Self::LeftEntityUuid => sym::left_entity_uuid,
@@ -253,8 +345,6 @@ impl EntityPath {
     /// [`WebId`](Self::WebId) returns `[metadata, record_id, entity_id, web_id]`,
     /// meaning the resolution walks: `Entity` → `metadata` field → `EntityMetadata` →
     /// `record_id` field → `EntityRecordId` → `entity_id` field → `EntityId` → `web_id` field.
-    ///
-    /// Used by [`Self::resolve_type`] to navigate the entity type structure.
     #[must_use]
     pub const fn field_path(self) -> &'static [Symbol<'static>] {
         match self {
@@ -293,11 +383,49 @@ impl EntityPath {
                 sym::provenance,
                 sym::created_at_decision_time,
             ],
-            Self::EditionCreatedById => {
-                &[sym::metadata, sym::provenance, sym::edition_created_by_id]
-            }
-            Self::ProvenanceInferred => &[sym::metadata, sym::provenance, sym::inferred],
+            Self::FirstNonDraftCreatedAtTransactionTime => &[
+                sym::metadata,
+                sym::provenance,
+                sym::first_non_draft_created_at_transaction_time,
+            ],
+            Self::FirstNonDraftCreatedAtDecisionTime => &[
+                sym::metadata,
+                sym::provenance,
+                sym::first_non_draft_created_at_decision_time,
+            ],
+            Self::ProvenanceDeletion => &[sym::metadata, sym::provenance, sym::deletion],
             Self::ProvenanceEdition => &[sym::metadata, sym::provenance, sym::edition],
+            Self::EditionCreatedById => &[
+                sym::metadata,
+                sym::provenance,
+                sym::edition,
+                sym::created_by_id,
+            ],
+            Self::EditionArchivedById => &[
+                sym::metadata,
+                sym::provenance,
+                sym::edition,
+                sym::archived_by_id,
+            ],
+            Self::EditionCreatedFromDraftId => &[
+                sym::metadata,
+                sym::provenance,
+                sym::edition,
+                sym::created_from_draft_id,
+            ],
+            Self::EditionProvided => provided![],
+            Self::ProvidedSources => provided![sources],
+            Self::ProvidedActorType => provided![actor_type],
+            Self::ProvidedOrigin => provided![origin],
+            Self::OriginType => provided![origin, r#type],
+            Self::OriginId => provided![origin, id],
+            Self::OriginVersion => provided![origin, version],
+            Self::OriginSemanticVersion => provided![origin, semantic_version],
+            Self::OriginEnvironment => provided![origin, environment],
+            Self::OriginDeviceId => provided![origin, device_id],
+            Self::OriginSessionId => provided![origin, session_id],
+            Self::OriginApiKeyPublicId => provided![origin, api_key_public_id],
+            Self::OriginUserAgent => provided![origin, user_agent],
             Self::PropertyMetadata => &[sym::metadata, sym::properties],
             Self::LeftEntityWebId => &[sym::link_data, sym::left_entity_id, sym::web_id],
             Self::LeftEntityUuid => &[sym::link_data, sym::left_entity_id, sym::entity_uuid],
@@ -326,20 +454,26 @@ impl EntityPath {
 
     /// Returns the type of this path, or `None` for [`Properties`](Self::Properties).
     ///
-    /// Every path except `Properties` has a fixed type determined by the entity schema —
+    /// Every path except `Properties` has a fixed type determined by the entity schema:
     /// it doesn't depend on which `Entity<T>` is being queried. `Properties` returns `None`
     /// because its type is the generic `T` parameter, which varies per entity type.
     ///
     /// Types are constructed from the canonical factory functions in the standard library,
     /// ensuring they match the definitions registered by the module system.
+    ///
+    /// The type is the one the standard library's `Entity` has at [`Self::field_path`], where an
+    /// `Option` on the way stands for the value it holds. [`DraftId`](Self::DraftId) alone resolves
+    /// to the type of a draft ID that is present, without the `Option` of its field.
     pub fn resolve_type(self, env: &Environment<'_>) -> Option<TypeId> {
         use hashql_core::module::std_lib::{
             core::option::types as option,
             graph::{
                 temporal::types as temporal,
                 types::{
-                    knowledge::entity::types as entity, ontology::types as ontology,
-                    principal::actor_group::web::types as web,
+                    knowledge::entity::types as entity,
+                    ontology::types as ontology,
+                    principal::{actor::types as actor, actor_group::web::types as web},
+                    provenance::types as provenance,
                 },
             },
         };
@@ -371,15 +505,40 @@ impl EntityPath {
             Self::Confidence | Self::LeftEntityConfidence | Self::RightEntityConfidence => {
                 option::option(&ty, entity::confidence(&ty))
             }
-            Self::CreatedById => entity::created_by_id(&ty, None),
-            Self::CreatedAtTransactionTime => entity::created_at_transaction_time(&ty),
-            Self::CreatedAtDecisionTime => entity::created_at_decision_time(&ty),
-            Self::EditionCreatedById => entity::edition_created_by_id(&ty, None),
-            Self::ProvenanceInferred => entity::inferred_entity_provenance(&ty),
-            Self::ProvenanceEdition => entity::entity_edition_provenance(&ty),
+            Self::CreatedById | Self::EditionCreatedById => actor::actor_entity_uuid(&ty, None),
+            Self::CreatedAtTransactionTime => {
+                temporal::transaction_time(&ty, temporal::timestamp(&ty))
+            }
+            Self::CreatedAtDecisionTime => temporal::decision_time(&ty, temporal::timestamp(&ty)),
+            Self::FirstNonDraftCreatedAtTransactionTime => option::option(
+                &ty,
+                temporal::transaction_time(&ty, temporal::timestamp(&ty)),
+            ),
+            Self::FirstNonDraftCreatedAtDecisionTime => {
+                option::option(&ty, temporal::decision_time(&ty, temporal::timestamp(&ty)))
+            }
+            Self::ProvenanceDeletion => {
+                option::option(&ty, entity::entity_deletion_provenance(&ty, None))
+            }
+            Self::ProvenanceEdition => entity::entity_edition_provenance(&ty, None),
+            Self::EditionArchivedById => option::option(&ty, actor::actor_entity_uuid(&ty, None)),
+            Self::EditionCreatedFromDraftId => option::option(&ty, entity::draft_id(&ty, None)),
+            Self::EditionProvided => entity::provided_entity_edition_provenance(&ty, None),
+            Self::ProvidedSources => ty.list(provenance::source_provenance(&ty, None)),
+            Self::ProvidedActorType => actor::actor_type(&ty),
+            Self::ProvidedOrigin => provenance::origin_provenance(&ty),
+            Self::OriginType => provenance::origin_type(&ty),
+            Self::OriginId
+            | Self::OriginVersion
+            | Self::OriginEnvironment
+            | Self::OriginDeviceId
+            | Self::OriginSessionId
+            | Self::OriginApiKeyPublicId => option::option(&ty, ty.string()),
+            Self::OriginSemanticVersion => option::option(&ty, provenance::semantic_version(&ty)),
+            Self::OriginUserAgent => option::option(&ty, provenance::user_agent(&ty)),
             Self::PropertyMetadata => entity::property_object_metadata(&ty),
             Self::LeftEntityProvenance | Self::RightEntityProvenance => {
-                entity::property_provenance(&ty)
+                entity::property_provenance(&ty, None)
             }
         };
 
@@ -403,9 +562,13 @@ impl EntityPath {
         match self {
             Self::Vectors => Access::Embedding(AccessMode::Direct),
 
-            Self::RecordId | Self::EntityId | Self::TemporalVersioning => {
-                Access::Postgres(AccessMode::Composite)
-            }
+            Self::RecordId
+            | Self::EntityId
+            | Self::TemporalVersioning
+            | Self::ProvenanceDeletion
+            | Self::ProvenanceEdition
+            | Self::EditionProvided
+            | Self::ProvidedOrigin => Access::Postgres(AccessMode::Composite),
 
             Self::Properties
             | Self::WebId
@@ -421,9 +584,22 @@ impl EntityPath {
             | Self::CreatedById
             | Self::CreatedAtTransactionTime
             | Self::CreatedAtDecisionTime
+            | Self::FirstNonDraftCreatedAtTransactionTime
+            | Self::FirstNonDraftCreatedAtDecisionTime
             | Self::EditionCreatedById
-            | Self::ProvenanceInferred
-            | Self::ProvenanceEdition
+            | Self::EditionArchivedById
+            | Self::EditionCreatedFromDraftId
+            | Self::ProvidedSources
+            | Self::ProvidedActorType
+            | Self::OriginType
+            | Self::OriginId
+            | Self::OriginVersion
+            | Self::OriginSemanticVersion
+            | Self::OriginEnvironment
+            | Self::OriginDeviceId
+            | Self::OriginSessionId
+            | Self::OriginApiKeyPublicId
+            | Self::OriginUserAgent
             | Self::PropertyMetadata
             | Self::LeftEntityWebId
             | Self::LeftEntityUuid
@@ -452,6 +628,49 @@ impl EntityPath {
             ],
             Self::EntityId => &[Self::WebId, Self::EntityUuid, Self::DraftId],
             Self::TemporalVersioning => &[Self::DecisionTime, Self::TransactionTime],
+            Self::ProvenanceEdition => &[
+                Self::EditionCreatedById,
+                Self::EditionArchivedById,
+                Self::EditionCreatedFromDraftId,
+                Self::EditionProvided,
+                Self::ProvidedSources,
+                Self::ProvidedActorType,
+                Self::ProvidedOrigin,
+                Self::OriginType,
+                Self::OriginId,
+                Self::OriginVersion,
+                Self::OriginSemanticVersion,
+                Self::OriginEnvironment,
+                Self::OriginDeviceId,
+                Self::OriginSessionId,
+                Self::OriginApiKeyPublicId,
+                Self::OriginUserAgent,
+            ],
+            Self::EditionProvided => &[
+                Self::ProvidedSources,
+                Self::ProvidedActorType,
+                Self::ProvidedOrigin,
+                Self::OriginType,
+                Self::OriginId,
+                Self::OriginVersion,
+                Self::OriginSemanticVersion,
+                Self::OriginEnvironment,
+                Self::OriginDeviceId,
+                Self::OriginSessionId,
+                Self::OriginApiKeyPublicId,
+                Self::OriginUserAgent,
+            ],
+            Self::ProvidedOrigin => &[
+                Self::OriginType,
+                Self::OriginId,
+                Self::OriginVersion,
+                Self::OriginSemanticVersion,
+                Self::OriginEnvironment,
+                Self::OriginDeviceId,
+                Self::OriginSessionId,
+                Self::OriginApiKeyPublicId,
+                Self::OriginUserAgent,
+            ],
             Self::Properties
             | Self::Vectors
             | Self::WebId
@@ -467,9 +686,23 @@ impl EntityPath {
             | Self::CreatedById
             | Self::CreatedAtTransactionTime
             | Self::CreatedAtDecisionTime
+            | Self::FirstNonDraftCreatedAtTransactionTime
+            | Self::FirstNonDraftCreatedAtDecisionTime
+            | Self::ProvenanceDeletion
             | Self::EditionCreatedById
-            | Self::ProvenanceInferred
-            | Self::ProvenanceEdition
+            | Self::EditionArchivedById
+            | Self::EditionCreatedFromDraftId
+            | Self::ProvidedSources
+            | Self::ProvidedActorType
+            | Self::OriginType
+            | Self::OriginId
+            | Self::OriginVersion
+            | Self::OriginSemanticVersion
+            | Self::OriginEnvironment
+            | Self::OriginDeviceId
+            | Self::OriginSessionId
+            | Self::OriginApiKeyPublicId
+            | Self::OriginUserAgent
             | Self::PropertyMetadata
             | Self::LeftEntityWebId
             | Self::LeftEntityUuid
@@ -492,6 +725,26 @@ impl EntityPath {
             Self::WebId | Self::EntityUuid | Self::DraftId => &[Self::EntityId, Self::RecordId],
             Self::EntityId | Self::EditionId => &[Self::RecordId],
             Self::DecisionTime | Self::TransactionTime => &[Self::TemporalVersioning],
+            Self::EditionCreatedById
+            | Self::EditionArchivedById
+            | Self::EditionCreatedFromDraftId
+            | Self::EditionProvided => &[Self::ProvenanceEdition],
+            Self::ProvidedSources | Self::ProvidedActorType | Self::ProvidedOrigin => {
+                &[Self::EditionProvided, Self::ProvenanceEdition]
+            }
+            Self::OriginType
+            | Self::OriginId
+            | Self::OriginVersion
+            | Self::OriginSemanticVersion
+            | Self::OriginEnvironment
+            | Self::OriginDeviceId
+            | Self::OriginSessionId
+            | Self::OriginApiKeyPublicId
+            | Self::OriginUserAgent => &[
+                Self::ProvidedOrigin,
+                Self::EditionProvided,
+                Self::ProvenanceEdition,
+            ],
             Self::Properties
             | Self::Vectors
             | Self::RecordId
@@ -503,8 +756,9 @@ impl EntityPath {
             | Self::CreatedById
             | Self::CreatedAtTransactionTime
             | Self::CreatedAtDecisionTime
-            | Self::EditionCreatedById
-            | Self::ProvenanceInferred
+            | Self::FirstNonDraftCreatedAtTransactionTime
+            | Self::FirstNonDraftCreatedAtDecisionTime
+            | Self::ProvenanceDeletion
             | Self::ProvenanceEdition
             | Self::PropertyMetadata
             | Self::LeftEntityWebId
@@ -549,6 +803,31 @@ impl EntityPath {
             Self::RecordId => InformationRange::value(InformationUnit::new(4)),
             Self::EntityId => InformationRange::value(InformationUnit::new(3)),
             Self::TemporalVersioning => InformationRange::value(InformationUnit::new(4)),
+            Self::ProvenanceEdition => {
+                let mut size = Self::EditionCreatedById.estimate_size(config);
+                size += Self::EditionArchivedById.estimate_size(config);
+                size += Self::EditionCreatedFromDraftId.estimate_size(config);
+                size += Self::EditionProvided.estimate_size(config);
+                size
+            }
+            Self::EditionProvided => {
+                let mut size = Self::ProvidedSources.estimate_size(config);
+                size += Self::ProvidedActorType.estimate_size(config);
+                size += Self::ProvidedOrigin.estimate_size(config);
+                size
+            }
+            Self::ProvidedOrigin => {
+                let mut size = Self::OriginType.estimate_size(config);
+                size += Self::OriginId.estimate_size(config);
+                size += Self::OriginVersion.estimate_size(config);
+                size += Self::OriginSemanticVersion.estimate_size(config);
+                size += Self::OriginEnvironment.estimate_size(config);
+                size += Self::OriginDeviceId.estimate_size(config);
+                size += Self::OriginSessionId.estimate_size(config);
+                size += Self::OriginApiKeyPublicId.estimate_size(config);
+                size += Self::OriginUserAgent.estimate_size(config);
+                size
+            }
 
             // UUID fields
             Self::WebId
@@ -577,16 +856,35 @@ impl EntityPath {
             | Self::LeftEntityConfidence
             | Self::RightEntityConfidence
             | Self::CreatedAtTransactionTime
-            | Self::CreatedAtDecisionTime => InformationRange::one(),
+            | Self::CreatedAtDecisionTime
+            | Self::ProvidedActorType
+            | Self::OriginType => InformationRange::one(),
 
-            // Provenance: inferred holds only optional scalars — two first-non-draft timestamps
-            // and three deletion fields. The creator and creation timestamps are dedicated paths.
-            Self::ProvenanceInferred => InformationRange::new(
+            // Optional scalars, absent until set
+            Self::FirstNonDraftCreatedAtTransactionTime
+            | Self::FirstNonDraftCreatedAtDecisionTime
+            | Self::EditionArchivedById
+            | Self::EditionCreatedFromDraftId
+            | Self::OriginId
+            | Self::OriginVersion
+            | Self::OriginSemanticVersion
+            | Self::OriginEnvironment
+            | Self::OriginDeviceId
+            | Self::OriginSessionId
+            | Self::OriginApiKeyPublicId
+            | Self::OriginUserAgent => InformationRange::new(
                 InformationUnit::new(0),
-                Bound::Included(InformationUnit::new(5)),
+                Bound::Included(InformationUnit::new(1)),
             ),
+
+            // Deletion tombstone: three scalars, all present or all absent
+            Self::ProvenanceDeletion => InformationRange::new(
+                InformationUnit::new(0),
+                Bound::Included(InformationUnit::new(3)),
+            ),
+
             // Provenance: edition and edge have Vec<SourceProvenance>, sized from config
-            Self::ProvenanceEdition => config.edition_provenance_size,
+            Self::ProvidedSources => config.edition_sources_size,
             Self::LeftEntityProvenance | Self::RightEntityProvenance => config.edge_provenance_size,
         }
     }
@@ -596,8 +894,7 @@ impl EntityPath {
         matches!(
             self,
             Self::Properties
-                | Self::ProvenanceInferred
-                | Self::ProvenanceEdition
+                | Self::ProvidedSources
                 | Self::PropertyMetadata
                 | Self::LeftEntityProvenance
                 | Self::RightEntityProvenance
@@ -803,6 +1100,39 @@ fn project(projections: &[Projection<'_>], index: &mut usize) -> Option<Constant
     projection
 }
 
+/// Resolves the projections below `metadata.provenance.edition.provided`, starting at `*index`.
+fn resolve_provided(projections: &[Projection<'_>], index: &mut usize) -> Option<EntityPath> {
+    if *index >= projections.len() {
+        return Some(EntityPath::EditionProvided);
+    }
+
+    let path = match project(projections, index)? {
+        sym!(sources) => EntityPath::ProvidedSources,
+        sym!(actor_type) => EntityPath::ProvidedActorType,
+        sym!(origin) => {
+            if *index >= projections.len() {
+                return Some(EntityPath::ProvidedOrigin);
+            }
+
+            match project(projections, index)? {
+                sym!(r#type) => EntityPath::OriginType,
+                sym!(id) => EntityPath::OriginId,
+                sym!(version) => EntityPath::OriginVersion,
+                sym!(semantic_version) => EntityPath::OriginSemanticVersion,
+                sym!(environment) => EntityPath::OriginEnvironment,
+                sym!(device_id) => EntityPath::OriginDeviceId,
+                sym!(session_id) => EntityPath::OriginSessionId,
+                sym!(api_key_public_id) => EntityPath::OriginApiKeyPublicId,
+                sym!(user_agent) => EntityPath::OriginUserAgent,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+
+    Some(path)
+}
+
 /// Resolves an entity field path to an [`EntityPath`].
 ///
 /// Walks a sequence of field name projections through the entity schema and returns the resolved
@@ -860,9 +1190,20 @@ fn resolve(projections: &[Projection<'_>]) -> Option<(EntityPath, usize)> {
                 sym!(created_by_id) => CreatedById,
                 sym!(created_at_transaction_time) => CreatedAtTransactionTime,
                 sym!(created_at_decision_time) => CreatedAtDecisionTime,
-                sym!(edition_created_by_id) => EditionCreatedById,
-                sym!(inferred) => ProvenanceInferred,
-                sym!(edition) => ProvenanceEdition,
+                sym!(first_non_draft_created_at_transaction_time) => {
+                    FirstNonDraftCreatedAtTransactionTime
+                }
+                sym!(first_non_draft_created_at_decision_time) => {
+                    FirstNonDraftCreatedAtDecisionTime
+                }
+                sym!(deletion) => ProvenanceDeletion,
+                sym!(edition) => match next!(else ProvenanceEdition) {
+                    sym!(created_by_id) => EditionCreatedById,
+                    sym!(archived_by_id) => EditionArchivedById,
+                    sym!(created_from_draft_id) => EditionCreatedFromDraftId,
+                    sym!(provided) => resolve_provided(projections, &mut index)?,
+                    _ => return None,
+                },
                 _ => return None,
             },
             sym!(properties) => PropertyMetadata,

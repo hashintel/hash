@@ -542,12 +542,8 @@ impl Expression {
                 for partition in window.partition_by.iter().flatten() {
                     visitor(partition)?;
                 }
-                for sort_by in window
-                    .order_by
-                    .iter()
-                    .flat_map(|order_by| order_by.sort_by.iter())
-                {
-                    visitor(&sort_by.expression)?;
+                if let Some(order_by) = &window.order_by {
+                    order_by.for_each_child(visitor)?;
                 }
                 ControlFlow::Continue(())
             }
@@ -615,12 +611,8 @@ impl Expression {
                 for partition in window.partition_by.iter_mut().flat_map(|list| &mut **list) {
                     visitor(partition)?;
                 }
-                for sort_by in window
-                    .order_by
-                    .iter_mut()
-                    .flat_map(|order_by| &mut *order_by.sort_by)
-                {
-                    visitor(&mut sort_by.expression)?;
+                if let Some(order_by) = &mut window.order_by {
+                    order_by.for_each_child_mut(visitor)?;
                 }
                 ControlFlow::Continue(())
             }
@@ -1062,6 +1054,15 @@ mod tests {
             })
             .transpile_to_string(),
             "regexp_replace($1, $2, $3)"
+        );
+        assert_eq!(
+            Expression::from(Function::StringToArray(
+                Box::new(Expression::Parameter(1)),
+                Box::new(Expression::Parameter(2)),
+            ))
+            .array_element(3)
+            .transpile_to_string(),
+            "(string_to_array($1, $2))[3]"
         );
     }
 

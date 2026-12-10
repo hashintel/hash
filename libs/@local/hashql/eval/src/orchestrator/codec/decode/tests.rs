@@ -6,7 +6,10 @@ use hashql_core::{
     symbol::sym,
     r#type::{TypeId, builder::TypeBuilder, environment::Environment},
 };
-use hashql_mir::interpret::value::{self, Value};
+use hashql_mir::{
+    interpret::value::{self, Value},
+    pass::execution::traversal::EntityPath,
+};
 
 use super::{DecodeError, Decoder, JsonValueRef};
 use crate::intern::Interner;
@@ -485,6 +488,133 @@ fn unknown_type_url_object_becomes_struct() {
     };
     assert_eq!(fields.len(), 1);
     assert_eq!(fields.values()[0], str_value("Alice"));
+}
+
+/// A tombstone read from `entity_ids` decodes as `Some` of the deletion provenance.
+#[test]
+fn provenance_deletion_tombstone() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let decoder = decoder(&env, &interner);
+
+    let input = serde_json::json!({
+        "deleted_by_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+        "deleted_at_transaction_time": 1_733_700_000_000_i64,
+        "deleted_at_decision_time": 1_733_700_000_000_i64,
+    });
+    let result = decoder
+        .decode(
+            EntityPath::ProvenanceDeletion.expect_type(&env),
+            JsonValueRef::from(&input),
+        )
+        .expect("should decode a tombstone");
+    let Value::Opaque(opaque) = &result else {
+        panic!("expected Value::Opaque, got {result:?}");
+    };
+    assert_eq!(opaque.name(), sym::path::Some);
+    assert_matches!(opaque.value(), Value::Opaque(_));
+}
+
+/// A live entity has no tombstone, and `NULL` decodes as `None`.
+#[test]
+fn provenance_deletion_absent() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let decoder = decoder(&env, &interner);
+
+    let result = decoder
+        .decode(
+            EntityPath::ProvenanceDeletion.expect_type(&env),
+            JsonValueRef::Null,
+        )
+        .expect("should decode an absent tombstone");
+    let Value::Opaque(opaque) = &result else {
+        panic!("expected Value::Opaque, got {result:?}");
+    };
+    assert_eq!(opaque.name(), sym::path::None);
+}
+
+/// A tombstone missing one of its three fields is rejected rather than decoded partially.
+#[test]
+fn provenance_deletion_partial_tombstone() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let decoder = decoder(&env, &interner);
+
+    let input = serde_json::json!({
+        "deleted_by_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+        "deleted_at_transaction_time": 1_733_700_000_000_i64,
+    });
+    decoder
+        .decode(
+            EntityPath::ProvenanceDeletion.expect_type(&env),
+            JsonValueRef::from(&input),
+        )
+        .expect_err("should reject a tombstone without its decision time");
+}
+
+/// Each `OriginType` variant wraps a struct with a key set of its own, and an object decodes as
+/// the variant whose keys it has.
+#[test]
+fn origin_type_variants() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let decoder = decoder(&env, &interner);
+
+    for (input, expected) in [
+        (
+            serde_json::json!({ "web_app": null }),
+            sym::path::WebAppOriginType,
+        ),
+        (
+            serde_json::json!({ "mobile_app": null }),
+            sym::path::MobileAppOriginType,
+        ),
+        (
+            serde_json::json!({ "browser_extension": null }),
+            sym::path::BrowserExtensionOriginType,
+        ),
+        (serde_json::json!({ "api": null }), sym::path::ApiOriginType),
+        (
+            serde_json::json!({ "step_ids": ["collect"] }),
+            sym::path::FlowOriginType,
+        ),
+        (
+            serde_json::json!({ "migration": null }),
+            sym::path::MigrationOriginType,
+        ),
+        (
+            serde_json::json!({ "external": null }),
+            sym::path::ExternalOriginType,
+        ),
+    ] {
+        let result = decoder
+            .decode(
+                EntityPath::OriginType.expect_type(&env),
+                JsonValueRef::from(&input),
+            )
+            .expect("should decode an origin type");
+        let Value::Opaque(opaque) = &result else {
+            panic!("expected Value::Opaque, got {result:?}");
+        };
+        assert_eq!(opaque.name(), expected);
+    }
+}
+
+/// A stored tag that names no variant is read as `NULL`, which decodes as none of them.
+#[test]
+fn origin_type_unknown_tag() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let decoder = decoder(&env, &interner);
+
+    let result = decoder.decode(EntityPath::OriginType.expect_type(&env), JsonValueRef::Null);
+    assert_matches!(result, Err(DecodeError::NoMatchingVariant { .. }));
 }
 
 mod miri {

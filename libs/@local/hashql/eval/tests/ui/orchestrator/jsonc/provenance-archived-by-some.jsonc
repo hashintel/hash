@@ -1,0 +1,13 @@
+// Filter on `edition.archived_by_id != None`. Publishing a draft over a live entity ends the live
+// edition's decision interval and stamps `archivedById` on it. The default axes leave decision time
+// unbounded, and exactly that ended edition matches. Option equality is not placed in Postgres. The
+// interpreter evaluates it.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["!=", "vertex.metadata.provenance.edition.archived_by_id", ["None"]]
+    ]
+  ]
+]

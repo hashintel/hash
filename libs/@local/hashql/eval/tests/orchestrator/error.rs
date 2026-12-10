@@ -6,6 +6,7 @@ use core::{error::Error, fmt};
 pub(crate) enum SetupError {
     Container,
     Connection,
+    Database,
     Migration,
     Seed,
 }
@@ -15,6 +16,7 @@ impl fmt::Display for SetupError {
         match self {
             Self::Container => f.write_str("failed to start test container"),
             Self::Connection => f.write_str("failed to connect to database"),
+            Self::Database => f.write_str("failed to prepare the test database"),
             Self::Migration => f.write_str("failed to run database migrations"),
             Self::Seed => f.write_str("failed to seed test data"),
         }

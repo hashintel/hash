@@ -492,9 +492,34 @@ mod tests {
             error::ResolutionError,
             item::{IntrinsicItem, IntrinsicTypeItem, IntrinsicValueItem, Item, ItemKind},
             namespace::{ImportOptions, ResolutionMode, ResolveOptions},
+            std_lib,
         },
-        r#type::environment::Environment,
+        r#type::{TypeBuilder, TypeId, environment::Environment},
     };
+
+    #[track_caller]
+    fn resolve_type<'heap>(
+        namespace: &ModuleNamespace<'_, 'heap>,
+        heap: &'heap Heap,
+        path: &[&str],
+    ) -> TypeId {
+        let item = namespace
+            .resolve_absolute(
+                path.iter().map(|segment| heap.alloc_symbol(segment)),
+                ResolveOptions {
+                    mode: ResolutionMode::Absolute,
+                    universe: Universe::Type,
+                },
+            )
+            .expect("type should exist")
+            .expect_item();
+
+        let ItemKind::Type(type_def) = item.kind else {
+            panic!("expected a type definition, found {:?}", item.kind);
+        };
+
+        type_def.id
+    }
 
     #[test]
     fn resolve_relative_value() {
@@ -1095,6 +1120,108 @@ mod tests {
             !namespace
                 .locals(Universe::Value)
                 .contains(&heap.alloc_symbol("my_add"))
+        );
+    }
+
+    #[test]
+    fn actor_entity_uuid_repr() {
+        let heap = Heap::new();
+        let environment = Environment::new(&heap);
+        let registry = ModuleRegistry::new(&environment);
+
+        let mut namespace = ModuleNamespace::new(&registry);
+        namespace.import_prelude();
+
+        let actor_entity_uuid = resolve_type(
+            &namespace,
+            &heap,
+            &["graph", "types", "principal", "actor", "ActorEntityUuid"],
+        );
+        let entity_uuid = resolve_type(
+            &namespace,
+            &heap,
+            &["graph", "types", "knowledge", "entity", "EntityUuid"],
+        );
+
+        let repr = environment
+            .r#type(actor_entity_uuid)
+            .kind
+            .opaque()
+            .expect("`ActorEntityUuid` should be opaque")
+            .repr;
+
+        assert_eq!(repr, entity_uuid);
+    }
+
+    /// The provenance module builds `EntityId` itself, because the entity module requests it.
+    #[test]
+    fn source_provenance_entity_id() {
+        let heap = Heap::new();
+        let environment = Environment::new(&heap);
+        let registry = ModuleRegistry::new(&environment);
+
+        let mut namespace = ModuleNamespace::new(&registry);
+        namespace.import_prelude();
+
+        let source_provenance = resolve_type(
+            &namespace,
+            &heap,
+            &["graph", "types", "provenance", "SourceProvenance"],
+        );
+        let entity_id = resolve_type(
+            &namespace,
+            &heap,
+            &["graph", "types", "knowledge", "entity", "EntityId"],
+        );
+
+        let ty = TypeBuilder::synthetic(&environment);
+        let location = std_lib::graph::types::provenance::types::location(&ty, None);
+        let timestamp = std_lib::graph::temporal::types::timestamp(&ty);
+
+        assert_eq!(
+            source_provenance,
+            std_lib::graph::types::provenance::types::source_provenance(
+                &ty,
+                Some(
+                    std_lib::graph::types::provenance::types::SourceProvenanceDependencies {
+                        entity_id,
+                        location,
+                        timestamp,
+                    }
+                ),
+            )
+        );
+    }
+
+    /// The type a query reads `provided` as is the one the entity module registers.
+    #[test]
+    fn provided_edition_provenance_registered() {
+        let heap = Heap::new();
+        let environment = Environment::new(&heap);
+        let registry = ModuleRegistry::new(&environment);
+
+        let mut namespace = ModuleNamespace::new(&registry);
+        namespace.import_prelude();
+
+        let provided = resolve_type(
+            &namespace,
+            &heap,
+            &[
+                "graph",
+                "types",
+                "knowledge",
+                "entity",
+                "ProvidedEntityEditionProvenance",
+            ],
+        );
+
+        let ty = TypeBuilder::synthetic(&environment);
+
+        assert_eq!(
+            provided,
+            std_lib::graph::types::knowledge::entity::types::provided_entity_edition_provenance(
+                &ty, None
+            )
         );
     }
 }

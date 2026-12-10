@@ -1,0 +1,9 @@
+error[lower::type-check::struct-field-mismatch]: Struct field mismatch
+  ╭▸ 
+6 │   { "#struct": { "user": "Null" } },
+  │   ───────────────────────────────── this type has no field `machine`
+  ‡
+9 │     { "#struct": { "user": { "#literal": null }, "machine": { "#literal": null } } }
+  │                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ unexpected field `machine`
+  │
+  ╰ help: remove field `machine` from the struct

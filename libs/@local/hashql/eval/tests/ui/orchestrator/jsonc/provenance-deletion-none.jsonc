@@ -1,0 +1,11 @@
+// Filter on `provenance.deletion == None`. Option equality is not placed in Postgres. The interpreter
+// evaluates it, and every readable entity matches: a deleted entity has no edition left to read.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==", "vertex.metadata.provenance.deletion", ["None"]]
+    ]
+  ]
+]

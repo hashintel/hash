@@ -316,6 +316,16 @@ pub(crate) fn build_inputs<'heap>(
         "draft_alice_uuid",
         entities.draft_alice.entity_uuid,
     );
+    insert_entity_uuid(
+        &mut inputs,
+        "published_bob_uuid",
+        entities.published_bob.entity_uuid,
+    );
+    insert_entity_uuid(
+        &mut inputs,
+        "purged_bob_uuid",
+        entities.purged_bob.entity_uuid,
+    );
 
     insert_entity_id(&mut inputs, "alice_id", entities.alice);
     insert_entity_id(&mut inputs, "bob_id", entities.bob);
@@ -331,8 +341,8 @@ pub(crate) fn build_inputs<'heap>(
     inputs.insert(
         heap.alloc_symbol("creator_uuid"),
         value::Value::Opaque(value::Opaque::new(
-            sym::path::CreatedById,
-            Rc::new_in(uuid(entities.alice.web_id.into()), heap),
+            sym::path::ActorEntityUuid,
+            Rc::new_in(entity_uuid(EntityUuid::new(entities.alice.web_id)), heap),
         )),
     );
 
