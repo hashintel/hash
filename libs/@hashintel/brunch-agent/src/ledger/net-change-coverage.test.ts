@@ -305,3 +305,18 @@ test("a change the comparison can't show is listed by the element its call names
     }),
   ).toEqual([]);
 });
+
+test("an element changed several times in a turn is listed by where it ended", () => {
+  const listedAs = (...kinds: ("added" | "updated" | "removed")[]) =>
+    unexplainedChangesOf(
+      kinds.map((change) => changed(queue, "user-1", { change })),
+    ).map((entry) => ("change" in entry ? entry.change : undefined));
+  // Removed, then added again under the same ID: in the net before and after.
+  expect(listedAs("removed", "added")).toEqual(["updated"]);
+  // Added, then removed: gone, so listed as removed, and every change stays listed.
+  expect(listedAs("added", "removed")).toEqual(["removed"]);
+  // Added, then updated: new to the turn.
+  expect(listedAs("added", "updated")).toEqual(["added"]);
+  expect(listedAs("updated", "removed")).toEqual(["removed"]);
+  expect(listedAs("updated", "updated")).toEqual(["updated"]);
+});
