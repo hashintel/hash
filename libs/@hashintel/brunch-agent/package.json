@@ -46,6 +46,7 @@
   "scripts": {
     "build": "vite build && yarn build:buildinfo",
     "build:buildinfo": "panda ship --outfile dist/panda.buildinfo.json",
+    "dev": "aesop serve --port ${PORT:-61001}",
     "fix:eslint": "oxlint --fix --type-aware --type-check --report-unused-disable-directives-severity=error .",
     "lint:eslint": "oxlint --type-aware --type-check --report-unused-disable-directives-severity=error .",
     "lint:tsc": "tsc --noEmit",
@@ -71,6 +72,7 @@
     "@hashintel/ds-icons": "workspace:*",
     "@hashintel/petrinaut": "workspace:*",
     "@local/tsconfig": "workspace:*",
+    "@lunelson/aesop": "portal:/Users/lunelson/Code/lunelson/aesop/packages/aesop",
     "@pandacss/dev": "1.11.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.2",
