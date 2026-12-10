@@ -251,6 +251,13 @@ export const RunView = ({
               events,
             }}
             framed={false}
+            renderControls={(netControls) => (
+              <NetSwitch
+                shape="net"
+                onShapeChange={onShapeChange}
+                netControls={netControls}
+              />
+            )}
           />
         ) : (
           <div className={centered}>
@@ -270,11 +277,10 @@ export const RunView = ({
           {/* Without a net, its message says why, which the run's banners would contradict. */}
           {netDefinition ? noticeBanners : null}
         </CanvasNotices>
-        <NetSwitch
-          shape="net"
-          overNet={!!netDefinition}
-          onShapeChange={onShapeChange}
-        />
+        {/* Over the net, the net draws it, with the way between its subnets. */}
+        {!netDefinition && (
+          <NetSwitch shape="net" onShapeChange={onShapeChange} />
+        )}
       </NetSwitchHost>
     );
   }
