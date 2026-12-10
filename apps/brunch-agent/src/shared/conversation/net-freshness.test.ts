@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 
-import { createBrunchContextProjection } from "../context-projection";
 import {
   createNetViewTracker,
   expectedNetRevision,
@@ -40,20 +39,6 @@ const resultEntry = (
     content: [{ type: "text", text: JSON.stringify(output) }],
   },
 });
-
-const callsEntry = (...ids: string[]): ContextProjectionEntry =>
-  ({
-    id: `calls-${ids.join("-")}`,
-    message: {
-      role: "assistant",
-      content: ids.map((id) => ({
-        type: "toolCall",
-        id,
-        name: "addPlace",
-        arguments: {},
-      })),
-    },
-  }) as unknown as ContextProjectionEntry;
 
 const snapshot = (
   parts: {
@@ -186,49 +171,4 @@ test("a change with no net result left in context is refused before it is issued
   expect(() => expectedNetRevision(history, "absent", new Set())).toThrow(
     /does not contain browser call absent/u,
   );
-});
-
-test("only the latest change shows the read-back, and a later net read supersedes it", () => {
-  const observed: string[][] = [];
-  const project = createBrunchContextProjection({
-    observe: (entries) => observed.push(entries.map(({ id }) => id)),
-  });
-  const place = resultEntry(
-    "place",
-    "addPlace",
-    envelope({ id: "p1" }, { before: "r1", after: "r2" }, { places: ["p1"] }),
-  );
-  const arc = resultEntry(
-    "arc",
-    "addArc",
-    envelope(
-      { id: "a1" },
-      { before: "r2", after: "r3" },
-      { places: ["p1"], arcs: ["a1"] },
-    ),
-  );
-  const texts = (entries: readonly ContextProjectionEntry[]) =>
-    entries.flatMap(({ message }) =>
-      message.role === "toolResult"
-        ? message.content.flatMap((part) =>
-            part.type === "text" ? [JSON.parse(part.text) as unknown] : [],
-          )
-        : [],
-    );
-  const input = [callsEntry("place", "arc"), place, arc];
-  expect(texts(project(input))).toEqual([
-    { id: "p1" },
-    { output: { id: "a1" }, netAfterChanges: { places: ["p1"], arcs: ["a1"] } },
-  ]);
-  expect(observed.at(-1)).toEqual(input.map(({ id }) => id));
-  const read = resultEntry(
-    "read",
-    "readNetStructure",
-    envelope({ definition: {} }, { before: "r3" }),
-  );
-  expect(texts(project([...input, read]))).toEqual([
-    { id: "p1" },
-    { id: "a1" },
-    { definition: {} },
-  ]);
 });

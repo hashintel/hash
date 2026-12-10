@@ -63,8 +63,9 @@ export const noNetViewRefusal = noNetViewRefusalNaming(
  * The revision of the latest net result before `toolCallId` that the model
  * can still see. Reads carry the revision they observed; a change carries the
  * revision it produced only when it also carries the net read back, which the
- * context projection shows. A change that left the document as it was, or
- * whose read-back is missing, shows the model nothing.
+ * context projection always shows on the latest net result. A change that left
+ * the document as it was, or whose read-back is missing, shows the model
+ * nothing.
  */
 export const expectedNetRevision = (
   snapshot: FlueConversationSnapshot,

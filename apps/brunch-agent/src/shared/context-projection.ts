@@ -38,28 +38,60 @@ const browserEnvelope = (
   return browserToolEnvelopeOf(envelope);
 };
 
+/** A user message or a delivered turn of Ledger comments starts a turn; other signals arrive during one. */
+const startsTurn = (message: ContextProjectionMessage): boolean =>
+  message.role === "user" ||
+  (message.role === "signal" && message.type === brunchSignals.ledgerComments);
+
 /**
- * The latest document change carrying the browser's read-back, unless a later
- * net read already shows the model the net. Earlier read-backs stay host-only.
+ * The entries whose change result shows the model the net read back. A step is
+ * a run of consecutive tool results; its carrier is its last net result, when
+ * that is a change. Every carrier of the current turn shows its read-back. An
+ * earlier turn keeps only its last net result's, and none if that is a read.
+ *
+ * An entry's projected text must not change between the requests of a turn,
+ * or the provider's prompt cache misses from that entry on; so a later read
+ * never strips a read-back within its turn, and a turn's other carriers are
+ * stripped once, when the next turn starts.
  */
-const readBackEntryIndex = (
+const readBackEntryIndices = (
   entries: readonly ContextProjectionEntry[],
-): number | undefined => {
-  let candidate: number | undefined;
+): ReadonlySet<number> => {
+  const shown = new Set<number>();
+  type NetResult = { readonly index: number; readonly kind: "read" | "change" };
+  let stepLast: NetResult | undefined;
+  let turnLast: NetResult | undefined;
+  let turnCarriers: number[] = [];
+  const endStep = () => {
+    if (stepLast?.kind === "change") turnCarriers.push(stepLast.index);
+    stepLast = undefined;
+  };
   for (const [index, { message }] of entries.entries()) {
-    if (message.role !== "toolResult") continue;
-    const envelope = browserEnvelope(message);
-    if (!envelope) continue;
-    const view = netResultView(message.toolName, envelope.metadata);
-    if (view?.kind === "read") candidate = undefined;
-    else if (view?.kind === "change") candidate = index;
+    if (message.role === "toolResult") {
+      const envelope = browserEnvelope(message);
+      const view =
+        envelope && netResultView(message.toolName, envelope.metadata);
+      if (view) {
+        stepLast = { index, kind: view.kind };
+        turnLast = stepLast;
+      }
+      continue;
+    }
+    endStep();
+    if (!startsTurn(message)) continue;
+    if (turnLast?.kind === "change") shown.add(turnLast.index);
+    turnLast = undefined;
+    turnCarriers = [];
   }
-  return candidate;
+  endStep();
+  for (const index of turnCarriers) shown.add(index);
+  return shown;
 };
 
 /**
  * Flue retains the verified sidecar, but the provider sees only Petrinaut's
- * exact canonical result, plus the net's structure after the latest change.
+ * exact canonical result, plus, when `withReadBack`, the net's structure after
+ * the change.
  */
 const projectInBandBrowserResult = (
   entry: ContextProjectionEntry,
@@ -166,7 +198,7 @@ export const createBrunchContextProjection =
   (options: BrunchContextProjectionOptions = {}): ContextProjection =>
   (entries) => {
     options.observe?.(entries);
-    const readBackIndex = readBackEntryIndex(entries);
+    const readBackIndices = readBackEntryIndices(entries);
     return entries.map((entry, entryIndex) => {
       switch (entry.message.role) {
         case "user":
@@ -176,7 +208,7 @@ export const createBrunchContextProjection =
         default:
           return projectInBandBrowserResult(
             entry,
-            entryIndex === readBackIndex,
+            readBackIndices.has(entryIndex),
           );
       }
     });

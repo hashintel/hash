@@ -27,7 +27,7 @@ You can check current TypeScript compilation diagnostics at any point using `pet
 - `structure` adds that code and those expressions.
 - `full` returns the complete definition, including positions and visualizer code.
 
-A change is refused unless a read of the net is in context, so read it before the first change. Don't reread at the start of an exchange in case the USER edited the net: a change against an edited net is refused without starting, and the refusal tells you to read again. After a step of changes, use the last result's `netAfterChanges` instead of rereading. Read again only for code or fields `netAfterChanges` omits, before a live explanation, and at delivery. Consult `extensions` before authoring extension-specific content, and `title` when deciding whether the net needs a more descriptive name.
+A change is refused unless a read of the net is in context, so read it before the first change. Don't reread at the start of an exchange in case the USER edited the net: a change against an edited net is refused without starting, and the refusal tells you to read again. After a step of changes, use the last result's `netAfterChanges` instead of rereading. Earlier `netAfterChanges` in the conversation show the net as it was then, not as it is now. Read again only for code or fields `netAfterChanges` omits, before a live explanation, and at delivery. Consult `extensions` before authoring extension-specific content, and `title` when deciding whether the net needs a more descriptive name.
 
 ### Making changes
 

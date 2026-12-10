@@ -257,6 +257,12 @@ NativeContractAgent.agentName = "native-contract";
 
 const instructions = "Projection contract agent.";
 const sidecar = { observation: { binding: "private-binding" } };
+/** Numbers each place added, so each change's read-back can be told apart. */
+let placesAdded = 0;
+const nextPlaceReadBack = () => {
+  placesAdded += 1;
+  return { places: [`queue-readback-${placesAdded}`] };
+};
 
 function ProjectionContractAgent() {
   useModel(smallModelSpecifier, {
@@ -280,8 +286,8 @@ function ProjectionContractAgent() {
       }),
     }),
   );
-  // A document change carrying its read-back, and a later net read that makes
-  // the read-back redundant: Brunch's projection depends on which entries it sees.
+  // Document changes carrying their read-back, and a net read: which
+  // read-backs Brunch's projection shows depends on which entries it sees.
   useTool(
     defineTool({
       name: "addPlace",
@@ -293,7 +299,7 @@ function ProjectionContractAgent() {
           metadata: {
             ...sidecar,
             documentRevision: { before: "r1", after: "r2" },
-            readBack: { places: ["queue-readback"] },
+            readBack: nextPlaceReadBack(),
           },
         }),
       }),
@@ -742,17 +748,23 @@ describe("model-only context projection", () => {
     const { client, speak } = conversation(ProjectionContractAgent);
     projectorCalls.length = 0;
     projectorCallsAtSummary.length = 0;
+    placesAdded = 0;
     const firstRequest = requests.length;
     let afterChange: string | undefined;
+    let afterSecondChange: string | undefined;
     let afterRead: string | undefined;
     steps.push(
       () => call("add-1", "addPlace", {}),
       (context) => {
         afterChange = resultText(context, "add-1");
+        return call("add-2", "addPlace", {});
+      },
+      (context) => {
+        afterSecondChange = resultText(context, "add-1");
         return fauxAssistantMessage([fauxText("Added.")]);
       },
     );
-    await speak("Add a queue.");
+    await speak("Add two places.");
     steps.push(
       () => call("read-1", "getLatestNetDefinition", {}),
       (context) => {
@@ -762,20 +774,24 @@ describe("model-only context projection", () => {
     );
     await speak("Read the net.");
 
-    // The whole context shows the change's read-back only until a later read.
-    expect(afterChange).toContain("queue-readback");
+    // The whole context shows the first change's read-back for the rest of
+    // its turn, and drops it when the next turn starts: that turn's last
+    // change keeps the only one.
+    expect(afterChange).toContain("queue-readback-1");
+    expect(afterSecondChange).toContain("queue-readback-1");
     expect(afterRead).toBe(JSON.stringify("added"));
-    // Four agent requests, then summarization only: the successful reply
+    // Five agent requests, then summarization only: the successful reply
     // that overflowed is compacted after, never re-requested.
     const turnRequests = requests.slice(firstRequest);
-    expect(turnRequests.slice(0, 4).map(({ summary }) => summary)).toEqual([
+    expect(turnRequests.slice(0, 5).map(({ summary }) => summary)).toEqual([
+      false,
       false,
       false,
       false,
       false,
     ]);
-    expect(turnRequests.length).toBeGreaterThan(4);
-    expect(turnRequests.slice(4).every(({ summary }) => summary)).toBe(true);
+    expect(turnRequests.length).toBeGreaterThan(5);
+    expect(turnRequests.slice(5).every(({ summary }) => summary)).toBe(true);
     const atSummary = projectorCallsAtSummary[0];
     expect(atSummary).toBeDefined();
     // Planning projects the whole context; the summary and turn-prefix inputs
@@ -797,8 +813,9 @@ describe("model-only context projection", () => {
     );
     expect(summarized.length + prefix.length).toBeLessThan(whole.length);
 
-    // The summarized slice ends before the read, so its own projection keeps
-    // the change's read-back that the whole context had already dropped.
+    // The summarized slice ends with the first turn, which is its own current
+    // turn, so its projection keeps the first change's read-back that the
+    // whole context had already dropped.
     const changeResultId = wholeEntries?.find(
       ({ message }) =>
         message.role === "toolResult" && message.toolCallId === "add-1",
@@ -806,9 +823,9 @@ describe("model-only context projection", () => {
     expect(changeResultId).toBeDefined();
     expect(summarized).toContain(changeResultId);
     const summaryPrompt = JSON.stringify(
-      turnRequests.slice(4).map(({ context }) => context.messages),
+      turnRequests.slice(5).map(({ context }) => context.messages),
     );
-    expect(summaryPrompt).toContain("queue-readback");
+    expect(summaryPrompt).toContain("queue-readback-1");
     expect(summaryPrompt).not.toContain("private-binding");
     expect(summaryPrompt).not.toContain("brunchBrowserResult");
 
@@ -847,6 +864,6 @@ describe("model-only context projection", () => {
 
     const recorded = toolPart(await client.history(), "add-1");
     expect(JSON.stringify(recorded?.output)).toContain("private-binding");
-    expect(JSON.stringify(recorded?.output)).toContain("queue-readback");
+    expect(JSON.stringify(recorded?.output)).toContain("queue-readback-1");
   });
 });

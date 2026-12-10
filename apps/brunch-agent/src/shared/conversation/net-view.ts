@@ -1,8 +1,9 @@
 /**
  * The one rule for which net results show the model the net: a read of it, or
  * a settled change that carries the net read back. The context projection
- * applies it to the model's context; net freshness and `query_basis` apply it
- * to canonical history.
+ * uses it to choose which changes show their read-back in the model's
+ * context, the latest net result always among them; net freshness and
+ * `query_basis` apply it to canonical history.
  */
 
 import {
