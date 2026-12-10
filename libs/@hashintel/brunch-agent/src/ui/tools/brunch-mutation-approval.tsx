@@ -13,6 +13,7 @@ import {
 } from "@hashintel/petrinaut-core";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
+import { callInputAsAdmitted } from "../../client-tools/call-element-ids";
 import { parseHashSaveInput, type HashSaveOutcome } from "../../hash/save";
 import {
   browserExecutedToolNames,
@@ -45,7 +46,6 @@ type BrunchMutationApprovalDecision =
 
 type PendingApproval = {
   readonly toolName: string;
-  readonly input: unknown;
   readonly resolve: (decision: BrunchMutationApprovalDecision) => void;
   readonly removeAbortListener: () => void;
 };
@@ -54,17 +54,10 @@ export interface BrunchMutationApprovalCoordinator {
   request(params: {
     readonly toolCallId: string;
     readonly toolName: string;
-    /**
-     * The call as admitted, with its short element IDs resolved: what its
-     * card names while it waits.
-     */
-    readonly input?: unknown;
     readonly signal: AbortSignal;
   }): Promise<BrunchMutationApprovalDecision>;
   resolve(toolCallId: string, choice: BrunchMutationApprovalChoice): boolean;
   hasPending(toolCallId: string): boolean;
-  /** The input a waiting call was admitted with, if it is waiting and was given one. */
-  pendingInput(toolCallId: string): unknown;
   /**
    * A refused call keeps its streamed input-available state until the refusal
    * output round-trips, so its part alone cannot tell it from an executing call.
@@ -174,7 +167,7 @@ export const createBrunchMutationApprovalCoordinator =
     };
 
     return {
-      request: ({ toolCallId, toolName, input, signal }) => {
+      request: ({ toolCallId, toolName, signal }) => {
         const stopped = {
           decision: "deny",
           reason: policyFor(toolName).stoppedReason,
@@ -192,7 +185,6 @@ export const createBrunchMutationApprovalCoordinator =
           signal.addEventListener("abort", onAbort, { once: true });
           pending.set(toolCallId, {
             toolName,
-            input,
             resolve,
             removeAbortListener: () =>
               signal.removeEventListener("abort", onAbort),
@@ -215,7 +207,6 @@ export const createBrunchMutationApprovalCoordinator =
         );
       },
       hasPending: (toolCallId) => pending.has(toolCallId),
-      pendingInput: (toolCallId) => pending.get(toolCallId)?.input,
       approvalState: (toolCallId) =>
         pending.has(toolCallId)
           ? "awaiting"
@@ -519,12 +510,7 @@ export const createBrunchMutationAdmission =
       return { admitted: true };
     // An approval row renders only for inputs its schema accepts.
     parseIssuedInput(toolName, input);
-    const decision = await approval.request({
-      toolCallId,
-      toolName,
-      input,
-      signal,
-    });
+    const decision = await approval.request({ toolCallId, toolName, signal });
     return decision.decision === "allow"
       ? { admitted: true }
       : {
@@ -602,8 +588,8 @@ export const createBrunchMutationApprovalWidget = (
   }) => {
     const nameOf = nameLookupOf(useStore(net));
     // The transcript holds the call as the model wrote it, short element IDs
-    // included; the coordinator holds it as admitted, with them resolved.
-    const admitted = coordinator.pendingInput(toolCallId) ?? input;
+    // included; the card names what it touches as the call was admitted.
+    const admitted = callInputAsAdmitted({ toolCallId, toolName, input });
     return (
       <section
         className={containerStyle}
@@ -749,8 +735,13 @@ export const createBrunchMutationApprovalInteractiveTools = (
         : [
             definePetrinautAiInteractiveTool<unknown, unknown>({
               toolName,
+              // Checked, then handed on as written: parsing converts a short
+              // element ID to an ID of its own, which nothing can resolve.
               inputParser: {
-                parse: (value) => parseIssuedInput(toolName, value),
+                parse: (value) => {
+                  parseIssuedInput(toolName, value);
+                  return value;
+                },
               },
               outputParser: passthrough,
               // Earlier rows of the same tool keep their normal presentation.

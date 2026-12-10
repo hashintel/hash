@@ -8,13 +8,13 @@ import {
 
 import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
 import {
+  callInputAsAdmitted,
+  recordCallElementIds,
+} from "../../client-tools/call-element-ids";
+import {
   browserExecutedTools,
   browserToolFacts,
 } from "../../petrinaut/browser-executed-tools";
-import {
-  resolveElementReferences,
-  storedIdIn,
-} from "../../petrinaut/element-references";
 
 import type { BrunchConnection, BrunchFetch } from "../brunch-flue-client";
 import type { FlueClient } from "@flue/sdk";
@@ -131,14 +131,8 @@ export const createInBandBrowserCalls = (
     // The model's call holds the short element IDs it wrote; the issued
     // input holds what they resolved to. Both sides parse, so ids compare
     // converted whether or not the server that issued the call converts them.
-    const admitted =
-      issued.resolvedElementIds === undefined
-        ? call.input
-        : resolveElementReferences({
-            toolName: call.toolName,
-            input: call.input,
-            storedOf: storedIdIn(issued.resolvedElementIds),
-          }).input;
+    recordCallElementIds(call.toolCallId, issued.resolvedElementIds);
+    const admitted = callInputAsAdmitted(call);
     if (
       canonicalContent(inputParser.parse(admitted)) !==
       canonicalContent(inputParser.parse(issued.input))
