@@ -4949,6 +4949,3072 @@
         "required": [
           "type"
         ]
+      },
+      "blockObjectResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/paragraphBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/heading1BlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/heading2BlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/heading3BlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/heading4BlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/bulletedListItemBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/numberedListItemBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/quoteBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/toDoBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/toggleBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/templateBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/syncedBlockBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/childPageBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/childDatabaseBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/equationBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/codeBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/calloutBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/dividerBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/breadcrumbBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/tableOfContentsBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/tabBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/columnListBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/columnBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/linkToPageBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/tableBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/tableRowBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/meetingNotesBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/customBlockBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/customPageBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/embedBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/bookmarkBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/imageBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/videoBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/pdfBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/fileBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/audioBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/linkPreviewBlockObjectResponse"
+          },
+          {
+            "$ref": "#/components/schemas/unsupportedBlockObjectResponse"
+          }
+        ]
+      },
+      "paragraphBlockObjectResponse": {
+        "title": "Paragraph",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "paragraph"
+          },
+          "paragraph": {
+            "$ref": "#/components/schemas/contentWithRichTextColorAndIconResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "paragraph",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "contentWithRichTextColorAndIconResponse": {
+        "type": "object",
+        "properties": {
+          "rich_text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          },
+          "color": {
+            "$ref": "#/components/schemas/apiColor"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/pageIconResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "rich_text",
+          "color",
+          "icon"
+        ]
+      },
+      "heading1BlockObjectResponse": {
+        "title": "Heading 1",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "heading_1"
+          },
+          "heading_1": {
+            "$ref": "#/components/schemas/headerContentWithRichTextAndColorResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "heading_1",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "headerContentWithRichTextAndColorResponse": {
+        "type": "object",
+        "properties": {
+          "rich_text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          },
+          "color": {
+            "$ref": "#/components/schemas/apiColor"
+          },
+          "is_toggleable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rich_text",
+          "color",
+          "is_toggleable"
+        ]
+      },
+      "heading2BlockObjectResponse": {
+        "title": "Heading 2",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "heading_2"
+          },
+          "heading_2": {
+            "$ref": "#/components/schemas/headerContentWithRichTextAndColorResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "heading_2",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "heading3BlockObjectResponse": {
+        "title": "Heading 3",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "heading_3"
+          },
+          "heading_3": {
+            "$ref": "#/components/schemas/headerContentWithRichTextAndColorResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "heading_3",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "heading4BlockObjectResponse": {
+        "title": "Heading 4",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "heading_4"
+          },
+          "heading_4": {
+            "$ref": "#/components/schemas/headerContentWithRichTextAndColorResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "heading_4",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "bulletedListItemBlockObjectResponse": {
+        "title": "Bulleted List Item",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "bulleted_list_item"
+          },
+          "bulleted_list_item": {
+            "$ref": "#/components/schemas/contentWithRichTextAndColorResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "bulleted_list_item",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "contentWithRichTextAndColorResponse": {
+        "type": "object",
+        "properties": {
+          "rich_text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          },
+          "color": {
+            "$ref": "#/components/schemas/apiColor"
+          }
+        },
+        "required": [
+          "rich_text",
+          "color"
+        ]
+      },
+      "numberedListItemBlockObjectResponse": {
+        "title": "Numbered List Item",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "numbered_list_item"
+          },
+          "numbered_list_item": {
+            "$ref": "#/components/schemas/contentWithRichTextAndColorAndListResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "numbered_list_item",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "contentWithRichTextAndColorAndListResponse": {
+        "type": "object",
+        "properties": {
+          "rich_text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          },
+          "color": {
+            "$ref": "#/components/schemas/apiColor"
+          },
+          "list_start_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "list_format": {
+            "$ref": "#/components/schemas/numberedListFormat"
+          }
+        },
+        "required": [
+          "rich_text",
+          "color"
+        ]
+      },
+      "numberedListFormat": {
+        "type": "string",
+        "enum": [
+          "numbers",
+          "letters",
+          "roman"
+        ]
+      },
+      "quoteBlockObjectResponse": {
+        "title": "Quote",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "quote"
+          },
+          "quote": {
+            "$ref": "#/components/schemas/contentWithRichTextAndColorResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "quote",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "toDoBlockObjectResponse": {
+        "title": "To Do",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "to_do"
+          },
+          "to_do": {
+            "type": "object",
+            "properties": {
+              "rich_text": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/richTextItemResponse"
+                },
+                "maxItems": 100
+              },
+              "color": {
+                "$ref": "#/components/schemas/apiColor"
+              },
+              "checked": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "rich_text",
+              "color",
+              "checked"
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "to_do",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "toggleBlockObjectResponse": {
+        "title": "Toggle",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "toggle"
+          },
+          "toggle": {
+            "$ref": "#/components/schemas/contentWithRichTextAndColorResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "toggle",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "templateBlockObjectResponse": {
+        "title": "Template",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template"
+          },
+          "template": {
+            "type": "object",
+            "properties": {
+              "rich_text": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/richTextItemResponse"
+                },
+                "maxItems": 100
+              }
+            },
+            "required": [
+              "rich_text"
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "template",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "syncedBlockBlockObjectResponse": {
+        "title": "Synced Block",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "synced_block"
+          },
+          "synced_block": {
+            "type": "object",
+            "properties": {
+              "synced_from": {
+                "title": "Block Id",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "block_id"
+                  },
+                  "block_id": {
+                    "$ref": "#/components/schemas/idRequest"
+                  }
+                },
+                "required": [
+                  "type",
+                  "block_id"
+                ]
+              }
+            },
+            "required": [
+              "synced_from"
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "synced_block",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "childPageBlockObjectResponse": {
+        "title": "Child Page",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "child_page"
+          },
+          "child_page": {
+            "$ref": "#/components/schemas/titleObjectResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "child_page",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "titleObjectResponse": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "childDatabaseBlockObjectResponse": {
+        "title": "Child Database",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "child_database"
+          },
+          "child_database": {
+            "$ref": "#/components/schemas/titleObjectResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "child_database",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "equationBlockObjectResponse": {
+        "title": "Equation",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "equation"
+          },
+          "equation": {
+            "$ref": "#/components/schemas/expressionObjectResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "equation",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "expressionObjectResponse": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ]
+      },
+      "codeBlockObjectResponse": {
+        "title": "Code",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "code"
+          },
+          "code": {
+            "type": "object",
+            "properties": {
+              "rich_text": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/richTextItemResponse"
+                },
+                "maxItems": 100
+              },
+              "caption": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/richTextItemResponse"
+                },
+                "maxItems": 100
+              },
+              "language": {
+                "$ref": "#/components/schemas/languageRequest"
+              }
+            },
+            "required": [
+              "rich_text",
+              "caption",
+              "language"
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "code",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "languageRequest": {
+        "type": "string",
+        "enum": [
+          "abap",
+          "abc",
+          "agda",
+          "arduino",
+          "ascii art",
+          "assembly",
+          "bash",
+          "basic",
+          "bnf",
+          "c",
+          "c#",
+          "c++",
+          "clojure",
+          "coffeescript",
+          "coq",
+          "css",
+          "dart",
+          "dhall",
+          "diff",
+          "docker",
+          "ebnf",
+          "elixir",
+          "elm",
+          "erlang",
+          "f#",
+          "flow",
+          "fortran",
+          "gherkin",
+          "glsl",
+          "go",
+          "graphql",
+          "groovy",
+          "haskell",
+          "hcl",
+          "html",
+          "idris",
+          "java",
+          "javascript",
+          "json",
+          "julia",
+          "kotlin",
+          "latex",
+          "less",
+          "lisp",
+          "livescript",
+          "llvm ir",
+          "lua",
+          "makefile",
+          "markdown",
+          "markup",
+          "matlab",
+          "mathematica",
+          "mermaid",
+          "nix",
+          "notion formula",
+          "objective-c",
+          "ocaml",
+          "pascal",
+          "perl",
+          "php",
+          "plain text",
+          "powershell",
+          "prolog",
+          "protobuf",
+          "purescript",
+          "python",
+          "r",
+          "racket",
+          "reason",
+          "ruby",
+          "rust",
+          "sass",
+          "scala",
+          "scheme",
+          "scss",
+          "shell",
+          "smalltalk",
+          "solidity",
+          "sql",
+          "swift",
+          "toml",
+          "typescript",
+          "vb.net",
+          "verilog",
+          "vhdl",
+          "visual basic",
+          "webassembly",
+          "xml",
+          "yaml",
+          "java/c/c++/c#"
+        ]
+      },
+      "calloutBlockObjectResponse": {
+        "title": "Callout",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "callout"
+          },
+          "callout": {
+            "type": "object",
+            "properties": {
+              "rich_text": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/richTextItemResponse"
+                },
+                "maxItems": 100
+              },
+              "color": {
+                "$ref": "#/components/schemas/apiColor"
+              },
+              "icon": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/pageIconResponse"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "rich_text",
+              "color",
+              "icon"
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "callout",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "dividerBlockObjectResponse": {
+        "title": "Divider",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "divider"
+          },
+          "divider": {
+            "$ref": "#/components/schemas/emptyObject"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "divider",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "breadcrumbBlockObjectResponse": {
+        "title": "Breadcrumb",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "breadcrumb"
+          },
+          "breadcrumb": {
+            "$ref": "#/components/schemas/emptyObject"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "breadcrumb",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "tableOfContentsBlockObjectResponse": {
+        "title": "Table Of Contents",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "table_of_contents"
+          },
+          "table_of_contents": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "$ref": "#/components/schemas/apiColor"
+              }
+            },
+            "required": [
+              "color"
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "table_of_contents",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "tabBlockObjectResponse": {
+        "title": "Tab",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "tab"
+          },
+          "tab": {
+            "$ref": "#/components/schemas/emptyObject"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "tab",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "columnListBlockObjectResponse": {
+        "title": "Column List",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "column_list"
+          },
+          "column_list": {
+            "$ref": "#/components/schemas/emptyObject"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "column_list",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "columnBlockObjectResponse": {
+        "title": "Column",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "column"
+          },
+          "column": {
+            "$ref": "#/components/schemas/columnResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "column",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "columnResponse": {
+        "type": "object",
+        "properties": {
+          "width_ratio": {
+            "description": "Ratio between 0 and 1 of the width of this column relative to all columns in the list. If not provided, uses an equal width.",
+            "examples": [
+              0.5
+            ],
+            "type": "number"
+          }
+        }
+      },
+      "linkToPageBlockObjectResponse": {
+        "title": "Link To Page",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "link_to_page"
+          },
+          "link_to_page": {
+            "anyOf": [
+              {
+                "title": "Page Id",
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "page_id"
+                  },
+                  "page_id": {
+                    "$ref": "#/components/schemas/idRequest"
+                  }
+                },
+                "required": [
+                  "type",
+                  "page_id"
+                ]
+              },
+              {
+                "title": "Database Id",
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "database_id"
+                  },
+                  "database_id": {
+                    "$ref": "#/components/schemas/idRequest"
+                  }
+                },
+                "required": [
+                  "type",
+                  "database_id"
+                ]
+              },
+              {
+                "title": "Comment Id",
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "comment_id"
+                  },
+                  "comment_id": {
+                    "$ref": "#/components/schemas/idRequest"
+                  }
+                },
+                "required": [
+                  "type",
+                  "comment_id"
+                ]
+              }
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "link_to_page",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "tableBlockObjectResponse": {
+        "title": "Table",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "table"
+          },
+          "table": {
+            "$ref": "#/components/schemas/contentWithTableResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "table",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "contentWithTableResponse": {
+        "type": "object",
+        "properties": {
+          "has_column_header": {
+            "type": "boolean"
+          },
+          "has_row_header": {
+            "type": "boolean"
+          },
+          "table_width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "merged_cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/tableMergedCellResponse"
+            }
+          }
+        },
+        "required": [
+          "has_column_header",
+          "has_row_header",
+          "table_width",
+          "merged_cells"
+        ]
+      },
+      "tableMergedCellResponse": {
+        "type": "object",
+        "properties": {
+          "row_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "column_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "row_span": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "column_span": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "row_index",
+          "column_index",
+          "row_span",
+          "column_span"
+        ]
+      },
+      "tableRowBlockObjectResponse": {
+        "title": "Table Row",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "table_row"
+          },
+          "table_row": {
+            "$ref": "#/components/schemas/contentWithTableRowResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "table_row",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "contentWithTableRowResponse": {
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/richTextItemResponse"
+              },
+              "maxItems": 100
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "cells"
+        ]
+      },
+      "meetingNotesBlockObjectResponse": {
+        "title": "Meeting Notes",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "meeting_notes"
+          },
+          "meeting_notes": {
+            "$ref": "#/components/schemas/transcriptionBlockResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "meeting_notes",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "transcriptionBlockResponse": {
+        "type": "object",
+        "properties": {
+          "is_full_page": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          },
+          "status": {
+            "$ref": "#/components/schemas/apiTranscriptionStatus"
+          },
+          "children": {
+            "$ref": "#/components/schemas/transcriptionChildrenResponse"
+          },
+          "calendar_event": {
+            "$ref": "#/components/schemas/transcriptionCalendarEventResponse"
+          },
+          "recording": {
+            "$ref": "#/components/schemas/transcriptionRecordingResponse"
+          }
+        },
+        "required": [
+          "is_full_page"
+        ]
+      },
+      "apiTranscriptionStatus": {
+        "type": "string",
+        "enum": [
+          "transcription_not_started",
+          "transcription_paused",
+          "transcription_in_progress",
+          "transcription_failed",
+          "summary_in_progress",
+          "notes_ready"
+        ]
+      },
+      "transcriptionChildrenResponse": {
+        "type": "object",
+        "properties": {
+          "summary_block_id": {
+            "$ref": "#/components/schemas/idRequest"
+          },
+          "notes_block_id": {
+            "$ref": "#/components/schemas/idRequest"
+          },
+          "transcript_block_id": {
+            "$ref": "#/components/schemas/idRequest"
+          }
+        }
+      },
+      "transcriptionCalendarEventResponse": {
+        "type": "object",
+        "properties": {
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "attendees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/idRequest"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time"
+        ]
+      },
+      "transcriptionRecordingResponse": {
+        "type": "object",
+        "properties": {
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "customBlockBlockObjectResponse": {
+        "title": "Custom Block",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "custom_block"
+          },
+          "custom_block": {
+            "$ref": "#/components/schemas/customBlockInstanceResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "custom_block",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "customBlockInstanceResponse": {
+        "type": "object",
+        "properties": {
+          "data_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/customBlockDataSourceResponse"
+            },
+            "maxItems": 100
+          },
+          "title": {
+            "type": "string"
+          },
+          "definition_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "data_sources",
+          "title"
+        ]
+      },
+      "customPageBlockObjectResponse": {
+        "title": "Custom Page",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "custom_page"
+          },
+          "custom_page": {
+            "$ref": "#/components/schemas/customBlockInstanceResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "custom_page",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "embedBlockObjectResponse": {
+        "title": "Embed",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "embed"
+          },
+          "embed": {
+            "$ref": "#/components/schemas/mediaContentWithUrlAndCaptionResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "embed",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "mediaContentWithUrlAndCaptionResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "url",
+          "caption"
+        ]
+      },
+      "bookmarkBlockObjectResponse": {
+        "title": "Bookmark",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "bookmark"
+          },
+          "bookmark": {
+            "$ref": "#/components/schemas/mediaContentWithUrlAndCaptionResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "bookmark",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "imageBlockObjectResponse": {
+        "title": "Image",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "image"
+          },
+          "image": {
+            "$ref": "#/components/schemas/mediaContentWithFileAndCaptionResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "image",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "mediaContentWithFileAndCaptionResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/externalMediaContentWithFileAndCaptionResponse"
+          },
+          {
+            "$ref": "#/components/schemas/fileMediaContentWithFileAndCaptionResponse"
+          }
+        ]
+      },
+      "externalMediaContentWithFileAndCaptionResponse": {
+        "title": "External",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "external"
+          },
+          "external": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "$ref": "#/components/schemas/textRequest"
+              }
+            },
+            "required": [
+              "url"
+            ]
+          },
+          "caption": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "type",
+          "external",
+          "caption"
+        ]
+      },
+      "textRequest": {
+        "type": "string",
+        "maxLength": 2000,
+        "minLength": 1
+      },
+      "fileMediaContentWithFileAndCaptionResponse": {
+        "title": "File",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "file"
+          },
+          "file": {
+            "$ref": "#/components/schemas/internalFileResponse"
+          },
+          "caption": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "type",
+          "file",
+          "caption"
+        ]
+      },
+      "videoBlockObjectResponse": {
+        "title": "Video",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "video"
+          },
+          "video": {
+            "$ref": "#/components/schemas/mediaContentWithFileAndCaptionResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "video",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "pdfBlockObjectResponse": {
+        "title": "Pdf",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "pdf"
+          },
+          "pdf": {
+            "$ref": "#/components/schemas/mediaContentWithFileAndCaptionResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "pdf",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "fileBlockObjectResponse": {
+        "title": "File",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "file"
+          },
+          "file": {
+            "$ref": "#/components/schemas/mediaContentWithFileNameAndCaptionResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "file",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "mediaContentWithFileNameAndCaptionResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/externalMediaContentWithFileNameAndCaptionResponse"
+          },
+          {
+            "$ref": "#/components/schemas/fileMediaContentWithFileNameAndCaptionResponse"
+          }
+        ]
+      },
+      "externalMediaContentWithFileNameAndCaptionResponse": {
+        "title": "External",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "external"
+          },
+          "external": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "$ref": "#/components/schemas/textRequest"
+              }
+            },
+            "required": [
+              "url"
+            ]
+          },
+          "caption": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "external",
+          "caption",
+          "name"
+        ]
+      },
+      "fileMediaContentWithFileNameAndCaptionResponse": {
+        "title": "File",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "file"
+          },
+          "file": {
+            "$ref": "#/components/schemas/internalFileResponse"
+          },
+          "caption": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/richTextItemResponse"
+            },
+            "maxItems": 100
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "file",
+          "caption",
+          "name"
+        ]
+      },
+      "audioBlockObjectResponse": {
+        "title": "Audio",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "audio"
+          },
+          "audio": {
+            "$ref": "#/components/schemas/mediaContentWithFileAndCaptionResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "audio",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "linkPreviewBlockObjectResponse": {
+        "title": "Link Preview",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "link_preview"
+          },
+          "link_preview": {
+            "$ref": "#/components/schemas/mediaContentWithUrlResponse"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "link_preview",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
+      },
+      "mediaContentWithUrlResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "$ref": "#/components/schemas/textRequest"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "unsupportedBlockObjectResponse": {
+        "title": "Unsupported",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unsupported"
+          },
+          "unsupported": {
+            "type": "object",
+            "properties": {
+              "block_type": {
+                "description": "The underlying block type that is not currently supported by the Public API. Example values include: form, button, drive.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "block_type"
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/parentForBlockBasedObjectResponse"
+          },
+          "object": {
+            "type": "string",
+            "const": "block"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "last_edited_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_edited_by": {
+            "$ref": "#/components/schemas/partialUserObjectResponse"
+          },
+          "has_children": {
+            "type": "boolean"
+          },
+          "in_trash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "unsupported",
+          "parent",
+          "object",
+          "id",
+          "created_time",
+          "created_by",
+          "last_edited_time",
+          "last_edited_by",
+          "has_children",
+          "in_trash"
+        ]
       }
     }
   }

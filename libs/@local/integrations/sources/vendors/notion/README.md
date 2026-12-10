@@ -1,10 +1,10 @@
 # Notion
 
-Collects a Notion workspace over Notion's REST API: its users, data sources, databases and pages, and the comments on its pages. It does not collect what a page contains: blocks are not read yet.
+Collects a Notion workspace over Notion's REST API: its users, data sources, databases and pages, and the blocks and the comments of its pages.
 
 Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
-This describes `source.v1.yaml`: 5 tables, 84 columns and 11 references. It has run against one private workspace of 135 pages and 10 data sources, with a personal access token and so without `users`.
+This describes `source.v1.yaml`: 6 tables, 101 columns and 19 references. It has run against one private workspace of 135 pages, 10 data sources and 1,130 blocks, with a personal access token and so without `users`. That took 371 requests and about two minutes.
 
 | Table          | Read from                                  | Key  | Refers to                             |
 | -------------- | ------------------------------------------ | ---- | ------------------------------------- |
@@ -13,6 +13,7 @@ This describes `source.v1.yaml`: 5 tables, 84 columns and 11 references. It has 
 | `databases`    | `/v1/databases/{id}`, once per data source | `id` | pages                                 |
 | `pages`        | search, for pages, newest edit first       | `id` | pages, data sources, databases, users |
 | `comments`     | `/v1/comments`, once per page that changed | `id` | pages, users                          |
+| `blocks`       | `walk.py`, once per page that changed      | `id` | pages, blocks, users                  |
 
 The token is that of a connection with the capabilities to read content, comments and user information. The connection sees the pages that are shared with it, and every page below them.
 
@@ -30,13 +31,22 @@ A personal access token works for every table but `users`: Notion answers that s
 ## Changes
 
 - **`pages` has the one cursor.** Search is read newest edit first, and reading stops at the first page that is older than the last edit time collected.
-- **`comments` follows `pages`.** The comments are read again for every page that search returned.
+- **`comments` and `blocks` follow `pages`.** Both are read again for every page that search returned.
 - **An edit of a block moves its page's edit time,** also for a block inside another block. A test page showed it, and of the 1,130 blocks of the workspace none was edited after its page.
 - **Deleting a block in the Notion app moves its page's edit time,** for a top-level block and for one inside another block. Adding a block does too.
 - **Deleting a block through the API does not move its page's edit time.** A later collection reads such a page again only when something else on it changes.
 - **An edit of a child page does not move its parent page.** The block that stands for a child page or a child database carries the child's edit time.
 - **Search shows a new page after about 3 seconds,** and an edit at once, in the one test.
 - **`users`, `data_sources` and `databases` are read whole** on every collection.
+
+## Blocks
+
+`walk.py` reads the blocks below a page. Notion returns one level of children a request, so the walk asks again for every block that has children.
+
+- **One table holds every type of block.** `type` names it, and `payload` holds the part that Notion keeps under the key of that name: the text of a paragraph, the state of a to-do.
+- **A block has no field for its order.** The order is the order of Notion's list, so the walk writes `position`, counted from 0 among the blocks of one parent, and `depth`, which is 1 for a block of the page itself.
+- **A page is put together again** from `page_id`, `parent_block_id`, `position` and `depth`. In the workspace every block below the first level found its parent one level up, and no parent had a gap or a repeat in its positions.
+- **The walk stops** at a block that stands for a child page or a child database, at a block it has already read in the page, and below a depth of 30.
 
 ## API version
 
@@ -66,21 +76,27 @@ Finding pages:
 
 Pages that leave:
 
-| What happened            | What the API returns                                         | What is collected                                |
-| ------------------------ | ------------------------------------------------------------ | ------------------------------------------------ |
-| Moved to the trash       | The page has `in_trash: true` and a new edit time            | The row stays as it was: the trash is not listed |
-| Deleted for good         | `404` with `object_not_found`                                | The row stays                                    |
-| No longer shared with us | `404` with `object_not_found`                                | The row stays                                    |
+| What happened            | What the API returns                              | What is collected                                |
+| ------------------------ | ------------------------------------------------- | ------------------------------------------------ |
+| Moved to the trash       | The page has `in_trash: true` and a new edit time | The row stays as it was: the trash is not listed |
+| Deleted for good         | `404` with `object_not_found`                     | The row stays                                    |
+| No longer shared with us | `404` with `object_not_found`                     | The row stays                                    |
 
 A page that is deleted and a page that is no longer shared answer the same, so the two cannot be told apart.
 
 A page in the trash leaves search and is listed by a search for the trash. It can still be read by its id, and so can its comments. Its blocks answer `404`.
 
+Blocks:
+
+- **A block that was removed from a page keeps its row.** Notion leaves it out of the page's list, and no list names the blocks that are gone. Asked for by its id, the block answers with `in_trash: true`, and the collection keeps no earlier ids to ask for. Its page and the page's other blocks are written by one load, so a block of a page with another `_dlt_load_id` than the page's row is one that is gone.
+- **The blocks of a wiki's own page are not read.** A wiki is a database with blocks of its own, and the walk starts from pages.
+- **The comments on a block are not read.**
+
 What a row holds:
 
 - **`properties` is one json column.** A relation or a people property holds at most 25 entries there.
 - **`users` does not hold guests.** A column that refers to a user can hold an id without a row.
-- **`parent_block_id` refers to no table.** A page inside a toggle or a column names that block, and blocks are not collected. In the workspace this holds for 14 of 135 pages, 13 of them in the columns of a wiki's own page.
+- **`parent_block_id` can name a block without a row.** In the workspace 13 of 135 pages sit in the columns of a wiki's own page, whose blocks are not read.
 - **A linked database is not collected.** It is a view of a database that sits on another page. The API returns it as a database without a data source, and databases are read from their data sources.
 - **A resolved comment cannot be read.** It looks like a deleted one.
 - **A file is a link that expires after an hour.**

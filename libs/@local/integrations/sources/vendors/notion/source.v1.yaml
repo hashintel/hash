@@ -3,8 +3,8 @@ name: notion
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:52c4c5382e3b1bcee29b1838601e50930ec933867ba7fd764c68fb6541b23895
-  description.json: sha256:af5b4f753c2644a6ccb921a67fc222d045c0f09ed0247efa3fc2aa96af9e0da7
+  vendor.yaml: sha256:4cbd456fd47617b45b7b3be0917fbdf58d78c533f5fb69f747cacf981349a3e3
+  description.json: sha256:151dc54cb410c208fae00cbdedb94cb7b386733bb178cc015a4c59d9413fe0b7
   inventory.json: sha256:a9610fe2372e9db28916abb3f941ae44d9dd9f7be8ae21c876cabcc684f27579
 client:
   base_url: https://api.notion.com
@@ -250,6 +250,12 @@ resources:
         referenced_table: pages
         referenced_columns:
           - id
+      - label: parent_block
+        columns:
+          - parent_block_id
+        referenced_table: blocks
+        referenced_columns:
+          - id
   - name: pages
     x-origin: pageObjectResponse
     primary_key: id
@@ -379,6 +385,12 @@ resources:
         referenced_table: users
         referenced_columns:
           - id
+      - label: parent_block
+        columns:
+          - parent_block_id
+        referenced_table: blocks
+        referenced_columns:
+          - id
   - name: comments
     x-origin: commentObjectResponse
     primary_key: id
@@ -465,6 +477,117 @@ resources:
       - label: created_by
         columns:
           - created_by_id
+        referenced_table: users
+        referenced_columns:
+          - id
+      - label: block
+        columns:
+          - block_id
+        referenced_table: blocks
+        referenced_columns:
+          - id
+  - name: blocks
+    x-origin: blockObjectResponse
+    primary_key: id
+    x-python: walk.blocks
+    x-parent-table: pages
+    include_from_parent:
+      - id
+    columns:
+      page_id:
+        data_type: text
+        nullable: false
+        x-origin: pageObjectResponse.id
+        x-parent: id
+      type:
+        data_type: text
+        nullable: false
+        x-origin: blockObjectResponse.type
+      parent:
+        data_type: json
+        nullable: false
+        x-origin: blockObjectResponse.parent
+      object:
+        data_type: text
+        nullable: false
+        x-origin: blockObjectResponse.object
+      id:
+        data_type: text
+        nullable: false
+        x-origin: blockObjectResponse.id
+      created_time:
+        data_type: timestamp
+        nullable: false
+        x-origin: blockObjectResponse.created_time
+      created_by_id:
+        data_type: text
+        nullable: false
+        x-origin: blockObjectResponse.created_by.id
+      last_edited_time:
+        data_type: timestamp
+        nullable: false
+        x-origin: blockObjectResponse.last_edited_time
+      last_edited_by_id:
+        data_type: text
+        nullable: false
+        x-origin: blockObjectResponse.last_edited_by.id
+      has_children:
+        data_type: bool
+        nullable: false
+        x-origin: blockObjectResponse.has_children
+      in_trash:
+        data_type: bool
+        nullable: false
+        x-origin: blockObjectResponse.in_trash
+      parent_type:
+        data_type: text
+        x-origin: blockObjectResponse.parent.type
+      parent_page_id:
+        data_type: text
+        x-origin: blockObjectResponse.parent.page_id
+      parent_block_id:
+        data_type: text
+        x-origin: blockObjectResponse.parent.block_id
+      payload:
+        data_type: json
+        nullable: false
+        x-origin: blockObjectResponse.{type}
+      position:
+        data_type: bigint
+        nullable: false
+        x-python: true
+      depth:
+        data_type: bigint
+        nullable: false
+        x-python: true
+    x-references:
+      - label: page
+        columns:
+          - page_id
+        referenced_table: pages
+        referenced_columns:
+          - id
+      - label: parent_page
+        columns:
+          - parent_page_id
+        referenced_table: pages
+        referenced_columns:
+          - id
+      - label: parent_block
+        columns:
+          - parent_block_id
+        referenced_table: blocks
+        referenced_columns:
+          - id
+      - label: created_by
+        columns:
+          - created_by_id
+        referenced_table: users
+        referenced_columns:
+          - id
+      - label: last_edited_by
+        columns:
+          - last_edited_by_id
         referenced_table: users
         referenced_columns:
           - id

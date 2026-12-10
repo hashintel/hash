@@ -91,11 +91,27 @@ tables:
     refused:
       - { status_code: 403, content: managed by Notion }
 
+  # `walk.py` reads the blocks below a page, level by level, and gives each its place. A block
+  # holds its own part under the key that its `type` names, which becomes `payload`.
+  blocks:
+    python: walk.blocks
+    parent: { table: pages }
+    from_parent: { page_id: id }
+    item: blockObjectResponse
+    payload: { column: payload, named_by: type }
+    columns:
+      parent_type: parent.type
+      parent_page_id: parent.page_id
+      parent_block_id: parent.block_id
+    added:
+      position: { data_type: bigint, nullable: false }
+      depth: { data_type: bigint, nullable: false }
+
 # Tables that are defined above and are not collected.
 skip: []
 
-# The references that the description does not state. The reference of a comment to its page
-# follows from `from_parent`.
+# The references that the description does not state. The reference of a comment and of a block
+# to its page follows from `from_parent`.
 references:
   - table: data_sources
     label: database
@@ -145,5 +161,40 @@ references:
   - table: comments
     label: created_by
     columns: [created_by_id]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: comments
+    label: block
+    columns: [block_id]
+    referenced_table: blocks
+    referenced_columns: [id]
+  - table: pages
+    label: parent_block
+    columns: [parent_block_id]
+    referenced_table: blocks
+    referenced_columns: [id]
+  - table: databases
+    label: parent_block
+    columns: [parent_block_id]
+    referenced_table: blocks
+    referenced_columns: [id]
+  - table: blocks
+    label: parent_page
+    columns: [parent_page_id]
+    referenced_table: pages
+    referenced_columns: [id]
+  - table: blocks
+    label: parent_block
+    columns: [parent_block_id]
+    referenced_table: blocks
+    referenced_columns: [id]
+  - table: blocks
+    label: created_by
+    columns: [created_by_id]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: blocks
+    label: last_edited_by
+    columns: [last_edited_by_id]
     referenced_table: users
     referenced_columns: [id]

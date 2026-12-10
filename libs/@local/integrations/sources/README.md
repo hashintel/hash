@@ -12,7 +12,7 @@ Each vendor has a README that says what was written by hand and what is generate
 | GitHub       | REST    | A repository and its organization                        | [README](vendors/github/README.md)       | [tables.md](vendors/github/tables.md)       |
 | Gmail        | REST    | The metadata of a mailbox, without the body of a message | [README](vendors/gmail/README.md)        | [tables.md](vendors/gmail/tables.md)        |
 | Google Drive | REST    | The Drive of an account, without what a file contains    | [README](vendors/google_drive/README.md) | [tables.md](vendors/google_drive/tables.md) |
-| Notion       | REST    | A workspace, without what a page contains                | [README](vendors/notion/README.md)       | [tables.md](vendors/notion/tables.md)       |
+| Notion       | REST    | A workspace: its pages, their blocks and their comments  | [README](vendors/notion/README.md)       | [tables.md](vendors/notion/tables.md)       |
 
 ## What it guarantees
 
@@ -57,7 +57,7 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 | 7. Tables    | script   | `uv run sources.py tables <name>`                | `tables.md`: the tables of the source file, for a person to read |
 | 8. Run       | script   | `uv run sources.py run <name> --secret-from VAR` | Two collections into a local DuckDB file, and checks of the data |
 
-- **`vendor.yaml` is the only file a person writes.** A vendor whose changes no setting can describe also has one Python file, as Gmail does.
+- **`vendor.yaml` is the only file a person writes.** A vendor with something that no setting can describe also has one Python file: Gmail for its history of changes, Notion for the blocks below a page.
 - **Everything else in the folder is generated** and never edited by hand.
 - **Steps 2 to 7 need no key.** Step 8 calls the vendor's API with a real key and runs locally.
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
@@ -87,6 +87,11 @@ Three of them make a relation, and they differ in where the other row sits:
 
 One object in a field is `embedded`, several in a field are a `link`, and several in a list of their own are `rows_of`.
 
+A Python function fills a table in one of two ways:
+
+- **By itself, for another table.** It yields items that another table is read from, one request per item. Gmail's `message_ids` is such a list, and it is not stored.
+- **Below a parent, with `parent` and `item`.** It yields the rows of the table for one row of the parent, and `item` names their type in the vendor's description. Notion's `blocks` are read this way, because the children of a block are read level by level and dlt's REST source reads no list per row of itself. The loop is in the vendor's file. The shared code only attaches the function below the parent, as a dlt transformer.
+
 The other settings of a table create nothing. They adjust how a table is read or what it holds:
 
 | Setting           | Use it when                                                          | Example                                      |
@@ -102,6 +107,8 @@ The other settings of a table create nothing. They adjust how a table is read or
 | `item`            | The description gives the rows of the list a choice of types         | Notion's search: pages and data sources      |
 | `method`, `body`  | The list is read with a `POST` request that has a JSON body          | Notion's search                              |
 | `paginator`       | The list is paged in another way than the connection says            | Notion's search takes its cursor in the body |
+| `payload`         | Each row holds its own part under the key that a field names         | A Notion block of the type `paragraph`       |
+| `added`           | The table's Python function adds a value that the API does not have  | The position of a Notion block               |
 
 `kinds/rest/vendor.schema.yaml` has every setting with the kind of its value and an example.
 
