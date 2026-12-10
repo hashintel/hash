@@ -623,3 +623,51 @@ describe.each(agentKinds)("the %s agent's model-facing schemas", (kind) => {
     );
   });
 });
+
+/**
+ * Properties named as IDs that the walk does not read, by tool and path, each
+ * with why: element IDs another reader resolves, and IDs of things that are
+ * not net elements.
+ */
+const notReadByTheWalk: Readonly<Record<string, string>> = {
+  "ledger_commit entries[][].netElements[].id":
+    "A reflection's address: resolved through storedElementIdOf by resolveElementReferences, arc addresses included.",
+  ...Object.fromEntries(
+    [brunchTools.queryBasis, brunchTools.ledgerQueryBasis].flatMap((tool) =>
+      ["id", "transitionId", "placeId"].map((field) => [
+        `${tool} selector.${field}`,
+        "The basis query's selector: resolved through storedElementIdOf when the tool runs.",
+      ]),
+    ),
+  ),
+  "hash_query_entities webIds": "HASH webs, not net elements.",
+  "hash_query_entities entityIds": "HASH entities, not net elements.",
+  "hash_query_entity_types entityTypeIds":
+    "HASH entity types, not net elements.",
+  "hash_query_entity_types webIds": "HASH webs, not net elements.",
+  "app_save_net documentId":
+    "The HASH document Save writes, which the description names: not a net element.",
+};
+
+describe.each(agentKinds)("the %s agent's ID-named fields", (kind) => {
+  test("are each a position the walk reads, or listed as no element ID", async () => {
+    const unread: string[] = [];
+    for (const { name, jsonSchema } of await mountedToolSchemas(kind)) {
+      const positions = new Set(
+        resolvesElementReferences(name) && name !== brunchTools.ledgerCommit
+          ? elementIdPositionsOf(name).map(({ path }) => path)
+          : [],
+      );
+      for (const { path, name: property } of jsonSchemaPathsOf(jsonSchema)
+        .properties)
+        if (
+          /^id$|Ids?$/u.test(property) &&
+          !positions.has(path) &&
+          !positions.has(`${path}[]`) &&
+          !Object.hasOwn(notReadByTheWalk, `${name} ${path}`)
+        )
+          unread.push(`${name} ${path}`);
+    }
+    expect([...new Set(unread)]).toEqual([]);
+  });
+});
