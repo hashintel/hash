@@ -52,7 +52,9 @@ use type_system::{
 use uuid::Uuid;
 
 use super::{
-    EntityEditionInsert, LockedEntityEdition, provenance::SqlEntityEditionProvenance,
+    EntityEditionInsert, LockedEntityEdition,
+    outbox::{EntityChange, EntityChangeKind},
+    provenance::SqlEntityEditionProvenance,
     provenance_violations,
 };
 use crate::store::{
@@ -78,6 +80,8 @@ pub(super) struct PreparedEntityPatch {
 pub(super) struct EntityPatchChanges {
     entity: Entity,
     draft_transition: DraftTransition,
+    /// What the patch records in the outbox if it leaves a draft a draft and a live entity live.
+    update_kind: EntityChangeKind,
 }
 
 impl EntityPatchChanges {
@@ -95,6 +99,7 @@ impl EntityPatchChanges {
         let Self {
             entity,
             draft_transition,
+            update_kind,
         } = self;
         match (
             SqlEntityEditionProvenance::try_from(entity.metadata.provenance.edition.clone()),
@@ -105,6 +110,7 @@ impl EntityPatchChanges {
                 provenance,
                 property_metadata,
                 draft_transition,
+                update_kind,
             }),
             (provenance, property_metadata) => Err(provenance_violations([
                 provenance.err(),
@@ -120,6 +126,7 @@ pub(super) struct ValidEntityPatchChanges {
     provenance: SqlEntityEditionProvenance,
     property_metadata: Valid<PropertyObjectMetadata>,
     draft_transition: DraftTransition,
+    update_kind: EntityChangeKind,
 }
 
 pub(super) struct EntityPatchValidation {
@@ -157,6 +164,25 @@ impl EntityPatchValidation {
     ) -> Report<UpdateError> {
         self.report.metadata.provenance = provenance;
         Report::new(UpdateError).attach_opaque(HashMap::from([(index, self.report)]))
+    }
+}
+
+/// What the publication of a draft does to the live entity.
+///
+/// `replaced_archived` is the flag of the live edition that the publication replaces, which the
+/// new flag is compared with: the flag of the draft says nothing about the live entity.
+const fn publication_kind(
+    first_publication: bool,
+    replaced_archived: Option<bool>,
+    archived: bool,
+) -> EntityChangeKind {
+    if first_publication {
+        return EntityChangeKind::Created;
+    }
+    match (replaced_archived, archived) {
+        (Some(false), true) => EntityChangeKind::Archived,
+        (Some(true), false) => EntityChangeKind::Unarchived,
+        (Some(false), false) | (Some(true), true) | (None, _) => EntityChangeKind::Updated,
     }
 }
 
@@ -424,6 +450,12 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
         {
             return Ok(EntityPatchPreparation::Unchanged(Box::new(previous_entity)));
         }
+        // A patch that archives or unarchives records that alone, whatever else it changes.
+        let update_kind = match (previous_entity.metadata.archived, archived) {
+            (false, true) => EntityChangeKind::Archived,
+            (true, false) => EntityChangeKind::Unarchived,
+            (false, false) | (true, true) => EntityChangeKind::Updated,
+        };
         let mut entity = previous_entity;
         entity.metadata.record_id.entity_id = entity_id;
         if !entity_type_ids.is_empty() {
@@ -448,6 +480,7 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
                         (false, true) => DraftTransition::Create,
                         (true, false) => DraftTransition::Publish,
                     },
+                    update_kind,
                 },
                 validation: properties.validation,
             },
@@ -515,6 +548,9 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
     }
 
     /// Writes a prepared edition and applies its draft or live history transition.
+    ///
+    /// Appends the changes the patch makes to `outbox_events`. Publishing a draft changes two
+    /// entities: the live one gains an edition, and the draft loses its current one.
     #[tracing::instrument(level = "info", skip_all)]
     pub(super) async fn persist_entity_patch(
         &self,
@@ -523,12 +559,14 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
         locked_row: LockedEntityEdition,
         transaction_time: Timestamp<TransactionTime>,
         decision_time: Timestamp<DecisionTime>,
+        outbox_events: &mut Vec<EntityChange>,
     ) -> Result<Entity, Report<UpdateError>> {
         let ValidEntityPatchChanges {
             mut entity,
             provenance,
             property_metadata,
             draft_transition,
+            update_kind,
         } = changes;
         let entity_id = entity.metadata.record_id.entity_id;
         let edition_id = EntityEditionId::new(Uuid::now_v7());
@@ -544,36 +582,73 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
         .await
         .change_context(UpdateError)?;
         let (entity_id, temporal_versioning) = match draft_transition {
-            DraftTransition::Update => (
-                entity_id,
-                self.update_temporal_metadata(
-                    locked_row,
-                    transaction_time,
-                    decision_time,
-                    edition_id,
-                    false,
-                )
-                .await?,
-            ),
-            DraftTransition::Create => {
-                self.create_entity_patch_draft(
+            DraftTransition::Update => {
+                let temporal_versioning = self
+                    .update_temporal_metadata(
+                        locked_row,
+                        transaction_time,
+                        decision_time,
+                        edition_id,
+                        false,
+                    )
+                    .await?;
+                outbox_events.push(EntityChange {
+                    kind: update_kind,
                     entity_id,
-                    edition_id,
-                    transaction_time,
                     decision_time,
-                )
-                .await?
+                });
+                (entity_id, temporal_versioning)
+            }
+            DraftTransition::Create => {
+                let (draft_entity_id, temporal_versioning) = self
+                    .create_entity_patch_draft(
+                        entity_id,
+                        edition_id,
+                        transaction_time,
+                        decision_time,
+                    )
+                    .await?;
+                outbox_events.push(EntityChange {
+                    kind: EntityChangeKind::Created,
+                    entity_id: draft_entity_id,
+                    decision_time,
+                });
+                (draft_entity_id, temporal_versioning)
             }
             DraftTransition::Publish => {
-                self.publish_entity_patch(
-                    actor_id,
-                    locked_row,
-                    edition_id,
-                    transaction_time,
-                    decision_time,
-                    &mut entity.metadata.provenance,
-                )
-                .await?
+                let draft_entity_id = locked_row.entity_id;
+                let first_publication = entity
+                    .metadata
+                    .provenance
+                    .first_non_draft_created_at_decision_time
+                    .is_none();
+                let (live_entity_id, temporal_versioning, replaced_archived) = self
+                    .publish_entity_patch(
+                        actor_id,
+                        locked_row,
+                        edition_id,
+                        transaction_time,
+                        decision_time,
+                        &mut entity.metadata.provenance,
+                    )
+                    .await?;
+                outbox_events.extend([
+                    EntityChange {
+                        kind: publication_kind(
+                            first_publication,
+                            replaced_archived,
+                            entity.metadata.archived,
+                        ),
+                        entity_id: live_entity_id,
+                        decision_time,
+                    },
+                    EntityChange {
+                        kind: EntityChangeKind::Archived,
+                        entity_id: draft_entity_id,
+                        decision_time,
+                    },
+                ]);
+                (live_entity_id, temporal_versioning)
             }
         };
         entity.metadata.record_id = EntityRecordId {
@@ -615,6 +690,8 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
     }
 
     /// Publishes the patched draft and archives any live edition it replaces.
+    ///
+    /// Returns whether the replaced live edition was archived, or [`None`] if there was none.
     async fn publish_entity_patch(
         &self,
         actor_id: ActorId,
@@ -623,7 +700,7 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
         transaction_time: Timestamp<TransactionTime>,
         decision_time: Timestamp<DecisionTime>,
         provenance: &mut EntityProvenance,
-    ) -> Result<(EntityId, EntityTemporalMetadata), Report<UpdateError>> {
+    ) -> Result<(EntityId, EntityTemporalMetadata, Option<bool>), Report<UpdateError>> {
         let entity_id = EntityId {
             draft_id: None,
             ..locked_row.entity_id
@@ -640,10 +717,25 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
             )
             .await?;
         }
-        if let Some(previous_live_entity) = self
+        let replaced_archived = if let Some(previous_live_entity) = self
             .lock_entity_edition(entity_id, transaction_time, decision_time)
             .await?
         {
+            let archived = self
+                .as_client()
+                .query_one(
+                    "SELECT archived FROM entity_editions WHERE entity_edition_id = $1",
+                    &[&previous_live_entity.entity_edition_id],
+                )
+                .instrument(tracing::info_span!(
+                    "SELECT",
+                    otel.kind = "client",
+                    db.system = "postgresql",
+                    peer.service = "Postgres"
+                ))
+                .await
+                .change_context(UpdateError)?
+                .get(0);
             self.archive_entity(
                 actor_id,
                 previous_live_entity,
@@ -651,7 +743,10 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
                 decision_time,
             )
             .await?;
-        }
+            Some(archived)
+        } else {
+            None
+        };
         let temporal_versioning = self
             .update_temporal_metadata(
                 locked_row,
@@ -661,7 +756,7 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
                 true,
             )
             .await?;
-        Ok((entity_id, temporal_versioning))
+        Ok((entity_id, temporal_versioning, replaced_archived))
     }
 
     /// Records when the entity first becomes live on both temporal axes.
