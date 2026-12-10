@@ -254,9 +254,13 @@ def build(
                 "x-references": [],
             }
             continue
-        # A path that is no list returns one object, which is read once per row of a parent.
-        read = description.item if table["path"] in inventory else description.single
-        item_name, schema = read(table["path"])
+        if "item" in table:
+            # The description gives the rows a choice of types, and the table names theirs.
+            item_name, schema = table["item"], description.component(table["item"])
+        else:
+            # A path that is no list returns one object, which is read once per row of a parent.
+            read = description.item if table["path"] in inventory else description.single
+            item_name, schema = read(table["path"])
         schemas[name] = schema
         columns, left_out = columns_of(item_name, schema, description)
         columns |= named_columns(name, item_name, schema, table.get("columns", {}), description)
@@ -293,7 +297,7 @@ def build(
 
     # Tables that are filled from objects inside the rows of the tables above.
     for name, table in configured.items():
-        if "item" not in table:
+        if "item" not in table or "path" in table:
             continue
         columns, _ = columns_of(table["item"], description.component(table["item"]), description)
         key = table.get("key", identifier)

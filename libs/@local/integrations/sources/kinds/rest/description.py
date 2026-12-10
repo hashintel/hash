@@ -79,7 +79,11 @@ class Description:
     settings: dict
 
     def follow(self, node: dict) -> tuple[dict, bool]:
-        """Return the schema `node` stands for, and whether it can be null."""
+        """Return the schema `node` stands for, and whether it can be null.
+
+        OpenAPI 3.0 marks a schema that can be null with `nullable`. OpenAPI 3.1 names null as
+        one of its types, or as one schema of a choice.
+        """
         nullable = False
         while True:
             nullable = nullable or bool(node.get("nullable"))
@@ -88,13 +92,69 @@ class Description:
                 for part in node["$ref"].split("/")[1:]:
                     target = target[part]
                 node = target
-            elif len(node.get("allOf", [])) == 1:
+                continue
+            if len(node.get("allOf", [])) == 1:
                 node = node["allOf"][0]
-            else:
-                return node, nullable
+                continue
+            kinds = node.get("type")
+            if isinstance(kinds, list):
+                named = [kind for kind in kinds if kind != "null"]
+                nullable = nullable or len(named) < len(kinds)
+                # Several types that are not null leave the schema without a type of its own.
+                node = {key: value for key, value in node.items() if key != "type"}
+                if len(named) == 1:
+                    node["type"] = named[0]
+            without_null = False
+            for key in ("oneOf", "anyOf"):
+                choices = [
+                    choice
+                    for choice in node.get(key, [])
+                    if self.follow(choice)[0].get("type") != "null"
+                ]
+                if len(choices) < len(node.get(key, [])):
+                    without_null = True
+                    node = {**node, key: choices}
+            nullable = nullable or without_null
+            left = [*node.get("oneOf", []), *node.get("anyOf", [])]
+            if without_null and len(left) == 1:
+                # A choice of one schema and null is that schema.
+                node = left[0]
+                continue
+            return node, nullable
+
+    def combined(self, schema: dict) -> dict:
+        """Return `schema` as one object where it is an `allOf` of parts or a choice of objects.
+
+        An item has the properties of every part of an `allOf`. Of a choice it has the properties
+        of one object, so a property is required only where every object requires it, and a
+        property that two objects give different types has no type here. Any other schema is
+        returned as it is.
+        """
+        parts = [self.combined(self.follow(part)[0]) for part in schema.get("allOf", [])]
+        choices = (*schema.get("oneOf", []), *schema.get("anyOf", []))
+        objects = [
+            found
+            for found in (self.combined(self.follow(choice)[0]) for choice in choices)
+            if "properties" in found
+        ]
+        if not parts and not objects:
+            return schema
+        properties = dict(schema.get("properties", {}))
+        required = set(schema.get("required", []))
+        for part in parts:
+            properties |= part.get("properties", {})
+            required |= set(part.get("required", []))
+        for found in objects:
+            for name, declared in found["properties"].items():
+                known = properties.setdefault(name, declared)
+                if self.follow(known)[0].get("type") != self.follow(declared)[0].get("type"):
+                    properties[name] = {}
+        if objects:
+            required |= set.intersection(*(set(found.get("required", [])) for found in objects))
+        return {"type": "object", "properties": properties, "required": sorted(required)}
 
     def component(self, name: str) -> dict:
-        return self.follow({"$ref": f"#/components/schemas/{name}"})[0]
+        return self.combined(self.follow({"$ref": f"#/components/schemas/{name}"})[0])
 
     def lists(self) -> Iterator[tuple[str, dict, dict, str | None]]:
         """Yield the path, the parameters, the item schema and the selector of every list.
@@ -134,7 +194,7 @@ class Description:
         for found, _, items, _ in self.lists():
             if found == path:
                 name = items.get("$ref", "").split("/")[-1] or path
-                return name, self.follow(items)[0]
+                return name, self.combined(self.follow(items)[0])
         raise KeyError(f"the description has no list at {path}")
 
     def single(self, path: str) -> tuple[str, dict]:
@@ -142,17 +202,14 @@ class Description:
         operation = self.spec["paths"][path]["get"]
         answer, _ = self.follow(operation["responses"]["200"])
         declared = answer["content"]["application/json"]["schema"]
-        return declared.get("$ref", "").split("/")[-1] or path, self.follow(declared)[0]
+        name = declared.get("$ref", "").split("/")[-1] or path
+        return name, self.combined(self.follow(declared)[0])
 
     def element(self, schema: dict) -> dict:
-        """Return the schema to read a property from: an array's items, or the object of a choice."""
+        """Return the schema to read a property from: an array's items, or the objects of a choice."""
         if schema.get("type") == "array":
             schema, _ = self.follow(schema.get("items", {}))
-        for choice in (*schema.get("oneOf", []), *schema.get("anyOf", [])):
-            followed, _ = self.follow(choice)
-            if "properties" in followed:
-                return followed
-        return schema
+        return self.combined(schema)
 
     def property_of(self, schema: dict, name: str) -> Property | None:
         """Return what `schema` says about its property `name`, or None when it has none."""

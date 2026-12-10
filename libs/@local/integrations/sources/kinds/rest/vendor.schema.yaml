@@ -202,7 +202,9 @@ $defs:
           Use when the API has no list of the items, and they only come inside the rows of other
           tables, as a user comes inside an issue. Gives a table with one row per object, however
           often it appears. Names the type of the vendor's description that gives the table its
-          columns. `embedded` or `embedded_in` says where the objects are.
+          columns. `embedded` or `embedded_in` says where the objects are. Use it with `path` when
+          the description gives the rows of the list a choice of types: it then names the type
+          of the rows, and the table is read from its list.
         type: string
         examples: [simple-user]
       python:
