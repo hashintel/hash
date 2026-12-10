@@ -373,6 +373,15 @@ describe("the model-facing schema of HASH's Petrinaut tools taking short element
     );
   };
 
+  /** Sets the string at a `/`-joined path of a JSON value. */
+  const setAt = (document: unknown, path: string, text: string) => {
+    const keys = path.split("/");
+    const last = keys.pop();
+    let node = document as Record<string, unknown>;
+    for (const key of keys) node = node[key] as Record<string, unknown>;
+    if (last !== undefined) node[last] = text;
+  };
+
   test("differs from each tool's unchanged schema only in the reworded reference descriptions", () => {
     const tools = createHashPetrinautTools(async () => ({ output: null }), {
       history,
@@ -397,26 +406,34 @@ describe("the model-facing schema of HASH's Petrinaut tools taking short element
       const before = stringsOf(unchanged);
       const after = new Map(stringsOf(shown));
       expect(after.size).toBe(before.length);
+      const restored: [string, string][] = [];
       for (const [path, text] of before) {
         const now = after.get(path);
         if (now === text) {
           if (text === idSentence) keptCreates += 1;
           continue;
         }
-        expect({ toolName, path, text, now }).toEqual({
+        // A description that told the model to write a UUID, in Petrinaut's
+        // ID sentence or other words.
+        expect({
           toolName,
           path,
-          text: idSentence,
+          mentionsUuid: /uuid/iu.test(text),
+          now,
+        }).toEqual({
+          toolName,
+          path,
+          mentionsUuid: true,
           now: referenceSentence,
         });
+        restored.push([path, text]);
         reworded[toolName] = (reworded[toolName] ?? 0) + 1;
       }
-      // Nothing else differs: with the sentence put back, it is the same document.
-      expect(
-        JSON.parse(
-          JSON.stringify(shown).replaceAll(referenceSentence, idSentence),
-        ),
-      ).toEqual(unchanged);
+      // Nothing else differs: with Petrinaut's descriptions put back, it is the
+      // same document.
+      const document = JSON.parse(JSON.stringify(shown)) as unknown;
+      for (const [path, text] of restored) setAt(document, path, text);
+      expect(document).toEqual(unchanged);
     }
     expect(Object.keys(reworded).length).toBeGreaterThan(30);
     expect(keptCreates).toBeGreaterThan(0);

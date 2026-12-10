@@ -3,6 +3,7 @@ import { defineTool } from "@flue/runtime";
 import {
   CANONICAL_PETRINAUT_TOOL_NAMES,
   createdIdsOf,
+  type ElementIdRole,
   elementIdPositionsOf,
   heldIdRefusal,
   netReaderDescriptions,
@@ -43,10 +44,6 @@ export const netReaderTools = (execute: BrowserToolExecutor) =>
     }),
   );
 
-/** Petrinaut's description of every ID position. */
-const idSentence =
-  "Stable identifier for an SDCPN entity, a UUID. Use unique IDs within the net. Any other string is converted to a stable UUID, so the same string always names the same entity.";
-
 /** What the model is told an ID position takes when it names an existing element. */
 const referenceSentence =
   "An existing SDCPN entity's short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net). For an entity created in this same step, the ID you gave it.";
@@ -80,22 +77,30 @@ const positionPathOf = (jsonPath: readonly string[]): string | undefined => {
 };
 
 /**
- * `jsonSchema` with each ID position's description saying it takes a short
- * ID, apart from the IDs a create gives the elements it adds, nested ones
- * included, which keep Petrinaut's description.
+ * `jsonSchema` with each reference position whose description tells the
+ * model to write a UUID described instead as taking a short ID, whatever
+ * Petrinaut's wording. A reference position described otherwise, or not at
+ * all, keeps Petrinaut's description, as does every ID a create gives the
+ * elements it adds, nested ones included.
  */
 const withReferenceDescriptions = (
   toolName: string,
   jsonSchema: JsonSchema,
 ): JsonSchema => {
-  const createdPaths = new Set(
-    elementIdPositionsOf(toolName)
-      .filter(({ role }) => role === "created")
-      .map(({ path }) => path),
-  );
-  const isCreatedId = (jsonPath: readonly string[]) => {
+  const positions = elementIdPositionsOf(toolName);
+  const pathsWith = (role: ElementIdRole) =>
+    new Set(
+      positions.flatMap((position) =>
+        position.role === role ? [position.path] : [],
+      ),
+    );
+  const referencePaths = pathsWith("reference");
+  const createdPaths = pathsWith("created");
+  const isReferenceDescription = (jsonPath: readonly string[]) => {
     const path = positionPathOf(jsonPath);
-    return path !== undefined && createdPaths.has(path);
+    return (
+      path !== undefined && referencePaths.has(path) && !createdPaths.has(path)
+    );
   };
   const reword = (value: unknown, path: readonly string[]): unknown => {
     if (Array.isArray(value))
@@ -107,7 +112,9 @@ const withReferenceDescriptions = (
           reword(item, [...path, key]),
         ]),
       );
-    return value === idSentence && !isCreatedId(path)
+    return typeof value === "string" &&
+      /uuid/iu.test(value) &&
+      isReferenceDescription(path)
       ? referenceSentence
       : value;
   };
@@ -201,9 +208,9 @@ type ToolInputSchema = JudgingSchema & {
 };
 
 /**
- * A short-ID input for a tool whose ID positions Petrinaut's schemas describe
- * (Petrinaut's own tools, and tools built from their schemas), shown with
- * each reference position's description reworded.
+ * A short-ID input for a tool whose ID positions the walk reads (Petrinaut's
+ * own tools, tools built from their schemas, and the experiment draft), shown
+ * with each reference position's description reworded.
  */
 export const shortIdReferenceInputOf = ({
   toolName,
@@ -227,24 +234,6 @@ const shortIdToolInputOf = (toolName: PetrinautAiToolName): ShortIdToolInput =>
   shortIdReferenceInputOf({
     toolName,
     inputSchema: petrinautAiTools[toolName].inputSchema,
-  });
-
-/**
- * A short-ID input for a tool outside Petrinaut's catalogue, shown with its
- * own JSON Schema unchanged.
- */
-export const shortIdInputOf = ({
-  toolName,
-  inputSchema,
-}: {
-  readonly toolName: string;
-  readonly inputSchema: ToolInputSchema;
-}): ShortIdToolInput =>
-  shortIdToolInputWith({
-    toolName,
-    inputSchema,
-    jsonSchema: () =>
-      inputSchema["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
   });
 
 /** The model-facing JSON Schema of a Petrinaut tool's short-ID input. */

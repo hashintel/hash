@@ -4,17 +4,27 @@
  * each resolves the short element IDs its conversation assigned, and what it
  * refuses before a call is issued. No provider or browser is involved.
  */
+import { toJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   brunchTools,
+  elementIdPositionsOf,
   foldCommits,
   generatedArcId,
   hashProcessEditorId,
   ledgerAppendOutputSchema,
+  draftPetrinautExperimentInputSchema,
+  hashPetrinautTools,
+  isHashPetrinautToolName,
+  resolvesElementReferences,
 } from "@hashintel/brunch-agent";
 import { generateArcId, toPetrinautId } from "@hashintel/petrinaut-core";
+import {
+  petrinautAiTools,
+  type PetrinautAiToolName,
+} from "@hashintel/petrinaut-core/ai";
 
 import { unmatchedAddressesNote } from "./shared/ledger-tools.ts";
 
@@ -473,3 +483,143 @@ describe.each(agentKinds)(
     });
   },
 );
+
+/** What the model is told a reference position takes. */
+const referenceSentence =
+  "An existing SDCPN entity's short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net). For an entity created in this same step, the ID you gave it.";
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Each property of a JSON Schema document, at its path in the notation
+ * `elementIdPositionsOf` writes, and every description found at each path.
+ * A `$ref` into the document's own `$defs` is followed.
+ */
+const jsonSchemaPathsOf = (document: unknown) => {
+  const properties: { readonly path: string; readonly name: string }[] = [];
+  const descriptions = new Map<string, string[]>();
+  const defs =
+    isRecord(document) && isRecord(document.$defs) ? document.$defs : {};
+  const visit = (
+    node: unknown,
+    path: string,
+    following: ReadonlySet<string>,
+  ) => {
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, path, following);
+      return;
+    }
+    if (!isRecord(node)) return;
+    if (typeof node.description === "string")
+      descriptions.set(path, [
+        ...(descriptions.get(path) ?? []),
+        node.description,
+      ]);
+    if (typeof node.$ref === "string" && node.$ref.startsWith("#/$defs/")) {
+      const name = node.$ref.slice("#/$defs/".length);
+      if (!following.has(name))
+        visit(defs[name], path, new Set([...following, name]));
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "properties" && isRecord(value))
+        for (const [name, property] of Object.entries(value)) {
+          const at = path === "" ? name : `${path}.${name}`;
+          properties.push({ path: at, name });
+          visit(property, at, following);
+        }
+      else if (key === "items" || key === "prefixItems")
+        visit(value, `${path}[]`, following);
+      else if (key === "additionalProperties")
+        visit(value, `${path}{}`, following);
+      else if (key === "propertyNames") visit(value, `${path}{key}`, following);
+      else if (key === "anyOf" || key === "oneOf" || key === "allOf")
+        visit(value, path, following);
+    }
+  };
+  visit(document, "", new Set());
+  return { properties, descriptions };
+};
+
+/** Every tool an agent mounts, with the JSON Schema its model is shown. */
+const mountedToolSchemas = async (kind: AgentKind) => {
+  await mountAgent(kind, historyOf(readPart(kind, net)));
+  return [...mounted.tools.values()].map((tool) => {
+    const { name, input } = tool as MountedTool;
+    const standard = (
+      input as {
+        "~standard": {
+          jsonSchema?: { input: (options: { target: string }) => unknown };
+        };
+      }
+    )["~standard"];
+    return {
+      name,
+      jsonSchema: standard.jsonSchema
+        ? standard.jsonSchema.input({ target: "draft-2020-12" })
+        : toJsonSchema(input as v.GenericSchema),
+    };
+  });
+};
+
+/** The JSON Schema a tool whose positions the walk reads takes from its own schema, before any rewording. */
+const unrewordedJsonSchemaOf = (name: string): unknown => {
+  const schema = Object.hasOwn(petrinautAiTools, name)
+    ? petrinautAiTools[name as PetrinautAiToolName].inputSchema
+    : isHashPetrinautToolName(name)
+      ? hashPetrinautTools[name].inputSchema
+      : draftPetrinautExperimentInputSchema;
+  return schema["~standard"].jsonSchema.input({ target: "draft-2020-12" });
+};
+
+describe.each(agentKinds)("the %s agent's model-facing schemas", (kind) => {
+  test("tell the model to write a UUID at no reference position, and a short ID at no created position", async () => {
+    let references = 0;
+    let reworded = 0;
+    const misdescribed: string[] = [];
+    for (const { name, jsonSchema } of await mountedToolSchemas(kind)) {
+      if (name === brunchTools.ledgerCommit || !resolvesElementReferences(name))
+        continue;
+      const { descriptions } = jsonSchemaPathsOf(jsonSchema);
+      const petrinautDescriptions = jsonSchemaPathsOf(
+        unrewordedJsonSchemaOf(name),
+      ).descriptions;
+      for (const { path, role } of elementIdPositionsOf(name)) {
+        const shown = descriptions.get(path) ?? [];
+        const before = petrinautDescriptions.get(path) ?? [];
+        const problem =
+          role === "created"
+            ? shown.includes(referenceSentence)
+              ? "shows the reference sentence"
+              : undefined
+            : // The reference sentence names the UUID only as what a short
+              // ID is the start of.
+              shown.some(
+                  (text) => text !== referenceSentence && /uuid/iu.test(text),
+                )
+              ? "tells the model to write a UUID"
+              : shown.includes(referenceSentence) &&
+                  !before.some((text) => /uuid/iu.test(text))
+                ? "shows the reference sentence where Petrinaut mentioned no UUID"
+                : undefined;
+        if (problem) misdescribed.push(`${name} ${path} (${role}) ${problem}`);
+        if (role === "reference") references += 1;
+        if (role === "reference" && shown.includes(referenceSentence))
+          reworded += 1;
+      }
+    }
+    expect(misdescribed).toEqual([]);
+    expect(references).toBeGreaterThan(100);
+    expect(reworded).toBeGreaterThan(0);
+  });
+
+  test("leave the experiment draft's schema as its own, since none of its ID positions mentions a UUID", async () => {
+    if (kind !== "petrinaut") return;
+    const draft = (await mountedToolSchemas(kind)).find(
+      ({ name }) => name === brunchTools.draftPetrinautExperiment,
+    );
+    expect(draft?.jsonSchema).toEqual(
+      unrewordedJsonSchemaOf(brunchTools.draftPetrinautExperiment),
+    );
+  });
+});

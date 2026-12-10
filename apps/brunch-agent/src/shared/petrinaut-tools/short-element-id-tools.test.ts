@@ -350,10 +350,17 @@ describe("the model-facing schema of a canonical tool taking short element IDs",
           if (text === idSentence) keptCreates += 1;
           continue;
         }
-        expect({ toolName, path, text, now }).toEqual({
+        // A description that told the model to write a UUID, in Petrinaut's
+        // ID sentence or other words.
+        expect({
           toolName,
           path,
-          text: idSentence,
+          mentionsUuid: /uuid/iu.test(text),
+          now,
+        }).toEqual({
+          toolName,
+          path,
+          mentionsUuid: true,
           now: referenceSentence,
         });
         reworded += 1;
@@ -432,7 +439,7 @@ describe("the model-facing schema against the rule it replaced", () => {
     return before === after ? [] : [path.join("/")];
   };
 
-  test("differs only where a nested create's ID now keeps Petrinaut's description", () => {
+  test("differs only where a nested create's ID now keeps Petrinaut's description, and where a component reference tells the model to write a UUID in other words", () => {
     const changed: Record<string, string[]> = {};
     for (const toolName of Object.keys(
       petrinautAiTools,
@@ -454,7 +461,17 @@ describe("the model-facing schema against the rule it replaced", () => {
         "properties/differentialEquations/items/properties/id/description",
         "properties/parameters/items/properties/id/description",
         "properties/componentInstances/items/properties/id/description",
+        "properties/componentInstances/items/properties/component/anyOf/0/properties/id/description",
+        "properties/componentInstances/items/properties/implementation/anyOf/0/properties/id/description",
         "properties/fusions/items/properties/id/description",
+      ],
+      addComponentInstance: [
+        "properties/component/anyOf/0/properties/id/description",
+        "properties/implementation/anyOf/0/properties/id/description",
+      ],
+      updateComponentInstance: [
+        "properties/update/properties/component/anyOf/0/properties/id/description",
+        "properties/update/properties/implementation/anyOf/0/anyOf/0/properties/id/description",
       ],
     });
     const component = shortIdToolJsonSchemaOf("addComponent") as {

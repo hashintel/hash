@@ -11,7 +11,7 @@ import {
 } from "../conversation/browser-tool-executor.ts";
 import {
   resolveShortIdCall,
-  shortIdInputOf,
+  shortIdReferenceInputOf,
 } from "./petrinaut-construction.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -39,7 +39,7 @@ export const createDraftExperimentTool = (options: {
     return defineTool({
       name: brunchTools.draftPetrinautExperiment,
       description,
-      input: shortIdInputOf({
+      input: shortIdReferenceInputOf({
         toolName: brunchTools.draftPetrinautExperiment,
         inputSchema: draftPetrinautExperimentInputSchema,
       }),
