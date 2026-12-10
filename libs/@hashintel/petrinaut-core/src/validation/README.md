@@ -30,6 +30,17 @@ more entity of a namespace than had it before. The loaders of
 so a shared name reaches a document only through a handle that does not, or
 through a merge. It then stays until one of its holders is renamed.
 
+`shared-entity-ids.ts` reads the ids of a document as what each one names. An
+id names one object of a document, whatever its kind and whichever net holds
+it: a place, a transition, a component instance, a token type, a differential
+equation, a parameter or a fusion of the root net or of a component, a metric,
+a scenario, a component. The id of a token attribute is its own among the
+attributes of its token type, and the id of a scenario parameter among the
+parameters of its scenario. An action refuses the edit that gives an id to one
+more object than had it before, so nothing is added under an id that is
+taken. An id two objects of a document already share stays until one of them
+is removed.
+
 `title.ts` holds the optional free text a reader sees in place of the name,
 and `entityLabel`, which gives the title or, without one, the name.
 

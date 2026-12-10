@@ -33,7 +33,7 @@ import type {
 
 export const idSchema = petrinautIdSchema.meta({
   description:
-    "Stable identifier for an SDCPN entity, a UUID. Use unique IDs within the net. Any other string is converted to a stable UUID, so the same string always names the same entity.",
+    "Stable identifier for an SDCPN entity, a UUID. A new entity takes an ID no other object of the document has: an entity added under a taken ID is refused. Any other string is converted to a stable UUID, so the same string always names the same entity.",
 });
 
 export const arcIdSchema = z.string().min(1).overwrite(canonicalizeArcId).meta({

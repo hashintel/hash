@@ -40,6 +40,7 @@ import {
   type TransitionLogicAvailabilityReader,
 } from "../extensions/extensions";
 import { sharedEntityNames } from "../validation/check-entity-names";
+import { sharedEntityIds } from "../validation/shared-entity-ids";
 import {
   colorSchema,
   componentInstanceSchema,
@@ -972,10 +973,25 @@ export function createPetrinautActions(
   };
 
   /**
-   * Runs an edit that names an entity. The edit is refused when it gives a
-   * name to one entity more of a namespace than had it before. A name the
-   * document already shared outlives the edit, for the checks to report and
-   * the user to repair.
+   * Runs an edit and refuses it when it gives an id to one object more than
+   * had it before. An id the document already shared outlives the edit, as a
+   * shared name does.
+   */
+  const refuseSharedIds = (sdcpn: SDCPN, edit: () => void): void => {
+    const sharedBefore = sharedEntityIds(sdcpn);
+    edit();
+    for (const [key, { holders, refusal }] of sharedEntityIds(sdcpn)) {
+      if (holders > (sharedBefore.get(key)?.holders ?? 1)) {
+        throw new Error(refusal);
+      }
+    }
+  };
+
+  /**
+   * Runs an edit that adds an entity or names one. The edit is refused when
+   * it gives a name to one entity more of a namespace than had it before, or
+   * an id to one object more. A name the document already shared outlives
+   * the edit, for the checks to report and the user to repair.
    *
    * The code that read an entity by the name it had reads it by the name
    * the edit gives it, in the same change.
@@ -984,7 +1000,7 @@ export function createPetrinautActions(
     mutateWithExtensionGuards((sdcpn) => {
       const sharedBefore = sharedEntityNames(sdcpn);
       const namesBefore = readCodeNames(sdcpn);
-      fn(sdcpn);
+      refuseSharedIds(sdcpn, () => fn(sdcpn));
       for (const [key, { holders, refusal }] of sharedEntityNames(sdcpn)) {
         if (holders > (sharedBefore.get(key)?.holders ?? 1)) {
           throw new Error(refusal);
@@ -1827,11 +1843,13 @@ export function createPetrinautActions(
             `Fusion ID \`${given.id}\` already exists in the target net.`,
           );
         }
-        // Its own member list: absorbing appends to it.
-        const absorbing = { ...given, members: [...given.members] };
-        absorbFusionsSharingMembers(net, absorbing, given.members);
-        // Parsed whole: absorbing can bring a second place of the net.
-        fusions.push(fusionSchema.parse(absorbing));
+        refuseSharedIds(sdcpn, () => {
+          // Its own member list: absorbing appends to it.
+          const absorbing = { ...given, members: [...given.members] };
+          absorbFusionsSharingMembers(net, absorbing, given.members);
+          // Parsed whole: absorbing can bring a second place of the net.
+          fusions.push(fusionSchema.parse(absorbing));
+        });
       });
     },
     removeFusion(input) {
