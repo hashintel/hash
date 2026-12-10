@@ -26,6 +26,7 @@ import {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
 } from "../../client/brunch-panel-transport";
+import { draftPetrinautExperimentInputSchema } from "../../petrinaut/draft-experiment";
 import {
   LocalToolCallAuthorityContext,
   type LocalToolCallAuthority,
@@ -193,6 +194,7 @@ const renderWidget = ({
   optimizationUnavailableReason = null,
   submitOutput = async () => {},
   claim = async () => {},
+  admittedInput = input,
   readDraftAuthority,
   instance: suppliedInstance,
   authority,
@@ -205,16 +207,20 @@ const renderWidget = ({
   optimizationUnavailableReason?: string | null;
   submitOutput?: (output: DraftPetrinautExperimentOutput) => Promise<void>;
   claim?: () => Promise<void>;
+  /** The draft as the claim admits it; the card's own input unless given. */
+  admittedInput?: DraftPetrinautExperimentInput;
   readDraftAuthority?: (toolCallId: string) => Promise<string>;
   instance?: Petrinaut;
   authority?: LocalToolCallAuthority;
 }) => {
   const submit = vi.fn(submitOutput);
   const claimAndSubmit = async (
-    prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
+    prepareOutput: (
+      admitted: DraftPetrinautExperimentInput,
+    ) => Promise<DraftPetrinautExperimentOutput>,
   ) => {
     await claim();
-    await submit(await prepareOutput());
+    await submit(await prepareOutput(admittedInput));
   };
   const instance =
     suppliedInstance ??
@@ -390,6 +396,44 @@ describe("BrunchDraftExperimentWidget", () => {
     );
     expect(submit).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Run" })).toBeTruthy();
+  });
+
+  it("prepares a draft that names its scenario and metric by short ID from the call as admitted", async () => {
+    const definition = makeDefinition();
+    const scenario = toPetrinautId("scenario__peak_demand");
+    const metric = toPetrinautId("metric__average_waiting_time");
+    const short = (id: string) => id.slice(0, 6);
+    const draftOf = (scenarioId: string, metricId: string) =>
+      draftPetrinautExperimentInputSchema.parse(
+        makeInput(
+          makeRequest({
+            scenarioId,
+            metricIds: [metricId],
+            execution: {
+              mode: "optimize",
+              objectiveMetricId: metricId,
+              direction: "minimize",
+              steps: 3,
+              runsPerStep: 5,
+            },
+          }),
+        ),
+      );
+    const { submit } = renderWidget({
+      // The card's own input parses the short IDs into IDs of their own.
+      input: draftOf(short(scenario), short(metric)),
+      admittedInput: draftOf(scenario, metric),
+      toolCallId: "short-id-draft",
+      state: awaiting,
+      definition: createReadableStore(definition),
+      runExperiment: vi.fn(),
+    });
+
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toMatchObject({ status: "drafted" });
+    expect(submit.mock.calls[0]?.[0].summary).toContain(
+      "minimize Average waiting time",
+    );
   });
 
   it("shows that a draft is being prepared while submission is pending", async () => {
