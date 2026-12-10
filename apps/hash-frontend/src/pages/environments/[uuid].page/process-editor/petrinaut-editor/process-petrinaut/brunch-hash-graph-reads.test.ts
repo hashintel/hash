@@ -5,6 +5,7 @@ import {
   type HashEntityReadResult,
   type HashEntityTypeReadResult,
   hashEntityReadDefaultLimit,
+  hashEntityReadMaxPayloadBytes,
   hashEntityReadMaxTraversalDepth,
   hashEntityTypeReadDefaultLimit,
 } from "@hashintel/brunch-agent";
@@ -3097,6 +3098,7 @@ test("a count by links reads every page of the counted type and of each link typ
     count: 1,
     groups: [
       {
+        kind: "entity",
         entity: { entityId: `${acmeWebId}~c1`, label: "Acme" },
         count: 1,
       },
@@ -3104,9 +3106,24 @@ test("a count by links reads every page of the counted type and of each link typ
     examples: [{ entityId: `${acmeWebId}~o1`, label: "SO-1" }],
     reads: [
       { role: "counted", entityTypes: ["Sales Order"], entities: 3 },
-      { role: "link", entityTypes: ["Has Line Item"], entities: 4 },
-      { role: "link", entityTypes: ["Fulfills"], entities: 2 },
-      { role: "link", entityTypes: ["Has Customer"], entities: 3 },
+      {
+        role: "link",
+        entityTypes: ["Has Line Item"],
+        entities: 4,
+        limitedToCountedTypes: true,
+      },
+      {
+        role: "link",
+        entityTypes: ["Fulfills"],
+        entities: 2,
+        limitedToCountedTypes: false,
+      },
+      {
+        role: "link",
+        entityTypes: ["Has Customer"],
+        entities: 3,
+        limitedToCountedTypes: true,
+      },
       { role: "labelled", entityTypes: [], entities: 2 },
     ],
     // 4 sizes, then 2 + 2 + 1 + 2 pages and 1 combined label lookup for the displayed group and example.
@@ -3250,7 +3267,12 @@ test("a count by links supports untyped joins and forwards includeDrafts and inc
     ],
     reads: [
       { role: "counted", entityTypes: [], entities: 3 },
-      { role: "link", entityTypes: ["Has Customer"], entities: 3 },
+      {
+        role: "link",
+        entityTypes: ["Has Customer"],
+        entities: 3,
+        limitedToCountedTypes: false,
+      },
       { role: "labelled", entityTypes: [], entities: 2 },
     ],
   });
@@ -3320,6 +3342,7 @@ test("a count with includeDrafts: true labels draft-only displayed entities via 
     count: 1,
     groups: [
       {
+        kind: "entity",
         entity: {
           entityId: `${acmeWebId}~c-draft~d2`,
           label: "Draft Customer",
@@ -3360,8 +3383,13 @@ test("a count grouped by links reads the grouped entities by id in any web, so o
     outcome: "counted",
     webScope: "default",
     groups: [
-      { entity: { entityId: `${acmeWebId}~c1`, label: "Acme" }, count: 2 },
       {
+        kind: "entity",
+        entity: { entityId: `${acmeWebId}~c1`, label: "Acme" },
+        count: 2,
+      },
+      {
+        kind: "entity",
         entity: {
           entityId: `${partnerWebId}~c2`,
           label: "Globex",
@@ -3369,7 +3397,7 @@ test("a count grouped by links reads the grouped entities by id in any web, so o
         },
         count: 1,
       },
-      { count: 1 },
+      { kind: "none", count: 1 },
     ],
     examples: [
       { entityId: `${acmeWebId}~o1`, label: "SO-1" },
@@ -3419,13 +3447,13 @@ test("a count by links marks a group it couldn't read external when its id names
   expect(output).toMatchObject({
     outcome: "counted",
     groups: [
-      { entity: { entityId: `${acmeWebId}~c1` }, unread: true, count: 2 },
+      { kind: "unread", entity: { entityId: `${acmeWebId}~c1` }, count: 2 },
       {
+        kind: "unread",
         entity: { entityId: `${partnerWebId}~c2`, external: true },
-        unread: true,
         count: 1,
       },
-      { count: 1 },
+      { kind: "none", count: 1 },
     ],
   });
   // The user's org web is their own: its unread group stays unmarked.
@@ -3642,6 +3670,27 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
   } finally {
     stringifySpy.mockRestore();
   }
+
+  // A count whose result would cross the transport limit settles a refusal,
+  // as a read does, not an error.
+  const hugeCountOutput = await count(
+    () =>
+      Promise.resolve(
+        summary({
+          count: 1,
+          typeIds: { [supplierTypeId]: 1 },
+          typeTitles: { [supplierTypeId]: "t".repeat(12 * 1024 * 1024 + 1024) },
+        }),
+      ),
+    {},
+  );
+  expect(hugeCountOutput).toEqual({
+    refused: true,
+    payloadBytes: expect.any(Number),
+  });
+  expect(
+    (hugeCountOutput as { payloadBytes: number }).payloadBytes,
+  ).toBeGreaterThan(hashEntityReadMaxPayloadBytes);
 
   // A prototype key in webIds is refused as not a web id, so it never reaches
   // the per-web count lookup (which would otherwise read an inherited method).

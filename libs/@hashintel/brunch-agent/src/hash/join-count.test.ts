@@ -578,9 +578,13 @@ describe("the paged read", () => {
       ofType: 3,
       count: 2,
       groups: [
-        { entity: { entityId: "c1", label: "Acme" }, count: 1 },
-        { entity: { entityId: "c2", label: "Globex" }, count: 1 },
-        { count: 1 },
+        { kind: "entity", entity: { entityId: "c1", label: "Acme" }, count: 1 },
+        {
+          kind: "entity",
+          entity: { entityId: "c2", label: "Globex" },
+          count: 1,
+        },
+        { kind: "none", count: 1 },
       ],
       examples: [
         { entityId: "o2", label: "SO-2" },
@@ -588,9 +592,24 @@ describe("the paged read", () => {
       ],
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 3 },
-        { role: "link", entityTypes: ["Has Line Item"], entities: 6 },
-        { role: "link", entityTypes: ["Fulfills"], entities: 3 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 3 },
+        {
+          role: "link",
+          entityTypes: ["Has Line Item"],
+          entities: 6,
+          limitedToCountedTypes: true,
+        },
+        {
+          role: "link",
+          entityTypes: ["Fulfills"],
+          entities: 3,
+          limitedToCountedTypes: false,
+        },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 3,
+          limitedToCountedTypes: true,
+        },
         { role: "grouped", entityTypes: [], entities: 2 },
       ],
       requests: 14,
@@ -660,6 +679,7 @@ describe("the paged read", () => {
     }
     expect(result.groups).toHaveLength(25);
     expect(result.groups?.[0]).toEqual({
+      kind: "entity",
       entity: { entityId: "c00", label: "Customer c00" },
       count: 3,
     });
@@ -708,14 +728,20 @@ describe("the paged read", () => {
       count: 3,
       // maxGroups limits entity groups; (none) is always kept, never summed.
       groups: [
-        { entity: { entityId: "c1", label: "Acme" }, count: 2 },
-        { count: 1 },
+        { kind: "entity", entity: { entityId: "c1", label: "Acme" }, count: 2 },
+        { kind: "none", count: 1 },
       ],
       otherGroups: { groups: 1, count: 1 },
       examples: [],
       reads: [
         { role: "counted", entityTypes: [], entities: 3 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 3 },
+        // Untyped, the count has no types to limit its link reads to.
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 3,
+          limitedToCountedTypes: false,
+        },
         { role: "grouped", entityTypes: [], entities: 1 },
       ],
     });
@@ -741,8 +767,18 @@ describe("the paged read", () => {
           entityTypes: ["Sales Order"],
           entities: hashEntityCountDefaultJoinEntities - 10,
         },
-        { role: "link", entityTypes: ["Has Line Item"], entities: 6 },
-        { role: "link", entityTypes: ["Fulfills"], entities: 6 },
+        {
+          role: "link",
+          entityTypes: ["Has Line Item"],
+          entities: 6,
+          limitedToCountedTypes: true,
+        },
+        {
+          role: "link",
+          entityTypes: ["Fulfills"],
+          entities: 6,
+          limitedToCountedTypes: false,
+        },
       ],
       requests: 3,
     });
@@ -764,7 +800,7 @@ describe("the paged read", () => {
     );
     expect(unreadResult).toMatchObject({
       outcome: "counted",
-      groups: [{ entity: { entityId: "hidden-c" }, unread: true, count: 1 }],
+      groups: [{ kind: "unread", entity: { entityId: "hidden-c" }, count: 1 }],
     });
   });
 
@@ -799,8 +835,18 @@ describe("the paged read", () => {
       count: 9000 - 1200,
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 9000 },
-        { role: "link", entityTypes: ["Has Line Item"], entities: 9500 },
-        { role: "link", entityTypes: ["Fulfills"], entities: 1200 },
+        {
+          role: "link",
+          entityTypes: ["Has Line Item"],
+          entities: 9500,
+          limitedToCountedTypes: true,
+        },
+        {
+          role: "link",
+          entityTypes: ["Fulfills"],
+          entities: 1200,
+          limitedToCountedTypes: false,
+        },
         { role: "labelled", entityTypes: [], entities: 3 },
       ],
       requests: 26,
@@ -908,6 +954,7 @@ describe("the paged read", () => {
       role: "link",
       entityTypes: ["Fulfills"],
       entities: 2,
+      limitedToCountedTypes: false,
     });
     expect(result.requests).toBeGreaterThan(0);
     expect(
@@ -1008,18 +1055,32 @@ describe("the paged read", () => {
       graph,
       signal,
     );
+    // Settled from sizes alone: nothing is reported as read.
     expect(result).toEqual({
-      outcome: "counted",
+      outcome: "sized",
       webScope: "default",
       ofType: 500,
       count: 0,
-      groups: [],
-      examples: [],
-      reads: [
-        { role: "counted", entityTypes: ["Sales Order"], entities: 0 },
-        { role: "link", entityTypes: ["Has Line Item"], entities: 0 },
-        { role: "link", entityTypes: ["Fulfills"], entities: 0 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 0 },
+      sized: [
+        { role: "counted", entityTypes: ["Sales Order"], entities: 500 },
+        {
+          role: "link",
+          entityTypes: ["Has Line Item"],
+          entities: 50_000,
+          limitedToCountedTypes: true,
+        },
+        {
+          role: "link",
+          entityTypes: ["Fulfills"],
+          entities: 0,
+          limitedToCountedTypes: false,
+        },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 0,
+          limitedToCountedTypes: true,
+        },
       ],
       requests: 4,
       // The first exists: true step whose link type had no links.
@@ -1082,8 +1143,18 @@ describe("the paged read", () => {
       count: 2,
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 2 },
-        { role: "link", entityTypes: ["Has Line Item"], entities: 1 },
-        { role: "link", entityTypes: ["Fulfills"], entities: 0 },
+        {
+          role: "link",
+          entityTypes: ["Has Line Item"],
+          entities: 1,
+          limitedToCountedTypes: true,
+        },
+        {
+          role: "link",
+          entityTypes: ["Fulfills"],
+          entities: 0,
+          limitedToCountedTypes: false,
+        },
         { role: "labelled", entityTypes: [], entities: 2 },
       ],
       // 3 sizes + 2 page reads (Fulfills size 0 is not paged) + 1 label lookup for displayed examples.
@@ -1163,7 +1234,12 @@ describe("the paged read", () => {
       ],
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 5 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 5 },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 5,
+          limitedToCountedTypes: true,
+        },
         { role: "labelled", entityTypes: [], entities: 2 },
       ],
     });
@@ -1190,7 +1266,9 @@ describe("the paged read", () => {
       outcome: "counted",
       ofType: 5,
       count: 5,
-      groups: [{ entity: { entityId: "c1", label: "Acme" }, count: 3 }],
+      groups: [
+        { kind: "entity", entity: { entityId: "c1", label: "Acme" }, count: 3 },
+      ],
       otherGroups: { groups: 1, count: 2 },
       examples: [
         { entityId: "o1", label: "Order 1" },
@@ -1198,7 +1276,12 @@ describe("the paged read", () => {
       ],
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 5 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 5 },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 5,
+          limitedToCountedTypes: true,
+        },
         { role: "labelled", entityTypes: [], entities: 3 },
       ],
     });
@@ -1247,7 +1330,11 @@ describe("the paged read", () => {
       ofType: 1,
       count: 1,
       groups: [
-        { entity: { entityId: "w~c1~dc", label: "Acme (draft)" }, count: 1 },
+        {
+          kind: "entity",
+          entity: { entityId: "w~c1~dc", label: "Acme (draft)" },
+          count: 1,
+        },
       ],
       examples: [{ entityId: "w~o1~d1" }],
     });
@@ -1346,8 +1433,8 @@ describe("the paged read", () => {
       outcome: "counted",
       count: 4,
       groups: [
-        { entity: { entityId: "c1", label: "Acme" }, count: 2 },
-        { count: 1 },
+        { kind: "entity", entity: { entityId: "c1", label: "Acme" }, count: 2 },
+        { kind: "none", count: 1 },
       ],
       otherGroups: { groups: 1, count: 1 },
     });

@@ -13,8 +13,8 @@ import {
   hashEntityCountMaxJoinEntities,
   hashEntityCountMaxPathSteps,
   hashEntityCountMaxWhereConditions,
+  hashEntityCountOversizedSchema,
   hashEntityCountResultSchema,
-  hashEntityCountToolResultSchema,
   hashEntityCountWhereConditions,
   hashEntityReadDefaultLimit,
   hashEntityReadMaxFullValuesFor,
@@ -690,10 +690,15 @@ test("a count by links refuses an unknown direction or draft link type URL", () 
   ).toThrow(/Invalid/u);
 });
 
-test("a count by links settles as counted, refused or incomplete, without webScope on refused/incomplete", () => {
+test("a count by links settles as counted, sized, refused or incomplete, without webScope on refused/incomplete", () => {
   const reads = [
     { role: "counted", entityTypes: ["Sales Order"], entities: 3 },
-    { role: "link", entityTypes: ["Has Customer"], entities: 4 },
+    {
+      role: "link",
+      entityTypes: ["Has Customer"],
+      entities: 4,
+      limitedToCountedTypes: true,
+    },
   ];
   const counted = {
     outcome: "counted",
@@ -702,10 +707,12 @@ test("a count by links settles as counted, refused or incomplete, without webSco
     count: 2,
     groups: [
       {
+        kind: "entity",
         entity: { entityId: "w~c1", label: "Acme", external: true },
         count: 2,
       },
-      { count: 1 },
+      { kind: "unread", entity: { entityId: "w~c2" }, count: 1 },
+      { kind: "none", count: 1 },
     ],
     otherGroups: { groups: 2, count: 2 },
     examples: [{ entityId: "w~o1" }],
@@ -713,21 +720,52 @@ test("a count by links settles as counted, refused or incomplete, without webSco
     requests: 4,
   };
   expect(v.parse(hashEntityCountJoinResultSchema, counted)).toEqual(counted);
-  // A count settled without reading names the step whose links it lacked.
-  const settledWithoutReading = {
-    ...counted,
-    count: 0,
-    stepWithoutLinks: { linkType: "Has Customer", direction: "outgoing" },
-  };
-  expect(
-    v.parse(hashEntityCountJoinResultSchema, settledWithoutReading),
-  ).toEqual(settledWithoutReading);
+  // A group is one of three kinds: an unread group names its entity, and a
+  // group of no kind, or a link read that doesn't say whether it was limited
+  // to the counted types, is not a result.
+  for (const group of [
+    { kind: "unread", count: 1 },
+    { entity: { entityId: "w~c1" }, count: 1 },
+    { count: 1 },
+  ]) {
+    expect(
+      v.safeParse(hashEntityCountJoinResultSchema, {
+        ...counted,
+        groups: [group],
+      }).success,
+    ).toBe(false);
+  }
   expect(
     v.safeParse(hashEntityCountJoinResultSchema, {
       ...counted,
-      stepWithoutLinks: { linkType: "Has Customer", direction: "sideways" },
+      reads: [{ role: "link", entityTypes: ["Has Customer"], entities: 4 }],
     }).success,
   ).toBe(false);
+  // A count settled from sizes alone names the step whose links it lacked,
+  // and reports what it sized, not what it read.
+  const sized = {
+    outcome: "sized",
+    webScope: "default",
+    ofType: 3,
+    count: 0,
+    stepWithoutLinks: { linkType: "Has Customer", direction: "outgoing" },
+    sized: reads,
+    requests: 2,
+  };
+  expect(v.parse(hashEntityCountJoinResultSchema, sized)).toEqual(sized);
+  const { stepWithoutLinks: _step, ...sizedWithoutStep } = sized;
+  for (const malformed of [
+    sizedWithoutStep,
+    {
+      ...sized,
+      stepWithoutLinks: { linkType: "Has Customer", direction: "sideways" },
+    },
+    { ...sized, count: 1 },
+  ]) {
+    expect(
+      v.safeParse(hashEntityCountJoinResultSchema, malformed).success,
+    ).toBe(false);
+  }
   const refused = {
     outcome: "refused",
     reads,
@@ -749,15 +787,13 @@ test("a count by links settles as counted, refused or incomplete, without webSco
     false,
   );
   expect(v.safeParse(hashEntityCountResultSchema, counted).success).toBe(false);
-  // The unified count tool result schema accepts every plain and join variant and rejects malformed shapes.
-  expect(v.parse(hashEntityCountToolResultSchema, plain)).toEqual(plain);
-  expect(v.parse(hashEntityCountToolResultSchema, counted)).toEqual(counted);
-  expect(v.parse(hashEntityCountToolResultSchema, refused)).toEqual(refused);
-  expect(v.parse(hashEntityCountToolResultSchema, incomplete)).toEqual(
-    incomplete,
-  );
+});
+
+test("a count over the transport limit is a refusal with its payload size", () => {
+  const oversized = { refused: true, payloadBytes: 13_400_000 };
+  expect(v.parse(hashEntityCountOversizedSchema, oversized)).toEqual(oversized);
   expect(
-    v.safeParse(hashEntityCountToolResultSchema, { count: 1 }).success,
+    v.safeParse(hashEntityCountOversizedSchema, { refused: true }).success,
   ).toBe(false);
 });
 

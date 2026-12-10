@@ -961,17 +961,45 @@ export type HashEntityCountResult = v.InferOutput<
 >;
 
 /**
+ * A count, plain or by links, whose serialized result would exceed the
+ * browser-to-agent transport ceiling, so the model receives a refusal instead
+ * of an HTTP 413 transport failure.
+ */
+export const hashEntityCountOversizedSchema = v.object({
+  refused: v.literal(true),
+  payloadBytes: countSchema,
+});
+
+export type HashEntityCountOversized = v.InferOutput<
+  typeof hashEntityCountOversizedSchema
+>;
+
+/**
  * How many entities a count by links reads, or would read, of one kind: the
  * counted entities (`counted`), the links of one type it follows (`link`), the
  * displayed grouped entities it labels (`grouped`), or displayed entities
  * (examples, or examples and groups) it labels (`labelled`).
  */
-const hashEntityCountJoinReadSchema = v.object({
-  role: v.picklist(["counted", "link", "grouped", "labelled"]),
-  /** The entity types read: the input's selectors (empty for untyped counted reads or id label lookups). */
-  entityTypes: v.array(v.string()),
-  entities: countSchema,
-});
+const hashEntityCountJoinReadSchema = v.variant("role", [
+  v.object({
+    role: v.picklist(["counted", "grouped", "labelled"]),
+    /** The entity types read: the input's selectors (empty for untyped counted reads or id label lookups). */
+    entityTypes: v.array(v.string()),
+    entities: countSchema,
+  }),
+  v.object({
+    role: v.literal("link"),
+    /** The one link type read. */
+    entityTypes: v.array(v.string()),
+    entities: countSchema,
+    /**
+     * Whether the read took only the links at the counted entity types (where
+     * the count follows this link type only as its first step, in one
+     * direction), rather than every link of the type in the webs counted.
+     */
+    limitedToCountedTypes: v.boolean(),
+  }),
+]);
 
 /**
  * A qualifying entity, or a grouped one, as a count by links names it: by id,
@@ -984,16 +1012,45 @@ const hashEntityCountJoinEntitySchema = v.object({
   external: v.optional(v.literal(true)),
 });
 
+export type HashEntityCountJoinRead = v.InferOutput<
+  typeof hashEntityCountJoinReadSchema
+>;
+
 export type HashEntityCountJoinEntity = v.InferOutput<
   typeof hashEntityCountJoinEntitySchema
 >;
 
 /**
+ * One group of a count by links with `groupBy`: the qualifying entities
+ * reaching one entity that was read (`entity`), one that could not be read by
+ * its id (`unread`: hidden from the user, archived, or a draft, so it has no
+ * label), or none at all (`none`).
+ */
+const hashEntityCountJoinGroupSchema = v.variant("kind", [
+  v.object({
+    kind: v.literal("entity"),
+    entity: hashEntityCountJoinEntitySchema,
+    count: countSchema,
+  }),
+  v.object({
+    kind: v.literal("unread"),
+    entity: v.pick(hashEntityCountJoinEntitySchema, ["entityId", "external"]),
+    count: countSchema,
+  }),
+  v.object({ kind: v.literal("none"), count: countSchema }),
+]);
+
+export type HashEntityCountJoinGroup = v.InferOutput<
+  typeof hashEntityCountJoinGroupSchema
+>;
+
+/**
  * The result of a count by links (`where` or `groupBy`), which the page reads
- * page by page and joins itself: `counted` with the count; `refused` before
- * reading, because the counted and link entities exceed the effective
- * `maxJoinEntities` limit; or `incomplete`, when a read failed or the budget
- * ran out part-way, which carries no count.
+ * page by page and joins itself: `counted` with the count; `sized`, settled at
+ * 0 from sizes alone, without reading; `refused` before reading, because the
+ * counted and link entities exceed the effective `maxJoinEntities` limit; or
+ * `incomplete`, when a read failed or the budget ran out part-way, which
+ * carries no count.
  */
 export const hashEntityCountJoinResultSchema = v.variant("outcome", [
   v.object({
@@ -1005,18 +1062,9 @@ export const hashEntityCountJoinResultSchema = v.variant("outcome", [
     count: countSchema,
     /**
      * With `groupBy`: the largest groups, most first, each by the reached
-     * group entity, or with no `entity` for those linked to none.
+     * group entity, then the `none` group for those linked to none.
      */
-    groups: v.optional(
-      v.array(
-        v.object({
-          entity: v.optional(hashEntityCountJoinEntitySchema),
-          /** Set when the grouped entity could not be read by its id (hidden from the user, archived, or a draft), so has no label. */
-          unread: v.optional(v.literal(true)),
-          count: countSchema,
-        }),
-      ),
-    ),
+    groups: v.optional(v.array(hashEntityCountJoinGroupSchema)),
     /** The entity groups past those listed: how many, and their counts summed. Never includes the `(none)` group, which `groups` always lists. */
     otherGroups: v.optional(
       v.object({ groups: countSchema, count: countSchema }),
@@ -1024,17 +1072,22 @@ export const hashEntityCountJoinResultSchema = v.variant("outcome", [
     examples: v.array(hashEntityCountJoinEntitySchema),
     reads: v.array(hashEntityCountJoinReadSchema),
     requests: countSchema,
+  }),
+  v.object({
+    outcome: v.literal("sized"),
+    webScope: hashWebScopeSchema,
+    /** How many counted entities there are, by their size: none was read. */
+    ofType: countSchema,
+    /** No entity qualifies. */
+    count: v.literal(0),
     /**
-     * Set when the count was settled at 0 without reading because a link type
-     * an `exists: true` condition follows had no links to follow: the first
-     * such step, in `where` order. Absent from pages that predate it.
+     * The first step, in `where` order, of an `exists: true` condition whose
+     * link type had no links to follow, so no counted entity can qualify.
      */
-    stepWithoutLinks: v.optional(
-      v.object({
-        linkType: v.string(),
-        direction: v.picklist(["outgoing", "incoming"]),
-      }),
-    ),
+    stepWithoutLinks: hashEntityCountStepSchema,
+    /** How many counted and link entities were sized; none was read. */
+    sized: v.array(hashEntityCountJoinReadSchema),
+    requests: countSchema,
   }),
   v.object({
     outcome: v.literal("refused"),
@@ -1054,18 +1107,4 @@ export const hashEntityCountJoinResultSchema = v.variant("outcome", [
 
 export type HashEntityCountJoinResult = v.InferOutput<
   typeof hashEntityCountJoinResultSchema
->;
-
-/**
- * Unified contract schema for every successful (non-error) shape settled by
- * `hash_count_entities`: either a plain count (`hashEntityCountResultSchema`)
- * or a count by links (`hashEntityCountJoinResultSchema`).
- */
-export const hashEntityCountToolResultSchema = v.union([
-  hashEntityCountJoinResultSchema,
-  hashEntityCountResultSchema,
-]);
-
-export type HashEntityCountToolResult = v.InferOutput<
-  typeof hashEntityCountToolResultSchema
 >;

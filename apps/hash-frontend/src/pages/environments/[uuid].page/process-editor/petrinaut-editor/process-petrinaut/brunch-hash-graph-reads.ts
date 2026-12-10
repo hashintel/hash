@@ -18,6 +18,7 @@ import {
   brunchTools,
   type HashEntityCountInput,
   type HashEntityCountJoinResult,
+  type HashEntityCountOversized,
   type HashEntityCountResult,
   type HashEntityReadInput,
   type HashEntityReadOversized,
@@ -1574,8 +1575,7 @@ export const markUnreadGroupsExternal = (
     : {
         ...result,
         groups: result.groups.map((group) =>
-          group.unread === true &&
-          group.entity !== undefined &&
+          group.kind === "unread" &&
           !ownWebIds.has(
             extractWebIdFromEntityId(group.entity.entityId as EntityId),
           )
@@ -1584,14 +1584,16 @@ export const markUnreadGroupsExternal = (
         ),
       };
 
+/**
+ * A count's result, or a refusal when its serialized payload would exceed
+ * the browser-to-agent transport limit, as a read over it is refused.
+ */
 const guardCountPayload = <Result>(
   result: Result,
-): Result | HashReadFailure => {
+): Result | HashEntityCountOversized => {
   const payloadBytes = serializedPayloadBytes(result);
   return payloadBytes > hashEntityReadMaxPayloadBytes
-    ? {
-        error: `This count's raw payload (${(payloadBytes / 1_000_000).toFixed(1)} MB) exceeded the ${(hashEntityReadMaxPayloadBytes / 1_000_000).toFixed(1)} MB browser-to-agent transport limit; narrow by entityTypes, webIds, or propertyEquals.`,
-      }
+    ? { refused: true, payloadBytes }
     : result;
 };
 
@@ -1600,7 +1602,8 @@ const guardCountPayload = <Result>(
  * request over the webs in scope, or with `where` or `groupBy` a count by
  * links (`runHashEntityJoinCount`), read page by page in the same webs and
  * joined here. An input the agent's contract doesn't allow rejects; a failed
- * query, an oversized wire payload, or no user to scope to, settles `{ error }`.
+ * query, or no user to scope to, settles `{ error }`; a serialized result
+ * exceeding the 12 MiB browser transport guard settles `{ refused: true, ... }`.
  */
 export const createHashEntityCountTool = (
   summarizeEntities: SummarizeEntities,

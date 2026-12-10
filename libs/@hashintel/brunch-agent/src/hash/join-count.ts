@@ -14,6 +14,7 @@
 
 import {
   type HashEntityCountInput,
+  type HashEntityCountJoinRead,
   type HashEntityCountJoinResult,
   type HashEntityCountStep,
   type HashEntityReadResult,
@@ -93,7 +94,14 @@ type JoinInput = Pick<
   "where" | "groupBy" | "maxExamples"
 >;
 
-type JoinRead = HashEntityCountJoinResult["reads"][number];
+type JoinRead = HashEntityCountJoinRead;
+
+/** A read as named before it is read: each kind of read without its size. */
+type JoinReadName = JoinRead extends infer Read
+  ? Read extends JoinRead
+    ? Omit<Read, "entities">
+    : never
+  : never;
 
 type CountedResult = Extract<HashEntityCountJoinResult, { outcome: "counted" }>;
 
@@ -549,7 +557,7 @@ const entityCount = (count: number) =>
   `${count.toLocaleString("en-US")} ${count === 1 ? "entity" : "entities"}`;
 
 /** How a read is named in a reason: its role and types. */
-const readName = ({ role, entityTypes }: Omit<JoinRead, "entities">) =>
+const readName = ({ role, entityTypes }: JoinReadName) =>
   role === "counted"
     ? entityTypes.length === 0
       ? "all entities"
@@ -579,7 +587,7 @@ const readAllPages = async <Cursor>({
 }: {
   graph: HashJoinGraph<Cursor>;
   selector: HashJoinSelector;
-  name: Omit<JoinRead, "entities">;
+  name: JoinReadName;
   budget?: JoinBudget;
   /** Whether another read has stopped, so this one need read no further. */
   stopped: () => boolean;
@@ -672,13 +680,13 @@ const groupOrder = (left: CountedGroup, right: CountedGroup) => {
   if (left.count !== right.count) {
     return right.count - left.count;
   }
-  if (left.entity === undefined || right.entity === undefined) {
-    return (
-      Number(left.entity === undefined) - Number(right.entity === undefined)
-    );
+  if (left.kind === "none" || right.kind === "none") {
+    return Number(left.kind === "none") - Number(right.kind === "none");
   }
+  const leftLabel = left.kind === "entity" ? left.entity.label : undefined;
+  const rightLabel = right.kind === "entity" ? right.entity.label : undefined;
   return (
-    (left.entity.label ?? "").localeCompare(right.entity.label ?? "") ||
+    (leftLabel ?? "").localeCompare(rightLabel ?? "") ||
     left.entity.entityId.localeCompare(right.entity.entityId)
   );
 };
@@ -724,6 +732,7 @@ export const runHashEntityJoinCount = async <Cursor>(
     name: {
       role: "link" as const,
       entityTypes: [linkType],
+      limitedToCountedTypes: endpointAnchor !== undefined,
     },
     selector: {
       entityTypes: [linkType],
@@ -771,37 +780,32 @@ export const runHashEntityJoinCount = async <Cursor>(
       : hashEntityCountWhereConditions(input.where)
           .flatMap((condition) => (condition.exists ? condition.path : []))
           .find((step) => (linkSizeByType.get(step.linkType) ?? 0) === 0);
-  if (stepWithoutLinks !== undefined) {
-    return {
-      outcome: "counted",
-      webScope,
-      ofType: countedSize,
-      count: 0,
-      ...(input.groupBy === undefined ? {} : { groups: [] }),
-      examples: [],
-      reads: [
-        { ...countedName, entities: 0 },
-        ...linkPlans.map(({ name }) => ({ ...name, entities: 0 })),
-      ],
-      requests,
-      stepWithoutLinks: {
-        linkType: stepWithoutLinks.linkType,
-        direction: stepWithoutLinks.direction,
-      },
-    };
-  }
-
-  const toRead: JoinRead[] = [
+  const sized: JoinRead[] = [
     { ...countedName, entities: countedSize },
     ...linkPlans.map(({ name }, index) => ({
       ...name,
       entities: linkSizes[index] ?? 0,
     })),
   ];
+  if (stepWithoutLinks !== undefined) {
+    return {
+      outcome: "sized",
+      webScope,
+      ofType: countedSize,
+      count: 0,
+      stepWithoutLinks: {
+        linkType: stepWithoutLinks.linkType,
+        direction: stepWithoutLinks.direction,
+      },
+      sized,
+      requests,
+    };
+  }
+
   if (
-    toRead.reduce((sum, { entities }) => sum + entities, 0) > maxJoinEntities
+    sized.reduce((sum, { entities }) => sum + entities, 0) > maxJoinEntities
   ) {
-    return { outcome: "refused", reads: toRead, requests };
+    return { outcome: "refused", reads: sized, requests };
   }
 
   const budget = joinBudget(maxJoinEntities);
@@ -810,7 +814,7 @@ export const runHashEntityJoinCount = async <Cursor>(
   const stopped = (): ReadStop | undefined => stop;
   const readAll = async (
     selector: HashJoinSelector,
-    name: Omit<JoinRead, "entities">,
+    name: JoinReadName,
     readBudget?: JoinBudget,
   ) => {
     const read = await readAllPages({
@@ -849,13 +853,10 @@ export const runHashEntityJoinCount = async <Cursor>(
       hashEntityCountJoinConcurrency,
       (read) => read(),
     );
-  const reads: JoinRead[] = [counted, ...links].map(
-    ({ role, entityTypes, read }) => ({
-      role,
-      entityTypes,
-      entities: read.length,
-    }),
-  );
+  const reads: JoinRead[] = [counted, ...links].map(({ read, ...name }) => ({
+    ...name,
+    entities: read.length,
+  }));
   const incomplete = (reason: string): HashEntityCountJoinResult => ({
     outcome: "incomplete",
     reason,
@@ -972,12 +973,12 @@ export const runHashEntityJoinCount = async <Cursor>(
       : topGroups
           .map(([id, count]): CountedGroup => {
             if (id === null) {
-              return { count };
+              return { kind: "none", count };
             }
             const entity = known.get(id);
             return entity === undefined
-              ? { entity: { entityId: id }, unread: true as const, count }
-              : { entity: entityRef(entity), count };
+              ? { kind: "unread", entity: { entityId: id }, count }
+              : { kind: "entity", entity: entityRef(entity), count };
           })
           .sort(groupOrder);
 

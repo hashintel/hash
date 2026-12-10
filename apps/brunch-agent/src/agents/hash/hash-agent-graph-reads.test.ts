@@ -23,7 +23,7 @@ import {
   type BrowserCallClaim,
   type ClientToolResult,
   type HashEntityCountInput,
-  type HashEntityCountJoinResult,
+  type HashEntityCountJoinRead,
   type HashEntityReadInput,
   type HashEntityReadResult,
   type HashEntityTypeReadResult,
@@ -789,12 +789,27 @@ const salesOrdersUndeliveredByCustomer = {
   },
   groupBy: { linkType: "Has Customer", direction: "outgoing" },
 } satisfies HashEntityCountInput;
-const salesOrderJoinReads = [
+const salesOrderJoinReads: HashEntityCountJoinRead[] = [
   { role: "counted", entityTypes: ["Sales Order"], entities: 3 },
-  { role: "link", entityTypes: ["Has Line Item"], entities: 4 },
-  { role: "link", entityTypes: ["Fulfills"], entities: 2 },
-  { role: "link", entityTypes: ["Has Customer"], entities: 3 },
-] satisfies HashEntityCountJoinResult["reads"];
+  {
+    role: "link",
+    entityTypes: ["Has Line Item"],
+    entities: 4,
+    limitedToCountedTypes: true,
+  },
+  {
+    role: "link",
+    entityTypes: ["Fulfills"],
+    entities: 2,
+    limitedToCountedTypes: false,
+  },
+  {
+    role: "link",
+    entityTypes: ["Has Customer"],
+    entities: 3,
+    limitedToCountedTypes: true,
+  },
+];
 
 test("an entity count across links is issued to the page as asked, and the model sees how many qualified, by group, with examples", async () => {
   const { claim, seen } = await readOnce(
@@ -806,7 +821,11 @@ test("an entity count across links is issued to the page as asked, and the model
       ofType: 3,
       count: 1,
       groups: [
-        { entity: { entityId: `${acmeWebId}~c1`, label: "Acme" }, count: 1 },
+        {
+          kind: "entity",
+          entity: { entityId: `${acmeWebId}~c1`, label: "Acme" },
+          count: 1,
+        },
       ],
       examples: [{ entityId: `${acmeWebId}~o1`, label: "SO-1" }],
       reads: [

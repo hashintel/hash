@@ -25,10 +25,9 @@ import {
   hashEntityCountMaxExamples,
   hashEntityCountMaxGroups,
   hashEntityCountMaxJoinEntities,
+  hashEntityCountOversizedSchema,
   hashEntityCountResultSchema,
-  hashEntityCountToolResultSchema,
   hashEntityCountWhereConditions,
-  hashEntityJoinCountPlan,
   hashEntityReadDefaultLimit,
   hashEntityReadDefaultTraversalDepth,
   hashEntityReadInputSchema,
@@ -53,7 +52,8 @@ import {
   hashWebReadResultSchema,
   type HashEntityCountInput,
   type HashEntityCountJoinEntity,
-  type HashEntityCountJoinResult,
+  type HashEntityCountJoinGroup,
+  type HashEntityCountJoinRead,
   type HashEntityCountStep,
   type HashEntityReadInput,
   type HashEntityReadOversized,
@@ -1655,7 +1655,7 @@ export const createHashWebReadTool = (execute: BrowserToolExecutor) =>
 export const hashEntityCountDescription = [
   `Count the HASH entities that match the filters, as the signed-in user: an exact count, with no ${formattedQueryLimit}-match limit, of only the entities they may see. By default archived entities and drafts are excluded; pass includeArchived: true or includeDrafts: true to include them. An entity must match every filter given. A link is an entity too, so a link type can be counted. It lists no entities. Count before reading: when the question is how many, or what a web holds, count rather than read the entities with ${brunchTools.hashQueryEntities}.`,
   `Web scope: without webIds it counts only in the user's own web and their organizations' webs, as ${brunchTools.hashQueryWebs} lists them; name webIds to count in others. propertyEquals counts only the entities whose properties equal the primitive values given.`,
-  `Returns compact text: the total, which webs and draft/archived filters were applied; the property values counted, if any; each direct entity type the counted entities carry, by its count, title and entityTypeId (an entity of several types is counted under each); and each web counted, by its count, kind, name and webId. Output exceeding maxTokens (default ${formattedDefaultMaxTokens}, range ${formattedMinMaxTokens}–${formattedMaxMaxTokens}) is refused with narrowing advice. A count that failed returns { error }.`,
+  `Returns compact text: the total, which webs and draft/archived filters were applied; the property values counted, if any; each direct entity type the counted entities carry, by its count, title and entityTypeId (an entity of several types is counted under each); and each web counted, by its count, kind, name and webId. Output exceeding maxTokens (default ${formattedDefaultMaxTokens}, range ${formattedMinMaxTokens}–${formattedMaxMaxTokens}) is refused with narrowing advice, and so is a count whose result would exceed the browser's ${formattedMaxPayloadBytes} raw transport guard. A count that failed returns { error }.`,
   `To count across links, which plain filters can't (such as "has no such link"), give where, groupBy or both (optionally scoped by entityTypes and propertyEquals). where takes one { path, exists } condition or a list of conditions (all must hold), where path is one or more { linkType, direction } steps. groupBy groups qualifying entities by the entity reached along one step or a multi-step { path: [...] }: an entity reaching several is counted under each, one reaching none under (none). For example, sales orders with nothing delivered, by customer: entityTypes ["Sales Order"], where { path: [{ linkType: "Has Line Item", direction: "outgoing" }, { linkType: "Fulfills", direction: "incoming" }], exists: false }, groupBy { linkType: "Has Customer", direction: "outgoing" }. A link reaches its other end even when that entity is archived (includeArchived applies to the counted entities and the links, not to the entities links reach) or otherwise can't be read: an order whose only customer is archived still has a customer.`,
   `A count across links reads the counted entities (propertyEquals narrows them) and the links of each type followed only within the counted webs (so links stored in other webs are not seen when evaluating where or groupBy, and exists: false only means no matching link exists in those webs), up to maxJoinEntities counted + link entities (default ${formattedDefaultJoinEntities}, max ${formattedMaxJoinEntities}); over that it is refused before reading, so narrow it or raise maxJoinEntities. Labels are fetched only for the displayed top maxGroups groups (default ${hashEntityCountDefaultGroups}, max ${hashEntityCountMaxGroups}; the rest are summed, except (none), which is always listed) and up to maxExamples qualifying entities (default ${hashEntityCountDefaultExamples}, range 0–${hashEntityCountMaxExamples}) listed to cite or read. If a read fails or paging exceeds the limit part-way, it returns Incomplete with no count: that is not an answer, so report no count, group or example from it; narrow it, raise maxJoinEntities, or tell the user it couldn't be completed.`,
 ].join("\n\n");
@@ -1768,7 +1768,7 @@ const renderStep = ({ linkType, direction }: HashEntityCountStep) =>
   `${plainOrQuoted(linkType)} (${direction})`;
 
 /** What a count by links read, or would read, as one line's list. */
-const renderJoinReads = (reads: HashEntityCountJoinResult["reads"]) =>
+const renderJoinReads = (reads: readonly HashEntityCountJoinRead[]) =>
   reads
     .map(({ role, entityTypes, entities }) => {
       const amount = formatInt(entities);
@@ -1888,12 +1888,66 @@ export const hashEntityCountJoinForModel = (
     includeArchived,
     join: true,
   });
+  const propertyLines =
+    propertyEquals === undefined
+      ? []
+      : [
+          `counted where: ${propertyEquals.map(renderPropertyCondition).join(", ")}`,
+        ];
+  // The link types the page read (or sized) only at the counted types, rather
+  // than every link of the type in the webs counted.
+  const limitedLinkTypes = new Set(
+    (result.outcome === "sized" ? result.sized : result.reads).flatMap((read) =>
+      read.role === "link" && read.limitedToCountedTypes
+        ? read.entityTypes
+        : [],
+    ),
+  );
+  const noLinks = (step: HashEntityCountStep) =>
+    limitedLinkTypes.has(step.linkType)
+      ? `no ${plainOrQuoted(step.linkType)} link in the webs counted ${step.direction === "incoming" ? "ends" : "starts"} at any ${entityTypes.length === 1 ? typeNames : `of ${typeNames}`}`
+      : `the webs counted hold no ${plainOrQuoted(step.linkType)} links`;
+  const directionCheck = (step: HashEntityCountStep) =>
+    `check that ${renderStep(step)} is the direction you meant and which types ${plainOrQuoted(step.linkType)} joins`;
+  const whereLinesWith = (
+    noteFor: (
+      condition: ReturnType<typeof hashEntityCountWhereConditions>[number],
+    ) => string | undefined,
+  ) =>
+    hashEntityCountWhereConditions(where).flatMap((condition) => {
+      const line = `where: following ${condition.path.map(renderStep).join(", then ")} reaches ${condition.exists ? "some entity" : "no entity"}`;
+      const note = noteFor(condition);
+      return note === undefined ? [line] : [line, note];
+    });
+
+  // An exists: true step whose link type has no links settles the count
+  // without reading: the counted entities were sized, and none was read.
+  if (result.outcome === "sized") {
+    const step = result.stepWithoutLinks;
+    const why = limitedLinkTypes.has(step.linkType)
+      ? `${noLinks(step)}, so no counted entity can qualify; before trusting this 0, ${directionCheck(step)}`
+      : `${noLinks(step)}, so no entity can qualify by following ${renderStep(step)}`;
+    return [
+      `entities: 0 of ${formatInt(result.ofType)} ${typeNames} (known without reading them: ${why})`,
+      scope,
+      filtersLine,
+      ...propertyLines,
+      ...whereLinesWith(() => undefined),
+      `read: no entities, only sizes (${renderJoinReads(result.sized)}), in ${requestCount(result.requests)}`,
+    ].join("\n");
+  }
+
+  const groups = result.groups ?? [];
   const anyExternal =
     result.examples.some(({ external }) => external === true) ||
-    (result.groups ?? []).some(({ entity }) => entity?.external === true);
+    groups.some(
+      (group) => group.kind !== "none" && group.entity.external === true,
+    );
   const anyLabelClipped =
     result.examples.some(({ label }) => isLongLabel(label)) ||
-    (result.groups ?? []).some(({ entity }) => isLongLabel(entity?.label));
+    groups.some(
+      (group) => group.kind === "entity" && isLongLabel(group.entity.label),
+    );
   const groupSteps = hashEntityCountGroupByPath(groupBy);
   const [singleGroupStep] = groupSteps;
   const groupHeading =
@@ -1901,26 +1955,26 @@ export const hashEntityCountJoinForModel = (
       ? `groups, by the entity one ${renderStep(singleGroupStep)} link away (an entity linked to several is counted under each, so these may sum to more than the total):`
       : `groups, by the entity following ${groupSteps.map(renderStep).join(", then ")} (an entity reaching several is counted under each, so these may sum to more than the total):`;
   const missingGroupNote = unreadEndpointNote({ includeDrafts });
+  const renderGroup = (group: HashEntityCountJoinGroup) => {
+    switch (group.kind) {
+      case "entity":
+        return `- ${formatInt(group.count)} ${renderJoinEntity(group.entity)}`;
+      case "unread":
+        return `- ${formatInt(group.count)} ${renderJoinEntity(group.entity)} ${missingGroupNote}`;
+      case "none":
+        return `- ${formatInt(group.count)} (none): linked to no such entity`;
+    }
+  };
 
   // maxGroups ranks entity groups only; (none) is listed besides, never summed.
-  const shownEntityGroups = (result.groups ?? []).filter(
-    ({ entity }) => entity !== undefined,
-  ).length;
-  const hasNoneGroup = (result.groups ?? []).some(
-    ({ entity }) => entity === undefined,
-  );
+  const shownEntityGroups = groups.filter(({ kind }) => kind !== "none").length;
+  const hasNoneGroup = groups.some(({ kind }) => kind === "none");
   const groupLines =
-    groupBy === undefined ||
-    result.groups === undefined ||
-    result.groups.length === 0
+    groupBy === undefined || groups.length === 0
       ? []
       : [
           groupHeading,
-          ...result.groups.map(({ entity, unread, count }) =>
-            entity === undefined
-              ? `- ${formatInt(count)} (none): linked to no such entity`
-              : `- ${formatInt(count)} ${renderJoinEntity(entity)}${unread === true ? ` ${missingGroupNote}` : ""}`,
-          ),
+          ...groups.map(renderGroup),
           ...(result.otherGroups === undefined
             ? []
             : [
@@ -1938,15 +1992,10 @@ export const hashEntityCountJoinForModel = (
         ? ["examples: omitted (maxExamples: 0)"]
         : [];
 
-  // An exists: true step whose link type has no links settles the count
-  // without reading: the counted entities were sized, and none was read.
-  const countedRead = result.reads.find(({ role }) => role === "counted");
-  const knownWithoutReading =
-    result.count === 0 && result.ofType > 0 && countedRead?.entities === 0;
   // An exists: false condition holds for every counted entity when a link type
   // on its path had no links: the path reaches nothing from any of them. A
-  // link read anchored to the counted types found none at them in that
-  // direction; an unanchored one found none of that type in the counted webs.
+  // link read limited to the counted types found none at them in that
+  // direction; any other found none of that type in the counted webs.
   const linksReadByType = new Map(
     result.reads.flatMap(({ role, entityTypes: [linkType], entities }) =>
       role === "link" && linkType !== undefined
@@ -1954,62 +2003,23 @@ export const hashEntityCountJoinForModel = (
         : [],
     ),
   );
-  const anchoredLinkTypes = new Set(
-    hashEntityJoinCountPlan({
-      ...(entityTypes.length === 0 ? {} : { entityTypes }),
-      where,
-      groupBy,
-    })
-      .links.filter(({ endpointAnchor }) => endpointAnchor !== undefined)
-      .map(({ linkType }) => linkType),
-  );
-  const noLinksAtCounted = (step: HashEntityCountStep) =>
-    `no ${plainOrQuoted(step.linkType)} link in the webs counted ${step.direction === "incoming" ? "ends" : "starts"} at any ${entityTypes.length === 1 ? typeNames : `of ${typeNames}`}`;
-  const directionCheck = (step: HashEntityCountStep) =>
-    `check that ${renderStep(step)} is the direction you meant and which types ${plainOrQuoted(step.linkType)} joins`;
-  const { stepWithoutLinks } = result;
-  const knownWithoutReadingWhy =
-    stepWithoutLinks === undefined
-      ? "a link type that an exists: true condition follows had none of the links this count would follow, so no entity can qualify"
-      : anchoredLinkTypes.has(stepWithoutLinks.linkType)
-        ? `${noLinksAtCounted(stepWithoutLinks)}, so no counted entity can qualify; before trusting this 0, ${directionCheck(stepWithoutLinks)}`
-        : `the webs counted hold no ${plainOrQuoted(stepWithoutLinks.linkType)} links, so no entity can qualify by following ${renderStep(stepWithoutLinks)}`;
   const holdsForEveryNote = (
     condition: ReturnType<typeof hashEntityCountWhereConditions>[number],
   ) => {
-    if (condition.exists || result.ofType === 0 || knownWithoutReading)
-      return undefined;
+    if (condition.exists || result.ofType === 0) return undefined;
     const emptyStep = condition.path.find(
       ({ linkType }) => linksReadByType.get(linkType) === 0,
     );
     if (emptyStep === undefined) return undefined;
-    const link = plainOrQuoted(emptyStep.linkType);
-    const noLinks = anchoredLinkTypes.has(emptyStep.linkType)
-      ? noLinksAtCounted(emptyStep)
-      : `the webs counted hold no ${link} links`;
-    return `note: ${noLinks} (0 read; this speaks of the links this count read, so of drafts and archived links only if includeDrafts or includeArchived included them), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, ${directionCheck(emptyStep)}: an entity type read with ${brunchTools.hashQueryEntityTypes} lists under links: each link type its entities may have outgoing and the types it may point to.`;
+    return `note: ${noLinks(emptyStep)} (0 read; this speaks of the links this count read, so of drafts and archived links only if includeDrafts or includeArchived included them), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, ${directionCheck(emptyStep)}: an entity type read with ${brunchTools.hashQueryEntityTypes} lists under links: each link type its entities may have outgoing and the types it may point to.`;
   };
-  const whereLines: string[] = [];
-  for (const condition of hashEntityCountWhereConditions(where)) {
-    whereLines.push(
-      `where: following ${condition.path.map(renderStep).join(", then ")} reaches ${condition.exists ? "some entity" : "no entity"}`,
-    );
-    const note = holdsForEveryNote(condition);
-    if (note !== undefined) whereLines.push(note);
-  }
 
   const text = [
-    knownWithoutReading
-      ? `entities: 0 of ${formatInt(result.ofType)} ${typeNames} (known without reading them: ${knownWithoutReadingWhy})`
-      : `entities: ${formatInt(result.count)} (of ${formatInt(result.ofType)} ${typeNames} read)`,
+    `entities: ${formatInt(result.count)} (of ${formatInt(result.ofType)} ${typeNames} read)`,
     scope,
     filtersLine,
-    ...(propertyEquals === undefined
-      ? []
-      : [
-          `counted where: ${propertyEquals.map(renderPropertyCondition).join(", ")}`,
-        ]),
-    ...whereLines,
+    ...propertyLines,
+    ...whereLinesWith(holdsForEveryNote),
     ...(result.ofType === 0
       ? [
           entityCountEmptyNote({ includeDrafts, includeArchived }),
@@ -2020,9 +2030,7 @@ export const hashEntityCountJoinForModel = (
     ...(anyLabelClipped ? [labelClippedNote] : []),
     ...groupLines,
     ...exampleLines,
-    knownWithoutReading
-      ? `read: no entities, only sizes, in ${requestCount(result.requests)}`
-      : `read: ${renderJoinReads(result.reads)}, in ${requestCount(result.requests)}`,
+    `read: ${renderJoinReads(result.reads)}, in ${requestCount(result.requests)}`,
   ].join("\n");
 
   const tokens = estimateTokens(text);
@@ -2038,26 +2046,50 @@ export const hashEntityCountJoinForModel = (
 };
 
 /**
- * Formats any valid `hash_count_entities` result (plain or link-join) via the
- * unified contract schema `hashEntityCountToolResultSchema`.
+ * What the model is shown of a count, plain or by links, refused because its
+ * result would exceed the browser-to-agent transport limit: nothing of it,
+ * and how to narrow it.
+ */
+export const hashEntityCountOversizedForModel = (
+  output: unknown,
+  { where, groupBy }: Pick<HashEntityCountInput, "where" | "groupBy"> = {},
+) => {
+  const parsed = v.safeParse(hashEntityCountOversizedSchema, output);
+  if (!parsed.success)
+    throw new Error(
+      "HASH's page returned an entity count in an unknown shape.",
+    );
+  const byLinks = where !== undefined || groupBy !== undefined;
+  return [
+    `Refused: this count's raw payload was ${formatBytes(parsed.output.payloadBytes)}, over the browser-to-agent transport limit (${formattedMaxPayloadBytes}), so none of it is shown.`,
+    "Narrow it and count again:",
+    ...(byLinks
+      ? ["- lower maxGroups or maxExamples (0 for no examples)"]
+      : []),
+    "- filter by entityTypes, webIds or propertyEquals",
+  ].join("\n");
+};
+
+/**
+ * Formats any `hash_count_entities` result: a refusal over the transport
+ * limit (`refused`), a count by links (`outcome`), or a plain count. Each
+ * formatter validates the shape it is handed.
  */
 export const hashEntityCountToolResultForModel = (
   output: unknown,
   input: HashEntityCountInput = {},
 ) => {
-  const parsed = v.safeParse(hashEntityCountToolResultSchema, output);
-  if (!parsed.success)
-    throw new Error(
-      "HASH's page returned an entity count in an unknown shape.",
-    );
-  return "outcome" in parsed.output
-    ? hashEntityCountJoinForModel(parsed.output, input)
-    : hashEntityCountForModel(parsed.output, {
-        propertyEquals: input.propertyEquals,
-        includeDrafts: input.includeDrafts,
-        includeArchived: input.includeArchived,
-        maxTokens: input.maxTokens,
-      });
+  const discriminated = typeof output === "object" && output !== null;
+  if (discriminated && "refused" in output)
+    return hashEntityCountOversizedForModel(output, input);
+  if (discriminated && "outcome" in output)
+    return hashEntityCountJoinForModel(output, input);
+  return hashEntityCountForModel(output, {
+    propertyEquals: input.propertyEquals,
+    includeDrafts: input.includeDrafts,
+    includeArchived: input.includeArchived,
+    maxTokens: input.maxTokens,
+  });
 };
 
 /** The entity count, executed by whatever `execute` reaches HASH through. */

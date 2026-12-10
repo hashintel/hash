@@ -9,6 +9,7 @@ import {
   browserToolEnvelopeOf,
   brunchTools,
   type HashEntityCountInput,
+  type HashEntityCountJoinRead,
   type HashEntityCountJoinResult,
   type HashEntityReadResult,
 } from "@hashintel/brunch-agent";
@@ -19,6 +20,7 @@ import {
   hashEntityCountDescription,
   hashEntityCountForModel,
   hashEntityCountJoinForModel,
+  hashEntityCountToolResultForModel,
   hashEntityReadEmptyNote,
   hashEntityReadExternalNote,
   hashEntityReadForModel,
@@ -1660,11 +1662,26 @@ const undeliveredByCustomer = {
 } satisfies HashEntityCountInput;
 const joinReads = [
   { role: "counted", entityTypes: ["Sales Order"], entities: 520 },
-  { role: "link", entityTypes: ["Has Line Item"], entities: 1500 },
-  { role: "link", entityTypes: ["Fulfills"], entities: 1200 },
-  { role: "link", entityTypes: ["Has Customer"], entities: 520 },
+  {
+    role: "link",
+    entityTypes: ["Has Line Item"],
+    entities: 1500,
+    limitedToCountedTypes: true,
+  },
+  {
+    role: "link",
+    entityTypes: ["Fulfills"],
+    entities: 1200,
+    limitedToCountedTypes: false,
+  },
+  {
+    role: "link",
+    entityTypes: ["Has Customer"],
+    entities: 520,
+    limitedToCountedTypes: true,
+  },
   { role: "grouped", entityTypes: [], entities: 40 },
-] satisfies HashEntityCountJoinResult["reads"];
+] satisfies HashEntityCountJoinRead[];
 
 test("a count by links renders how many qualified of the type, its path, the largest groups, examples and what it read", () => {
   expect(
@@ -1676,10 +1693,12 @@ test("a count by links renders how many qualified of the type, its path, the lar
         count: 128,
         groups: [
           {
+            kind: "entity",
             entity: { entityId: "acme-web~c1", label: "Acme Ltd" },
             count: 12,
           },
           {
+            kind: "entity",
             entity: {
               entityId: "other-web~c9",
               label: "Globex",
@@ -1687,8 +1706,8 @@ test("a count by links renders how many qualified of the type, its path, the lar
             },
             count: 5,
           },
-          { entity: { entityId: "far-web~c7" }, unread: true, count: 2 },
-          { count: 1 },
+          { kind: "unread", entity: { entityId: "far-web~c7" }, count: 2 },
+          { kind: "none", count: 1 },
         ],
         otherGroups: { groups: 30, count: 110 },
         examples: [
@@ -1732,9 +1751,17 @@ test("a count by links lists (none) whatever maxGroups is, and the more-groups l
         ofType: 20,
         count: 20,
         groups: [
-          { entity: { entityId: "w~c1", label: "Acme" }, count: 6 },
-          { entity: { entityId: "w~c2", label: "Globex" }, count: 4 },
-          ...(withNone ? [{ count: 3 }] : []),
+          {
+            kind: "entity",
+            entity: { entityId: "w~c1", label: "Acme" },
+            count: 6,
+          },
+          {
+            kind: "entity",
+            entity: { entityId: "w~c2", label: "Globex" },
+            count: 4,
+          },
+          ...(withNone ? [{ kind: "none" as const, count: 3 }] : []),
         ],
         otherGroups: { groups: 5, count: withNone ? 7 : 10 },
         examples: [],
@@ -1768,7 +1795,12 @@ test("a count by links with where alone, in named webs, shows no groups, and one
         examples: [],
         reads: [
           { role: "counted", entityTypes: ["Sales Order"], entities: 0 },
-          { role: "link", entityTypes: ["Has Customer"], entities: 1 },
+          {
+            role: "link",
+            entityTypes: ["Has Customer"],
+            entities: 1,
+            limitedToCountedTypes: true,
+          },
         ],
         requests: 4,
       },
@@ -1800,7 +1832,12 @@ test("a count by links renders labelled read role and web-scoped link visibility
       examples: [{ entityId: "acme-web~o1", label: "SO-1" }],
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 5 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 5 },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 5,
+          limitedToCountedTypes: true,
+        },
         { role: "labelled", entityTypes: [], entities: 1 },
       ],
       requests: 5,
@@ -1834,7 +1871,12 @@ test("a count by links renders labelled read role and web-scoped link visibility
       ],
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 5 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 5 },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 5,
+          limitedToCountedTypes: true,
+        },
         { role: "labelled", entityTypes: [], entities: 2 },
       ],
       requests: 5,
@@ -1858,7 +1900,12 @@ test("a count by links over the budget renders a refusal naming active limit, ma
         outcome: "refused",
         reads: [
           { role: "counted", entityTypes: ["Sales Order"], entities: 19_000 },
-          { role: "link", entityTypes: ["Has Customer"], entities: 19_000 },
+          {
+            role: "link",
+            entityTypes: ["Has Customer"],
+            entities: 19_000,
+            limitedToCountedTypes: true,
+          },
         ],
         requests: 2,
       },
@@ -1879,7 +1926,12 @@ test("a count by links over the budget renders a refusal naming active limit, ma
       outcome: "refused",
       reads: [
         { role: "counted", entityTypes: [], entities: 5_000 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 110_000 },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 110_000,
+          limitedToCountedTypes: true,
+        },
       ],
       requests: 2,
     },
@@ -1903,7 +1955,12 @@ test("an incomplete count by links shows no count, says it is not an answer, wha
         "Reading the Fulfills links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 520 },
-        { role: "link", entityTypes: ["Fulfills"], entities: 1000 },
+        {
+          role: "link",
+          entityTypes: ["Fulfills"],
+          entities: 1000,
+          limitedToCountedTypes: false,
+        },
       ],
       requests: 6,
     },
@@ -2168,11 +2225,18 @@ test("plain count refuses an oversized type/web breakdown and join count handles
       webScope: "default",
       ofType: 4,
       count: 2,
-      groups: [{ entity: { entityId: "w~r1", label: "EU" }, count: 2 }],
+      groups: [
+        { kind: "entity", entity: { entityId: "w~r1", label: "EU" }, count: 2 },
+      ],
       examples: [],
       reads: [
         { role: "counted", entityTypes: [], entities: 4 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 3 },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 3,
+          limitedToCountedTypes: true,
+        },
       ],
       requests: 4,
     },
@@ -2211,6 +2275,27 @@ test("a browser transport-ceiling refusal renders narrowing advice and no cursor
   expect(text).toContain("fewer properties");
   expect(text).toContain("drop the bare entityId from fullValuesFor");
   expect(text).not.toContain("cursor:");
+});
+
+test("a count over the browser transport limit is refused with narrowing advice, not reported as a failed count", () => {
+  const refused = { refused: true, payloadBytes: 13_400_000 };
+  const plain = hashEntityCountToolResultForModel(refused, {});
+  expect(plain).toContain("Refused: this count's raw payload was 13.4 MB");
+  expect(plain).toContain(
+    "over the browser-to-agent transport limit (12.6 MB), so none of it is shown",
+  );
+  expect(plain).toContain("- filter by entityTypes, webIds or propertyEquals");
+  expect(plain).not.toContain("maxGroups");
+  const grouped = hashEntityCountToolResultForModel(refused, {
+    entityTypes: ["Sales Order"],
+    groupBy: { linkType: "Has Customer", direction: "outgoing" },
+  });
+  expect(grouped).toContain(
+    "- lower maxGroups or maxExamples (0 for no examples)",
+  );
+  expect(grouped).toContain(
+    "- filter by entityTypes, webIds or propertyEquals",
+  );
 });
 
 test("multi-hop traversalDepth BFS stamps hop-2 traversed links without stamping hop-2 frontier link targets", () => {
@@ -2636,62 +2721,49 @@ test("an empty read by entity ids alone names the type and property filters comb
 });
 
 test("a count by links settled without reading, because a followed link type has no links, says so rather than claiming entities were read", () => {
-  const settled = {
-    outcome: "counted" as const,
-    webScope: "default" as const,
-    ofType: 500,
-    count: 0,
-    examples: [],
-    reads: [
-      { role: "counted" as const, entityTypes: ["Sales Order"], entities: 0 },
-      { role: "link" as const, entityTypes: ["Has Customer"], entities: 0 },
-    ],
-    requests: 2,
-  };
   const hasCustomer = {
     linkType: "Has Customer",
     direction: "outgoing" as const,
   };
+  const settled = (limitedToCountedTypes: boolean) =>
+    ({
+      outcome: "sized",
+      webScope: "default",
+      ofType: 500,
+      count: 0,
+      sized: [
+        { role: "counted", entityTypes: ["Sales Order"], entities: 500 },
+        {
+          role: "link",
+          entityTypes: ["Has Customer"],
+          entities: 0,
+          limitedToCountedTypes,
+        },
+      ],
+      requests: 2,
+      stepWithoutLinks: hasCustomer,
+    }) satisfies HashEntityCountJoinResult;
   const outgoing = { path: [hasCustomer], exists: true };
-  // Used only at step 0 in one direction, the link read is anchored to the
-  // counted types: only links starting at them were sized.
-  const text = hashEntityCountJoinForModel(
-    { ...settled, stepWithoutLinks: hasCustomer },
-    { entityTypes: ["Sales Order"], where: outgoing },
-  );
+  // A link read limited to the counted types sized only the links at them.
+  const text = hashEntityCountJoinForModel(settled(true), {
+    entityTypes: ["Sales Order"],
+    where: outgoing,
+  });
   const lines = text.split("\n");
   expect(lines[0]).toBe(
     'entities: 0 of 500 "Sales Order" (known without reading them: no "Has Customer" link in the webs counted starts at any "Sales Order", so no counted entity can qualify; before trusting this 0, check that "Has Customer" (outgoing) is the direction you meant and which types "Has Customer" joins)',
   );
-  // Followed in two directions, it is read unanchored: the webs hold none.
+  // One not limited to them sized every link of its type in the webs.
   expect(
-    hashEntityCountJoinForModel(
-      { ...settled, stepWithoutLinks: hasCustomer },
-      {
-        entityTypes: ["Sales Order"],
-        where: [
-          outgoing,
-          {
-            path: [{ linkType: "Has Customer", direction: "incoming" }],
-            exists: true,
-          },
-        ],
-      },
-    ).split("\n")[0],
-  ).toBe(
-    'entities: 0 of 500 "Sales Order" (known without reading them: the webs counted hold no "Has Customer" links, so no entity can qualify by following "Has Customer" (outgoing))',
-  );
-  // From a page that predates naming the step: true without it.
-  expect(
-    hashEntityCountJoinForModel(settled, {
+    hashEntityCountJoinForModel(settled(false), {
       entityTypes: ["Sales Order"],
       where: outgoing,
     }).split("\n")[0],
   ).toBe(
-    'entities: 0 of 500 "Sales Order" (known without reading them: a link type that an exists: true condition follows had none of the links this count would follow, so no entity can qualify)',
+    'entities: 0 of 500 "Sales Order" (known without reading them: the webs counted hold no "Has Customer" links, so no entity can qualify by following "Has Customer" (outgoing))',
   );
   expect(lines.at(-1)).toBe(
-    "read: no entities, only sizes, in 2 graph requests",
+    'read: no entities, only sizes (500 "Sales Order", 0 "Has Customer" links), in 2 graph requests',
   );
   expect(text).not.toContain("read)");
 });
@@ -2711,11 +2783,11 @@ test("an unread group in an external web is marked (external web), with the note
       count: 3,
       groups: [
         {
+          kind: "unread",
           entity: { entityId: "partner~c2", external: true },
-          unread: true,
           count: 2,
         },
-        { entity: { entityId: "own~c1" }, unread: true, count: 1 },
+        { kind: "unread", entity: { entityId: "own~c1" }, count: 1 },
       ],
       examples: [],
       reads: [{ role: "counted", entityTypes: ["Sales Order"], entities: 3 }],
@@ -2807,7 +2879,11 @@ test("type-read paging text offers latest-only narrowing before allVersions, say
 });
 
 test("an exists: false condition whose link type had no links says it holds for every counted entity, and why", () => {
-  const counted = (linkEntities: number, count = 40) =>
+  const counted = (
+    linkEntities: number,
+    count = 40,
+    limitedToCountedTypes = true,
+  ) =>
     ({
       outcome: "counted",
       webScope: "default",
@@ -2816,7 +2892,12 @@ test("an exists: false condition whose link type had no links says it holds for 
       examples: [],
       reads: [
         { role: "counted", entityTypes: ["Crate"], entities: 40 },
-        { role: "link", entityTypes: ["Holds"], entities: linkEntities },
+        {
+          role: "link",
+          entityTypes: ["Holds"],
+          entities: linkEntities,
+          limitedToCountedTypes,
+        },
       ],
       requests: 3,
     }) satisfies HashEntityCountJoinResult;
@@ -2857,14 +2938,25 @@ test("an exists: false condition whose link type had no links says it holds for 
     "note: no Holds link in the webs counted starts at any Crate (0 read;",
   );
 
-  // A later step is read unanchored: none of that type in the counted webs.
+  // A later step's link read is not limited to the counted types: none of
+  // that type in the counted webs.
   const laterStep = hashEntityCountJoinForModel(
     {
       ...counted(0),
       reads: [
         { role: "counted", entityTypes: ["Crate"], entities: 40 },
-        { role: "link", entityTypes: ["Packs"], entities: 12 },
-        { role: "link", entityTypes: ["Holds"], entities: 0 },
+        {
+          role: "link",
+          entityTypes: ["Packs"],
+          entities: 12,
+          limitedToCountedTypes: true,
+        },
+        {
+          role: "link",
+          entityTypes: ["Holds"],
+          entities: 0,
+          limitedToCountedTypes: false,
+        },
       ],
     },
     {
@@ -2894,9 +2986,9 @@ test("an exists: false condition whose link type had no links says it holds for 
       where: { ...holdsIncoming.where, exists: true },
     }),
   ).not.toContain("note:");
-  // One link type used in two directions is read unanchored.
+  // One link type used in two directions is read whole, as the page reports.
   expect(
-    hashEntityCountJoinForModel(counted(0), {
+    hashEntityCountJoinForModel(counted(0, 40, false), {
       ...holdsIncoming,
       groupBy: { linkType: "Holds", direction: "outgoing" },
     }),
@@ -2906,17 +2998,27 @@ test("an exists: false condition whose link type had no links says it holds for 
   // Not when the exists: true shortcut settled the count without reading.
   const shortcut = hashEntityCountJoinForModel(
     {
-      outcome: "counted",
+      outcome: "sized",
       webScope: "default",
       ofType: 40,
       count: 0,
-      examples: [],
-      reads: [
-        { role: "counted", entityTypes: ["Crate"], entities: 0 },
-        { role: "link", entityTypes: ["Packs"], entities: 0 },
-        { role: "link", entityTypes: ["Holds"], entities: 0 },
+      stepWithoutLinks: { linkType: "Packs", direction: "outgoing" },
+      sized: [
+        { role: "counted", entityTypes: ["Crate"], entities: 40 },
+        {
+          role: "link",
+          entityTypes: ["Packs"],
+          entities: 0,
+          limitedToCountedTypes: true,
+        },
+        {
+          role: "link",
+          entityTypes: ["Holds"],
+          entities: 0,
+          limitedToCountedTypes: true,
+        },
       ],
-      requests: 2,
+      requests: 3,
     },
     {
       ...holdsIncoming,
