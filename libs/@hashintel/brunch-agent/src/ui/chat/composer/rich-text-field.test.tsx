@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { ComposerPrimitive, useAui } from "@assistant-ui/react";
+import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import {
   act,
   cleanup,
@@ -7,7 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { createRef, useEffect } from "react";
+import { createRef, useEffect, useLayoutEffect } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { ConversationRuntimeProvider } from "../../conversation-runtime";
@@ -16,6 +16,7 @@ import {
   type ComposerFieldHandle,
   ComposerRichTextField,
   type ComposerRichTextFieldProps,
+  type EntityLookup,
 } from "./rich-text-field";
 
 import type {
@@ -53,6 +54,7 @@ if (!("ClipboardEvent" in globalThis)) {
 const queueId = "4f0c7c9e-0000-4000-8000-00000000a001";
 const quickId = "4f0c7c9e-0000-4000-8000-00000000a002";
 const entityId = "web-1~entity-1";
+const otherEntityId = "web-1~entity-2";
 const queueDirective = `:place[Queue]{name=${queueId}}`;
 
 const viewOf = (isRunning: boolean): ConversationView => ({
@@ -90,9 +92,57 @@ const netElements = adapterOf([
   { id: queueId, type: "place", label: "Queue" },
   { id: quickId, type: "transition", label: "Quick serve" },
 ]);
-const entities = adapterOf([
-  { id: entityId, type: "entity", label: "Quick Sync" },
-]);
+const quickSync: TriggerItem = {
+  id: entityId,
+  type: "entity",
+  label: "Quick Sync",
+};
+
+/**
+ * A host's `#` lookup that answers only when a test says so: each call is
+ * one request, settled by hand.
+ */
+const scriptedLookup = ({
+  rejectOnAbort = false,
+}: {
+  /** Reject a request as it is cancelled, as `fetch` does. */
+  rejectOnAbort?: boolean;
+} = {}) => {
+  type Request = {
+    readonly query: string;
+    readonly signal: AbortSignal;
+    readonly answer: (items: readonly TriggerItem[]) => Promise<void>;
+    readonly fail: () => Promise<void>;
+  };
+  const requests: Request[] = [];
+  const lookup = vi.fn<EntityLookup>(
+    (query, signal) =>
+      new Promise((resolve, reject) => {
+        if (rejectOnAbort) {
+          signal.addEventListener("abort", () => reject(signal.reason));
+        }
+        requests.push({
+          query,
+          signal,
+          answer: (items) =>
+            act(async () => {
+              resolve(items);
+            }),
+          fail: () =>
+            act(async () => {
+              reject(new Error("lookup failed"));
+            }),
+        });
+      }),
+  );
+  /** The latest request. */
+  const latest = () => {
+    const request = requests.at(-1);
+    if (!request) throw new Error("no lookup requested");
+    return request;
+  };
+  return { lookup, requests, latest };
+};
 
 /** The composer's one draft, as a host reads and writes it. */
 const draft: {
@@ -111,6 +161,7 @@ const DraftAccess = () => {
 /**
  * The field in a composer form under Brunch's runtime. Like `Composer`'s
  * root, a takeover acts instead of sending whenever the form submits.
+ * `rerender` gives the same field new props, as a host does.
  */
 const mount = ({
   running = false,
@@ -123,7 +174,7 @@ const mount = ({
 } = {}) => {
   const source = sourceOf(running);
   const handle = createRef<ComposerFieldHandle>();
-  render(
+  const tree = (props: Partial<ComposerRichTextFieldProps>) => (
     <ConversationRuntimeProvider source={source}>
       <ComposerPrimitive.Root
         onSubmit={(event) => {
@@ -136,15 +187,20 @@ const mount = ({
         <DraftAccess />
         <ComposerRichTextField
           ref={handle}
-          netElements={{ adapter: netElements }}
-          entities={{ adapter: entities }}
-          {...field}
+          netElements={netElements}
+          {...props}
         />
         <ComposerPrimitive.Send>Send message</ComposerPrimitive.Send>
       </ComposerPrimitive.Root>
-    </ConversationRuntimeProvider>,
+    </ConversationRuntimeProvider>
   );
-  return { send: source.actions.send, handle };
+  const { rerender } = render(tree(field));
+  return {
+    send: source.actions.send,
+    handle,
+    rerender: (props: Partial<ComposerRichTextFieldProps>) =>
+      rerender(tree(props)),
+  };
 };
 
 const field = () =>
@@ -182,6 +238,35 @@ const type = async (text: string) => {
   }
 };
 
+/**
+ * Puts the caret at `offset` in the field's first text, as a click or arrow
+ * key does: jsdom moves no caret itself, so the selection moves and the
+ * editor hears of it.
+ */
+const placeCaret = async (offset: number) => {
+  await act(async () => {
+    const selection = document.getSelection();
+    const text = field().querySelector("[data-lexical-text]")?.firstChild;
+    if (selection && text) selection.collapse(text, offset);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+};
+
+/** Deletes the character before the caret, as `type` types one. */
+const erase = async () => {
+  await act(async () => {
+    const root = field();
+    const selection = document.getSelection();
+    const caret = selection?.anchorNode;
+    if (selection && caret instanceof Text && root.contains(caret)) {
+      const offset = selection.anchorOffset;
+      caret.deleteData(offset - 1, 1);
+      selection.collapse(caret, offset - 1);
+    }
+    fireEvent.input(root, { inputType: "deleteContentBackward" });
+  });
+};
+
 /** Presses a key in the field; true when its default action was prevented. */
 const press = async (key: string, init: KeyboardEventInit = {}) => {
   let prevented = false;
@@ -189,6 +274,22 @@ const press = async (key: string, init: KeyboardEventInit = {}) => {
     prevented = !fireEvent.keyDown(field(), { key, ...init });
   });
   return prevented;
+};
+
+/** The popover's options in each commit, read before any effect runs. */
+const committedOptions: string[][] = [];
+const OptionsAtCommit = () => {
+  // Renders, and so commits, on every change to the draft.
+  useAuiState((state) => state.composer.text);
+  useLayoutEffect(() => {
+    committedOptions.push(
+      Array.from(
+        document.querySelectorAll('[role="option"]'),
+        (option) => option.textContent,
+      ),
+    );
+  });
+  return null;
 };
 
 const chips = () =>
@@ -304,26 +405,24 @@ describe("ComposerRichTextField", () => {
     });
     const { handle } = mount({
       field: {
-        netElements: {
-          adapter: netElementReferences({
-            places: [],
-            transitions: [],
-            types: [
-              typeOf(
-                "4f0c7c9e-0000-4000-8000-00000000b003",
-                "Shipment",
-                shipmentCostId,
-              ),
-              typeOf(
-                "4f0c7c9e-0000-4000-8000-00000000b004",
-                "Production batch",
-                batchCostId,
-              ),
-            ],
-            differentialEquations: [],
-            parameters: [],
-          }),
-        },
+        netElements: netElementReferences({
+          places: [],
+          transitions: [],
+          types: [
+            typeOf(
+              "4f0c7c9e-0000-4000-8000-00000000b003",
+              "Shipment",
+              shipmentCostId,
+            ),
+            typeOf(
+              "4f0c7c9e-0000-4000-8000-00000000b004",
+              "Production batch",
+              batchCostId,
+            ),
+          ],
+          differentialEquations: [],
+          parameters: [],
+        }),
       },
     });
     await focusEnd(handle);
@@ -380,20 +479,8 @@ describe("ComposerRichTextField", () => {
     expect(draft.read()).toBe("$Qu");
   });
 
-  test("# offers the host's entities", async () => {
-    const { handle } = mount();
-    await focusEnd(handle);
-    await type("see #Quick");
-    expect(screen.getByRole("listbox", { name: "Entities" }).textContent).toBe(
-      "Quick Syncentity",
-    );
-    await press("Enter");
-    expect(draft.read()).toBe(`see :entity[Quick Sync]{name=${entityId}} `);
-    expect(chips().map((chip) => chip.textContent)).toEqual(["Quick Sync"]);
-  });
-
   test("a trigger without a source is plain text, and Enter still sends", async () => {
-    const { send, handle } = mount({ field: { entities: undefined } });
+    const { send, handle } = mount();
     await focusEnd(handle);
     await type("#Quick");
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -401,18 +488,9 @@ describe("ComposerRichTextField", () => {
     expect(send).toHaveBeenCalledExactlyOnceWith({ text: "#Quick" });
   });
 
-  test("a source with no match says so, or that it is still searching", async () => {
-    const { handle } = mount({
-      field: { entities: { adapter: adapterOf([]), isLoading: true } },
-    });
+  test("a source with no match says so", async () => {
+    const { handle } = mount();
     await focusEnd(handle);
-    await type("#Zed");
-    expect(screen.getByRole("listbox", { name: "Entities" }).textContent).toBe(
-      "Searching…",
-    );
-    cleanup();
-    const next = mount();
-    await focusEnd(next.handle);
     await type("$Zed");
     expect(
       screen.getByRole("listbox", { name: "Net elements" }).textContent,
@@ -495,5 +573,254 @@ describe("ComposerRichTextField", () => {
     // pasted directive stays text and draws no chip.
     expect(draft.read()).toBe(`Ask ${pasted}`);
     expect(chips()).toEqual([]);
+  });
+});
+
+describe("ComposerRichTextField's # lookup", () => {
+  const entityList = () => screen.getByRole("listbox", { name: "Entities" });
+  const options = () =>
+    screen.queryAllByRole("option").map((option) => option.textContent);
+
+  test("asks the host for what follows #, says it is searching, then offers the answer; Enter picks a chip holding the entity's id", async () => {
+    const { lookup, requests, latest } = scriptedLookup();
+    const { send, handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("see #");
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(latest().query).toBe("");
+    expect(entityList().textContent).toBe("Searching…");
+
+    await type("Qu");
+    expect(requests.map(({ query }) => query)).toEqual(["", "Q", "Qu"]);
+    // Each new query cancels the one before.
+    expect(requests.map(({ signal }) => signal.aborted)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(entityList().textContent).toBe("Searching…");
+    // Enter while searching picks nothing and sends nothing.
+    await press("Enter");
+    expect(send).not.toHaveBeenCalled();
+    expect(draft.read()).toBe("see #Qu");
+
+    await latest().answer([quickSync]);
+    expect(options()).toEqual(["Quick Syncentity"]);
+    await press("Enter");
+    expect(draft.read()).toBe(`see :entity[Quick Sync]{name=${entityId}} `);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["Quick Sync"]);
+    expect(chips()[0]?.getAttribute("data-directive-id")).toBe(entityId);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(lookup).toHaveBeenCalledTimes(3);
+  });
+
+  test("a click picks an answered entity", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("#Qu");
+    await latest().answer([quickSync]);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: /Quick Sync/ }));
+    });
+    expect(draft.read()).toBe(`:entity[Quick Sync]{name=${entityId}} `);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["Quick Sync"]);
+  });
+
+  test("entities of the same name stay apart: each pick keeps its own id", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("#Qu");
+    await latest().answer([quickSync, { ...quickSync, id: otherEntityId }]);
+    expect(options()).toEqual(["Quick Syncentity", "Quick Syncentity"]);
+    await press("ArrowDown");
+    await press("Enter");
+    await type("and #Qu");
+    await latest().answer([quickSync, { ...quickSync, id: otherEntityId }]);
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("option")[0]!);
+    });
+    expect(draft.read()).toBe(
+      `:entity[Quick Sync]{name=${otherEntityId}} and :entity[Quick Sync]{name=${entityId}} `,
+    );
+    expect(
+      chips().map((chip) => chip.getAttribute("data-directive-id")),
+    ).toEqual([otherEntityId, entityId]);
+  });
+
+  test("a late answer for an earlier query is never offered, even once that query is back", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("#A");
+    const firstA = latest();
+    await type("B");
+    const ab = latest();
+    await erase();
+    const secondA = latest();
+    expect([firstA, ab, secondA].map(({ query }) => query)).toEqual([
+      "A",
+      "AB",
+      "A",
+    ]);
+    expect([firstA, ab].map(({ signal }) => signal.aborted)).toEqual([
+      true,
+      true,
+    ]);
+
+    // The host answers the cancelled requests anyway, late.
+    await ab.answer([{ ...quickSync, label: "AB" }]);
+    await firstA.answer([{ ...quickSync, label: "Old A" }]);
+    expect(entityList().textContent).toBe("Searching…");
+
+    await secondA.answer([quickSync]);
+    expect(options()).toEqual(["Quick Syncentity"]);
+  });
+
+  test("an offered answer is gone as soon as the query changes, and not revived when it changes back", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({
+      field: { entities: lookup, children: <OptionsAtCommit /> },
+    });
+    await focusEnd(handle);
+    await type("#A");
+    await latest().answer([quickSync]);
+    expect(options()).toEqual(["Quick Syncentity"]);
+
+    committedOptions.length = 0;
+    await type("B");
+    expect(latest().query).toBe("AB");
+    // No commit offered A's answer for AB, not even before the request for
+    // AB began.
+    expect(committedOptions.flat()).toEqual([]);
+    expect(entityList().textContent).toBe("Searching…");
+
+    await erase();
+    expect(latest().query).toBe("A");
+    expect(committedOptions.flat()).toEqual([]);
+    expect(entityList().textContent).toBe("Searching…");
+  });
+
+  test("Escape cancels the lookup; reopening on the same text asks afresh", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("#Qu");
+    const first = latest();
+    await first.answer([quickSync]);
+    await press("Escape");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(first.signal.aborted).toBe(true);
+    expect(draft.read()).toBe("#Qu");
+
+    // The person puts the caret back at the end of the same text.
+    const asked = lookup.mock.calls.length;
+    await placeCaret(0);
+    expect(lookup).toHaveBeenCalledTimes(asked);
+    await placeCaret(3);
+    expect(lookup).toHaveBeenCalledTimes(asked + 1);
+    const second = latest();
+    expect(second.query).toBe("Qu");
+    expect(entityList().textContent).toBe("Searching…");
+    await second.answer([quickSync]);
+    expect(options()).toEqual(["Quick Syncentity"]);
+  });
+
+  test("a replaced lookup's request is cancelled, and nothing it found or highlighted can be picked", async () => {
+    const before = scriptedLookup();
+    const after = scriptedLookup();
+    const { handle, rerender } = mount({
+      field: { entities: before.lookup, children: <OptionsAtCommit /> },
+    });
+    await focusEnd(handle);
+    await type("#Qu");
+    await before.latest().answer([quickSync]);
+    expect(options()).toEqual(["Quick Syncentity"]);
+
+    committedOptions.length = 0;
+    rerender({ entities: after.lookup, children: <OptionsAtCommit /> });
+    // No commit offered the old lookup's rows under the new one.
+    expect(committedOptions.length).toBeGreaterThan(0);
+    expect(committedOptions.flat()).toEqual([]);
+    // The same query, asked of the new lookup.
+    expect(after.lookup).toHaveBeenCalledOnce();
+    expect(after.latest().query).toBe("Qu");
+    expect(options()).toEqual([]);
+    expect(entityList().textContent).toBe("Searching…");
+    await press("Enter");
+    expect(draft.read()).toBe("#Qu");
+    expect(chips()).toEqual([]);
+
+    // A pending request of a replaced lookup is cancelled, and its late
+    // answer ignored.
+    await type("i");
+    const pending = after.latest();
+    rerender({ entities: before.lookup, children: <OptionsAtCommit /> });
+    expect(pending.signal.aborted).toBe(true);
+    await pending.answer([{ ...quickSync, id: otherEntityId }]);
+    expect(entityList().textContent).toBe("Searching…");
+    await before.latest().answer([quickSync]);
+    expect(options()).toEqual(["Quick Syncentity"]);
+  });
+
+  test("a failed lookup says so and offers nothing; typing and Send keep working", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { send, handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("ask #Qu");
+    await latest().fail();
+    expect(entityList().textContent).toBe("Couldn't search entities");
+    await press("Enter");
+    expect(chips()).toEqual([]);
+
+    await type("x");
+    expect(latest().query).toBe("Qux");
+    expect(entityList().textContent).toBe("Searching…");
+    expect(sendButton().disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(sendButton());
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith({ text: "ask #Qux" });
+  });
+
+  test("a cancelled request is not reported as a failure", async () => {
+    const { lookup, requests } = scriptedLookup({ rejectOnAbort: true });
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("#Q");
+    await type("u");
+    expect(requests[1]?.signal.aborted).toBe(true);
+    // Let the cancelled request's rejection settle.
+    await act(async () => {});
+    expect(entityList().textContent).toBe("Searching…");
+  });
+
+  test("renders and highlight moves that leave the query alone ask nothing more", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle, rerender } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("#Qu");
+    await latest().answer([quickSync, { ...quickSync, id: otherEntityId }]);
+    const asked = lookup.mock.calls.length;
+
+    rerender({ entities: lookup });
+    await press("ArrowDown");
+    const highlighted = entityList().querySelector("[data-highlighted]");
+    expect(highlighted).toBe(screen.getAllByRole("option")[1]);
+    rerender({ entities: lookup });
+    expect(entityList().querySelector("[data-highlighted]")).toBe(highlighted);
+    expect(lookup).toHaveBeenCalledTimes(asked);
+  });
+
+  test("@ is plain text and asks nothing", async () => {
+    const { lookup } = scriptedLookup();
+    const { send, handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("@Quick");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(lookup).not.toHaveBeenCalled();
+    await press("Enter");
+    expect(send).toHaveBeenCalledExactlyOnceWith({ text: "@Quick" });
   });
 });

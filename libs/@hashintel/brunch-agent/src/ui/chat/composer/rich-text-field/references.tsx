@@ -2,17 +2,9 @@ import { ComposerPrimitive } from "@assistant-ui/react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
+import type { TriggerAdapter } from "@assistant-ui/react";
 import type { DirectiveChipProps } from "@assistant-ui/react-lexical";
-import type { ComponentProps } from "react";
-
-/**
- * Where a trigger's items come from: the upstream adapter, and whether an
- * asynchronous one is still resolving.
- */
-export type ReferenceSource = Pick<
-  ComponentProps<typeof ComposerPrimitive.TriggerPopover>,
-  "adapter" | "isLoading"
->;
+import type { ReactNode } from "react";
 
 const popoverStyle = css({
   position: "absolute",
@@ -86,34 +78,38 @@ const emptyStyle = css({
 });
 
 /**
- * One reference trigger: typing `char` offers the source's items, and picking
- * one puts a directive in the draft (upstream's formatter), which the rich
- * input draws as a chip.
+ * One reference trigger: typing `char` offers the adapter's items, and
+ * picking one puts a directive in the draft (upstream's formatter), which the
+ * rich input draws as a chip.
  */
 export const ReferenceTrigger = ({
   char,
   label,
-  source,
+  adapter,
+  emptyStatus = "No matches",
+  children,
 }: {
   char: string;
   /** The list's accessible name. */
   label: string;
-  source: ReferenceSource;
+  adapter: TriggerAdapter;
+  /** What the open list says when it has no items. */
+  emptyStatus?: ReactNode;
+  /** Rendered in the trigger's popover scope, open or closed. */
+  children?: ReactNode;
 }) => (
   <ComposerPrimitive.TriggerPopover
     aria-label={label}
     char={char}
-    adapter={source.adapter}
-    isLoading={source.isLoading}
+    adapter={adapter}
     className={popoverStyle}
   >
     <ComposerPrimitive.TriggerPopover.Directive />
+    {children}
     <ComposerPrimitive.TriggerPopoverItems>
       {(items) =>
         items.length === 0 ? (
-          <span className={emptyStyle}>
-            {source.isLoading ? "Searching…" : "No matches"}
-          </span>
+          <span className={emptyStyle}>{emptyStatus}</span>
         ) : (
           items.map((item, index) => (
             <ComposerPrimitive.TriggerPopoverItem
