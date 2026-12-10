@@ -186,22 +186,24 @@ struct VerifiedSession {
     user_id: UserId,
     /// When Kratos stops accepting the session, [`None`] if Kratos reported no expiry.
     expires_at: Option<OffsetDateTime>,
+    /// The instant the session was checked against `expires_at`.
+    verified_at: OffsetDateTime,
 }
 
 impl VerifiedSession {
-    /// How long the session may be served from the cache, starting at `now`: until `ttl` elapses
-    /// or the session expires, whichever comes first.
-    fn cache_lifetime(&self, ttl: Duration, now: OffsetDateTime) -> Duration {
+    /// How long the session may be served from the cache, starting at verification: until `ttl`
+    /// elapses or the session expires, whichever comes first.
+    fn cache_lifetime(&self, ttl: Duration) -> Duration {
         self.expires_at.map_or(ttl, |expires_at| {
-            // A negative remainder fails the conversion: the session expired after verification.
-            Duration::try_from(expires_at - now)
+            // A negative remainder fails the conversion: the session had expired at verification.
+            Duration::try_from(expires_at - self.verified_at)
                 .map_or(Duration::ZERO, |remaining| remaining.min(ttl))
         })
     }
 }
 
-/// Expires each cached session after its [`VerifiedSession::cache_lifetime`], counted from
-/// insertion. Hits leave the deadline in place.
+/// Expires each cached session after its [`VerifiedSession::cache_lifetime`] as of verification,
+/// counted from insertion. Hits leave the deadline in place.
 struct SessionExpiry {
     ttl: Duration,
 }
@@ -213,7 +215,7 @@ impl Expiry<SessionCacheKey, VerifiedSession> for SessionExpiry {
         value: &VerifiedSession,
         _: std::time::Instant,
     ) -> Option<Duration> {
-        Some(value.cache_lifetime(self.ttl, OffsetDateTime::now_utc()))
+        Some(value.cache_lifetime(self.ttl))
     }
 }
 
@@ -312,10 +314,10 @@ impl SessionCache {
 /// Sessions whose Kratos `expires_at` has passed are rejected.
 ///
 /// With a [`SessionCacheConfig`], verified sessions are served from a bounded cache keyed by
-/// hashed credential for at most the TTL and never past the session's `expires_at`, skipping
-/// Kratos and the principal store, and concurrent requests for one credential share a single
-/// verification. Failures are never cached: requests waiting on a failing verification share its
-/// error, the next request verifies afresh.
+/// hashed credential for at most the TTL and the time the session had left at verification,
+/// skipping Kratos and the principal store, and concurrent requests for one credential share a
+/// single verification. Failures are never cached: requests waiting on a failing verification
+/// share its error, the next request verifies afresh.
 pub struct KratosSessionProvider<R> {
     http_client: Client,
     whoami_url: Url,
@@ -360,11 +362,13 @@ impl<R> KratosSessionProvider<R>
 where
     R: ResolveActor,
 {
-    /// Verifies the credential against Kratos and validates the resulting actor.
+    /// Verifies the credential against Kratos and validates the resulting actor, rejecting a
+    /// session that expired by `now`.
     #[tracing::instrument(level = "debug", skip_all, fields(whoami_url = %self.whoami_url))]
     async fn verify_session(
         &self,
         credential: SessionCredential<'_>,
+        now: OffsetDateTime,
     ) -> Result<(ActorEntityUuid, Option<OffsetDateTime>), Report<AuthenticationError>> {
         let request = match credential {
             SessionCredential::Token(SessionToken(token)) => self
@@ -408,7 +412,7 @@ where
         // Compared against the Graph's clock, so skew between the Graph and Kratos shifts the
         // deadline by the same amount.
         if let Some(expires_at) = whoami.expires_at
-            && expires_at <= OffsetDateTime::now_utc()
+            && expires_at <= now
         {
             return Err(Report::new(AuthenticationError::invalid_session())
                 .attach(format!("whoami reported expires_at = {expires_at}")));
@@ -431,11 +435,13 @@ where
         &self,
         credential: SessionCredential<'_>,
     ) -> Result<VerifiedSession, Report<AuthenticationError>> {
-        let (actor_uuid, expires_at) = self.verify_session(credential).await?;
+        let verified_at = OffsetDateTime::now_utc();
+        let (actor_uuid, expires_at) = self.verify_session(credential, verified_at).await?;
         let user_id = resolve_user_actor(&self.actor_resolver, actor_uuid).await?;
         Ok(VerifiedSession {
             user_id,
             expires_at,
+            verified_at,
         })
     }
 }
@@ -1585,10 +1591,14 @@ mod tests {
         );
     }
 
-    fn verified_session(expires_at: Option<OffsetDateTime>) -> VerifiedSession {
+    fn verified_session(
+        verified_at: OffsetDateTime,
+        expires_at: Option<OffsetDateTime>,
+    ) -> VerifiedSession {
         VerifiedSession {
             user_id: UserId::new(random_actor()),
             expires_at,
+            verified_at,
         }
     }
 
@@ -1601,24 +1611,24 @@ mod tests {
         #[case] expected: Duration,
     ) {
         let now = OffsetDateTime::now_utc();
-        let session = verified_session(expires_in.map(|expires_in| now + expires_in));
+        let session = verified_session(now, expires_in.map(|expires_in| now + expires_in));
 
         assert_eq!(
-            session.cache_lifetime(Duration::from_secs(60), now),
+            session.cache_lifetime(Duration::from_secs(60)),
             expected,
             "the session should be cached until the TTL or its expiry, whichever comes first"
         );
     }
 
     #[test]
-    fn session_expired_since_verification_is_not_cached() {
+    fn session_expired_at_verification_is_not_cached() {
         let now = OffsetDateTime::now_utc();
-        let session = verified_session(Some(now - Duration::from_secs(1)));
+        let session = verified_session(now, Some(now - Duration::from_secs(1)));
 
         assert_eq!(
-            session.cache_lifetime(Duration::from_secs(60), now),
+            session.cache_lifetime(Duration::from_secs(60)),
             Duration::ZERO,
-            "a session that expired after verification should not be served from the cache"
+            "a session that had expired at verification should not be served from the cache"
         );
     }
 
