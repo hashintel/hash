@@ -16,7 +16,18 @@ const getGoogleCloudStorage = () => {
   }
 
   const authClient = getGoogleAuthClient();
-  const storage = new Storage(authClient ? { authClient } : undefined);
+  const storage = new Storage(
+    authClient
+      ? { authClient }
+      : {
+          /**
+           * The default auth interceptors log full token responses when
+           * `GOOGLE_SDK_NODE_LOGGING` enables the `auth` logger, which includes
+           * the access tokens refreshed from Application Default Credentials.
+           */
+          clientOptions: { useAuthRequestParameters: false },
+        },
+  );
   _googleCloudStorage = storage;
 
   return storage;
