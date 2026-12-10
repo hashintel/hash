@@ -17,7 +17,8 @@
     "start": "NODE_ENV=production NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=2048\" tsx ./src/main.ts",
     "start:healthcheck": "wait-on --timeout 1200000 http-get://localhost:4300/health",
     "start:test": "NODE_ENV=test NODE_OPTIONS=--max-old-space-size=2048 tsx ./dist/main.js",
-    "start:test:healthcheck": "wait-on --timeout 600000 http-get://localhost:4300/health"
+    "start:test:healthcheck": "wait-on --timeout 600000 http-get://localhost:4300/health",
+    "test:unit": "vitest --run"
   },
   "dependencies": {
     "@blockprotocol/graph": "workspace:*",
@@ -50,9 +51,11 @@
     "@tsconfig/bases": "catalog:",
     "@types/dotenv-flow": "3.3.3",
     "@types/node": "catalog:",
+    "@vitest/coverage-istanbul": "catalog:",
     "eslint": "9.39.4",
     "rimraf": "6.1.4",
     "typescript": "catalog:",
+    "vitest": "catalog:",
     "wait-on": "9.0.1"
   }
 }
