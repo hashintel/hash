@@ -3,6 +3,7 @@ import {
   getKindSources,
 } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
+import { getTypeArgument } from "@local/hash-isomorphic-utils/flows/types";
 
 import { generateActionSubnetName } from "../../flow-net-keys.js";
 
@@ -116,12 +117,15 @@ export const indexFlowSteps = (flowDefinition: FlowDefinition) => {
   };
 
   /**
-   * The kinds a step's subnet is typed by, for an action with derived kinds: the kind connected to
-   * each input a `kindFrom` names. Empty for any other action.
+   * The kinds a step's subnet is typed by, for an action with derived kinds or type parameters: the kind
+   * connected to each input a `kindFrom` names, and the kind the step gives each type parameter. Empty for
+   * any other action.
    */
-  const getResolvedKinds = (step: ActionStepDefinition) =>
-    Object.fromEntries(
-      [...getKindSources(getActionDefinition(step)).keys()].map((inputName) => {
+  const getResolvedKinds = (step: ActionStepDefinition) => {
+    const actionDefinition = getActionDefinition(step);
+
+    return Object.fromEntries<PayloadKind>([
+      ...[...getKindSources(actionDefinition).keys()].map((inputName) => {
         const kind = shapes.getInputKind(step.stepId, inputName);
 
         if (!kind) {
@@ -130,9 +134,27 @@ export const indexFlowSteps = (flowDefinition: FlowDefinition) => {
           );
         }
 
-        return [inputName, kind];
+        return [inputName, kind] as const;
       }),
-    );
+      ...Object.keys(actionDefinition.typeParameters ?? {}).map(
+        (typeParameter) => {
+          const kind = getTypeArgument(
+            actionDefinition.typeParameters,
+            step.typeArguments,
+            typeParameter,
+          );
+
+          if (!kind) {
+            throw new Error(
+              `Step "${step.stepId}" doesn't give type parameter "${typeParameter}" a kind it allows`,
+            );
+          }
+
+          return [typeParameter, kind] as const;
+        },
+      ),
+    ]);
+  };
 
   const getSubnetName = (step: ActionStepDefinition) =>
     generateActionSubnetName(step.actionDefinitionId, getResolvedKinds(step));
