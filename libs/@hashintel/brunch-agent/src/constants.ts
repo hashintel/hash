@@ -61,6 +61,8 @@ export const brunchTools = {
  */
 export const brunchSignals = {
   ledgerComments: "brunch.ledger-comments",
+  /** The host's list, at the end of a turn, of net changes no reflection names. */
+  unexplainedChanges: "brunch.unexplained-changes",
 } as const;
 
 /**

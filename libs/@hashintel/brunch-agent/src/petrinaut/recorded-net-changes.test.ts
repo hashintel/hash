@@ -1,0 +1,577 @@
+import { expect, test } from "vitest";
+
+import { generatedArcId } from "./net-element-ids";
+import { recordedNetChanges } from "./recorded-net-changes";
+
+import type { LedgerHistoryMessage } from "../ledger/commits";
+
+const place = (id: string, name: string, extra: object = {}) => ({
+  id,
+  name,
+  colorId: null,
+  dynamicsEnabled: false,
+  ...extra,
+});
+const transition = (
+  id: string,
+  name: string,
+  arcs: { inputs?: string[]; outputs?: string[] } = {},
+  extra: object = {},
+) => ({
+  id,
+  name,
+  inputArcs: (arcs.inputs ?? []).map((placeId) => ({
+    endpoint: { kind: "place", placeId },
+    weight: 1,
+    type: "standard",
+  })),
+  outputArcs: (arcs.outputs ?? []).map((placeId) => ({
+    endpoint: { kind: "place", placeId },
+    weight: 1,
+  })),
+  lambdaType: "predicate",
+  lambdaCode: "return true;",
+  transitionKernelCode: "",
+  ...extra,
+});
+const net = (items: object = {}) => ({
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+  ...items,
+});
+const user = (id: string, text: string): LedgerHistoryMessage => ({
+  id,
+  role: "user",
+  purpose: "user",
+  parts: [{ type: "text", text }],
+});
+const assistant = (
+  id: string,
+  parts: readonly unknown[],
+): LedgerHistoryMessage => ({
+  id,
+  role: "assistant",
+  purpose: "assistant",
+  parts,
+});
+const read = (
+  toolCallId: string,
+  revision: string,
+  definition: object,
+  toolName = "getLatestNetDefinition",
+) => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId,
+  state: "output-available",
+  input: {},
+  output: {
+    brunchBrowserResult: true,
+    output: { title: "Net", definition },
+    metadata: { documentRevision: { before: revision } },
+  },
+});
+const change = (
+  toolCallId: string,
+  toolName: string,
+  input: object,
+  revisions: { before: string; after: string },
+  readBack: object,
+) => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId,
+  state: "output-available",
+  input,
+  output: {
+    brunchBrowserResult: true,
+    output: { applied: true, title: toolName },
+    metadata: { documentRevision: revisions, readBack },
+  },
+});
+
+const arcId = (
+  transitionId: string,
+  arcDirection: "input" | "output",
+  placeId: string,
+) => generatedArcId({ transitionId, arcDirection, placeId });
+
+test("adds, updates and removes of a place and a transition each give their element", () => {
+  const steps = [
+    net({ places: [place("queue", "Queue")] }),
+    net({ places: [place("queue", "Waiting queue")] }),
+    net({
+      places: [place("queue", "Waiting queue")],
+      transitions: [transition("serve", "Serve")],
+    }),
+    net({
+      places: [place("queue", "Waiting queue")],
+      transitions: [transition("serve", "Serve customer")],
+    }),
+    net({ places: [place("queue", "Waiting queue")] }),
+    net(),
+  ];
+  const tools = [
+    "addPlace",
+    "updatePlace",
+    "addTransition",
+    "updateTransition",
+    "removeTransition",
+    "removePlace",
+  ];
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Model the queue."),
+      assistant("assistant-1", [
+        read("read", "r0", net()),
+        ...steps.map((readBack, index) =>
+          change(
+            `call-${index}`,
+            tools[index] ?? "",
+            {},
+            { before: `r${index}`, after: `r${index + 1}` },
+            readBack,
+          ),
+        ),
+      ]),
+    ],
+  });
+  expect(
+    changes.map(({ element, change: kind, name, toolCallId, operation }) => [
+      toolCallId,
+      operation,
+      element?.kind,
+      element?.id,
+      kind,
+      name,
+    ]),
+  ).toEqual([
+    ["call-0", "addPlace", "place", "queue", "added", "Queue"],
+    ["call-1", "updatePlace", "place", "queue", "updated", "Waiting queue"],
+    ["call-2", "addTransition", "transition", "serve", "added", "Serve"],
+    [
+      "call-3",
+      "updateTransition",
+      "transition",
+      "serve",
+      "updated",
+      "Serve customer",
+    ],
+    [
+      "call-4",
+      "removeTransition",
+      "transition",
+      "serve",
+      "removed",
+      "Serve customer",
+    ],
+    ["call-5", "removePlace", "place", "queue", "removed", "Waiting queue"],
+  ]);
+  expect(changes.map(({ revision }) => revision)).toEqual([
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5",
+    "r6",
+  ]);
+});
+
+test("a transition added with arcs gives the transition and each arc, the arcs under it", () => {
+  const before = net({
+    places: [place("queue", "Queue"), place("done", "Done")],
+  });
+  const after = net({
+    places: [place("queue", "Queue"), place("done", "Done")],
+    transitions: [
+      transition("serve", "Serve", { inputs: ["queue"], outputs: ["done"] }),
+    ],
+  });
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Serve the queue."),
+      assistant("assistant-1", [
+        read("read", "r1", before),
+        change(
+          "add",
+          "addTransition",
+          {},
+          { before: "r1", after: "r2" },
+          after,
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toMatchObject([
+    { element: { kind: "transition", id: "serve" }, change: "added" },
+    {
+      element: { kind: "arc", id: arcId("serve", "input", "queue") },
+      parent: { kind: "transition", id: "serve", name: "Serve" },
+      change: "added",
+    },
+    {
+      element: { kind: "arc", id: arcId("serve", "output", "done") },
+      parent: { kind: "transition", id: "serve" },
+      change: "added",
+    },
+  ]);
+  expect(changes).toHaveLength(3);
+});
+
+test("an arc added to an existing transition gives the arc alone, with its transition as parent", () => {
+  const places = [place("queue", "Queue")];
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Connect the queue."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          net({ places, transitions: [transition("serve", "Serve")] }),
+        ),
+        change(
+          "arc",
+          "addArc",
+          {},
+          { before: "r1", after: "r2" },
+          net({
+            places,
+            transitions: [transition("serve", "Serve", { inputs: ["queue"] })],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    expect.objectContaining({
+      element: { kind: "arc", id: arcId("serve", "input", "queue") },
+      parent: { kind: "transition", id: "serve", name: "Serve" },
+      change: "added",
+      operation: "addArc",
+    }),
+  ]);
+});
+
+test("removing a place gives the place and each arc the removal took with it", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Drop the queue."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          net({
+            places: [place("queue", "Queue"), place("done", "Done")],
+            transitions: [
+              transition("serve", "Serve", {
+                inputs: ["queue"],
+                outputs: ["done"],
+              }),
+              transition("leave", "Leave", { inputs: ["queue"] }),
+            ],
+          }),
+        ),
+        change(
+          "remove",
+          "removePlace",
+          { placeId: "queue" },
+          { before: "r1", after: "r2" },
+          net({
+            places: [place("done", "Done")],
+            transitions: [
+              transition("serve", "Serve", { outputs: ["done"] }),
+              transition("leave", "Leave"),
+            ],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(
+    changes.map(({ element, change: kind }) => [
+      element?.kind,
+      element?.id,
+      kind,
+    ]),
+  ).toEqual([
+    ["place", "queue", "removed"],
+    ["arc", arcId("serve", "input", "queue"), "removed"],
+    ["arc", arcId("leave", "input", "queue"), "removed"],
+  ]);
+});
+
+test("a change inside a component gives the component's element, not the component", () => {
+  const component = (places: object[]) => ({
+    id: "desk",
+    name: "Desk",
+    places,
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+  });
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Every desk has a tray."),
+      assistant("assistant-1", [
+        read("read", "r1", net({ components: [component([])] })),
+        change(
+          "tray",
+          "addPlace",
+          { targetComponentId: "desk" },
+          { before: "r1", after: "r2" },
+          net({ components: [component([place("tray", "Tray")])] }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    expect.objectContaining({
+      element: { kind: "place", id: "tray" },
+      change: "added",
+    }),
+  ]);
+});
+
+test("a type element gives the type element with its type as parent, not the type", () => {
+  const type = (elements: object[]) => ({
+    id: "order",
+    name: "Order",
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements,
+  });
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Orders carry a size."),
+      assistant("assistant-1", [
+        read("read", "r1", net({ types: [type([])] })),
+        change(
+          "size",
+          "addTypeElement",
+          {},
+          { before: "r1", after: "r2" },
+          net({
+            types: [type([{ elementId: "size", name: "size", type: "real" }])],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    expect.objectContaining({
+      element: { kind: "typeElement", id: "size" },
+      parent: { kind: "type", id: "order", name: "Order" },
+      change: "added",
+    }),
+  ]);
+});
+
+test("a position-only change gives nothing, and a full definition read is compared without its positions", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Tidy the layout."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          net({ places: [place("queue", "Queue", { x: 0, y: 0 })] }),
+        ),
+        change(
+          "move",
+          "updatePlacePosition",
+          { placeId: "queue", x: 10, y: 10 },
+          { before: "r1", after: "r2" },
+          net({ places: [place("queue", "Queue")] }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([]);
+});
+
+test("blocked, unchanged and failed calls give nothing", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Add a queue."),
+      assistant("assistant-1", [
+        read("read", "r1", net()),
+        {
+          type: "dynamic-tool",
+          toolName: "addPlace",
+          toolCallId: "blocked",
+          state: "output-available",
+          input: {},
+          output: {
+            brunchBrowserResult: true,
+            output: { applied: false, blocked: "approval", reason: "Declined" },
+            metadata: { documentRevision: { before: "r1" } },
+          },
+        },
+        {
+          type: "dynamic-tool",
+          toolName: "addPlace",
+          toolCallId: "unchanged",
+          state: "output-available",
+          input: {},
+          output: {
+            brunchBrowserResult: true,
+            output: { applied: false, reason: "Unchanged" },
+            metadata: { documentRevision: { before: "r1" } },
+          },
+        },
+        {
+          type: "dynamic-tool",
+          toolName: "addPlace",
+          toolCallId: "failed",
+          state: "output-error",
+          input: {},
+          errorText: "The browser result failed.",
+        },
+      ]),
+    ],
+  });
+  expect(changes).toEqual([]);
+});
+
+test("a change whose starting net no earlier result carries is one entry with no element", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Add a queue."),
+      assistant("assistant-1", [
+        change(
+          "add",
+          "addPlace",
+          { id: "queue", name: "Queue" },
+          { before: "r1", after: "r2" },
+          net({ places: [place("queue", "Queue")] }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    {
+      toolCallId: "add",
+      operation: "addPlace",
+      revision: "r2",
+      turn: { id: "user-1", excerpt: "Add a queue." },
+    },
+  ]);
+});
+
+test("each change carries the turn its user message opened", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Add a queue."),
+      assistant("assistant-1", [
+        read("read", "r1", net()),
+        change(
+          "add",
+          "addPlace",
+          {},
+          { before: "r1", after: "r2" },
+          net({ places: [place("queue", "Queue")] }),
+        ),
+      ]),
+      user("user-2", "And a desk."),
+      assistant("assistant-2", [
+        change(
+          "desk",
+          "addPlace",
+          {},
+          { before: "r2", after: "r3" },
+          net({ places: [place("queue", "Queue"), place("desk", "Desk")] }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes.map(({ toolCallId, turn }) => [toolCallId, turn])).toEqual([
+    ["add", { id: "user-1", excerpt: "Add a queue." }],
+    ["desk", { id: "user-2", excerpt: "And a desk." }],
+  ]);
+});
+
+test("an outline read as the net before is compared at the outline's level", () => {
+  const outline = net({
+    transitions: [
+      {
+        id: "serve",
+        name: "Serve",
+        inputArcs: [],
+        outputArcs: [],
+        lambdaType: "predicate",
+      },
+    ],
+  });
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Serve faster."),
+      assistant("assistant-1", [
+        read("read", "r1", outline, "readNetOutline"),
+        change(
+          "code",
+          "updateTransition",
+          {},
+          { before: "r1", after: "r2" },
+          net({
+            transitions: [
+              transition("serve", "Serve", {}, { lambdaCode: "return 2;" }),
+            ],
+          }),
+        ),
+        change(
+          "rename",
+          "updateTransition",
+          {},
+          { before: "r2", after: "r3" },
+          net({
+            transitions: [
+              transition("serve", "Serve now", {}, { lambdaCode: "return 2;" }),
+            ],
+          }),
+        ),
+      ]),
+    ],
+  });
+  // The code change is not visible against the outline; the rename after it is.
+  expect(
+    changes.map(({ toolCallId, element, change: kind }) => [
+      toolCallId,
+      element?.id,
+      kind,
+    ]),
+  ).toEqual([["rename", "serve", "updated"]]);
+});
+
+test("an edit to a description, which moves no revision, is not credited to the next change", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Describe the queue, then add a desk."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          net({ places: [place("queue", "Queue", { description: "Old" })] }),
+        ),
+        change(
+          "desk",
+          "addPlace",
+          {},
+          { before: "r1", after: "r2" },
+          net({
+            places: [
+              place("queue", "Queue", { description: "New" }),
+              place("desk", "Desk"),
+            ],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(
+    changes.map(({ element, change: kind }) => [element?.id, kind]),
+  ).toEqual([["desk", "added"]]);
+});
