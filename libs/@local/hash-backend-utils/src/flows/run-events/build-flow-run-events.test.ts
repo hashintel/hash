@@ -923,6 +923,27 @@ describe("buildFlowRunEvents", () => {
     ]);
   });
 
+  it("reports the answer to a decision that the workflow gave its step, and no other", () => {
+    /*
+     * The run's decision got five answers: one with no data, one from someone it didn't ask, one that isn't one of
+     * its choices, then `rejected` and `approved` from its two assignees. The step's message is the answer the
+     * workflow gave it.
+     */
+    const events = buildFlowRunEvents(loadFixture("decision-request").history);
+    const firstAccepted = "rejected by 00000000-0000-4000-8000-0000000000a1";
+
+    expect(
+      events.flatMap((event) =>
+        event.kind === "inputResolved" && event.response.type === "decision"
+          ? `${event.response.data.choice} by ${event.response.resolvedBy}`
+          : [],
+      ),
+    ).toStrictEqual([firstAccepted]);
+    expect(
+      events.find((event) => event.kind === "attemptSucceeded"),
+    ).toMatchObject({ message: firstAccepted });
+  });
+
   it("reports each progress log, with the attempt that logged it", () => {
     expectEvents("progress-logs", [
       runStartedWithPrompt,
