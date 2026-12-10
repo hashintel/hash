@@ -2,8 +2,6 @@ import { type AddressInfo, createServer } from "node:net";
 
 import { createOpenTelemetryInstrumentation } from "@flue/opentelemetry";
 import {
-  type MeterProvider,
-  metrics,
   type Span,
   type SpanOptions,
   trace,
@@ -14,7 +12,6 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   createBrunchTelemetryInstrumentation,
   errorCode,
-  flushBrunchTelemetry,
   probeCollector,
   recordOperationalFailure,
   withReachableCollector,
@@ -32,7 +29,6 @@ const setupWith = (shutdown: () => Promise<void>): OpenTelemetrySetup =>
 
 afterEach(() => {
   trace.disable();
-  metrics.disable();
 });
 
 test("production requires a HASH collector endpoint", () => {
@@ -236,30 +232,25 @@ test("reads machine codes from Node, TLS, and pg errors only", () => {
   expect(errorCode("not an error")).toBe(undefined);
 });
 
-test("flushes registered spans and metrics without shutting their providers down", async () => {
-  const flushed: string[] = [];
-  const shutdown = vi.fn<() => Promise<void>>();
-  trace.setGlobalTracerProvider({
-    getTracer: () => trace.getTracer("unused"),
-    forceFlush: async () => {
-      flushed.push("spans");
+test("flushes the shared setup's exporters without shutting them down", async () => {
+  const shutdown = vi.fn<() => Promise<void>>(async () => undefined);
+  const flush = vi.fn<() => Promise<void>>(async () => undefined);
+  const instrumentation = createBrunchTelemetryInstrumentation(
+    { HASH_OTLP_ENDPOINT: collectorEndpoint },
+    {
+      createFlueInstrumentation: () =>
+        createOpenTelemetryInstrumentation({ content: false }),
+      registerOpenTelemetry: () =>
+        ({
+          endpoint: collectorEndpoint,
+          shutdown,
+          flush,
+        }) as unknown as OpenTelemetrySetup,
     },
-    shutdown,
-  } as TracerProvider);
-  metrics.setGlobalMeterProvider({
-    getMeter: () => metrics.getMeter("unused"),
-    forceFlush: async () => {
-      flushed.push("metrics");
-    },
-    shutdown,
-  } as MeterProvider);
+  );
 
-  await flushBrunchTelemetry();
+  await instrumentation.flush();
 
-  expect(flushed.sort()).toEqual(["metrics", "spans"]);
+  expect(flush).toHaveBeenCalledOnce();
   expect(shutdown).not.toHaveBeenCalled();
-});
-
-test("flushing without registered providers does nothing", async () => {
-  await expect(flushBrunchTelemetry()).resolves.toBeUndefined();
 });
