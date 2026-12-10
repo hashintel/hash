@@ -1,5 +1,6 @@
 import { brunchTools, petrinautUserMessageText } from "@hashintel/brunch-agent";
 
+import { reasoningMsWithin } from "../../../src/server/observe-turn-chronology.ts";
 import {
   requestedModelOf,
   turnErrorOf,
@@ -132,7 +133,7 @@ export interface PacketStep {
   readonly restBeforeOutputMs: number;
   /**
    * Every reasoning block in the step, summed, including blocks after output
-   * began; a block never completed is left out.
+   * began, measured by `reasoningMsWithin`.
    */
   readonly reasoningSummaryMs: number;
   readonly textMs: number;
@@ -453,30 +454,6 @@ const distributionOf = (values: readonly number[]): Distribution => {
   return { median: rank(0.5), p90: rank(0.9), max: sorted.at(-1) ?? null };
 };
 
-/**
- * Time inside reasoning blocks between `from` and `until`, counting a block
- * still open as running to `until`. A message's blocks are sequential, so
- * their times are summed, and the sum never exceeds the span.
- */
-const reasoningWithin = (
-  blocks: readonly { startedAt: number; completedAt: number | null }[],
-  from: number,
-  until: number,
-): number =>
-  Math.min(
-    until - from,
-    blocks.reduce(
-      (total, block) =>
-        total +
-        Math.max(
-          0,
-          Math.min(until, block.completedAt ?? until) -
-            Math.max(from, block.startedAt),
-        ),
-      0,
-    ),
-  );
-
 type TimelineEntry =
   | { readonly at: number; readonly kind: "activation"; readonly name: string }
   | { readonly at: number; readonly kind: "compaction" };
@@ -501,11 +478,15 @@ interface MutableStep {
   completedAt: number | null;
   toolsCommittedAt: number | null;
   firstTextAt: number | null;
-  reasoningSummaryMs: number;
-  /** Reasoning blocks by start, with their end; null while still open. */
-  reasoningBlocks: { startedAt: number; completedAt: number | null }[];
+  /** Reasoning blocks in start order, with the block id that ends each. */
+  reasoningBlocks: {
+    readonly blockId: string;
+    readonly startedAt: number;
+    completedAt: number | null;
+  }[];
   textMs: number;
-  openBlocks: Map<string, number>;
+  /** Start times of text blocks not yet completed, by block id. */
+  openTextBlocks: Map<string, number>;
   toolCalls: MutableToolCall[];
   usage: Usage;
 }
@@ -554,44 +535,39 @@ const buildExchange = (
           completedAt: null,
           toolsCommittedAt: null,
           firstTextAt: null,
-          reasoningSummaryMs: 0,
           reasoningBlocks: [],
           textMs: 0,
-          openBlocks: new Map(),
+          openTextBlocks: new Map(),
           toolCalls: [],
           usage: zeroUsage,
         });
         break;
       case "assistant_reasoning_started":
+        current?.reasoningBlocks.push({
+          blockId,
+          startedAt: event.at,
+          completedAt: null,
+        });
+        break;
+      case "assistant_reasoning_completed": {
+        const block = current?.reasoningBlocks.findLast(
+          (candidate) =>
+            candidate.blockId === blockId && candidate.completedAt === null,
+        );
+        if (block) block.completedAt = event.at;
+        break;
+      }
       case "assistant_text_started":
-        current?.openBlocks.set(blockId, event.at);
-        if (event.type === "assistant_reasoning_started" && current) {
-          current.reasoningBlocks.push({
-            startedAt: event.at,
-            completedAt: null,
-          });
-        }
-        if (event.type === "assistant_text_started" && current) {
+        current?.openTextBlocks.set(blockId, event.at);
+        if (current) {
           current.firstTextAt ??= event.at;
           firstTextAt ??= event.at;
         }
         break;
-      case "assistant_reasoning_completed":
       case "assistant_text_completed": {
-        const startedAt = current?.openBlocks.get(blockId);
-        if (current && startedAt !== undefined) {
-          if (event.type === "assistant_text_completed")
-            current.textMs += event.at - startedAt;
-          else {
-            current.reasoningSummaryMs += event.at - startedAt;
-            const block = current.reasoningBlocks.find(
-              (candidate) =>
-                candidate.startedAt === startedAt &&
-                candidate.completedAt === null,
-            );
-            if (block) block.completedAt = event.at;
-          }
-        }
+        const startedAt = current?.openTextBlocks.get(blockId);
+        if (current && startedAt !== undefined)
+          current.textMs += event.at - startedAt;
         break;
       }
       case "assistant_tool_call": {
@@ -708,7 +684,7 @@ const buildExchange = (
       ),
     ];
     const beforeOutputMs = Math.min(durationMs, ...firstOutputOffsets);
-    const reasoningBeforeOutputMs = reasoningWithin(
+    const reasoningBeforeOutputMs = reasoningMsWithin(
       step.reasoningBlocks,
       step.requestStartAt,
       step.requestStartAt + beforeOutputMs,
@@ -719,7 +695,11 @@ const buildExchange = (
       beforeOutputMs,
       reasoningBeforeOutputMs,
       restBeforeOutputMs: beforeOutputMs - reasoningBeforeOutputMs,
-      reasoningSummaryMs: step.reasoningSummaryMs,
+      reasoningSummaryMs: reasoningMsWithin(
+        step.reasoningBlocks,
+        step.requestStartAt,
+        completedAt,
+      ),
       textMs: step.textMs,
       argumentStreamingMs:
         turn === undefined

@@ -114,14 +114,8 @@ const chronology: LoggedSubmissionChronology = {
       error: null,
       inputTokens: 3,
       cacheReadTokens: null,
-      cacheWriteTokens: null,
       outputTokens: 200,
-      reasoningTokens: null,
-      costEstimateUsd: null,
-      reasoningBlocks: null,
-      reasoningMs: null,
-      firstTextDeltaMs: null,
-      lastTextDeltaMs: null,
+      stepTiming: null,
       toolCalls: [
         {
           toolCallId: "call-place",
@@ -573,14 +567,8 @@ const chronologyTurn = (
   error: null,
   inputTokens: null,
   cacheReadTokens: null,
-  cacheWriteTokens: null,
   outputTokens: null,
-  reasoningTokens: null,
-  costEstimateUsd: null,
-  reasoningBlocks: null,
-  reasoningMs: null,
-  firstTextDeltaMs: null,
-  lastTextDeltaMs: null,
+  stepTiming: null,
   toolCalls: toolCalls.map((call) => ({
     ...call,
     toolName: "addPlace",
@@ -767,14 +755,30 @@ test("a reasoning block still open when output starts counts only up to the outp
   });
 });
 
-test("a reasoning block still open when the step is cut off counts up to the cut", () => {
+test("a reasoning block still open when the step is cut off counts up to the cut, in the wait and the whole-step total alike", () => {
   const step = singleStepPacket([["assistant_reasoning_started", 4_000, "r1"]]);
 
   expect(step).toMatchObject({
     cutOffIn: "message",
     beforeOutputMs: 10_000,
+    reasoningSummaryMs: 6_000,
     reasoningBeforeOutputMs: 6_000,
     restBeforeOutputMs: 4_000,
+  });
+});
+
+test("a reasoning block never completed in a step that completed counts to the step's end, as the server's chronology counts it", () => {
+  const step = singleStepPacket([
+    ["assistant_text_started", 1_000, "x1"],
+    ["assistant_text_completed", 2_000, "x1"],
+    ["assistant_reasoning_started", 3_000, "r1"],
+    ["assistant_message_completed", 7_000],
+  ]);
+
+  expect(step).toMatchObject({
+    cutOffIn: null,
+    reasoningSummaryMs: 4_000,
+    reasoningBeforeOutputMs: 0,
   });
 });
 

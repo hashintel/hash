@@ -81,7 +81,7 @@ type TurnChronology = {
   readonly reasoningTokens: number | null;
   /** Pi's catalogue estimate for the step (USD for built-in models), not an invoiced amount. */
   readonly costEstimateUsd: number | null;
-  /** Reasoning blocks in the step and their summed time; a block still open is counted until the step ended. */
+  /** Reasoning blocks in the step and their time, measured by {@link reasoningMsWithin}. */
   readonly reasoningBlocks: number;
   readonly reasoningMs: number;
   /** Milliseconds from `turn_start` to the reply text's first and last delta; null without text. */
@@ -104,6 +104,39 @@ export type SubmissionChronology = {
   >["outcome"];
   readonly turns: readonly TurnChronology[];
 };
+
+/** A reasoning block's start and, once it completed, its end. */
+type ReasoningBlock = {
+  readonly startedAt: number;
+  readonly completedAt: number | null;
+};
+
+/**
+ * Time inside reasoning blocks between `from` and `until`, both within one
+ * step. A block that never completed counts as running until the step ended,
+ * so inside any window that ends by then it runs to `until`. Every report of
+ * reasoning time measures through this one rule: the server's chronology line,
+ * and the run packet's whole-step and before-output figures. A step's blocks
+ * are sequential, so the sum never exceeds the window.
+ */
+export const reasoningMsWithin = (
+  blocks: readonly ReasoningBlock[],
+  from: number,
+  until: number,
+): number =>
+  Math.min(
+    until - from,
+    blocks.reduce(
+      (total, block) =>
+        total +
+        Math.max(
+          0,
+          Math.min(until, block.completedAt ?? until) -
+            Math.max(from, block.startedAt),
+        ),
+      0,
+    ),
+  );
 
 type ToolCallState = {
   toolCallId: string;
@@ -133,10 +166,12 @@ type TurnState = {
   outputTokens: number | null;
   reasoningTokens: number | null;
   costEstimateUsd: number | null;
-  /** Start times of reasoning blocks not yet ended, by content index. */
-  openReasoning: Map<number | undefined, number>;
-  reasoningBlocks: number;
-  reasoningMs: number;
+  /** Reasoning blocks in start order, with the content index that ends each. */
+  reasoningBlocks: {
+    contentIndex: number | undefined;
+    startedAt: number;
+    completedAt: number | null;
+  }[];
   firstTextAt: number | null;
   lastTextAt: number | null;
   requestShape: RequestShape | null;
@@ -180,10 +215,11 @@ const finishTurn = (turn: TurnState, terminalAt: number): TurnChronology => {
     outputTokens: turn.outputTokens,
     reasoningTokens: turn.reasoningTokens,
     costEstimateUsd: turn.costEstimateUsd,
-    reasoningBlocks: turn.reasoningBlocks + turn.openReasoning.size,
-    reasoningMs: [...turn.openReasoning.values()].reduce(
-      (total, startedAt) => total + (endedAt - startedAt),
-      turn.reasoningMs,
+    reasoningBlocks: turn.reasoningBlocks.length,
+    reasoningMs: reasoningMsWithin(
+      turn.reasoningBlocks,
+      turn.startedAt,
+      endedAt,
     ),
     firstTextDeltaMs: offset(turn.firstTextAt),
     lastTextDeltaMs: offset(turn.lastTextAt),
@@ -270,9 +306,7 @@ export const createTurnChronologyObserver = (
               outputTokens: null,
               reasoningTokens: null,
               costEstimateUsd: null,
-              openReasoning: new Map(),
-              reasoningBlocks: 0,
-              reasoningMs: 0,
+              reasoningBlocks: [],
               firstTextAt: null,
               lastTextAt: null,
               requestShape: null,
@@ -314,16 +348,21 @@ export const createTurnChronologyObserver = (
           return;
         case "thinking_start": {
           const turn = markFirstEvent(submissionId, event.turnId, at);
-          turn?.openReasoning.set(event.contentIndex, at);
+          turn?.reasoningBlocks.push({
+            contentIndex: event.contentIndex,
+            startedAt: at,
+            completedAt: null,
+          });
           return;
         }
         case "thinking_end": {
           const turn = markFirstEvent(submissionId, event.turnId, at);
-          const startedAt = turn?.openReasoning.get(event.contentIndex);
-          if (!turn || startedAt === undefined) return;
-          turn.openReasoning.delete(event.contentIndex);
-          turn.reasoningBlocks += 1;
-          turn.reasoningMs += at - startedAt;
+          const block = turn?.reasoningBlocks.findLast(
+            (candidate) =>
+              candidate.contentIndex === event.contentIndex &&
+              candidate.completedAt === null,
+          );
+          if (block) block.completedAt = at;
           return;
         }
         case "text_delta": {
@@ -360,12 +399,6 @@ export const createTurnChronologyObserver = (
           const turn = turnOf(submissionId, event.turnId);
           if (!turn) return;
           turn.endedAt = at;
-          // A reasoning block the step ended inside counts until the step's end.
-          for (const startedAt of turn.openReasoning.values()) {
-            turn.reasoningBlocks += 1;
-            turn.reasoningMs += at - startedAt;
-          }
-          turn.openReasoning.clear();
           turn.isError = event.isError;
           turn.responseModel = event.response.responseModel ?? null;
           const cause = event.response.error ?? event.errorInfo;
