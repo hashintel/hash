@@ -217,7 +217,7 @@ fn ontology_table(rows: u64) -> IdentityTable<OntologyRowId, ArchivedOntologyTyp
 /// Assigns each node row one direct type, alternating between the two node types.
 fn node_types(nodes: u64) -> IdVec<NodeRowId, SmallVec<OntologyRowId, 2>> {
     (0..nodes)
-        .map(|row| SmallVec::from_buf_and_len([OntologyRowId::new(row & 1), LINK_TYPE], 1))
+        .map(|row| SmallVec::inline_with_length([OntologyRowId::new(row & 1), LINK_TYPE], 1))
         .collect()
 }
 

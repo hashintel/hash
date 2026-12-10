@@ -13,17 +13,22 @@ use hash_graph_store::{
 };
 use hash_middleware::{authentication::AuthenticationMetrics, rate_limit::RateLimiters};
 use hash_temporal_client::TemporalClient;
+use http::{
+    HeaderName,
+    header::{AUTHORIZATION, COOKIE},
+};
 use opentelemetry::metrics::Meter;
 use sentry::integrations::tower::{NewSentryLayer, SentryHttpLayer};
 use tower::ServiceBuilder;
+use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
 use type_system::ontology::json_schema::DomainValidator;
 
 use super::{
-    ApiState, PublicApiConfig,
+    ApiState, CompilerState, PublicApiConfig,
     authentication::{self, api_token::ApiTokenRejection},
     cors::CorsConfig,
     documentation,
-    legacy::{self, ApiConfig, QueryLogger, RestApiStore, entity::ClusteringContext, hashql},
+    legacy::{self, ApiConfig, QueryLogger, RestApiStore, entity::ClusteringContext},
     middleware::{self, Middleware},
     probe, rate_limit, telemetry,
 };
@@ -42,7 +47,7 @@ pub struct Dependencies<S> {
     pub rate_limit: rate_limit::RateLimitConfig,
     pub cors: CorsConfig,
     pub meter: Meter,
-    pub compiler: Arc<hashql::CompilerContext>,
+    pub compiler: Arc<CompilerState>,
     pub filter_protection: Arc<PropertyProtectionFilterConfig<'static>>,
     pub clustering: Arc<ClusteringContext>,
 }
@@ -95,7 +100,10 @@ where
         Arc::clone(&dependencies.store),
         dependencies.temporal_client.clone(),
         dependencies.public_api_config,
+        dependencies.compiler,
+        dependencies.filter_protection,
     );
+
     let apis = super::apis::<S>()
         .map(|api| api.with_state(state.clone()))
         .collect::<Vec<_>>();
@@ -110,8 +118,6 @@ where
         .layer(Extension(dependencies.domain_regex))
         .layer(Extension(dependencies.api_config))
         .layer(Extension(dependencies.api_tokens))
-        .layer(Extension(dependencies.compiler))
-        .layer(Extension(dependencies.filter_protection))
         .layer(Extension(dependencies.clustering));
     if let Some(query_logger) = dependencies.query_logger {
         legacy_routes = legacy_routes.layer(Extension(query_logger));
@@ -119,11 +125,24 @@ where
 
     // The tracing layer sits inside the Sentry layers: the errors it logs reach Sentry through the
     // request's hub, which attaches the request to them.
+    //
+    // The headers that carry a credential are marked sensitive before `SentryHttpLayer` reads
+    // them, which leaves them out of the request it records on transactions and error events.
+    // Sentry leaves out `Authorization` and `Cookie` by name on its own, but not the
+    // `X-Session-Token` Kratos sessions are sent in, nor the `X-Origin-Secret` the Cloudflare
+    // proxies send to the load balancers in front of our services.
     let router = middleware
         .assemble(legacy_routes, apis, documentation)
         .layer(telemetry::layer())
         .layer(
             ServiceBuilder::new()
+                .layer(SetSensitiveRequestHeadersLayer::new([
+                    AUTHORIZATION,
+                    COOKIE,
+                    // `SESSION_TOKEN_HEADER`, lowercased as `from_static` requires.
+                    HeaderName::from_static("x-session-token"),
+                    HeaderName::from_static("x-origin-secret"),
+                ]))
                 .layer(NewSentryLayer::new_from_top())
                 .layer(SentryHttpLayer::default().enable_transaction()),
         );
