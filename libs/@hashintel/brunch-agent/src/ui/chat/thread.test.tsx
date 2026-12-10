@@ -449,6 +449,33 @@ describe("Thread", () => {
       },
     );
 
+    describe.each([
+      ["stopped", stopped],
+      ["failed", failed],
+    ])("past a system note under a reply that %s", (_ending, status) => {
+      const ended = [
+        user("u1", "Go"),
+        assistant("a1", status),
+        systemNote("n1", "Short interview"),
+      ];
+
+      test("is absent while the run stays open", () => {
+        mount(viewOf(ended, true));
+        expect(working()).toBeNull();
+      });
+
+      test("is absent while its Stop is pending", () => {
+        mount({ ...viewOf(ended, true), stopPending: true });
+        expect(working()).toBeNull();
+      });
+
+      test("shows for a new send once its message shows", () => {
+        const { setView } = mount(viewOf(ended, true));
+        setView(viewOf([...ended, user("u2", "Again")], true));
+        expect(working()?.textContent).toBe("Working…");
+      });
+    });
+
     test("leaves the previous answer's ending note while a send awaits its reply", () => {
       mount(viewOf([user("u1", "Go"), assistant("a1", stopped)], true));
       expect(screen.getByText("Response stopped")).not.toBeNull();

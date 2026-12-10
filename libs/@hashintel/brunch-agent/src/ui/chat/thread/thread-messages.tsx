@@ -34,6 +34,7 @@ import {
   isActive,
   isPlaceholder,
   isStopped,
+  replyEndedSinceLastSend,
   tailStatusOf,
   textOf,
 } from "./thread-rules";
@@ -368,12 +369,14 @@ const AssistantMessage = () => {
 
 /**
  * The runtime's stand-in for a reply that hasn't started, drawn only while no
- * reply of the conversation's own is active: the runtime adds it after a
- * trailing system note even while the reply above that note runs.
+ * reply of the conversation's own is active and none since the last user
+ * message has ended: the runtime adds it after a trailing system note even
+ * while the reply above that note runs or has ended.
  */
 const ReplyStandIn = () => (
   <AuiIf
     condition={(state) =>
+      !replyEndedSinceLastSend(state.thread.messages) &&
       !state.thread.messages.some(
         (message) =>
           message.role === "assistant" &&
