@@ -47,12 +47,12 @@ import {
   getVoiceToolCallIds,
   safelyAddToolOutput,
 } from "./ai-assistant-panel";
+import { REVIEW_CHIPS } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
 import { definePetrinautAiAutomaticTool } from "./ai-automatic-tool";
 import {
   definePetrinautAiInteractiveTool,
   type PetrinautAiInteractiveToolWidgetProps,
 } from "./ai-interactive-tool";
-import { REVIEW_CHIPS } from "./prompt-chips";
 import { createTestEditorApi } from "./testing/create-test-editor-api";
 import { TestAssistantPanel } from "./testing/test-assistant-panel";
 
