@@ -2183,7 +2183,7 @@ describe("AiAssistantContents", () => {
     expect(screen.getByText("Response stopped")).not.toBeNull();
   });
 
-  test("sends a prompt chip as the composer sends, keeping the draft", async () => {
+  test("sends a prompt chip as the composer sends, clearing the draft", async () => {
     const onSubmit = vi.fn();
     render(
       <AiAssistantContents
@@ -2204,7 +2204,7 @@ describe("AiAssistantContents", () => {
       screen.getByRole<HTMLTextAreaElement>("textbox", {
         name: "Message AI assistant",
       }).value,
-    ).toBe("Unsent draft");
+    ).toBe("");
   });
 
   test("keeps Brunch prompt chips mounted but inaccessible while waiting", () => {

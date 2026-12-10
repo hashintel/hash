@@ -5558,7 +5558,7 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(screen.getByText("Which environment?")).not.toBeNull();
   });
 
-  test("sends a prompt chip as this page's send: to the end, keeping the draft", async () => {
+  test("sends a prompt chip as this page's send: to the end, clearing the draft", async () => {
     const requestMessages: PetrinautAiMessage[][] = [];
     const transport: PetrinautAiTransport = {
       reconnectToStream: () => Promise.resolve(null),
@@ -5613,7 +5613,7 @@ describe("AiAssistantPanel composer submissions", () => {
       transcript.scrollTop,
       "A chip's send takes the reader to the end.",
     ).toBe(800);
-    expect(composer.value).toBe("Unsent draft");
+    expect(composer.value).toBe("");
     expect(requestMessages).toHaveLength(2);
     expect(requestMessages[1]?.at(-1)).toMatchObject({
       role: "user",
