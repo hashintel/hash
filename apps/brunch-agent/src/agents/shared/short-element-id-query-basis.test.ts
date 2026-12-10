@@ -7,7 +7,7 @@ import { toPetrinautId } from "@hashintel/petrinaut-core";
 import { shortElementIdsIn } from "../../shared/conversation/short-element-ids.ts";
 import { createQueryBasisTool } from "./query-basis.ts";
 
-import type { FlueLogger, ToolStep } from "@flue/runtime";
+import type { FlueLogger } from "@flue/runtime";
 import type { FlueConversationSnapshot } from "@flue/sdk";
 
 const queue = "804f5a1e-0000-4000-8000-000000000001";
@@ -139,8 +139,6 @@ const log = () => ({
   error: vi.fn<FlueLogger["error"]>(),
 });
 
-const step: ToolStep = { do: async (_name, fn) => await fn() };
-
 type Tool = ReturnType<typeof createQueryBasisTool>;
 type Selector = Parameters<Tool["run"]>[0]["data"]["selector"];
 
@@ -163,7 +161,6 @@ const ask = async (tool: Tool, selector: Selector) => {
     data: { selector },
     toolCallId: "query-1",
     log: log(),
-    step,
   });
   return typeof result === "object" && "output" in result
     ? result.output
