@@ -176,27 +176,29 @@ export const Thread = ({
   return (
     <ThreadSettingsContext value={settings}>
       <ToolStatusLabelContext value={toolStatusLabel}>
-        <ThreadPrimitive.Viewport
-          {...viewportProps}
-          className={cx(viewportStyle, className)}
-          data-testid="ai-transcript"
-          scrollToBottomOnRunStart={false}
-        >
-          <FollowOwnSends sendCount={sendCount} />
-          {empty && <EmptyThread />}
-          <ThreadPrimitive.Messages>
-            {renderThreadMessage}
-          </ThreadPrimitive.Messages>
-          {working && (
-            <div
-              className={messageStyle({ role: "assistant" })}
-              data-role="assistant"
-            >
-              <ThreadWorkingRow label={workingLabel} />
-            </div>
-          )}
-          <ScrollToLatest />
-        </ThreadPrimitive.Viewport>
+        <ThreadPrimitive.Root asChild>
+          <ThreadPrimitive.Viewport
+            {...viewportProps}
+            className={cx(viewportStyle, className)}
+            data-testid="ai-transcript"
+            scrollToBottomOnRunStart={false}
+          >
+            <FollowOwnSends sendCount={sendCount} />
+            {empty && <EmptyThread />}
+            <ThreadPrimitive.Messages>
+              {renderThreadMessage}
+            </ThreadPrimitive.Messages>
+            {working && (
+              <div
+                className={messageStyle({ role: "assistant" })}
+                data-role="assistant"
+              >
+                <ThreadWorkingRow label={workingLabel} />
+              </div>
+            )}
+            <ScrollToLatest />
+          </ThreadPrimitive.Viewport>
+        </ThreadPrimitive.Root>
       </ToolStatusLabelContext>
     </ThreadSettingsContext>
   );

@@ -197,6 +197,27 @@ describe("Thread", () => {
     ).toEqual(["user", "assistant", "user"]);
   });
 
+  test("draws the thread and each message on assistant-ui's roots", () => {
+    const { container, transcript } = mount(
+      viewOf([
+        user("u1", "Go"),
+        assistant("a1", complete),
+        systemNote("n1", "Short interview"),
+      ]),
+    );
+    expect(transcript().hasAttribute("data-aui-thread-root")).toBe(true);
+    expect(
+      [...container.querySelectorAll("[data-message-id]")].map((element) => [
+        element.getAttribute("data-message-id"),
+        element.getAttribute("data-role"),
+      ]),
+    ).toEqual([
+      ["u1", "user"],
+      ["a1", "assistant"],
+      ["n1", "system"],
+    ]);
+  });
+
   test("marks only the latest written answer", () => {
     const { container } = mount(
       viewOf([
