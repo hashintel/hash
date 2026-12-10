@@ -3,12 +3,21 @@
  * net read's definition and each change's read-back, whether or not the
  * model was shown it. The server resolves the model's references with them
  * from canonical history; the context projection shows them.
+ *
+ * Both count the same settled tool results in the same order: their position
+ * on the conversation's active path. Flue commits a response's results as one
+ * batch in the order of its calls, whatever order they settled in, and
+ * builds both a request's entries and history by walking that path, so entry
+ * order and history's part order are each that position. No request is made
+ * while a batch is uncommitted, and history shows a result only once its
+ * batch is committed.
  */
 
 import {
   browserToolEnvelopeOf,
   browserToolFacts,
   type NetStructure,
+  noShortElementIds,
   parseClientToolResultMetadata,
   type RecordedNetResult,
   type ShortElementIds,
@@ -23,6 +32,14 @@ import type { FlueConversationSnapshot } from "@flue/sdk";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** One successful tool result, as history or a request's entries record it. */
+interface SettledToolResult {
+  readonly toolName: string;
+  readonly toolCallId: string;
+  /** The tool's recorded output, the browser envelope for a browser tool. */
+  readonly output: unknown;
+}
+
 /**
  * The net a settled browser result holds, if any: a read's definition, or a
  * change's read-back. A failed result holds none.
@@ -31,12 +48,7 @@ export const netResultOf = ({
   toolName,
   toolCallId,
   output,
-}: {
-  readonly toolName: string;
-  readonly toolCallId: string;
-  /** The tool's recorded output, the browser envelope. */
-  readonly output: unknown;
-}): RecordedNetResult | undefined => {
+}: SettledToolResult): RecordedNetResult | undefined => {
   if (!mayShowNet(toolName)) return undefined;
   const envelope = browserToolEnvelopeOf(output);
   if (!envelope) return undefined;
@@ -54,75 +66,104 @@ export const netResultOf = ({
     : { net: readBack, source: toolCallId };
 };
 
-/** Every recorded net result in canonical order. */
-const recordedNetResultsOf = (
+/**
+ * The net results among settled tool results, kept in the order given. Both
+ * sides call it with their results in path order.
+ */
+const netResultsAmong = (
+  settled: Iterable<SettledToolResult>,
+): RecordedNetResult[] => {
+  const results: RecordedNetResult[] = [];
+  for (const each of settled) {
+    const result = netResultOf(each);
+    if (result) results.push(result);
+  }
+  return results;
+};
+
+/** History's settled tool results, in part order. */
+const settledResultsInHistory = (
   snapshot: FlueConversationSnapshot,
-): RecordedNetResult[] =>
+): SettledToolResult[] =>
   snapshot.messages.flatMap((message) =>
     message.role === "assistant" && message.purpose === "assistant"
-      ? message.parts.flatMap((part) => {
-          if (part.type !== "dynamic-tool" || part.state !== "output-available")
-            return [];
-          const result = netResultOf({
-            toolName: part.toolName,
-            toolCallId: part.toolCallId,
-            output: part.output,
-          });
-          return result ? [result] : [];
-        })
+      ? message.parts.flatMap((part) =>
+          part.type === "dynamic-tool" && part.state === "output-available"
+            ? [
+                {
+                  toolName: part.toolName,
+                  toolCallId: part.toolCallId,
+                  output: part.output,
+                },
+              ]
+            : [],
+        )
       : [],
   );
 
-/** The conversation's short element IDs, from canonical history. */
-export const shortElementIdsIn = (
-  snapshot: FlueConversationSnapshot,
-): ShortElementIds => shortElementIdsOf(recordedNetResultsOf(snapshot));
-
-/** The text a tool result entry carries. */
-const entryText = (entry: ContextProjectionEntry): string | undefined =>
-  entry.message.role === "toolResult"
-    ? entry.message.content
-        .flatMap((part) => (part.type === "text" ? [part.text] : []))
-        .join("")
-    : undefined;
-
-/** The net results a request's entries hold, in order. */
-const netResultsInEntries = (
+/** A request's settled tool results, in entry order, with their recorded output parsed from the text. */
+const settledResultsInEntries = (
   entries: readonly ContextProjectionEntry[],
-): RecordedNetResult[] =>
-  entries.flatMap((entry) => {
-    const { message } = entry;
+): SettledToolResult[] =>
+  entries.flatMap(({ message }) => {
     if (message.role !== "toolResult" || message.isError) return [];
-    const text = entryText(entry);
-    if (text === undefined) return [];
+    const text = message.content
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("");
     let output: unknown;
     try {
       output = JSON.parse(text);
     } catch {
       return [];
     }
-    const result = netResultOf({
-      toolName: message.toolName,
-      toolCallId: message.toolCallId,
-      output,
-    });
-    return result ? [result] : [];
+    return [
+      { toolName: message.toolName, toolCallId: message.toolCallId, output },
+    ];
   });
 
+/** The conversation's short element IDs, from canonical history. */
+export const shortElementIdsIn = (
+  snapshot: FlueConversationSnapshot,
+): ShortElementIds =>
+  shortElementIdsOf(netResultsAmong(settledResultsInHistory(snapshot)));
+
 /**
- * Process-local: one tracker per agent module, holding one assignment per
- * conversation instance, for the context projection, which sees the request's
- * entries rather than canonical history. Each request's entries extend it in
- * order. After compaction the entries no longer hold the earliest results, so
- * a tracker that started from them alone, after a restart, could assign a
- * colliding prefix in another order than history did; `seed` sets it from
- * canonical history first.
+ * Whether a request's entries begin with a compaction's summary, so that
+ * results before the kept entries are missing from them. Flue puts the
+ * latest compaction's summary first, as a `context_summary` signal.
+ */
+const holdsCompactionSummary = (
+  entries: readonly ContextProjectionEntry[],
+): boolean => {
+  const first = entries[0]?.message;
+  return first?.role === "signal" && first.type === "context_summary";
+};
+
+/**
+ * Process-local: one tracker per agent module, for the context projection,
+ * which is synchronous and sees the request's entries rather than canonical
+ * history. Per conversation instance it holds `shortElementIdsOf` over the
+ * net results counted so far in path order: canonical history's results when
+ * a delivery seeds it, then each later request's results in entry order. A
+ * result counted again adds nothing, since its elements are already
+ * assigned. Every result committed after a seed reaches the next request
+ * before any later one does, so this is the assignment history gives.
+ *
+ * A delivery seeds it each time, not only the first: a turn that ends on a
+ * tool batch, followed by a compaction, leaves that batch out of every
+ * request, and only history holds it.
+ *
+ * A process holding no seed for an instance can meet one case: a turn
+ * resumed after a restart, for which Flue runs no agent-start hook. Then the
+ * entries alone decide. With no compaction summary they hold every committed
+ * result, so they give history's assignment. With one, the earliest results
+ * are gone and a short ID counted from the rest could be one history gave
+ * another element, so the request shows no short IDs at all until a
+ * delivery seeds the tracker.
  */
 export const createShortElementIdTracker = () => {
-  const assignments = new Map<string, ShortElementIds>();
+  const assignments = new Map<string, ShortElementIds | "unknown">();
   return {
-    /** Whether this process has an assignment for the instance yet. */
-    has: (instanceId: string): boolean => assignments.has(instanceId),
     seed: (instanceId: string, snapshot: FlueConversationSnapshot): void => {
       assignments.set(instanceId, shortElementIdsIn(snapshot));
     },
@@ -130,9 +171,20 @@ export const createShortElementIdTracker = () => {
       instanceId: string,
       entries: readonly ContextProjectionEntry[],
     ): ShortElementIds => {
+      const held =
+        assignments.get(instanceId) ??
+        (holdsCompactionSummary(entries) ? "unknown" : noShortElementIds);
+      if (held === "unknown") {
+        // Known to give up byte stability: the resumed turn's prompt changes
+        // once here and once more when a delivery seeds the tracker. Flue
+        // runs no agent-start hook when a turn resumes, and the projection
+        // is synchronous, so history can't be read before this request.
+        assignments.set(instanceId, held);
+        return noShortElementIds;
+      }
       const assigned = shortElementIdsOf(
-        netResultsInEntries(entries),
-        assignments.get(instanceId),
+        netResultsAmong(settledResultsInEntries(entries)),
+        held,
       );
       assignments.set(instanceId, assigned);
       return assigned;

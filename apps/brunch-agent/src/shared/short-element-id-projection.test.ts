@@ -264,10 +264,100 @@ describe("the projection's short element ID tracker", () => {
     );
 
     const seeded = createShortElementIdTracker();
-    expect(seeded.has("instance")).toBe(false);
     seeded.seed("instance", snapshot);
     const assigned = seeded.observe("instance", compacted);
     expect(assigned.shortOf(done)).toBe("804f");
     expect(assigned.shortOf(queue)).toBe("804f5");
+  });
+
+  test("re-seeded at a later delivery counts a turn's last batch that a compaction dropped before any request showed it", () => {
+    const later = "804f9b77-0000-4000-8000-000000000004";
+    const readPart = (toolCallId: string, net: object) => ({
+      type: "dynamic-tool",
+      toolCallId,
+      toolName: "readNetStructure",
+      state: "output-available",
+      input: {},
+      output: {
+        brunchBrowserResult: true,
+        output: { title: "Net", definition: net },
+      },
+    });
+    const historyOf = (...parts: object[]) =>
+      ({
+        messages: parts.map((part, index) => ({
+          id: `a${index}`,
+          role: "assistant",
+          purpose: "assistant",
+          parts: [part],
+        })),
+      }) as unknown as FlueConversationSnapshot;
+    const summary = {
+      id: "compaction",
+      message: {
+        role: "signal",
+        type: "context_summary",
+        tagName: "compaction",
+        content: "Summary.",
+      },
+    } as ContextProjectionEntry;
+    const secondTurn = [
+      summary,
+      { id: "user-2", message: { role: "user", content: "Go on." } },
+      read("read-3", netWith([place(later, "Later")])),
+    ] as ContextProjectionEntry[];
+    // Turn 1 shows `queue`, then ends on a read of `done` that no request
+    // shows; turn 2 starts with a compaction that drops both.
+    const history = historyOf(
+      readPart("read-1", netWith([place(queue, "Queue")])),
+      readPart("read-2", netWith([place(done, "Done")])),
+    );
+
+    const seededOnce = createShortElementIdTracker();
+    seededOnce.seed("instance", historyOf());
+    seededOnce.observe("instance", [
+      read("read-1", netWith([place(queue, "Queue")])),
+    ]);
+    expect(seededOnce.observe("instance", secondTurn).shortOf(later)).toBe(
+      "804f9",
+    );
+
+    const reseeded = createShortElementIdTracker();
+    reseeded.seed("instance", historyOf());
+    reseeded.observe("instance", [
+      read("read-1", netWith([place(queue, "Queue")])),
+    ]);
+    reseeded.seed("instance", history);
+    const assigned = reseeded.observe("instance", secondTurn);
+    expect(assigned.shortOf(done)).toBe("804f9");
+    expect(assigned.shortOf(later)).toBe("804f9b");
+  });
+
+  test("with no seed, shows no short IDs for a request that begins with a compaction's summary, until a delivery seeds it", () => {
+    const tracker = createShortElementIdTracker();
+    const project = createBrunchContextProjection({
+      shortElementIds: (entries) => tracker.observe("instance", entries),
+    });
+    const compacted = [
+      {
+        id: "compaction",
+        message: {
+          role: "signal",
+          type: "context_summary",
+          tagName: "compaction",
+          content: "Summary.",
+        },
+      } as ContextProjectionEntry,
+      read("read-2", netWith([place(queue, "Queue")])),
+    ];
+    expect(textOf(project(compacted)[1])).toContain(queue);
+    // A later request of the resumed turn holds no summary-free view either.
+    expect(
+      tracker.observe("instance", compacted.slice(1)).shortOf(queue),
+    ).toBeUndefined();
+    tracker.seed("instance", {
+      messages: [],
+    } as unknown as FlueConversationSnapshot);
+    expect(textOf(project(compacted)[1])).toContain('"id":"804f"');
   });
 });

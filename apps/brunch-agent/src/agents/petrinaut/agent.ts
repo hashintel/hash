@@ -96,11 +96,10 @@ export function PetrinautAgent({ id }: AgentProps) {
     }).history();
   };
   // The projection sees the request's entries, which after compaction lack
-  // the earliest net results; the first delivery this process sees starts
-  // its short element IDs from canonical history instead.
+  // the earliest net results; every delivery restarts its short element IDs
+  // from canonical history, which holds them all.
   useAgentStart(async () => {
-    if (initialData && !shortElementIdTracker.has(id))
-      shortElementIdTracker.seed(id, await history());
+    if (initialData) shortElementIdTracker.seed(id, await history());
   });
   const { system, createQueryBasisTool } = useGuidance(
     CHAT_MODEL_SPECIFIER,
