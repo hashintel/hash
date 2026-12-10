@@ -31,6 +31,25 @@ import {
   settleBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
 
+const reported = vi.hoisted(
+  () => [] as { stage: string; error: unknown; fields: unknown }[],
+);
+vi.mock("../../server/runtime-diagnostics.ts", async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import("../../server/runtime-diagnostics.ts")
+    >();
+  return {
+    ...original,
+    diagnostics: {
+      ...original.diagnostics,
+      report: (stage: string, error: unknown, fields: unknown) => {
+        reported.push({ stage, error, fields });
+      },
+    },
+  };
+});
+
 // Only the Flue build packages skills; these tools don't depend on their content.
 vi.mock("./skills/eliciting/SKILL.md", () => ({
   default: { name: "eliciting", description: "Eliciting.", instructions: "." },
@@ -122,6 +141,13 @@ const createPlaceAfterRead = async (
     instanceId: string;
     binding: string;
   }) => Promise<BrowserCallClaim>,
+  definition: Record<string, never[]> = {
+    places: [],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+  },
 ) => {
   const instanceId = crypto.randomUUID();
   const binding = { conversationId: instanceId, documentId: "web~net" };
@@ -175,17 +201,7 @@ const createPlaceAfterRead = async (
       binding: read.binding,
       toolName: "petrinaut_get_net",
       canonicalInput: read.input,
-      output: {
-        title: "Replenishment",
-        definition: {
-          places: [],
-          transitions: [],
-          types: [],
-          differentialEquations: [],
-          parameters: [],
-        },
-        extensions: {},
-      },
+      output: { title: "Replenishment", definition, extensions: {} },
       metadata: { documentRevision: { before: "r1" } },
     }),
   ).toBe("settled");
@@ -316,4 +332,40 @@ test("a change with no read of the net in context is not started, and the model 
       binding: canonicalContent(binding),
     }),
   ).toBeUndefined();
+});
+
+test("a turn-end check that throws is logged with its stage and instance, appends nothing, and the turn ends normally", async () => {
+  reported.length = 0;
+  const output = { applied: true, title: "Added place Queue" };
+  // A read whose definition is no net makes the derivation throw when the
+  // change after it is compared with it.
+  const { seen, instanceId } = await createPlaceAfterRead(
+    hashProcessEditorId,
+    async ({ instanceId: id, binding }) => {
+      const issued = await claimed(id, "p1", binding);
+      settleBrowserCall({
+        agentName: hashAgent.agentName,
+        instanceId: id,
+        toolCallId: "p1",
+        capability: issued.capability,
+        binding: issued.binding,
+        toolName,
+        canonicalInput: issued.input,
+        output,
+        metadata: { documentRevision: { before: "r1", after: "r2" }, readBack },
+      });
+      return issued;
+    },
+    {},
+  );
+  // The wait in `createPlaceAfterRead` resolved: the submission completed.
+  expect(seen?.isError).toBe(false);
+  expect(steps).toEqual([]);
+  expect(reported).toEqual([
+    {
+      stage: "ledger.turn-end-check",
+      error: expect.any(TypeError) as unknown,
+      fields: { instanceId },
+    },
+  ]);
 });

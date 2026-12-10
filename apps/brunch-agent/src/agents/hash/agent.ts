@@ -147,7 +147,7 @@ export const HashAgent = ({ id }: AgentProps): string => {
     for (const tool of createHashPetrinautTools(executeBrowserTool))
       useTool(tool);
     useTool(createQueryBasisTool({ browser: initialData, history }));
-    useTurnEndCheck(history);
+    useTurnEndCheck({ instanceId: id, history });
     // HASH's page runs them as the signed-in user, like net reads.
     for (const read of createHashGraphReadTools(executeBrowserTool))
       useTool(read);
