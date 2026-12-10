@@ -144,7 +144,7 @@ export function PetrinautAgent({ id }: AgentProps) {
   );
   if (initialData)
     useTool(createQueryBasisTool({ browser: initialData, history }));
-  if (initialData) useTurnEndCheck(history);
+  if (initialData) useTurnEndCheck({ instanceId: id, history });
   useTool(ping);
 
   return system;
