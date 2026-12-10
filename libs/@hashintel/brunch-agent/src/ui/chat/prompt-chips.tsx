@@ -94,8 +94,8 @@ export type PromptChipsProps = {
 };
 
 /**
- * The runtime's suggestions as chips, each sending its prompt as a message on
- * click and leaving the composer's draft alone, and a way to dismiss them.
+ * The runtime's suggestions as chips, each sending its prompt as the composer
+ * sends and clearing the draft, and a way to dismiss them.
  */
 export const PromptChips = ({
   disabled = false,
@@ -105,12 +105,7 @@ export const PromptChips = ({
     <div className={railStyle} data-prompt-chips data-wrap>
       <ThreadPrimitive.Suggestions>
         {() => (
-          <SuggestionPrimitive.Trigger
-            send
-            clearComposer={false}
-            disabled={disabled}
-            asChild
-          >
+          <SuggestionPrimitive.Trigger send disabled={disabled} asChild>
             <Chip className={chipStyle} variant="soft" shape="round">
               <SuggestionPrimitive.Title />
             </Chip>
