@@ -12,6 +12,7 @@
 export * from "./client/brunch-flue-adapter";
 export * from "./client/brunch-panel-transport";
 export * from "./client/conversation/brunch-conversation-id";
+export { messageReferences } from "./client/references/message-references";
 export * from "./client/tools/brunch-client-tools";
 export { createInBandBrowserCalls } from "./client/tools/in-band-browser-call";
 export * from "./client/voice/live/canonical-speech";

@@ -123,15 +123,7 @@ export {
   selectionContextKey,
   shortenedSelectionLabel,
 } from "./petrinaut/selection";
-export {
-  chosenReferences,
-  isReferenceKind,
-  parseReferences,
-  referenceKinds,
-  referencesContextKey,
-  type ChosenReference,
-  type ReferenceKind,
-} from "./petrinaut/references";
+export { isReferenceKind, type MessageReference } from "./petrinaut/references";
 export {
   petrinautSubmissionContext,
   readPetrinautSubmissionContext,
