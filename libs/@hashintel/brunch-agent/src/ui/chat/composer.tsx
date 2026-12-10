@@ -4,7 +4,7 @@
  * extras and its props alone, under `ConversationRuntimeProvider`.
  */
 
-import { ComposerPrimitive, useAuiState } from "@assistant-ui/react";
+import { AuiIf, ComposerPrimitive, useAuiState } from "@assistant-ui/react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -160,42 +160,44 @@ export const Composer = ({
   takeover,
 }: ComposerProps) => {
   const running = useAuiState((state) => state.thread.isRunning);
-  const canCancel = useAuiState((state) => state.composer.canCancel);
   const canSend = useAuiState((state) => state.composer.canSend);
   const hasText = useAuiState((state) => state.composer.text.trim().length > 0);
   const takeoverActs =
     takeover !== undefined && !running && (hasText || takeover.sendable);
 
-  const action = running ? (
-    canCancel && <StopButton />
-  ) : !textEntry ? null : takeover === undefined ? (
-    <ComposerPrimitive.Send asChild>
-      {/* Send's own click sends, so it doesn't also submit the form. A second
-          send would find the text already cleared, so the tests can't tell
-          the two types apart. */}
+  const send =
+    takeover === undefined ? (
+      <ComposerPrimitive.Send asChild>
+        {/* Send's own click sends, so it doesn't also submit the form. A second
+            send would find the text already cleared, so the tests can't tell
+            the two types apart. */}
+        <Button
+          {...sendButtonProps}
+          aria-label="Send message"
+          data-ai-assistant-submit={canSend || undefined}
+          disabled={!canSend}
+          tooltip="Send message"
+          type="button"
+        />
+      </ComposerPrimitive.Send>
+    ) : (
       <Button
         {...sendButtonProps}
-        aria-label="Send message"
-        data-ai-assistant-submit={canSend || undefined}
-        disabled={!canSend}
-        tooltip="Send message"
-        type="button"
+        aria-label={
+          takeoverActs
+            ? (takeover.submitLabel ?? "Send message")
+            : "Send message"
+        }
+        data-ai-assistant-submit={takeoverActs || undefined}
+        disabled={!takeoverActs}
+        tooltip={
+          takeoverActs
+            ? (takeover.submitLabel ?? "Send message")
+            : "Send message"
+        }
+        type="submit"
       />
-    </ComposerPrimitive.Send>
-  ) : (
-    <Button
-      {...sendButtonProps}
-      aria-label={
-        takeoverActs ? (takeover.submitLabel ?? "Send message") : "Send message"
-      }
-      data-ai-assistant-submit={takeoverActs || undefined}
-      disabled={!takeoverActs}
-      tooltip={
-        takeoverActs ? (takeover.submitLabel ?? "Send message") : "Send message"
-      }
-      type="submit"
-    />
-  );
+    );
 
   return (
     <ComposerPrimitive.Root
@@ -244,16 +246,35 @@ export const Composer = ({
             <ComposerTextField ref={inputRef} isOpen={isOpen} />
           </ComposerPrimitive.Input>
         )}
-        {(hint || action) && (
+        {/* The actions row only while it holds a hint or an action, so a
+            review tab with neither leaves the footer empty. */}
+        <AuiIf
+          condition={(state) =>
+            Boolean(hint) ||
+            (state.thread.isRunning ? state.composer.canCancel : textEntry)
+          }
+        >
           <div className={actionsStyle} data-brunch>
             {hint && (
               <span className={hintStyle} role="status">
                 {hint}
               </span>
             )}
-            {action}
+            {/* One trailing action: Stop while a reply runs, Send otherwise. */}
+            <AuiIf
+              condition={(state) =>
+                state.thread.isRunning && state.composer.canCancel
+              }
+            >
+              <StopButton />
+            </AuiIf>
+            {textEntry && (
+              <AuiIf condition={(state) => !state.thread.isRunning}>
+                {send}
+              </AuiIf>
+            )}
           </div>
-        )}
+        </AuiIf>
       </div>
     </ComposerPrimitive.Root>
   );
