@@ -2,15 +2,10 @@ import path from "node:path";
 
 export const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 
-const fixturesRoot = path.join(
-  repositoryRoot,
-  "libs/@local/hash-backend-utils/tests/fixtures",
-);
-
 /** The histories the tests of `buildFlowRunEvents` read, without the events those tests don't read. */
 export const eventFixturesDirectory = path.join(
-  fixturesRoot,
-  "flow-run-histories",
+  repositoryRoot,
+  "libs/@local/hash-backend-utils/tests/fixtures/flow-run-histories",
 );
 
 /**
