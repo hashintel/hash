@@ -1,0 +1,181 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
+
+import { submitExternalInputResponse } from "./submit-external-input-response";
+
+import type { EntityId } from "@blockprotocol/type-system";
+import type {
+  ExternalInputRequest,
+  ExternalInputResponseWithoutUser,
+} from "@local/hash-isomorphic-utils/flows/types";
+
+const mocks = vi.hoisted(() => ({
+  getFlowRunEntityById: vi.fn(),
+  signal: vi.fn(),
+}));
+
+vi.mock(
+  "@local/hash-backend-utils/flows/shared/get-flow-run-entity-by-id",
+  () => ({
+    getFlowRunEntityById: mocks.getFlowRunEntityById,
+  }),
+);
+
+const decisionRequest: ExternalInputRequest = {
+  requestId: "approve",
+  stepId: "1",
+  type: "decision",
+  data: {
+    question: "Send the email?",
+    choices: [
+      { value: "send", label: "Send" },
+      { value: "skip", label: "Skip" },
+    ],
+  },
+  assignees: ["reviewer" as never],
+  raisedAt: "2026-12-10T10:00:00.000Z",
+};
+
+const humanInputRequest: ExternalInputRequest = {
+  requestId: "question",
+  stepId: "2",
+  type: "human-input",
+  data: { questions: ["Which company?"] },
+  raisedAt: "2026-12-10T10:01:00.000Z",
+};
+
+/** The entity of a run in `web` started by `user`, naming the workflow `workflow-1`, with the requests it holds open. */
+const flowRunEntity = ({
+  status = FlowRunStatus.Running,
+  openInputRequests = [decisionRequest, humanInputRequest],
+}: {
+  /** `null` for a run from before its status was saved on its entity. */
+  status?: FlowRunStatus | null;
+  openInputRequests?: ExternalInputRequest[];
+} = {}) => ({
+  entityId: "web~run",
+  metadata: {
+    recordId: { entityId: "web~run" },
+    provenance: { createdById: "user" },
+  },
+  properties: {
+    "https://hash.ai/@h/types/property-type/workflow-id/": "workflow-1",
+    ...(status
+      ? { "https://hash.ai/@h/types/property-type/status/": status }
+      : {}),
+    "https://hash.ai/@h/types/property-type/started-at/":
+      "2026-12-10T09:00:00.000Z",
+    "https://hash.ai/@h/types/property-type/open-input-request/":
+      openInputRequests,
+  },
+});
+
+const decision = (choice: string): ExternalInputResponseWithoutUser => ({
+  requestId: "approve",
+  type: "decision",
+  data: { choice },
+});
+
+describe("submitExternalInputResponse", () => {
+  beforeEach(() => {
+    mocks.signal.mockReset();
+    mocks.getFlowRunEntityById.mockResolvedValue(flowRunEntity());
+  });
+
+  const submit = (
+    actorId: string,
+    response: ExternalInputResponseWithoutUser,
+  ) =>
+    submitExternalInputResponse(
+      {},
+      { flowRunEntityId: "web~run" as EntityId, response },
+      {
+        authentication: { actorId },
+        dataSources: { graphApi: {}, uploadProvider: {} },
+        temporal: {
+          workflow: {
+            getHandle: () => ({
+              /* What `startFlow` recorded of the workflow: the run's web, and the user who started it. */
+              describe: () =>
+                Promise.resolve({
+                  memo: { webId: "web", userAccountId: "user" },
+                }),
+              signal: mocks.signal,
+            }),
+          },
+        },
+      } as never,
+      {} as never,
+    );
+
+  it("refuses a decision from someone not asked, even one naming an assignee as its sender, and signals nothing", async () => {
+    const claimingToBeTheReviewer = {
+      ...decision("send"),
+      resolvedBy: "reviewer",
+    };
+
+    await expect(submit("user", claimingToBeTheReviewer)).rejects.toThrow(
+      "Only the people asked",
+    );
+
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
+  it("signals an assignee's decision as theirs", async () => {
+    await submit("reviewer", decision("send"));
+
+    expect(mocks.signal).toHaveBeenCalledWith(expect.anything(), {
+      ...decision("send"),
+      resolvedBy: "reviewer",
+    });
+  });
+
+  it("refuses a choice the request doesn't list", async () => {
+    await expect(submit("reviewer", decision("Send"))).rejects.toThrow(
+      "doesn't accept this answer",
+    );
+
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["has ended", FlowRunStatus.Completed],
+    ["has no saved status", null],
+  ])("refuses a response to a run that %s", async (_, status) => {
+    mocks.getFlowRunEntityById.mockResolvedValue(flowRunEntity({ status }));
+
+    await expect(submit("reviewer", decision("send"))).rejects.toThrow(
+      "isn't running",
+    );
+
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
+  it("refuses a response to a request that isn't open", async () => {
+    mocks.getFlowRunEntityById.mockResolvedValue(
+      flowRunEntity({ openInputRequests: [humanInputRequest] }),
+    );
+
+    await expect(submit("reviewer", decision("send"))).rejects.toThrow(
+      "no open decision request",
+    );
+
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
+  it("signals an answer to a request without assignees from anyone who can view the run, as theirs", async () => {
+    const answer: ExternalInputResponseWithoutUser = {
+      requestId: "question",
+      type: "human-input",
+      data: { answers: ["HASH"] },
+    };
+
+    await submit("viewer", answer);
+
+    expect(mocks.signal).toHaveBeenCalledWith(expect.anything(), {
+      ...answer,
+      resolvedBy: "viewer",
+    });
+  });
+});
