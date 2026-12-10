@@ -31,7 +31,9 @@ A personal access token works for every table but `users`: Notion answers that s
 
 - **`pages` has the one cursor.** Search is read newest edit first, and reading stops at the first page that is older than the last edit time collected.
 - **`comments` follows `pages`.** The comments are read again for every page that search returned.
-- **An edit of a block moves its page's edit time,** as far as the workspace shows: of 1,130 blocks, none was edited after its page, apart from the blocks that stand for a child page or a child database. Those carry the child's edit time, and an edit of the child does not move the parent page.
+- **An edit of a block moves its page's edit time,** also for a block inside another block. A test page showed it, and of the 1,130 blocks of the workspace none was edited after its page.
+- **An edit of a child page does not move its parent page.** The block that stands for a child page or a child database carries the child's edit time.
+- **Search shows a new page after about 3 seconds,** and an edit at once, in the one test.
 - **`users`, `data_sources` and `databases` are read whole** on every collection.
 
 ## API version
@@ -56,19 +58,21 @@ Finding pages:
 
 - **Search is not a complete list.** Notion says that search "can't provide a complete inventory" and that its index lags. A page that search does not return is not collected.
 - **A page that is shared later keeps its old edit time.** A later collection stops before it reaches that page.
-- **A comment on a page that did not change is not found,** unless a new comment moves the page's edit time. That is untested: the workspace holds 3 comments, each older than its page's last edit.
-- **Whether the comments of a page include those on its blocks is untested.** The workspace has no comment on a block.
+- **A new comment is not found until its page is edited.** A comment does not move the edit time of its page, and Notion has no list of new comments.
+- **A comment on a block is not collected.** The comments of a page do not include those on its blocks. Notion lists such a comment only for the block's own id, which is one request per block.
 - **Notion refuses the comments of a page that it manages itself.** Such a page gives no comments and no failure. The workspace has 4 of them.
 
 Pages that leave:
 
 | What happened            | What the API returns                                         | What is collected                                |
 | ------------------------ | ------------------------------------------------------------ | ------------------------------------------------ |
-| Moved to the trash       | The page has `in_trash: true`, and search can list the trash | The row stays as it was: the trash is not listed |
+| Moved to the trash       | The page has `in_trash: true` and a new edit time            | The row stays as it was: the trash is not listed |
 | Deleted for good         | `404` with `object_not_found`                                | The row stays                                    |
 | No longer shared with us | `404` with `object_not_found`                                | The row stays                                    |
 
 A page that is deleted and a page that is no longer shared answer the same, so the two cannot be told apart.
+
+A page in the trash leaves search and is listed by a search for the trash. It can still be read by its id, and so can its comments. Its blocks answer `404`.
 
 What a row holds:
 
