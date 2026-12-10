@@ -12,6 +12,7 @@ Each crate has a `hash-graph-` prefix and the following crates are part of the H
 - `client`: A client which is used to interact with the graph. It provides a typed interface to interact with the graph.
 - `migrations`: Migrations for the graph. It provides the functionality to migrate the graph to a new version.
 - `postgres-store`: A crate that provides a PostgreSQL storage backend for the graph. Also, it defines the schema of the database and provides the funcitonality of dumping/restoring snaphots of the graph.
+- `relay`: Reads entity changes from the graph's transactional outbox and publishes them to the message queue.
 - `sdk`: The SDK for interacting with the graph in a more user-friendly way. It provides a high-level interface to interact with the graph.
 - `store`: Declaration for the store interface which is used to interact with the graph.
 - `temporal-versioning`: Temporal versioning is used to store the history of the graph. This crate provides the types and accompanying functionality which is needed to store the history of the graph.
