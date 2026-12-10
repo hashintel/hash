@@ -601,6 +601,40 @@ export const addMappedToolOutput = async ({
   }
 };
 
+/**
+ * The pending interactive tool calls that typed text answers instead of
+ * sending as a message: calls awaiting input, on replies that did not fail,
+ * delivered here, whose tool maps composer text.
+ */
+export const toolCallsTakingTypedText = ({
+  messages,
+  interactiveTools,
+  deliveredHere,
+}: {
+  messages: readonly PetrinautAiMessage[];
+  interactiveTools: PetrinautAiAssistant["interactiveTools"];
+  deliveredHere: (toolCallId: string) => boolean;
+}) =>
+  messages.flatMap((message) =>
+    // A failed response's unanswered calls will not get a result.
+    message.metadata?.failed
+      ? []
+      : message.parts.flatMap((part) => {
+          if (
+            part.type !== "dynamic-tool" ||
+            part.state !== "input-available" ||
+            !deliveredHere(part.toolCallId)
+          ) {
+            return [];
+          }
+          const mapText = getInteractiveTool(
+            part,
+            interactiveTools,
+          )?.fromComposerText;
+          return mapText ? [{ part, mapText }] : [];
+        }),
+  );
+
 interface UsePanelConversationParams {
   aiAssistant: PetrinautAiAssistant;
   /** The Brunch plugin's `api`: the chat's only way into the editor. */
@@ -2011,10 +2045,18 @@ export const usePanelConversation = ({
     toolHostIdentityRef,
   ]);
 
+  // The same authority `onInteractiveToolSubmit` checks, for widgets that act
+  // on a call before submitting it.
+  const deliveredHere = (toolCallId: string): boolean =>
+    aiAssistant.followMessages === undefined ||
+    locallyStreamedToolCallsRef.current.get(
+      `${toolHostIdentityRef.current}:${toolCallId}`,
+    ) === submissionGenerationRef.current;
+
   const composerSubmissionStateRef = useLatest({
     addToolOutput,
+    deliveredHere,
     interactiveTools: aiAssistant.interactiveTools,
-    followMessages: aiAssistant.followMessages,
     messages,
     sendMessage,
     setMessages,
@@ -2063,8 +2105,8 @@ export const usePanelConversation = ({
 
       const {
         addToolOutput: submitToolOutput,
+        deliveredHere: isDeliveredHere,
         interactiveTools,
-        followMessages,
         messages: currentMessages,
         sendMessage: submitMessage,
         setMessages: updateMessages,
@@ -2076,42 +2118,20 @@ export const usePanelConversation = ({
         throw submissionError;
       }
 
-      const mappedToolCalls: {
-        input: unknown;
-        mapText: (params: { input: unknown; text: string }) => unknown;
-        toolCallId: string;
-        toolName: string;
-      }[] = [];
-      for (const message of target === "auto" && !ledgerComments
-        ? currentMessages
-        : []) {
-        // A failed response's unanswered calls will not get a result.
-        if (message.metadata?.failed) continue;
-        for (const part of message.parts) {
-          if (
-            part.type !== "dynamic-tool" ||
-            part.state !== "input-available" ||
-            (followMessages !== undefined &&
-              locallyStreamedToolCallsRef.current.get(
-                `${toolHostIdentityRef.current}:${part.toolCallId}`,
-              ) !== submissionGenerationRef.current)
-          ) {
-            continue;
-          }
-
-          const definition = getInteractiveTool(part, interactiveTools);
-          if (!definition?.fromComposerText) {
-            continue;
-          }
-
-          mappedToolCalls.push({
-            input: part.input,
-            mapText: definition.fromComposerText,
-            toolCallId: part.toolCallId,
-            toolName: part.toolName,
-          });
-        }
-      }
+      const mappedToolCalls = (
+        target === "auto" && !ledgerComments
+          ? toolCallsTakingTypedText({
+              messages: currentMessages,
+              interactiveTools,
+              deliveredHere: isDeliveredHere,
+            })
+          : []
+      ).map(({ part, mapText }) => ({
+        input: part.input,
+        mapText,
+        toolCallId: part.toolCallId,
+        toolName: part.toolName,
+      }));
 
       if (mappedToolCalls.length > 1) {
         const submissionError = new Error(
@@ -2558,14 +2578,6 @@ export const usePanelConversation = ({
     submitVoiceInput,
   });
 
-  // The same authority `onInteractiveToolSubmit` checks, for widgets that act
-  // on a call before submitting it.
-  const deliveredHere = (toolCallId: string): boolean =>
-    aiAssistant.followMessages === undefined ||
-    locallyStreamedToolCallsRef.current.get(
-      `${toolHostIdentityRef.current}:${toolCallId}`,
-    ) === submissionGenerationRef.current;
-
   const onClearMessages = () => {
     abortAndClear(automaticToolAbortsRef.current);
     for (const controller of experimentControllersRef.current.values())
@@ -2728,6 +2740,15 @@ export const usePanelConversation = ({
   const latestError = streamError ?? error;
   // The one error the view's notice and the panel both show, minus a dismissed one.
   const shownError = latestError === dismissedNotice ? undefined : latestError;
+  // Typed text with target "auto" would answer a pending tool, as `submitText`
+  // decides.
+  const typedTextAnswersTool =
+    // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering, as the view below does.
+    toolCallsTakingTypedText({
+      messages,
+      interactiveTools: aiAssistant.interactiveTools,
+      deliveredHere,
+    }).length > 0;
   // Rebuilt on every render from the controller's whole state, then kept
   // identical by comparison below rather than memoised on a dependency list.
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
@@ -2837,6 +2858,7 @@ export const usePanelConversation = ({
       stopped,
       submitUserText,
       toolCallDeliveries,
+      typedTextAnswersTool,
       voiceActive,
       voiceHandoffPending,
       voiceMode,
