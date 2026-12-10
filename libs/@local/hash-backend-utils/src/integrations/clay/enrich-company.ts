@@ -4,6 +4,8 @@
  */
 import { z } from "zod";
 
+import { readRoutineOutput } from "./shared/read-routine-output.js";
+
 /** What Clay knows about a company. Each field is absent if Clay didn't return it, or returned it as another type. */
 export type ClayCompany = {
   name?: string;
@@ -57,17 +59,15 @@ export const buildEnrichCompanyInputs = (
  * Reads the result of a complete Enrich Company item.
  *
  * @returns `null` if Clay found no company, which it reports as an empty result
+ * @throws if the result has any other shape, including a `null` or empty company, which Clay hasn't been seen to
+ *   return, so that a changed output isn't mistaken for finding no company
  */
 export const parseEnrichCompanyResult = (
   result: Record<string, unknown>,
 ): ClayCompany | null => {
-  const output = result[outputKey];
-  if (
-    typeof output !== "object" ||
-    output === null ||
-    Array.isArray(output) ||
-    Object.keys(output).length === 0
-  ) {
+  const output = readRoutineOutput(result, outputKey);
+
+  if (output === null) {
     return null;
   }
 

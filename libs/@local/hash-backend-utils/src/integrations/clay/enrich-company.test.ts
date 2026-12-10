@@ -44,17 +44,42 @@ describe("parseEnrichCompanyResult", () => {
     });
   });
 
-  it.each([
-    { name: "an empty result", result: {} },
-    { name: "an empty company", result: { "Enrich Company": {} } },
-    { name: "a null company", result: { "Enrich Company": null } },
-    {
-      name: "a company that isn't an object",
-      result: { "Enrich Company": "" },
-    },
-  ])("returns null for $name", ({ result }) => {
-    expect(parseEnrichCompanyResult(result)).toBeNull();
+  it("returns null for an empty result, as Clay reports a miss", () => {
+    expect(parseEnrichCompanyResult({})).toBeNull();
   });
+
+  it.each([
+    {
+      name: "a result keyed otherwise",
+      result: { "Enrich person": { name: "Ada Example" } },
+      message: 'no "Enrich Company" output, only "Enrich person"',
+    },
+    {
+      name: "a null company",
+      result: { "Enrich Company": null },
+      message: "null, not an object",
+    },
+    {
+      name: "an empty company",
+      result: { "Enrich Company": {} },
+      message: "is empty",
+    },
+    {
+      name: "a company that is text",
+      result: { "Enrich Company": "HASH" },
+      message: "a string, not an object",
+    },
+    {
+      name: "a company that is a list",
+      result: { "Enrich Company": [{ name: "HASH" }] },
+      message: "an array, not an object",
+    },
+  ])(
+    "throws for $name, rather than report no company found",
+    ({ result, message }) => {
+      expect(() => parseEnrichCompanyResult(result)).toThrow(message);
+    },
+  );
 
   it("leaves out fields Clay didn't return", () => {
     expect(
