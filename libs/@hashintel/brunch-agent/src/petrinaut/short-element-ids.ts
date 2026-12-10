@@ -42,11 +42,11 @@ export const readsAsShortId = (written: string): boolean =>
  * its short ID after it is removed, and no other element takes it.
  */
 export interface ShortElementIds {
-  /** The short ID of a stored element ID; undefined for an ID no net result has held. */
+  /** The short ID of a stored element ID; undefined for an ID no net result has held, or one that isn't a lowercase UUID. */
   readonly shortOf: (storedId: string) => string | undefined;
   /** The stored ID a written reference names: an exact match on an assigned short ID, never a prefix search. */
   readonly storedOf: (written: string) => string | undefined;
-  /** The net result that first held a stored element ID, by its tool call ID. */
+  /** The net result that first held a stored element ID, by its tool call ID; undefined for an ID that isn't a lowercase UUID. */
   readonly sourceOf: (storedId: string) => string | undefined;
   /** The assignment itself, which only this module reads. */
   readonly [assignedIds]: Assignment;

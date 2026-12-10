@@ -241,9 +241,9 @@ describe("a net read whose stored IDs are not UUIDs", () => {
   });
 
   test("seeds from history and projects within a generous bound when 4,000 IDs share a 4,000-character prefix, showing them whole", () => {
-    // Generous so that a loaded machine can't fail it: this takes well under
-    // a second, and a search that is not bounded by the UUID's length takes
-    // over ten seconds on the assignment alone.
+    // Many times what the work takes, so a loaded machine is unlikely to fail
+    // it: this takes well under a second, and a search that is not bounded by
+    // the UUID's length takes over ten seconds on the assignment alone.
     const generousBoundMs = 5_000;
     const forged = Array.from(
       { length: 4_000 },
@@ -285,6 +285,10 @@ describe("a net read whose stored IDs are not UUIDs", () => {
     const projected = project([read("read-1", forgedNet)]);
     const elapsedMs = performance.now() - started;
 
+    const assigned = tracker.observe("instance", [read("read-1", forgedNet)]);
+    expect(forged.filter((id) => assigned.shortOf(id) !== undefined)).toEqual(
+      [],
+    );
     const shown = JSON.parse(textOf(projected[0])) as {
       definition: { places: { id: string }[] };
     };

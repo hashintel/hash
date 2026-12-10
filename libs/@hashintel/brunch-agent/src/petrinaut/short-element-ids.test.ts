@@ -182,9 +182,9 @@ describe("a stored ID without the UUID shape", () => {
 });
 
 describe("the work of an assignment", () => {
-  // Generous so that a loaded machine can't fail it: the assignments below
-  // take tens of milliseconds, and a search that is not bounded by the UUID's
-  // length takes over ten seconds on the forged net.
+  // Many times what the work takes, so a loaded machine is unlikely to fail
+  // it: the assignments below take tens of milliseconds, and a search that is
+  // not bounded by the UUID's length takes over ten seconds on the forged net.
   const generousBoundMs = 3_000;
 
   const timed = <T>(run: () => T): { result: T; elapsedMs: number } => {
