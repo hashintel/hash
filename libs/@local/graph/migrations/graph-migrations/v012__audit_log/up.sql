@@ -3,6 +3,8 @@ CREATE TYPE AUDIT_ACTOR_TYPE AS ENUM ('user', 'machine');
 -- A reader that pages by `(transaction_id, ordinal)` and stays below
 -- `pg_snapshot_xmin(pg_current_snapshot())` never skips a row, because every transaction
 -- below that bound has already finished.
+-- `ordinal` comes from one counter per transaction; the primary key cannot enforce its uniqueness.
+-- No foreign keys: rows outlive the actors, webs and objects they reference.
 CREATE TABLE audit_log (
     transaction_id XID8 NOT NULL DEFAULT pg_current_xact_id(),
     ordinal INTEGER NOT NULL,
