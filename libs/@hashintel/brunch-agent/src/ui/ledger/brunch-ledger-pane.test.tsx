@@ -25,7 +25,10 @@ import { pendingCommentsFor } from "./brunch-ledger-comments";
 import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
 import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
 import { BrunchLedgerPane } from "./brunch-ledger-pane";
-import { reasoningAboutTheNetHeading } from "./brunch-ledger-wording";
+import {
+  reasoningAboutTheNetHeading,
+  reflectionsSwitchLabel,
+} from "./brunch-ledger-wording";
 
 import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -37,6 +40,10 @@ Range.prototype.getBoundingClientRect = () =>
   window.document.body.getBoundingClientRect();
 
 afterEach(cleanup);
+
+/** The reflections switch, whatever count its label carries. */
+const reflectionsSwitchName = (name: string) =>
+  name.startsWith(reflectionsSwitchLabel({ held: 0, added: 0 }));
 
 const reservoir = [
   "entity/create",
@@ -290,7 +297,7 @@ test("shows reflections under their entities only when switched on, and selects 
   expect(document.querySelector('[data-ledger-address="r1"]')).toBeNull();
 
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(document.querySelector('[data-ledger-address="r1"]')).not.toBeNull(),
@@ -379,7 +386,7 @@ test("marks reflections on elements the open version lacks, and leaves the recor
   );
   const document = screen.getByTestId("brunch-ledger-document");
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(document.querySelector('[data-ledger-address="r3"]')).not.toBeNull(),
@@ -855,7 +862,7 @@ test("lists reflections that cite only net elements in their own section when sw
   ).toBeNull();
 
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   const heading = await screen.findByRole("heading", {
     name: reasoningAboutTheNetHeading,
@@ -877,7 +884,7 @@ test("lists reflections that cite only net elements in their own section when sw
 test("has no section for reasoning about the net when every reflection sits under a record", async () => {
   render(<BrunchLedgerPane messages={reflected} />);
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(
@@ -889,4 +896,37 @@ test("has no section for reasoning about the net when every reflection sits unde
   expect(
     screen.queryByRole("heading", { name: reasoningAboutTheNetHeading }),
   ).toBeNull();
+});
+
+test("labels the reflections switch with how many reflections the Ledger holds and how many the latest turn added", () => {
+  const reflectionsSwitch = (count: { held: number; added: number }) =>
+    screen.getByRole("checkbox", { name: reflectionsSwitchLabel(count) });
+
+  const { unmount } = render(
+    <BrunchLedgerPane messages={[assistant(commit("c1"))]} />,
+  );
+  expect(reflectionsSwitch({ held: 0, added: 0 })).toBeTruthy();
+  unmount();
+
+  const { rerender } = render(<BrunchLedgerPane messages={netOnly} />);
+  expect(reflectionsSwitch({ held: 2, added: 1 })).toBeTruthy();
+  // Once the user has moved past the latest turn, nothing is new.
+  rerender(<BrunchLedgerPane messages={netOnly} highlightChanges={false} />);
+  expect(reflectionsSwitch({ held: 2, added: 0 })).toBeTruthy();
+});
+
+test("counts a commit of reflections in the switch's label while the switch is off", () => {
+  const { rerender } = render(
+    <BrunchLedgerPane messages={reflected} highlightChanges={false} />,
+  );
+  const reflectionsSwitch = screen.getByRole("checkbox", {
+    name: reflectionsSwitchLabel({ held: 1, added: 0 }),
+  });
+  rerender(<BrunchLedgerPane messages={netOnly} />);
+  expect(reflectionsSwitch).toBe(
+    screen.getByRole("checkbox", {
+      name: reflectionsSwitchLabel({ held: 2, added: 1 }),
+    }),
+  );
+  expect((reflectionsSwitch as HTMLInputElement).checked).toBe(false);
 });
