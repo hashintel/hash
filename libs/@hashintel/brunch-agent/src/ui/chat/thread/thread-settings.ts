@@ -35,8 +35,6 @@ export type ThreadProps = Omit<
    * component: the thread draws nothing in those places without it.
    */
   readonly HostPiece?: ComponentType<ThreadPieceProps>;
-  /** Offers "Retry answer"; called with the text of the user message the answer replied to. */
-  readonly onRetry?: (prompt: string) => void;
   /** "Copy answer" failed. */
   readonly onCopyError?: (error: unknown) => void;
   /**
@@ -54,7 +52,7 @@ export type ThreadProps = Omit<
 };
 
 /** The thread's callbacks, read only when the person acts. */
-export type ThreadCallbacks = Pick<ThreadProps, "onRetry" | "onCopyError">;
+export type ThreadCallbacks = Pick<ThreadProps, "onCopyError">;
 
 /**
  * Names a running tool call for the status under an answer. A context of its
@@ -65,13 +63,11 @@ export const ToolStatusLabelContext =
 
 export type ThreadSettings = {
   readonly HostPiece: ThreadProps["HostPiece"];
-  readonly offersRetry: boolean;
   readonly callbacks: RefObject<ThreadCallbacks>;
 } & Required<Pick<ThreadProps, "workingLabel">>;
 
 export const ThreadSettingsContext = createContext<ThreadSettings>({
   HostPiece: undefined,
-  offersRetry: false,
   workingLabel: "Working…",
   callbacks: { current: {} },
 });

@@ -193,14 +193,8 @@ describe("the answers of a message list", () => {
     assistantMessage("spoken", [reasoning]),
   ];
 
-  test("name the latest written answer and the prompt each reply would retry", () => {
-    const answers = answersOf(messages);
-    expect(answers.latestAnswerId).toBe("a2");
-    expect([...answers.retryPrompts]).toEqual([
-      ["a1", "First question"],
-      ["a2", "Second question"],
-      ["spoken", "Second question"],
-    ]);
+  test("name the latest written answer", () => {
+    expect(answersOf(messages).latestAnswerId).toBe("a2");
   });
 
   test("are worked out once for the same list, and again for a new one", () => {

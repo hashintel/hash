@@ -84,8 +84,8 @@ const hostPieces = [
   "SystemNotePiece",
 ];
 const markdown = ["ModelMarkdown"];
-/** A finished answer's Copy and Retry, which show whether it is the latest and whether Retry is offered. */
-const answerActions = ["AnswerActions"];
+/** A finished answer's actions, which show whether it is the latest and whether Retry is offered, and its Copy and Retry. */
+const answerActions = ["AnswerActions", "CopyAnswer", "RetryAnswer"];
 const shell = "AiAssistantContents";
 /** The part of the shell that reads the composer's text, so renders on a keystroke. */
 const composerSide = "DockedComposer";
@@ -358,14 +358,16 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     ).toHaveLength(finishedAnswerIds.length + 1),
   );
 
-  // A finished answer's actions are all that draw again: every answer's when
-  // the run starts and withdraws Retry and when the turn settles and offers it
-  // again, and the previous answer's once more when its "latest" mark moves to
-  // the new reply.
+  // A finished answer's actions are all that draw again: every answer's Retry
+  // when the turn settles and offers it again (withdrawing it when the run
+  // starts draws nothing), and the previous answer's actions once more when
+  // their "latest" mark moves to the new reply.
   const actionsOnly = Object.fromEntries(
     finishedAnswerIds.map((id) => [
       id,
-      { AnswerActions: id === previousAnswerId ? 3 : 2 },
+      id === previousAnswerId
+        ? { AnswerActions: 1, RetryAnswer: 1 }
+        : { RetryAnswer: 1 },
     ]),
   );
   expect
