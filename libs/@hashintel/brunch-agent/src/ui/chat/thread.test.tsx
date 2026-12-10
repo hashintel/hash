@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { AuiIf } from "@assistant-ui/react";
 import {
   act,
   cleanup,
@@ -780,6 +781,59 @@ describe("Thread", () => {
       fireEvent.click(screen.getByRole("button", { name: "Copy answer" }));
       await act(async () => {});
       expect(onCopyError).toHaveBeenCalledWith(failure);
+      expect(
+        screen.queryByRole("button", { name: "Answer copied" }),
+      ).toBeNull();
+    });
+
+    test("say the answer was copied, then go back to Copy", async () => {
+      vi.useFakeTimers();
+      try {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: { writeText: vi.fn(async () => {}) },
+        });
+        mount(viewOf([user("u1", "Go"), assistant("a1", complete)]));
+        fireEvent.click(screen.getByRole("button", { name: "Copy answer" }));
+        await act(async () => {});
+        expect(
+          screen.getByRole("button", { name: "Answer copied" }),
+        ).not.toBeNull();
+        act(() => {
+          vi.advanceTimersByTime(1_199);
+        });
+        expect(
+          screen.getByRole("button", { name: "Answer copied" }),
+        ).not.toBeNull();
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+        expect(
+          screen.getByRole("button", { name: "Copy answer" }),
+        ).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test("set the message's own copied state, which the message's other pieces read", async () => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: vi.fn(async () => {}) },
+      });
+      const CopiedMark = ({ place }: ThreadPieceProps) =>
+        place === "after-answer" ? (
+          <AuiIf condition={(state) => state.message.isCopied}>
+            <span data-testid="message-copied" />
+          </AuiIf>
+        ) : null;
+      mount(viewOf([user("u1", "Go"), assistant("a1", complete)]), {
+        HostPiece: CopiedMark,
+      });
+      expect(screen.queryByTestId("message-copied")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Copy answer" }));
+      await act(async () => {});
+      expect(screen.queryByTestId("message-copied")).not.toBeNull();
     });
 
     test("retry the user message an answer replied to", () => {

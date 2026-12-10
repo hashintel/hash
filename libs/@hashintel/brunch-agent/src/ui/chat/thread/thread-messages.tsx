@@ -1,4 +1,5 @@
 import {
+  ActionBarPrimitive,
   AuiIf,
   ErrorPrimitive,
   groupPartByType,
@@ -8,7 +9,7 @@ import {
   useAui,
   useAuiState,
 } from "@assistant-ui/react";
-import { use, useEffect, useState } from "react";
+import { use, useEffect } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -222,53 +223,71 @@ const AnswerTailStatus = () => {
   return label === undefined ? null : <ThreadWorkingRow label={label} tail />;
 };
 
-const AnswerActions = ({
-  messageId,
-  answer,
-}: {
-  messageId: string;
-  answer: string;
-}) => {
+/**
+ * Copies the answer's text and marks the message copied for a moment. Its own
+ * button over the message's copy text and copied state, rather than the action
+ * bar's Copy, because a finished answer copies while its turn still runs and a
+ * failed write reaches the host.
+ */
+const CopyAnswer = () => {
+  const { callbacks } = use(ThreadSettingsContext);
+  const aui = useAui();
+  const copied = useAuiState((state) => state.message.isCopied);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(
+      () => aui.message().setIsCopied(false),
+      1_200,
+    );
+    return () => window.clearTimeout(timer);
+  }, [aui, copied]);
+  return (
+    <Button
+      size="xs"
+      variant="ghost"
+      aria-label={copied ? "Answer copied" : "Copy answer"}
+      tooltip={copied ? "Copied" : "Copy"}
+      prefix={<HashIcon name={copied ? "check" : "copy"} size={14} />}
+      onClick={() => {
+        const message = aui.message();
+        void (async () => {
+          try {
+            await navigator.clipboard.writeText(message.getCopyText());
+            message.setIsCopied(true);
+          } catch (error) {
+            callbacks.current.onCopyError?.(error);
+          }
+        })();
+      }}
+    />
+  );
+};
+
+/**
+ * A finished answer's actions. Every answer draws them; the stylesheet shows
+ * only the latest answer's, and keeps the others reachable by keyboard.
+ */
+const AnswerActions = () => {
   const { offersRetry, callbacks } = use(ThreadSettingsContext);
   const aui = useAui();
+  const messageId = useAuiState((state) => state.message.id);
   const latestAnswer = useAuiState(
-    (state) => answersOf(state.thread.messages).latestAnswerId === messageId,
+    (state) =>
+      answersOf(state.thread.messages).latestAnswerId === state.message.id,
   );
   const retryable = useAuiState(
     (state) =>
       offersRetry &&
       !state.thread.isRunning &&
-      answersOf(state.thread.messages).retryPrompts.has(messageId),
+      answersOf(state.thread.messages).retryPrompts.has(state.message.id),
   );
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1_200);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
   return (
-    <div
+    <ActionBarPrimitive.Root
       className={answerActionsStyle}
       data-answer-actions
       data-latest-answer={latestAnswer || undefined}
     >
-      <Button
-        size="xs"
-        variant="ghost"
-        aria-label={copied ? "Answer copied" : "Copy answer"}
-        tooltip={copied ? "Copied" : "Copy"}
-        prefix={<HashIcon name={copied ? "check" : "copy"} size={14} />}
-        onClick={() => {
-          void (async () => {
-            try {
-              await navigator.clipboard.writeText(answer);
-              setCopied(true);
-            } catch (error) {
-              callbacks.current.onCopyError?.(error);
-            }
-          })();
-        }}
-      />
+      <CopyAnswer />
       {retryable && (
         <Button
           size="xs"
@@ -284,14 +303,13 @@ const AnswerActions = ({
           }}
         />
       )}
-    </div>
+    </ActionBarPrimitive.Root>
   );
 };
 
 const AssistantMessage = () => {
   const { HostPiece } = use(ThreadSettingsContext);
   const messageId = useAuiState((state) => state.message.id);
-  const content = useAuiState((state) => state.message.content);
   const active = useAuiState((state) => isActive(state.message.status));
   const stopped = useAuiState((state) => isStopped(state.message.status));
   const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
@@ -327,9 +345,9 @@ const AssistantMessage = () => {
           </ErrorPrimitive.Root>
         </MessagePrimitive.Error>
         <AnswerTailStatus />
-        {answerFinished(content) && (
-          <AnswerActions messageId={messageId} answer={textOf(content)} />
-        )}
+        <AuiIf condition={(state) => answerFinished(state.message.content)}>
+          <AnswerActions />
+        </AuiIf>
       </MessagePrimitive.Root>
       <AuiIf
         condition={(state) => state.message.metadata.custom.noReply === true}
