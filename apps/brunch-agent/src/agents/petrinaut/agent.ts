@@ -8,6 +8,7 @@
  */
 
 import {
+  useAgentFinish,
   useContextProjection,
   useDelivery,
   useInitialData,
@@ -24,6 +25,8 @@ import {
   readPetrinautSubmissionContext,
   type SdcpnInitialData,
   sdcpnInitialDataSchema,
+  turnEndUnexplainedChanges,
+  unexplainedChangesMessage,
 } from "@hashintel/brunch-agent";
 
 import {
@@ -143,6 +146,14 @@ export function PetrinautAgent({ id }: AgentProps) {
   );
   if (initialData)
     useTool(createQueryBasisTool({ browser: initialData, history }));
+  // When the turn would end with net changes that no reflection names and no
+  // receipt of the turn listed, the model hears of them once, in the same turn.
+  useAgentFinish(async ({ append }) => {
+    if (!initialData) return;
+    const unexplained = turnEndUnexplainedChanges(await history());
+    if (unexplained !== undefined)
+      append(unexplainedChangesMessage(unexplained));
+  });
   useTool(ping);
 
   return system;
