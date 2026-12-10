@@ -2,7 +2,6 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 
-import { toJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import {
   afterAll,
@@ -49,7 +48,7 @@ const mounted = vi.hoisted(() => ({
   body: "Four agents",
   contextProjections: 0,
   descriptions: new Map<string, string>(),
-  inputs: new Map<string, v.GenericSchema | undefined>(),
+  inputs: new Map<string, unknown>(),
   instructions: [] as string[],
   models: [] as string[],
   skills: [] as string[],
@@ -74,11 +73,7 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
     vi.fn<(value: unknown) => void>(),
   ],
   useSkill: (skill: { name: string }) => mounted.skills.push(skill.name),
-  useTool: (tool: {
-    name: string;
-    description: string;
-    input?: v.GenericSchema;
-  }) => {
+  useTool: (tool: { name: string; description: string; input?: unknown }) => {
     mounted.descriptions.set(tool.name, tool.description);
     mounted.inputs.set(tool.name, tool.input);
     mounted.tools.push(tool.name);
@@ -136,6 +131,14 @@ type StandardSchema = {
     readonly validate: (
       value: unknown,
     ) => { readonly issues?: unknown } | Promise<{ readonly issues?: unknown }>;
+  };
+};
+/** A mounted input Flue reads natively: its own validator and the JSON Schema it shows. */
+type NativeInput = {
+  readonly "~standard": {
+    readonly jsonSchema: {
+      readonly input: (options: { readonly target: string }) => unknown;
+    };
   };
 };
 const place = {
@@ -409,7 +412,11 @@ const evidencedDescriptions = () => {
       found.push(node.description);
     for (const child of Object.values(node)) visit(child);
   };
-  visit(toJsonSchema(input, { errorMode: "ignore" }));
+  visit(
+    (input as NativeInput)["~standard"].jsonSchema.input({
+      target: "draft-2020-12",
+    }),
+  );
   return found;
 };
 
