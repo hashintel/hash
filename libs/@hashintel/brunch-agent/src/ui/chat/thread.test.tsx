@@ -218,6 +218,37 @@ describe("Thread", () => {
     ]);
   });
 
+  test("draws a user message's text parts through assistant-ui's text part, and nothing for a data part", () => {
+    const { container } = mount(
+      viewOf([
+        {
+          id: "u1",
+          role: "user",
+          parts: [
+            { type: "text", text: "Model the clinic" },
+            {
+              type: "data-ledgerComments",
+              data: { comments: [{ text: "A comment" }] },
+            },
+            { type: "text", text: "with two doctors" },
+          ],
+        },
+      ]),
+    );
+    const bubble = found(
+      container.querySelector("[data-user-bubble]"),
+      "user bubble",
+    );
+    const texts = [...bubble.querySelectorAll("[data-status]")];
+    expect(
+      texts.map((text) => [text.textContent, text.getAttribute("data-status")]),
+    ).toEqual([
+      ["Model the clinic", "complete"],
+      ["with two doctors", "complete"],
+    ]);
+    expect(bubble.textContent).toBe("Model the clinicwith two doctors");
+  });
+
   test("marks only the latest written answer", () => {
     const { container } = mount(
       viewOf([
