@@ -90,7 +90,7 @@ The sandbox's setup is in `.aesop/`:
 
 - `config.mjs` finds every `src/**/*.stories.tsx`;
 - `vite.config.ts` applies the build's React Compiler settings and the `@dev/source` condition, and runs this package's `panda.config.ts` as a PostCSS step, so Brunch's `css()` styles are generated as they would be in a host;
-- `components.tsx` wraps every story in `.petrinaut-root` with the theme Aesop selects, and loads Petrinaut's stylesheet, which carries the design system's component recipes.
+- `components.tsx` wraps every story in `.petrinaut-root` with the theme Aesop selects, gives the design system's overlays (tooltips, menus) a place inside the themed element through `PortalContainerContext`, as Petrinaut's editor does, and loads Petrinaut's stylesheet, which carries the design system's component recipes.
 
 A story sits beside the component it shows, as `<component>.stories.tsx`, and renders the real components inside `ConversationRuntimeProvider`. `src/ui/chat/thread.stories.tsx` is the pattern: one `Chat` component mounts `Thread` over `Composer` for every story in the file, and each story hands it a source. Every named export of a stories file is a story, so the mount and the sources stay unexported.
 
