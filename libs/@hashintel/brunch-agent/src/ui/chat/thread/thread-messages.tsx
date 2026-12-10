@@ -8,7 +8,7 @@ import {
   useAui,
   useAuiState,
 } from "@assistant-ui/react";
-import { type ReactNode, use, useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -143,7 +143,9 @@ const AnswerText = () => {
  * A reply's parts, inside the answer's frame once the reply has text. Its
  * calls and reasoning draw nothing here, so all its text shares one frame.
  */
-const ReplyAnswer = ({ children }: { readonly children: ReactNode }) => {
+const ReplyAnswer = ({
+  children,
+}: Pick<MessagePrimitive.GroupedParts.RenderInfo, "children">) => {
   const hasText = useAuiState((state) =>
     state.message.parts.some((part) => part.type === "text"),
   );
