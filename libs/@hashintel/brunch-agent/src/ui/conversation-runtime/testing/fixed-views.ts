@@ -147,7 +147,9 @@ export const noReply: ConversationView = {
           toolCallId: "call-1",
           state: "output-available",
           input: {},
-          output: "",
+          // The check's own words for a net with nothing to report.
+          output:
+            "No errors or warnings found in net function code. Scenario and metric compilation is checked when creating an experiment.",
         },
       ],
     },
