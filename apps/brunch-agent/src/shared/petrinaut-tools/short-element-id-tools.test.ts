@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { heldIdRefusal } from "@hashintel/brunch-agent";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
@@ -186,8 +187,116 @@ describe("a canonical tool taking short element IDs", () => {
         y: 0,
       }),
     ).rejects.toThrow(
-      'The ID 804f is already held by the place "Queue" as its short ID. Give the new element an ID of its own.',
+      'The ID 804f is already held by the place "Queue". Give the new element an ID of its own.',
     );
+  });
+
+  test.each([
+    {
+      shape: "a type's element",
+      toolName: "addType" as const,
+      written: {
+        id: "parcel",
+        name: "Parcel",
+        iconSlug: "circle",
+        displayColor: "#000000",
+        elements: [{ elementId: "804f", name: "weight", type: "real" }],
+      },
+    },
+    {
+      shape: "an element added to a type",
+      toolName: "addTypeElement" as const,
+      written: {
+        typeId: "parcel",
+        element: { elementId: "804f", name: "weight", type: "real" },
+      },
+    },
+    {
+      shape: "a component's place",
+      toolName: "addComponent" as const,
+      written: {
+        id: "depot",
+        name: "Depot",
+        places: [
+          {
+            id: "804f",
+            name: "Dock",
+            colorId: null,
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          },
+        ],
+        transitions: [],
+        types: [],
+        differentialEquations: [],
+        parameters: [],
+      },
+    },
+    {
+      shape: "an element of a component's type",
+      toolName: "addComponent" as const,
+      written: {
+        id: "depot",
+        name: "Depot",
+        places: [],
+        transitions: [],
+        types: [
+          {
+            id: "crate",
+            name: "Crate",
+            iconSlug: "circle",
+            displayColor: "#000000",
+            elements: [{ elementId: "804f", name: "size", type: "real" }],
+          },
+        ],
+        differentialEquations: [],
+        parameters: [],
+      },
+    },
+  ])(
+    "refuses, before issuing, $shape whose ID is an element's short ID",
+    async ({ toolName, written }) => {
+      const issued: unknown[] = [];
+      await expect(
+        runTool(toolName, written).then((result) => {
+          issued.push(...result.issued);
+          return result;
+        }),
+      ).rejects.toThrow(
+        'The ID 804f is already held by the place "Queue". Give the new element an ID of its own.',
+      );
+      expect(issued).toEqual([]);
+    },
+  );
+
+  test("refuses with the message the document gives for the same ID and holder", async () => {
+    await expect(
+      runTool("addPlace", {
+        id: "804f",
+        name: "Other",
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      }),
+    ).rejects.toThrow(
+      heldIdRefusal({ id: "804f", storedId: placeId, net: net as never }),
+    );
+  });
+
+  test("leaves a nested create's ID as written", async () => {
+    const { issued } = await runTool("addType", {
+      id: "parcel",
+      name: "Parcel",
+      iconSlug: "circle",
+      displayColor: "#000000",
+      elements: [{ elementId: "weight", name: "weight", type: "real" }],
+    });
+    expect(issued[0]?.input).toMatchObject({
+      id: toPetrinautId("parcel"),
+      elements: [{ elementId: toPetrinautId("weight") }],
+    });
   });
 
   test("leaves a create's own ID as written", async () => {
@@ -263,5 +372,109 @@ describe("the model-facing schema of a canonical tool taking short element IDs",
         >
       ).id?.description,
     ).toBe(idSentence);
+  });
+});
+
+describe("the model-facing schema against the rule it replaced", () => {
+  const idSentence =
+    "Stable identifier for an SDCPN entity, a UUID. Use unique IDs within the net. Any other string is converted to a stable UUID, so the same string always names the same entity.";
+  const referenceSentence =
+    "An existing SDCPN entity's short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net). For an entity created in this same step, the ID you gave it.";
+
+  /**
+   * The JSON Schema the branch showed before nested created IDs were told
+   * from references: every ID description reworded but an `add` tool's own
+   * top-level `id`.
+   */
+  const shownBefore = (
+    toolName: PetrinautAiToolName,
+    value: unknown,
+    path: readonly string[] = [],
+  ): unknown => {
+    if (Array.isArray(value))
+      return value.map((item, index) =>
+        shownBefore(toolName, item, [...path, `${index}`]),
+      );
+    if (typeof value === "object" && value !== null)
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [
+          key,
+          shownBefore(toolName, item, [...path, key]),
+        ]),
+      );
+    const isCreateId =
+      toolName.startsWith("add") &&
+      path.join("/") === "properties/id/description";
+    return value === idSentence && !isCreateId ? referenceSentence : value;
+  };
+
+  /** Every path where two JSON values differ. */
+  const differences = (
+    before: unknown,
+    after: unknown,
+    path: readonly string[] = [],
+  ): string[] => {
+    if (
+      typeof before === "object" &&
+      before !== null &&
+      typeof after === "object" &&
+      after !== null
+    ) {
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      return [...keys].flatMap((key) =>
+        differences(
+          (before as Record<string, unknown>)[key],
+          (after as Record<string, unknown>)[key],
+          [...path, key],
+        ),
+      );
+    }
+    return before === after ? [] : [path.join("/")];
+  };
+
+  test("differs only where a nested create's ID now keeps Petrinaut's description", () => {
+    const changed: Record<string, string[]> = {};
+    for (const toolName of Object.keys(
+      petrinautAiTools,
+    ) as PetrinautAiToolName[]) {
+      const unchanged = petrinautAiTools[toolName].inputSchema[
+        "~standard"
+      ].jsonSchema.input({ target: "draft-2020-12" });
+      const paths = differences(
+        shownBefore(toolName, unchanged),
+        shortIdToolJsonSchemaOf(toolName),
+      );
+      if (paths.length > 0) changed[toolName] = paths;
+    }
+    expect(changed).toEqual({
+      addComponent: [
+        "properties/places/items/properties/id/description",
+        "properties/transitions/items/properties/id/description",
+        "properties/types/items/properties/id/description",
+        "properties/differentialEquations/items/properties/id/description",
+        "properties/parameters/items/properties/id/description",
+        "properties/componentInstances/items/properties/id/description",
+        "properties/fusions/items/properties/id/description",
+      ],
+    });
+    const component = shortIdToolJsonSchemaOf("addComponent") as {
+      properties: Record<
+        string,
+        { items: { properties: { id: { description: string } } } }
+      >;
+    };
+    expect(component.properties.places?.items.properties.id.description).toBe(
+      idSentence,
+    );
+  });
+});
+
+describe("mounting every canonical tool with short element IDs", () => {
+  test("reads each tool's ID positions without throwing", () => {
+    expect(() =>
+      asyncCanonicalPetrinautTools(async () => ({ output: null }), {
+        history: async () => historyWith("call"),
+      }),
+    ).not.toThrow();
   });
 });

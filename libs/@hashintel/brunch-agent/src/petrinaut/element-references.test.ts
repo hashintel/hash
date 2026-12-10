@@ -1,9 +1,15 @@
 import { describe, expect, test } from "vitest";
+import { z } from "zod";
 
 import { generateArcId } from "@hashintel/petrinaut-core";
+import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
+import { brunchTools } from "../constants";
 import {
-  createdIdOf,
+  createdIdsOf,
+  elementIdPositionsIn,
+  elementIdPositionsOf,
+  heldIdRefusal,
   resolveElementReferences,
   resolvesElementReferences,
   storedIdIn,
@@ -210,10 +216,291 @@ describe("resolveElementReferences", () => {
   });
 });
 
-describe("createdIdOf", () => {
-  test("names the ID a create gives its new element", () => {
-    expect(createdIdOf("addPlace", { id: "804f" })).toBe("804f");
-    expect(createdIdOf("updatePlace", { placeId: "804f" })).toBeUndefined();
+/**
+ * One create per shape of created ID, each written with invented IDs equal to
+ * assigned short IDs: a create's own `id`, and the parts it adds with it.
+ */
+const createsWithShortIds: readonly {
+  readonly toolName: string;
+  readonly input: Record<string, unknown>;
+  readonly created: readonly string[];
+}[] = [
+  {
+    toolName: "addPlace",
+    input: {
+      id: "804f",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+    created: ["804f"],
+  },
+  {
+    toolName: "addType",
+    input: {
+      id: "aaaa",
+      name: "Parcel",
+      iconSlug: "circle",
+      displayColor: "#000000",
+      elements: [{ elementId: "622c", name: "weight", type: "real" }],
+    },
+    created: ["aaaa", "622c"],
+  },
+  {
+    toolName: "addTypeElement",
+    input: {
+      typeId,
+      element: { elementId: "622c", name: "weight", type: "real" },
+    },
+    created: ["622c"],
+  },
+  {
+    toolName: "addComponent",
+    input: {
+      id: "aaaa",
+      name: "Depot",
+      places: [
+        {
+          id: "804f",
+          name: "Dock",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+      transitions: [
+        {
+          id: "622c",
+          name: "Load",
+          inputArcs: [],
+          outputArcs: [],
+          lambdaType: "predicate",
+          lambdaCode: "",
+          transitionKernelCode: "",
+          x: 0,
+          y: 0,
+        },
+      ],
+      types: [
+        {
+          id: "1000",
+          name: "Crate",
+          iconSlug: "circle",
+          displayColor: "#000000",
+          elements: [{ elementId: "804f", name: "size", type: "real" }],
+        },
+      ],
+      differentialEquations: [
+        { id: "622c", name: "Decay", colorId: null, code: "", arity: 1 },
+      ],
+      parameters: [
+        {
+          id: "1000",
+          name: "Rate",
+          variableName: "rate",
+          type: "real",
+          defaultValue: "1",
+        },
+      ],
+      componentInstances: [
+        {
+          id: "aaaa",
+          name: "Inner",
+          component: { id: "invented-component" },
+          parameterValues: {},
+          x: 0,
+          y: 0,
+        },
+      ],
+      fusions: [
+        {
+          id: "804f",
+          name: "Shared",
+          members: [
+            { kind: "place", placeId: "invented-a" },
+            { kind: "place", placeId: "invented-b" },
+          ],
+        },
+      ],
+    },
+    created: [
+      "aaaa",
+      "804f",
+      "622c",
+      "1000",
+      "804f",
+      "622c",
+      "1000",
+      "aaaa",
+      "804f",
+    ],
+  },
+  {
+    toolName: "addFusion",
+    input: {
+      id: "804f",
+      members: [
+        { kind: "place", placeId: "invented-a" },
+        { kind: "place", placeId: "invented-b" },
+      ],
+    },
+    created: ["804f"],
+  },
+  {
+    toolName: "addScenario",
+    input: {
+      id: "804f",
+      name: "Peak",
+      scenarioParameters: [],
+      parameterOverrides: {},
+      initialState: { type: "per_place", content: {} },
+    },
+    created: ["804f"],
+  },
+];
+
+describe("an ID a create gives an element it adds", () => {
+  test.each(createsWithShortIds)(
+    "$toolName passes as written though it equals a short ID, nested ones included",
+    ({ toolName, input, created }) => {
+      expect(resolveElementReferences({ toolName, input, storedOf })).toEqual({
+        input,
+        resolved: {},
+      });
+      expect(createdIdsOf(toolName, input)).toEqual(created);
+    },
+  );
+
+  test("is never resolved where the same call references an element", () => {
+    const { input, resolved } = resolveElementReferences({
+      toolName: "addTypeElement",
+      input: {
+        typeId: "aaaa",
+        element: { elementId: "622c", name: "weight", type: "real" },
+      },
+      storedOf,
+    });
+    expect(input).toEqual({
+      typeId,
+      element: { elementId: "622c", name: "weight", type: "real" },
+    });
+    expect(resolved).toEqual({ aaaa: typeId });
+  });
+
+  test("is none for a tool that creates nothing, including an update of a part", () => {
+    expect(createdIdsOf("updatePlace", { placeId: "804f" })).toEqual([]);
+    expect(
+      createdIdsOf("updateTypeElement", {
+        typeId: "aaaa",
+        elementId: "622c",
+        update: { name: "size" },
+      }),
+    ).toEqual([]);
+    expect(createdIdsOf("ledger_commit", { entries: [] })).toEqual([]);
+  });
+
+  test("is read from a parsed call as from a written one", () => {
+    const parsed = petrinautAiTools.addType.inputSchema.parse(
+      createsWithShortIds[1]?.input,
+    );
+    expect(createdIdsOf("addType", parsed)).toEqual([
+      parsed.id,
+      parsed.elements[0]?.elementId,
+    ]);
+  });
+});
+
+describe("the refusal of an ID already held", () => {
+  test("names the ID, and the kind and name of its holder as the net shows them", () => {
+    const net = {
+      places: [
+        { id: placeId, name: "Queue", colorId: null, dynamicsEnabled: false },
+      ],
+      transitions: [],
+      types: [],
+      parameters: [],
+      differentialEquations: [],
+    };
+    expect(heldIdRefusal({ id: "804f", storedId: placeId, net })).toBe(
+      'The ID 804f is already held by the place "Queue". Give the new element an ID of its own.',
+    );
+    expect(
+      heldIdRefusal({ id: "804f", storedId: placeId, net: undefined }),
+    ).toBe(
+      "The ID 804f is already held by the element. Give the new element an ID of its own.",
+    );
+  });
+});
+
+describe("reading a tool's ID positions", () => {
+  test("knows the experiment draft's references", () => {
+    expect(
+      resolvesElementReferences(brunchTools.draftPetrinautExperiment),
+    ).toBe(true);
+    expect(
+      resolveElementReferences({
+        toolName: brunchTools.draftPetrinautExperiment,
+        input: {
+          experiment: { scenarioId: "804f", metricIds: ["622c"] },
+          unsupported: [{ condition: "1000 max", reportedByMetricId: "622c" }],
+        },
+        storedOf,
+      }),
+    ).toEqual({
+      input: {
+        experiment: { scenarioId: placeId, metricIds: [transitionId] },
+        unsupported: [
+          { condition: "1000 max", reportedByMetricId: transitionId },
+        ],
+      },
+      resolved: { "804f": placeId, "622c": transitionId },
+    });
+  });
+
+  test("throws, naming the tool, for a schema that is not a Zod schema", () => {
+    expect(() =>
+      elementIdPositionsIn({
+        toolName: "someTool",
+        inputSchema: { type: "object" },
+      }),
+    ).toThrow(
+      "The element reference walk can't read the input schema of the tool someTool: it is not a Zod schema.",
+    );
+  });
+
+  test("throws, naming the tool, for a schema node it doesn't know", () => {
+    expect(() =>
+      elementIdPositionsIn({
+        toolName: "someTool",
+        inputSchema: z.strictObject({ items: z.set(z.string()) }),
+      }),
+    ).toThrow(
+      "The element reference walk can't read the input schema of the tool someTool: it holds a set node.",
+    );
+  });
+
+  test("throws, naming the tool, when the JSON Schema names an ID that no position converts", () => {
+    expect(() =>
+      elementIdPositionsIn({
+        toolName: "someTool",
+        inputSchema: z.strictObject({ placeId: z.string() }),
+      }),
+    ).toThrow(
+      "The element reference walk can't read the input schema of the tool someTool: its JSON Schema names an ID property, but no position converts an ID.",
+    );
+  });
+
+  test("reads every mounted tool, finding an ID position wherever its JSON Schema names one", () => {
+    for (const toolName of [
+      ...Object.keys(petrinautAiTools),
+      brunchTools.draftPetrinautExperiment,
+    ]) {
+      expect(() => elementIdPositionsOf(toolName)).not.toThrow();
+    }
+    expect(elementIdPositionsOf("readPetrinautDoc")).toEqual([]);
   });
 });
 

@@ -2,14 +2,15 @@ import { defineTool } from "@flue/runtime";
 
 import {
   CANONICAL_PETRINAUT_TOOL_NAMES,
-  createdIdOf,
+  createdIdsOf,
+  elementIdPositionsOf,
+  heldIdRefusal,
   netReaderDescriptions,
   netReaderInputSchema,
   type NetReaderLevel,
   netReaderToolNames,
-  nameHoldingId,
-  netElementLookupOf,
   resolveElementReferences,
+  type ResolvedElementIds,
 } from "@hashintel/brunch-agent";
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
@@ -54,19 +55,48 @@ const referenceSentence =
 type JsonSchema = Record<string, unknown>;
 
 /**
+ * The element ID position a JSON Schema path describes, in the form
+ * `elementIdPositionsOf` writes it, when the path ends at a description.
+ */
+const positionPathOf = (jsonPath: readonly string[]): string | undefined => {
+  let path = "";
+  for (let i = 0; i < jsonPath.length; i++) {
+    const step = jsonPath[i];
+    if (step === "properties") {
+      i += 1;
+      const key = jsonPath[i];
+      if (key === undefined) return undefined;
+      path = path === "" ? key : `${path}.${key}`;
+    } else if (step === "items") path += "[]";
+    else if (step === "additionalProperties") path += "{}";
+    else if (step === "propertyNames") path += "{key}";
+    else if (step === "anyOf" || step === "oneOf" || step === "allOf") i += 1;
+    else
+      return step === "description" && i === jsonPath.length - 1
+        ? path
+        : undefined;
+  }
+  return undefined;
+};
+
+/**
  * `jsonSchema` with each ID position's description saying it takes a short
- * ID, apart from the `id` a create gives its new element.
+ * ID, apart from the IDs a create gives the elements it adds, nested ones
+ * included, which keep Petrinaut's description.
  */
 const withReferenceDescriptions = (
-  toolName: string,
+  toolName: PetrinautAiToolName,
   jsonSchema: JsonSchema,
 ): JsonSchema => {
-  const isCreateId = (path: readonly string[]) =>
-    toolName.startsWith("add") &&
-    path.length === 3 &&
-    path[0] === "properties" &&
-    path[1] === "id" &&
-    path[2] === "description";
+  const createdPaths = new Set(
+    elementIdPositionsOf(toolName)
+      .filter(({ role }) => role === "created")
+      .map(({ path }) => path),
+  );
+  const isCreatedId = (jsonPath: readonly string[]) => {
+    const path = positionPathOf(jsonPath);
+    return path !== undefined && createdPaths.has(path);
+  };
   const reword = (value: unknown, path: readonly string[]): unknown => {
     if (Array.isArray(value))
       return value.map((item, index) => reword(item, [...path, `${index}`]));
@@ -77,7 +107,7 @@ const withReferenceDescriptions = (
           reword(item, [...path, key]),
         ]),
       );
-    return value === idSentence && !isCreateId(path)
+    return value === idSentence && !isCreatedId(path)
       ? referenceSentence
       : value;
   };
@@ -90,17 +120,16 @@ interface ValidationIssue {
   readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[];
 }
 
-/** A Petrinaut tool's input as Flue takes a native schema, a Standard Schema with its JSON Schema. */
+type ValidationResult =
+  | { readonly value: unknown; readonly issues?: undefined }
+  | { readonly issues: readonly ValidationIssue[] };
+
+/** A tool's input as Flue takes a native schema, a Standard Schema with its JSON Schema. */
 type ShortIdToolInput = {
   readonly "~standard": {
     readonly version: 1;
     readonly vendor: string;
-    readonly validate: (
-      value: unknown,
-    ) => Promise<
-      | { readonly value: unknown; readonly issues?: undefined }
-      | { readonly issues: readonly ValidationIssue[] }
-    >;
+    readonly validate: (value: unknown) => Promise<ValidationResult>;
     readonly jsonSchema: {
       readonly input: (options: { readonly target: string }) => JsonSchema;
       readonly output: (options: { readonly target: string }) => JsonSchema;
@@ -108,26 +137,43 @@ type ShortIdToolInput = {
   };
 };
 
-const shortIdToolInputs = new Map<PetrinautAiToolName, ShortIdToolInput>();
+/** The schema a tool's input is judged by: Zod's, read through Standard Schema. */
+type JudgingSchema = {
+  readonly "~standard": {
+    readonly vendor: string;
+    readonly validate: (
+      value: unknown,
+    ) => ValidationResult | Promise<ValidationResult>;
+  };
+};
+
+const shortIdToolInputs = new Map<string, ShortIdToolInput>();
 
 /**
- * A Petrinaut tool's input for a model that names existing elements by short
- * ID. The model is shown Petrinaut's schema with its reference positions
- * reworded; a call is judged by Petrinaut's schema, but `run` receives it as
- * written, since Petrinaut's schema converts any string that is not a UUID,
- * a short ID included, to a UUID of its own. Built once per tool: Flue caches
- * the JSON Schema it derives per input object.
+ * A tool's input for a model that names existing elements by short ID. The
+ * model is shown `jsonSchema`; a call is judged by the tool's own schema, but
+ * `run` receives it as written, since Petrinaut's schema converts any string
+ * that is not a UUID, a short ID included, to a UUID of its own. Built once
+ * per tool: Flue caches the JSON Schema it derives per input object.
+ *
+ * Reads the tool's element ID positions first, so a schema the walk can't
+ * read stops the mount, naming the tool, rather than letting a call's short
+ * IDs pass unresolved.
  */
-const shortIdToolInputOf = (
-  toolName: PetrinautAiToolName,
-): ShortIdToolInput => {
+const shortIdToolInputWith = ({
+  toolName,
+  inputSchema,
+  jsonSchema,
+}: {
+  readonly toolName: string;
+  readonly inputSchema: JudgingSchema;
+  readonly jsonSchema: () => JsonSchema;
+}): ShortIdToolInput => {
   const cached = shortIdToolInputs.get(toolName);
   if (cached) return cached;
-  const standard = petrinautAiTools[toolName].inputSchema["~standard"];
-  const shown = withReferenceDescriptions(
-    toolName,
-    standard.jsonSchema.input({ target: "draft-2020-12" }),
-  );
+  elementIdPositionsOf(toolName);
+  const standard = inputSchema["~standard"];
+  const shown = jsonSchema();
   const input: ShortIdToolInput = {
     "~standard": {
       version: 1,
@@ -143,6 +189,46 @@ const shortIdToolInputOf = (
   return input;
 };
 
+/** A Petrinaut tool's short-ID input, shown with its reference positions reworded. */
+const shortIdToolInputOf = (toolName: PetrinautAiToolName): ShortIdToolInput =>
+  shortIdToolInputWith({
+    toolName,
+    inputSchema: petrinautAiTools[toolName].inputSchema,
+    jsonSchema: () =>
+      withReferenceDescriptions(
+        toolName,
+        petrinautAiTools[toolName].inputSchema["~standard"].jsonSchema.input({
+          target: "draft-2020-12",
+        }),
+      ),
+  });
+
+/**
+ * A short-ID input for a tool outside Petrinaut's catalogue, shown with its
+ * own JSON Schema unchanged.
+ */
+export const shortIdInputOf = ({
+  toolName,
+  inputSchema,
+}: {
+  readonly toolName: string;
+  readonly inputSchema: JudgingSchema & {
+    readonly "~standard": {
+      readonly jsonSchema: {
+        readonly input: (options: {
+          readonly target: "draft-2020-12";
+        }) => JsonSchema;
+      };
+    };
+  };
+}): ShortIdToolInput =>
+  shortIdToolInputWith({
+    toolName,
+    inputSchema,
+    jsonSchema: () =>
+      inputSchema["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
+  });
+
 /** The model-facing JSON Schema of a Petrinaut tool's short-ID input. */
 export const shortIdToolJsonSchemaOf = (toolName: PetrinautAiToolName) =>
   shortIdToolInputOf(toolName)["~standard"].jsonSchema.input({
@@ -150,19 +236,48 @@ export const shortIdToolJsonSchemaOf = (toolName: PetrinautAiToolName) =>
   });
 
 /**
- * Why a create may not take the ID it gives: it is the short ID of another
- * element, so a later reference to it would name that element. Names the
- * element's kind and name as the latest net shows them, when it does.
+ * A call as written, with its element references resolved from the
+ * conversation's history, and what they resolved to, if anything. Refuses,
+ * by throwing before the call is issued, an ID the call gives an element it
+ * creates, its own or a nested part's, that is another element's short ID:
+ * a later reference to it would name that element.
  */
-const shortIdClashRefusal = (
-  snapshot: FlueConversationSnapshot,
-  created: string,
-  storedId: string,
-) => {
-  const net = latestNetDefinition(snapshot)?.definition;
-  const [held] = net ? netElementLookupOf(net)({ id: storedId }) : [];
-  const name = net ? nameHoldingId(net, storedId) : undefined;
-  return `The ID ${created} is already held by the ${held?.kind ?? "element"}${name === undefined ? "" : ` ${JSON.stringify(name)}`} as its short ID. Give the new element an ID of its own.`;
+export const resolveShortIdCall = async ({
+  toolName,
+  data,
+  history,
+  signal,
+}: {
+  readonly toolName: string;
+  readonly data: unknown;
+  readonly history: () => Promise<FlueConversationSnapshot>;
+  readonly signal?: AbortSignal;
+}): Promise<{
+  readonly input: unknown;
+  readonly resolvedElementIds?: ResolvedElementIds;
+}> => {
+  const snapshot = await history();
+  signal?.throwIfAborted();
+  const assigned = shortElementIdsIn(snapshot);
+  for (const created of createdIdsOf(toolName, data)) {
+    const storedId = assigned.storedOf(created);
+    if (storedId !== undefined)
+      throw new Error(
+        heldIdRefusal({
+          id: created,
+          storedId,
+          net: latestNetDefinition(snapshot)?.definition,
+        }),
+      );
+  }
+  const { input, resolved } = resolveElementReferences({
+    toolName,
+    input: data,
+    storedOf: assigned.storedOf,
+  });
+  return Object.keys(resolved).length > 0
+    ? { input, resolvedElementIds: resolved }
+    : { input };
 };
 
 export const asyncCanonicalPetrinautTools = (
@@ -202,21 +317,12 @@ export const asyncCanonicalPetrinautTools = (
       description: tool.description,
       input: shortIdToolInputOf(toolName),
       async run({ data, toolCallId, signal }) {
-        const snapshot = await history();
-        signal?.throwIfAborted();
-        const assigned = shortElementIdsIn(snapshot);
-        const created = createdIdOf(toolName, data);
-        const clash =
-          created === undefined ? undefined : assigned.storedOf(created);
-        if (created !== undefined && clash !== undefined)
-          throw new Error(shortIdClashRefusal(snapshot, created, clash));
-        const { input, resolved } = resolveElementReferences({
+        const { input, resolvedElementIds } = await resolveShortIdCall({
           toolName,
-          input: data,
-          storedOf: assigned.storedOf,
+          data,
+          history,
+          ...(signal === undefined ? {} : { signal }),
         });
-        const resolvedElementIds =
-          Object.keys(resolved).length > 0 ? resolved : undefined;
         const result = await execute({
           toolName,
           input: tool.inputSchema.parse(input),

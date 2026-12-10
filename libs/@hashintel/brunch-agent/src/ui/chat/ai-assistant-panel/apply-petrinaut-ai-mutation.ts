@@ -5,11 +5,11 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { createdIdOf } from "../../../petrinaut/element-references";
 import {
-  nameHoldingId,
-  netElementLookupOf,
-} from "../../../petrinaut/net-element-lookup";
+  createdIdsOf,
+  heldIdRefusal,
+} from "../../../petrinaut/element-references";
+import { netElementLookupOf } from "../../../petrinaut/net-element-lookup";
 import {
   type AiToolCall,
   type AiToolOutput,
@@ -31,21 +31,23 @@ type PetrinautAiMutationCall = Extract<
 >;
 
 /**
- * Why a create may not apply: the ID it gives its new element is already
- * held by an element of the document, of any kind. Petrinaut stores the ID a
- * create gives without checking it against the net, and two elements sharing
- * an ID would make every later reference to it name both.
+ * Why a create may not apply: an ID it gives an element it adds, its own or
+ * a nested part's, is already held by an element of the document, of any
+ * kind. Petrinaut stores the ID a create gives without checking it against
+ * the net, and two elements sharing an ID would make every later reference to
+ * it name both.
  */
 const duplicateIdRefusal = (
   aiToolCall: PetrinautAiMutationCall,
   definition: SDCPN,
 ): string | undefined => {
-  const created = createdIdOf(aiToolCall.toolName, aiToolCall.input);
-  if (created === undefined) return undefined;
-  const [held] = netElementLookupOf(definition)({ id: created });
-  if (held === undefined) return undefined;
-  const name = nameHoldingId(definition, held.id);
-  return `The ID ${created} is already held by the ${held.kind}${name === undefined ? "" : ` ${JSON.stringify(name)}`}. Give the new element an ID of its own.`;
+  const lookup = netElementLookupOf(definition);
+  for (const created of createdIdsOf(aiToolCall.toolName, aiToolCall.input)) {
+    const [held] = lookup({ id: created });
+    if (held !== undefined)
+      return heldIdRefusal({ id: created, storedId: held.id, net: definition });
+  }
+  return undefined;
 };
 
 /**

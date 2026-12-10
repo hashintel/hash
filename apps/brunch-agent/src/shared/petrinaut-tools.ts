@@ -25,7 +25,8 @@ type SdcpnToolOptions = {
   readonly executeBrowserTool?: BrowserToolExecutor;
   /**
    * The conversation's canonical history. When given, the canonical tools
-   * take short element IDs and resolve them from it before issuing a call.
+   * and the experiment draft take short element IDs and resolve them from it
+   * before issuing a call.
    */
   readonly history?: () => Promise<FlueConversationSnapshot>;
   readonly authorizeDraft?: Parameters<
@@ -49,6 +50,7 @@ export const usePetrinautTools = (options?: SdcpnToolOptions): void => {
       createDraftExperimentTool({
         authorizeDraft: options.authorizeDraft,
         executeBrowserTool: options.executeBrowserTool,
+        ...(options.history === undefined ? {} : { history: options.history }),
       }),
     );
     for (const tool of asyncCanonicalPetrinautTools(

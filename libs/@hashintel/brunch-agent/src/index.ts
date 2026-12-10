@@ -121,10 +121,14 @@ export {
   type NetElementLookup,
 } from "./petrinaut/net-element-lookup";
 export {
-  createdIdOf,
+  createdIdsOf,
+  elementIdPositionsOf,
+  heldIdRefusal,
   resolveElementReferences,
   resolvesElementReferences,
   storedIdIn,
+  type ElementIdPosition,
+  type ElementIdRole,
   type StoredIdOf,
 } from "./petrinaut/element-references";
 export {

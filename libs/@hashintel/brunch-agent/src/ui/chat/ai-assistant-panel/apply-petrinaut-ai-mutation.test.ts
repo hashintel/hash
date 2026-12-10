@@ -8,6 +8,7 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
+import { heldIdRefusal } from "../../../petrinaut/element-references";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
 import {
   applyPetrinautAiMutation,
@@ -496,5 +497,167 @@ describe("a create whose ID the document already holds", () => {
     expect(instance.definition.get()).toBe(afterFirst);
 
     instance.dispose();
+  });
+});
+
+describe("a create whose nested part takes an ID the document already holds", () => {
+  const crewHeld =
+    'The ID crew is already held by the place "Crew". Give the new element an ID of its own.';
+  const nestedCreates: readonly {
+    readonly shape: string;
+    readonly aiToolCall: Parameters<
+      typeof executePetrinautAiMutation
+    >[0]["aiToolCall"];
+  }[] = [
+    {
+      shape: "a type's element",
+      aiToolCall: {
+        toolName: "addType",
+        input: {
+          id: "parcel",
+          name: "Parcel",
+          iconSlug: "circle",
+          displayColor: "#000000",
+          elements: [{ elementId: "crew", name: "weight", type: "real" }],
+        },
+      },
+    },
+    {
+      shape: "an element added to a type",
+      aiToolCall: {
+        toolName: "addTypeElement",
+        input: {
+          typeId: "start",
+          element: { elementId: "crew", name: "weight", type: "real" },
+        },
+      },
+    },
+    {
+      shape: "a component's place",
+      aiToolCall: {
+        toolName: "addComponent",
+        input: {
+          id: "depot",
+          name: "Depot",
+          places: [
+            {
+              id: "crew",
+              name: "Dock",
+              colorId: null,
+              dynamicsEnabled: false,
+              x: 0,
+              y: 0,
+            },
+          ],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+      },
+    },
+    {
+      shape: "an element of a component's type",
+      aiToolCall: {
+        toolName: "addComponent",
+        input: {
+          id: "depot",
+          name: "Depot",
+          places: [],
+          transitions: [],
+          types: [
+            {
+              id: "crate",
+              name: "Crate",
+              iconSlug: "circle",
+              displayColor: "#000000",
+              elements: [{ elementId: "crew", name: "size", type: "real" }],
+            },
+          ],
+          differentialEquations: [],
+          parameters: [],
+        },
+      },
+    },
+  ];
+
+  test.each(nestedCreates)(
+    "is refused for $shape, naming the element that holds it, and leaves the document unchanged",
+    ({ aiToolCall }) => {
+      const instance = createPetrinaut({
+        document: createJsonDocHandle({ initial: definition }),
+      });
+      const before = instance.definition.get();
+      expect(
+        executePetrinautAiMutation({
+          aiToolCall,
+          getDefinition: () => instance.definition.get(),
+          edit: documentOf(instance).edit,
+        }),
+      ).toEqual({ applied: false, reason: crewHeld });
+      expect(instance.definition.get()).toBe(before);
+      instance.dispose();
+    },
+  );
+});
+
+describe("the refusal of an ID already held, made before a call is issued and by the document", () => {
+  test("reads the same for the same ID and holder", () => {
+    // The server refuses a created ID that is an element's short ID, naming
+    // the holder as the latest net read shows it.
+    const storedId = "cafe0000-0000-4000-8000-000000000001";
+    const readNet = {
+      places: [
+        { id: storedId, name: "Queue", colorId: null, dynamicsEnabled: false },
+      ],
+      transitions: [],
+      types: [],
+      parameters: [],
+      differentialEquations: [],
+    };
+    const beforeIssue = heldIdRefusal({ id: "cafe", storedId, net: readNet });
+
+    // The document refuses a created ID one of its elements holds.
+    const instance = createPetrinaut({
+      document: createJsonDocHandle({
+        initial: {
+          ...definition,
+          places: [
+            {
+              id: "cafe",
+              name: "Queue",
+              colorId: null,
+              dynamicsEnabled: false,
+              x: 0,
+              y: 0,
+            },
+          ],
+        },
+      }),
+    });
+    const byDocument = executePetrinautAiMutation({
+      aiToolCall: {
+        toolName: "addTransition",
+        input: {
+          id: "cafe",
+          name: "Dispatch",
+          inputArcs: [],
+          outputArcs: [],
+          lambdaType: "predicate",
+          lambdaCode: "",
+          transitionKernelCode: "",
+          x: 0,
+          y: 0,
+        },
+      },
+      getDefinition: () => instance.definition.get(),
+      edit: documentOf(instance).edit,
+    });
+    instance.dispose();
+
+    expect(byDocument).toEqual({ applied: false, reason: beforeIssue });
+    expect(beforeIssue).toBe(
+      'The ID cafe is already held by the place "Queue". Give the new element an ID of its own.',
+    );
   });
 });
