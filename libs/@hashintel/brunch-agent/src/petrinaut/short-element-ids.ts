@@ -8,7 +8,11 @@ const assignedIds = Symbol("assignedIds");
 /** The fewest characters of a stored ID a short ID takes. */
 const minimumLength = 4;
 
-/** A stored ID: Petrinaut stores every element ID as a lowercase UUID. */
+/**
+ * A stored ID's shape: Petrinaut stores every element ID as a lowercase
+ * UUID. A net read comes from the browser, so its IDs can be anything; only
+ * one with this shape gets a short ID.
+ */
 const storedIdShape =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
@@ -29,10 +33,13 @@ export const readsAsShortId = (written: string): boolean =>
 
 /**
  * The short ID each net element was first recorded under, in both directions.
- * A short ID is the shortest prefix of the stored ID, of at least four
- * characters, that no element assigned before it holds. An assignment is
- * never revised and never reused, so an element keeps its short ID after it
- * is removed, and no other element takes it.
+ * A short ID is the shortest prefix of the element's stored ID, a lowercase
+ * UUID, of at least four characters, that no element assigned before it
+ * holds. A stored ID of any other shape gets none: it is shown and written
+ * whole, and a full ID resolves as written. Since a short ID is a prefix of a
+ * UUID, finding one takes at most 32 steps, however long a net read's IDs
+ * are. An assignment is never revised and never reused, so an element keeps
+ * its short ID after it is removed, and no other element takes it.
  */
 export interface ShortElementIds {
   /** The short ID of a stored element ID; undefined for an ID no net result has held. */
@@ -83,7 +90,8 @@ const shortenableIds = (net: NetStructure): string[] =>
 
 /**
  * `assigned`, with each element of `net` it lacks added under the net result
- * `source`. No earlier assignment changes.
+ * `source`, if its stored ID is a lowercase UUID. No earlier assignment
+ * changes.
  */
 export const withElementsOf = (
   assigned: ShortElementIds,
@@ -93,10 +101,14 @@ export const withElementsOf = (
   let byStored: Map<string, Assigned> | undefined;
   let byShort: Map<string, string> | undefined;
   for (const storedId of shortenableIds(net)) {
-    if ((byStored ?? held.byStored).has(storedId)) continue;
+    if (
+      !storedIdShape.test(storedId) ||
+      (byStored ?? held.byStored).has(storedId)
+    )
+      continue;
     byStored ??= new Map(held.byStored);
     byShort ??= new Map(held.byShort);
-    let length = Math.min(minimumLength, storedId.length);
+    let length = minimumLength;
     while (length < storedId.length && byShort.has(storedId.slice(0, length)))
       length += 1;
     const short = storedId.slice(0, length);

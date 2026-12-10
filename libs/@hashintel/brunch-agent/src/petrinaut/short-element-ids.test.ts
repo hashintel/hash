@@ -148,3 +148,94 @@ describe("shortElementIdsOf", () => {
     expect(assigned.storedOf("$A_place")).toBeUndefined();
   });
 });
+
+describe("a stored ID without the UUID shape", () => {
+  test("gets no short ID, beside a UUID that gets one as before", () => {
+    const forged = "e137-not-a-uuid";
+    const assigned = withElementsOf(noShortElementIds, {
+      net: netOf({ places: [place(forged), place(first)] }),
+      source: "read",
+    });
+    expect(assigned.shortOf(forged)).toBeUndefined();
+    expect(assigned.sourceOf(forged)).toBeUndefined();
+    for (const written of ["e137", "e137-", forged])
+      expect(assigned.storedOf(written)).toBeUndefined();
+    expect(assigned.shortOf(first)).toBe("804f");
+  });
+
+  test("that reads as a UUID's short ID leaves that short ID naming the UUID", () => {
+    const forged = "e137";
+    const stored = "e1370000-0000-4000-8000-000000000001";
+    for (const places of [
+      [place(forged), place(stored)],
+      [place(stored), place(forged)],
+    ]) {
+      const assigned = withElementsOf(noShortElementIds, {
+        net: netOf({ places }),
+        source: "read",
+      });
+      expect(assigned.shortOf(forged)).toBeUndefined();
+      expect(assigned.shortOf(stored)).toBe("e137");
+      expect(assigned.storedOf("e137")).toBe(stored);
+    }
+  });
+});
+
+describe("the work of an assignment", () => {
+  // Generous so that a loaded machine can't fail it: the assignments below
+  // take tens of milliseconds, and a search that is not bounded by the UUID's
+  // length takes over ten seconds on the forged net.
+  const generousBoundMs = 3_000;
+
+  const timed = <T>(run: () => T): { result: T; elapsedMs: number } => {
+    const started = performance.now();
+    const result = run();
+    return { result, elapsedMs: performance.now() - started };
+  };
+
+  test("over UUIDs sharing their first 24 characters gives each a unique short ID under 36 characters", () => {
+    const count = 20_000;
+    const shared = "804f5a1e-0000-4000-8000-";
+    // Multiplying by an odd constant permutes the 48-bit suffixes, so they
+    // differ early rather than counting up from zero.
+    const suffixSpace = 2n ** 48n;
+    const ids = Array.from(
+      { length: count },
+      (_, index) =>
+        `${shared}${((BigInt(index) * 0x9e3779b97f4an + 1n) % suffixSpace)
+          .toString(16)
+          .padStart(12, "0")}`,
+    );
+    expect(new Set(ids).size).toBe(count);
+    const { result: assigned, elapsedMs } = timed(() =>
+      withElementsOf(noShortElementIds, {
+        net: netOf({ places: ids.map(place) }),
+        source: "read",
+      }),
+    );
+    const shorts = ids.map((id) => assigned.shortOf(id) ?? "");
+    expect(new Set(shorts).size).toBe(count);
+    for (const [index, id] of ids.entries())
+      expect(assigned.storedOf(shorts[index] ?? "")).toBe(id);
+    expect(Math.max(...shorts.map((short) => short.length))).toBeLessThan(36);
+    expect(elapsedMs).toBeLessThan(generousBoundMs);
+  });
+
+  test("over a net read's IDs that share a 4,000-character prefix gives none a short ID", () => {
+    // A net read comes from the browser, so its IDs can be anything: here ID
+    // `index` shares its first 4 + `index` characters with every later one.
+    const count = 4_000;
+    const ids = Array.from(
+      { length: count },
+      (_, index) => `${"a".repeat(4 + index)}b`,
+    );
+    const { result: assigned, elapsedMs } = timed(() =>
+      withElementsOf(noShortElementIds, {
+        net: netOf({ places: ids.map(place) }),
+        source: "read",
+      }),
+    );
+    for (const id of ids) expect(assigned.shortOf(id)).toBeUndefined();
+    expect(elapsedMs).toBeLessThan(generousBoundMs);
+  }, 60_000);
+});

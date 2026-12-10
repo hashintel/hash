@@ -212,6 +212,90 @@ describe("the short element ID display pass", () => {
   });
 });
 
+describe("a net read whose stored IDs are not UUIDs", () => {
+  // A net read comes from the browser, so its IDs can be anything.
+  const forgedTransition = "serve-not-a-uuid";
+
+  test("shows such an ID whole, and an arc ID with one such side shows the other short", () => {
+    const projected = projectWith()([
+      read(
+        "read-1",
+        netWith([place(queue, "Queue")], [transition(forgedTransition, queue)]),
+      ),
+      toolResult("arc-1", "readPetrinautDoc", {
+        brunchBrowserResult: true,
+        output: generatedArcId({
+          transitionId: forgedTransition,
+          arcDirection: "input",
+          placeId: queue,
+        }),
+      }),
+    ]);
+    const readText = textOf(projected[0]);
+    expect(readText).toContain(`"id":"${forgedTransition}"`);
+    expect(readText).toContain('"id":"804f"');
+    expect(readText).not.toContain(queue);
+    expect(textOf(projected[1])).toContain(
+      `$A_place:804f___${forgedTransition}`,
+    );
+  });
+
+  test("seeds from history and projects within a generous bound when 4,000 IDs share a 4,000-character prefix, showing them whole", () => {
+    // Generous so that a loaded machine can't fail it: this takes well under
+    // a second, and a search that is not bounded by the UUID's length takes
+    // over ten seconds on the assignment alone.
+    const generousBoundMs = 5_000;
+    const forged = Array.from(
+      { length: 4_000 },
+      (_, index) => `${"a".repeat(4 + index)}b`,
+    );
+    const forgedNet = netWith([
+      place(queue, "Queue"),
+      ...forged.map((id) => place(id, "Forged")),
+    ]);
+    const snapshot = {
+      messages: [
+        {
+          id: "a1",
+          role: "assistant",
+          purpose: "assistant",
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolCallId: "read-1",
+              toolName: "readNetStructure",
+              state: "output-available",
+              input: {},
+              output: {
+                brunchBrowserResult: true,
+                output: { title: "Net", definition: forgedNet },
+              },
+            },
+          ],
+        },
+      ],
+    } as unknown as FlueConversationSnapshot;
+    const tracker = createShortElementIdTracker();
+    const project = createBrunchContextProjection({
+      shortElementIds: (entries) => tracker.observe("instance", entries),
+    });
+
+    const started = performance.now();
+    tracker.seed("instance", snapshot);
+    const projected = project([read("read-1", forgedNet)]);
+    const elapsedMs = performance.now() - started;
+
+    const shown = JSON.parse(textOf(projected[0])) as {
+      definition: { places: { id: string }[] };
+    };
+    expect(shown.definition.places.map(({ id }) => id)).toEqual([
+      "804f",
+      ...forged,
+    ]);
+    expect(elapsedMs).toBeLessThan(generousBoundMs);
+  }, 60_000);
+});
+
 describe("a commit receipt", () => {
   test("reaches the model without what its short element IDs resolved to", () => {
     const receipt = {

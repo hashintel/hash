@@ -38,7 +38,10 @@ const net = {
 };
 
 /** A conversation that read the net, then made the call under test. */
-const historyWith = (toolCallId: string): FlueConversationSnapshot =>
+const historyWith = (
+  toolCallId: string,
+  definition: object = net,
+): FlueConversationSnapshot =>
   ({
     messages: [
       {
@@ -54,7 +57,7 @@ const historyWith = (toolCallId: string): FlueConversationSnapshot =>
             input: {},
             output: {
               brunchBrowserResult: true,
-              output: { title: "Net", definition: net },
+              output: { title: "Net", definition },
               metadata: { documentRevision: { before: "r1" } },
             },
           },
@@ -80,7 +83,11 @@ const log = () => ({
  * Runs one canonical tool as Flue does: its input's own validator judges the
  * model's arguments, and `run` receives what it returns.
  */
-const runTool = async (toolName: PetrinautAiToolName, written: unknown) => {
+const runTool = async (
+  toolName: PetrinautAiToolName,
+  written: unknown,
+  definition: object = net,
+) => {
   const issued: Parameters<BrowserToolExecutor>[0][] = [];
   const execute: BrowserToolExecutor = async (call) => {
     issued.push(call);
@@ -88,7 +95,7 @@ const runTool = async (toolName: PetrinautAiToolName, written: unknown) => {
   };
   const [tool] = asyncCanonicalPetrinautTools(execute, {
     toolNames: [toolName],
-    history: async () => historyWith("call"),
+    history: async () => historyWith("call", definition),
   });
   if (!tool) throw new Error("No tool mounted.");
   const validated = await tool.input["~standard"].validate(written);
@@ -163,6 +170,55 @@ describe("a canonical tool taking short element IDs", () => {
     expect(output).toEqual({
       brunchBrowserResult: true,
       output: { applied: true },
+    });
+  });
+
+  test("issues a call naming a stored ID that is not a UUID as it was written", async () => {
+    // A net read comes from the browser, so its IDs can be anything; one
+    // that is not a UUID has no short ID and is written whole.
+    const forgedTransition = "serve-not-a-uuid";
+    const written = {
+      transitionId: forgedTransition,
+      arcDirection: "input",
+      placeId: "804f",
+      weight: 1,
+    };
+    const { issued } = await runTool("addArc", written, {
+      ...net,
+      transitions: [{ ...net.transitions[0], id: forgedTransition }],
+    });
+    expect(issued).toEqual([
+      {
+        toolName: "addArc",
+        toolCallId: "call",
+        signal: undefined,
+        input: petrinautAiTools.addArc.inputSchema.parse({
+          ...written,
+          placeId,
+        }),
+        resolvedElementIds: { "804f": placeId },
+      },
+    ]);
+  });
+
+  test("resolves a written short ID to the UUID that holds it when a stored ID that is not a UUID reads the same", async () => {
+    const stored = "e1370000-0000-4000-8000-000000000001";
+    const written = {
+      transitionId: "e137",
+      arcDirection: "input",
+      placeId: "804f",
+      weight: 1,
+    };
+    const { issued } = await runTool("addArc", written, {
+      ...net,
+      transitions: [
+        { ...net.transitions[0], id: "e137" },
+        { ...net.transitions[0], id: stored, name: "Other" },
+      ],
+    });
+    expect(issued[0]?.resolvedElementIds).toEqual({
+      e137: stored,
+      "804f": placeId,
     });
   });
 

@@ -255,11 +255,11 @@ describe("a commit's receipt on addresses that name nothing", () => {
   };
 
   /** Runs the website agent's commit tool after `parts`, with the latest net view as the Petrinaut agent reads it. */
-  const noteOn = async (
+  const commitAfter = async (
     addresses: readonly Address[],
     parts: readonly unknown[] = [read(withBuffer)],
   ) => {
-    const commitPart = {
+    const commitPart: Record<string, unknown> = {
       type: "dynamic-tool",
       toolCallId: "commit-1",
       toolName: brunchTools.ledgerCommit,
@@ -316,6 +316,16 @@ describe("a commit's receipt on addresses that name nothing", () => {
         : undefined,
     );
     expect(receipt.status).toBe("recorded");
+    commitPart.state = "output-available";
+    commitPart.output = receipt;
+    return { snapshot, receipt };
+  };
+
+  const noteOn = async (
+    addresses: readonly Address[],
+    parts?: readonly unknown[],
+  ) => {
+    const { receipt } = await commitAfter(addresses, parts);
     return receipt.status === "recorded" ? (receipt.notes ?? []) : [];
   };
 
@@ -329,6 +339,35 @@ describe("a commit's receipt on addresses that name nothing", () => {
     expect(
       await noteOn([{ id: "804f" }, { id: serve }, { id: "buffer" }]),
     ).toEqual([]);
+  });
+
+  test("records an address naming a stored ID that is not a UUID as written, and notes nothing", async () => {
+    // A net read comes from the browser, so its IDs can be anything; one
+    // that is not a UUID has no short ID and is written whole.
+    const forged = "counter-not-a-uuid";
+    const { snapshot, receipt } = await commitAfter(
+      [{ id: forged }, { id: "804f" }],
+      [
+        read({
+          ...net,
+          places: [
+            ...net.places,
+            {
+              id: forged,
+              name: "Counter",
+              colorId: null,
+              dynamicsEnabled: false,
+            },
+          ],
+        }),
+      ],
+    );
+    expect(receipt).toMatchObject({ resolvedElementIds: { "804f": queue } });
+    expect(receipt).not.toHaveProperty("notes");
+    expect(
+      receipt.status === "recorded" ? receipt.resolvedElementIds : undefined,
+    ).not.toHaveProperty(forged);
+    expect(foldedAddresses(snapshot)).toEqual([{ id: forged }, { id: queue }]);
   });
 
   test("notes an address naming an element the conversation removed", async () => {

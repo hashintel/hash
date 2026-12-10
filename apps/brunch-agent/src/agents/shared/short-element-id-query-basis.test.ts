@@ -221,6 +221,54 @@ describe("query_basis on a model that names elements by short ID", () => {
   });
 });
 
+describe("query_basis on a net read whose stored ID is not a UUID", () => {
+  test("finds that element by the ID written whole", async () => {
+    // A net read comes from the browser, so its IDs can be anything; one
+    // that is not a UUID has no short ID and is written whole.
+    const forged = "waiting-not-a-uuid";
+    const forgedSnapshot = {
+      ...snapshot,
+      messages: [
+        {
+          id: "assistant-1",
+          role: "assistant",
+          purpose: "assistant",
+          display: "visible",
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolCallId: "read-1",
+              toolName: "readNetStructure",
+              state: "output-available",
+              input: {},
+              output: {
+                brunchBrowserResult: true,
+                output: {
+                  title: "Bank",
+                  definition: {
+                    ...net,
+                    places: [...net.places, place(forged, "Waiting")],
+                  },
+                },
+                metadata: { documentRevision: { before: "r1" } },
+              },
+            },
+          ],
+        },
+      ],
+    } as unknown as FlueConversationSnapshot;
+    const tool = createQueryBasisTool({
+      browser,
+      history: async () => forgedSnapshot,
+      shortElementIdsOf: shortElementIdsIn,
+    });
+    expect(await ask(tool, { kind: "place", id: forged })).toMatchObject({
+      target: { id: forged, name: "Waiting" },
+    });
+    expect(foundId(await ask(tool, { kind: "place", id: "804f" }))).toBe(queue);
+  });
+});
+
 describe("a query_basis mounted without short element IDs", () => {
   test("reads an ID as written, as it did before short IDs", async () => {
     expect(await ask(fullIdTool, { kind: "place", id: "804f" })).toMatchObject({
