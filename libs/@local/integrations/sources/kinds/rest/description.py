@@ -153,6 +153,27 @@ class Description:
             required |= set.intersection(*(set(found.get("required", [])) for found in objects))
         return {"type": "object", "properties": properties, "required": sorted(required)}
 
+    def named_parts(self, name: str, field: str) -> tuple[list[str], bool]:
+        """Return the property that each object of the choice `name` holds its own part in.
+
+        Each object fixes `field` to one value and has a property of that name: a block of the
+        type `paragraph` has `paragraph`. The second value says whether every object requires
+        its part. Raises `KeyError` for an object that does not fit.
+        """
+        choice = self.follow({"$ref": f"#/components/schemas/{name}"})[0]
+        parts, required = [], True
+        for declared in (*choice.get("oneOf", []), *choice.get("anyOf", [])):
+            found = self.combined(self.follow(declared)[0])
+            fixed = self.follow(found.get("properties", {}).get(field, {}))[0]
+            values = [fixed["const"]] if "const" in fixed else fixed.get("enum", [])
+            if len(values) != 1 or values[0] not in found["properties"]:
+                raise KeyError(f"an object of {name} has no part that its `{field}` names")
+            parts.append(values[0])
+            required = required and values[0] in found.get("required", [])
+        if not parts:
+            raise KeyError(f"{name} is no choice of objects")
+        return parts, required
+
     def component(self, name: str) -> dict:
         return self.combined(self.follow({"$ref": f"#/components/schemas/{name}"})[0])
 

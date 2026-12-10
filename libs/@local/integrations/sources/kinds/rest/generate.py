@@ -243,8 +243,8 @@ def build(
     for name, table in configured.items():
         if "path" not in table and "python" not in table:
             continue
-        if "python" in table:
-            # A Python function of the vendor's folder yields the items.
+        if "python" in table and "item" not in table:
+            # A Python function of the vendor's folder yields the items, for another table.
             tables[name] = {
                 "name": name,
                 "x-fetch-only": True,
@@ -252,8 +252,11 @@ def build(
                 "x-references": [],
             }
             continue
-        posted = None
-        if table.get("method") == "POST":
+        posted, entry = None, {"changes": "none"}
+        if "python" in table:
+            # A Python function yields the rows, and `item` names their type.
+            pass
+        elif table.get("method") == "POST":
             # The inventory holds the `GET` lists. A `POST` list is read from the description.
             posted = description.posted(table["path"])
             entry = {"changes": "none", **({"selector": posted[2]} if posted[2] else {})}
@@ -280,6 +283,25 @@ def build(
         schemas[name] = schema
         columns, left_out = columns_of(item_name, schema, description)
         columns |= named_columns(name, item_name, schema, table.get("columns", {}), description)
+        if "payload" in table:
+            # Each row holds its own part under the key that a field names. The parts become
+            # one column, in place of a column for each key.
+            if "item" not in table:
+                sys.exit(f"{name}: `payload` needs `item` to name the type of the rows")
+            field = table["payload"]["named_by"]
+            parts, required = description.named_parts(table["item"], field)
+            columns = {
+                column: declared
+                for column, declared in columns.items()
+                if column not in {snake(part) for part in parts}
+            }
+            columns[table["payload"]["column"]] = {
+                "data_type": "json",
+                **({"nullable": False} if required else {}),
+                "x-origin": f"{item_name}.{{{field}}}",
+            }
+        for column, declared in table.get("added", {}).items():
+            columns[column] = {**declared, "x-python": True}
         key = table.get("key", identifier)
         for column in key if isinstance(key, list) else [key]:
             if column in columns:
@@ -298,7 +320,11 @@ def build(
             "name": name,
             "x-origin": item_name,
             "primary_key": key,
-            "endpoint": endpoint_of(table, entry, settings),
+            **(
+                {"x-python": table["python"]}
+                if "python" in table
+                else {"endpoint": endpoint_of(table, entry, settings)}
+            ),
             **({"x-parent-table": table["parent"]["table"]} if "parent" in table else {}),
             **(
                 {"include_from_parent": list(table["from_parent"].values())}
@@ -313,7 +339,7 @@ def build(
 
     # Tables that are filled from objects inside the rows of the tables above.
     for name, table in configured.items():
-        if "item" not in table or "path" in table:
+        if "item" not in table or "path" in table or "python" in table:
             continue
         columns, _ = columns_of(table["item"], description.component(table["item"]), description)
         key = table.get("key", identifier)

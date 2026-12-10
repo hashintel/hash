@@ -37,6 +37,9 @@ def filled_from(table: dict) -> str:
             places.setdefault(place["table"], []).append(place.get("path", "its rows"))
         inside = "; ".join(f"{code(name)}: {', '.join(paths)}" for name, paths in places.items())
         return f"Objects inside the rows of other tables. {inside}"
+    if "x-python" in table:
+        function, parent = code(table["x-python"]), code(table["x-parent-table"])
+        return f"The Python function {function}, once per row of {parent}"
     path = re.sub(r"\{resources\.(\w+)\.(\w+)\}", r"{\1.\2}", table["endpoint"]["path"])
     if "x-parent-table" in table:
         return f"{code(path)}, once per row of {code(table['x-parent-table'])}"
@@ -47,6 +50,8 @@ def changes(table: dict) -> str:
     """Return, in a few words, how a collection finds the rows that changed since the last one."""
     if "graphql" in table:
         return f"Rows that changed, by {code(table['graphql']['cursor'])}"
+    if "x-python" in table:
+        return f"For every row of {code(table['x-parent-table'])} that is read"
     if "endpoint" not in table:
         return "With the rows they are inside of"
     endpoint = table["endpoint"]
@@ -159,6 +164,8 @@ def rendered(spec: dict, source_name: str) -> str:
                 read_from = "Marks a row to delete"
             elif "x-parent" in column:
                 read_from = f"{code(origin)}, of the parent's row"
+            elif column.get("x-python"):
+                read_from = "Given by the Python function"
             else:
                 read_from = code(origin) if origin else ""
             nullable = "no" if column.get("nullable") is False else "yes"

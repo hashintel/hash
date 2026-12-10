@@ -211,7 +211,9 @@ $defs:
         description: >-
           Use when no setting can describe how the items are found, as with a history of changes.
           Gives the items that a Python function of the vendor's folder yields. Names the file
-          and the function.
+          and the function. With `parent` the function fills the table from the rows of the
+          parent: it is called once with the client settings, and returns the function that
+          yields the items below one row. With `item` the items are the rows of the table.
         type: string
         examples: [feed.changed_messages]
       fetch_only:
@@ -315,6 +317,32 @@ $defs:
         description: Use when every request of the list needs fixed query parameters.
         type: object
         examples: [{ fields: "*", pageSize: 100 }]
+      payload:
+        description: >-
+          Use with `item` when each row holds its own part under the key that one of its fields
+          names, as a block of the type `paragraph` holds `paragraph`. Gives one json column
+          with that part, in place of a column for each key. Names the column and the field.
+        type: object
+        additionalProperties: false
+        required: [column, named_by]
+        properties:
+          column: { description: The column for the part., type: string }
+          named_by: { description: The field that names the key of the part., type: string }
+        examples: [{ column: payload, named_by: type }]
+      added:
+        description: >-
+          Use with `python` when the function adds a value that the vendor's API does not have,
+          as the position of a block among its siblings. Gives a column that is read from the
+          field of its name. Names each column and its settings in dlt's schema vocabulary.
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [data_type]
+          properties:
+            data_type: { description: The dlt type of the column., type: string }
+            nullable: { description: Whether the column can be null., type: boolean }
+        examples: [{ position: { data_type: bigint, nullable: false } }]
       method:
         description: >-
           Use with `path` when the list is read with a `POST` request, as a search is. Gives a

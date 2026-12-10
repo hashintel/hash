@@ -35,8 +35,12 @@ def value_at(item: Json, path: list[str]) -> Json:
 
     A step into a list reads a list of names and values: it takes the value of the element with
     that name. Names match without regard to case, and of several elements the last one counts.
+    A step in braces names the field that holds the key to read.
     """
     for name in path:
+        if isinstance(item, dict) and name.startswith("{"):
+            # The step is named by a field of the item: `{type}` is the key that `type` holds.
+            name = str(item.get(name[1:-1]))
         if isinstance(item, list):
             values = [
                 element.get("value")
@@ -55,7 +59,8 @@ def own_rows(table: Mapping[str, Json]) -> Rows:
     """Return the function that turns an item of the table's own list into its row.
 
     A column is read at its origin: `issue.user.id` is the `id` of the item's `user`. A column
-    with `x-parent` is read from the field that dlt copied from the parent's row.
+    with `x-parent` is read from the field that dlt copied from the parent's row. A column with
+    `x-python` is read from the field of its name, which the table's Python function adds.
     """
     parent = str(table.get("x-parent-table", ""))
     paths = {}
@@ -64,6 +69,9 @@ def own_rows(table: Mapping[str, Json]) -> Rows:
             paths[name] = [f"_{fetched(parent)}_{column['x-parent']}"]
         elif "x-origin" in column:
             paths[name] = str(column["x-origin"]).split(".")[1:]
+        elif column.get("x-python"):
+            # The table's Python function gives the value, under the column's name.
+            paths[name] = [name]
 
     def rows(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
         yield {name: value_at(item, path) for name, path in paths.items()}
@@ -140,11 +148,11 @@ def delete_rows(table: Mapping[str, Json]) -> Rows:
     return rows
 
 
-def python_list(path: Path, table: Mapping[str, Json], *arguments: object) -> DltResource:
-    """Return the dlt resource that the Python function a table names builds.
+def python_function(path: Path, table: Mapping[str, Json]) -> Callable[..., object]:
+    """Return the Python function that a table names.
 
     `feed.changed_messages` is the function `changed_messages` of `feed.py` in the folder of the
-    source file. It is called with the resource's name and `arguments`.
+    source file.
     """
     file_name, function_name = str(table["x-python"]).split(".")
     module_name = f"{path.parent.name}_{file_name}"
@@ -153,7 +161,39 @@ def python_list(path: Path, table: Mapping[str, Json], *arguments: object) -> Dl
     # dlt looks a resource's function up by the name of its module.
     sys.modules[module_name] = module
     found.loader.exec_module(module)
-    return getattr(module, function_name)(fetched(str(table["name"])), *arguments)
+    return getattr(module, function_name)
+
+
+def python_list(path: Path, table: Mapping[str, Json], *arguments: object) -> DltResource:
+    """Return the dlt resource that the Python function a table names builds.
+
+    The function is called with the resource's name and `arguments`.
+    """
+    return python_function(path, table)(fetched(str(table["name"])), *arguments)
+
+
+def python_below(
+    path: Path, table: Mapping[str, Json], parent: DltResource, client: Mapping[str, Json]
+) -> DltResource:
+    """Return the dlt transformer that a table's Python function fills from its parent's rows.
+
+    The function is called once with the client settings, and returns the function that yields
+    the items below one row of the parent. Each item gets the fields that the table copies from
+    the parent's row, under the names dlt gives them in a list that is read per row of a parent.
+    """
+    of_row = python_function(path, table)(client)
+    parent_name = fetched(str(table["x-parent-table"]))
+    copied = [str(field) for field in table.get("include_from_parent", [])]
+
+    def below(rows: Json) -> Iterator[list[dict[str, Json]]]:
+        for row in rows if isinstance(rows, list) else [rows]:
+            if isinstance(row, dict):
+                fields = {f"_{parent_name}_{field}": row.get(field) for field in copied}
+                yield [{**item, **fields} for item in of_row(row)]
+
+    return dlt.transformer(
+        below, data_from=parent, name=fetched(str(table["name"])), selected=False
+    )
 
 
 def shaped(parent: DltResource, table: Mapping[str, Json], name: str, rows: Rows) -> DltResource:
@@ -224,7 +264,7 @@ def source(path: Path, connection: Connection) -> DltSource:
     lists: list[dict | DltResource] = []
     built = {}
     for table in spec["resources"]:
-        if "x-python" in table:
+        if "x-python" in table and "x-parent-table" not in table:
             resource = python_list(path, table, client, values, since)
             built[resource.name] = resource
             lists.append(resource)
@@ -266,13 +306,19 @@ def source(path: Path, connection: Connection) -> DltSource:
         },
     }
 
+    for table in spec["resources"]:
+        if "x-python" in table and "x-parent-table" in table:
+            parent = read[fetched(table["x-parent-table"])]
+            read[fetched(table["name"])] = python_below(path, table, parent, client)
+
     # A list is read when a table that the selection stores is made from it. dlt reads the
     # list a transformer depends on, and loads only the transformers.
     stored = selection.plan(spec, connection.select)
     tables = []
     for table in spec["resources"]:
         name = table["name"]
-        if "endpoint" in table and "columns" in table and stored.stores(name, name):
+        read_by_itself = "endpoint" in table or "x-python" in table
+        if read_by_itself and "columns" in table and stored.stores(name, name):
             tables.append(shaped(read[fetched(name)], table, name, own_rows(table)))
         seen: set[Json] = set()
         for place in table.get("x-embedded", []):
