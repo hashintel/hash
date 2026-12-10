@@ -4,7 +4,10 @@ Collects a Notion workspace over Notion's REST API: its users, data sources, dat
 
 Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
-This describes `source.v1.yaml`: 7 tables, 122 columns and 20 references. It has run against one private workspace of 135 pages, 10 data sources and 1,130 blocks, with a personal access token and so without `users`. That took 371 requests and about two minutes.
+This describes `source.v1.yaml`: 7 tables, 122 columns and 20 references. It has run against two workspaces:
+
+- **With a connection:** 149 pages, 7 data sources, 5 users and 2,169 blocks, in 445 requests and about two and a half minutes.
+- **With a personal access token,** and so without `users`: 135 pages, 10 data sources and 1,130 blocks, in 371 requests and about two minutes.
 
 | Table           | Read from                                         | Key  | Refers to                             |
 | --------------- | ------------------------------------------------- | ---- | ------------------------------------- |
@@ -39,6 +42,8 @@ A personal access token works for every table but `users`: Notion answers that s
 - **An edit of a child page does not move its parent page.** The block that stands for a child page or a child database carries the child's edit time.
 - **Search shows a new page after about 3 seconds,** and an edit at once, in the one test.
 - **`users`, `data_sources` and `databases` are read whole** on every collection.
+- **A later collection read only what had changed.** Six pages of the first workspace were changed by hand: the property of a row, the name of a row, and the text of a paragraph. The next collection read those six pages and their 8 blocks, in 23 requests.
+- **Changing the rows of a database moves the edit time of the database** and of its data source.
 
 ## Blocks
 
