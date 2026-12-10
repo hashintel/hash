@@ -1,19 +1,22 @@
 import * as v from "valibot";
 
-import { brunchSignals, brunchTools } from "../constants";
-import { petrinautUserMessageText } from "../petrinaut/contextual-user-message";
+import { brunchTools } from "../constants";
 import {
   ledgerAppendSchema,
   readRecordedLedgerAppend,
   type LedgerAppend,
 } from "./append";
-import { parseLedgerComments, type LedgerComment } from "./comments";
+import {
+  receiptUnexplainedChanges,
+  unexplainedChangesSchema,
+} from "./net-change-coverage";
 import {
   openComments,
   owedObligations,
   projectLedger,
 } from "./projection/project-ledger";
 import { questionStatuses, type Origin } from "./shared/epistemics";
+import { turnOpening, type TurnOpening } from "./turns";
 
 import type {
   ClaimRecord,
@@ -62,61 +65,6 @@ interface LedgerCall {
 }
 
 const isSettled = (part: ToolPart) => part.state.startsWith("output-");
-
-const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
-
-const messageText = (message: LedgerHistoryMessage): string =>
-  message.parts
-    .flatMap((part) => {
-      const parsed = v.safeParse(textPartSchema, part);
-      return parsed.success ? [parsed.output.text] : [];
-    })
-    .join(" ");
-
-const turnExcerptLength = 240;
-
-/** The opening of the user's words, enough to recognise the turn by. */
-const turnExcerpt = (words: string): string => {
-  const text = words.replace(/\s+/g, " ").trim();
-  const characters = Array.from(text);
-  return characters.length > turnExcerptLength
-    ? `${characters.slice(0, turnExcerptLength - 1).join("")}…`
-    : text;
-};
-
-/** A message the user opens a turn with: their words, or comments on the Ledger. */
-interface TurnOpening {
-  readonly turn: Turn;
-  readonly comments: readonly LedgerComment[];
-}
-
-const turnOpening = (
-  message: LedgerHistoryMessage,
-): TurnOpening | undefined => {
-  if (message.role === "user" && (message.purpose ?? "user") === "user")
-    return {
-      turn: {
-        id: message.id,
-        // A turn sent with host context is stored as a contextual envelope.
-        excerpt: turnExcerpt(petrinautUserMessageText(messageText(message))),
-      },
-      comments: [],
-    };
-  if (
-    message.role !== "system" ||
-    message.signal?.tagName !== brunchSignals.ledgerComments
-  )
-    return undefined;
-  const comments = parseLedgerComments(messageText(message));
-  if (comments === undefined) return undefined;
-  return {
-    turn: {
-      id: message.id,
-      excerpt: turnExcerpt(comments.map(({ text }) => text).join(" ")),
-    },
-    comments,
-  };
-};
 
 /** The message that opened the latest turn; absent while no turn has opened. */
 export const latestLedgerTurnId = (
@@ -196,6 +144,8 @@ export const ledgerAppendOutputSchema = v.variant("status", [
     openQuestions: v.optional(v.number()),
     /** Obligations no reflection has discharged yet; absent when none are owed. */
     owed: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
+    /** Net elements this turn changed that no reflection names; absent when there are none. */
+    unexplainedChanges: v.optional(unexplainedChangesSchema),
     /** The USER's comments no entry has resolved yet; absent when none are open. */
     openComments: v.optional(
       v.array(v.object({ id: v.string(), text: v.string() })),
@@ -679,6 +629,12 @@ export const prepareAppend = (call: {
     id: address,
     text,
   }));
+  const unexplainedChanges = receiptUnexplainedChanges({
+    history: call.history,
+    toolCallId: call.toolCallId,
+    reflections: derived.state.reflections,
+    turnId: own.turn?.id,
+  });
   const stillOpen = openComments(derived.state).map(({ id, text }) => ({
     id,
     text,
@@ -692,6 +648,7 @@ export const prepareAppend = (call: {
     exchanges: exchangesThrough(call.history, own.turn?.id),
     openQuestions: projectLedger(derived.state).questions.length,
     ...(owed.length > 0 ? { owed } : {}),
+    ...(unexplainedChanges.length > 0 ? { unexplainedChanges } : {}),
     ...(stillOpen.length > 0 ? { openComments: stillOpen } : {}),
     ...(notes.length > 0 ? { notes } : {}),
   };

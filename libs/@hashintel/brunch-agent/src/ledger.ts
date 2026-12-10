@@ -28,6 +28,19 @@ export {
   type LedgerHistoryMessage,
 } from "./ledger/commits";
 export {
+  addressNamesElement,
+  netChangeCoverage,
+  turnUnexplainedChanges,
+  unexplainedChangesSchema,
+  type NetChangeCoverage,
+  type UnexplainedChanges,
+} from "./ledger/net-change-coverage";
+export {
+  turnEndUnexplainedChanges,
+  unexplainedChangesMessage,
+} from "./ledger/turn-end-check";
+export { turnIdsOf } from "./ledger/turns";
+export {
   latestTurnChanges,
   type LedgerChange,
 } from "./ledger/latest-turn-changes";

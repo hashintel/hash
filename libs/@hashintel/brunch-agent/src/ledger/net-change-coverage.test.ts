@@ -1,0 +1,154 @@
+import { expect, test } from "vitest";
+
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
+import { generatedArcId } from "../petrinaut/net-element-ids";
+import { netChangeCoverage, unexplainedChangesOf } from "./net-change-coverage";
+
+import type { RecordedNetChange } from "../petrinaut/recorded-net-changes";
+import type { NetElementAddress } from "./construction/reflections";
+import type { ReflectionRecord } from "./projection/records";
+
+const turns = ["user-1", "user-2", "user-3"];
+const turn = (id: string) => ({ id, excerpt: id });
+const changed = (
+  element: NetElementAddress,
+  turnId: string,
+  extra: Partial<RecordedNetChange> = {},
+): RecordedNetChange => ({
+  element,
+  change: "added",
+  toolCallId: `call-${element.id}`,
+  operation: "addPlace",
+  revision: "r2",
+  turn: turn(turnId),
+  ...extra,
+});
+const reflection = (
+  turnId: string,
+  netElements: NetElementAddress[],
+): ReflectionRecord => ({
+  address: `r-${turnId}`,
+  text: "Why.",
+  netElements,
+  turn: turnId,
+});
+const namedIds = (
+  changes: RecordedNetChange[],
+  reflections: ReflectionRecord[],
+) =>
+  netChangeCoverage({ changes, reflections, turns }).named.map(
+    ({ element }) => element?.id,
+  );
+
+const queue = { kind: "place", id: "queue" } as const;
+
+test("a reflection of the change's turn names it", () => {
+  expect(
+    namedIds([changed(queue, "user-2")], [reflection("user-2", [queue])]),
+  ).toEqual(["queue"]);
+});
+
+test("a reflection of a later turn names it", () => {
+  expect(
+    namedIds([changed(queue, "user-1")], [reflection("user-3", [queue])]),
+  ).toEqual(["queue"]);
+});
+
+test("a reflection of an earlier turn doesn't", () => {
+  const coverage = netChangeCoverage({
+    changes: [changed(queue, "user-2")],
+    reflections: [reflection("user-1", [queue])],
+    turns,
+  });
+  expect(coverage.named).toEqual([]);
+  expect(coverage.unexplained).toHaveLength(1);
+});
+
+test("a reflection naming a transition names its arcs", () => {
+  const serve = { kind: "transition", id: "serve" } as const;
+  const arc = {
+    kind: "arc",
+    id: generatedArcId({
+      transitionId: "serve",
+      arcDirection: "input",
+      placeId: "queue",
+    }),
+  } as const;
+  expect(
+    namedIds(
+      [changed(arc, "user-1", { parent: { ...serve, name: "Serve" } })],
+      [reflection("user-1", [serve])],
+    ),
+  ).toEqual([arc.id]);
+});
+
+test("a reflection naming a type doesn't name its type elements", () => {
+  const order = { kind: "type", id: "order" } as const;
+  expect(
+    namedIds(
+      [
+        changed({ kind: "typeElement", id: "size" }, "user-1", {
+          parent: order,
+        }),
+      ],
+      [reflection("user-1", [order])],
+    ),
+  ).toEqual([]);
+});
+
+test("an address as the model writes it names the element Petrinaut stored", () => {
+  const stored = { kind: "place", id: toPetrinautId("queue") } as const;
+  expect(stored.id).not.toBe("queue");
+  expect(
+    namedIds([changed(stored, "user-1")], [reflection("user-1", [queue])]),
+  ).toEqual([stored.id]);
+});
+
+test("a change with no element is unexplained", () => {
+  const coverage = netChangeCoverage({
+    changes: [
+      {
+        toolCallId: "add",
+        operation: "addPlace",
+        revision: "r2",
+        turn: turn("user-1"),
+      },
+    ],
+    reflections: [reflection("user-1", [queue])],
+    turns,
+  });
+  expect(coverage.named).toEqual([]);
+  expect(coverage.unexplained).toHaveLength(1);
+});
+
+test("the list counts arcs under their transition and gives a call with no element by its operation", () => {
+  const serve = { kind: "transition", id: "serve", name: "Serve" } as const;
+  const arc = (placeId: string) =>
+    ({
+      kind: "arc",
+      id: generatedArcId({
+        transitionId: "serve",
+        arcDirection: "input",
+        placeId,
+      }),
+    }) as const;
+  expect(
+    unexplainedChangesOf([
+      changed(queue, "user-1", { name: "Queue" }),
+      changed(queue, "user-1", { name: "Queue", change: "updated" }),
+      changed(arc("queue"), "user-1", { parent: serve, change: "removed" }),
+      changed(arc("desk"), "user-1", { parent: serve, change: "removed" }),
+      {
+        toolCallId: "unknown",
+        operation: "addPlace",
+        revision: "r3",
+        turn: turn("user-1"),
+      },
+    ]),
+  ).toEqual([
+    { kind: "place", id: "queue", name: "Queue", change: "added" },
+    { kind: "transition", id: "serve", name: "Serve", arcs: 2 },
+    { operation: "addPlace", toolCallId: "unknown" },
+  ]);
+});
