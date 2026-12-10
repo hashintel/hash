@@ -8,14 +8,21 @@
  * Record against a Temporal server no real worker polls, such as a dev server of its own:
  *
  *   temporal server start-dev --port 7299 --headless --namespace HASH
- *   HASH_TEMPORAL_SERVER_PORT=7299 yarn workspace @apps/hash-ai-worker-ts record-flow-run-histories [<case>...]
+ *   HASH_TEMPORAL_SERVER_PORT=7299 yarn workspace @apps/hash-ai-worker-ts record-flow-run-histories [--for-replay] [<case>...]
  *
  * Rerun it when the flow workflow changes what its history records. The workflow is bundled from the libraries'
- * builds, so build `@local/hash-backend-utils` first.
+ * builds, so build `@local/hash-isomorphic-utils` and `@local/hash-backend-utils` first.
+ *
+ * With `--for-replay`, it keeps every event, which replaying a history needs, and writes to the git-ignored
+ * apps/hash-ai-worker-ts/var/flow-run-replay-histories/ instead, for `replay-flow-run-histories.ts`. Record those on
+ * the workflow code that runs in production, e.g. by checking out `main`, then replay them on the change, so the replay
+ * checks that the change keeps runs in flight working. A history stands for the runs started on the code that recorded
+ * it, which later code can't record again, so a case that has one is left as it is: delete the history to record the
+ * case again.
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -31,6 +38,11 @@ import { sentrySinks } from "@local/hash-backend-utils/temporal/sinks/sentry";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 
 import { answeringUserId, recordingCases } from "./cases.js";
+import {
+  eventFixturesDirectory,
+  replayFixturesDirectory,
+  repositoryRoot,
+} from "./fixtures-directories.js";
 
 import type { RecordingCase } from "./cases.js";
 import type { EntityId, EntityUuid, WebId } from "@blockprotocol/type-system";
@@ -39,17 +51,16 @@ import type { FlowActionDefinitionId } from "@local/hash-isomorphic-utils/flows/
 
 const require = createRequire(import.meta.url);
 
-const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
+const forReplay = process.argv.includes("--for-replay");
 
-const fixturesDirectory = path.join(
-  repositoryRoot,
-  "libs/@local/hash-backend-utils/tests/fixtures/flow-run-histories",
-);
+const fixturesDirectory = forReplay
+  ? replayFixturesDirectory
+  : eventFixturesDirectory;
 
 /** Kept out of the histories in place of the machine's `pid@hostname`. */
 const identity = "flow-run-histories";
 
-/** Left out of the histories, as `buildFlowRunEvents` doesn't read them. */
+/** Left out of the histories, as `buildFlowRunEvents` doesn't read them, unless they're recorded for replay. */
 const unreadEventTypes = new Set<proto.temporal.api.enums.v1.EventType>([
   proto.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_TASK_SCHEDULED,
   proto.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_TASK_STARTED,
@@ -95,9 +106,11 @@ const recordRun = async (
          */
         history: proto.temporal.api.history.v1.History.toObject(
           proto.temporal.api.history.v1.History.create({
-            events: history.events?.filter(
-              ({ eventType }) => !unreadEventTypes.has(eventType ?? 0),
-            ),
+            events: forReplay
+              ? history.events
+              : history.events?.filter(
+                  ({ eventType }) => !unreadEventTypes.has(eventType ?? 0),
+                ),
           }),
           { longs: String, enums: String, bytes: String },
         ),
@@ -126,7 +139,9 @@ const waitForClose = async (client: Client, workflowId: string) => {
 };
 
 const main = async () => {
-  const caseNames = process.argv.slice(2);
+  const caseNames = process.argv
+    .slice(2)
+    .filter((argument) => argument !== "--for-replay");
   const unknownCaseName = caseNames.find((name) => !(name in recordingCases));
   if (unknownCaseName) {
     throw new Error(
@@ -226,6 +241,19 @@ const main = async () => {
       }
 
       currentCase = createCase(client);
+
+      if (
+        forReplay &&
+        existsSync(
+          path.join(
+            fixturesDirectory,
+            `${currentCase.closedFixtureName ?? caseName}.json`,
+          ),
+        )
+      ) {
+        console.log(`Kept ${caseName}: it has a history for replay already`);
+        continue;
+      }
 
       /* As the `startFlow` mutation starts a run. */
       const workflowId = generateUuid();
