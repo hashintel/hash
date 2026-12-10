@@ -136,6 +136,17 @@ export const connectClay: RequestHandler<
     return;
   }
 
+  /*
+   * The key is sent as a request header, which can't hold a line break or other control character. Such a key would
+   * make every lookup throw an error that quotes it, so it is refused here, without repeating it.
+   */
+  if (providedApiKey && !/^[\x21-\x7e]+$/.test(providedApiKey)) {
+    res.status(400).send({
+      error: "The API key can only contain letters, digits and symbols.",
+    });
+    return;
+  }
+
   if (!providedApiKey && !providedEnrichCompanyRoutineId) {
     res.status(400).send({
       error: "Enter a Clay API key or Enrich company routine ID.",

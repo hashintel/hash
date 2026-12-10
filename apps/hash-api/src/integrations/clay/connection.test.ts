@@ -167,6 +167,11 @@ describe("connectClay", () => {
       "The Enrich company routine ID is empty.",
     ],
     [
+      "the API key contains a line break",
+      { apiKey: "key-1\r\nkey-2", enrichCompanyRoutineId: validRoutineId },
+      "can only contain letters, digits and symbols",
+    ],
+    [
       "the routine ID lacks the function: prefix",
       { apiKey: "key-1", enrichCompanyRoutineId: "t_123" },
       "must start with function:",
