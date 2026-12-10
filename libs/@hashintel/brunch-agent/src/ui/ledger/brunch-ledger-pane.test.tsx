@@ -24,7 +24,7 @@ import {
 import { pendingCommentsFor } from "./brunch-ledger-comments";
 import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
 import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
-import { BrunchLedgerPane } from "./brunch-ledger-pane";
+import { BrunchLedgerPane, type LedgerCanvas } from "./brunch-ledger-pane";
 
 import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -119,7 +119,9 @@ const reservoirPlace = {
 } as const;
 
 test("renders accepted commits as a document whose records carry their addresses, not as visible IDs", () => {
-  render(<BrunchLedgerPane messages={[assistant(commit("c1"))]} />);
+  render(
+    <BrunchLedgerPane canvas={beside()} messages={[assistant(commit("c1"))]} />,
+  );
   const document = screen.getByTestId("brunch-ledger-document");
   expect(document.textContent).toContain("Hillcrest service reservoir");
   expect(document.textContent).not.toContain("e1");
@@ -158,6 +160,7 @@ test("shows a threshold's stated timing beside the timing nobody has given yet",
   ];
   render(
     <BrunchLedgerPane
+      canvas={beside()}
       messages={[
         assistant(commit("ledger-1", {}, entries, ["e1", "c1", "c2"])),
       ]}
@@ -198,7 +201,7 @@ test("never shows refused, failed, pending or unbound commits", () => {
     }),
   ]) {
     const { container, unmount } = render(
-      <BrunchLedgerPane messages={[assistant(part)]} />,
+      <BrunchLedgerPane canvas={beside()} messages={[assistant(part)]} />,
     );
     expect(container.textContent).toContain(
       "Nothing is recorded in the Ledger yet.",
@@ -240,7 +243,10 @@ test("counts accepted commits as activity, not net changes or reads", () => {
 
 test("explains a selected net element from the reflection naming it, and marks the records behind it", () => {
   render(
-    <BrunchLedgerPane messages={reflected} selection={[reservoirPlace]} />,
+    <BrunchLedgerPane
+      messages={reflected}
+      canvas={beside({ selection: [reservoirPlace] })}
+    />,
   );
   const basis = screen.getByRole("complementary", {
     name: "Basis of the selection",
@@ -265,7 +271,9 @@ test("says no reasoning was recorded for a selected element no reflection names"
   render(
     <BrunchLedgerPane
       messages={reflected}
-      selection={[{ type: "place", id: toPetrinautId("elsewhere") }]}
+      canvas={beside({
+        selection: [{ type: "place", id: toPetrinautId("elsewhere") }],
+      })}
     />,
   );
   expect(
@@ -282,8 +290,7 @@ test("shows reflections under their entities only when switched on, and selects 
   render(
     <BrunchLedgerPane
       messages={reflected}
-      onSelectNetElements={onSelectNetElements}
-      openNet={earlierVersion}
+      canvas={beside({ select: onSelectNetElements })}
     />,
   );
   const document = screen.getByTestId("brunch-ledger-document");
@@ -300,9 +307,12 @@ test("shows reflections under their entities only when switched on, and selects 
   expect(onSelectNetElements).toHaveBeenCalledWith([reservoirPlace]);
 });
 
-test("offers no selection for a reflection whose element no open net holds", async () => {
-  const { rerender } = render(
-    <BrunchLedgerPane messages={reflected} onSelectNetElements={vi.fn()} />,
+test("offers no selection for a reflection whose element the open net lacks", async () => {
+  render(
+    <BrunchLedgerPane
+      messages={reflected}
+      canvas={beside({ net: { ...earlierVersion, places: [] } })}
+    />,
   );
   fireEvent.click(
     screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
@@ -313,15 +323,6 @@ test("offers no selection for a reflection whose element no open net holds", asy
         .getByTestId("brunch-ledger-document")
         .querySelector('[data-ledger-address="r1"]'),
     ).not.toBeNull(),
-  );
-  expect(screen.queryByRole("button", { name: "Show in net" })).toBeNull();
-
-  rerender(
-    <BrunchLedgerPane
-      messages={reflected}
-      onSelectNetElements={vi.fn()}
-      openNet={{ ...earlierVersion, places: [] }}
-    />,
   );
   expect(screen.queryByRole("button", { name: "Show in net" })).toBeNull();
 });
@@ -395,9 +396,17 @@ const earlierVersion = {
   parameters: [],
 } satisfies SDCPN;
 
+/** The canvas beside the pane: the earlier version open, nothing selected. */
+const beside = (canvas: Partial<LedgerCanvas> = {}): LedgerCanvas => ({
+  net: earlierVersion,
+  selection: [],
+  select: vi.fn(),
+  ...canvas,
+});
+
 test("marks reflections on elements the open version lacks, and leaves the records unchanged", async () => {
   const { rerender } = render(
-    <BrunchLedgerPane messages={reflectedAcrossVersions} />,
+    <BrunchLedgerPane messages={reflectedAcrossVersions} canvas={beside()} />,
   );
   const document = screen.getByTestId("brunch-ledger-document");
   fireEvent.click(
@@ -413,15 +422,7 @@ test("marks reflections on elements the open version lacks, and leaves the recor
   rerender(
     <BrunchLedgerPane
       messages={reflectedAcrossVersions}
-      openNet={earlierVersion}
-    />,
-  );
-  expect(document.textContent).toBe(before);
-
-  rerender(
-    <BrunchLedgerPane
-      messages={reflectedAcrossVersions}
-      openNet={earlierVersion}
+      canvas={beside()}
       versionLoaded
     />,
   );
@@ -501,11 +502,7 @@ test("renders a history recorded with kinded addresses with all of its records",
     ),
   ];
   render(
-    <BrunchLedgerPane
-      messages={messages}
-      openNet={earlierVersion}
-      versionLoaded
-    />,
+    <BrunchLedgerPane messages={messages} canvas={beside()} versionLoaded />,
   );
   const document = screen.getByTestId("brunch-ledger-document");
   expect(document.textContent).toContain("Overflow channel");
@@ -536,7 +533,13 @@ const selectText = (element: Element) => {
 
 test("comments on the records a selection touches, and keeps the comment pending under the first of them", async () => {
   const comments = pendingCommentsFor({}, "conversation");
-  render(<BrunchLedgerPane messages={reflected} comments={comments} />);
+  render(
+    <BrunchLedgerPane
+      canvas={beside()}
+      messages={reflected}
+      comments={comments}
+    />,
+  );
   const document = screen.getByTestId("brunch-ledger-document");
   const claim = document.querySelector('[data-ledger-address="c1"]');
   if (!claim) throw new Error("The claim is not rendered.");
@@ -600,6 +603,7 @@ test("Send uses the current edit without Save, keeps it on failure, and Cancel b
   const view = (paneKey: string) => (
     <>
       <BrunchLedgerPane
+        canvas={beside()}
         key={paneKey}
         messages={reflected}
         comments={comments}
@@ -658,6 +662,7 @@ test("shows a pending comment once, though its record appears under several enti
   comments.add({ records: ["c1"], text: "Only in winter." });
   render(
     <BrunchLedgerPane
+      canvas={beside()}
       messages={[
         assistant(
           commit(
@@ -734,7 +739,13 @@ test.each([false, true])(
         ),
       ),
     ];
-    render(<BrunchLedgerPane messages={messages} comments={comments} />);
+    render(
+      <BrunchLedgerPane
+        canvas={beside()}
+        messages={messages}
+        comments={comments}
+      />,
+    );
     const document = screen.getByTestId("brunch-ledger-document");
     expect(document.textContent).toContain(
       mergeBranches ? "Seasonal capacity" : "Summer capacity",
@@ -751,6 +762,7 @@ test.each([false, true])(
 test("offers no comment on a selection outside the records", () => {
   render(
     <BrunchLedgerPane
+      canvas={beside()}
       messages={reflected}
       comments={pendingCommentsFor({}, "conversation")}
     />,
@@ -780,7 +792,7 @@ test("marks the records of a sent comment until Brunch resolves it", () => {
     ],
   } satisfies LedgerHistoryMessage;
   const { unmount } = render(
-    <BrunchLedgerPane messages={[...reflected, sent]} />,
+    <BrunchLedgerPane canvas={beside()} messages={[...reflected, sent]} />,
   );
   expect(
     screen.getByRole("button", {
@@ -791,6 +803,7 @@ test("marks the records of a sent comment until Brunch resolves it", () => {
 
   render(
     <BrunchLedgerPane
+      canvas={beside()}
       messages={[
         ...reflected,
         sent,
@@ -893,7 +906,9 @@ test("marks every occurrence the latest turn added or changed, but not what a re
     "o1 updated",
     "r2 added",
   ];
-  const { unmount } = render(<BrunchLedgerPane messages={latestTurn} />);
+  const { unmount } = render(
+    <BrunchLedgerPane canvas={beside()} messages={latestTurn} />,
+  );
   expect(latestTurnMarks()).toEqual(expected);
   const document = screen.getByTestId("brunch-ledger-document");
   // The superseded claim stays as struck-through context, without a mark.
@@ -911,14 +926,18 @@ test("marks every occurrence the latest turn added or changed, but not what a re
 
   // Remounted from the same history, as after a reload or a tab switch.
   const { unmount: unmountAgain } = render(
-    <BrunchLedgerPane messages={latestTurn} />,
+    <BrunchLedgerPane canvas={beside()} messages={latestTurn} />,
   );
   expect(latestTurnMarks()).toEqual(expected);
   unmountAgain();
 
   // A dismissed latest turn keeps its records and drops only their marks.
   const { unmount: unmountDismissed } = render(
-    <BrunchLedgerPane messages={latestTurn} highlightChanges={false} />,
+    <BrunchLedgerPane
+      canvas={beside()}
+      messages={latestTurn}
+      highlightChanges={false}
+    />,
   );
   expect(latestTurnMarks()).toEqual([]);
   expect(screen.getByTestId("brunch-ledger-document").textContent).toContain(
@@ -929,6 +948,7 @@ test("marks every occurrence the latest turn added or changed, but not what a re
   // A next turn clears the marks until it changes something.
   render(
     <BrunchLedgerPane
+      canvas={beside()}
       messages={[...latestTurn, user("user-3", "That is all for now.")]}
     />,
   );

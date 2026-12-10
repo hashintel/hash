@@ -114,6 +114,7 @@ export {
   type ArcElement,
 } from "./petrinaut/net-element-ids";
 export {
+  addressNamesElement,
   netElementLookupOf,
   type NetElement,
   type NetElementLookup,

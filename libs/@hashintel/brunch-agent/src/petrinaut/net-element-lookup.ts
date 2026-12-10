@@ -1,16 +1,16 @@
 import {
-  canonicalizeArcId,
   generateArcId,
   getArcEndpoint,
   getArcEndpointKey,
-  type SDCPN,
-  toPetrinautId,
-  type Transition,
 } from "@hashintel/petrinaut-core";
 
+import { storedIdForms } from "./net-element-ids";
 import { netElementKinds, type NetElementKind } from "./petrinaut-tool-effects";
 
 import type { NetElementAddress } from "../ledger/construction/reflections";
+import type { NetStructure } from "./net-readers";
+
+type NetTransition = NetStructure["transitions"][number];
 
 /** A net element as the document holds it: its kind and its stored ID. */
 export interface NetElement {
@@ -19,7 +19,7 @@ export interface NetElement {
 }
 
 /** The IDs Petrinaut generates for a transition's arcs. */
-const arcIdsOf = (transition: Transition): string[] => [
+const arcIdsOf = (transition: NetTransition): string[] => [
   ...transition.inputArcs.map((arc) =>
     generateArcId({
       inputId: getArcEndpointKey(getArcEndpoint(arc)),
@@ -35,7 +35,7 @@ const arcIdsOf = (transition: Transition): string[] => [
 ];
 
 /** The stored IDs of the net's elements of one kind, in the root net and its components. */
-const elementIds = (net: SDCPN, kind: NetElementKind): string[] => {
+const elementIds = (net: NetStructure, kind: NetElementKind): string[] => {
   const nets = [net, ...(net.components ?? [])];
   switch (kind) {
     case "place":
@@ -74,45 +74,75 @@ const elementIds = (net: SDCPN, kind: NetElementKind): string[] => {
 };
 
 /**
- * Finds the element of one net an address names, with its kind and the ID the
- * document stores for it; absent when the net holds no such element.
+ * Finds every element of one net an address names, each with its kind and the
+ * ID the document stores for it, in `netElementKinds` order and then in the
+ * net's order; empty when the net holds none.
  */
 export type NetElementLookup = (
   address: NetElementAddress,
-) => NetElement | undefined;
+) => readonly NetElement[];
 
-/**
- * Indexes a net's elements once, for looking up any number of addresses
- * against that net. An address carries only an ID, which may be one the model
- * invented, so it matches a stored ID as `namesId` does: as written, as
- * `toPetrinautId` converts it, or as `canonicalizeArcId` canonicalises it.
- * Nothing stops a net holding the same ID under two kinds, such as a place
- * and a transition; such an ID resolves to the first of them in
- * `netElementKinds` order. Where the written ID matches more than one stored
- * ID, the element first in that order, and then in the net, wins.
- */
-export const netElementLookupOf = (net: SDCPN): NetElementLookup => {
-  const index = new Map<string, { element: NetElement; order: number }>();
+const indexNetElements = (net: NetStructure): NetElementLookup => {
+  const index = new Map<string, NetElement[]>();
   for (const kind of netElementKinds) {
     for (const id of elementIds(net, kind)) {
-      if (!index.has(id)) {
-        index.set(id, { element: { kind, id }, order: index.size });
+      const named = index.get(id);
+      if (named === undefined) {
+        index.set(id, [{ kind, id }]);
+      } else if (!named.some((element) => element.kind === kind)) {
+        named.push({ kind, id });
       }
     }
   }
   return (address) => {
-    const written = address.id;
-    let found: { element: NetElement; order: number } | undefined;
-    for (const form of [
-      written,
-      toPetrinautId(written),
-      canonicalizeArcId(written),
-    ]) {
-      const entry = index.get(form);
-      if (entry && (found === undefined || entry.order < found.order)) {
-        found = entry;
-      }
-    }
-    return found?.element;
+    const found = [...storedIdForms(address.id)].flatMap(
+      (form) => index.get(form) ?? [],
+    );
+    // Forms that name different stored IDs each add their elements; order them
+    // as the index does.
+    return found.length < 2
+      ? found
+      : found.sort(
+          (left, right) =>
+            netElementKinds.indexOf(left.kind) -
+            netElementKinds.indexOf(right.kind),
+        );
   };
 };
+
+const lookups = new WeakMap<NetStructure, NetElementLookup>();
+
+/**
+ * The lookup over one net's elements, a document's net or the structure a
+ * read shows, indexed once per net object. An address
+ * carries only an ID, which may be one the model invented, and it names every
+ * element whose stored ID is one of that ID's `storedIdForms`, the same rule
+ * `namesId` applies. Petrinaut stores the ID the model writes and checks none
+ * against the net it joins, so a place and a transition, or two places, can
+ * hold one ID: the address names each of them, and no kind is preferred.
+ * Elements of one kind holding one ID are found once, as the editor selects
+ * them by kind and ID.
+ *
+ * The index is cached against the net object, which is sound because a
+ * Petrinaut document never changes a net in place: each change produces a
+ * new net.
+ */
+export const netElementLookupOf = (net: NetStructure): NetElementLookup => {
+  const cached = lookups.get(net);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const lookup = indexNetElements(net);
+  lookups.set(net, lookup);
+  return lookup;
+};
+
+/** Whether an address names the element: the lookup finds it for the address. */
+export const addressNamesElement = (
+  lookup: NetElementLookup,
+  address: NetElementAddress,
+  element: NetElement,
+): boolean =>
+  lookup(address).some(
+    ({ kind, id }) => kind === element.kind && id === element.id,
+  );

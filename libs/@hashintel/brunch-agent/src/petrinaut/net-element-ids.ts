@@ -9,15 +9,17 @@ import {
 import type { PetrinautAiToolInput } from "@hashintel/petrinaut-core/ai";
 
 /**
- * Whether `written` names `id`: as written, or as the converted id the
- * document stores for an id the model invented. Flue keeps the model's raw
- * arguments, while ids read from the document are converted.
+ * Every stored id a written id can name: itself, the UUID Petrinaut converts
+ * an id the model invented to, and the canonical form of an arc id written
+ * from such ids. Flue keeps the model's raw arguments, while ids read from the
+ * document are converted, so a reader matches a written id on all of them.
  */
+export const storedIdForms = (written: string): ReadonlySet<string> =>
+  new Set([written, toPetrinautId(written), canonicalizeArcId(written)]);
+
+/** Whether `written` names the stored `id`: `id` is one of its forms. */
 export const namesId = (written: unknown, id: string): boolean =>
-  typeof written === "string" &&
-  (written === id ||
-    toPetrinautId(written) === id ||
-    canonicalizeArcId(written) === id);
+  typeof written === "string" && storedIdForms(written).has(id);
 
 /** An arc by its endpoints, as the arc actions identify it. */
 export interface ArcElement {
