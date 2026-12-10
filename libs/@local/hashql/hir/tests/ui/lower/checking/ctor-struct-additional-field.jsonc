@@ -6,7 +6,12 @@
   { "#struct": { "user": "Null" } },
   [
     "User",
-    { "#struct": { "user": { "#literal": null }, "machine": { "#literal": null } } }
-    //~^ ERROR unexpected field `machine`
+    {
+      "#struct": {
+        "user": { "#literal": null },
+        "machine": { "#literal": null }
+      }
+      //~^ ERROR unexpected field `machine`
+    }
   ]
 ]
