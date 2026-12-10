@@ -24,6 +24,7 @@ import {
   traceCanvasSelection,
   tracedAddresses,
 } from "./brunch-ledger-selection";
+import { reflectionsSwitchLabel } from "./brunch-ledger-wording";
 
 import type {
   PendingComments,
@@ -245,6 +246,13 @@ export const BrunchLedgerPane = ({
       : undefined;
   const trace = ledger && traceCanvasSelection(ledger, selection);
   const projection = ledger && projectLedger(ledger);
+  const reflectionCount = {
+    held: ledger?.reflections.length ?? 0,
+    added:
+      ledger?.reflections.filter(
+        ({ address }) => changed?.get(address) === "added",
+      ).length ?? 0,
+  };
   const notInThisVersion =
     ledger && loadedVersionNet && reflectionsNotInNet(ledger, loadedVersionNet);
 
@@ -304,7 +312,9 @@ export const BrunchLedgerPane = ({
               value={showReflections}
               onChange={setShowReflections}
             />
-            <span id={`${id}-reflections`}>Show Brunch’s reflections</span>
+            <span id={`${id}-reflections`}>
+              {reflectionsSwitchLabel(reflectionCount)}
+            </span>
           </div>
           {trace && <SelectionBasis trace={trace} />}
           <div ref={documentRef}>
