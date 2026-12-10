@@ -919,20 +919,39 @@ test("labels the reflections switch with how many reflections the Ledger holds a
   expect(reflectionsSwitch({ held: 2, added: 0 })).toBeTruthy();
 });
 
-test("counts a commit of reflections in the switch's label while the switch is off", () => {
+test("announces a commit of reflections that cite no claim or entity where the Ledger shows them", async () => {
+  // The tab's badge counts the commit as something new to read.
+  expect(foldBrunchLedgerHistory(netOnly).activityIdentities).toEqual([
+    ...foldBrunchLedgerHistory(reflected).activityIdentities,
+    "ledger-2",
+  ]);
+
   const { rerender } = render(
     <BrunchLedgerPane messages={reflected} highlightChanges={false} />,
   );
   const reflectionsSwitch = screen.getByRole("checkbox", {
     name: reflectionsSwitchLabel({ held: 1, added: 0 }),
   });
-  rerender(<BrunchLedgerPane messages={netOnly} />);
+  rerender(
+    <BrunchLedgerPane messages={netOnly} onSelectNetElements={vi.fn()} />,
+  );
+  // With the switch off, its label counts the new reflection.
+  expect((reflectionsSwitch as HTMLInputElement).checked).toBe(false);
   expect(reflectionsSwitch).toBe(
     screen.getByRole("checkbox", {
       name: reflectionsSwitchLabel({ held: 2, added: 1 }),
     }),
   );
-  expect((reflectionsSwitch as HTMLInputElement).checked).toBe(false);
+
+  // With it on, the section lists the reflection with a way to find its elements.
+  fireEvent.click(reflectionsSwitch);
+  const heading = await screen.findByRole("heading", {
+    name: reasoningAboutTheNetHeading,
+  });
+  const items = [...(heading.closest("section")?.querySelectorAll("li") ?? [])];
+  expect(items.map((item) => item.textContent)).toEqual([
+    "The Overflow place holds what the reservoir sheds. Show in net",
+  ]);
 });
 
 const emptyNet = (items: object = {}) => ({
