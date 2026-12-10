@@ -3,6 +3,7 @@ import {
   turnErrorOf,
   type LoggedIdleTimeout,
   type LoggedOutputLimit,
+  type LoggedStepTiming,
   type LoggedSubmissionChronology,
   type LoggedTurnChronology,
   type ModelCallSpan,
@@ -148,7 +149,7 @@ export const renderSubmissionList = (
           "Outcome",
           "Calls",
           "Models",
-          "Slowest HTTP response",
+          "Slowest first event",
           "Retries",
           "Failed",
           "Idle timeouts",
@@ -180,24 +181,36 @@ export type SubmissionDetail = {
   readonly spans: Pick<SubmissionSpans, "modelCalls" | "toolCalls"> | null;
 };
 
-/** Whether the line carries the per-step timing fields, so a missing value means none rather than unknown. */
-const hasStepTiming = (turn: LoggedTurnChronology): boolean =>
-  turn.reasoningMs !== null;
+/** A number the step's line records, but the provider did not report. */
+const notReported = "not reported";
+
+const reported = (value: number | null): string =>
+  value === null ? notReported : String(value);
+
+/**
+ * A cell read from the fields a line has carried since it began recording
+ * step timing: `–` when the line is older, so unknown, never `none` or
+ * {@link notReported}.
+ */
+const timingCell = (
+  turn: LoggedTurnChronology,
+  render: (timing: LoggedStepTiming) => string,
+): string => (turn.stepTiming === null ? "–" : render(turn.stepTiming));
 
 const reasoningCell = (turn: LoggedTurnChronology): string =>
-  turn.reasoningMs === null || turn.reasoningBlocks === null
-    ? "–"
-    : turn.reasoningBlocks === 0
+  timingCell(turn, ({ reasoningBlocks, reasoningMs }) =>
+    reasoningBlocks === 0
       ? "none"
-      : `${seconds(turn.reasoningMs)} in ${plural(turn.reasoningBlocks, "block")}`;
+      : `${seconds(reasoningMs)} in ${plural(reasoningBlocks, "block")}`,
+  );
 
 /** From the step's start to the reply text's first and last delta. */
 const replyTextCell = (turn: LoggedTurnChronology): string =>
-  turn.firstTextDeltaMs === null || turn.lastTextDeltaMs === null
-    ? hasStepTiming(turn)
+  timingCell(turn, ({ firstTextDeltaMs, lastTextDeltaMs }) =>
+    firstTextDeltaMs === null || lastTextDeltaMs === null
       ? "none"
-      : "–"
-    : `${offset(turn.firstTextDeltaMs)} to ${offset(turn.lastTextDeltaMs)}`;
+      : `${offset(firstTextDeltaMs)} to ${offset(lastTextDeltaMs)}`,
+  );
 
 /** From the step's start to the first and last argument delta of any of its tool calls, and the tools called. */
 const toolArgumentsCell = (turn: LoggedTurnChronology): string =>
@@ -207,63 +220,39 @@ const toolArgumentsCell = (turn: LoggedTurnChronology): string =>
         Math.max(...turn.toolCalls.map((call) => call.lastDeltaMs)),
       )}: ${toolNamesCell(turn.toolCalls.map((call) => call.toolName))}`;
 
-const count = (value: number | null): string =>
-  value === null ? "–" : String(value);
-
 const tokensInCell = (turn: LoggedTurnChronology): string =>
-  `${count(turn.inputTokens)} + ${count(turn.cacheReadTokens)} cache read + ${count(turn.cacheWriteTokens)} cache write`;
+  `${reported(turn.inputTokens)} + ${reported(turn.cacheReadTokens)} cache read + ${timingCell(
+    turn,
+    (timing) => reported(timing.cacheWriteTokens),
+  )} cache write`;
 
 const tokensOutCell = (turn: LoggedTurnChronology): string =>
-  turn.reasoningTokens === null
-    ? count(turn.outputTokens)
-    : `${count(turn.outputTokens)} (${turn.reasoningTokens} reasoning)`;
+  `${reported(turn.outputTokens)} (reasoning ${timingCell(turn, (timing) =>
+    reported(timing.reasoningTokens),
+  )})`;
 
 const costCell = (turn: LoggedTurnChronology): string =>
-  turn.costEstimateUsd === null ? "–" : `$${turn.costEstimateUsd.toFixed(4)}`;
-
-/** Calls of one step that ran together: a browser batch the panel ran at once, or one call. */
-type ToolBatch = {
-  readonly turnId: string | null;
-  readonly toolNames: (string | null)[];
-  readonly startedAt: number;
-  endedAt: number;
-};
+  timingCell(turn, ({ costEstimateUsd }) =>
+    costEstimateUsd === null ? notReported : `$${costEstimateUsd.toFixed(4)}`,
+  );
 
 /**
- * A step's calls whose time ranges overlap form one batch: the panel runs a
- * batch's calls together, though their ends can fall on different
- * milliseconds, while a server tool that runs after another does not overlap it.
+ * Each step's tool calls from their spans: the wall time from the first call's
+ * start to the last call's end, and each call's own duration. The spans do not
+ * record which calls ran together, so neither does this.
  */
-const toolBatchesOf = (spans: readonly ToolCallSpan[]) => {
-  const batches: ToolBatch[] = [];
-  const open = new Map<string | null, ToolBatch>();
-  const byStart = spans
-    .map((span) => ({
-      span,
-      startedAt: Date.parse(span.startedAt),
-      endedAt: Date.parse(span.endedAt),
-    }))
-    .toSorted((left, right) => left.startedAt - right.startedAt);
-  for (const { span, startedAt, endedAt } of byStart) {
-    const batch = open.get(span.turnId);
-    if (batch && startedAt < batch.endedAt) {
-      batch.toolNames.push(span.toolName);
-      batch.endedAt = Math.max(batch.endedAt, endedAt);
-      continue;
-    }
-    const next = {
-      turnId: span.turnId,
-      toolNames: [span.toolName],
-      startedAt,
-      endedAt,
-    };
-    batches.push(next);
-    open.set(span.turnId, next);
-  }
-  return batches.map((batch) => ({
-    turnId: batch.turnId,
-    toolNames: batch.toolNames,
-    durationMs: batch.endedAt - batch.startedAt,
+const toolStepsOf = (spans: readonly ToolCallSpan[]) => {
+  const steps = new Map<string | null, ToolCallSpan[]>();
+  for (const span of spans.toSorted(
+    (left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt),
+  ))
+    steps.set(span.turnId, [...(steps.get(span.turnId) ?? []), span]);
+  return [...steps].map(([turnId, calls]) => ({
+    turnId,
+    calls,
+    wallMs:
+      Math.max(...calls.map((call) => Date.parse(call.endedAt))) -
+      Math.min(...calls.map((call) => Date.parse(call.startedAt))),
   }));
 };
 
@@ -320,7 +309,7 @@ export const renderSubmissionDetail = (detail: SubmissionDetail): string => {
           "Model",
           "Served by",
           "Started",
-          "HTTP response",
+          "First event",
           "Duration",
           "Retry of",
           "Error",
@@ -447,13 +436,20 @@ export const renderSubmissionDetail = (detail: SubmissionDetail): string => {
         "",
         "## Tool execution",
         "",
+        "Wall time runs from the step's first call starting to its last call ending.",
+        "",
         table(
-          ["Turn", "Tools", "Calls", "Execution"],
-          toolBatchesOf(toolCalls).map((batch) => [
-            batch.turnId ?? "–",
-            toolNamesCell(batch.toolNames),
-            String(batch.toolNames.length),
-            duration(batch.durationMs),
+          ["Turn", "Calls", "Wall time", "Each call"],
+          toolStepsOf(toolCalls).map((step) => [
+            step.turnId ?? "–",
+            String(step.calls.length),
+            duration(step.wallMs),
+            step.calls
+              .map(
+                (call) =>
+                  `${call.toolName ?? "?"} ${duration(call.durationMs)}`,
+              )
+              .join(", "),
           ]),
         ),
       );

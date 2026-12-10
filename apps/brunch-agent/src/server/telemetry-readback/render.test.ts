@@ -32,14 +32,16 @@ const turn = (
   isError: false,
   inputTokens: 100,
   cacheReadTokens: 40_000,
-  cacheWriteTokens: 0,
   outputTokens: 20,
-  reasoningTokens: null,
-  costEstimateUsd: 0.0123,
-  reasoningBlocks: 0,
-  reasoningMs: 0,
-  firstTextDeltaMs: null,
-  lastTextDeltaMs: null,
+  stepTiming: {
+    reasoningBlocks: 0,
+    reasoningMs: 0,
+    firstTextDeltaMs: null,
+    lastTextDeltaMs: null,
+    cacheWriteTokens: 0,
+    reasoningTokens: null,
+    costEstimateUsd: 0.0123,
+  },
   toolCalls: [],
   ...overrides,
 });
@@ -137,7 +139,7 @@ test("a submission's detail lists each call with who served it, its retry, its e
   });
 
   expect(markdown).toContain(
-    "| Turn | Purpose | Model | Served by | Started | HTTP response | Duration | Retry of | Error | Idle timeout |",
+    "| Turn | Purpose | Model | Served by | Started | First event | Duration | Retry of | Error | Idle timeout |",
   );
   expect(markdown).toContain(
     "| turn-1 | agent | anthropic/claude-sonnet-4-6 | claude-sonnet-4-6-20260101 | 2026-11-03T10:00:00.000Z | – | 3.0 s | – | model_stream_idle | request_dispatch idle 60 s, retry claimed |",
@@ -229,12 +231,16 @@ test("each step shows its reasoning, reply-text timing, tool-argument streaming 
       turns: [
         turn("turn-1", {
           durationMs: 11_268,
-          reasoningBlocks: 1,
-          reasoningMs: 9_789,
-          firstTextDeltaMs: 10_100,
-          lastTextDeltaMs: 11_000,
           outputTokens: 436,
-          reasoningTokens: 96,
+          stepTiming: {
+            reasoningBlocks: 1,
+            reasoningMs: 9_789,
+            firstTextDeltaMs: 10_100,
+            lastTextDeltaMs: 11_000,
+            cacheWriteTokens: 0,
+            reasoningTokens: 96,
+            costEstimateUsd: 0.0123,
+          },
           toolCalls: [
             {
               toolCallId: "call-1",
@@ -245,7 +251,17 @@ test("each step shows its reasoning, reply-text timing, tool-argument streaming 
             },
           ],
         }),
-        turn("turn-2", { reasoningBlocks: 2, reasoningMs: 4_000 }),
+        turn("turn-2", {
+          stepTiming: {
+            reasoningBlocks: 2,
+            reasoningMs: 4_000,
+            firstTextDeltaMs: null,
+            lastTextDeltaMs: null,
+            cacheWriteTokens: 0,
+            reasoningTokens: null,
+            costEstimateUsd: 0.0123,
+          },
+        }),
         turn("turn-3", {
           toolCalls: (
             [
@@ -272,39 +288,55 @@ test("each step shows its reasoning, reply-text timing, tool-argument streaming 
     "| Turn | Duration | Reasoning | Reply text | Tool arguments | Tokens in | Tokens out | Cost |",
   );
   expect(markdown).toContain(
-    "| turn-1 | 11 s | 9.8 s in 1 block | 10.1 s to 11.0 s | 11.1 s to 11.1 s: ledger_commit | 100 + 40000 cache read + 0 cache write | 436 (96 reasoning) | $0.0123 |",
+    "| turn-1 | 11 s | 9.8 s in 1 block | 10.1 s to 11.0 s | 11.1 s to 11.1 s: ledger_commit | 100 + 40000 cache read + 0 cache write | 436 (reasoning 96) | $0.0123 |",
   );
   expect(markdown).toContain(
-    "| turn-2 | 3.0 s | 4.0 s in 2 blocks | none | none | 100 + 40000 cache read + 0 cache write | 20 | $0.0123 |",
+    "| turn-2 | 3.0 s | 4.0 s in 2 blocks | none | none | 100 + 40000 cache read + 0 cache write | 20 (reasoning not reported) | $0.0123 |",
   );
   expect(markdown).toContain(
     "| turn-3 | 3.0 s | none | none | 1.0 s to 1.2 s: addPlace ×2, addArc |",
   );
 });
 
-test("a step logged before these fields shows them as unknown, not as none", () => {
-  const markdown = renderSubmissionDetail({
+const stepRowOf = (loggedTurn: LoggedTurnChronology): string | undefined =>
+  renderSubmissionDetail({
     submissionId: "sub-1",
     searched: "in the last 24h",
-    chronology: {
-      ...chronology,
-      turns: [
-        turn("turn-1", {
-          cacheReadTokens: null,
-          cacheWriteTokens: null,
-          costEstimateUsd: null,
-          reasoningBlocks: null,
-          reasoningMs: null,
-        }),
-      ],
-    },
+    chronology: { ...chronology, turns: [loggedTurn] },
     idleTimeouts: [],
     outputLimits: [],
     spans: null,
-  });
+  })
+    .split("## Where each step's time went")[1]
+    ?.split("\n")
+    .find((line) => line.startsWith("| turn-1 |"));
 
-  expect(markdown).toContain(
-    "| turn-1 | 3.0 s | – | – | none | 100 + – cache read + – cache write | 20 | – |",
+test("a step logged before the timing fields shows every one of them as unknown, not as none or unreported", () => {
+  expect(stepRowOf(turn("turn-1", { stepTiming: null }))).toBe(
+    "| turn-1 | 3.0 s | – | – | none | 100 + 40000 cache read + – cache write | 20 (reasoning –) | – |",
+  );
+});
+
+test("a step whose provider reported no usage or cost says so, apart from a step logged before those fields", () => {
+  expect(
+    stepRowOf(
+      turn("turn-1", {
+        inputTokens: null,
+        cacheReadTokens: null,
+        outputTokens: null,
+        stepTiming: {
+          reasoningBlocks: 0,
+          reasoningMs: 0,
+          firstTextDeltaMs: null,
+          lastTextDeltaMs: null,
+          cacheWriteTokens: null,
+          reasoningTokens: null,
+          costEstimateUsd: null,
+        },
+      }),
+    ),
+  ).toBe(
+    "| turn-1 | 3.0 s | none | none | none | not reported + not reported cache read + not reported cache write | not reported (reasoning not reported) | not reported |",
   );
 });
 
@@ -322,49 +354,6 @@ const toolSpan = (
   durationMs: Date.parse(endedAt) - Date.parse(startedAt),
 });
 
-test("tool execution is shown under each step, with the calls a browser batch returned together timed once, not summed", () => {
-  const markdown = renderSubmissionDetail({
-    submissionId: "sub-1",
-    searched: "in the last 24h",
-    chronology,
-    idleTimeouts: [],
-    outputLimits: [],
-    spans: {
-      modelCalls: [],
-      toolCalls: [
-        toolSpan(
-          "turn-1",
-          "addPlace",
-          "2026-11-03T10:00:03.600Z",
-          "2026-11-03T10:00:04.046Z",
-        ),
-        toolSpan(
-          "turn-1",
-          "addPlace",
-          "2026-11-03T10:00:03.600Z",
-          "2026-11-03T10:00:04.046Z",
-        ),
-        toolSpan(
-          "turn-1",
-          "addArc",
-          "2026-11-03T10:00:03.601Z",
-          "2026-11-03T10:00:04.046Z",
-        ),
-        toolSpan(
-          "turn-2",
-          "ledger_commit",
-          "2026-11-03T10:00:10.000Z",
-          "2026-11-03T10:00:10.010Z",
-        ),
-      ],
-    },
-  });
-
-  expect(markdown).toContain(
-    "## Tool execution\n\n| Turn | Tools | Calls | Execution |\n| --- | --- | --- | --- |\n| turn-1 | addPlace ×2, addArc | 3 | 446 ms |\n| turn-2 | ledger_commit | 1 | 10 ms |",
-  );
-});
-
 const toolExecutionOf = (
   toolCalls: readonly ReturnType<typeof toolSpan>[],
 ): string =>
@@ -377,22 +366,37 @@ const toolExecutionOf = (
     spans: { modelCalls: [], toolCalls },
   }).split("## Tool execution\n\n")[1] ?? "";
 
-test("a browser batch whose calls ended over adjacent milliseconds is one row, timed from its earliest start to its latest end", () => {
-  const batch = Array.from({ length: 16 }, (_, index) =>
-    toolSpan(
-      "turn-1",
-      index < 8 ? "addPlace" : "addArc",
-      `2026-11-03T10:00:03.${String(600 + (index % 3)).padStart(3, "0")}Z`,
-      index < 14 ? "2026-11-03T10:00:04.094Z" : "2026-11-03T10:00:04.095Z",
-    ),
-  );
+const toolTableHead =
+  "Wall time runs from the step's first call starting to its last call ending.\n\n| Turn | Calls | Wall time | Each call |\n| --- | --- | --- | --- |\n";
 
-  expect(toolExecutionOf(batch)).toBe(
-    "| Turn | Tools | Calls | Execution |\n| --- | --- | --- | --- |\n| turn-1 | addPlace ×8, addArc ×8 | 16 | 495 ms |",
+test("tool execution shows each step's wall time from its first call's start to its last call's end, and each call's own duration in start order", () => {
+  expect(
+    toolExecutionOf([
+      toolSpan(
+        "turn-1",
+        "addArc",
+        "2026-11-03T10:00:03.601Z",
+        "2026-11-03T10:00:04.046Z",
+      ),
+      toolSpan(
+        "turn-1",
+        "addPlace",
+        "2026-11-03T10:00:03.600Z",
+        "2026-11-03T10:00:04.046Z",
+      ),
+      toolSpan(
+        "turn-2",
+        "ledger_commit",
+        "2026-11-03T10:00:10.000Z",
+        "2026-11-03T10:00:10.010Z",
+      ),
+    ]),
+  ).toBe(
+    `${toolTableHead}| turn-1 | 2 | 446 ms | addPlace 446 ms, addArc 445 ms |\n| turn-2 | 1 | 10 ms | ledger_commit 10 ms |`,
   );
 });
 
-test("two server calls in one step that ran one after the other are two rows", () => {
+test("calls of one step that ran one after the other are not merged: the wall time spans both and each keeps its own duration", () => {
   expect(
     toolExecutionOf([
       toolSpan(
@@ -409,7 +413,7 @@ test("two server calls in one step that ran one after the other are two rows", (
       ),
     ]),
   ).toBe(
-    "| Turn | Tools | Calls | Execution |\n| --- | --- | --- | --- |\n| turn-2 | ledger_read | 1 | 10 ms |\n| turn-2 | ledger_commit | 1 | 20 ms |",
+    `${toolTableHead}| turn-2 | 2 | 30 ms | ledger_read 10 ms, ledger_commit 20 ms |`,
   );
 });
 
@@ -505,5 +509,5 @@ test("a submission whose spans Tempo no longer holds still shows its chronology 
 test("the submission list names its slowest provider response as such", () => {
   expect(
     renderSubmissionList([summarizeSubmission(chronology, [], [])]),
-  ).toContain("Slowest HTTP response");
+  ).toContain("Slowest first event");
 });

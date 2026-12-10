@@ -71,14 +71,8 @@ test("a turn logged before turns named their provider, start time, retry or erro
         error: null,
         inputTokens: 1,
         cacheReadTokens: 0,
-        cacheWriteTokens: null,
         outputTokens: 1,
-        reasoningTokens: null,
-        costEstimateUsd: null,
-        reasoningBlocks: null,
-        reasoningMs: null,
-        firstTextDeltaMs: null,
-        lastTextDeltaMs: null,
+        stepTiming: null,
         toolCalls: [],
       },
     ],
@@ -145,10 +139,26 @@ test("a current turn keeps its reasoning, reply-text timing, tokens, cost and ea
   const {
     requestShape: _request,
     responseShape: _response,
+    cacheWriteTokens,
+    reasoningTokens,
+    costEstimateUsd,
+    reasoningBlocks,
+    reasoningMs,
+    firstTextDeltaMs,
+    lastTextDeltaMs,
     ...readFields
   } = loggedTurn;
   expect(read).toEqual({
     ...readFields,
+    stepTiming: {
+      cacheWriteTokens,
+      reasoningTokens,
+      costEstimateUsd,
+      reasoningBlocks,
+      reasoningMs,
+      firstTextDeltaMs,
+      lastTextDeltaMs,
+    },
     toolCalls: [
       {
         toolCallId: "call-1",

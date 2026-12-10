@@ -63,8 +63,11 @@ type TurnChronology = {
   readonly retryOf: string | null;
   /**
    * Milliseconds from `turn_start` to the first model event; null when none
-   * arrived. Pi emits its start event when the provider's HTTP response
-   * arrives, before any stream event, so this times the response, not output.
+   * arrived. Not the HTTP response: most of Pi's providers emit their start
+   * event when the response arrives, but Bedrock's waits for the first stream
+   * event, and a request that fails before streaming has its first event only
+   * when the failure settles it. The model-call span's HTTP requests time the
+   * response itself.
    */
   readonly timeToFirstEventMs: number | null;
   /** Milliseconds from `turn_start` to `turn`, or to settlement when no `turn` arrived. */

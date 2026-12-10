@@ -1,6 +1,6 @@
 /**
- * Read Brunch's provider telemetry back: which model served each call, when
- * the provider's HTTP response arrived, which calls were retries, which
+ * Read Brunch's provider telemetry back: which model served each call, how
+ * long until its first model event, which calls were retries, which
  * failed, the idle timeouts and output-limit stops, and where each step's
  * time went (reasoning, reply text, tool arguments, tokens and cost), joined
  * with each call's span and its tools' execution. Metadata only.
