@@ -113,12 +113,17 @@ const countFieldOf = (
 ): "arcs" | "typeElements" | undefined =>
   kind === "arc" ? "arcs" : kind === "typeElement" ? "typeElements" : undefined;
 
-/** One element changed several times in a turn is listed once: removed if it ended removed, else as first changed. */
-const combinedChange = (
-  earlier: UnexplainedElement["change"],
-  later: RecordedElementChange["change"],
-): UnexplainedElement["change"] =>
-  later === "removed" ? "removed" : (earlier ?? later);
+/**
+ * One element changed several times in a turn is listed once, by where it
+ * ended: removed if it is gone, added if it is in the net and new to the
+ * turn, else updated. One added and removed again is listed as removed, so
+ * its changes stay listed.
+ */
+const endedAs = (
+  first: RecordedElementChange["change"],
+  last: RecordedElementChange["change"],
+): RecordedElementChange["change"] =>
+  last === "removed" ? "removed" : first === "added" ? "added" : "updated";
 
 /** The list a receipt or the end-of-turn signal gives for unexplained changes. */
 export const unexplainedChangesOf = (
@@ -128,6 +133,8 @@ export const unexplainedChangesOf = (
   /** By parent key, then count field: the IDs of the elements counted there. */
   const counted = new Map<string, Map<string, Set<string>>>();
   const calls: v.InferOutput<typeof unexplainedCallSchema>[] = [];
+  /** By element key: the first change the turn made to it. */
+  const firstChanges = new Map<string, RecordedElementChange["change"]>();
   const listed = (
     address: RecordedNetElement,
     name: string | undefined,
@@ -162,13 +169,16 @@ export const unexplainedChangesOf = (
       counted.set(key, fields);
       continue;
     }
+    const key = elementKey(change.element);
     const entry = listed(change.element, change.name);
-    elements.set(elementKey(change.element), {
+    const first = firstChanges.get(key) ?? change.change;
+    firstChanges.set(key, first);
+    elements.set(key, {
       ...entry,
       ...(change.name === undefined || entry.name !== undefined
         ? {}
         : { name: change.name }),
-      change: combinedChange(entry.change, change.change),
+      change: endedAs(first, change.change),
     });
   }
   return [
