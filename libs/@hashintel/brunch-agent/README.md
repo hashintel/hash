@@ -70,6 +70,59 @@ The first table covers the thread, the composer, and the panel's shell and trans
 | --------------------------------------- | ------------------------------------------- | ---------------------------------- |
 | buttons "Allow", "Always allow", "Deny" | `src/ui/tools/brunch-mutation-approval.tsx` | library, integration, Brunch agent |
 
+## The component sandbox
+
+The chat's components can be opened in a browser without the editor, the agent or any server, through [Aesop](https://github.com/lunelson/aesop), a Vite workbench for React stories. From the repository root:
+
+```sh
+turbo run dev --filter @hashintel/brunch-agent
+```
+
+Turbo first builds this package's workspace dependencies, whose built output the sandbox imports (the design system's components and preset, Petrinaut's stylesheet and Panda preset), then serves the stories at `http://localhost:61001`. `PORT` moves it. In a worktree slot, run it through portless so it gets its own URL:
+
+```sh
+portless run --name brunch-sandbox turbo run dev --filter @hashintel/brunch-agent
+```
+
+Aesop is installed from a local checkout (a `portal:` dependency) until the package moves to its published npm version, so `yarn install` only succeeds on a machine that has that checkout.
+
+The sandbox's setup is in `.aesop/`:
+
+- `config.mjs` finds every `src/**/*.stories.tsx`;
+- `vite.config.ts` applies the build's React Compiler settings and the `@dev/source` condition, and runs this package's `panda.config.ts` as a PostCSS step, so Brunch's `css()` styles are generated as they would be in a host;
+- `components.tsx` wraps every story in `.petrinaut-root` with the theme Aesop selects, and loads Petrinaut's stylesheet, which carries the design system's component recipes.
+
+A story sits beside the component it shows, as `<component>.stories.tsx`. It renders the real components inside `ConversationRuntimeProvider` over a fixed `ConversationSource`: a literal `ConversationView`, a `subscribe` that never fires, and actions logged with Aesop's `action()`. `src/ui/chat/thread.stories.tsx` is the pattern:
+
+```tsx
+import { action, type Story, type StoryDefault } from "@lunelson/aesop";
+
+const source: ConversationSource = {
+  subscribe: () => () => {},
+  getView: () => view, // a literal ConversationView
+  actions: {
+    send: action("send"),
+    stop: action("stop"),
+    respondToApproval: action("respondToApproval"),
+    retrySend: action("retrySend"),
+    dismissNotice: action("dismissNotice"),
+  },
+};
+
+export default { title: "Chat / Thread" } satisfies StoryDefault;
+
+export const FinishedReply: Story = () => (
+  <ConversationRuntimeProvider source={source}>
+    <Thread />
+    <Composer inputRef={inputRef} textEntry isOpen />
+  </ConversationRuntimeProvider>
+);
+```
+
+Stories make no requests and replace no component. They aren't exported or built into `dist`, but Panda scans every file under `src/ui/`, so a story lays itself out with inline `style` rather than `css()`, whose classes would reach `panda.buildinfo.json`.
+
+In the dark theme, text coloured by an alias token (the composer's typed text, `neutral.fg.body`) keeps its light value, because the design system's scoped preset resolves aliases on `.petrinaut-root`. That is the preset's to fix; the sandbox doesn't override it.
+
 ## The contracts
 
 What the Brunch agent app (`apps/brunch-agent`) and the Petrinaut website (`apps/petrinaut-website`) must agree on: Brunch's named constants, conversation identity, the browser-tool envelope, the browser-call protocol and the tools the browser executes, message metadata, the Petrinaut tool contracts, net element identity, contextual user messages with their submission context, the interview allowance and custom-word spellings, and the Ledger with its projection. They never import the Flue runtime.

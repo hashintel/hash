@@ -5,6 +5,13 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    // The component sandbox (Aesop) imports the dependencies' built output:
+    // the design system's components and preset, Petrinaut's stylesheet and
+    // Panda preset. Their builds run first.
+    "dev": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["PORT"]
+    },
     "test:unit": {
       "dependsOn": ["^build"]
     }
