@@ -34,6 +34,7 @@ const LedgerBesideCanvas = ({
         api.editor.navigate((current) => ({ ...current, selection: items }))
       }
       comments={pendingCommentsFor(api.document.net, conversationId)}
+      openNet={api.document.net}
       {...(loadedVersionNet === undefined ? {} : { loadedVersionNet })}
     />
   );
@@ -47,7 +48,9 @@ const LedgerBesideLoadedVersion = (props: LedgerBesideCanvasProps) => {
 
 /**
  * The Ledger tab: reads the editor's selection through Brunch's editor plugin
- * so the Ledger explains it, and sets it from a reflection's net elements.
+ * so the Ledger explains it, through the open net where a reflection names
+ * what a selected element is stored on, and sets it from a reflection's net
+ * elements.
  * Comments written here wait in the editor until the composer sends them.
  * After the host loads another saved version, it marks the reflections on
  * elements the open net lacks.

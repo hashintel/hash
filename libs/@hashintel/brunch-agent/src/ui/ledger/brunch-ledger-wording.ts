@@ -25,3 +25,24 @@ export const reflectionsSwitchLabel = ({
 /** The basis of selected elements Brunch changed without recording why, by the turn it changed them in. */
 export const changedWithoutReasoning = (excerpt: string): string =>
   `Brunch changed this in answer to: “${excerpt}”. It recorded no reasoning for it.`;
+
+/** What Petrinaut calls the elements a selected element can be stored on. */
+const parentKindLabels: Partial<Record<string, string>> = {
+  transition: "transition",
+  type: "type",
+  component: "component",
+};
+
+/**
+ * Beside a reflection that names no selected element but the element one is
+ * stored on: which element it names.
+ */
+export const namedThroughNote = (parent: {
+  kind: string;
+  name?: string;
+}): string => {
+  const kind = parentKindLabels[parent.kind] ?? "element";
+  return parent.name === undefined
+    ? `Names the ${kind} this belongs to.`
+    : `Names “${parent.name}”, the ${kind} this belongs to.`;
+};
