@@ -816,3 +816,76 @@ test("marks every occurrence the latest turn added or changed, but not what a re
   );
   expect(latestTurnMarks()).toEqual([]);
 });
+
+/** A turn whose commit records only reflections that cite net elements. */
+const netOnly = [
+  ...reflected,
+  user("user-2", "Add the overflow."),
+  assistant(
+    commit(
+      "ledger-2",
+      {},
+      [
+        [
+          "reflection/create",
+          {
+            text: "The Overflow place holds what the reservoir sheds.",
+            netElements: [{ kind: "place", id: "overflow" }],
+          },
+        ],
+      ],
+      ["r2"],
+    ),
+  ),
+];
+
+test("lists reflections that cite only net elements in their own section when switched on, and selects their net elements", async () => {
+  const onSelectNetElements = vi.fn();
+  render(
+    <BrunchLedgerPane
+      messages={netOnly}
+      onSelectNetElements={onSelectNetElements}
+    />,
+  );
+  const document = screen.getByTestId("brunch-ledger-document");
+  expect(document.querySelector('[data-ledger-address="r2"]')).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: "Reasoning about the net" }),
+  ).toBeNull();
+
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+  );
+  const heading = await screen.findByRole("heading", {
+    name: "Reasoning about the net",
+  });
+  const section = heading.closest("section");
+  expect(section?.querySelector('[data-ledger-address="r2"]')).not.toBeNull();
+  // The reflection under the reservoir entity stays there, not in this section.
+  expect(section?.querySelector('[data-ledger-address="r1"]')).toBeNull();
+  expect(document.querySelector('[data-ledger-address="r1"]')).not.toBeNull();
+
+  const showInNet = section?.querySelector("button");
+  expect(showInNet?.textContent).toBe("Show in net");
+  if (showInNet) fireEvent.click(showInNet);
+  expect(onSelectNetElements).toHaveBeenCalledWith([
+    { type: "place", id: toPetrinautId("overflow") },
+  ]);
+});
+
+test("has no section for reasoning about the net when every reflection sits under a record", async () => {
+  render(<BrunchLedgerPane messages={reflected} />);
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+  );
+  await waitFor(() =>
+    expect(
+      screen
+        .getByTestId("brunch-ledger-document")
+        .querySelector('[data-ledger-address="r1"]'),
+    ).not.toBeNull(),
+  );
+  expect(
+    screen.queryByRole("heading", { name: "Reasoning about the net" }),
+  ).toBeNull();
+});
