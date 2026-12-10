@@ -3,10 +3,14 @@
  * built Flue mount with a local scripted model and a scripted browser; no
  * provider calls. The model reads the net, adds a place and replies without a
  * reflection; the host appends one signal listing the place; the model
- * records a reflection and ends the turn. Prints the facts the test checks.
+ * records a reflection and ends the turn. The HASH agent, reached as HASH's
+ * page reaches it with a stand-in for hash-api, appends the same signal.
+ * Prints the facts the test checks.
  */
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,6 +31,7 @@ import {
   brunchTools,
   canonicalContent,
   foldCommits,
+  hashProcessEditorId,
   turnIdsOf,
   type BrowserCallClaim,
 } from "@hashintel/brunch-agent";
@@ -37,8 +42,11 @@ import {
 import { createFlueAiSdkAdapter } from "@local/flue-aisdk-transport";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
+import { brunchEnv } from "../../src/env.ts";
 import { flueConversationId } from "../../src/shared/conversation/identity.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
+
+import type { AddressInfo } from "node:net";
 
 const directory = mkdtempSync(join(tmpdir(), "brunch-unexplained-"));
 process.env.NODE_ENV = "test";
@@ -48,6 +56,22 @@ process.env.BRUNCH_DB_KIND = "sqlite";
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
 process.env.BRUNCH_STEP_A_ACCOUNTING = "";
 delete process.env.HASH_OTLP_ENDPOINT;
+
+// A stand-in for hash-api: every session it is asked about is the same signed-in user's.
+const hashWebId = "unexplained-web";
+const hashApi = createServer((_request, response) => {
+  response.writeHead(200, { "content-type": "application/json" }).end(
+    JSON.stringify({
+      data: {
+        sessionAccount: { webId: hashWebId, accountSignupComplete: true },
+      },
+    }),
+  );
+});
+hashApi.listen(0, "127.0.0.1");
+await once(hashApi, "listening");
+process.env[brunchEnv.apiOrigin] =
+  `http://127.0.0.1:${(hashApi.address() as AddressInfo).port}`;
 
 const faux = fauxProvider({ provider: "openai" });
 installFauxProvider(faux.provider);
@@ -68,17 +92,30 @@ const client = createFlueClient({
   fetch: routerFetch,
 });
 
+/** One agent's conversation as the browser reaches it: its URL, the headers its route reads and its binding. */
+interface BrowserTarget {
+  readonly url: string;
+  readonly headers: Record<string, string>;
+  readonly binding: { conversationId: string; documentId: string };
+}
+const website: BrowserTarget = {
+  url: conversationUrl,
+  headers: agentOwnershipHeaders(identity),
+  binding,
+};
+
 /** Claims the browser call once the server issues it, then settles it with `result`. */
 const settle = async (
   toolCallId: string,
   result: (claim: BrowserCallClaim) => { output: unknown; metadata: unknown },
+  target: BrowserTarget = website,
 ) => {
-  const route = `${conversationUrl}/${brunchRoutes.browserCalls}/${toolCallId}`;
+  const route = `${target.url}/${brunchRoutes.browserCalls}/${toolCallId}`;
   let issued: BrowserCallClaim | undefined;
   for (let attempt = 0; attempt < 400 && !issued; attempt++) {
     const claimed = await routerFetch(
-      `${route}?binding=${encodeURIComponent(canonicalContent(binding))}`,
-      { headers: agentOwnershipHeaders(identity) },
+      `${route}?binding=${encodeURIComponent(canonicalContent(target.binding))}`,
+      { headers: target.headers },
     );
     if (claimed.ok) issued = (await claimed.json()) as BrowserCallClaim;
     else await new Promise((resolve) => setTimeout(resolve, 25));
@@ -86,10 +123,7 @@ const settle = async (
   assert(issued, `${toolCallId} was never issued.`);
   const settled = await routerFetch(route, {
     method: "POST",
-    headers: {
-      ...agentOwnershipHeaders(identity),
-      "content-type": "application/json",
-    },
+    headers: { ...target.headers, "content-type": "application/json" },
     body: JSON.stringify({
       capability: issued.capability,
       binding: issued.binding,
@@ -345,8 +379,119 @@ try {
     4,
     "A reply after the signal ends the turn; the check does not run again.",
   );
+
+  // The HASH agent: HASH's page sends its session cookie, and the agent's own
+  // Petrinaut tools read the net and add a place.
+  const hashIdentity = {
+    actorKey: `hash:${hashWebId}`,
+    conversationId: `unexplained-hash-${crypto.randomUUID()}`,
+  };
+  const hashTarget: BrowserTarget = {
+    url: `http://brunch.local${brunchRoutes.agents}/${brunchRoutes.hashAgent}/${flueConversationId(hashIdentity)}`,
+    // The page names its conversation as the website does; the actor is the session's.
+    headers: {
+      ...agentOwnershipHeaders(hashIdentity),
+      cookie: "ory_kratos_session=unexplained-session",
+    },
+    binding: { conversationId: hashIdentity.conversationId, documentId: "X" },
+  };
+  const hashClient = createFlueClient({
+    url: hashTarget.url,
+    headers: hashTarget.headers,
+    fetch: routerFetch,
+  });
+  let hashSignalContext: string | undefined;
+  faux.setResponses([
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            "petrinaut_get_net",
+            { editor_id: hashProcessEditorId, detail: "structure" },
+            { id: "hash-read" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            "petrinaut_create_place",
+            {
+              editor_id: hashProcessEditorId,
+              id: "queue",
+              name: "Queue",
+              colorId: null,
+              dynamicsEnabled: false,
+              x: 0,
+              y: 0,
+            },
+            { id: "hash-add-queue" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () => fauxAssistantMessage([fauxText("I added a Queue place.")]),
+    (context) => {
+      hashSignalContext = contextText(context);
+      return fauxAssistantMessage([fauxText("Nothing more to add.")]);
+    },
+    () => fauxAssistantMessage([fauxText("An unscripted extra step.")]),
+  ]);
+  const beforeHash = faux.state.callCount;
+  const hashAdmission = await hashClient.send({
+    initialData: { binding: hashTarget.binding },
+    message: { kind: "user", body: "Cases wait in a queue." },
+  });
+  await settle(
+    "hash-read",
+    () => ({
+      output: { title: "Net", definition: net([]) },
+      metadata: { documentRevision: { before: "revision-1" } },
+    }),
+    hashTarget,
+  );
+  await settle(
+    "hash-add-queue",
+    () => ({
+      output: { title: "Added place Queue", applied: true },
+      metadata: {
+        documentRevision: { before: "revision-1", after: "revision-2" },
+        readBack: net([queue]),
+      },
+    }),
+    hashTarget,
+  );
+  await hashClient.wait(hashAdmission);
+  const hashHistory = await hashClient.history();
+  const hashSignals = hashHistory.messages.filter(
+    (message) =>
+      message.role === "system" &&
+      message.signal?.tagName === brunchSignals.unexplainedChanges,
+  );
+  const hashFacts = {
+    modelCalls: faux.state.callCount - beforeHash,
+    signalCount: hashSignals.length,
+    signalBody: hashSignals
+      .flatMap((message) => message.parts)
+      .map((part) => ("text" in part ? part.text : ""))
+      .join(""),
+    signalInModelRequest:
+      hashSignalContext?.includes("no reflection names them") === true,
+  };
+  process.stdout.write(`UNEXPLAINED_HASH_FACTS ${JSON.stringify(hashFacts)}\n`);
+  assert.equal(hashFacts.signalCount, 1, "The HASH agent appends one signal.");
+  assert(hashFacts.signalBody.includes(queue.id), "It lists the Queue place.");
+  assert(hashFacts.signalInModelRequest, "The next request carries it.");
+  assert.equal(
+    hashFacts.modelCalls,
+    4,
+    "A reply after the signal ends the turn; the check does not run again.",
+  );
   process.stdout.write("UNEXPLAINED_PASS\n");
 } finally {
+  hashApi.close();
   await application.stop();
   rmSync(directory, { recursive: true, force: true });
 }

@@ -8,7 +8,6 @@
  */
 
 import {
-  useAgentFinish,
   useContextProjection,
   useDelivery,
   useInitialData,
@@ -25,8 +24,6 @@ import {
   readPetrinautSubmissionContext,
   type SdcpnInitialData,
   sdcpnInitialDataSchema,
-  turnEndUnexplainedChanges,
-  unexplainedChangesMessage,
 } from "@hashintel/brunch-agent";
 
 import {
@@ -44,6 +41,7 @@ import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
+import { useTurnEndCheck } from "../shared/turn-end-check.ts";
 import { useGuidance } from "./guidance.ts";
 
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
@@ -146,14 +144,7 @@ export function PetrinautAgent({ id }: AgentProps) {
   );
   if (initialData)
     useTool(createQueryBasisTool({ browser: initialData, history }));
-  // When the turn would end with net changes that no reflection names and no
-  // receipt of the turn listed, the model hears of them once, in the same turn.
-  useAgentFinish(async ({ append }) => {
-    if (!initialData) return;
-    const unexplained = turnEndUnexplainedChanges(await history());
-    if (unexplained !== undefined)
-      append(unexplainedChangesMessage(unexplained));
-  });
+  if (initialData) useTurnEndCheck(history);
   useTool(ping);
 
   return system;
