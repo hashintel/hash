@@ -197,27 +197,23 @@ export const createScriptedSource = ({
 };
 
 /**
- * Steps that write `text` a word at a time (`words` at a time if given), one
- * every `every` milliseconds, each the view `frame` draws for the text so
- * far, trailing space trimmed. `from` skips the words already shown, so the
- * first step adds the next ones.
+ * Steps that write `text` a word at a time, one every `every` milliseconds,
+ * each the view `frame` draws for the text so far, trailing space trimmed.
+ * `from` skips the words already shown, so the first step adds the next one.
  */
 export const typeOut = (
   text: string,
   frame: (soFar: string) => ConversationView,
-  {
-    every = 120,
-    words = 1,
-    from = 0,
-  }: { every?: number; words?: number; from?: number } = {},
+  { every = 120, from = 0 }: { every?: number; from?: number } = {},
 ): ScriptedStep[] => {
-  const all = text.match(/\S+\s*/g) ?? [];
-  const steps: ScriptedStep[] = [];
-  for (let shown = from + words; shown < all.length + words; shown += words) {
-    steps.push({
-      after: every,
-      view: frame(all.slice(0, shown).join("").trimEnd()),
-    });
-  }
-  return steps;
+  const words = text.match(/\S+\s*/g) ?? [];
+  return words.slice(from).map((_word, index) => ({
+    after: every,
+    view: frame(
+      words
+        .slice(0, from + index + 1)
+        .join("")
+        .trimEnd(),
+    ),
+  }));
 };

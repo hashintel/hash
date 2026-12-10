@@ -317,11 +317,17 @@ test("typeOut writes the text a word at a time, from where it stands", () => {
     "Orders  wait in a",
     "Orders  wait in a queue.",
   ]);
-  expect(
-    typeOut("one two three four five", frame, { words: 2, from: 1 }).map(
-      ({ view }) => textOf(view.messages[0]),
-    ),
-  ).toEqual(["one two three", "one two three four five"]);
+  // As a story continues a reply already showing its first words.
+  const continued = typeOut("An order arrives and waits in line.", frame, {
+    from: 3,
+  });
+  expect(continued.map(({ after }) => after)).toEqual([120, 120, 120, 120]);
+  expect(continued.map(({ view }) => textOf(view.messages[0]))).toEqual([
+    "An order arrives and",
+    "An order arrives and waits",
+    "An order arrives and waits in",
+    "An order arrives and waits in line.",
+  ]);
 });
 
 describe("the scripted conversations", () => {
