@@ -117,9 +117,11 @@ type NetLike = NetStructure | NonNullable<NetStructure["components"]>[number];
 const keyOf = ({ kind, id }: NetElementAddress) => `${kind}\u0000${id}`;
 
 /**
- * Fields the document revision leaves out as well as the read-back's
- * presentation: an edit to them alone moves no revision, so history records
- * no change for it, and counting it here would credit it to the next change.
+ * Fields the document revision leaves out that the structure projection
+ * keeps; it already drops layout and appearance. An edit to them alone moves
+ * no revision, so counting it here would credit it to the next change that
+ * does. The two together must leave out exactly what the revision does,
+ * which `recorded-net-changes-revision.test.ts` checks field by field.
  */
 const nonSemanticFields = ["description", "metadata"];
 
