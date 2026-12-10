@@ -251,6 +251,100 @@ try {
   assert.deepEqual(reflectionTurns, [history.messages[0]?.id]);
   assert.deepEqual(facts.shownRoles, ["user", "assistant"]);
   assert(!facts.shownSignalText, "The chat shows no part of the signal.");
+
+  // A turn that changes the net, offers answers on its own (which leaves the
+  // turn open) and then stops with a reply and no commit: the check runs at
+  // that stop, after offer_answers, and the turn ends after one more reply.
+  const exit = { ...queue, id: toPetrinautId("exit"), name: "Exit" };
+  let offerSignalContext: string | undefined;
+  faux.setResponses([
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            "addPlace",
+            {
+              id: "exit",
+              name: "Exit",
+              colorId: null,
+              dynamicsEnabled: false,
+              x: 0,
+              y: 0,
+            },
+            { id: "add-exit" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxText("I added an Exit place."),
+          fauxToolCall(
+            brunchTools.offerAnswers,
+            {
+              questions: [
+                {
+                  kind: "choose",
+                  label: "Leaving",
+                  text: "Do customers leave from the queue?",
+                  options: [{ label: "Yes" }, { label: "No" }],
+                },
+              ],
+            } as unknown as JsonObject,
+            { id: "offer-after-change" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () => fauxAssistantMessage([fauxText("Tell me when customers leave.")]),
+    (context) => {
+      offerSignalContext = contextText(context);
+      return fauxAssistantMessage([fauxText("Nothing more to add.")]);
+    },
+    () => fauxAssistantMessage([fauxText("An unscripted extra step.")]),
+  ]);
+  const beforeOffer = faux.state.callCount;
+  const offerAdmission = await client.send({
+    message: { kind: "user", body: "Customers also leave." },
+  });
+  await settle("add-exit", () => ({
+    output: { title: "Added place Exit", applied: true },
+    metadata: {
+      documentRevision: { before: "revision-2", after: "revision-3" },
+      readBack: net([queue, exit]),
+    },
+  }));
+  await client.wait(offerAdmission);
+  const offerHistory = await client.history();
+  const offerTurnSignals = offerHistory.messages
+    .slice(history.messages.length)
+    .filter(
+      (message) =>
+        message.role === "system" &&
+        message.signal?.tagName === brunchSignals.unexplainedChanges,
+    );
+  const offerFacts = {
+    modelCalls: faux.state.callCount - beforeOffer,
+    signalCount: offerTurnSignals.length,
+    signalBody: offerTurnSignals
+      .flatMap((message) => message.parts)
+      .map((part) => ("text" in part ? part.text : ""))
+      .join(""),
+    signalInModelRequest:
+      offerSignalContext?.includes("no reflection names them") === true,
+  };
+  process.stdout.write(
+    `UNEXPLAINED_AFTER_OFFER_FACTS ${JSON.stringify(offerFacts)}\n`,
+  );
+  assert.equal(offerFacts.signalCount, 1, "One signal after offer_answers.");
+  assert(offerFacts.signalBody.includes(exit.id), "It lists the Exit place.");
+  assert(offerFacts.signalInModelRequest, "The next request carries it.");
+  assert.equal(
+    offerFacts.modelCalls,
+    4,
+    "A reply after the signal ends the turn; the check does not run again.",
+  );
   process.stdout.write("UNEXPLAINED_PASS\n");
 } finally {
   await application.stop();
