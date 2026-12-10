@@ -78,6 +78,11 @@ export type AiAssistantContentsProps = {
   onSendAnswer?: (answer: string) => void;
   status: AiAssistantStatus;
   stopped?: boolean;
+  /**
+   * Whether typed text would answer a pending tool rather than send a message;
+   * prompt chips send as typed text does, so none is offered while it would.
+   */
+  typedTextAnswersTool?: boolean;
 };
 
 // Everything below the panel's title bar: the shell around it, with its
@@ -260,6 +265,7 @@ export const AiAssistantContents = ({
   primaryAttention = false,
   status,
   stopped = false,
+  typedTextAnswersTool = false,
   resolveToolPresentation,
   renderSystemMessage,
   sendCount,
@@ -321,7 +327,8 @@ export const AiAssistantContents = ({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const showChips = !chipsDismissed && !reviewingHostTab;
-  const suppressChips = isBusy || experimentRunning || awaitingDecision;
+  const suppressChips =
+    isBusy || experimentRunning || awaitingDecision || typedTextAnswersTool;
 
   const showHostActions =
     actionsInputMode === undefined || actionsInputMode === "text";
