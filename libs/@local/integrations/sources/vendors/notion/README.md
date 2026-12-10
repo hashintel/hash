@@ -4,7 +4,7 @@ Collects a Notion workspace over Notion's REST API: its users, data sources, dat
 
 Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
-This describes `source.v1.yaml`: 5 tables, 84 columns and 11 references. It has not run against a workspace yet.
+This describes `source.v1.yaml`: 5 tables, 84 columns and 11 references. It has run against one private workspace of 135 pages and 10 data sources, with a personal access token and so without `users`.
 
 | Table          | Read from                                  | Key  | Refers to                             |
 | -------------- | ------------------------------------------ | ---- | ------------------------------------- |
@@ -15,6 +15,8 @@ This describes `source.v1.yaml`: 5 tables, 84 columns and 11 references. It has 
 | `comments`     | `/v1/comments`, once per page that changed | `id` | pages, users                          |
 
 The token is that of a connection with the capabilities to read content, comments and user information. The connection sees the pages that are shared with it, and every page below them.
+
+A personal access token works for every table but `users`: Notion answers that such a token cannot list users. Leave `users` out of the selection then.
 
 ## How a workspace is laid out
 
@@ -29,6 +31,7 @@ The token is that of a connection with the capabilities to read content, comment
 
 - **`pages` has the one cursor.** Search is read newest edit first, and reading stops at the first page that is older than the last edit time collected.
 - **`comments` follows `pages`.** The comments are read again for every page that search returned.
+- **An edit of a block moves its page's edit time,** as far as the workspace shows: of 1,130 blocks, none was edited after its page, apart from the blocks that stand for a child page or a child database. Those carry the child's edit time, and an edit of the child does not move the parent page.
 - **`users`, `data_sources` and `databases` are read whole** on every collection.
 
 ## API version
@@ -53,8 +56,9 @@ Finding pages:
 
 - **Search is not a complete list.** Notion says that search "can't provide a complete inventory" and that its index lags. A page that search does not return is not collected.
 - **A page that is shared later keeps its old edit time.** A later collection stops before it reaches that page.
-- **A comment on a page that did not change is not found,** unless a new comment moves the page's edit time. That is untested.
-- **Whether the comments of a page include those on its blocks is untested.**
+- **A comment on a page that did not change is not found,** unless a new comment moves the page's edit time. That is untested: the workspace holds 3 comments, each older than its page's last edit.
+- **Whether the comments of a page include those on its blocks is untested.** The workspace has no comment on a block.
+- **Notion refuses the comments of a page that it manages itself.** Such a page gives no comments and no failure. The workspace has 4 of them.
 
 Pages that leave:
 
@@ -70,7 +74,8 @@ What a row holds:
 
 - **`properties` is one json column.** A relation or a people property holds at most 25 entries there.
 - **`users` does not hold guests.** A column that refers to a user can hold an id without a row.
-- **`parent_block_id` refers to no table.** A page inside a toggle or a column names that block, and blocks are not collected.
+- **`parent_block_id` refers to no table.** A page inside a toggle or a column names that block, and blocks are not collected. In the workspace this holds for 14 of 135 pages, 13 of them in the columns of a wiki's own page.
+- **A linked database is not collected.** It is a view of a database that sits on another page. The API returns it as a database without a data source, and databases are read from their data sources.
 - **A resolved comment cannot be read.** It looks like a deleted one.
 - **A file is a link that expires after an hour.**
 

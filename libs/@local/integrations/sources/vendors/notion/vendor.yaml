@@ -45,6 +45,7 @@ changes:
 # `columns` reads each id into a column of its own, which then refers to the parent's table.
 #
 # The comments of a page are asked for with the page's id as the query parameter `block_id`.
+# Notion refuses them for a page that it manages itself, such as a page of its own templates.
 tables:
   users:
     path: /v1/users
@@ -87,6 +88,8 @@ tables:
     from_parent: { page_id: id }
     columns:
       block_id: parent.block_id
+    refused:
+      - { status_code: 403, content: managed by Notion }
 
 # Tables that are defined above and are not collected.
 skip: []

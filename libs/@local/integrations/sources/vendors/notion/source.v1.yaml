@@ -3,7 +3,7 @@ name: notion
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:95956b0bbb5dc9d25e8764bd445913fba102de67c698d7851115410961893563
+  vendor.yaml: sha256:52c4c5382e3b1bcee29b1838601e50930ec933867ba7fd764c68fb6541b23895
   description.json: sha256:af5b4f753c2644a6ccb921a67fc222d045c0f09ed0247efa3fc2aa96af9e0da7
   inventory.json: sha256:a9610fe2372e9db28916abb3f941ae44d9dd9f7be8ae21c876cabcc684f27579
 client:
@@ -386,6 +386,9 @@ resources:
       path: /v1/comments
       response_actions:
         - status_code: 404
+          action: ignore
+        - status_code: 403
+          content: managed by Notion
           action: ignore
       data_selector: results
       params:
