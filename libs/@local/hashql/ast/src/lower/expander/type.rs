@@ -8,7 +8,7 @@ use hashql_core::{
         item::{IntrinsicItem, IntrinsicTypeItem, Item},
     },
     span::SpanId,
-    symbol::{Ident, sym},
+    symbol::{Ident, P, sym},
 };
 
 use super::{CurrentItem, Expander, error::ExpanderDiagnosticIssues};
@@ -77,18 +77,16 @@ where
     }
 
     let kind = match type_intrinsic.name.as_constant() {
-        Some(sym::path::kernel::r#type::Union::CONST) => TypeKind::Union(UnionType {
+        Some(P![::kernel::r#type::Union]) => TypeKind::Union(UnionType {
             id: NodeId::PLACEHOLDER,
             span: call.span,
             types,
         }),
-        Some(sym::path::kernel::r#type::Intersection::CONST) => {
-            TypeKind::Intersection(IntersectionType {
-                id: NodeId::PLACEHOLDER,
-                span: call.span,
-                types,
-            })
-        }
+        Some(P![::kernel::r#type::Intersection]) => TypeKind::Intersection(IntersectionType {
+            id: NodeId::PLACEHOLDER,
+            span: call.span,
+            types,
+        }),
         _ => {
             expander.diagnostics.push(error::type_is_not_callable(
                 type_intrinsic.name,
@@ -415,8 +413,7 @@ where
                 && let Some(const_name) = intrinsic_name.as_constant()
                 && matches!(
                     const_name,
-                    sym::path::kernel::r#type::Union::CONST
-                        | sym::path::kernel::r#type::Intersection::CONST
+                    P![::kernel::r#type::Union] | P![::kernel::r#type::Intersection]
                 )
             {
                 // We rebound an intrinsic, instead of erroring out, we use the body

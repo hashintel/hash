@@ -5,7 +5,7 @@ use hashql_core::{
     id::IdVec,
     intern::Interned,
     span::{SpanId, Spanned},
-    symbol::{ConstantSymbol, T, sym},
+    symbol::{ConstantSymbol, P, T, sym},
     r#type::{TypeBuilder, TypeId},
 };
 use hashql_hir::{node::HirId, path::QualifiedPath};
@@ -169,7 +169,7 @@ impl<S: Allocator> Synthetics<S> {
         macro_rules! binary {
             (:: $($seg:ident)::+ => $op:expr) => {
                 Some(builder.binary(
-                    ::hashql_core::symbol::sym::path::$($seg)::+::CONST,
+                    P![:: $($seg)::+],
                     &T![:: $($seg)::+],
                     $op,
                 ))
@@ -179,7 +179,7 @@ impl<S: Allocator> Synthetics<S> {
         macro_rules! unary {
             (:: $($seg:ident)::+ => $op:expr) => {
                 Some(builder.unary(
-                    ::hashql_core::symbol::sym::path::$($seg)::+::CONST,
+                    P![:: $($seg)::+],
                     &T![:: $($seg)::+],
                     $op,
                 ))

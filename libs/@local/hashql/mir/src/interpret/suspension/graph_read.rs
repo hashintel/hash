@@ -1,6 +1,6 @@
 use core::{alloc::Allocator, ops::Bound};
 
-use hashql_core::symbol::sym;
+use hashql_core::symbol::{P, sym};
 
 use super::temporal::{TemporalAxesInterval, TemporalInterval, Timestamp};
 use crate::interpret::{RuntimeError, TypeName, value::Value};
@@ -37,11 +37,11 @@ fn extract_bound<'heap, E, A: Allocator>(
     };
 
     let make_bound = match bound.name().as_constant() {
-        Some(sym::path::graph::temporal::UnboundedTemporalBound::CONST) => {
+        Some(P![::graph::temporal::UnboundedTemporalBound]) => {
             return Ok(Bound::Unbounded);
         }
-        Some(sym::path::graph::temporal::InclusiveTemporalBound::CONST) => Bound::Included,
-        Some(sym::path::graph::temporal::ExclusiveTemporalBound::CONST) => Bound::Excluded,
+        Some(P![::graph::temporal::InclusiveTemporalBound]) => Bound::Included,
+        Some(P![::graph::temporal::ExclusiveTemporalBound]) => Bound::Excluded,
         _ => {
             return Err(RuntimeError::InvalidConstructor { name: bound.name() });
         }
@@ -87,8 +87,8 @@ pub(crate) fn extract_axis<'heap, E, A: Allocator>(
     // `PinnedTransactionTimeTemporalAxes` or `PinnedDecisionTimeTemporalAxes`.
     let (pinned, variable) = match opaque.name().as_constant() {
         Some(
-            sym::path::graph::temporal::PinnedTransactionTimeTemporalAxes::CONST
-            | sym::path::graph::temporal::PinnedDecisionTimeTemporalAxes::CONST,
+            P![::graph::temporal::PinnedTransactionTimeTemporalAxes]
+            | P![::graph::temporal::PinnedDecisionTimeTemporalAxes],
         ) => {
             let value = opaque.value();
 
@@ -121,11 +121,11 @@ pub(crate) fn extract_axis<'heap, E, A: Allocator>(
     let interval = extract_interval(variable.value())?;
 
     match pinned.name().as_constant() {
-        Some(sym::path::graph::temporal::TransactionTime::CONST) => Ok(TemporalAxesInterval {
+        Some(P![::graph::temporal::TransactionTime]) => Ok(TemporalAxesInterval {
             transaction_time: TemporalInterval::point(timestamp),
             decision_time: TemporalInterval::interval(interval),
         }),
-        Some(sym::path::graph::temporal::DecisionTime::CONST) => Ok(TemporalAxesInterval {
+        Some(P![::graph::temporal::DecisionTime]) => Ok(TemporalAxesInterval {
             transaction_time: TemporalInterval::interval(interval),
             decision_time: TemporalInterval::point(timestamp),
         }),

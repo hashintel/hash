@@ -5,7 +5,7 @@ use core::convert::Infallible;
 use hashql_core::{
     collections::{FastHashMap, HashMapExt as _, SmallVec},
     span::Spanned,
-    symbol::{Symbol, sym},
+    symbol::{P, Symbol},
     r#type::environment::Environment,
 };
 
@@ -76,7 +76,7 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
     ) -> Option<GraphRead<'heap>> {
         // The first argument is always the graph we're referring to.
         let tail = match intrinsic.as_constant() {
-            Some(sym::path::graph::tail::collect::CONST) => GraphReadTail::Collect,
+            Some(P![::graph::tail::collect]) => GraphReadTail::Collect,
             _ => unreachable!(),
         };
 
@@ -107,7 +107,7 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
             };
 
             match intrinsic.as_constant() {
-                Some(sym::path::graph::body::filter::CONST) => {
+                Some(P![::graph::body::filter]) => {
                     let &[follow, closure] = &*call.arguments else {
                         unreachable!()
                     };
@@ -115,7 +115,7 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
                     body.push(GraphReadBody::Filter(closure.value));
                     next = follow.value;
                 }
-                Some(sym::path::graph::head::entities::CONST) => {
+                Some(P![::graph::head::entities]) => {
                     let head = GraphReadHead::Entity {
                         axis: call.arguments[0].value,
                     };
@@ -152,16 +152,16 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
         #[expect(clippy::match_same_arms)]
         let op = match intrinsic.as_constant() {
             Some(
-                sym::path::core::math::add::CONST
-                | sym::path::core::math::sub::CONST
-                | sym::path::core::math::mul::CONST
-                | sym::path::core::math::div::CONST
-                | sym::path::core::math::rem::CONST
-                | sym::path::core::math::r#mod::CONST
-                | sym::path::core::math::pow::CONST
-                | sym::path::core::math::sqrt::CONST
-                | sym::path::core::math::cbrt::CONST
-                | sym::path::core::math::root::CONST,
+                P![::core::math::add]
+                | P![::core::math::sub]
+                | P![::core::math::mul]
+                | P![::core::math::div]
+                | P![::core::math::rem]
+                | P![::core::math::r#mod]
+                | P![::core::math::pow]
+                | P![::core::math::sqrt]
+                | P![::core::math::cbrt]
+                | P![::core::math::root],
             ) => {
                 self.push_diagnostic(unsupported_intrinsic(
                     call.function.span,
@@ -172,12 +172,12 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
                 return Ok(None);
             }
             Some(
-                sym::path::core::bits::and::CONST
-                | sym::path::core::bits::or::CONST
-                | sym::path::core::bits::xor::CONST
-                | sym::path::core::bits::not::CONST
-                | sym::path::core::bits::shl::CONST
-                | sym::path::core::bits::shr::CONST,
+                P![::core::bits::and]
+                | P![::core::bits::or]
+                | P![::core::bits::xor]
+                | P![::core::bits::not]
+                | P![::core::bits::shl]
+                | P![::core::bits::shr],
             ) => {
                 self.push_diagnostic(unsupported_intrinsic(
                     call.function.span,
@@ -187,13 +187,13 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
 
                 return Ok(None);
             }
-            Some(sym::path::core::cmp::gt::CONST) => OpKind::Bin(BinOp::Gt),
-            Some(sym::path::core::cmp::lt::CONST) => OpKind::Bin(BinOp::Lt),
-            Some(sym::path::core::cmp::gte::CONST) => OpKind::Bin(BinOp::Gte),
-            Some(sym::path::core::cmp::lte::CONST) => OpKind::Bin(BinOp::Lte),
-            Some(sym::path::core::cmp::eq::CONST) => OpKind::Bin(BinOp::Eq),
-            Some(sym::path::core::cmp::ne::CONST) => OpKind::Bin(BinOp::Ne),
-            Some(sym::path::core::bool::not::CONST) => {
+            Some(P![::core::cmp::gt]) => OpKind::Bin(BinOp::Gt),
+            Some(P![::core::cmp::lt]) => OpKind::Bin(BinOp::Lt),
+            Some(P![::core::cmp::gte]) => OpKind::Bin(BinOp::Gte),
+            Some(P![::core::cmp::lte]) => OpKind::Bin(BinOp::Lte),
+            Some(P![::core::cmp::eq]) => OpKind::Bin(BinOp::Eq),
+            Some(P![::core::cmp::ne]) => OpKind::Bin(BinOp::Ne),
+            Some(P![::core::bool::not]) => {
                 self.push_diagnostic(unsupported_intrinsic(
                     call.function.span,
                     intrinsic,
@@ -202,19 +202,17 @@ impl<'ctx, 'env, 'hir, 'heap, 'diag> Specialization<'ctx, 'env, 'hir, 'heap, 'di
 
                 return Ok(None);
             }
-            Some(sym::path::core::bool::and::CONST) => OpKind::Bin(BinOp::And),
-            Some(sym::path::core::bool::or::CONST) => OpKind::Bin(BinOp::Or),
-            Some(
-                sym::path::graph::head::entities::CONST | sym::path::graph::body::filter::CONST,
-            ) => {
+            Some(P![::core::bool::and]) => OpKind::Bin(BinOp::And),
+            Some(P![::core::bool::or]) => OpKind::Bin(BinOp::Or),
+            Some(P![::graph::head::entities] | P![::graph::body::filter]) => {
                 // We ignore this on purpose, as `graph::tail::collect` will process these
                 return Ok(None);
             }
-            Some(sym::path::graph::tmp::decision_time_now::CONST) => {
+            Some(P![::graph::tmp::decision_time_now]) => {
                 // currently a stand-in and not specialized in any way
                 return Ok(None);
             }
-            Some(sym::path::graph::tail::collect::CONST) => {
+            Some(P![::graph::tail::collect]) => {
                 let Some(read) = self.fold_call_into_graph_read(call, intrinsic) else {
                     return Ok(None);
                 };

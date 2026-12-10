@@ -432,6 +432,37 @@ macro_rules! T {
 
 pub use T;
 
+/// Spells a path as the [`ConstantSymbol`] of its whole text.
+///
+/// `P![::core::math::add]` expands to `sym::path::core::math::add::CONST`, the constant for
+/// `"::core::math::add"`. It is a constant expression, and it is usable as a pattern as well.
+/// [`T!`] spells the same path as one constant per segment.
+///
+/// # Example
+///
+/// ```
+/// # use core::assert_matches;
+/// use hashql_core::symbol::{P, sym};
+///
+/// let symbol = sym::path::core::math::add;
+///
+/// assert_eq!(symbol.as_constant(), Some(P![::core::math::add]));
+/// assert_matches!(symbol.as_constant(), Some(P![::core::math::add]));
+/// assert!(!matches!(symbol.as_constant(), Some(P![::core::cmp::eq])));
+/// ```
+#[expect(
+    clippy::min_ident_chars,
+    reason = "single-letter macro, read as part of the path it spells"
+)]
+#[macro_export]
+macro_rules! P {
+    [:: $($segment:ident)::+] => {
+        $crate::symbol::sym::path::$($segment)::+::CONST
+    };
+}
+
+pub use P;
+
 #[cfg(test)]
 mod tests {
     #![expect(clippy::min_ident_chars, clippy::many_single_char_names)]

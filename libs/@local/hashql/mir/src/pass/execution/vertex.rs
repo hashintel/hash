@@ -1,7 +1,7 @@
 use hashql_core::{
     debug_panic,
     id::Id,
-    symbol::sym,
+    symbol::P,
     r#type::{
         TypeId,
         environment::Environment,
@@ -63,7 +63,7 @@ impl VertexType {
         let opaque = peel(env, decl.r#type, 0)?;
 
         match opaque.name.as_constant()? {
-            sym::path::graph::types::knowledge::entity::Entity::CONST => Some(Self::Entity),
+            P![::graph::types::knowledge::entity::Entity] => Some(Self::Entity),
             _ => None,
         }
     }
