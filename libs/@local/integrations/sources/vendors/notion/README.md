@@ -1,19 +1,20 @@
 # Notion
 
-Collects a Notion workspace over Notion's REST API: its users, data sources, databases and pages, and the blocks and the comments of its pages.
+Collects a Notion workspace over Notion's REST API: its users, data sources, databases and pages, the blocks and the comments of its pages, and the pages in its trash.
 
 Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
-This describes `source.v1.yaml`: 6 tables, 101 columns and 19 references. It has run against one private workspace of 135 pages, 10 data sources and 1,130 blocks, with a personal access token and so without `users`. That took 371 requests and about two minutes.
+This describes `source.v1.yaml`: 7 tables, 122 columns and 20 references. It has run against one private workspace of 135 pages, 10 data sources and 1,130 blocks, with a personal access token and so without `users`. That took 371 requests and about two minutes.
 
-| Table          | Read from                                  | Key  | Refers to                             |
-| -------------- | ------------------------------------------ | ---- | ------------------------------------- |
-| `users`        | the list `/v1/users`                       | `id` |                                       |
-| `data_sources` | search, for data sources                   | `id` | databases, users                      |
-| `databases`    | `/v1/databases/{id}`, once per data source | `id` | pages                                 |
-| `pages`        | search, for pages, newest edit first       | `id` | pages, data sources, databases, users |
-| `comments`     | `/v1/comments`, once per page that changed | `id` | pages, users                          |
-| `blocks`       | `walk.py`, once per page that changed      | `id` | pages, blocks, users                  |
+| Table           | Read from                                         | Key  | Refers to                             |
+| --------------- | ------------------------------------------------- | ---- | ------------------------------------- |
+| `users`         | the list `/v1/users`                              | `id` |                                       |
+| `data_sources`  | search, for data sources                          | `id` | databases, users                      |
+| `databases`     | `/v1/databases/{id}`, once per data source        | `id` | pages                                 |
+| `pages`         | search, for pages, newest edit first              | `id` | pages, data sources, databases, users |
+| `comments`      | `/v1/comments`, once per page that changed        | `id` | pages, users                          |
+| `blocks`        | `walk.py`, once per page that changed             | `id` | pages, blocks, users                  |
+| `trashed_pages` | search, for pages in the trash, newest edit first | `id` | pages                                 |
 
 The token is that of a connection with the capabilities to read content, comments and user information. The connection sees the pages that are shared with it, and every page below them.
 
@@ -30,7 +31,7 @@ A personal access token works for every table but `users`: Notion answers that s
 
 ## Changes
 
-- **`pages` has the one cursor.** Search is read newest edit first, and reading stops at the first page that is older than the last edit time collected.
+- **`pages` and `trashed_pages` each have a cursor.** Search is read newest edit first, and reading stops at the first page that is older than the last edit time collected.
 - **`comments` and `blocks` follow `pages`.** Both are read again for every page that search returned.
 - **An edit of a block moves its page's edit time,** also for a block inside another block. A test page showed it, and of the 1,130 blocks of the workspace none was edited after its page.
 - **Deleting a block in the Notion app moves its page's edit time,** for a top-level block and for one inside another block. Adding a block does too.
@@ -76,15 +77,19 @@ Finding pages:
 
 Pages that leave:
 
-| What happened            | What the API returns                              | What is collected                                |
-| ------------------------ | ------------------------------------------------- | ------------------------------------------------ |
-| Moved to the trash       | The page has `in_trash: true` and a new edit time | The row stays as it was: the trash is not listed |
-| Deleted for good         | `404` with `object_not_found`                     | The row stays                                    |
-| No longer shared with us | `404` with `object_not_found`                     | The row stays                                    |
+| What happened            | What the API returns                              | What is collected                                            |
+| ------------------------ | ------------------------------------------------- | ------------------------------------------------------------ |
+| Moved to the trash       | The page has `in_trash: true` and a new edit time | A row in `trashed_pages`. The row in `pages` stays as it was |
+| Deleted for good         | `404` with `object_not_found`                     | The row stays                                                |
+| No longer shared with us | `404` with `object_not_found`                     | The row stays                                                |
 
 A page that is deleted and a page that is no longer shared answer the same, so the two cannot be told apart.
 
-A page in the trash leaves search and is listed by a search for the trash. It can still be read by its id, and so can its comments. Its blocks answer `404`.
+A page in the trash leaves search and is listed by a search for the trash, which fills `trashed_pages`. It can still be read by its id, and so can its comments. Its blocks answer `404`.
+
+- **A page is in the trash when its row in `trashed_pages` is newer than its row in `pages`,** by `last_edited_time`, or when it has no row in `pages`.
+- **A restored page is expected to return to search with a new edit time,** which makes its row in `pages` the newer one. That is untested: the API restores no top-level page outside a teamspace.
+- **The workspace's trash held 3 pages,** all three made for the tests.
 
 Blocks:
 

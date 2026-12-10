@@ -3,7 +3,7 @@ name: notion
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:4cbd456fd47617b45b7b3be0917fbdf58d78c533f5fb69f747cacf981349a3e3
+  vendor.yaml: sha256:c95789095ef0d6b6aee2e21d5c7e734ca1d97951ce560e13cf2a2c854a56b955
   description.json: sha256:151dc54cb410c208fae00cbdedb94cb7b386733bb178cc015a4c59d9413fe0b7
   inventory.json: sha256:a9610fe2372e9db28916abb3f941ae44d9dd9f7be8ae21c876cabcc684f27579
 client:
@@ -389,6 +389,112 @@ resources:
         columns:
           - parent_block_id
         referenced_table: blocks
+        referenced_columns:
+          - id
+  - name: trashed_pages
+    x-origin: pageObjectResponse
+    primary_key: id
+    endpoint:
+      path: /v1/search
+      method: POST
+      json:
+        filter:
+          property: object
+          value: page
+          in_trash: true
+        sort:
+          timestamp: last_edited_time
+          direction: descending
+      paginator:
+        type: cursor
+        cursor_path: next_cursor
+        cursor_body_path: start_cursor
+      incremental:
+        cursor_path: last_edited_time
+        initial_value: '1970-01-01T00:00:00.000Z'
+        row_order: desc
+      data_selector: results
+    columns:
+      object:
+        data_type: text
+        nullable: false
+        x-origin: pageObjectResponse.object
+      id:
+        data_type: text
+        nullable: false
+        x-origin: pageObjectResponse.id
+      created_time:
+        data_type: timestamp
+        nullable: false
+        x-origin: pageObjectResponse.created_time
+      last_edited_time:
+        data_type: timestamp
+        nullable: false
+        x-origin: pageObjectResponse.last_edited_time
+      in_trash:
+        data_type: bool
+        nullable: false
+        x-origin: pageObjectResponse.in_trash
+      is_archived:
+        data_type: bool
+        nullable: false
+        x-origin: pageObjectResponse.is_archived
+      is_locked:
+        data_type: bool
+        nullable: false
+        x-origin: pageObjectResponse.is_locked
+      url:
+        data_type: text
+        nullable: false
+        x-origin: pageObjectResponse.url
+      public_url:
+        data_type: text
+        x-origin: pageObjectResponse.public_url
+      parent:
+        data_type: json
+        nullable: false
+        x-origin: pageObjectResponse.parent
+      properties:
+        data_type: json
+        nullable: false
+        x-origin: pageObjectResponse.properties
+      icon:
+        data_type: json
+        x-origin: pageObjectResponse.icon
+      cover:
+        data_type: json
+        x-origin: pageObjectResponse.cover
+      created_by_id:
+        data_type: text
+        nullable: false
+        x-origin: pageObjectResponse.created_by.id
+      last_edited_by_id:
+        data_type: text
+        nullable: false
+        x-origin: pageObjectResponse.last_edited_by.id
+      custom_page:
+        data_type: json
+        x-origin: pageObjectResponse.custom_page
+      parent_type:
+        data_type: text
+        x-origin: pageObjectResponse.parent.type
+      parent_page_id:
+        data_type: text
+        x-origin: pageObjectResponse.parent.page_id
+      parent_data_source_id:
+        data_type: text
+        x-origin: pageObjectResponse.parent.data_source_id
+      parent_database_id:
+        data_type: text
+        x-origin: pageObjectResponse.parent.database_id
+      parent_block_id:
+        data_type: text
+        x-origin: pageObjectResponse.parent.block_id
+    x-references:
+      - label: page
+        columns:
+          - id
+        referenced_table: pages
         referenced_columns:
           - id
   - name: comments

@@ -82,6 +82,24 @@ tables:
       parent_data_source_id: parent.data_source_id
       parent_database_id: parent.database_id
       parent_block_id: parent.block_id
+  # The pages in the trash, which search leaves out unless it is asked for them. Moving a page to
+  # the trash moves its edit time, so the trash is read from a cursor as the pages are.
+  trashed_pages:
+    path: /v1/search
+    method: POST
+    body:
+      filter: { property: object, value: page, in_trash: true }
+      sort: { timestamp: last_edited_time, direction: descending }
+    paginator: { type: cursor, cursor_path: next_cursor, cursor_body_path: start_cursor }
+    item: pageObjectResponse
+    cursor: last_edited_time
+    order: desc
+    columns:
+      parent_type: parent.type
+      parent_page_id: parent.page_id
+      parent_data_source_id: parent.data_source_id
+      parent_database_id: parent.database_id
+      parent_block_id: parent.block_id
   comments:
     path: /v1/comments
     parent: { table: pages, block_id: id }
@@ -157,6 +175,11 @@ references:
     label: last_edited_by
     columns: [last_edited_by_id]
     referenced_table: users
+    referenced_columns: [id]
+  - table: trashed_pages
+    label: page
+    columns: [id]
+    referenced_table: pages
     referenced_columns: [id]
   - table: comments
     label: created_by
