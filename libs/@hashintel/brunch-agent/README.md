@@ -92,39 +92,24 @@ The sandbox's setup is in `.aesop/`:
 - `vite.config.ts` applies the build's React Compiler settings and the `@dev/source` condition, and runs this package's `panda.config.ts` as a PostCSS step, so Brunch's `css()` styles are generated as they would be in a host;
 - `components.tsx` wraps every story in `.petrinaut-root` with the theme Aesop selects, and loads Petrinaut's stylesheet, which carries the design system's component recipes.
 
-A story sits beside the component it shows, as `<component>.stories.tsx`. It renders the real components inside `ConversationRuntimeProvider` over a fixed source, made once at module level with `fixedSource` from `src/ui/conversation-runtime/testing/fixed-source.ts`: a `ConversationView` that never changes, and actions logged with Aesop's `action()`. The views themselves are literals of the view contract, kept in `src/ui/conversation-runtime/testing/fixed-views.ts` (an empty thread, a long conversation, a finished reply, a stopped reply, a failed turn and a turn with no reply). `src/ui/chat/thread.stories.tsx` is the pattern:
+A story sits beside the component it shows, as `<component>.stories.tsx`, and renders the real components inside `ConversationRuntimeProvider`. `src/ui/chat/thread.stories.tsx` is the pattern: one `Chat` component mounts `Thread` over `Composer` for every story in the file, and each story hands it a source. Every named export of a stories file is a story, so the mount and the sources stay unexported.
+
+A conversation at rest uses a fixed source, made once at module level with `fixedSource` from `src/ui/conversation-runtime/testing/fixed-source.ts`: a `ConversationView` that never changes, and actions logged with Aesop's `action()`. The views are literals of the view contract in `src/ui/conversation-runtime/testing/fixed-views.ts` (an empty thread, a long conversation, a finished reply, a stopped reply, a failed turn and a turn with no reply). A new ending or history is a new view there, written as a source would publish it (a stopped reply is an assistant message whose status is `incomplete` with `cancelled`, not a finished one with a note added), and a new export beside the others.
+
+A conversation that moves is a script, played by `createScriptedSource` from `src/ui/conversation-runtime/testing/scripted-source.ts`. A script is data: an `initial` view, `steps` that each publish a view `after` some milliseconds, and branches `on` `send`, `stop` or `respondToApproval` that receive the action's payload with the view on screen and the steps still pending, and return the steps that replace them. `typeOut` turns a text into one step per word. The source refuses a send while the view runs, keeps the object of every message and call entry a step leaves unchanged, and plays only while subscribed, so a remount resumes it and nothing runs after its story unmounts. The scripts are in `src/ui/conversation-runtime/testing/scripted-conversations.ts` (a send and its reply, a Stop part-way, another page's turn, and an answer whose closing Ledger commit runs in the same step or the next). A scripted story makes its source once per mount, so each visit plays from the start:
 
 ```tsx
-import { action, type Story, type StoryDefault } from "@lunelson/aesop";
-
-import { fixedSource } from "../conversation-runtime/testing/fixed-source";
-import { finishedReply } from "../conversation-runtime/testing/fixed-views";
-
-const actions: ConversationActions = {
-  send: action("send"),
-  stop: action("stop"),
-  respondToApproval: action("respondToApproval"),
-  retrySend: action("retrySend"),
-  dismissNotice: action("dismissNotice"),
+const Played = ({ script }: { readonly script: ScriptedConversation }) => {
+  const [source] = useState(() =>
+    createScriptedSource({ ...script, log: actions }),
+  );
+  return <Chat source={source} />;
 };
 
-// One source per story, made once: the provider keeps its source for life.
-const finishedReplySource = fixedSource(finishedReply, actions);
-
-// Not exported: every named export of a stories file is a story.
-const Chat = ({ source }: { readonly source: ConversationSource }) => (
-  <ConversationRuntimeProvider source={source}>
-    <Thread />
-    <Composer inputRef={inputRef} textEntry isOpen />
-  </ConversationRuntimeProvider>
-);
-
-export default { title: "Chat / Thread" } satisfies StoryDefault;
-
-export const FinishedReply: Story = () => <Chat source={finishedReplySource} />;
+export const SendAndReply: Story = () => <Played script={sendAndReply} />;
 ```
 
-A new ending or history is a new view in `fixed-views.ts`, written as a source would publish it (a stopped reply is an assistant message whose status is `incomplete` with `cancelled`, not a finished one with a note added), and a new export beside the others.
+There is no approval story: Brunch has no approval card that renders without the editor yet, and the sandbox doesn't stand one in. `scripted-source.test.tsx` checks the approval branch through the provider with a test card instead.
 
 Stories and fixtures make no requests and replace no component. They aren't exported or built into `dist`, but Panda scans every file under `src/ui/`, so a story lays itself out with inline `style` rather than `css()`, and a fixture uses no `css()`, whose classes would reach `panda.buildinfo.json`.
 

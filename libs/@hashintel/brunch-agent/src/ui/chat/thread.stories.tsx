@@ -1,5 +1,5 @@
 import { action, type Story, type StoryDefault } from "@lunelson/aesop";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { ConversationRuntimeProvider } from "../conversation-runtime";
 import { fixedSource } from "../conversation-runtime/testing/fixed-source";
@@ -11,6 +11,18 @@ import {
   noReply,
   stoppedReply,
 } from "../conversation-runtime/testing/fixed-views";
+import {
+  anotherPagesTurn,
+  closingCommitInNextStep,
+  closingCommitInSameStep,
+  sendAndReply,
+  stopAReply,
+} from "../conversation-runtime/testing/scripted-conversations";
+import {
+  createScriptedSource,
+  type ScriptedConversation,
+} from "../conversation-runtime/testing/scripted-source";
+import { resolveBrunchToolPresentation } from "../tools/brunch-tool-presentation";
 import { Composer } from "./composer";
 import { Thread } from "./thread";
 
@@ -34,6 +46,16 @@ const stoppedReplySource = fixedSource(stoppedReply, actions);
 const failedTurnSource = fixedSource(failedTurn, actions);
 const noReplySource = fixedSource(noReply, actions);
 
+/** Brunch's title for a running tool, as the panel names it under an answer. */
+const toolStatusLabel = (toolName: string) =>
+  resolveBrunchToolPresentation({
+    toolName,
+    state: "pending",
+    input: undefined,
+    output: undefined,
+    error: undefined,
+  })?.title;
+
 /** The thread over its composer, as the panel lays them out. */
 const Chat = ({ source }: { readonly source: ConversationSource }) => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -47,11 +69,22 @@ const Chat = ({ source }: { readonly source: ConversationSource }) => {
           maxWidth: 480,
         }}
       >
-        <Thread />
+        <Thread toolStatusLabel={toolStatusLabel} />
         <Composer inputRef={inputRef} textEntry isOpen />
       </div>
     </ConversationRuntimeProvider>
   );
+};
+
+/**
+ * Plays a script from its start each time the story mounts: the source is
+ * made once per mount, so leaving and coming back starts afresh.
+ */
+const Played = ({ script }: { readonly script: ScriptedConversation }) => {
+  const [source] = useState(() =>
+    createScriptedSource({ ...script, log: actions }),
+  );
+  return <Chat source={source} />;
 };
 
 export default { title: "Chat / Thread" } satisfies StoryDefault;
@@ -69,3 +102,19 @@ export const StoppedReply: Story = () => <Chat source={stoppedReplySource} />;
 export const FailedTurn: Story = () => <Chat source={failedTurnSource} />;
 
 export const NoReply: Story = () => <Chat source={noReplySource} />;
+
+export const SendAndReply: Story = () => <Played script={sendAndReply} />;
+
+export const StopAReply: Story = () => <Played script={stopAReply} />;
+
+export const AnotherPagesTurn: Story = () => (
+  <Played script={anotherPagesTurn} />
+);
+
+export const ClosingCommitInSameStep: Story = () => (
+  <Played script={closingCommitInSameStep} />
+);
+
+export const ClosingCommitInNextStep: Story = () => (
+  <Played script={closingCommitInNextStep} />
+);
