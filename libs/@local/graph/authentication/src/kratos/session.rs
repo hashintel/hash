@@ -200,6 +200,11 @@ impl VerifiedSession {
                 .map_or(Duration::ZERO, |remaining| remaining.min(ttl))
         })
     }
+
+    /// Whether Kratos stops accepting the session by `now`.
+    fn has_expired_by(&self, now: OffsetDateTime) -> bool {
+        self.expires_at.is_some_and(|expires_at| expires_at <= now)
+    }
 }
 
 /// Expires each cached session after its [`VerifiedSession::cache_lifetime`] as of verification,
@@ -276,18 +281,33 @@ impl SessionCache {
         }
     }
 
-    /// Resolves the key from the cache, verifying and caching on a miss.
+    /// Resolves the key from the cache, verifying and caching on a miss or when the cached
+    /// session has expired by `now`.
     ///
     /// One verification runs per key at a time, and an `Err` is never cached: requests already
     /// waiting share the failure, the next request verifies afresh.
     async fn resolve(
         &self,
         key: SessionCacheKey,
+        now: OffsetDateTime,
         verify: impl Future<Output = Result<VerifiedSession, Report<AuthenticationError>>> + Send,
     ) -> Result<VerifiedSession, Arc<Report<AuthenticationError>>> {
-        let resolution = self.verified.entry(key).or_try_insert_with(verify).await;
+        let cached = self.verified.get(&key).await;
+        if let Some(session) = cached
+            && !session.has_expired_by(now)
+        {
+            self.lookups
+                .add(1, &[KeyValue::new("outcome", CacheOutcome::Hit.as_str())]);
+            return Ok(session);
+        }
+        // The cache counts an entry's lifetime from insertion, so the entry outlives
+        // `expires_at` by as long as its verification took.
+        if cached.is_some() {
+            self.verified.invalidate(&key).await;
+        }
 
-        let (outcome, resolution) = match resolution {
+        let (outcome, resolution) = match self.verified.entry(key).or_try_insert_with(verify).await
+        {
             Ok(entry) => (
                 if entry.is_fresh() {
                     CacheOutcome::Miss
@@ -314,10 +334,10 @@ impl SessionCache {
 /// Sessions whose Kratos `expires_at` has passed are rejected.
 ///
 /// With a [`SessionCacheConfig`], verified sessions are served from a bounded cache keyed by
-/// hashed credential for at most the TTL and the time the session had left at verification,
-/// skipping Kratos and the principal store, and concurrent requests for one credential share a
-/// single verification. Failures are never cached: requests waiting on a failing verification
-/// share its error, the next request verifies afresh.
+/// hashed credential for at most the TTL, skipping Kratos and the principal store, and never
+/// once a request finds their `expires_at` passed: such a request verifies afresh. Concurrent
+/// requests for one credential share a single verification. Failures are never cached: requests
+/// waiting on a failing verification share its error, the next request verifies afresh.
 pub struct KratosSessionProvider<R> {
     http_client: Client,
     whoami_url: Url,
@@ -430,18 +450,18 @@ where
         Ok((ActorEntityUuid::new(actor_uuid), whoami.expires_at))
     }
 
-    /// Verifies the credential against Kratos and resolves the actor it names.
+    /// Verifies the credential against Kratos as of `now` and resolves the actor it names.
     async fn verify_and_resolve(
         &self,
         credential: SessionCredential<'_>,
+        now: OffsetDateTime,
     ) -> Result<VerifiedSession, Report<AuthenticationError>> {
-        let verified_at = OffsetDateTime::now_utc();
-        let (actor_uuid, expires_at) = self.verify_session(credential, verified_at).await?;
+        let (actor_uuid, expires_at) = self.verify_session(credential, now).await?;
         let user_id = resolve_user_actor(&self.actor_resolver, actor_uuid).await?;
         Ok(VerifiedSession {
             user_id,
             expires_at,
-            verified_at,
+            verified_at: now,
         })
     }
 }
@@ -462,14 +482,18 @@ where
             Some(Ok(credential)) => credential,
         };
 
+        let now = OffsetDateTime::now_utc();
         let resolution = match &self.cache {
             Some(cache) => {
                 let key = cache.key(&credential);
                 cache
-                    .resolve(key, self.verify_and_resolve(credential))
+                    .resolve(key, now, self.verify_and_resolve(credential, now))
                     .await
             }
-            None => self.verify_and_resolve(credential).await.map_err(Arc::new),
+            None => self
+                .verify_and_resolve(credential, now)
+                .await
+                .map_err(Arc::new),
         };
 
         ControlFlow::Break(resolution.map(|session| C::from_actor(ActorId::User(session.user_id))))
@@ -1588,6 +1612,57 @@ mod tests {
             verifications.load(Ordering::Relaxed),
             2,
             "the request after expiry should verify afresh instead of hitting the cache"
+        );
+    }
+
+    #[tokio::test]
+    async fn cached_session_past_its_expiry_is_verified_afresh() {
+        let actor_id = random_actor();
+        let expires_at = OffsetDateTime::now_utc() + Duration::from_millis(500);
+        let (provider, verifications, started, gate) = gated_provider(
+            None,
+            FakeSession::active_for(actor_id).expiring_at(expires_at),
+            known_user(actor_id),
+            Some(cache_config()),
+            &noop_meter(),
+        )
+        .await;
+
+        // The verification checks the expiry against the clock read before the gate holds it past
+        // `expires_at`, so the entry is inserted with ~500ms of lifetime left after the session
+        // expired.
+        let first = tokio::spawn({
+            let provider = Arc::clone(&provider);
+            async move {
+                let authentication: ControlFlow<Result<ActorId, _>> =
+                    provider.authenticate(&session_token_header()).await;
+                authentication
+            }
+        });
+        started.notified().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        gate.open();
+        assert_matches!(
+            first.await.expect("the request should not panic"),
+            ControlFlow::Break(Ok(_)),
+            "the session should authenticate when verified before it expired"
+        );
+
+        assert!(
+            OffsetDateTime::now_utc() > expires_at,
+            "the second request should run after the session expired"
+        );
+        let report =
+            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        assert_matches!(
+            report.current_context().kind(),
+            AuthenticationErrorKind::InvalidSession,
+            "a cached session past its expiry should be rejected"
+        );
+        assert_eq!(
+            verifications.load(Ordering::Relaxed),
+            2,
+            "a cached session past its expiry should verify afresh instead of being served"
         );
     }
 
