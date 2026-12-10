@@ -45,26 +45,28 @@ graph TD
     33[<a href="../hashql_mir/index.html">hashql-mir</a>]
     34[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
     35[<a href="../hash_middleware/index.html">hash-middleware</a>]
-    36[<a href="../hash_status/index.html">hash-status</a>]
-    37[<a href="../hash_telemetry/index.html">hash-telemetry</a>]
-    38[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    39[<a href="../darwin_kperf/index.html">darwin-kperf</a>]
-    40[<a href="../darwin_kperf_criterion/index.html">darwin-kperf-criterion</a>]
-    41[<a href="../darwin_kperf_events/index.html">darwin-kperf-events</a>]
-    42[<a href="../darwin_kperf_sys/index.html">darwin-kperf-sys</a>]
-    43[<a href="../error_stack/index.html">error-stack</a>]
-    44[<a href="../problematic/index.html">problematic</a>]
-    45[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    36[<a href="../hash_queue/index.html">hash-queue</a>]
+    37[<a href="../hash_status/index.html">hash-status</a>]
+    38[<a href="../hash_telemetry/index.html">hash-telemetry</a>]
+    39[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
+    40[<a href="../darwin_kperf/index.html">darwin-kperf</a>]
+    41[<a href="../darwin_kperf_criterion/index.html">darwin-kperf-criterion</a>]
+    42[<a href="../darwin_kperf_events/index.html">darwin-kperf-events</a>]
+    43[<a href="../darwin_kperf_sys/index.html">darwin-kperf-sys</a>]
+    44[<a href="../error_stack/index.html">error-stack</a>]
+    45[<a href="../problematic/index.html">problematic</a>]
+    46[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
     0 --> 6
     0 --> 7
     0 --> 12
+    0 --> 36
     1 --> 14
-    1 -.-> 45
+    1 -.-> 46
     2 -.-> 3
     2 --> 25
     3 --> 5
     4 --> 5
-    4 --> 43
+    4 --> 44
     6 --> 15
     6 --> 21
     6 --> 30
@@ -77,24 +79,24 @@ graph TD
     9 --> 1
     10 --> 4
     10 --> 16
-    10 -.-> 40
+    10 -.-> 41
     11 -.-> 8
     11 --> 10
     11 -.-> 11
     11 --> 17
-    11 --> 36
-    11 -.-> 37
+    11 --> 37
+    11 -.-> 38
     12 --> 11
     13 --> 9
     13 --> 16
-    13 --> 38
+    13 --> 39
     14 --> 2
     15 --> 13
-    16 -.-> 45
-    17 -.-> 45
+    16 -.-> 46
+    17 -.-> 46
     18 --> 22
     19 --> 24
-    19 --> 43
+    19 --> 44
     20 --> 2
     20 -.-> 19
     20 --> 19
@@ -106,14 +108,14 @@ graph TD
     24 --> 5
     25 -.-> 24
     25 --> 24
-    25 --> 43
+    25 --> 44
     26 -.-> 27
     27 --> 30
     27 --> 34
     28 --> 2
     28 --> 29
     28 --> 32
-    28 -.-> 40
+    28 -.-> 41
     29 --> 5
     30 --> 11
     30 --> 33
@@ -123,12 +125,13 @@ graph TD
     34 --> 28
     35 --> 1
     35 --> 4
-    35 --> 44
-    36 --> 5
+    35 --> 45
+    36 --> 1
     37 --> 5
-    37 --> 43
-    38 --> 1
-    39 --> 41
-    39 --> 42
-    40 --> 39
-    45 --> 13
+    38 --> 5
+    38 --> 44
+    39 --> 1
+    40 --> 42
+    40 --> 43
+    41 --> 40
+    46 --> 13

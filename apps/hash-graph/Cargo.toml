@@ -23,6 +23,7 @@ hash-graph-postgres-store = { workspace = true, features = ["clap"] }
 hash-graph-relay          = { workspace = true }
 hash-graph-store          = { workspace = true }
 hash-graph-type-fetcher   = { workspace = true }
+hash-queue                = { workspace = true }
 hash-telemetry            = { workspace = true, features = ["clap"] }
 hash-temporal-client      = { workspace = true }
 type-system               = { workspace = true }
@@ -44,10 +45,11 @@ tokio          = { workspace = true, features = ["signal", "io-std"] }
 tokio-postgres = { workspace = true }
 tokio-util     = { workspace = true, features = ["codec"] }
 tracing        = { workspace = true }
-uuid           = { workspace = true }
+uuid           = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]
-rstest = { workspace = true }
+hash-graph-temporal-versioning = { workspace = true }
+rstest                         = { workspace = true }
 
 [features]
 unsafe-dev-endpoints = ["hash-graph-api/unsafe-dev-endpoints"]

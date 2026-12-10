@@ -49,6 +49,7 @@
         "hash-graph-atlas",
         "hash-graph-relay",
         "hash-graph-type-fetcher",
+        "hash-queue",
         "hashql-ast",
         "hashql-core",
         "hashql-diagnostics",
