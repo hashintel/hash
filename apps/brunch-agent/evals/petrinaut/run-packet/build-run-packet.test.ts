@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { petrinautContextualUserMessageBody } from "@hashintel/brunch-agent";
 
+import { commitCheckSignalType } from "../../../src/agents/petrinaut/commit-check.ts";
 import { buildRunPacket, type StreamEvent } from "./build-run-packet.ts";
 import { renderRunPacket } from "./render-run-packet.ts";
 
@@ -265,6 +266,30 @@ test("counts the address kinds the model wrote into Ledger commits, per exchange
   ).toEqual([2, 0]);
   expect(packet.summary.ledgerDroppedAddressKinds).toBe(2);
   expect(buildRunPacket(input).summary.ledgerDroppedAddressKinds).toBe(0);
+});
+
+test("counts the exchanges the commit check spoke in, and the steps that followed it", () => {
+  const signal = (signalType: string) =>
+    event("signal", 10_000, { signalType, tagName: signalType });
+  const packet = buildRunPacket({
+    ...input,
+    events: input.events.flatMap((streamEvent) =>
+      streamEvent.type === "assistant_message_started" &&
+      streamEvent.payload.turnId === "turn-2"
+        ? [signal(commitCheckSignalType), signal("instructions"), streamEvent]
+        : [streamEvent],
+    ),
+  });
+
+  expect(packet.exchanges.map(({ commitCheck }) => commitCheck)).toEqual([
+    { stepsAfter: 1 },
+    null,
+  ]);
+  expect(packet.summary.commitChecks).toBe(1);
+  const markdown = renderRunPacket(packet);
+  expect(markdown).toContain("- Commit checks: 1 of 2 exchanges");
+  expect(markdown).toContain("1. ledger+net-change → commit check → reply");
+  expect(buildRunPacket(input).summary.commitChecks).toBe(0);
 });
 
 test("an approval wait is kept out of Brunch's active time", () => {
