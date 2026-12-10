@@ -124,3 +124,23 @@ test("a reflection stays under the entity after the claim it cites is replaced",
     .find(({ record }) => record.address === "e6");
   expect(e6?.reflections.map(({ address }) => address)).toEqual(["r2"]);
 });
+
+test("reflections placed under no entity, claim or met obligation are listed on their own", () => {
+  expect(projection.otherReflections).toEqual([]);
+  const withNetOnly = projectLedger({
+    ...supportDeskLedger,
+    reflections: [
+      ...supportDeskLedger.reflections,
+      {
+        address: "r99",
+        text: "The Queue place holds callers on hold.",
+        netElements: [{ kind: "place", id: "queue" }],
+        turn: "msg-05",
+      },
+    ],
+  });
+  expect(withNetOnly.otherReflections.map(({ address }) => address)).toEqual([
+    "r99",
+  ]);
+  expect(renderLedgerMarkdown(withNetOnly)).toBe(markdown);
+});
