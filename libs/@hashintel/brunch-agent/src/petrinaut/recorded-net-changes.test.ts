@@ -575,3 +575,50 @@ test("an edit to a description, which moves no revision, is not credited to the 
     changes.map(({ element, change: kind }) => [element?.id, kind]),
   ).toEqual([["desk", "added"]]);
 });
+
+test("a HASH Petrinaut tool's change gives its elements like a canonical one, a moved arc as a removal and an addition", () => {
+  const places = [place("queue", "Queue"), place("buffer", "Buffer")];
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Customers go to the buffer instead."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          net({
+            places,
+            transitions: [transition("serve", "Serve", { inputs: ["queue"] })],
+          }),
+          "petrinaut_get_net",
+        ),
+        change(
+          "arc-moved",
+          "petrinaut_update_arc",
+          {
+            editor_id: "process-editor",
+            transitionId: "serve",
+            arcDirection: "input",
+            placeId: "queue",
+            newPlaceId: "buffer",
+            weight: 2,
+          },
+          { before: "r1", after: "r2" },
+          net({
+            places,
+            transitions: [transition("serve", "Serve", { inputs: ["buffer"] })],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(
+    changes.map(({ operation, element, change: kind }) => [
+      operation,
+      element?.id,
+      kind,
+    ]),
+  ).toEqual([
+    ["petrinaut_update_arc", arcId("serve", "input", "buffer"), "added"],
+    ["petrinaut_update_arc", arcId("serve", "input", "queue"), "removed"],
+  ]);
+});
