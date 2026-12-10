@@ -1,0 +1,342 @@
+import * as v from "valibot";
+import { expect, test } from "vitest";
+
+import {
+  ledgerAppendSchema,
+  prepareAppend,
+  unexplainedChangesMessage,
+} from "@hashintel/brunch-agent";
+
+import { buildRunPacket } from "./build-run-packet.ts";
+import {
+  netChangeAccountsOf,
+  type RunHistoryMessage,
+} from "./net-change-account.ts";
+
+const place = (id: string, extra: object = {}) => ({
+  id,
+  name: id,
+  colorId: null,
+  dynamicsEnabled: false,
+  ...extra,
+});
+const net = (
+  places: object[],
+  transitions: object[] = [],
+): Record<string, unknown> => ({
+  places,
+  transitions,
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+});
+const serve = {
+  id: "serve",
+  name: "serve",
+  inputArcs: [
+    {
+      endpoint: { kind: "place", placeId: "queue" },
+      weight: 1,
+      type: "standard",
+    },
+  ],
+  outputArcs: [],
+  lambdaType: "predicate",
+  lambdaCode: "return true;",
+  transitionKernelCode: "",
+};
+const read = (revision: string, definition: object) => ({
+  type: "dynamic-tool",
+  toolName: "getLatestNetDefinition",
+  toolCallId: `read-${revision}`,
+  state: "output-available",
+  input: {},
+  output: {
+    brunchBrowserResult: true,
+    output: { title: "Net", definition },
+    metadata: { documentRevision: { before: revision } },
+  },
+});
+const change = (
+  toolCallId: string,
+  toolName: string,
+  before: string,
+  after: string,
+  readBack: object,
+) => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId,
+  state: "output-available",
+  input: {},
+  output: {
+    brunchBrowserResult: true,
+    output: { applied: true, title: toolName },
+    metadata: { documentRevision: { before, after }, readBack },
+  },
+});
+/** An applied edit to a description alone: it moves no revision. */
+const describe = (toolCallId: string, placeId: string, before: string) => ({
+  type: "dynamic-tool",
+  toolName: "updatePlace",
+  toolCallId,
+  state: "output-available",
+  input: { placeId, update: { description: "Where cases wait." } },
+  output: {
+    brunchBrowserResult: true,
+    output: {
+      title: "updatePlace",
+      target: { kind: "selection", item: { type: "place", id: placeId } },
+      applied: true,
+    },
+    metadata: { documentRevision: { before } },
+  },
+});
+const user = (id: string, submissionId: string): RunHistoryMessage => ({
+  id,
+  role: "user",
+  purpose: "user",
+  submissionId,
+  parts: [{ type: "text", text: id }],
+});
+const assistant = (
+  id: string,
+  submissionId: string,
+  parts: readonly unknown[],
+): RunHistoryMessage => ({
+  id,
+  role: "assistant",
+  purpose: "assistant",
+  submissionId,
+  parts,
+});
+
+const reflectionOf = (ids: { kind: string; id: string }[]) => [
+  "reflection/create",
+  { text: "Why.", netElements: ids },
+];
+const entityEntry = [
+  "entity/create",
+  { name: "Queue", kind: "location", origin: "stated", status: "confirmed" },
+];
+
+/** A commit as history records it once `ledger_commit` has run over the history before it. */
+const committed = (
+  messages: readonly RunHistoryMessage[],
+  toolCallId: string,
+  entries: unknown[],
+) => {
+  const parsed = v.parse(ledgerAppendSchema, { entries }).entries;
+  const pending = {
+    type: "dynamic-tool",
+    toolName: "ledger_commit",
+    toolCallId,
+    state: "input-available",
+    input: { entries },
+  };
+  const last = messages.at(-1);
+  if (last === undefined) throw new Error("No message to commit in.");
+  const output = prepareAppend({
+    history: {
+      messages: [
+        ...messages.slice(0, -1),
+        { ...last, parts: [...last.parts, pending] },
+      ],
+    },
+    toolCallId,
+    entries: parsed,
+  });
+  return { ...pending, state: "output-available", output };
+};
+
+/** Appends a commit to the last message, computing its receipt over what came before. */
+const withCommit = (
+  messages: RunHistoryMessage[],
+  toolCallId: string,
+  entries: unknown[],
+): RunHistoryMessage[] => {
+  const last = messages.at(-1);
+  if (last === undefined) throw new Error("No message to commit in.");
+  return [
+    ...messages.slice(0, -1),
+    {
+      ...last,
+      parts: [...last.parts, committed(messages, toolCallId, entries)],
+    },
+  ];
+};
+
+const one = net([place("queue")]);
+const two = net([place("queue")], [serve]);
+const three = net([place("queue"), place("desk")], [serve]);
+const renamed = net(
+  [place("queue"), place("desk", { name: "Front desk" })],
+  [serve],
+);
+const four = net(
+  [place("queue"), place("desk", { name: "Front desk" }), place("exit")],
+  [serve],
+);
+
+// 1: queue, serve and its arc, all named (the arc through serve).
+let messages: RunHistoryMessage[] = [
+  user("user-1", "sub-1"),
+  assistant("assistant-1", "sub-1", [
+    read("r0", net([])),
+    change("add-queue", "addPlace", "r0", "r1", one),
+    change("add-serve", "addTransition", "r1", "r2", two),
+  ]),
+];
+messages = withCommit(messages, "commit-1", [
+  reflectionOf([
+    { kind: "place", id: "queue" },
+    { kind: "transition", id: "serve" },
+  ]),
+]);
+// 2: desk, changed twice, listed in the receipt and named in exchange 4.
+messages = [
+  ...messages,
+  user("user-2", "sub-2"),
+  assistant("assistant-2", "sub-2", [
+    change("add-desk", "addPlace", "r2", "r3", three),
+    change("rename-desk", "updatePlace", "r3", "r4", renamed),
+  ]),
+];
+messages = withCommit(messages, "commit-2", [entityEntry]);
+// 3: exit, listed by the end-of-turn signal.
+const signal = unexplainedChangesMessage([
+  { kind: "place", id: "exit", name: "exit", change: "added" },
+]);
+messages = [
+  ...messages,
+  user("user-3", "sub-3"),
+  assistant("assistant-3", "sub-3", [
+    change("add-exit", "addPlace", "r4", "r5", four),
+  ]),
+  {
+    id: "signal-3",
+    role: "system",
+    purpose: "dispatch",
+    submissionId: "sub-3",
+    signal: { tagName: signal.tagName },
+    parts: [{ type: "text", text: signal.body }],
+  },
+];
+// 4: desk named; then a description-only edit to queue after the commit, which nothing names or lists.
+messages = [
+  ...messages,
+  user("user-4", "sub-4"),
+  assistant("assistant-4", "sub-4", [read("r5", four)]),
+];
+messages = withCommit(messages, "commit-4", [
+  reflectionOf([{ kind: "place", id: "desk" }]),
+]);
+messages = messages.map((message) =>
+  message.id === "assistant-4"
+    ? {
+        ...message,
+        parts: [...message.parts, describe("describe-queue", "queue", "r5")],
+      }
+    : message,
+);
+const history = { messages };
+
+const zero = {
+  elementsChanged: 0,
+  withoutRevision: 0,
+  unestablished: 0,
+  namedByOwnId: 0,
+  namedThroughParent: 0,
+  namedLater: 0,
+  listedInReceipt: 0,
+  listedAtTurnEnd: 0,
+  turnEndSignal: false,
+  neither: 0,
+};
+
+test("an exchange whose changes a reflection names counts them by own id and through a parent", () => {
+  expect(netChangeAccountsOf(history).get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 3,
+    namedByOwnId: 2,
+    namedThroughParent: 1,
+  });
+});
+
+test("an element changed twice counts once, listed in its receipt and named later", () => {
+  expect(netChangeAccountsOf(history).get("sub-2")).toEqual({
+    ...zero,
+    elementsChanged: 1,
+    namedLater: 1,
+    listedInReceipt: 1,
+  });
+});
+
+test("an exchange where the end-of-turn signal fired counts what it listed", () => {
+  expect(netChangeAccountsOf(history).get("sub-3")).toEqual({
+    ...zero,
+    elementsChanged: 1,
+    listedAtTurnEnd: 1,
+    turnEndSignal: true,
+  });
+});
+
+test("a description-only edit counts as a change without a revision, and as neither named nor listed when nothing does", () => {
+  expect(netChangeAccountsOf(history).get("sub-4")).toEqual({
+    ...zero,
+    elementsChanged: 1,
+    withoutRevision: 1,
+    neither: 1,
+  });
+});
+
+const packetInput = {
+  label: "run-test",
+  metadata: null,
+  submissions: ["sub-1", "sub-2", "sub-3", "sub-4", "sub-5"].map(
+    (submissionId, index) => ({
+      submissionId,
+      acceptedAt: index * 10_000,
+      settledAt: index * 10_000 + 5_000,
+    }),
+  ),
+  events: [],
+  chronology: new Map(),
+  skipped: { batches: 0, events: 0, chronologyLines: 0 },
+  finalLedger: null,
+  finalNet: null,
+};
+
+test("the packet gives each exchange its account and the run its totals", () => {
+  const packet = buildRunPacket({ ...packetInput, history });
+  expect(packet.exchanges.map((exchange) => exchange.netChangeAccount)).toEqual(
+    [
+      expect.objectContaining({ elementsChanged: 3 }),
+      expect.objectContaining({ elementsChanged: 1, listedInReceipt: 1 }),
+      expect.objectContaining({ turnEndSignal: true }),
+      expect.objectContaining({ neither: 1 }),
+      // An exchange history holds no turn of changed nothing.
+      zero,
+    ],
+  );
+  expect(packet.summary.netChangeTotals).toEqual({
+    elementsChanged: 6,
+    withoutRevision: 1,
+    unestablished: 0,
+    namedByOwnId: 2,
+    namedThroughParent: 1,
+    namedLater: 1,
+    listedInReceipt: 1,
+    listedAtTurnEnd: 1,
+    turnEndSignals: 1,
+    neither: 1,
+  });
+});
+
+test("without a snapshot the accounts and totals are null", () => {
+  const packet = buildRunPacket(packetInput);
+  expect(
+    packet.exchanges.every((exchange) => exchange.netChangeAccount === null),
+  ).toBe(true);
+  expect(packet.summary.netChangeTotals).toBeNull();
+});
