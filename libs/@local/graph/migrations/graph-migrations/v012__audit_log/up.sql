@@ -78,5 +78,6 @@ SELECT audit_log_create_partitions();
 CREATE TABLE audit_log_cursor (
     reader TEXT PRIMARY KEY,
     transaction_id XID8 NOT NULL,
-    ordinal INTEGER NOT NULL
+    ordinal INTEGER NOT NULL,
+    transaction_time TIMESTAMP WITH TIME ZONE NOT NULL
 );
