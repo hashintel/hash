@@ -28,8 +28,10 @@ const joinHeaderValue = (value: string | string[] | undefined) =>
  *
  * `CF-Connecting-IP` and `User-Agent` cross unchanged, and the address of the connection is
  * appended to `X-Forwarded-For`, as a proxy in front of the Graph passes them on. The Graph reads
- * the client from them as it does for a client calling it directly. `Request-Id` carries
- * `requestId`. A Graph request sent outside of `callback` carries none of them.
+ * the client from them as it does for a client calling it directly. A client without a
+ * `User-Agent` gets an empty one, which keeps `fetch` from sending its own in its place.
+ * `Request-Id` carries `requestId`. A Graph request sent outside of `callback` carries none of
+ * them.
  */
 export const forwardClientToGraph = <T>(
   request: IncomingMessage,
@@ -47,7 +49,7 @@ export const forwardClientToGraph = <T>(
     {
       "cf-connecting-ip": joinHeaderValue(request.headers["cf-connecting-ip"]),
       "request-id": requestId,
-      "user-agent": request.headers["user-agent"],
+      "user-agent": request.headers["user-agent"] ?? "",
       "x-forwarded-for": forwardedFor === "" ? undefined : forwardedFor,
     },
     callback,

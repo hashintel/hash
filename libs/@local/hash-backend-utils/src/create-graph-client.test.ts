@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 
 import {
   afterAll,
@@ -18,7 +18,7 @@ import {
 import { Logger } from "./logger.js";
 
 import type { GraphApi } from "@local/hash-graph-client";
-import type { IncomingHttpHeaders, Server } from "node:http";
+import type { IncomingHttpHeaders, IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 const listen = async (server: Server) => {
@@ -65,9 +65,13 @@ describe("createGraphClient", () => {
     graphRequests = [];
   });
 
+  /** Sends exactly `headers`, unlike `fetch`, which adds a `User-Agent` of its own. */
   const callApi = async (headers: Record<string, string>) => {
-    const response = await fetch(`http://127.0.0.1:${apiPort}`, { headers });
-    expect(response.status).toBe(204);
+    const request = httpRequest({ host: "127.0.0.1", port: apiPort, headers });
+    request.end();
+    const [response] = (await once(request, "response")) as [IncomingMessage];
+    response.resume();
+    expect(response.statusCode).toBe(204);
     expect(graphRequests).toHaveLength(1);
     return graphRequests[0] ?? {};
   };
@@ -86,10 +90,11 @@ describe("createGraphClient", () => {
     expect(headers.authorization).toBe("HASH-Service test-secret");
   });
 
-  it("starts `X-Forwarded-For` with the connection address", async () => {
+  it("forwards a request without client headers", async () => {
     const headers = await callApi({});
 
     expect(headers["x-forwarded-for"]).toBe("127.0.0.1");
+    expect(headers["user-agent"]).toBe("");
     expect(headers["cf-connecting-ip"]).toBeUndefined();
   });
 
