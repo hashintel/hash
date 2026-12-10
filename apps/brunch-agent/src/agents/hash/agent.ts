@@ -9,6 +9,7 @@
  */
 
 import {
+  useAgentStart,
   useContextProjection,
   useDelivery,
   useInitialData,
@@ -40,6 +41,7 @@ import {
   createNetViewTracker,
   expectedNetRevision,
 } from "../../shared/conversation/net-freshness.ts";
+import { createShortElementIdTracker } from "../../shared/conversation/short-element-ids.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
 import { useGuidance } from "./guidance.ts";
@@ -68,6 +70,7 @@ const chatModelOptions = {
 
 /** Instance IDs are unique only within an agent name, so each copy keeps its own. */
 const netViewTracker = createNetViewTracker();
+const shortElementIdTracker = createShortElementIdTracker();
 
 export const HashAgent = ({ id }: AgentProps): string => {
   const initialData = useInitialData<SdcpnInitialData>();
@@ -90,6 +93,8 @@ export const HashAgent = ({ id }: AgentProps): string => {
     withPetrinautVersionLoadNotes(
       createBrunchContextProjection({
         observe: (entries) => netViewTracker.observe(id, entries),
+        shortElementIds: (entries) =>
+          shortElementIdTracker.observe(id, entries),
       }),
     ),
   );
@@ -105,6 +110,12 @@ export const HashAgent = ({ id }: AgentProps): string => {
         ),
     }).history();
   };
+  // The projection sees the request's entries, which after compaction lack
+  // the earliest net results; every delivery restarts its short element IDs
+  // from canonical history, which holds them all.
+  useAgentStart(async () => {
+    if (initialData) shortElementIdTracker.seed(id, await history());
+  });
   const { system, createQueryBasisTool } = useGuidance(
     chatModelSpecifier,
     chatModelOptions,
@@ -117,6 +128,7 @@ export const HashAgent = ({ id }: AgentProps): string => {
       input,
       toolCallId,
       signal,
+      resolvedElementIds,
     }) => {
       const expected = browserToolFacts(toolName).requiresFreshView
         ? expectedNetRevision(
@@ -138,12 +150,15 @@ export const HashAgent = ({ id }: AgentProps): string => {
         ...(expected === undefined
           ? {}
           : { expectedRevision: expected.revision }),
+        ...(resolvedElementIds === undefined ? {} : { resolvedElementIds }),
         signal,
       });
     };
     // HASH's own tools read, change and run the net and read the user guide;
     // none of Petrinaut's own is mounted.
-    for (const tool of createHashPetrinautTools(executeBrowserTool))
+    for (const tool of createHashPetrinautTools(executeBrowserTool, {
+      history,
+    }))
       useTool(tool);
     useTool(createQueryBasisTool({ browser: initialData, history }));
     // HASH's page runs them as the signed-in user, like net reads.

@@ -5,7 +5,10 @@ import {
   ledgerAppendSchemaWith,
   originSchemaWith,
 } from "@hashintel/brunch-agent";
+import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
 
+import { latestNetDefinition } from "../../shared/conversation/net-changes.ts";
+import { shortElementIdsIn } from "../../shared/conversation/short-element-ids.ts";
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
 import { createLedgerTools } from "../shared/ledger-tools.ts";
 import { createQueryBasisTool } from "../shared/query-basis.ts";
@@ -16,10 +19,8 @@ import hashGraph from "./skills/hash-graph/SKILL.md";
 import modelling from "./skills/modelling/SKILL.md";
 import petrinaut from "./skills/petrinaut/SKILL.md";
 
-import type {
-  LedgerHistory,
-  PetrinautSubmissionContext,
-} from "@hashintel/brunch-agent";
+import type { FlueConversationSnapshot } from "@flue/sdk";
+import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
 
 /** The `evidenced` origin here: what the agent reads from HASH counts too. */
 export const hashEvidencedDescription =
@@ -40,7 +41,7 @@ const hashLedgerAppendSchema = ledgerAppendSchemaWith({
 export const useGuidance = (
   model: string,
   options: Parameters<typeof useModel>[1],
-  readHistory: () => Promise<LedgerHistory>,
+  readHistory: () => Promise<FlueConversationSnapshot>,
   /** The current submission's allowance and the conversation's spellings. */
   hostContext: PetrinautSubmissionContext,
 ) => {
@@ -60,13 +61,29 @@ export const useGuidance = (
     readHistory,
     hashLedgerAppendSchema,
     brunchTools.ledgerQuery,
+    {
+      shortElementIdsOf: shortElementIdsIn,
+      latestNetOf: (snapshot) => {
+        // A stored view can list its components under `subnets`: it is read
+        // the way a file is, as `ledger_query_basis` reads it.
+        const latest = latestNetDefinition(snapshot);
+        return latest && migrateLegacyComponentKeys(latest.definition);
+      },
+    },
   ))
     useTool(tool);
   return {
     system: system.trim(),
     createQueryBasisTool: (
-      options: Omit<Parameters<typeof createQueryBasisTool>[0], "name">,
+      options: Omit<
+        Parameters<typeof createQueryBasisTool>[0],
+        "name" | "shortElementIdsOf"
+      >,
     ) =>
-      createQueryBasisTool({ ...options, name: brunchTools.ledgerQueryBasis }),
+      createQueryBasisTool({
+        ...options,
+        name: brunchTools.ledgerQueryBasis,
+        shortElementIdsOf: shortElementIdsIn,
+      }),
   };
 };

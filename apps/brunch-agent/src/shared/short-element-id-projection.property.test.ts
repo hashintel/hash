@@ -148,8 +148,18 @@ type PathItem =
       readonly calls: readonly SettledCall[];
     };
 
-const toolNameOf = (kind: NetResultStep["kind"]) =>
-  kind === "read" ? "readNetStructure" : "addPlace";
+/**
+ * The tools each agent reads and changes the net with: the Petrinaut agent's
+ * canonical tools and readers, and the HASH agent's own over the same calls.
+ */
+const agentTools = [
+  { agent: "Petrinaut", read: "readNetStructure", change: "addPlace" },
+  {
+    agent: "HASH",
+    read: "petrinaut_get_net",
+    change: "petrinaut_create_place",
+  },
+] as const;
 
 /** Canonical history as `history()` returns it: the whole active path. */
 const snapshotOf = (path: readonly PathItem[]): FlueConversationSnapshot =>
@@ -246,184 +256,193 @@ const withoutReadBack = (text: string): string => {
 
 const shownIdPattern = /"id":"([^"]+)"/gu;
 
-describe("the short IDs the projection shows", () => {
-  test("are the short IDs history gives, or none at all, and an entry's text never changes once shown", () => {
-    let runsWithCollision = 0;
-    let blindRequests = 0;
-    let resumedRequestsWithAllShown = 0;
+describe.each(agentTools)(
+  "the short IDs the $agent agent's projection shows",
+  (tools) => {
+    const toolNameOf = (kind: NetResultStep["kind"]) =>
+      kind === "read" ? tools.read : tools.change;
 
-    fc.assert(
-      fc.property(
-        poolArbitrary.chain((pool) =>
-          fc.tuple(fc.constant(pool), stepsArbitrary(pool.length)),
-        ),
-        ([pool, steps]) => {
-          const path: PathItem[] = [];
-          let firstKept: number | undefined;
-          let turnOpen = false;
-          let calls = 0;
-          let tracker = createShortElementIdTracker();
-          /** Whether this process's tracker was seeded by a delivery. */
-          let seeded = false;
-          /** Whether this process's first request found a compaction with no seed. */
-          let blind = false;
-          let requested = false;
-          const shownText = new Map<string, string>();
-          const shownShort = new Map<string, string>();
-          const seen = { collision: false };
+    test("are the short IDs history gives, or none at all, and an entry's text never changes once shown", () => {
+      let runsWithCollision = 0;
+      let blindRequests = 0;
+      let resumedRequestsWithAllShown = 0;
 
-          const compact = (at: number | null) => {
-            if (at === null) return;
-            // Flue cuts only at a user or assistant entry, never between an
-            // assistant and its results.
-            const cuts = path.flatMap((_, index) =>
-              index >= (firstKept ?? 0) ? [index] : [],
-            );
-            const cut =
-              cuts[Math.min(cuts.length - 1, Math.floor(at * cuts.length))];
-            if (cut !== undefined) firstKept = cut;
-          };
+      fc.assert(
+        fc.property(
+          poolArbitrary.chain((pool) =>
+            fc.tuple(fc.constant(pool), stepsArbitrary(pool.length)),
+          ),
+          ([pool, steps]) => {
+            const path: PathItem[] = [];
+            let firstKept: number | undefined;
+            let turnOpen = false;
+            let calls = 0;
+            let tracker = createShortElementIdTracker();
+            /** Whether this process's tracker was seeded by a delivery. */
+            let seeded = false;
+            /** Whether this process's first request found a compaction with no seed. */
+            let blind = false;
+            let requested = false;
+            const shownText = new Map<string, string>();
+            const shownShort = new Map<string, string>();
+            const seen = { collision: false };
 
-          const request = () => {
-            const history = shortElementIdsIn(snapshotOf(path));
-            if (
-              pool.some(
-                (storedId) => (history.shortOf(storedId)?.length ?? 0) > 4,
+            const compact = (at: number | null) => {
+              if (at === null) return;
+              // Flue cuts only at a user or assistant entry, never between an
+              // assistant and its results.
+              const cuts = path.flatMap((_, index) =>
+                index >= (firstKept ?? 0) ? [index] : [],
+              );
+              const cut =
+                cuts[Math.min(cuts.length - 1, Math.floor(at * cuts.length))];
+              if (cut !== undefined) firstKept = cut;
+            };
+
+            const request = () => {
+              const history = shortElementIdsIn(snapshotOf(path));
+              if (
+                pool.some(
+                  (storedId) => (history.shortOf(storedId)?.length ?? 0) > 4,
+                )
               )
-            )
-              seen.collision = true;
+                seen.collision = true;
 
-            if (!seeded && !requested && firstKept !== undefined) blind = true;
-            requested = true;
+              if (!seeded && !requested && firstKept !== undefined)
+                blind = true;
+              requested = true;
 
-            let assigned: ShortElementIds | undefined;
-            const projection = createBrunchContextProjection({
-              shortElementIds: (entries) => {
-                assigned = tracker.observe(instance, entries);
-                return assigned;
-              },
-            });
-            const entries = entriesOf(path, firstKept);
-            const projected = projection(entries);
+              let assigned: ShortElementIds | undefined;
+              const projection = createBrunchContextProjection({
+                shortElementIds: (entries) => {
+                  assigned = tracker.observe(instance, entries);
+                  return assigned;
+                },
+              });
+              const entries = entriesOf(path, firstKept);
+              const projected = projection(entries);
 
-            if (blind) {
-              // The whole request shows stored IDs, as the projection does
-              // with no short IDs at all.
-              blindRequests += 1;
-              assert.equal(assigned, noShortElementIds);
-              assert.deepEqual(
-                projected,
-                createBrunchContextProjection()(entries),
-              );
-              return;
-            }
-            if (!seeded) resumedRequestsWithAllShown += 1;
-
-            for (const storedId of pool)
-              assert.equal(
-                assigned?.shortOf(storedId),
-                history.shortOf(storedId),
-              );
-
-            const resultIndex = new Map(
-              entries.flatMap(({ message }, index) =>
-                message.role === "toolResult"
-                  ? [[message.toolCallId, index] as const]
-                  : [],
-              ),
-            );
-            for (const [index, entry] of projected.entries()) {
-              const shown = textOf(entry);
-              const raw = entries[index] && textOf(entries[index]);
-              if (shown === undefined || raw === undefined) continue;
-              for (const [, written] of shown.matchAll(shownIdPattern)) {
-                if (written === undefined) continue;
-                const storedId = history.storedOf(written);
-                if (storedId !== undefined) {
-                  // A short ID: history's, for an element this entry holds.
-                  assert(raw.includes(storedId));
-                  const earlier = shownShort.get(storedId);
-                  if (earlier !== undefined) assert.equal(written, earlier);
-                  shownShort.set(storedId, written);
-                } else if (pool.includes(written)) {
-                  // A stored ID: only where history first counts it later.
-                  const source = history.sourceOf(written);
-                  const at =
-                    source === undefined ? undefined : resultIndex.get(source);
-                  assert(at !== undefined && at > index);
-                }
+              if (blind) {
+                // The whole request shows stored IDs, as the projection does
+                // with no short IDs at all.
+                blindRequests += 1;
+                assert.equal(assigned, noShortElementIds);
+                assert.deepEqual(
+                  projected,
+                  createBrunchContextProjection()(entries),
+                );
+                return;
               }
-              const comparable = withoutReadBack(shown);
-              const before = shownText.get(entry.id);
-              if (before !== undefined) assert.equal(comparable, before);
-              shownText.set(entry.id, comparable);
-            }
-          };
+              if (!seeded) resumedRequestsWithAllShown += 1;
 
-          for (const step of steps) {
-            switch (step.type) {
-              case "deliver":
-                path.push({ kind: "user", id: `user-${path.length}` });
-                turnOpen = true;
-                // The agent-start hook, before the model reads the delivery.
-                tracker.seed(instance, snapshotOf(path));
-                seeded = true;
-                blind = false;
-                compact(step.compactAt);
-                request();
-                break;
-              case "respond":
-                if (!turnOpen) break;
-                const callsBefore = calls;
-                calls += step.results.length;
-                path.push({
-                  kind: "assistant",
-                  id: `assistant-${path.length}`,
-                  // Committed in call order: Flue's batch order.
-                  calls: step.results.map(({ kind, members }, offset) => {
-                    const toolCallId = `call-${callsBefore + offset + 1}`;
-                    return {
-                      toolCallId,
-                      toolName: toolNameOf(kind),
-                      envelope: envelopeOf(
-                        toolCallId,
-                        kind,
-                        members.flatMap((member) => pool[member] ?? []),
-                      ),
-                    };
-                  }),
-                });
-                if (step.endsTurn) {
-                  turnOpen = false;
-                  break;
+              for (const storedId of pool)
+                assert.equal(
+                  assigned?.shortOf(storedId),
+                  history.shortOf(storedId),
+                );
+
+              const resultIndex = new Map(
+                entries.flatMap(({ message }, index) =>
+                  message.role === "toolResult"
+                    ? [[message.toolCallId, index] as const]
+                    : [],
+                ),
+              );
+              for (const [index, entry] of projected.entries()) {
+                const shown = textOf(entry);
+                const raw = entries[index] && textOf(entries[index]);
+                if (shown === undefined || raw === undefined) continue;
+                for (const [, written] of shown.matchAll(shownIdPattern)) {
+                  if (written === undefined) continue;
+                  const storedId = history.storedOf(written);
+                  if (storedId !== undefined) {
+                    // A short ID: history's, for an element this entry holds.
+                    assert(raw.includes(storedId));
+                    const earlier = shownShort.get(storedId);
+                    if (earlier !== undefined) assert.equal(written, earlier);
+                    shownShort.set(storedId, written);
+                  } else if (pool.includes(written)) {
+                    // A stored ID: only where history first counts it later.
+                    const source = history.sourceOf(written);
+                    const at =
+                      source === undefined
+                        ? undefined
+                        : resultIndex.get(source);
+                    assert(at !== undefined && at > index);
+                  }
                 }
-                compact(step.compactAt);
-                request();
-                break;
-              case "restart":
-                tracker = createShortElementIdTracker();
-                seeded = false;
-                blind = false;
-                requested = false;
-                if (!turnOpen) break;
-                // The resumed turn's next model request, with no agent start.
-                compact(step.compactAt);
-                request();
-                break;
-            }
-          }
-          if (seen.collision) runsWithCollision += 1;
-        },
-      ),
-      { numRuns: 400 },
-    );
+                const comparable = withoutReadBack(shown);
+                const before = shownText.get(entry.id);
+                if (before !== undefined) assert.equal(comparable, before);
+                shownText.set(entry.id, comparable);
+              }
+            };
 
-    expect(runsWithCollision).toBeGreaterThan(0);
-    expect(blindRequests).toBeGreaterThan(0);
-    expect(resumedRequestsWithAllShown).toBeGreaterThan(0);
-    // eslint-disable-next-line no-console
-    console.info(
-      `short ID property: ${runsWithCollision} of 400 runs held a collision; ${blindRequests} requests showed no short IDs; ${resumedRequestsWithAllShown} resumed requests showed them from entries alone`,
-    );
-  });
-});
+            for (const step of steps) {
+              switch (step.type) {
+                case "deliver":
+                  path.push({ kind: "user", id: `user-${path.length}` });
+                  turnOpen = true;
+                  // The agent-start hook, before the model reads the delivery.
+                  tracker.seed(instance, snapshotOf(path));
+                  seeded = true;
+                  blind = false;
+                  compact(step.compactAt);
+                  request();
+                  break;
+                case "respond":
+                  if (!turnOpen) break;
+                  const callsBefore = calls;
+                  calls += step.results.length;
+                  path.push({
+                    kind: "assistant",
+                    id: `assistant-${path.length}`,
+                    // Committed in call order: Flue's batch order.
+                    calls: step.results.map(({ kind, members }, offset) => {
+                      const toolCallId = `call-${callsBefore + offset + 1}`;
+                      return {
+                        toolCallId,
+                        toolName: toolNameOf(kind),
+                        envelope: envelopeOf(
+                          toolCallId,
+                          kind,
+                          members.flatMap((member) => pool[member] ?? []),
+                        ),
+                      };
+                    }),
+                  });
+                  if (step.endsTurn) {
+                    turnOpen = false;
+                    break;
+                  }
+                  compact(step.compactAt);
+                  request();
+                  break;
+                case "restart":
+                  tracker = createShortElementIdTracker();
+                  seeded = false;
+                  blind = false;
+                  requested = false;
+                  if (!turnOpen) break;
+                  // The resumed turn's next model request, with no agent start.
+                  compact(step.compactAt);
+                  request();
+                  break;
+              }
+            }
+            if (seen.collision) runsWithCollision += 1;
+          },
+        ),
+        { numRuns: 400 },
+      );
+
+      expect(runsWithCollision).toBeGreaterThan(0);
+      expect(blindRequests).toBeGreaterThan(0);
+      expect(resumedRequestsWithAllShown).toBeGreaterThan(0);
+      // eslint-disable-next-line no-console
+      console.info(
+        `short ID property (${tools.agent}): ${runsWithCollision} of 400 runs held a collision; ${blindRequests} requests showed no short IDs; ${resumedRequestsWithAllShown} resumed requests showed them from entries alone`,
+      );
+    });
+  },
+);

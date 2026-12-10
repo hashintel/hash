@@ -175,7 +175,17 @@ const createPlaceAfterRead = async (
       binding: read.binding,
       toolName: "petrinaut_get_net",
       canonicalInput: read.input,
-      output: { title: "Replenishment", definition: {}, extensions: {} },
+      output: {
+        title: "Replenishment",
+        definition: {
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+        extensions: {},
+      },
       metadata: { documentRevision: { before: "r1" } },
     }),
   ).toBe("settled");

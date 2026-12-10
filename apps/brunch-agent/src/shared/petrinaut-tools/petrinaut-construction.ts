@@ -85,7 +85,7 @@ const positionPathOf = (jsonPath: readonly string[]): string | undefined => {
  * included, which keep Petrinaut's description.
  */
 const withReferenceDescriptions = (
-  toolName: PetrinautAiToolName,
+  toolName: string,
   jsonSchema: JsonSchema,
 ): JsonSchema => {
   const createdPaths = new Set(
@@ -189,18 +189,44 @@ const shortIdToolInputWith = ({
   return input;
 };
 
-/** A Petrinaut tool's short-ID input, shown with its reference positions reworded. */
-const shortIdToolInputOf = (toolName: PetrinautAiToolName): ShortIdToolInput =>
+/** A tool's own input schema, which judges a call and gives the JSON Schema shown. */
+type ToolInputSchema = JudgingSchema & {
+  readonly "~standard": {
+    readonly jsonSchema: {
+      readonly input: (options: {
+        readonly target: "draft-2020-12";
+      }) => JsonSchema;
+    };
+  };
+};
+
+/**
+ * A short-ID input for a tool whose ID positions Petrinaut's schemas describe
+ * (Petrinaut's own tools, and tools built from their schemas), shown with
+ * each reference position's description reworded.
+ */
+export const shortIdReferenceInputOf = ({
+  toolName,
+  inputSchema,
+}: {
+  readonly toolName: string;
+  readonly inputSchema: ToolInputSchema;
+}): ShortIdToolInput =>
   shortIdToolInputWith({
     toolName,
-    inputSchema: petrinautAiTools[toolName].inputSchema,
+    inputSchema,
     jsonSchema: () =>
       withReferenceDescriptions(
         toolName,
-        petrinautAiTools[toolName].inputSchema["~standard"].jsonSchema.input({
-          target: "draft-2020-12",
-        }),
+        inputSchema["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
       ),
+  });
+
+/** A Petrinaut tool's short-ID input, shown with its reference positions reworded. */
+const shortIdToolInputOf = (toolName: PetrinautAiToolName): ShortIdToolInput =>
+  shortIdReferenceInputOf({
+    toolName,
+    inputSchema: petrinautAiTools[toolName].inputSchema,
   });
 
 /**
@@ -212,15 +238,7 @@ export const shortIdInputOf = ({
   inputSchema,
 }: {
   readonly toolName: string;
-  readonly inputSchema: JudgingSchema & {
-    readonly "~standard": {
-      readonly jsonSchema: {
-        readonly input: (options: {
-          readonly target: "draft-2020-12";
-        }) => JsonSchema;
-      };
-    };
-  };
+  readonly inputSchema: ToolInputSchema;
 }): ShortIdToolInput =>
   shortIdToolInputWith({
     toolName,

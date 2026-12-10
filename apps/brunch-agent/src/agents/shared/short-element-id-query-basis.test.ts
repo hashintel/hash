@@ -149,7 +149,7 @@ const shortIdTool = createQueryBasisTool({
   shortElementIdsOf: shortElementIdsIn,
 });
 
-/** The HASH agent's `ledger_query_basis`, which does not yet. */
+/** A `query_basis` mounted without short element IDs, under the HASH agent's name. */
 const fullIdTool = createQueryBasisTool({
   browser,
   history: async () => snapshot,
@@ -221,7 +221,7 @@ describe("query_basis on a model that names elements by short ID", () => {
   });
 });
 
-describe("the HASH agent's ledger_query_basis", () => {
+describe("a query_basis mounted without short element IDs", () => {
   test("reads an ID as written, as it did before short IDs", async () => {
     expect(await ask(fullIdTool, { kind: "place", id: "804f" })).toMatchObject({
       disposition: "not-found",
@@ -234,7 +234,7 @@ describe("the HASH agent's ledger_query_basis", () => {
 });
 
 describe("query_basis's model-facing schema", () => {
-  test("differs between the two agents only in the three ID fields' descriptions", () => {
+  test("differs with and without short element IDs only in the three ID fields' descriptions", () => {
     const shown = (tool: Tool) => JSON.stringify(toJsonSchema(tool.input));
     const sentence =
       "short ID: the first characters of its UUID, as tool results and net reads show it (at least 4, enough to be unique in the net).";

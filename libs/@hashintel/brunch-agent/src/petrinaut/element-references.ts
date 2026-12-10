@@ -23,6 +23,10 @@ import {
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
 import { brunchTools } from "../constants";
+import {
+  hashPetrinautTools,
+  isHashPetrinautToolName,
+} from "../hash/petrinaut-tools";
 import { draftPetrinautExperimentInputSchema } from "./draft-experiment";
 import { nameHoldingId, netElementLookupOf } from "./net-element-lookup";
 
@@ -415,6 +419,8 @@ const inputSchemaOf = (toolName: string): unknown => {
     return draftPetrinautExperimentInputSchema;
   if (isPetrinautAiToolName(toolName))
     return petrinautAiTools[toolName].inputSchema;
+  if (isHashPetrinautToolName(toolName))
+    return hashPetrinautTools[toolName].inputSchema;
   throw new Error(
     `No element reference positions are known for the tool ${toolName}.`,
   );
@@ -600,7 +606,8 @@ const resolveLedgerAddresses = (input: unknown, resolve: Resolve): unknown => {
 export const resolvesElementReferences = (toolName: string): boolean =>
   toolName === brunchTools.ledgerCommit ||
   toolName === brunchTools.draftPetrinautExperiment ||
-  isPetrinautAiToolName(toolName);
+  isPetrinautAiToolName(toolName) ||
+  isHashPetrinautToolName(toolName);
 
 /**
  * A tool input with each element reference resolved, and what was resolved.
