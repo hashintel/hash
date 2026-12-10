@@ -4,6 +4,10 @@ import { Context } from "@temporalio/activity";
 import proto from "@temporalio/proto";
 import Long from "long";
 
+import {
+  externalInputRequestSignal,
+  getExternalInputResponseQuery,
+} from "@local/hash-backend-utils/flows/input-request-signals";
 import { temporalNamespace } from "@local/hash-backend-utils/temporal";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import {
@@ -15,9 +19,7 @@ import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 import { StatusCode } from "@local/status";
 
-import { getExternalInputResponseQuery } from "../../src/shared/queries.js";
 import {
-  externalInputRequestSignal,
   logProgressSignal,
   researchActionCheckpointSignal,
 } from "../../src/shared/signals.js";
@@ -53,6 +55,10 @@ export type RecordingCase = {
   }) => Promise<void>;
   /** The fixture to write the closed run's history to, if not the case's name. */
   closedFixtureName?: string;
+  /** The workflow to run, if not the AI worker's `runFlow` (see `workflows.ts`). */
+  workflowType?: "processFlowWorkflow";
+  /** Whether it's recorded only with `--for-replay`, as the tests of `buildFlowRunEvents` have no use for it. */
+  replayOnly?: true;
   /**
    * Whether the actions don't signal their attempts. Every case's actions signal them (`signalStepAttempts`), as the
    * workers' actions do, except one that stands for signals that didn't get through.
@@ -328,6 +334,27 @@ const researchFlow = defineFlow(
   }),
 );
 
+/** A flow of integration actions only, which the integration worker runs. */
+const scheduledFlightsFlow = defineFlow(
+  {
+    flowDefinitionId: "00000000-0000-4000-8000-000000002028",
+    name: "Scheduled flights",
+    description: "Gets an airport's scheduled flights",
+    inputs: { airportIcao: flowInput("Text") },
+  },
+  ({ inputs, step }) => ({
+    outputs: {
+      flights: step("flights", actions.getScheduledFlights, {
+        description: "The airport's scheduled flights",
+        inputs: {
+          airportIcao: inputs.airportIcao,
+          date: constant("Date", "2026-12-10"),
+        },
+      }).outputs.proposedEntities,
+    },
+  }),
+);
+
 const numbers: FlowInputValues = {
   numbers: { kind: "Number", value: [3, 1, 4] },
 };
@@ -476,6 +503,64 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
             requestId,
             type: "human-input",
             data: { answers: ["The company"] },
+            resolvedBy: answeringUserId,
+          });
+        },
+      };
+    },
+
+    /*
+     * An input request in a run of the shared workflow without the AI worker's wrapper, as the integration worker runs
+     * it. The action requests input and polls for the answer, as `requestExternalInput` does.
+     */
+    "integration-input-request": (client) => {
+      const requested = Promise.withResolvers<void>();
+      const requestId = generateUuid();
+
+      return {
+        workflowType: "processFlowWorkflow",
+        replayOnly: true,
+        flow: scheduledFlightsFlow,
+        flowInputs: { airportIcao: { kind: "Text", value: "EGLL" } },
+        actions: {
+          getScheduledFlightsAction: async () => {
+            const { activityId, workflowId, runId } = getActivityRun();
+            const handle = client.workflow.getHandle(workflowId, runId);
+
+            await handle.signal(externalInputRequestSignal, {
+              requestId,
+              stepId: activityId,
+              type: "human-input",
+              data: { questions: ["Which terminal?"] },
+            });
+            requested.resolve();
+
+            for (;;) {
+              const response = await handle.query(
+                getExternalInputResponseQuery,
+                { requestId },
+              );
+              if (response) {
+                return ok([
+                  {
+                    outputName: "proposedEntities",
+                    payload: {
+                      kind: "ProposedEntity",
+                      value: [],
+                    } as unknown as Payload,
+                  },
+                ]);
+              }
+              await sleep(250);
+            }
+          },
+        },
+        steer: async ({ handle }) => {
+          await requested.promise;
+          await handle.signal(externalInputResponseSignal, {
+            requestId,
+            type: "human-input",
+            data: { answers: ["Terminal 5"] },
             resolvedBy: answeringUserId,
           });
         },

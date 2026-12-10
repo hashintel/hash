@@ -1,10 +1,12 @@
 import { Context } from "@temporalio/activity";
 
+import {
+  externalInputRequestSignal,
+  getExternalInputResponseQuery,
+} from "@local/hash-backend-utils/flows/input-request-signals";
 import { createTemporalClient } from "@local/hash-backend-utils/temporal";
 import { sleep } from "@local/hash-isomorphic-utils/sleep";
 
-import { getExternalInputResponseQuery } from "../../shared/queries.js";
-import { externalInputRequestSignal } from "../../shared/signals.js";
 import { logger } from "./activity-logger.js";
 
 import type {

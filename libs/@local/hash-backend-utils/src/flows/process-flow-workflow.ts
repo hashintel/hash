@@ -36,6 +36,7 @@ import {
   initializeFlow,
   initializeForEachStep,
 } from "./process-flow-workflow/initialize-flow.js";
+import { setInputRequestHandlers } from "./process-flow-workflow/input-requests.js";
 import {
   collectSkippedBranchStep,
   completeForEachStep,
@@ -1047,6 +1048,13 @@ const processFlow = async (
 };
 
 export const processFlowWorkflow: typeof processFlow = async (params) => {
+  /*
+   * Set before the run's first `await`, so a request, an answer or a query finds its handler from the run's first
+   * workflow task on. Setting them later would handle a signal that arrived before then in a later workflow task, which
+   * changes the order of the run's commands, so runs in flight would no longer replay.
+   */
+  setInputRequestHandlers({ userAuthentication: params.userAuthentication });
+
   let result: RunFlowWorkflowResponse;
 
   try {

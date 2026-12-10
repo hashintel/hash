@@ -181,6 +181,7 @@ const main = async () => {
     takeFirstAction: stubAction("takeFirstAction"),
     aggregateAction: stubAction("aggregateAction"),
     researchEntitiesAction: stubAction("researchEntitiesAction"),
+    getScheduledFlightsAction: stubAction("getScheduledFlightsAction"),
   };
 
   const workerConnection = await NativeConnection.connect({
@@ -242,6 +243,11 @@ const main = async () => {
 
       currentCase = createCase(client);
 
+      if (currentCase.replayOnly && !forReplay) {
+        console.log(`Skipped ${caseName}: recorded only with --for-replay`);
+        continue;
+      }
+
       if (
         forReplay &&
         existsSync(
@@ -260,32 +266,35 @@ const main = async () => {
       const flowDefinitionEntityId =
         `${webId}~${currentCase.flow.flowDefinitionId}` as EntityId;
 
-      const handle = await client.workflow.start("runFlow", {
-        taskQueue,
-        workflowId,
-        args: [
-          {
-            dataSources: {
-              files: { fileEntityIds: [] },
-              internetAccess: {
-                enabled: false,
-                browserPlugin: { enabled: false, domains: [] },
+      const handle = await client.workflow.start(
+        currentCase.workflowType ?? "runFlow",
+        {
+          taskQueue,
+          workflowId,
+          args: [
+            {
+              dataSources: {
+                files: { fileEntityIds: [] },
+                internetAccess: {
+                  enabled: false,
+                  browserPlugin: { enabled: false, domains: [] },
+                },
               },
-            },
+              flowDefinitionEntityId,
+              flowInputs: currentCase.flowInputs,
+              flowRunEntityUuid: workflowId as EntityUuid,
+              userAuthentication: { actorId: answeringUserId },
+              webId,
+            } satisfies RunAiFlowWorkflowParams,
+          ],
+          memo: {
             flowDefinitionEntityId,
-            flowInputs: currentCase.flowInputs,
-            flowRunEntityUuid: workflowId as EntityUuid,
-            userAuthentication: { actorId: answeringUserId },
+            userAccountId: answeringUserId,
             webId,
-          } satisfies RunAiFlowWorkflowParams,
-        ],
-        memo: {
-          flowDefinitionEntityId,
-          userAccountId: answeringUserId,
-          webId,
+          },
+          retry: { maximumAttempts: 1 },
         },
-        retry: { maximumAttempts: 1 },
-      });
+      );
 
       await currentCase.steer?.({
         client,
