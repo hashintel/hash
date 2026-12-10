@@ -3,6 +3,11 @@ import {
   parseInterviewBudget,
   type InterviewBudget,
 } from "./interview-budget";
+import {
+  parseReferences,
+  referencesContextKey,
+  type ChosenReference,
+} from "./references";
 import { parseSelection, selectionContextKey } from "./selection";
 import { parseWordSpellings, wordsContextKey } from "./words";
 
@@ -47,6 +52,11 @@ export interface PetrinautSubmissionContext {
    * nothing selected. It applies to that turn only.
    */
   readonly selection?: readonly SelectionItem[];
+  /**
+   * The references the person chose in this message's text; absent or empty
+   * means none. They belong to that message only.
+   */
+  readonly references?: readonly ChosenReference[];
 }
 
 /**
@@ -58,11 +68,13 @@ export const petrinautSubmissionContext = ({
   words,
   versionLoad,
   selection,
+  references,
 }: PetrinautSubmissionContext): SubmissionContext | undefined =>
   interviewBudget === undefined &&
   !words?.length &&
   versionLoad === undefined &&
-  !selection?.length
+  !selection?.length &&
+  !references?.length
     ? undefined
     : {
         ...(interviewBudget === undefined
@@ -73,13 +85,14 @@ export const petrinautSubmissionContext = ({
           ? {}
           : { [versionLoadContextKey]: versionLoad }),
         ...(selection?.length ? { [selectionContextKey]: selection } : {}),
+        ...(references?.length ? { [referencesContextKey]: references } : {}),
       };
 
 /**
  * Read the host context from a parsed user message. An absent or invalid
  * allowance reads as Off, absent or invalid words as an empty snapshot, an
- * absent or invalid version load as none, and an absent or invalid selection
- * as nothing selected.
+ * absent or invalid version load as none, an absent or invalid selection
+ * as nothing selected, and absent or invalid references as none.
  */
 export const readPetrinautSubmissionContext = (
   body: PetrinautUserMessageBody,
@@ -93,10 +106,12 @@ export const readPetrinautSubmissionContext = (
     context?.[interviewBudgetContextKey],
   );
   const versionLoad = parseVersionLoad(context?.[versionLoadContextKey]);
+  const references = parseReferences(context?.[referencesContextKey]);
   return {
     ...(interviewBudget === undefined ? {} : { interviewBudget }),
     words: parseWordSpellings(context?.[wordsContextKey]),
     ...(versionLoad === undefined ? {} : { versionLoad }),
     selection: parseSelection(context?.[selectionContextKey]),
+    ...(references.length === 0 ? {} : { references }),
   };
 };
