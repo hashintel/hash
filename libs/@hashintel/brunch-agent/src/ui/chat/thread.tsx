@@ -100,7 +100,8 @@ const FollowOwnSends = ({
  * a status under an answer whose text is finished while its turn still runs,
  * and a way back to the end. Its viewport
  * follows new content unless the reader scrolls up, goes to the end when this
- * page's person sends, and opens a conversation at its end.
+ * page's person sends, and opens a conversation at its end. The host puts
+ * `ThreadPrimitive.Root` around it and its composer.
  */
 export const Thread = ({
   HostPiece,
@@ -123,23 +124,21 @@ export const Thread = ({
   return (
     <ThreadSettingsContext value={settings}>
       <ToolStatusLabelContext value={toolStatusLabel}>
-        <ThreadPrimitive.Root asChild>
-          <ThreadPrimitive.Viewport
-            {...viewportProps}
-            className={cx(viewportStyle, className)}
-            data-testid="ai-transcript"
-            scrollToBottomOnRunStart={false}
-          >
-            <FollowOwnSends sendCount={sendCount} />
-            <AuiIf condition={(state) => state.thread.isEmpty}>
-              <EmptyThread />
-            </AuiIf>
-            <ThreadPrimitive.Messages>
-              {renderThreadMessage}
-            </ThreadPrimitive.Messages>
-            <ScrollToLatest />
-          </ThreadPrimitive.Viewport>
-        </ThreadPrimitive.Root>
+        <ThreadPrimitive.Viewport
+          {...viewportProps}
+          className={cx(viewportStyle, className)}
+          data-testid="ai-transcript"
+          scrollToBottomOnRunStart={false}
+        >
+          <FollowOwnSends sendCount={sendCount} />
+          <AuiIf condition={(state) => state.thread.isEmpty}>
+            <EmptyThread />
+          </AuiIf>
+          <ThreadPrimitive.Messages>
+            {renderThreadMessage}
+          </ThreadPrimitive.Messages>
+          <ScrollToLatest />
+        </ThreadPrimitive.Viewport>
       </ToolStatusLabelContext>
     </ThreadSettingsContext>
   );
