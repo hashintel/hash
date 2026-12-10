@@ -1,0 +1,165 @@
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# GitHub's settings for its REST API: what the scripts cannot read from GitHub's API
+# description. Written by hand. `kinds/rest/vendor.schema.yaml` says what each setting means.
+name: github
+api: rest
+
+connection:
+  url: https://api.github.com
+  auth:
+    type: bearer
+  headers:
+    Accept: application/vnd.github+json
+    X-GitHub-Api-Version: "2022-11-28"
+  paginator: header_link
+  page_size_param: per_page
+  page_size: 100
+  absent:
+    - { status_code: 404 }
+
+description:
+  url: https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json
+  # Some lists are an object with the rows in one array beside this count.
+  wrapped_count: total_count
+  identifier: id
+  # GitHub's `_links`.
+  left_out_prefix: _
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
+  formats:
+    date-time: timestamp
+
+changes:
+  cursor: updated_at
+  since_param: since
+  sort_param: sort
+  sort_value: updated
+  # GitHub's list of issues returns nothing for 1 January 1970.
+  start: "1970-01-02T00:00:00Z"
+
+tables:
+  issues:
+    path: /repos/{owner}/{repo}/issues
+    params: { state: all, sort: updated, direction: asc }
+  issue_comments:
+    path: /repos/{owner}/{repo}/issues/comments
+    params: { sort: updated, direction: asc }
+  issue_events:
+    path: /repos/{owner}/{repo}/issues/events
+    cursor: created_at
+    order: desc
+  issue_sub_issues:
+    path: /repos/{owner}/{repo}/issues/{issue_number}/sub_issues
+    parent: { table: issues, issue_number: number }
+    from_parent: { parent_issue_id: id }
+    key: [parent_issue_id, id]
+  issue_blocked_by:
+    path: /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by
+    parent: { table: issues, issue_number: number }
+    from_parent: { blocked_issue_id: id }
+    key: [blocked_issue_id, id]
+  pull_requests:
+    path: /repos/{owner}/{repo}/pulls
+    params: { state: all, sort: updated, direction: desc }
+  pull_request_review_comments:
+    path: /repos/{owner}/{repo}/pulls/comments
+    params: { sort: updated, direction: asc }
+  pull_request_reviews:
+    path: /repos/{owner}/{repo}/pulls/{pull_number}/reviews
+    parent: { table: pull_requests, pull_number: number }
+    from_parent: { pull_request_id: id }
+  pull_request_commits:
+    path: /repos/{owner}/{repo}/pulls/{pull_number}/commits
+    parent: { table: pull_requests, pull_number: number }
+    from_parent: { pull_request_id: id }
+    key: [pull_request_id, sha]
+  workflows:
+    path: /repos/{owner}/{repo}/actions/workflows
+  workflow_runs:
+    path: /repos/{owner}/{repo}/actions/runs
+    params: { created: ">={incremental.start_value}" }
+    cursor: created_at
+  workflow_jobs:
+    path: /repos/{owner}/{repo}/actions/runs/{run_id}/jobs
+    parent: { table: workflow_runs, run_id: id }
+  repositories:
+    path: /orgs/{org}/repos
+    params: { sort: updated, direction: desc }
+  organization_members:
+    path: /orgs/{org}/members
+    rows_of: { table: users, column: user_id }
+  teams:
+    path: /orgs/{org}/teams
+  team_members:
+    path: /orgs/{org}/teams/{team_slug}/members
+    parent: { table: teams, team_slug: slug }
+    from_parent: { team_id: id }
+    key: [team_id, user_id]
+    rows_of: { table: users, column: user_id }
+  users:
+    item: simple-user
+    embedded: [simple-user, nullable-simple-user]
+  labels:
+    item: label
+    embedded_in: { issues: [labels] }
+  issue_labels:
+    link: { table: issues, array: labels, left: issue_id, right: label_id, to: labels }
+  issue_assignees:
+    link: { table: issues, array: assignees, left: issue_id, right: user_id, to: users }
+
+# Tables that are defined below and are not collected.
+skip: []
+
+# The references that the description does not state. A comment names its issue
+# by the issue's address, not by its id. A reference to a table that is filled
+# from embedded objects, and one that `from_parent` or a `link` implies, is
+# generated.
+references:
+  - table: issue_comments
+    label: issue
+    columns: [issue_url]
+    referenced_table: issues
+    referenced_columns: [url]
+  - table: issue_events
+    label: issue
+    columns: [issue_id]
+    referenced_table: issues
+    referenced_columns: [id]
+  - table: pull_requests
+    label: issue
+    columns: [issue_url]
+    referenced_table: issues
+    referenced_columns: [url]
+  - table: pull_request_review_comments
+    label: pull_request
+    columns: [pull_request_url]
+    referenced_table: pull_requests
+    referenced_columns: [url]
+  - table: pull_request_review_comments
+    label: review
+    columns: [pull_request_review_id]
+    referenced_table: pull_request_reviews
+    referenced_columns: [id]
+  - table: workflow_runs
+    label: workflow
+    columns: [workflow_id]
+    referenced_table: workflows
+    referenced_columns: [id]
+  - table: workflow_runs
+    label: repository
+    columns: [repository_id]
+    referenced_table: repositories
+    referenced_columns: [id]
+  - table: workflow_jobs
+    label: run
+    columns: [run_id]
+    referenced_table: workflow_runs
+    referenced_columns: [id]
+  - table: teams
+    label: parent
+    columns: [parent_id]
+    referenced_table: teams
+    referenced_columns: [id]
