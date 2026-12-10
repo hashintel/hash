@@ -15,6 +15,9 @@ use tower::{Layer, Service};
 use tracing::{Instrument as _, Span, field::Empty};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
+/// The field of the request span the service records the ID it answers the request with in.
+pub const REQUEST_ID_FIELD: &str = "request_id";
+
 struct HeaderExtractor<'a>(&'a http::HeaderMap);
 
 impl Extractor for HeaderExtractor<'_> {
@@ -81,6 +84,7 @@ fn create_http_span<B>(request: &Request<B>, skip: fn(&str) -> bool) -> Span {
         { trace::ERROR_TYPE } = Empty,
         // The authentication middleware records this field.
         { "actor_entity_uuid" } = Empty,
+        { REQUEST_ID_FIELD } = Empty,
     );
 
     // `set_parent` returns an error if no OpenTelemetry layer is registered with the subscriber,

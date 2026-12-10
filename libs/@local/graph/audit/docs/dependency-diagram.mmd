@@ -8,36 +8,43 @@ graph TD
     %% --> : Normal dependency
     %% -.-> : Dev dependency
     %% ---> : Build dependency
-    0[<a href="../type_system/index.html">type-system</a>]
-    1[<a href="../hash_codec/index.html">hash-codec</a>]
-    2[<a href="../hash_codegen/index.html">hash-codegen</a>]
-    3[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
-    4[hash-graph-audit]
-    class 4 root
-    5[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
-    6[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
-    7[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
-    8[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
-    9[<a href="../harpc_types/index.html">harpc-types</a>]
-    10[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
-    11[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    12[<a href="../error_stack/index.html">error-stack</a>]
-    13[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
-    0 --> 7
-    0 -.-> 13
-    1 -.-> 2
-    1 --> 10
-    2 --> 3
-    4 --> 0
-    5 --> 0
-    6 --> 5
-    6 --> 8
-    6 --> 11
+    0[<a href="../hash_graph/index.html">hash-graph</a>]
+    1[<a href="../type_system/index.html">type-system</a>]
+    2[<a href="../hash_codec/index.html">hash-codec</a>]
+    3[<a href="../hash_codegen/index.html">hash-codegen</a>]
+    4[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
+    5[<a href="../hash_graph_api/index.html">hash-graph-api</a>]
+    6[hash-graph-audit]
+    class 6 root
+    7[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
+    8[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
+    9[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
+    10[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
+    11[<a href="../harpc_types/index.html">harpc-types</a>]
+    12[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
+    13[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
+    14[<a href="../error_stack/index.html">error-stack</a>]
+    15[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    16[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    0 --> 5
+    1 --> 9
+    1 -.-> 16
+    2 -.-> 3
+    2 --> 12
+    3 --> 4
+    5 --> 6
+    5 --> 8
+    6 --> 1
     7 --> 1
-    8 -.-> 13
-    9 --> 3
-    10 -.-> 9
-    10 --> 9
-    10 --> 12
-    11 --> 0
-    13 --> 6
+    8 --> 7
+    8 --> 10
+    8 --> 13
+    9 --> 2
+    10 -.-> 16
+    11 --> 4
+    12 -.-> 11
+    12 --> 11
+    12 --> 14
+    13 --> 1
+    15 -.-> 5
+    16 --> 8

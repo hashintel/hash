@@ -76,7 +76,10 @@ use problematic::{
 use type_system::principal::actor::ActorId;
 
 use self::address::{BucketKey, ResolvedClientAddress};
-pub use self::config::{CallerRateLimitConfig, ClientIpSource, RateLimitConfig, RateLimitMode};
+pub use self::{
+    address::UnreadableAddress,
+    config::{CallerRateLimitConfig, ClientIpSource, RateLimitConfig, RateLimitMode},
+};
 use crate::{
     authentication::{ResolvedAuthentication, service_secret::presents_service_secret},
     problem::InternalServerError,
@@ -627,6 +630,12 @@ impl RateLimiters {
 
         this.start_maintenance(meter);
         this
+    }
+
+    /// The source the client address of a request is read from.
+    #[must_use]
+    pub const fn client_ip_source(&self) -> ClientIpSource {
+        self.client_ip_source
     }
 
     /// Creates independent caller budgets while sharing this limiter's address gate.
