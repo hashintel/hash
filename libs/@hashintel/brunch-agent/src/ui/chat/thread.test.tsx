@@ -278,22 +278,38 @@ describe("Thread", () => {
     );
   });
 
-  describe("the working row", () => {
-    const working = () =>
-      within(screen.getByTestId("ai-transcript")).queryByRole("status");
+  describe("the working status before a reply's first part", () => {
+    const statuses = () =>
+      within(screen.getByTestId("ai-transcript")).queryAllByRole("status");
+    /** The one status the thread shows, or null; more than one fails. */
+    const working = () => {
+      const shown = statuses();
+      expect(shown.length, "at most one status").toBeLessThanOrEqual(1);
+      return shown[0] ?? null;
+    };
 
-    test("shows while a reply runs and hasn't started", () => {
-      mount(viewOf([user("u1", "Model the clinic")], true));
+    test("shows in the runtime's stand-in for a reply to a send whose message is shown", () => {
+      const { container } = mount(
+        viewOf([user("u1", "Model the clinic")], true),
+      );
       expect(working()?.textContent).toBe("Working…");
       expect(working()?.closest('[data-work-status="pending"]')).not.toBeNull();
+      expect(
+        working()?.closest('[data-role="assistant"]')?.previousElementSibling,
+      ).toBe(container.querySelector('[data-role="user"]'));
     });
 
-    test("stays past a spoken line after the user's message", () => {
-      mount(viewOf([user("u1", "Model the clinic"), spokenLine("v1")], true));
+    test("shows for the first send into an empty thread, before its message shows", () => {
+      mount(viewOf([], true));
       expect(working()?.textContent).toBe("Working…");
     });
 
-    test("stays past a trailing system note, and goes once a reply runs beneath one", () => {
+    test("shows nothing past a spoken line after the user's message", () => {
+      mount(viewOf([user("u1", "Model the clinic"), spokenLine("v1")], true));
+      expect(working()).toBeNull();
+    });
+
+    test("shows once past a trailing system note, and goes once a reply runs above it", () => {
       const { setView } = mount(
         viewOf(
           [user("u1", "Model the clinic"), systemNote("n1", "Short interview")],
@@ -312,6 +328,23 @@ describe("Thread", () => {
         ),
       );
       expect(working()).toBeNull();
+    });
+
+    test("shows once for a reply begun with nothing in it above a trailing system note", () => {
+      mount(
+        viewOf(
+          [
+            user("u1", "Model the clinic"),
+            assistant("a1", running, []),
+            systemNote("n1", "Short interview"),
+          ],
+          true,
+        ),
+      );
+      expect(working()?.textContent).toBe("Working…");
+      expect(
+        working()?.closest('[data-role="assistant"]')?.nextElementSibling,
+      ).toBe(screen.getByRole("note"));
     });
 
     test("goes once the reply runs, or is stopped", () => {
@@ -334,9 +367,9 @@ describe("Thread", () => {
       expect(working()).toBeNull();
     });
 
-    test("shows under the previous answer while a send runs that the view doesn't show yet", () => {
+    test("shows nothing under the previous answer while a send runs that the view doesn't show yet", () => {
       mount(viewOf([user("u1", "Go"), assistant("a1", complete)], true));
-      expect(working()?.textContent).toBe("Working…");
+      expect(working()).toBeNull();
       expect(screen.queryByText("No reply received")).toBeNull();
       expect(screen.queryByText("Response stopped")).toBeNull();
     });
@@ -344,6 +377,40 @@ describe("Thread", () => {
     test("shows over a reply that has begun with nothing in it yet", () => {
       mount(viewOf([user("u1", "Go"), assistant("a1", running, [])], true));
       expect(working()?.textContent).toBe("Working…");
+    });
+
+    test("shows in an automatic follow-up that opens a new message", () => {
+      mount(
+        viewOf(
+          [
+            user("u1", "Go"),
+            assistant("a1", complete),
+            assistant("a2", running, []),
+          ],
+          true,
+        ),
+      );
+      expect(working()?.textContent).toBe("Working…");
+      expect(working()?.closest('[data-role="assistant"]')).toBe(
+        screen
+          .getByTestId("ai-transcript")
+          .querySelectorAll('[data-role="assistant"]')[1],
+      );
+    });
+
+    test("shows nothing once the reply has a part", () => {
+      mount(
+        viewOf(
+          [
+            user("u1", "Go"),
+            assistant("a1", running, [
+              { type: "reasoning", text: "Inspect", state: "streaming" },
+            ]),
+          ],
+          true,
+        ),
+      );
+      expect(working()).toBeNull();
     });
 
     test.each([
@@ -361,13 +428,12 @@ describe("Thread", () => {
       ["stopped", stopped],
       ["failed", failed],
     ])(
-      "shows for this page's send under a previous answer that %s, before and once its message shows",
+      "shows for a send under a previous answer that %s once its message shows, not before",
       (_ending, status) => {
         const { setView } = mount(
           viewOf([user("u1", "Go"), assistant("a1", status)], true),
-          { awaitingReplyToSend: true },
         );
-        expect(working()?.textContent).toBe("Working…");
+        expect(working()).toBeNull();
         setView(
           viewOf(
             [user("u1", "Go"), assistant("a1", status), user("u2", "Again")],
@@ -378,10 +444,8 @@ describe("Thread", () => {
       },
     );
 
-    test("leaves the previous answer's ending note while this page's send awaits its reply", () => {
-      mount(viewOf([user("u1", "Go"), assistant("a1", stopped)], true), {
-        awaitingReplyToSend: true,
-      });
+    test("leaves the previous answer's ending note while a send awaits its reply", () => {
+      mount(viewOf([user("u1", "Go"), assistant("a1", stopped)], true));
       expect(screen.getByText("Response stopped")).not.toBeNull();
     });
 
@@ -393,17 +457,12 @@ describe("Thread", () => {
       expect(working()).toBeNull();
     });
 
-    test("stays while a Stop is pending on this page's send whose message isn't shown yet", () => {
-      // Nothing of the new turn is in the view until its run settles, so
-      // the row stands for it until then.
-      mount(
-        {
-          ...viewOf([user("u1", "Go"), assistant("a1", complete)], true),
-          stopPending: true,
-        },
-        { awaitingReplyToSend: true },
-      );
-      expect(working()?.textContent).toBe("Working…");
+    test("shows nothing while a Stop is pending on a send whose message isn't shown yet", () => {
+      mount({
+        ...viewOf([user("u1", "Go"), assistant("a1", complete)], true),
+        stopPending: true,
+      });
+      expect(working()).toBeNull();
     });
 
     test("is absent while nothing runs", () => {

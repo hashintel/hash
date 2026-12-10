@@ -960,10 +960,7 @@ describe("the thread over usePanelConversation", () => {
       });
       return (
         <ConversationRuntimeProvider source={conversation.source}>
-          <Thread
-            sendCount={conversation.panel.sendCount}
-            awaitingReplyToSend={conversation.panel.awaitingReplyToSend}
-          />
+          <Thread sendCount={conversation.panel.sendCount} />
         </ConversationRuntimeProvider>
       );
     };
