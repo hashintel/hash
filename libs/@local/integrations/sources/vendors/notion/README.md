@@ -58,8 +58,8 @@ Finding pages:
 
 - **Search is not a complete list.** Notion says that search "can't provide a complete inventory" and that its index lags. A page that search does not return is not collected.
 - **A page that is shared later keeps its old edit time.** A later collection stops before it reaches that page.
-- **A new comment is not found until its page is edited.** A comment does not move the edit time of its page, and Notion has no list of new comments.
-- **A comment on a block is not collected.** The comments of a page do not include those on its blocks. Notion lists such a comment only for the block's own id, which is one request per block.
+- **A new comment is not found until its page is edited.** A comment does not move the edit time of its page, and Notion has no list of new comments. Notion's webhook `comment.created` reports a new comment at once; the source does not use webhooks.
+- **A comment on a block is not collected.** The comments of a page do not include those on its blocks. Notion lists such a comment only for the block's own id, which is one request per block. The webhook reports a new comment on a block as well.
 - **Notion refuses the comments of a page that it manages itself.** Such a page gives no comments and no failure. The workspace has 4 of them.
 
 Pages that leave:
