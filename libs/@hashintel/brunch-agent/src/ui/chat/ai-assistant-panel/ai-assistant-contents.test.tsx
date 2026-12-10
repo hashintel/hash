@@ -2145,11 +2145,11 @@ describe("AiAssistantContents", () => {
     );
 
     expect(replyTurn().querySelector("[data-work-status]")).toBeNull();
-    const waiting = within(screen.getByTestId("ai-transcript")).getByRole(
-      "status",
-    );
-    expect(waiting.textContent).toBe("Working…");
-    expect(replyTurn().nextElementSibling?.contains(waiting)).toBe(true);
+    // The spoken line ends the list, so the runtime adds no stand-in to
+    // carry a status before the reply's first part.
+    expect(
+      within(screen.getByTestId("ai-transcript")).queryByRole("status"),
+    ).toBeNull();
 
     rerender(
       <AiAssistantContents

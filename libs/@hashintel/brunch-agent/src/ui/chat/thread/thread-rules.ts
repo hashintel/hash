@@ -11,8 +11,7 @@ export const isStopped = (status: MessageStatus | undefined) =>
 
 /**
  * The runtime's own stand-in for a reply that hasn't started, added while it
- * runs and the last message isn't an assistant's. The thread draws the
- * working row for it instead.
+ * runs and the last message isn't an assistant's.
  */
 export const isPlaceholder = (message: ThreadMessage) =>
   message.metadata.isOptimistic === true;
@@ -98,31 +97,4 @@ export const answersOf = (messages: readonly ThreadMessage[]) => {
   const answers: ThreadAnswers = { latestAnswerId, retryPrompts };
   answersByMessages.set(messages, answers);
   return answers;
-};
-
-/**
- * While the thread runs: this page's send awaits its reply, or no assistant
- * message after the last user message is running, waiting on a decision or
- * ended incomplete. A reply that has begun with nothing in it yet, a note, a
- * spoken line and the runtime's placeholder don't hide it.
- */
-export const showsWorkingRow = (
-  messages: readonly ThreadMessage[],
-  isRunning: boolean,
-  awaitingReplyToSend: boolean,
-) => {
-  if (!isRunning) return false;
-  if (awaitingReplyToSend) return true;
-  const lastUserIndex = messages.findLastIndex(
-    (message) => message.role === "user",
-  );
-  return !messages
-    .slice(lastUserIndex + 1)
-    .some(
-      (message) =>
-        message.role === "assistant" &&
-        !isPlaceholder(message) &&
-        (message.status.type === "incomplete" ||
-          (isActive(message.status) && message.content.length > 0)),
-    );
 };

@@ -6,12 +6,7 @@
  * draws.
  */
 
-import {
-  AuiIf,
-  ThreadPrimitive,
-  useAuiState,
-  useThreadViewport,
-} from "@assistant-ui/react";
+import { AuiIf, ThreadPrimitive, useThreadViewport } from "@assistant-ui/react";
 import {
   type ComponentPropsWithoutRef,
   type ComponentType,
@@ -27,20 +22,17 @@ import { cx } from "@hashintel/ds-helpers/css";
 import { AiAssistantIcon } from "./thread/ai-assistant-icon";
 import {
   emptyStyle,
-  messageStyle,
   scrollToLatestStyle,
   viewportFooterStyle,
   viewportStyle,
 } from "./thread/styles";
 import { renderThreadMessage } from "./thread/thread-messages";
-import { showsWorkingRow } from "./thread/thread-rules";
 import {
   ThreadSettingsContext,
   ToolStatusLabelContext,
   type ThreadCallbacks,
   type ThreadPieceProps,
 } from "./thread/thread-settings";
-import { ThreadWorkingRow } from "./thread/work-status";
 
 export { markdownStyle } from "./thread/markdown-style";
 export { answerStyle } from "./thread/styles";
@@ -80,11 +72,6 @@ export type ThreadProps = Omit<
    * anywhere else; the thread takes the reader to the end when it changes.
    */
   readonly sendCount?: number;
-  /**
-   * This page's latest send is out and its reply hasn't begun, whether or not
-   * the thread shows the sent message; the working row stands for the reply.
-   */
-  readonly awaitingReplyToSend?: boolean;
 };
 
 const EmptyThread = () => (
@@ -139,9 +126,10 @@ const FollowOwnSends = ({ sendCount }: { readonly sendCount: number }) => {
 };
 
 /**
- * The transcript: the thread's messages in the runtime's order, the working
- * row while a reply hasn't started, a status under an answer whose text is
- * finished while its turn still runs, and a way back to the end. Its viewport
+ * The transcript: the thread's messages in the runtime's order, "Working…" in
+ * a reply that runs with no part yet (the runtime's stand-in for one included),
+ * a status under an answer whose text is finished while its turn still runs,
+ * and a way back to the end. Its viewport
  * follows new content unless the reader scrolls up, goes to the end when this
  * page's person sends, and opens a conversation at its end.
  */
@@ -152,7 +140,6 @@ export const Thread = ({
   toolStatusLabel,
   workingLabel = "Working…",
   sendCount = 0,
-  awaitingReplyToSend = false,
   className,
   ...viewportProps
 }: ThreadProps) => {
@@ -164,13 +151,6 @@ export const Thread = ({
   const settings = useMemo(
     () => ({ HostPiece, offersRetry, workingLabel, callbacks }),
     [HostPiece, offersRetry, workingLabel],
-  );
-  const working = useAuiState((state) =>
-    showsWorkingRow(
-      state.thread.messages,
-      state.thread.isRunning,
-      awaitingReplyToSend,
-    ),
   );
 
   return (
@@ -190,14 +170,6 @@ export const Thread = ({
             <ThreadPrimitive.Messages>
               {renderThreadMessage}
             </ThreadPrimitive.Messages>
-            {working && (
-              <div
-                className={messageStyle({ role: "assistant" })}
-                data-role="assistant"
-              >
-                <ThreadWorkingRow label={workingLabel} />
-              </div>
-            )}
             <ScrollToLatest />
           </ThreadPrimitive.Viewport>
         </ThreadPrimitive.Root>

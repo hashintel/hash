@@ -4,6 +4,7 @@ import {
   groupPartByType,
   MessagePartPrimitive,
   MessagePrimitive,
+  ThreadPrimitive,
   useAui,
   useAuiState,
 } from "@assistant-ui/react";
@@ -166,6 +167,12 @@ const ReplyAnswer = ({ children }: { readonly children: ReactNode }) => {
   );
 };
 
+/** Stands where a reply's first part will appear, while it runs with none. */
+const ReplyIndicator = () => {
+  const { workingLabel } = use(ThreadSettingsContext);
+  return <ThreadWorkingRow label={workingLabel} />;
+};
+
 const inReply = ["group-reply"] as const;
 
 /** Every kind of part a reply holds goes in its one group. */
@@ -189,6 +196,8 @@ const renderReplyPart = ({
       return <ReplyAnswer>{children}</ReplyAnswer>;
     case "text":
       return <AnswerText />;
+    case "indicator":
+      return <ReplyIndicator />;
     default:
       // The host's pieces draw a reply's reasoning, calls and data; an empty
       // fragment keeps a component the runtime has for one from drawing it again.
@@ -302,7 +311,7 @@ const AssistantMessage = () => {
         data-voice-origin={voice || undefined}
       >
         {hostPiece("before-answer")}
-        <MessagePrimitive.GroupedParts groupBy={replyGroups} indicator="never">
+        <MessagePrimitive.GroupedParts groupBy={replyGroups} indicator="empty">
           {renderReplyPart}
         </MessagePrimitive.GroupedParts>
         {hostPiece("after-answer")}
@@ -331,18 +340,36 @@ const AssistantMessage = () => {
   );
 };
 
-const ThreadMessage = () => {
-  const role = useAuiState((state) => state.message.role);
-  const placeholder = useAuiState((state) => isPlaceholder(state.message));
-  if (placeholder) return null;
-  return role === "user" ? (
-    <UserMessage />
-  ) : role === "assistant" ? (
+/**
+ * The runtime's stand-in for a reply that hasn't started, drawn only while no
+ * reply of the conversation's own is active: the runtime adds it after a
+ * trailing system note even while the reply above that note runs.
+ */
+const ReplyStandIn = () => (
+  <AuiIf
+    condition={(state) =>
+      !state.thread.messages.some(
+        (message) =>
+          message.role === "assistant" &&
+          !isPlaceholder(message) &&
+          isActive(message.status),
+      )
+    }
+  >
     <AssistantMessage />
-  ) : (
-    <SystemMessage />
-  );
-};
+  </AuiIf>
+);
 
 /** `ThreadPrimitive.Messages`'s render function: one component per message, by role. */
-export const renderThreadMessage = () => <ThreadMessage />;
+export const renderThreadMessage: NonNullable<
+  ThreadPrimitive.Messages.Props["children"]
+> = ({ message }) =>
+  message.role === "user" ? (
+    <UserMessage />
+  ) : message.role === "system" ? (
+    <SystemMessage />
+  ) : isPlaceholder(message) ? (
+    <ReplyStandIn />
+  ) : (
+    <AssistantMessage />
+  );
