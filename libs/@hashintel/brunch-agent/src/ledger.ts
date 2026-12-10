@@ -29,6 +29,7 @@ export {
 } from "./ledger/commits";
 export {
   addressNamesElement,
+  listsChange,
   netChangeCoverage,
   turnUnexplainedChanges,
   unexplainedChangesSchema,
