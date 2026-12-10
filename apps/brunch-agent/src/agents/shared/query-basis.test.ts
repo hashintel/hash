@@ -29,6 +29,26 @@ const definition = {
   parameters: [],
   differentialEquations: [],
 };
+const emptyNet = {
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+};
+/** A read of the net at a revision, as history records it. */
+const readAt = (toolCallId: string, revision: string, net: object) => ({
+  type: "dynamic-tool",
+  toolName: "getLatestNetDefinition",
+  toolCallId,
+  state: "output-available",
+  input: {},
+  output: {
+    brunchBrowserResult: true,
+    output: { title: "Queue", definition: net },
+    metadata: { documentRevision: { before: revision } },
+  },
+});
 const snapshot = {
   v: 1,
   conversationId: "conversation",
@@ -48,6 +68,7 @@ const snapshot = {
       purpose: "assistant",
       display: "visible",
       parts: [
+        readAt("read-empty", "revision-1", emptyNet),
         {
           type: "dynamic-tool",
           toolName: "ledger_commit",
@@ -93,6 +114,7 @@ const snapshot = {
             output: { title: "Added place Queue", applied: true },
             metadata: {
               documentRevision: { before: "revision-1", after: "revision-2" },
+              readBack: definition,
             },
           },
         },
@@ -114,7 +136,7 @@ const snapshot = {
 } as FlueConversationSnapshot;
 
 const [user, assistant] = snapshot.messages;
-const [commit, add, read] = assistant?.parts ?? [];
+const [emptyRead, commit, add, read] = assistant?.parts ?? [];
 const committed = (
   toolCallId: string,
   revision: number,
@@ -144,18 +166,21 @@ const queueReflection = committed(
   ["r1"],
 );
 
-test("query_basis reports no recorded basis for an element no reflection names", () => {
+test("query_basis reports the recorded change and its turn for an element no reflection names", () => {
   expect(
     queryBasis({ snapshot, browser, query: { kind: "place", name: "Queue" } }),
   ).toMatchObject({
-    disposition: "basis-absent",
+    disposition: "basis-recorded",
     target: { id: "queue" },
     basis: undefined,
     changes: [
       {
         toolCallId: "add-queue",
+        operation: "addPlace",
         petrinautRevisionId: "revision-2",
         ledgerRevision: 1,
+        change: "added",
+        turn: { id: "user-1", excerpt: "Cases wait in a queue." },
       },
     ],
   });
@@ -182,7 +207,7 @@ test("query_basis returns the reflection naming an element, what it rests on, an
     ...snapshot,
     messages: [
       user,
-      { ...assistant, parts: [commit, add, queueReflection, read] },
+      { ...assistant, parts: [emptyRead, commit, add, queueReflection, read] },
       { ...user, id: "user-2" },
       { ...assistant, id: "assistant-2", parts: [laterTurn] },
     ],
@@ -256,7 +281,7 @@ test("query_basis marks a claim the basis rests on that a later claim replaced",
     ...snapshot,
     messages: [
       user,
-      { ...assistant, parts: [commit, add, queueReflection, read] },
+      { ...assistant, parts: [emptyRead, commit, add, queueReflection, read] },
       { ...user, id: "user-2" },
       { ...assistant, id: "assistant-2", parts: [correction] },
     ],
@@ -338,11 +363,35 @@ test("query_basis matches a reflection that names an arc by Petrinaut's generate
 
 test("query_basis finds an element inside a component and the call that added it there", () => {
   const [queue] = definition.places;
+  const intake = (places: unknown[]) => ({
+    id: "intake",
+    name: "Intake",
+    places,
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+  });
   const intoComponent = {
     ...add,
     toolCallId: "add-triage",
     input: { id: "triage", name: "Triage", targetComponentId: "intake" },
+    output: {
+      brunchBrowserResult: true,
+      output: { title: "Added place Triage", applied: true },
+      metadata: {
+        documentRevision: { before: "revision-1", after: "revision-2" },
+        readBack: {
+          ...definition,
+          components: [intake([{ ...queue, id: "triage", name: "Triage" }])],
+        },
+      },
+    },
   };
+  const beforeTriage = readAt("read-intake", "revision-1", {
+    ...definition,
+    components: [intake([])],
+  });
   const readWithComponent = {
     ...read,
     output: {
@@ -371,7 +420,10 @@ test("query_basis finds an element inside a component and the call that added it
     ...snapshot,
     messages: [
       user,
-      { ...assistant, parts: [commit, intoComponent, readWithComponent] },
+      {
+        ...assistant,
+        parts: [beforeTriage, commit, intoComponent, readWithComponent],
+      },
     ],
   } as FlueConversationSnapshot;
 
@@ -382,9 +434,15 @@ test("query_basis finds an element inside a component and the call that added it
       query: { kind: "place", name: "Triage" },
     }),
   ).toMatchObject({
-    disposition: "basis-absent",
+    disposition: "basis-recorded",
     target: { id: "triage" },
-    changes: [{ toolCallId: "add-triage", petrinautRevisionId: "revision-2" }],
+    changes: [
+      {
+        toolCallId: "add-triage",
+        petrinautRevisionId: "revision-2",
+        change: "added",
+      },
+    ],
   });
 });
 
@@ -426,7 +484,10 @@ test("query_basis finds a component and what is inside it in a view recorded wit
   };
   const history = {
     ...snapshot,
-    messages: [user, { ...assistant, parts: [commit, add, readWithOldKeys] }],
+    messages: [
+      user,
+      { ...assistant, parts: [emptyRead, commit, add, readWithOldKeys] },
+    ],
   } as FlueConversationSnapshot;
   const find = (query: Parameters<typeof queryBasis>[0]["query"]) =>
     queryBasis({ snapshot: history, browser, query });
@@ -448,11 +509,36 @@ test("query_basis finds a component and what is inside it in a view recorded wit
 test("query_basis reads the calls and reflections recorded before a component was called a component", () => {
   const editor = { editor_id: "process-editor" };
   const deskId = toPetrinautId("desk");
+  const net = {
+    places: [],
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+  };
+  /** The net each call leaves, as its read-back records it. */
+  const netAfter = (componentName: string, instanceName?: string) => ({
+    ...definition,
+    ...(instanceName === undefined
+      ? {}
+      : {
+          componentInstances: [
+            {
+              id: toPetrinautId("desk-1"),
+              name: instanceName,
+              component: { id: deskId },
+              parameterValues: {},
+            },
+          ],
+        }),
+    components: [{ id: deskId, name: componentName, ...net }],
+  });
   const applied = (
     toolCallId: string,
     toolName: string,
     input: Record<string, unknown>,
     revision: number,
+    readBack: object,
   ) => ({
     type: "dynamic-tool",
     toolName,
@@ -467,29 +553,25 @@ test("query_basis reads the calls and reflections recorded before a component wa
           before: `revision-${revision - 1}`,
           after: `revision-${revision}`,
         },
+        readBack,
       },
     },
   });
-  const net = {
-    places: [],
-    transitions: [],
-    types: [],
-    parameters: [],
-    differentialEquations: [],
-  };
   const recorded = [
     // The tools that define a component, named after the subnet.
     applied(
       "define-desk",
       "petrinaut_create_subnet",
-      { id: "desk", name: "Desk", ...net },
+      { id: "desk", name: "Desk draft", ...net },
       3,
+      netAfter("Desk draft"),
     ),
     applied(
       "rename-desk",
       "petrinaut_update_subnet",
-      { subnetId: "desk", update: { name: "Desk" } },
+      { subnetId: "desk", update: { name: "Counter" } },
       4,
+      netAfter("Counter"),
     ),
     // The tools for an instance, under the names the component tools have today.
     applied(
@@ -497,19 +579,21 @@ test("query_basis reads the calls and reflections recorded before a component wa
       "petrinaut_create_component",
       {
         id: "desk-1",
-        name: "Desk1",
+        name: "DraftDesk1",
         subnetId: "desk",
         parameterValues: {},
         x: 0,
         y: 0,
       },
       5,
+      netAfter("Counter", "DraftDesk1"),
     ),
     applied(
       "move-desk",
       "petrinaut_update_component",
       { instanceId: "desk-1", update: { name: "Desk1" }, targetSubnetId: null },
       6,
+      netAfter("Counter", "Desk1"),
     ),
     // An input neither tool takes.
     applied(
@@ -517,6 +601,7 @@ test("query_basis reads the calls and reflections recorded before a component wa
       "petrinaut_update_component",
       { instanceId: "desk-1", moved: true },
       7,
+      netAfter("Counter", "Desk1"),
     ),
     // Today's tool for a component, under its own name.
     applied(
@@ -524,6 +609,7 @@ test("query_basis reads the calls and reflections recorded before a component wa
       "petrinaut_update_component",
       { componentId: "desk", update: { name: "Desk" } },
       8,
+      netAfter("Desk", "Desk1"),
     ),
   ];
   const deskReflection = committed(
@@ -571,7 +657,14 @@ test("query_basis reads the calls and reflections recorded before a component wa
       user,
       {
         ...assistant,
-        parts: [commit, add, deskReflection, ...recorded, readWithDesk],
+        parts: [
+          emptyRead,
+          commit,
+          add,
+          deskReflection,
+          ...recorded,
+          readWithDesk,
+        ],
       },
     ],
   } as FlueConversationSnapshot;
@@ -589,7 +682,7 @@ test("query_basis reads the calls and reflections recorded before a component wa
     ],
   });
   expect(find({ kind: "componentInstance", name: "Desk1" })).toMatchObject({
-    disposition: "basis-absent",
+    disposition: "basis-recorded",
     changes: [
       {
         toolCallId: "place-desk",
@@ -623,7 +716,10 @@ test("query_basis finds a fusion by its name or its ID, and never mistakes it fo
   };
   const history = {
     ...snapshot,
-    messages: [user, { ...assistant, parts: [commit, add, readWithFusions] }],
+    messages: [
+      user,
+      { ...assistant, parts: [emptyRead, commit, add, readWithFusions] },
+    ],
   } as FlueConversationSnapshot;
   const find = (query: { kind: "fusion"; name?: string; id?: string }) =>
     queryBasis({ snapshot: history, browser, query });
@@ -676,9 +772,96 @@ test("query_basis answers from the read-back of a change made after the latest r
       query: { kind: "place", name: "Dryer" },
     }),
   ).toMatchObject({
-    disposition: "basis-absent",
+    disposition: "basis-recorded",
     target: { id: "dryer" },
     readToolCallId: "add-dryer",
-    changes: [{ toolCallId: "add-dryer", petrinautRevisionId: "revision-3" }],
+    changes: [
+      {
+        toolCallId: "add-dryer",
+        petrinautRevisionId: "revision-3",
+        change: "added",
+      },
+    ],
+  });
+});
+
+test("query_basis finds an arc's removal by its place's removal among the arc's recorded changes", () => {
+  const [queue] = definition.places;
+  const withServe = (places: unknown[], arcFrom: string[]) => ({
+    ...definition,
+    places,
+    transitions: [
+      {
+        id: "serve",
+        name: "Serve",
+        inputArcs: arcFrom.map((placeId) => ({
+          endpoint: { kind: "place", placeId },
+          weight: 1,
+          type: "standard",
+        })),
+        outputArcs: [],
+        lambdaType: "predicate",
+        lambdaCode: "",
+        transitionKernelCode: "",
+      },
+    ],
+  });
+  const applied = (
+    toolCallId: string,
+    toolName: string,
+    before: string,
+    after: string,
+    readBack: object,
+  ) => ({
+    type: "dynamic-tool",
+    toolName,
+    toolCallId,
+    state: "output-available",
+    input: {},
+    output: {
+      brunchBrowserResult: true,
+      output: { applied: true },
+      metadata: { documentRevision: { before, after }, readBack },
+    },
+  });
+  const rebuilt = withServe([queue], ["queue"]);
+  const history = {
+    ...snapshot,
+    messages: [
+      user,
+      {
+        ...assistant,
+        parts: [
+          readAt("read-served", "revision-1", rebuilt),
+          applied("drop-queue", "removePlace", "revision-1", "revision-2", {
+            ...withServe([], []),
+          }),
+          applied("re-add-queue", "addPlace", "revision-2", "revision-3", {
+            ...withServe([queue], []),
+          }),
+          applied("re-add-arc", "addArc", "revision-3", "revision-4", rebuilt),
+          readAt("read-rebuilt", "revision-4", rebuilt),
+        ],
+      },
+    ],
+  } as FlueConversationSnapshot;
+
+  expect(
+    queryBasis({
+      snapshot: history,
+      browser,
+      query: {
+        kind: "arc",
+        transitionId: "serve",
+        arcDirection: "input",
+        placeId: "queue",
+      },
+    }),
+  ).toMatchObject({
+    disposition: "basis-recorded",
+    changes: [
+      { toolCallId: "drop-queue", operation: "removePlace", change: "removed" },
+      { toolCallId: "re-add-arc", operation: "addArc", change: "added" },
+    ],
   });
 });

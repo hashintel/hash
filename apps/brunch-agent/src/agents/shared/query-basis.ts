@@ -2,18 +2,19 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
+  addressNamesElement,
   arcDirections,
   brunchTools,
   foldCommits,
   generatedArcId,
   namesId,
   netElementKinds,
+  recordedNetChanges,
   traceLedger,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
 
 import {
-  callsForElement,
   isAppliedChange,
   latestNetDefinition,
   netCalls,
@@ -31,7 +32,7 @@ import type {
 } from "@hashintel/brunch-agent";
 
 export const queryBasisToolDescription =
-  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the canonical calls that changed the element, with their document and Ledger revisions. A basis-absent disposition means no reflection names the element: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
+  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the recorded changes to the element: what each did to it (added, updated or removed), its document and Ledger revisions, and the turn it was made in. A basis-recorded disposition means no reflection names the element but you changed it: say what was changed and in answer to which of the USER's words, quoting the opening of that turn, say plainly that no reasoning was recorded for it, and offer none of your own. A basis-absent disposition means no reflection names the element and you did not change it in this conversation: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
 
 const elementSchema = v.object({
   selector: v.pipe(
@@ -169,6 +170,59 @@ const ledgerRevisionAt = (
   }).revision;
 };
 
+/**
+ * The recorded changes to one element, each with its turn and what it did to
+ * the element: found by comparing the net before and after each change, so a
+ * removal's cascade is found too.
+ */
+const recordedChangesOf = (
+  snapshot: FlueConversationSnapshot,
+  target: NetElementAddress,
+) => {
+  const calls = netCalls(snapshot);
+  return recordedNetChanges(snapshot).flatMap((change) => {
+    if (
+      change.element === undefined ||
+      !addressNamesElement(target, change.element)
+    )
+      return [];
+    const call = calls.find(
+      ({ toolCallId }) => toolCallId === change.toolCallId,
+    );
+    return [
+      {
+        toolCallId: change.toolCallId,
+        operation: change.operation,
+        petrinautRevisionId: change.revision,
+        ledgerRevision:
+          call === undefined ? undefined : ledgerRevisionAt(snapshot, call),
+        change: change.change,
+        turn: change.turn,
+      },
+    ];
+  });
+};
+
+/** Which outcome a found element has, and why. */
+const undeclaredOutcome = (declared: boolean, changes: readonly unknown[]) => {
+  if (declared)
+    return {
+      disposition: "basis-declared" as const,
+      reason: "Reflections name this element; the basis is what they rest on.",
+    };
+  if (changes.length > 0)
+    return {
+      disposition: "basis-recorded" as const,
+      reason:
+        "No reflection names this element; its recorded changes say what Brunch changed and in which turn, not why.",
+    };
+  return {
+    disposition: "basis-absent" as const,
+    reason:
+      "No reflection names this element, and Brunch did not change it in this conversation, so its basis was not recorded.",
+  };
+};
+
 export const queryBasis = (input: {
   snapshot: FlueConversationSnapshot;
   browser: BrowserContext;
@@ -228,28 +282,19 @@ export const queryBasis = (input: {
       basis: undefined,
       changes: [],
     };
-  const changes = callsForElement(input.snapshot, {
+  const changes = recordedChangesOf(input.snapshot, {
     kind: input.query.kind,
     id: target.id,
-    ...(target.arc === undefined ? {} : { arc: target.arc }),
-  }).map((call) => ({
-    toolCallId: call.toolCallId,
-    operation: call.toolName,
-    petrinautRevisionId: call.revisionAfter,
-    ledgerRevision: ledgerRevisionAt(input.snapshot, call),
-  }));
+  });
   const trace = traceLedger(foldCommits(input.snapshot).state, {
     netElement: namesTarget(input.query.kind, target),
   });
   const declared = trace.reflections.length > 0;
+  const { disposition, reason } = undeclaredOutcome(declared, changes);
   return {
     binding: input.browser.binding,
-    disposition: declared
-      ? ("basis-declared" as const)
-      : ("basis-absent" as const),
-    reason: declared
-      ? "Reflections name this element; the basis is what they rest on."
-      : "No reflection names this element, so its basis was not recorded.",
+    disposition,
+    reason,
     target,
     readToolCallId: latest?.call.toolCallId,
     basis: declared ? basisContent(trace) : undefined,
