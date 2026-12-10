@@ -35,7 +35,7 @@ use crate::{
 };
 
 /// The event the creation of `entity` records at `ordinal` in the transaction.
-const fn created(
+pub(crate) const fn created(
     transaction_id: TransactionId,
     ordinal: i32,
     entity: &Entity,

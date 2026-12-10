@@ -6,15 +6,18 @@
 //! when it ends, whether it passed or not.
 
 use core::{future, num::NonZero, panic::AssertUnwindSafe, time::Duration};
-use std::{panic::resume_unwind, sync::Mutex};
+use std::{collections::HashSet, panic::resume_unwind, sync::Mutex};
 
 use error_stack::Report;
-use futures::FutureExt as _;
+use futures::{FutureExt as _, TryStreamExt as _};
 use hash_crypto::Secret;
+use hash_graph_authorization::policies::store::{
+    CreateWebParameter, PolicyStore as _, PrincipalStore as _,
+};
 use hash_graph_postgres_store::{
     Environment, load_env,
     store::{
-        AsClient as _, DatabaseConnectionInfo, DatabasePoolConfig, DatabaseType, EntityChangeKind,
+        AsClient, DatabaseConnectionInfo, DatabasePoolConfig, DatabaseType, EntityChangeKind,
         EntityOutboxCursor, EntityOutboxEvent, EntityOutboxMatch, PostgresStorePool,
         PostgresStoreSettings, TransactionId,
     },
@@ -27,9 +30,13 @@ use tokio::{
     sync::Notify,
     time::{Instant, sleep, timeout},
 };
+use tokio_postgres::GenericClient as _;
 use type_system::{
     knowledge::entity::{EntityId, id::EntityUuid},
-    principal::{actor::ActorEntityUuid, actor_group::WebId},
+    principal::{
+        actor::{ActorEntityUuid, ActorId},
+        actor_group::WebId,
+    },
 };
 use uuid::Uuid;
 
@@ -582,4 +589,190 @@ async fn run_releases_a_lock_its_connection_already_holds() {
         assert!(lock_is_free(relay).await);
     })
     .await;
+}
+
+/// Records the subscriptions that the events of one web were published with.
+struct SubscriptionRecorder {
+    web_id: WebId,
+    published: Mutex<Vec<Vec<EntityUuid>>>,
+}
+
+impl Publisher for SubscriptionRecorder {
+    fn publish(
+        &self,
+        matched: &EntityOutboxMatch,
+    ) -> impl Future<Output = Result<(), Report<PublishError>>> + Send {
+        if matched.event.entity_id.web_id == self.web_id {
+            self.published
+                .lock()
+                .expect("the recorder should not be poisoned")
+                .push(
+                    matched
+                        .subscriptions
+                        .iter()
+                        .map(|subscription| subscription.entity_uuid)
+                        .collect(),
+                );
+        }
+        future::ready(Ok(()))
+    }
+}
+
+/// Inserts an enabled webhook subscription without a filter that `author_id` wrote, live on both
+/// time axes since the Unix epoch.
+async fn insert_subscription(
+    store: &impl AsClient,
+    web_id: WebId,
+    author_id: ActorEntityUuid,
+) -> EntityUuid {
+    let entity_uuid = EntityUuid::new(Uuid::now_v7());
+    let base_urls = [
+        "https://hash.ai/@h/types/entity-type/webhook-subscription/",
+        "https://hash.ai/@h/types/entity-type/graph-subscription/",
+    ];
+    let versioned_urls = base_urls.map(|base_url| format!("{base_url}v/1"));
+    store
+        .as_client()
+        .execute(
+            "WITH entity AS (
+                INSERT INTO entity_ids (
+                    web_id, entity_uuid, provenance, read_only, created_by_id,
+                    created_at_transaction_time, created_at_decision_time
+                ) VALUES ($1, $2, '{}', FALSE, $3, 'epoch', 'epoch')
+             ), edition AS (
+                INSERT INTO entity_editions (
+                    entity_edition_id, properties, archived, provenance, created_by_id
+                ) VALUES (
+                    gen_random_uuid(), jsonb_build_object($6::text, 'enabled'), FALSE, '{}', $3
+                )
+                RETURNING entity_edition_id
+             ), cache AS (
+                INSERT INTO entity_edition_cache (
+                    entity_edition_id, direct_types, type_titles, base_urls, versions,
+                    versioned_urls
+                )
+                SELECT entity_edition_id, 1, $4::text[], $4::text[], ARRAY[1, 1]::bigint[],
+                       $5::text[]
+                FROM edition
+             )
+             INSERT INTO entity_temporal_metadata (
+                web_id, entity_uuid, draft_id, entity_edition_id, decision_time, transaction_time
+             )
+             SELECT $1, $2, NULL, entity_edition_id, tstzrange('epoch', NULL, '[)'),
+                    tstzrange('epoch', NULL, '[)')
+             FROM edition",
+            &[
+                &web_id,
+                &entity_uuid,
+                &author_id,
+                &base_urls.as_slice(),
+                &versioned_urls.as_slice(),
+                &"https://hash.ai/@h/types/property-type/subscription-status/",
+            ],
+        )
+        .await
+        .expect("could not insert the subscription");
+    entity_uuid
+}
+
+/// Nothing of this test is committed. The relay only reads events of finished transactions, so
+/// the event is recorded under one of the first transaction ids of the database cluster, which
+/// every snapshot has passed, and the transaction is rolled back when the test ends.
+#[tokio::test]
+async fn subscription_is_published_only_if_its_author_may_view_the_entity() {
+    let (_pool, mut store) = connect().await;
+    let mut transaction = store
+        .transaction()
+        .await
+        .expect("could not begin the transaction");
+    transaction
+        .seed_system_policies()
+        .await
+        .expect("could not seed the system policies");
+    let system_machine = transaction
+        .get_or_create_system_machine("h")
+        .await
+        .expect("could not get the system machine");
+    let administrator = transaction
+        .create_user(None)
+        .await
+        .expect("could not create the administrator");
+    let web_id = transaction
+        .create_web(
+            system_machine.into(),
+            CreateWebParameter {
+                id: None,
+                administrator: Some(ActorId::User(administrator)),
+                shortname: None,
+                is_actor_web: false,
+            },
+        )
+        .await
+        .expect("could not create the web")
+        .web_id;
+
+    let of_administrator = insert_subscription(&transaction, web_id, administrator.into()).await;
+    let of_unknown_actor =
+        insert_subscription(&transaction, web_id, ActorEntityUuid::new(Uuid::now_v7())).await;
+
+    // The changed entity is the administrator's subscription, which the administrator may view.
+    // The ordinal keeps the event apart from those of other tests under the same transaction id.
+    transaction
+        .as_client()
+        .execute(
+            "INSERT INTO entity_outbox (
+                transaction_id, ordinal, change_kind, actor_id, web_id, entity_uuid, draft_id,
+                transaction_time, decision_time
+             ) VALUES ($1, $2, $3, $4, $5, $6, NULL, now(), now())",
+            &[
+                &TransactionId::new(3),
+                &i32::MAX,
+                &EntityChangeKind::Updated,
+                &ActorEntityUuid::from(administrator),
+                &web_id,
+                &of_administrator,
+            ],
+        )
+        .await
+        .expect("could not record the outbox event");
+
+    let matched: Vec<HashSet<_>> = transaction
+        .entity_outbox_matches_after(None, NonZero::<u32>::MAX)
+        .try_filter(|matched| future::ready(matched.event.entity_id.web_id == web_id))
+        .map_ok(|matched| {
+            matched
+                .subscriptions
+                .iter()
+                .map(|subscription| subscription.entity_uuid)
+                .collect()
+        })
+        .try_collect()
+        .await
+        .expect("could not read the entity outbox");
+    assert_eq!(
+        matched,
+        [HashSet::from([of_administrator, of_unknown_actor])],
+        "the event should match both subscriptions"
+    );
+
+    let recorder = SubscriptionRecorder {
+        web_id,
+        published: Mutex::new(Vec::new()),
+    };
+    publish_page(
+        &transaction,
+        &recorder,
+        &Uuid::now_v7().to_string(),
+        NonZero::<u32>::MAX,
+    )
+    .await
+    .expect("could not publish the page");
+
+    assert_eq!(
+        *recorder
+            .published
+            .lock()
+            .expect("the recorder should not be poisoned"),
+        [vec![of_administrator]]
+    );
 }

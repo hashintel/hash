@@ -29,6 +29,8 @@ pub enum RelayError {
     ReadCursor,
     #[display("could not read the outbox")]
     ReadOutbox,
+    #[display("could not check what the authors of the subscriptions may view")]
+    CheckPermissions,
     #[display("could not publish an outbox event")]
     Publish,
     #[display("could not store the relay's cursor")]
@@ -72,6 +74,9 @@ pub struct RelayConfig {
 /// Publishes the next page of the outbox after the cursor of `relay` and returns how many events
 /// it published.
 ///
+/// An event is published with those of its matching subscriptions whose authors may all view the
+/// changed entity.
+///
 /// The events are published in cursor order. The cursor of the last published event is stored
 /// once the page is through or a publication failed, so an event that failed, and every event
 /// after it, is read again by the next call. An event is published a second time if its
@@ -80,12 +85,15 @@ pub struct RelayConfig {
 /// # Errors
 ///
 /// - [`ReadCursor`] or [`ReadOutbox`] if the page could not be read. Nothing is published then.
+/// - [`CheckPermissions`] if it could not be read what the authors of the subscriptions may view.
+///   Nothing is published then.
 /// - [`Publish`] if an event could not be published. If the cursor could not be stored either, that
 ///   error is attached.
 /// - [`StoreCursor`] if the cursor could not be stored
 ///
 /// [`ReadCursor`]: RelayError::ReadCursor
 /// [`ReadOutbox`]: RelayError::ReadOutbox
+/// [`CheckPermissions`]: RelayError::CheckPermissions
 /// [`Publish`]: RelayError::Publish
 /// [`StoreCursor`]: RelayError::StoreCursor
 pub async fn publish_page<C, S, P>(
@@ -133,11 +141,16 @@ where
             .entity_outbox_cursor(relay)
             .await
             .change_context(RelayError::ReadCursor)?;
-        store
+        let mut events = store
             .entity_outbox_matches_after(cursor, page_size)
             .try_collect::<Vec<_>>()
             .await
-            .change_context(RelayError::ReadOutbox)
+            .change_context(RelayError::ReadOutbox)?;
+        store
+            .retain_viewable_subscriptions(&mut events)
+            .await
+            .change_context(RelayError::CheckPermissions)?;
+        Ok::<_, Report<RelayError>>(events)
     };
     let events = tokio::select! {
         biased;

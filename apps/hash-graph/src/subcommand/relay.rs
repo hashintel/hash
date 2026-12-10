@@ -466,6 +466,7 @@ mod tests {
     fn subscription(entity_type: &str, properties: JsonValue) -> MatchedSubscription {
         MatchedSubscription {
             entity_uuid: EntityUuid::new(Uuid::from_u128(5)),
+            author_ids: vec![ActorEntityUuid::new(Uuid::from_u128(6))],
             entity_type_base_urls: [entity_type, GRAPH_SUBSCRIPTION]
                 .map(|base_url| {
                     BaseUrl::new(base_url.to_owned()).expect("the base URL should be valid")
@@ -664,6 +665,7 @@ mod tests {
     #[case::neither_webhook_nor_flow(GRAPH_SUBSCRIPTION)]
     fn no_webhook_delivery_for_another_subscription(#[case] entity_type: &str) {
         let matched = EntityOutboxMatch {
+            edition_id: None,
             event: event(EntityChangeKind::Updated, false),
             subscriptions: vec![subscription(
                 entity_type,
@@ -683,6 +685,7 @@ mod tests {
             )
         };
         let matched = EntityOutboxMatch {
+            edition_id: None,
             event: event(EntityChangeKind::Updated, false),
             subscriptions: vec![
                 valid("https://example.com/first"),
