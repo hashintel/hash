@@ -42,6 +42,7 @@ import {
 } from "../../shared/conversation/net-freshness.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
+import { useTurnEndCheck } from "../shared/turn-end-check.ts";
 import { useGuidance } from "./guidance.ts";
 import { createHashPetrinautSaveTool } from "./petrinaut/save-net.ts";
 import { withPetrinautVersionLoadNotes } from "./petrinaut/version-load-note.ts";
@@ -146,6 +147,7 @@ export const HashAgent = ({ id }: AgentProps): string => {
     for (const tool of createHashPetrinautTools(executeBrowserTool))
       useTool(tool);
     useTool(createQueryBasisTool({ browser: initialData, history }));
+    useTurnEndCheck(history);
     // HASH's page runs them as the signed-in user, like net reads.
     for (const read of createHashGraphReadTools(executeBrowserTool))
       useTool(read);

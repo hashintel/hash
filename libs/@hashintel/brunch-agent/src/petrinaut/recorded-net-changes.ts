@@ -187,7 +187,7 @@ const named = <Item extends { readonly id: string; readonly name?: string }>(
   (items ?? []).map((item) => ({
     element: { kind, id: item.id },
     name: item.name,
-    ...(options.parent === undefined ? {} : { parent: options.parent }),
+    parent: options.parent,
     content: contentWithout(item, options.omitted),
   }));
 

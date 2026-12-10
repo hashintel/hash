@@ -101,6 +101,19 @@ export const turnEndUnexplainedChanges = (
   return unlisted.length === 0 ? undefined : unexplainedChangesOf(unlisted);
 };
 
+/**
+ * The signal the end of the latest turn appends for the model to read in the
+ * same turn; absent when the turn has nothing to report.
+ */
+export const turnEndMessage = (
+  history: LedgerHistory,
+): Extract<DeliveredMessage, { kind: "signal" }> | undefined => {
+  const unexplainedChanges = turnEndUnexplainedChanges(history);
+  return unexplainedChanges === undefined
+    ? undefined
+    : unexplainedChangesMessage(unexplainedChanges);
+};
+
 /** The end-of-turn report as the signal the model reads in the same turn. */
 export const unexplainedChangesMessage = (
   unexplainedChanges: UnexplainedChanges,

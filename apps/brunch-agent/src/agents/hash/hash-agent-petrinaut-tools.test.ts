@@ -175,7 +175,17 @@ const createPlaceAfterRead = async (
       binding: read.binding,
       toolName: "petrinaut_get_net",
       canonicalInput: read.input,
-      output: { title: "Replenishment", definition: {}, extensions: {} },
+      output: {
+        title: "Replenishment",
+        definition: {
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+        extensions: {},
+      },
       metadata: { documentRevision: { before: "r1" } },
     }),
   ).toBe("settled");
@@ -205,6 +215,9 @@ test("a call naming the page's editor is issued as a change against the revision
     hashProcessEditorId,
     async ({ instanceId, binding }) => {
       const issued = await claimed(instanceId, "p1", binding);
+      // No reflection names the new place, so the end of the turn reports it
+      // and the model replies once more.
+      steps.push(() => fauxAssistantMessage([fauxText("Noted.")]));
       expect(
         settleBrowserCall({
           agentName: hashAgent.agentName,
