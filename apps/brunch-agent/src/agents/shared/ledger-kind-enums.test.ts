@@ -17,6 +17,7 @@ import {
   projectLedger,
   renderLedgerMarkdown,
   claimSchema,
+  droppedAddressKinds,
   entitySchema,
   entityKindSchema,
   ledgerAppendSchema,
@@ -1485,6 +1486,20 @@ describe("a kind the model sends on a net element address", () => {
     );
   });
 
+  test("is counted in the model's raw reply, as the live probe counts it", () => {
+    expect(
+      droppedAddressKinds({
+        entries: dryerReflection([
+          { kind: "place", id: "p-dryer" },
+          { id: "t-load" },
+        ]),
+      }),
+    ).toBe(1);
+    expect(
+      droppedAddressKinds({ entries: dryerReflection([{ id: "p-dryer" }]) }),
+    ).toBe(0);
+  });
+
   test("folds the same live and replayed", async () => {
     const commit = async (entries: unknown) => {
       const output = await runCommit([], entries);
@@ -1542,7 +1557,12 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
   const commitInput = ledgerCommitInputSchemaWith({
     appendSchema: ledgerAppendSchema,
   });
-  /** Sends one message with the commit tool; fails unless the call parses. */
+  /**
+   * Sends one message with the commit tool; fails unless the call parses and
+   * names each net element by ID alone. The tool drops a kind written on an
+   * address, but the model is shown a schema without one, so a kind here is
+   * drift from what it was shown.
+   */
   const append = async (
     message: string,
     {
@@ -1591,6 +1611,10 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
         `No ${brunchTools.ledgerCommit} call: ${response.stopReason}`,
       );
     expect(call.name).toBe(brunchTools.ledgerCommit);
+    expect(
+      droppedAddressKinds(call.arguments),
+      "net element addresses written with a kind",
+    ).toBe(0);
     const recorded = await validated(commitInput, call.arguments);
     if (prior.length === 0)
       for (const [route] of recorded.entries)
