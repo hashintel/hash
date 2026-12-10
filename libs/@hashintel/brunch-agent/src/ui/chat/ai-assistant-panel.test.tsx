@@ -5496,6 +5496,68 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(screen.getByText("Which environment?")).not.toBeNull();
   });
 
+  test("withdraws review chips while a pending card tool would take typed text", async () => {
+    const requestMessages: PetrinautAiMessage[][] = [];
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: () => Promise.resolve(null),
+      sendMessages: vi.fn(({ messages }) => {
+        requestMessages.push(structuredClone(messages));
+        return Promise.resolve(
+          streamChunks(
+            requestMessages.length === 1
+              ? [
+                  { type: "start-step" },
+                  {
+                    type: "tool-input-available",
+                    dynamic: true,
+                    toolCallId: "question-1",
+                    toolName: "answerQuestion",
+                    input: { question: "Which environment?" },
+                  },
+                ]
+              : textChunks("review-response", "Review prompt accepted"),
+          ),
+        );
+      }),
+    };
+    const hostTool = definePetrinautAiInteractiveTool({
+      toolName: "answerQuestion",
+      placement: "card",
+      inputParser: {
+        parse: (raw: unknown) => raw as { question: string },
+      },
+      outputParser: {
+        parse: (raw: unknown) => raw as { answer: string },
+      },
+      fromComposerText: ({ text }) => ({ answer: text }),
+      component: ({ input }) => <span>{input.question}</span>,
+    });
+
+    renderTestPanel({
+      aiAssistant: {
+        interactiveTools: [hostTool],
+        transport,
+      },
+      initialMessage: "Start questions",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    await screen.findByText("Which environment?");
+
+    expect(
+      document.querySelector("[data-prompt-chips]")?.closest("[inert]"),
+    ).not.toBeNull();
+    const hiddenChip = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        "[data-prompt-chips] button",
+      ),
+    ].find((button) => button.textContent.includes("Suggest improvements"));
+    expect(hiddenChip?.disabled).toBe(true);
+    fireEvent.click(hiddenChip!);
+    await act(async () => {});
+    expect(requestMessages).toHaveLength(1);
+    expect(screen.getByText("Which environment?")).not.toBeNull();
+  });
+
   test("sends a prompt chip as this page's send: to the end, keeping the draft", async () => {
     const requestMessages: PetrinautAiMessage[][] = [];
     const transport: PetrinautAiTransport = {

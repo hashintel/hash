@@ -278,6 +278,7 @@ const ConversationAiAssistantPanel = ({
       primaryLabel={aiAssistant.primaryLabel}
       status={status}
       stopped={panel.stopped}
+      typedTextAnswersTool={panel.typedTextAnswersTool}
       resolveToolPresentation={aiAssistant.resolveToolPresentation}
       workingLabel={aiAssistant.workingLabel}
     />
