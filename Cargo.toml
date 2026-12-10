@@ -55,6 +55,7 @@ members         = [
     "libs/@local/telemetry",
     "libs/@local/temporal-client",
     "libs/@local/typst-railroad",
+    "libs/@local/webhooks",
     "libs/darwin-kperf",
     "libs/darwin-kperf/codegen",
     "libs/darwin-kperf/criterion",
@@ -121,6 +122,7 @@ hash-repo-chores.path               = "libs/@local/repo-chores/rust"
 hash-status.path                    = "libs/@local/status/rust"
 hash-telemetry.path                 = "libs/@local/telemetry"
 hash-temporal-client.path           = "libs/@local/temporal-client"
+hash-webhooks.path                  = "libs/@local/webhooks"
 hashql-ast.path                     = "libs/@local/hashql/ast"
 hashql-compiletest.path             = "libs/@local/hashql/compiletest"
 hashql-core.path                    = "libs/@local/hashql/core"
@@ -320,6 +322,7 @@ sprs                               = { version = "0.11.4" }
 sqruff-lib                         = { version = "0.37.3" }
 sqruff-lib-core                    = { version = "0.37.3" }
 stacker                            = { version = "0.1.22", default-features = false }
+standardwebhooks                   = { version = "1.3.0", default-features = false }
 steppe                             = { version = "0.4.1", default-features = false }
 supports-color                     = { version = "3.0.2", default-features = false }
 supports-unicode                   = { version = "3.0.0", default-features = false }
