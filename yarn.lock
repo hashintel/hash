@@ -1064,7 +1064,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@assistant-ui/core@npm:^0.3.38":
+"@assistant-ui/core@npm:0.3.38, @assistant-ui/core@npm:^0.3.38":
   version: 0.3.38
   resolution: "@assistant-ui/core@npm:0.3.38"
   dependencies:
@@ -1113,7 +1113,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@assistant-ui/store@npm:^0.3.25":
+"@assistant-ui/store@npm:0.3.25, @assistant-ui/store@npm:^0.3.25":
   version: 0.3.25
   resolution: "@assistant-ui/store@npm:0.3.25"
   peerDependencies:
@@ -1129,7 +1129,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@assistant-ui/tap@npm:^0.9.27":
+"@assistant-ui/tap@npm:0.9.27, @assistant-ui/tap@npm:^0.9.27":
   version: 0.9.27
   resolution: "@assistant-ui/tap@npm:0.9.27"
   peerDependencies:
@@ -6961,7 +6961,10 @@ __metadata:
   dependencies:
     "@ai-sdk/react": "npm:3.0.289"
     "@ark-ui/react": "npm:5.40.0"
+    "@assistant-ui/core": "npm:0.3.38"
     "@assistant-ui/react": "npm:0.15.38"
+    "@assistant-ui/store": "npm:0.3.25"
+    "@assistant-ui/tap": "npm:0.9.27"
     "@flue/sdk": "npm:2.3.0"
     "@hashintel/ds-components": "workspace:*"
     "@hashintel/ds-helpers": "workspace:*"
