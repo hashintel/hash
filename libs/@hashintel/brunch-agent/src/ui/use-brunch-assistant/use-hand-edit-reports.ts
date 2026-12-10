@@ -13,10 +13,10 @@ import type { BrowserContext } from "@hashintel/brunch-agent";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 
 /**
- * Report the user's hand edits of the bound document to the durable agents
+ * Report the user's hand edits of the bound document to the HASH agent
  * server while the panel shows it, and return the panel's browser calls with
  * each claim preceded by a report and reports held while each call runs.
- * Off the durable agents server, nothing is reported and `browserCalls`
+ * Off the HASH agent server, nothing is reported and `browserCalls`
  * comes back as it is. Pass a stable `onRefused`.
  */
 export const useHandEditReports = <Calls extends ReportedBrowserCalls>({

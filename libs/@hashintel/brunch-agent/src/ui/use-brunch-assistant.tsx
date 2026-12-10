@@ -139,8 +139,8 @@ const createConversationTrackerFor = (
 ): BrunchPanelConversationTracker => new BrunchPanelConversationTracker();
 
 /**
- * The server a Brunch conversation runs on: Flue's agent, or the durable
- * agents server.
+ * The server a Brunch conversation runs on: Flue's agent, or the HASH agent
+ * server.
  */
 export type BrunchBackend =
   | { readonly kind: "flue" }
@@ -157,7 +157,7 @@ const useProcessAgentSession = (
   input: BrunchConnection & {
     readonly binding: ProcessAgentBinding | null;
     readonly brunchSelected: boolean;
-    /** The durable agents server's web, or `undefined` on Flue. */
+    /** The HASH agent server's web, or `undefined` on Flue. */
     readonly successorWeb: string | undefined;
   },
 ) => {
@@ -278,7 +278,7 @@ export interface BrunchAssistant {
 
 /**
  * Brunch as the editor's assistant: binds the open document to its
- * conversation, on Flue or the durable agents server, and assembles the chat, the Ledger tab, Brunch's browser tools
+ * conversation, on Flue or the HASH agent server, and assembles the chat, the Ledger tab, Brunch's browser tools
  * and Voice. Pass a stable connection `fetch` (module-level or memoized): a
  * new identity recreates the conversation's client and tracker.
  */
@@ -337,8 +337,8 @@ export const useBrunchAssistant = ({
    */
   readonly versionLoad?: VersionLoad;
   /**
-   * The server the conversation runs on; Flue when omitted. On the durable
-   * agents server, `chatEndpoint` names its base, and the panel opens on
+   * The server the conversation runs on; Flue when omitted. On the HASH agent
+   * server, `chatEndpoint` names its base, and the panel opens on
    * the conversation's history from it, resuming a running turn.
    */
   readonly backend?: BrunchBackend;
@@ -675,7 +675,7 @@ export const useBrunchAssistant = ({
     snapshot: flueHistory.snapshot,
     derive: deriveCanonicalReplay,
   });
-  // The durable agents server's call records keep what the browser posted,
+  // The HASH agent server's call records keep what the browser posted,
   // which its history doesn't. Without them a reload loses only the
   // revisions Brunch's changes produced: the server refuses to hand out a
   // call that started or ended.

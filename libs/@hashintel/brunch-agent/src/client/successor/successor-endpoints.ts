@@ -4,10 +4,10 @@ import {
   flueConversationIdWeb,
 } from "@hashintel/brunch-agent";
 
-/** One conversation on the durable agents server, as the panel addresses it. */
+/** One conversation on the HASH agent server, as the panel addresses it. */
 export interface SuccessorConversation {
   /**
-   * The durable agents server's base, resolved against the page's origin;
+   * The HASH agent server's base, resolved against the page's origin;
    * `/chat` extends it.
    */
   readonly endpoint: string;

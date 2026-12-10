@@ -40,8 +40,8 @@
 /apps/brunch-agent/ @hashintel/brunch
 /libs/@hashintel/brunch-agent/ @hashintel/brunch
 
-# Durable agents server
-/apps/durable-agents/ @hashintel/brunch
+# HASH agent server
+/apps/hash-agent/ @hashintel/brunch
 
 # Core backend logic
 /apps/hash-api/ @hashintel/backend-ts

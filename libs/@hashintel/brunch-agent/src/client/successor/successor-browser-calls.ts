@@ -139,7 +139,7 @@ export const readSuccessorBrowserCalls = async (
 };
 
 /**
- * The page's side of browser calls on the durable agents server. A call
+ * The page's side of browser calls on the HASH agent server. A call
  * stays open on the server, in a tool task waiting for the browser, while a
  * tab claims it, starts it, runs it and posts its outcome to the
  * conversation's `browser-calls` routes, so the result reaches the turn that

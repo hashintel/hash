@@ -43,7 +43,7 @@ jobs:
       - name: Check HASH guidance copies until cutover
         run: |
           source=apps/brunch-agent/src/agents/hash
-          copies=apps/durable-agents/src/agent/hash-agent/guidance
+          copies=apps/hash-agent/src/agent/hash-agent/guidance
           diff -q -- "$source/prompts/system.md" "$copies/prompts/system.md"
           diff -qr -- "$source/skills" "$copies/skills"
           if [[ -z "$(find "$copies/skills" -type f -print -quit)" ]]; then

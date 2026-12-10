@@ -1833,7 +1833,7 @@ test("Flue serves the conversation unless the host names another backend", async
   await waitFor(() => expect(flueClientMock.created).toBeGreaterThan(0));
 });
 
-describe("on the durable agents server", () => {
+describe("on the HASH agent server", () => {
   /** `history` answers the conversation's history read, or `null` for an unknown conversation. */
   const durableServer = ({
     history = () => [],

@@ -13,8 +13,8 @@ import type { BrowserContext } from "@hashintel/brunch-agent";
 export { SuccessorChatRefusal } from "./successor-chat-transport/successor-chat-refusal";
 
 /**
- * AI SDK's stock transport, speaking to one conversation on the durable
- * agents server. Each chat request carries only the last message, which must
+ * AI SDK's stock transport, speaking to one conversation on the HASH agent
+ * server. Each chat request carries only the last message, which must
  * be the user's, and the document binding; every path and the body's `id`
  * name the conversation's instance, which AI SDK's chat ID does not.
  *

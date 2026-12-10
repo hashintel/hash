@@ -303,7 +303,7 @@ const chatMessages = (items: readonly HistoryItem[]): PetrinautAiMessage[] =>
   });
 
 /**
- * A conversation on the durable agents server, from its history
+ * A conversation on the HASH agent server, from its history
  * (`GET /chat/:id/messages`), as the panel reads one on Flue: the snapshot
  * its Ledger fold, stop-on-leave, Voice and replay read, with Flue's
  * purposes, signals, submissions and settlements and every tool call a

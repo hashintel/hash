@@ -419,9 +419,9 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@apps/durable-agents@workspace:apps/durable-agents":
+"@apps/hash-agent@workspace:apps/hash-agent":
   version: 0.0.0-use.local
-  resolution: "@apps/durable-agents@workspace:apps/durable-agents"
+  resolution: "@apps/hash-agent@workspace:apps/hash-agent"
   dependencies:
     "@earendil-works/chord": "npm:1.6.1"
     "@earendil-works/pi-ai": "npm:1.6.1"

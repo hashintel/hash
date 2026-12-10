@@ -24,7 +24,7 @@ const noteRevision = (part: UIMessage["parts"][number]) => {
 };
 
 /**
- * The revision a conversation on the durable agents server last showed the
+ * The revision a conversation on the HASH agent server last showed the
  * model or told it of, as the server's own view of the net folds the same
  * conversation (`visibleNetView`): the latest net-showing browser result the
  * model read, or a hand-edit note after it; none when it never saw the net.

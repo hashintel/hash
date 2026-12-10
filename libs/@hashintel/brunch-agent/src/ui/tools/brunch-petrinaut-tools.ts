@@ -84,7 +84,7 @@ export const issuedCanonicalCallsFromHistory = async ({
 };
 
 /**
- * The durable agents server's records of a conversation's calls, which keep
+ * The HASH agent server's records of a conversation's calls, which keep
  * what the browser posted where its history shows only what the model saw.
  * A call with a committed result replays it, a kept one of a stopped turn
  * included; an ended call without one stays attempted, never retried. A call

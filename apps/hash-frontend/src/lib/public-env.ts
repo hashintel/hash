@@ -24,10 +24,10 @@ export const brunchAgentOrigin: string | null =
   process.env.NEXT_PUBLIC_HASH_BRUNCH_AGENT_ORIGIN || null;
 
 /**
- * The durable agents server's origin, or `null` when this deployment has
+ * The HASH agent server's origin, or `null` when this deployment has
  * none. Set, the process page's assistant runs there instead of on the
  * Brunch server, called the same way.
  */
-export const durableAgentsOrigin: string | null =
+export const hashAgentOrigin: string | null =
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty value means unset
-  process.env.NEXT_PUBLIC_HASH_DURABLE_AGENTS_ORIGIN || null;
+  process.env.NEXT_PUBLIC_HASH_AGENT_ORIGIN || null;
