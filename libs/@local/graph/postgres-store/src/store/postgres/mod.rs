@@ -86,7 +86,10 @@ use uuid::Uuid;
 pub use self::{
     knowledge::entity::{
         feed::{EntityDeletion, EntityEnd, EntityEvent, EntityEventStream, EntityUpdate},
-        outbox::{EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, TransactionId},
+        outbox::{
+            EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, EntityOutboxMatch,
+            MatchedSubscription, TransactionId,
+        },
     },
     pool::{
         AsClient, GenericClientIter, InTransaction, IsolationLevel, NoTransaction,
