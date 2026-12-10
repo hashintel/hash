@@ -753,6 +753,7 @@ describe("model-only context projection", () => {
     let afterChange: string | undefined;
     let afterSecondChange: string | undefined;
     let afterRead: string | undefined;
+    let lastChangeAfterRead: string | undefined;
     steps.push(
       () => call("add-1", "addPlace", {}),
       (context) => {
@@ -769,6 +770,7 @@ describe("model-only context projection", () => {
       () => call("read-1", "getLatestNetDefinition", {}),
       (context) => {
         afterRead = resultText(context, "add-1");
+        lastChangeAfterRead = resultText(context, "add-2");
         return fauxAssistantMessage([fauxText("Read.")]);
       },
     );
@@ -780,6 +782,7 @@ describe("model-only context projection", () => {
     expect(afterChange).toContain("queue-readback-1");
     expect(afterSecondChange).toContain("queue-readback-1");
     expect(afterRead).toBe(JSON.stringify("added"));
+    expect(lastChangeAfterRead).toContain("queue-readback-2");
     // Five agent requests, then summarization only: the successful reply
     // that overflowed is compacted after, never re-requested.
     const turnRequests = requests.slice(firstRequest);
