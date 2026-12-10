@@ -71,36 +71,54 @@ export const closesWithCommit = (history: LedgerHistory, toolCallId: string) =>
 /** A JSON Schema document, as Flue hands it to the model. */
 type JsonSchema = Record<string, unknown>;
 
-/**
- * `ledger_commit`'s input as Flue takes a native schema: the model is shown
- * `appendSchema` as Flue would show it, and a call is read as recorded history
- * is read before `appendSchema` judges it. A net element address names its
- * element by ID, so a kind the model writes beside the ID is dropped rather
- * than refused; the receipt's notes and the eval run packet count each one.
- */
-export const ledgerCommitInputSchemaWith = ({
-  appendSchema,
-}: {
-  appendSchema: typeof ledgerAppendSchema;
-}): {
+/** `ledger_commit`'s input as Flue takes a native schema. */
+type LedgerCommitInput = {
   readonly "~standard": v.StandardProps<unknown, LedgerAppend> & {
     readonly jsonSchema: {
       readonly input: (options: { readonly target: string }) => JsonSchema;
       readonly output: (options: { readonly target: string }) => JsonSchema;
     };
   };
-} => {
+};
+
+const ledgerCommitInputs = new WeakMap<
+  typeof ledgerAppendSchema,
+  LedgerCommitInput
+>();
+
+/**
+ * `ledger_commit`'s input as Flue takes a native schema: the model is shown
+ * `appendSchema` as Flue would show it, and a call is read as recorded history
+ * is read before `appendSchema` judges it. A net element address names its
+ * element by ID, so a kind the model writes beside the ID is dropped rather
+ * than refused; the receipt's notes and the eval run packet count each one.
+ *
+ * Built once per append schema: Flue caches the JSON Schema it derives per
+ * input object, and every agent instance mounts the tool afresh, so each
+ * mount gets the same object rather than converting the schema again.
+ */
+export const ledgerCommitInputSchemaWith = ({
+  appendSchema,
+}: {
+  appendSchema: typeof ledgerAppendSchema;
+}): LedgerCommitInput => {
+  const cached = ledgerCommitInputs.get(appendSchema);
+  if (cached) {
+    return cached;
+  }
   const { $schema: _schema, ...shown } = toJsonSchema(appendSchema, {
     errorMode: "ignore",
   });
   const standard = appendSchema["~standard"];
-  return {
+  const input: LedgerCommitInput = {
     "~standard": {
       ...standard,
       validate: (value) => standard.validate(readRecordedLedgerAppend(value)),
       jsonSchema: { input: () => shown, output: () => shown },
     },
   };
+  ledgerCommitInputs.set(appendSchema, input);
+  return input;
 };
 
 /** The note a receipt carries when the call's addresses carried kinds. */
