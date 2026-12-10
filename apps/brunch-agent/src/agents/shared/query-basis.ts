@@ -10,6 +10,7 @@ import {
   namesId,
   netElementKinds,
   netElementLookupOf,
+  storedElementIdOf,
   traceLedger,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
@@ -301,8 +302,9 @@ export const queryBasis = (input: {
 };
 
 /**
- * The selector with each ID field that holds a short ID read as the stored
- * ID it names. Anything else, a full ID or an ID the model gave an element
+ * The selector with each ID field that holds a short ID, or an arc ID with
+ * short IDs inside it, read as the stored ID it names, as the change tools'
+ * references are. Anything else, a full ID or an ID the model gave an element
  * it created, is left as written and matched as before.
  */
 const withStoredIds = (
@@ -310,7 +312,9 @@ const withStoredIds = (
   { storedOf }: ShortElementIds,
 ): Selector => {
   const stored = (written: string | undefined) =>
-    written === undefined ? undefined : (storedOf(written) ?? written);
+    written === undefined
+      ? undefined
+      : (storedElementIdOf(written, storedOf) ?? written);
   const { id, transitionId, placeId, ...rest } = selector;
   const storedId = stored(id);
   const storedTransitionId = stored(transitionId);

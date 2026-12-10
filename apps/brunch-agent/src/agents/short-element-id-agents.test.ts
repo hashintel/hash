@@ -1,0 +1,358 @@
+/**
+ * Both agents as they mount, with Flue's hooks captured, history read from a
+ * recorded conversation and browser calls recorded instead of issued: how
+ * each resolves the short element IDs its conversation assigned, and what it
+ * refuses before a call is issued. No provider or browser is involved.
+ */
+import * as v from "valibot";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+import {
+  brunchTools,
+  foldCommits,
+  generatedArcId,
+  hashProcessEditorId,
+  ledgerAppendOutputSchema,
+} from "@hashintel/brunch-agent";
+import { generateArcId, toPetrinautId } from "@hashintel/petrinaut-core";
+
+import { unmatchedAddressesNote } from "./shared/ledger-tools.ts";
+
+import type {
+  ContextProjection,
+  ContextProjectionEntry,
+  FlueLogger,
+  ToolStep,
+} from "@flue/runtime";
+import type { FlueConversationSnapshot } from "@flue/sdk";
+
+/** A mounted tool, as the agent hands it to Flue. */
+type MountedTool = {
+  readonly name: string;
+  readonly input: unknown;
+  readonly run: (context: {
+    readonly data: unknown;
+    readonly toolCallId: string;
+    readonly log: FlueLogger;
+    readonly step?: ToolStep;
+  }) => Promise<unknown>;
+};
+
+const mounted = vi.hoisted(() => ({
+  history: undefined as unknown,
+  agentStart: [] as (() => Promise<void>)[],
+  projections: [] as unknown[],
+  tools: new Map<string, unknown>(),
+  issued: [] as unknown[],
+}));
+vi.mock("@flue/runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@flue/runtime")>()),
+  useContextProjection: (projection: unknown) => {
+    mounted.projections.push(projection);
+  },
+  useAgentStart: (start: () => Promise<void>) => {
+    mounted.agentStart.push(start);
+  },
+  useInitialData: () => ({
+    binding: { conversationId: "conversation", documentId: "document" },
+  }),
+  useDelivery: () => ({ kind: "user", body: "Model the bank." }),
+  useInstruction: () => {},
+  useModel: () => {},
+  useSkill: () => {},
+  usePersistentState: (_key: string, initialValue: unknown) => [
+    initialValue,
+    () => {},
+  ],
+  useTool: (tool: { name: string }) => {
+    mounted.tools.set(tool.name, tool);
+  },
+}));
+vi.mock("@flue/runtime/routing", () => ({
+  createAgentRouter: () => ({ fetch: () => new Response(null) }),
+}));
+// Each agent reads its history through a Flue client of its own router.
+vi.mock("@flue/sdk", () => ({
+  createFlueClient: () => ({ history: async () => mounted.history }),
+}));
+// A call that reaches the browser is recorded, never issued.
+vi.mock(
+  "../shared/conversation/browser-call-rendezvous.ts",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("../shared/conversation/browser-call-rendezvous.ts")
+    >()),
+    issueBrowserCall: async (call: unknown) => {
+      mounted.issued.push(call);
+      return { output: { applied: true } };
+    },
+  }),
+);
+// Only the Flue build packages skills; these tests don't read them.
+vi.mock("./petrinaut/skills/eliciting/SKILL.md", () => ({
+  default: { name: "eliciting" },
+}));
+vi.mock("./petrinaut/skills/modelling/SKILL.md", () => ({
+  default: { name: "modelling" },
+}));
+vi.mock("./petrinaut/skills/petrinaut/SKILL.md", () => ({
+  default: { name: "petrinaut" },
+}));
+vi.mock("./hash/skills/eliciting/SKILL.md", () => ({
+  default: { name: "eliciting" },
+}));
+vi.mock("./hash/skills/modelling/SKILL.md", () => ({
+  default: { name: "modelling" },
+}));
+vi.mock("./hash/skills/petrinaut/SKILL.md", () => ({
+  default: { name: "petrinaut" },
+}));
+vi.mock("./hash/skills/hash-graph/SKILL.md", () => ({
+  default: { name: "hash-graph" },
+}));
+
+const queue = "804f5a1e-0000-4000-8000-000000000001";
+const serve = "622c0d3a-0000-4000-8000-000000000002";
+
+const net = {
+  places: [{ id: queue, name: "Queue", colorId: null, dynamicsEnabled: false }],
+  transitions: [
+    {
+      id: serve,
+      name: "Serve",
+      inputArcs: [{ placeId: queue, weight: 1, type: "standard" }],
+      outputArcs: [],
+      lambdaType: "predicate",
+      lambdaCode: "",
+      transitionKernelCode: "",
+    },
+  ],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+};
+
+/** The queue's arc into Serve, as the document identifies it. */
+const storedArc = generatedArcId({
+  transitionId: serve,
+  arcDirection: "input",
+  placeId: queue,
+});
+
+/** What each agent names its tools. */
+const agents = {
+  petrinaut: {
+    read: "readNetStructure",
+    readInput: {},
+    queryBasis: brunchTools.queryBasis,
+    addPlace: "addPlace",
+    addType: "addType",
+    editor: {},
+  },
+  hash: {
+    read: "petrinaut_get_net",
+    readInput: { editor_id: hashProcessEditorId, detail: "structure" },
+    queryBasis: brunchTools.ledgerQueryBasis,
+    addPlace: "petrinaut_create_place",
+    addType: "petrinaut_create_type",
+    editor: { editor_id: hashProcessEditorId },
+  },
+} as const;
+type AgentKind = keyof typeof agents;
+const agentKinds = Object.keys(agents) as AgentKind[];
+
+const readPart = (
+  kind: AgentKind,
+  definition: unknown,
+  toolCallId = "read-1",
+) => ({
+  type: "dynamic-tool",
+  toolCallId,
+  toolName: agents[kind].read,
+  state: "output-available",
+  input: agents[kind].readInput,
+  output: {
+    brunchBrowserResult: true,
+    output: { title: "Bank", definition },
+    metadata: { documentRevision: { before: "r1" } },
+  },
+});
+
+/** A conversation whose one response holds `parts`. */
+const historyOf = (
+  ...parts: readonly Record<string, unknown>[]
+): FlueConversationSnapshot =>
+  ({
+    messages: [
+      {
+        id: "turn-1",
+        role: "user",
+        purpose: "user",
+        parts: [{ type: "text", text: "Customers queue, then are served." }],
+      },
+      {
+        id: "response-1",
+        role: "assistant",
+        purpose: "assistant",
+        parts: [...parts],
+      },
+    ],
+  }) as unknown as FlueConversationSnapshot;
+
+const log = () => ({
+  info: vi.fn<FlueLogger["info"]>(),
+  warn: vi.fn<FlueLogger["warn"]>(),
+  error: vi.fn<FlueLogger["error"]>(),
+});
+const step: ToolStep = { do: async (_name, fn) => await fn() };
+
+/** Mounts one agent for one conversation, reading `history`. */
+const mountAgent = async (
+  kind: AgentKind,
+  history: FlueConversationSnapshot,
+) => {
+  mounted.history = history;
+  mounted.agentStart.length = 0;
+  mounted.projections.length = 0;
+  mounted.tools.clear();
+  mounted.issued.length = 0;
+  if (kind === "petrinaut") {
+    const { PetrinautAgent } = await import("./petrinaut/agent.ts");
+    PetrinautAgent({ id: crypto.randomUUID() });
+  } else {
+    const { HashAgent } = await import("./hash/agent.ts");
+    HashAgent({ id: crypto.randomUUID() });
+  }
+  const [projection] = mounted.projections as ContextProjection[];
+  if (!projection) throw new Error("No context projection was mounted.");
+  /** Runs a tool on a call as Flue does: its own validator judges the input first. */
+  const run = async (name: string, written: unknown, toolCallId = "call") => {
+    const tool = mounted.tools.get(name) as MountedTool | undefined;
+    if (!tool) throw new Error(`${name} is not mounted.`);
+    const validated = await (
+      tool.input as {
+        "~standard": {
+          validate: (
+            value: unknown,
+          ) => Promise<{ value?: unknown; issues?: unknown }>;
+        };
+      }
+    )["~standard"].validate(written);
+    if (validated.issues) throw new Error(JSON.stringify(validated.issues));
+    const result = await tool.run({
+      data: validated.value,
+      toolCallId,
+      log: log(),
+      step,
+    });
+    return typeof result === "object" && result !== null && "output" in result
+      ? result.output
+      : undefined;
+  };
+  const startDelivery = async () => {
+    for (const start of mounted.agentStart) await start();
+  };
+  return { projection, run, startDelivery };
+};
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.stubEnv("BRUNCH_CHAT_MODEL", "claude-sonnet-4-6");
+  vi.stubEnv("BRUNCH_CHAT_THINKING", "");
+});
+
+/** A commit's call part, before it settles. */
+const commitPartFor = (addresses: readonly string[]) => ({
+  type: "dynamic-tool",
+  toolCallId: "commit-1",
+  toolName: brunchTools.ledgerCommit,
+  state: "input-available",
+  input: {
+    entries: [
+      [
+        "reflection/create",
+        {
+          text: "Customers wait in the queue until a clerk serves them.",
+          netElements: addresses.map((id) => ({ id })),
+        },
+      ],
+    ],
+    endTurn: true,
+  },
+});
+
+/**
+ * Runs `ledger_commit` on the agent after a read of `net` and `parts`, then
+ * folds the conversation with its receipt recorded.
+ */
+const commitOn = async (
+  kind: AgentKind,
+  addresses: readonly string[],
+  parts: readonly Record<string, unknown>[] = [],
+) => {
+  const commitPart: Record<string, unknown> = commitPartFor(addresses);
+  const history = historyOf(
+    readPart(kind, net),
+    ...parts,
+    { type: "text", text: "The queue feeds the clerk." },
+    commitPart,
+  );
+  const { run } = await mountAgent(kind, history);
+  const receipt = v.parse(
+    ledgerAppendOutputSchema,
+    await run(brunchTools.ledgerCommit, commitPart.input, "commit-1"),
+  );
+  commitPart.state = "output-available";
+  commitPart.output = receipt;
+  const folded = foldCommits(history).state.reflections.flatMap(
+    (reflection) => reflection.netElements ?? [],
+  );
+  return { receipt, folded };
+};
+
+describe.each(agentKinds)("the %s agent's arc addresses", (kind) => {
+  test.each([
+    {
+      form: "both sides short",
+      written: generateArcId({ inputId: "place:804f", outputId: "622c" }),
+    },
+    {
+      form: "one side short and one full",
+      written: generateArcId({ inputId: "place:804f", outputId: serve }),
+    },
+    { form: "both sides full", written: storedArc },
+  ])(
+    "ledger_commit folds an arc address with $form to the stored arc ID, with no note",
+    async ({ written }) => {
+      const { receipt, folded } = await commitOn(kind, [written]);
+      expect(receipt.status).toBe("recorded");
+      if (receipt.status !== "recorded") return;
+      expect(receipt.notes ?? []).toEqual([]);
+      expect(folded).toEqual([{ id: storedArc }]);
+      if (written === storedArc)
+        expect(receipt).not.toHaveProperty("resolvedElementIds");
+      else expect(receipt.resolvedElementIds).toEqual({ [written]: storedArc });
+    },
+  );
+
+  test("ledger_commit notes an arc address that names no arc", async () => {
+    const written = generateArcId({ inputId: "place:804f", outputId: "dead" });
+    const { receipt } = await commitOn(kind, [written]);
+    expect(receipt.status === "recorded" && receipt.notes).toEqual([
+      unmatchedAddressesNote([written]),
+    ]);
+  });
+
+  test.each([
+    generateArcId({ inputId: "place:804f", outputId: "622c" }),
+    generateArcId({ inputId: "place:804f", outputId: serve }),
+    storedArc,
+  ])("query_basis finds an arc by the ID %s", async (written) => {
+    const { run } = await mountAgent(kind, historyOf(readPart(kind, net)));
+    expect(
+      await run(agents[kind].queryBasis, {
+        selector: { kind: "arc", id: written },
+      }),
+    ).toMatchObject({ disposition: "basis-absent", target: { id: storedArc } });
+  });
+});

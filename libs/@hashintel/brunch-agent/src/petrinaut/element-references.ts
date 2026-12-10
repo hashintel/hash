@@ -498,6 +498,23 @@ const resolveArcId = (arcId: string, resolve: Resolve): string => {
     : resolved;
 };
 
+/**
+ * The stored ID a written element ID names, by `storedOf`: the ID as a whole,
+ * or a generated arc ID with each ID inside it resolved, as the walk reads an
+ * arc ID position. Undefined when nothing in it resolves, so it passes as
+ * written. A Ledger address and a basis query's selector name elements this
+ * way.
+ */
+export const storedElementIdOf = (
+  written: string,
+  storedOf: StoredIdOf,
+): string | undefined => {
+  const whole = storedOf(written);
+  if (whole !== undefined) return whole;
+  const resolved = resolveArcId(written, (side) => storedOf(side) ?? side);
+  return resolved === written ? undefined : resolved;
+};
+
 /** What the walk does at each ID position it meets in a value. */
 interface PositionVisitor {
   readonly reference: Resolve;
@@ -571,7 +588,7 @@ const followPlan = (
   }
 };
 
-/** A batch's net element addresses: each `reflection/create` entry's `netElements` IDs. */
+/** A batch with each `reflection/create` entry's `netElements` IDs resolved. */
 const resolveLedgerAddresses = (input: unknown, resolve: Resolve): unknown => {
   if (!isRecord(input) || !Array.isArray(input.entries)) return input;
   return {
@@ -636,7 +653,17 @@ export const resolveElementReferences = ({
     return stored;
   };
   if (toolName === brunchTools.ledgerCommit)
-    return { input: resolveLedgerAddresses(input, resolve), resolved };
+    // The fold reads an address through the recorded map as a whole, so an
+    // arc address is recorded as written, not side by side.
+    return {
+      input: resolveLedgerAddresses(input, (written) => {
+        const stored = storedElementIdOf(written, storedOf);
+        if (stored === undefined) return written;
+        resolved[written] = stored;
+        return stored;
+      }),
+      resolved,
+    };
   return {
     input: followPlan(planOf(toolName), input, {
       reference: resolve,

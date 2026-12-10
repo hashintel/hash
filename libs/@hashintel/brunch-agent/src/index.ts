@@ -126,6 +126,7 @@ export {
   heldIdRefusal,
   resolveElementReferences,
   resolvesElementReferences,
+  storedElementIdOf,
   storedIdIn,
   type ElementIdPosition,
   type ElementIdRole,
