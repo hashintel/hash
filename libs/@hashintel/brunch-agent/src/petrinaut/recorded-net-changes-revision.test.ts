@@ -209,7 +209,8 @@ const comparisonSees = (before: object, after: object) =>
         ],
       },
     ],
-  }).length > 0;
+    // A change the comparison doesn't see is still recorded, by its call, with no element.
+  }).some(({ element }) => element !== undefined);
 
 test("for each field of each element, the comparison sees a change to it alone exactly when the document revision moves", () => {
   const disagreements: string[] = [];

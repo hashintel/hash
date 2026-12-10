@@ -3,7 +3,11 @@ import { expect, test } from "vitest";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { generatedArcId } from "../petrinaut/net-element-ids";
-import { netChangeCoverage, unexplainedChangesOf } from "./net-change-coverage";
+import {
+  netChangeCoverage,
+  turnUnexplainedChanges,
+  unexplainedChangesOf,
+} from "./net-change-coverage";
 
 import type { RecordedNetChange } from "../petrinaut/recorded-net-changes";
 import type { NetElementAddress } from "./construction/reflections";
@@ -214,4 +218,87 @@ test("the list counts arcs under their transition and gives a call with no eleme
     { kind: "transition", id: "serve", name: "Serve", arcs: 2 },
     { operation: "addPlace", toolCallId: "unknown" },
   ]);
+});
+
+test("a change the comparison can't show is listed by the element its call names until a reflection names that element", () => {
+  const serveWith = (lambdaCode?: string) => ({
+    places: [],
+    transitions: [
+      {
+        id: "serve",
+        name: "Serve",
+        inputArcs: [],
+        outputArcs: [],
+        lambdaType: "predicate",
+        ...(lambdaCode === undefined
+          ? {}
+          : { lambdaCode, transitionKernelCode: "" }),
+      },
+    ],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+  });
+  const result = (output: object, metadata: object) => ({
+    brunchBrowserResult: true,
+    output,
+    metadata,
+  });
+  const history = {
+    messages: [
+      {
+        id: "user-1",
+        role: "user" as const,
+        purpose: "user" as const,
+        parts: [{ type: "text", text: "Serve faster." }],
+      },
+      {
+        id: "assistant-1",
+        role: "assistant" as const,
+        purpose: "assistant" as const,
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "readNetOutline",
+            toolCallId: "read",
+            state: "output-available",
+            input: {},
+            output: result(
+              { title: "Net", definition: serveWith() },
+              { documentRevision: { before: "r1" } },
+            ),
+          },
+          {
+            type: "dynamic-tool",
+            toolName: "updateTransition",
+            toolCallId: "code",
+            state: "output-available",
+            input: { transitionId: "serve", update: { lambdaCode: "2" } },
+            output: result(
+              { applied: true, title: "updateTransition" },
+              {
+                documentRevision: { before: "r1", after: "r2" },
+                readBack: serveWith("return 2;"),
+              },
+            ),
+          },
+        ],
+      },
+    ],
+  };
+  const serve = { kind: "transition", id: "serve" } as const;
+  expect(
+    unexplainedChangesOf(
+      turnUnexplainedChanges({ history, reflections: [], turnId: "user-1" }),
+    ),
+  ).toEqual([
+    { kind: "transition", id: "serve", name: "Serve", change: "updated" },
+  ]);
+  expect(
+    turnUnexplainedChanges({
+      history,
+      reflections: [reflection("user-1", [serve])],
+      turnId: "user-1",
+    }),
+  ).toEqual([]);
 });

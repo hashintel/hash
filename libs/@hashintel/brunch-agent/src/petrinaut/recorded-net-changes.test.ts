@@ -565,27 +565,28 @@ test("each change carries the turn its user message opened", () => {
   ]);
 });
 
+const serveOutline = net({
+  transitions: [
+    {
+      id: "serve",
+      name: "Serve",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "predicate",
+    },
+  ],
+});
+
 test("an outline read as the net before is compared at the outline's level", () => {
-  const outline = net({
-    transitions: [
-      {
-        id: "serve",
-        name: "Serve",
-        inputArcs: [],
-        outputArcs: [],
-        lambdaType: "predicate",
-      },
-    ],
-  });
   const changes = recordedNetChanges({
     messages: [
       user("user-1", "Serve faster."),
       assistant("assistant-1", [
-        read("read", "r1", outline, "readNetOutline"),
+        read("read", "r1", serveOutline, "readNetOutline"),
         change(
           "code",
           "updateTransition",
-          {},
+          { transitionId: "serve", update: { lambdaCode: "return 2;" } },
           { before: "r1", after: "r2" },
           net({
             transitions: [
@@ -607,14 +608,90 @@ test("an outline read as the net before is compared at the outline's level", () 
       ]),
     ],
   });
-  // The code change is not visible against the outline; the rename after it is.
+  // The outline shows nothing of the code change, so it is an update of the
+  // transition its call names; the rename after it is compared in full.
   expect(
-    changes.map(({ toolCallId, element, change: kind }) => [
+    changes.map(({ toolCallId, element, change: kind, revision }) => [
       toolCallId,
       element?.id,
       kind,
+      revision,
     ]),
-  ).toEqual([["rename", "serve", "updated"]]);
+  ).toEqual([
+    ["code", "serve", "updated", "r2"],
+    ["rename", "serve", "updated", "r3"],
+  ]);
+});
+
+test("a change the outline can't show, whose result and call name no element, is one entry with no element", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Serve faster."),
+      assistant("assistant-1", [
+        read("read", "r1", serveOutline, "readNetOutline"),
+        change(
+          "code",
+          "updateTransition",
+          {},
+          { before: "r1", after: "r2" },
+          net({
+            transitions: [
+              transition("serve", "Serve", {}, { lambdaCode: "return 2;" }),
+            ],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    {
+      toolCallId: "code",
+      operation: "updateTransition",
+      revision: "r2",
+      turn: { id: "user-1", excerpt: "Serve faster." },
+    },
+  ]);
+});
+
+test("an applied change recorded with no document revision is an update of the element its call names, or one entry with no element", () => {
+  const withoutRevision = (toolCallId: string, input: object) => ({
+    type: "dynamic-tool",
+    toolName: "updatePlace",
+    toolCallId,
+    state: "output-available",
+    input,
+    output: {
+      brunchBrowserResult: true,
+      output: { applied: true, title: "updatePlace" },
+      metadata: {},
+    },
+  });
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Rename the queue."),
+      assistant("assistant-1", [
+        withoutRevision("named", {
+          placeId: "queue",
+          update: { name: "Line" },
+        }),
+        withoutRevision("unnamed", {}),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    {
+      toolCallId: "named",
+      operation: "updatePlace",
+      turn: { id: "user-1", excerpt: "Rename the queue." },
+      element: { kind: "place", id: toPetrinautId("queue") },
+      change: "updated",
+    },
+    {
+      toolCallId: "unnamed",
+      operation: "updatePlace",
+      turn: { id: "user-1", excerpt: "Rename the queue." },
+    },
+  ]);
 });
 
 test("an edit to a description, which moves no revision, is not credited to the next change", () => {

@@ -322,7 +322,7 @@ const entry = (
 /**
  * Each element added, updated or removed between two views of the net. An
  * outline as the net before is compared at the outline's level, so a change
- * to code alone is not seen there.
+ * to code alone is not seen there; the caller records it by its target.
  */
 const compareViews = (
   before: NetView,
@@ -415,12 +415,12 @@ const callTargetOf = (
 };
 
 /**
- * An applied change that moved no revision, such as an edit to a description
- * alone: an update of the element its result or call names, when its tool
- * can change that kind. Its name and parent are the net's before it, when
- * history holds that net.
+ * An applied change whose elements the comparison can't show, such as an
+ * edit to a description alone, which moves no revision: an update of the
+ * element its result or call names, when its tool can change that kind. Its
+ * name and parent are the net's before it, when history holds that net.
  */
-const unmovedChangeOf = (
+const targetedChangeOf = (
   written: WrittenElement,
   targets: readonly NetElementKind[],
   view: NetView | undefined,
@@ -505,32 +505,46 @@ export const recordedNetChanges = (
         operation: toolName,
         ...(turn === undefined ? {} : { turn }),
       };
-      if (after === undefined || after === before) {
-        // Applied, yet the revision didn't move: the revision leaves out
-        // descriptions, appearance and layout. Layout is no change.
-        if (
-          before === undefined ||
-          !(isRecord(envelope.output) && envelope.output.applied === true)
-        )
-          continue;
-        const operations = recordedCanonicalCallsOf(part.toolName, part.input);
-        const changesMeaning =
-          operations.length === 0
-            ? facts.targets.length > 0
-            : operations.some(
-                (operation) =>
-                  browserToolFacts(operation.toolName).targets.length > 0,
-              );
-        if (!changesMeaning) continue;
+      const operations = recordedCanonicalCallsOf(part.toolName, part.input);
+      const changesMeaning =
+        operations.length === 0
+          ? facts.targets.length > 0
+          : operations.some(
+              (operation) =>
+                browserToolFacts(operation.toolName).targets.length > 0,
+            );
+      /**
+       * The change as an update of the element its result or call names, for
+       * a change the comparison can't show; with no element when neither
+       * names one, which no reflection can name, so that is the last resort.
+       */
+      const targeted = (
+        call: RecordedCall,
+        view: NetView | undefined,
+      ): RecordedNetChange => {
         const written =
           resultTargetOf(envelope.output) ?? callTargetOf(operations);
         const change =
           written === undefined
             ? undefined
-            : unmovedChangeOf(written, facts.targets, views.get(before));
-        changes.push(
-          change === undefined ? recorded : { ...recorded, ...change },
-        );
+            : targetedChangeOf(written, facts.targets, view);
+        return change === undefined ? call : { ...call, ...change };
+      };
+      if (before === undefined && after === undefined) {
+        // Recorded before results carried a document revision.
+        if (changesMeaning) changes.push(targeted(recorded, undefined));
+        continue;
+      }
+      if (after === undefined || after === before) {
+        // Applied, yet the revision didn't move: the revision leaves out
+        // descriptions, appearance and layout. Layout is no change.
+        if (
+          before === undefined ||
+          !(isRecord(envelope.output) && envelope.output.applied === true) ||
+          !changesMeaning
+        )
+          continue;
+        changes.push(targeted(recorded, views.get(before)));
         continue;
       }
       const call: RecordedCall = { ...recorded, revision: after };
@@ -543,8 +557,12 @@ export const recordedNetChanges = (
         if (facts.targets.length > 0) changes.push(call);
         continue;
       }
-      for (const change of compareViews(startedFrom, structureOf(readBack)))
-        changes.push({ ...call, ...change });
+      const compared = compareViews(startedFrom, structureOf(readBack));
+      // The revision moved, yet the views show nothing: a change to code
+      // alone, compared against an outline that leaves code out.
+      if (compared.length === 0 && changesMeaning)
+        changes.push(targeted(call, startedFrom));
+      for (const change of compared) changes.push({ ...call, ...change });
     }
   }
   return changes;
