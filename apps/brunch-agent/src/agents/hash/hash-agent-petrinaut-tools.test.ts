@@ -141,13 +141,6 @@ const createPlaceAfterRead = async (
     instanceId: string;
     binding: string;
   }) => Promise<BrowserCallClaim>,
-  definition: Record<string, never[]> = {
-    places: [],
-    transitions: [],
-    types: [],
-    differentialEquations: [],
-    parameters: [],
-  },
 ) => {
   const instanceId = crypto.randomUUID();
   const binding = { conversationId: instanceId, documentId: "web~net" };
@@ -201,7 +194,17 @@ const createPlaceAfterRead = async (
       binding: read.binding,
       toolName: "petrinaut_get_net",
       canonicalInput: read.input,
-      output: { title: "Replenishment", definition, extensions: {} },
+      output: {
+        title: "Replenishment",
+        definition: {
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+        extensions: {},
+      },
       metadata: { documentRevision: { before: "r1" } },
     }),
   ).toBe("settled");
@@ -336,30 +339,73 @@ test("a change with no read of the net in context is not started, and the model 
 
 test("a turn-end check that throws is logged with its stage and instance, appends nothing, and the turn ends normally", async () => {
   reported.length = 0;
-  const output = { applied: true, title: "Added place Queue" };
+  const instanceId = crypto.randomUUID();
+  const binding = { conversationId: instanceId, documentId: "web~net" };
+  const issuedBinding = canonicalContent(binding);
+  const router = createAgentRouter(hashAgent);
+  const client = createFlueClient({
+    url: `http://flue.test/${instanceId}`,
+    fetch: async (input, init) =>
+      router.fetch(input instanceof Request ? input : new Request(input, init)),
+  });
+  steps.push(
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            "petrinaut_get_net",
+            { editor_id: hashProcessEditorId, detail: "structure" },
+            { id: "n1" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            toolName,
+            { editor_id: hashProcessEditorId, ...place },
+            { id: "p1" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () => fauxAssistantMessage([fauxText("Done.")]),
+  );
+  const receipt = await client.send({
+    initialData: { binding },
+    message: { kind: "user", body: "Add a queue." },
+  });
   // A read whose definition is no net makes the derivation throw when the
   // change after it is compared with it.
-  const { seen, instanceId } = await createPlaceAfterRead(
-    hashProcessEditorId,
-    async ({ instanceId: id, binding }) => {
-      const issued = await claimed(id, "p1", binding);
-      settleBrowserCall({
-        agentName: hashAgent.agentName,
-        instanceId: id,
-        toolCallId: "p1",
-        capability: issued.capability,
-        binding: issued.binding,
-        toolName,
-        canonicalInput: issued.input,
-        output,
-        metadata: { documentRevision: { before: "r1", after: "r2" }, readBack },
-      });
-      return issued;
-    },
-    {},
-  );
-  // The wait in `createPlaceAfterRead` resolved: the submission completed.
-  expect(seen?.isError).toBe(false);
+  const read = await claimed(instanceId, "n1", issuedBinding);
+  settleBrowserCall({
+    agentName: hashAgent.agentName,
+    instanceId,
+    toolCallId: "n1",
+    capability: read.capability,
+    binding: read.binding,
+    toolName: "petrinaut_get_net",
+    canonicalInput: read.input,
+    output: { title: "Replenishment", definition: {}, extensions: {} },
+    metadata: { documentRevision: { before: "r1" } },
+  });
+  const issued = await claimed(instanceId, "p1", issuedBinding);
+  settleBrowserCall({
+    agentName: hashAgent.agentName,
+    instanceId,
+    toolCallId: "p1",
+    capability: issued.capability,
+    binding: issued.binding,
+    toolName,
+    canonicalInput: issued.input,
+    output: { applied: true, title: "Added place Queue" },
+    metadata: { documentRevision: { before: "r1", after: "r2" }, readBack },
+  });
+  // Resolves only when the submission completes; a failed one rejects.
+  await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
+  // Nothing was appended, so the model took no step after its reply.
   expect(steps).toEqual([]);
   expect(reported).toEqual([
     {
