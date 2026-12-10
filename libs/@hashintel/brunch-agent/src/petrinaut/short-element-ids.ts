@@ -8,8 +8,12 @@ const assignedIds = Symbol("assignedIds");
 /** The fewest characters of a stored ID a short ID takes. */
 const minimumLength = 4;
 
-/** The shape of a stored ID: Petrinaut stores every element ID as a lowercase UUID. */
-const uuidShape = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
+/** A stored ID: Petrinaut stores every element ID as a lowercase UUID. */
+const storedIdShape =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/** Any stored ID, to complete a prefix with. */
+const someStoredId = "00000000-0000-0000-0000-000000000000";
 
 /**
  * Whether a written ID could be read as a short ID: a proper prefix of a
@@ -20,10 +24,8 @@ const uuidShape = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
  */
 export const readsAsShortId = (written: string): boolean =>
   written.length >= minimumLength &&
-  written.length < uuidShape.length &&
-  [...written].every((character, index) =>
-    uuidShape[index] === "-" ? character === "-" : /[0-9a-f]/u.test(character),
-  );
+  written.length < someStoredId.length &&
+  storedIdShape.test(`${written}${someStoredId.slice(written.length)}`);
 
 /**
  * The short ID each net element was first recorded under, in both directions.
