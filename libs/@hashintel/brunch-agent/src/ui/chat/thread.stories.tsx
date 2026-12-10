@@ -2,61 +2,43 @@ import { action, type Story, type StoryDefault } from "@lunelson/aesop";
 import { useRef } from "react";
 
 import { ConversationRuntimeProvider } from "../conversation-runtime";
+import { fixedSource } from "../conversation-runtime/testing/fixed-source";
+import {
+  emptyThread,
+  failedTurn,
+  finishedReply,
+  longConversation,
+  noReply,
+  stoppedReply,
+} from "../conversation-runtime/testing/fixed-views";
 import { Composer } from "./composer";
 import { Thread } from "./thread";
 
 import type {
+  ConversationActions,
   ConversationSource,
-  ConversationView,
 } from "../../client/conversation/conversation-view";
 
-const finishedReply: ConversationView = {
-  messages: [
-    {
-      id: "user-1",
-      role: "user",
-      parts: [{ type: "text", text: "Model a coffee shop's order queue." }],
-    },
-    {
-      id: "assistant-1",
-      role: "assistant",
-      status: { type: "complete" },
-      parts: [
-        {
-          type: "text",
-          text: "Orders arrive, wait in a queue, and a barista serves them one at a time.",
-        },
-      ],
-    },
-  ],
-  isRunning: false,
-  stopPending: false,
-  mayStop: false,
-  calls: {},
-  outOfDate: false,
-  notice: undefined,
+const actions: ConversationActions = {
+  send: action("send"),
+  stop: action("stop"),
+  respondToApproval: action("respondToApproval"),
+  retrySend: action("retrySend"),
+  dismissNotice: action("dismissNotice"),
 };
 
-const fixedSource = (view: ConversationView): ConversationSource => ({
-  subscribe: () => () => {},
-  getView: () => view,
-  actions: {
-    send: action("send"),
-    stop: action("stop"),
-    respondToApproval: action("respondToApproval"),
-    retrySend: action("retrySend"),
-    dismissNotice: action("dismissNotice"),
-  },
-});
+const emptyThreadSource = fixedSource(emptyThread, actions);
+const longConversationSource = fixedSource(longConversation, actions);
+const finishedReplySource = fixedSource(finishedReply, actions);
+const stoppedReplySource = fixedSource(stoppedReply, actions);
+const failedTurnSource = fixedSource(failedTurn, actions);
+const noReplySource = fixedSource(noReply, actions);
 
-const finishedReplySource = fixedSource(finishedReply);
-
-export default { title: "Chat / Thread" } satisfies StoryDefault;
-
-export const FinishedReply: Story = () => {
+/** The thread over its composer, as the panel lays them out. */
+const Chat = ({ source }: { readonly source: ConversationSource }) => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   return (
-    <ConversationRuntimeProvider source={finishedReplySource}>
+    <ConversationRuntimeProvider source={source}>
       <div
         style={{
           display: "flex",
@@ -71,3 +53,19 @@ export const FinishedReply: Story = () => {
     </ConversationRuntimeProvider>
   );
 };
+
+export default { title: "Chat / Thread" } satisfies StoryDefault;
+
+export const EmptyThread: Story = () => <Chat source={emptyThreadSource} />;
+
+export const LongConversation: Story = () => (
+  <Chat source={longConversationSource} />
+);
+
+export const FinishedReply: Story = () => <Chat source={finishedReplySource} />;
+
+export const StoppedReply: Story = () => <Chat source={stoppedReplySource} />;
+
+export const FailedTurn: Story = () => <Chat source={failedTurnSource} />;
+
+export const NoReply: Story = () => <Chat source={noReplySource} />;
