@@ -496,6 +496,40 @@ describe("createFlowEditor", () => {
     });
   });
 
+  describe("setting a type argument", () => {
+    it("gives the step's output its kind, keeping the inputs connected to it, which list a kind they can't take", () => {
+      const editor = loadFlow();
+      const read = editor.addStep("readEntity", { after: "second" });
+
+      expect(problemCodesOf(editor, read)).toContain("invalidTypeArgument");
+
+      editor.setTypeArgument(read, "T", "Text");
+      const answer = editor.addStep("answerQuestion", { after: read });
+      const value: ValueSource = {
+        kind: "step-output",
+        stepId: read,
+        outputName: "value",
+        whenMissing: "skip",
+      };
+      editor.setInputSource(answer, "question", value);
+
+      expect(problemCodesOf(editor, read)).not.toContain("invalidTypeArgument");
+      expect(problemCodesOf(editor, answer)).toBeUndefined();
+
+      editor.setTypeArgument(read, "T", "Number");
+
+      expect(stepOf(editor, read)).toMatchObject({
+        typeArguments: { T: "Number" },
+      });
+      expect(stepOf(editor, answer)).toMatchObject({
+        inputs: { question: value },
+      });
+      expect(problemCodesOf(editor, answer)).toEqual([
+        "incompatibleConnection",
+      ]);
+    });
+  });
+
   describe("setting a step's description", () => {
     it("sets the description of an action step or a for-each step, leaving the steps inside it as they were", () => {
       const editor = loadFlow();
@@ -1099,6 +1133,9 @@ describe("createFlowEditor", () => {
     expect(() =>
       editor.setInputSource("each", "over", explanationOf("first")),
     ).toThrow('Step "each" is a for-each step: set its list instead');
+    expect(() => editor.setTypeArgument("each", "T", "Text")).toThrow(
+      'Step "each" is a for-each step, with no type parameters',
+    );
     expect(() => editor.setForEachList("first", null)).toThrow(
       'Step "first" isn\'t a for-each step',
     );

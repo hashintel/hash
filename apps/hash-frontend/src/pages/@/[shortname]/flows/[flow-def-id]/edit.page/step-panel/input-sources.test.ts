@@ -13,6 +13,7 @@ import {
   getSourceOptions,
 } from "./input-sources";
 
+import type { BaseUrl } from "@blockprotocol/type-system";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
 
 const explanationOf = (stepId: string) => ({
@@ -110,22 +111,33 @@ describe("getSourceOptions", () => {
 
   it("offers the outputs of every step the step runs after, directly or not, nearest first, and none after it or apart from it", () => {
     /*
-     * Each answer step also gives `answer` (FormattedText), `confidence` (a Number) and `sourceCode` (Text that may be
-     * missing), and `list` gives a Text list: none can feed one required Text.
+     * Each answer step also gives `answer` (FormattedText) and `confidence` (a Number), and `list` gives a Text list:
+     * none can feed one required Text. `sourceCode` (Text that may be missing) is offered with skip.
      */
     expect(offeredFor(flowDefinition, "fetch", "url").earlierSteps).toEqual([
       "third › Explanation",
+      "third › Source code",
       "second › Explanation",
+      "second › Source code",
       "first › Explanation",
+      "first › Source code",
     ]);
   });
 
-  it("offers only the flow inputs that can feed the input, under their label or name", () => {
+  it("offers only the flow inputs that can feed the input, under their label or name, skipping when optional feeds required", () => {
     expect(offeredFor(flowDefinition, "fetch", "url").flowInputs).toEqual([
       { label: "Site", source: { kind: "flow-input", inputName: "site" } },
+      {
+        label: "Notes",
+        source: {
+          kind: "flow-input",
+          inputName: "notes",
+          whenMissing: "skip",
+        },
+      },
     ]);
 
-    /* An optional input also takes values that may be missing. */
+    /* An optional input takes values that may be missing without skipping its step. */
     expect(offeredFor(flowDefinition, "third", "context")).toEqual({
       item: null,
       flowInputs: [
@@ -139,6 +151,40 @@ describe("getSourceOptions", () => {
         "first › Source code",
       ],
     });
+  });
+
+  it("connects a step output that may be missing with skip only for a required input", () => {
+    const sourcesFor = (stepId: string, required: boolean) => {
+      const { flowInputs, earlierSteps } = getSourceOptions({
+        flowDefinition,
+        stepId,
+        target: { oneOfPayloadKinds: ["Text"], array: false, required },
+        getItemName: () => "item",
+      });
+
+      return [...flowInputs, ...earlierSteps].map(({ source }) =>
+        [
+          source.kind === "flow-input" ? source.inputName : source.kind,
+          source.kind === "step-output" ? source.outputName : "",
+          "whenMissing" in source ? source.whenMissing : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    };
+
+    expect(sourcesFor("second", true)).toEqual([
+      "site",
+      "notes skip",
+      "step-output explanation",
+      "step-output sourceCode skip",
+    ]);
+    expect(sourcesFor("second", false)).toEqual([
+      "site",
+      "notes",
+      "step-output explanation",
+      "step-output sourceCode",
+    ]);
   });
 
   it("offers an output that takes its kind from an input only once that input is picked", () => {
@@ -213,7 +259,7 @@ describe("getSourceOptions inside a for-each step", () => {
       flowInputs: [
         { label: "Topic", source: { kind: "flow-input", inputName: "topic" } },
       ],
-      earlierSteps: ["before › Explanation"],
+      earlierSteps: ["before › Explanation", "before › Source code"],
     });
   });
 
@@ -309,6 +355,57 @@ describe("getSourceLabel", () => {
     );
     expect(getSourceLabel(forEach(""), item, scope)).toBe(
       "For each › Supplier",
+    );
+  });
+
+  it("names a Read entity output after its picked property when its title is known", () => {
+    const emailUrl =
+      "https://example.com/@acme/types/property-type/contact-email/" as BaseUrl;
+    const flow = flowWith([
+      {
+        kind: "action",
+        stepId: "read",
+        actionDefinitionId: "readEntity",
+        description: "Read the contact's email",
+        position: { x: 0, y: 0 },
+        typeArguments: { T: "Text" },
+        inputs: {
+          property: {
+            kind: "constant",
+            payload: {
+              kind: "EntityProperty",
+              value: {
+                kind: "entityProperty",
+                propertyTypeBaseUrl: emailUrl,
+              },
+            },
+          },
+        },
+      },
+      answer("use", { runAfter: [{ stepId: "read" }] }),
+    ]);
+    const source = {
+      kind: "step-output" as const,
+      stepId: "read",
+      outputName: "value",
+      whenMissing: "skip" as const,
+    };
+    const titles = new Map([[emailUrl, "Contact Email"]]);
+
+    expect(
+      getSourceOptions({
+        flowDefinition: flow,
+        stepId: "use",
+        target: { oneOfPayloadKinds: ["Text"], array: false, required: true },
+        getItemName: () => "item",
+        propertyTitles: titles,
+      }).earlierSteps.map(({ from, label }) => `${from} › ${label}`),
+    ).toEqual(["Read the contact's email › Contact Email"]);
+    expect(getSourceLabel(flow, source, undefined, titles)).toBe(
+      "Read the contact's email › Contact Email",
+    );
+    expect(getSourceLabel(flow, source, undefined)).toBe(
+      "Read the contact's email › Value",
     );
   });
 });

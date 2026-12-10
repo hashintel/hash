@@ -6,7 +6,13 @@ import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step
 
 import { getStepName } from "../shared/find-step";
 import { useItemNames } from "../shared/item-name";
-import { getNameLabel, getOutputLabel } from "../shared/name-label";
+import { getNameLabel } from "../shared/name-label";
+import {
+  getEntityPropertyBaseUrl,
+  getStepOutputLabel,
+  getStepPickedProperty,
+  usePropertyTitles,
+} from "../shared/picked-property";
 import { RunGlyph } from "../shared/run-marks";
 import { PanelSection, PanelTitle, SidePanel } from "../shared/side-panel";
 import { getActionDefinition, getStepDisplay } from "../shared/step-display";
@@ -305,6 +311,18 @@ export const StepRunPanel = ({
         []);
 
   /* A value opens under its input's or output's name, from this step. */
+  const propertyBaseUrls = useMemo(() => {
+    const picked = getStepPickedProperty(step);
+    const inputUrls = inputs.flatMap(({ payload }) => {
+      const baseUrl = getEntityPropertyBaseUrl(payload);
+
+      return baseUrl ? [baseUrl] : [];
+    });
+
+    return picked ? [picked, ...inputUrls] : inputUrls;
+  }, [step, inputs]);
+  const propertyTitles = usePropertyTitles(propertyBaseUrls);
+
   const renderValue = (title: string, display: ValueDisplay) => (
     <RunValue
       display={display}
@@ -315,7 +333,7 @@ export const StepRunPanel = ({
   );
 
   const labelOutput = (outputName: string) =>
-    getOutputLabel(actionDefinition?.actionDefinitionId, outputName);
+    getStepOutputLabel(step, outputName, propertyTitles);
 
   const renderOutputValue = (outputName: string) => {
     if (perItem) {
@@ -329,7 +347,7 @@ export const StepRunPanel = ({
     if (output) {
       return renderValue(
         labelOutput(outputName),
-        getValueDisplay(output.payload),
+        getValueDisplay(output.payload, propertyTitles),
       );
     }
 
@@ -401,7 +419,10 @@ export const StepRunPanel = ({
                   />
                 }
               >
-                {renderValue(getNameLabel(inputName), getValueDisplay(payload))}
+                {renderValue(
+                  getNameLabel(inputName),
+                  getValueDisplay(payload, propertyTitles),
+                )}
               </RunValueRow>
             ))}
             {varying.length > 0 && (

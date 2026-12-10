@@ -1,8 +1,10 @@
+import { upperFirst } from "lodash";
 import { useState } from "react";
 
-import { Button, Form } from "@hashintel/ds-components";
+import { Button, Chip, Form } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { getKindLabel } from "../shared/value-display";
 import { ValueName } from "../shared/value-name";
 import { UsedInButton, UsedInRows } from "./shared/used-in";
 
@@ -20,6 +22,7 @@ const outputRow = css({
   "&:focus-within [data-flow-output]": { opacity: "1" },
 });
 const flowOutputToggle = css({ display: "flex" });
+const nameWithKind = css({ display: "flex", alignItems: "center", gap: "2" });
 /* The open rows' tiles line up under the output's name, past its type icon. */
 const openRows = css({ display: "block", paddingLeft: "3" });
 
@@ -27,16 +30,18 @@ const openRows = css({ display: "block", paddingLeft: "3" });
  * A value a step gives: its name and type, then "Used in" when steps use it, which opens a row per step.
  *
  * Given `flowOutput`, a star before "Used in" marks or unmarks the value as one of the flow's outputs, which show in
- * its runs' results.
+ * its runs' results. With `showsKind`, its type is also named in a chip after its name.
  */
 export const OutputField = ({
   name,
+  showsKind = false,
   shape,
   valueUses,
   flowOutput,
   onSelectStep,
 }: {
   name: string;
+  showsKind?: boolean;
   shape: { payloadKind: PayloadKind; array: boolean } | null;
   valueUses: ValueUse[];
   flowOutput?: { marked: boolean; onToggle: () => void };
@@ -50,7 +55,18 @@ export const OutputField = ({
       layout="inline"
       inputAlign="end"
       as="legend"
-      label={<ValueName name={name} shape={shape} />}
+      label={
+        showsKind && shape ? (
+          <span className={nameWithKind}>
+            <ValueName name={name} shape={shape} />
+            <Chip size="xs" variant="soft">
+              {upperFirst(getKindLabel(shape))}
+            </Chip>
+          </span>
+        ) : (
+          <ValueName name={name} shape={shape} />
+        )
+      }
       descriptionBottom={
         open &&
         valueUses.length > 0 && (
