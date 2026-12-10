@@ -269,6 +269,15 @@
               "type": "string"
             },
             "style": "simple"
+          },
+          "Request-Id": {
+            "description": "The ID of the request. Quote it when you ask about the request.",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "style": "simple"
           }
         }
       },
@@ -330,6 +339,15 @@
             "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
             "example": "\"actor\";q=500;w=50",
             "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "Request-Id": {
+            "description": "The ID of the request. Quote it when you ask about the request.",
+            "required": true,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             },
             "style": "simple"
@@ -397,6 +415,15 @@
               "type": "string"
             },
             "style": "simple"
+          },
+          "Request-Id": {
+            "description": "The ID of the request. Quote it when you ask about the request.",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "style": "simple"
           }
         }
       },
@@ -461,6 +488,15 @@
               "type": "string"
             },
             "style": "simple"
+          },
+          "Request-Id": {
+            "description": "The ID of the request. Quote it when you ask about the request.",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "style": "simple"
           }
         }
       },
@@ -522,6 +558,15 @@
             "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
             "required": true,
             "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "Request-Id": {
+            "description": "The ID of the request. Quote it when you ask about the request.",
+            "required": true,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             },
             "style": "simple"
@@ -600,6 +645,15 @@
             },
             "style": "simple"
           },
+          "Request-Id": {
+            "description": "The ID of the request. Quote it when you ask about the request.",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "style": "simple"
+          },
           "WWW-Authenticate": {
             "description": "The scheme to authenticate with: `Bearer`, with `realm=\"HASH\"`. A refused API token adds `error=\"invalid_token\"` and the problem's `detail` as `error_description`.",
             "required": true,
@@ -671,6 +725,15 @@
               "type": "string"
             },
             "style": "simple"
+          },
+          "Request-Id": {
+            "description": "The ID of the request. Quote it when you ask about the request.",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "style": "simple"
           }
         }
       },
@@ -732,6 +795,15 @@
             "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
             "example": "\"actor\";q=500;w=50",
             "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "Request-Id": {
+            "description": "The ID of the request. Quote it when you ask about the request.",
+            "required": true,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             },
             "style": "simple"
@@ -898,6 +970,15 @@
                 "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
                 "example": "\"actor\";q=500;w=50",
                 "schema": {
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "Request-Id": {
+                "description": "The ID of the request. Quote it when you ask about the request.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
                   "type": "string"
                 },
                 "style": "simple"

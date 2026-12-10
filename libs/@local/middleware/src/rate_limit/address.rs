@@ -37,11 +37,15 @@ impl FromStr for BucketKey {
     type Err = AddrParseError;
 
     fn from_str(address: &str) -> Result<Self, Self::Err> {
-        address
-            .parse::<IpAddr>()
-            .or_else(|_error| address.parse::<SocketAddr>().map(|address| address.ip()))
-            .map(Self::new)
+        parse(address).map(Self::new)
     }
+}
+
+/// Parses a bare address or an `address:port` pair.
+fn parse(address: &str) -> Result<IpAddr, AddrParseError> {
+    address
+        .parse::<IpAddr>()
+        .or_else(|_error| address.parse::<SocketAddr>().map(|address| address.ip()))
 }
 
 /// The outcome of resolving a request's client address, stored as a request extension.
@@ -56,21 +60,28 @@ pub(super) enum ResolvedClientAddress {
     Unresolved,
 }
 
-/// Why the configured header could not supply the address.
+/// Why the client address of a request cannot be read from its source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Fallback {
+pub enum UnreadableAddress {
+    /// The configured header is missing.
     HeaderMissing,
+    /// The configured header is not visible ASCII.
     HeaderNotAscii,
+    /// The configured header holds no address.
     Unparsable,
+    /// The router was served without the address of the connection.
+    NoConnection,
 }
 
-impl Fallback {
+impl UnreadableAddress {
     /// Returns the reason.
-    pub(super) const fn as_str(self) -> &'static str {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::HeaderMissing => "header_missing",
             Self::HeaderNotAscii => "header_not_ascii",
             Self::Unparsable => "unparsable",
+            Self::NoConnection => "no_connection",
         }
     }
 }
@@ -86,13 +97,23 @@ impl Fallback {
 pub(super) fn from_header<B>(
     request: &http::Request<B>,
     header: &HeaderName,
-) -> Result<BucketKey, Fallback> {
+) -> Result<BucketKey, UnreadableAddress> {
+    header_address(request, header).map(BucketKey::new)
+}
+
+/// Reads the address [`from_header`] keys a budget by, without keying it.
+pub(super) fn header_address<B>(
+    request: &http::Request<B>,
+    header: &HeaderName,
+) -> Result<IpAddr, UnreadableAddress> {
     let Some(value) = request.headers().get_all(header).iter().next_back() else {
-        return Err(Fallback::HeaderMissing);
+        return Err(UnreadableAddress::HeaderMissing);
     };
-    let value = value.to_str().map_err(|_error| Fallback::HeaderNotAscii)?;
+    let value = value
+        .to_str()
+        .map_err(|_error| UnreadableAddress::HeaderNotAscii)?;
     let last = value.rsplit_once(',').map_or(value, |(_, last)| last);
-    BucketKey::from_str(last.trim()).map_err(|_error| Fallback::Unparsable)
+    parse(last.trim()).map_err(|_error| UnreadableAddress::Unparsable)
 }
 
 /// Returns the address of the connection the request arrived on.
@@ -100,10 +121,15 @@ pub(super) fn from_header<B>(
 /// [`None`] when the router was served without [`ConnectInfo`], which leaves nothing to key a
 /// budget by.
 pub(super) fn peer<B>(request: &http::Request<B>) -> Option<BucketKey> {
+    peer_address(request).map(BucketKey::new)
+}
+
+/// Returns the address [`peer`] keys a budget by, without keying it.
+pub(super) fn peer_address<B>(request: &http::Request<B>) -> Option<IpAddr> {
     request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
-        .map(|ConnectInfo(address)| BucketKey::new(address.ip()))
+        .map(|ConnectInfo(address)| address.ip())
 }
 
 #[cfg(test)]
@@ -117,7 +143,7 @@ mod tests {
     use axum::{body::Body, extract::ConnectInfo};
     use http::{HeaderName, HeaderValue, Request};
 
-    use super::{BucketKey, Fallback, from_header, peer};
+    use super::{BucketKey, UnreadableAddress, from_header, peer};
     use crate::rate_limit::config::ClientIpSource;
 
     fn key(address: &str) -> BucketKey {
@@ -209,14 +235,14 @@ mod tests {
     fn unusable_headers_name_their_reason() {
         assert_matches!(
             from_header(&request(IpAddr::V4(Ipv4Addr::LOCALHOST)), forwarded_for()),
-            Err(Fallback::HeaderMissing)
+            Err(UnreadableAddress::HeaderMissing)
         );
         assert_matches!(
             from_header(
                 &with_header("x-forwarded-for", &["unknown"]),
                 forwarded_for()
             ),
-            Err(Fallback::Unparsable)
+            Err(UnreadableAddress::Unparsable)
         );
 
         let mut binary = request(IpAddr::V4(Ipv4Addr::LOCALHOST));
@@ -226,7 +252,7 @@ mod tests {
         );
         assert_matches!(
             from_header(&binary, forwarded_for()),
-            Err(Fallback::HeaderNotAscii)
+            Err(UnreadableAddress::HeaderNotAscii)
         );
     }
 
@@ -243,6 +269,61 @@ mod tests {
 
         let _: AddrParseError =
             BucketKey::from_str("unknown").expect_err("`unknown` should not parse as an address");
+    }
+
+    #[test]
+    fn client_address_is_whole() {
+        let request = with_header("x-forwarded-for", &["2001:db8:1:2:aaaa::1"]);
+
+        assert_eq!(
+            ClientIpSource::XForwardedFor.client_address(&request),
+            Ok("2001:db8:1:2:aaaa::1"
+                .parse()
+                .expect("the address should parse")),
+            "the address should keep the bits the budget key masks"
+        );
+    }
+
+    #[test]
+    fn client_address_v4_mapped() {
+        let request = with_header("cf-connecting-ip", &["::ffff:192.0.2.1"]);
+
+        assert_eq!(
+            ClientIpSource::CfConnectingIp.client_address(&request),
+            Ok(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1))),
+            "a v4-mapped address should be the IPv4 address it maps"
+        );
+    }
+
+    #[test]
+    fn client_address_header_missing() {
+        assert_eq!(
+            ClientIpSource::XForwardedFor
+                .client_address(&request(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)))),
+            Err(UnreadableAddress::HeaderMissing),
+            "the connection's address is the proxy's when a header is configured"
+        );
+    }
+
+    #[test]
+    fn client_address_header_unparsable() {
+        assert_eq!(
+            ClientIpSource::XForwardedFor
+                .client_address(&with_header("x-forwarded-for", &["unknown"])),
+            Err(UnreadableAddress::Unparsable),
+            "an unparsable header should give no address rather than the proxy's"
+        );
+    }
+
+    #[test]
+    fn client_address_connection() {
+        let peer = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+
+        assert_eq!(
+            ClientIpSource::ConnectInfo.client_address(&request(peer)),
+            Ok(peer),
+            "the connection source should give the connection's address"
+        );
     }
 
     #[test]

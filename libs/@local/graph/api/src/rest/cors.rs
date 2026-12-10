@@ -10,7 +10,7 @@ use http::{
 use tower_http::cors::{AllowCredentials, AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use url::Url;
 
-use super::Audience;
+use super::{Audience, request::REQUEST_ID};
 
 /// How long a browser may reuse the answer to a preflight request.
 const PREFLIGHT_MAX_AGE: Duration = Duration::from_hours(1);
@@ -104,6 +104,7 @@ impl CorsConfig {
                     HeaderName::from_static("ratelimit-policy"),
                     RETRY_AFTER,
                     WWW_AUTHENTICATE,
+                    REQUEST_ID.clone(),
                 ])
                 .max_age(PREFLIGHT_MAX_AGE),
         )

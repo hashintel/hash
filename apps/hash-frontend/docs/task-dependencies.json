@@ -107,6 +107,7 @@
         "hash-crypto",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authentication",
         "hash-graph-authorization",
         "hash-graph-embeddings",

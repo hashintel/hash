@@ -11,7 +11,7 @@ use aide::{
     transform::{TransformOpenApi, TransformOperation},
     util::iter_operations_mut,
 };
-use axum::{Router, response::Response};
+use axum::{Router, middleware::from_fn_with_state, response::Response};
 use hash_crypto::Secret;
 use hash_middleware::{
     authentication::{
@@ -28,7 +28,12 @@ use problematic::{ProblemDetails, ProblemVariant as _};
 use tower_http::{catch_panic::CatchPanicLayer, set_header::SetResponseHeaderLayer};
 use type_system::principal::actor::ActorId;
 
-use super::{Api, Audience, cors::CorsConfig, legacy};
+use super::{
+    Api, Audience,
+    cors::CorsConfig,
+    legacy,
+    request::{self, Capture, RequestMetrics},
+};
 
 /// The `Cache-Control` value of every response that does not set its own.
 ///
@@ -37,8 +42,8 @@ use super::{Api, Audience, cors::CorsConfig, legacy};
 const DEFAULT_CACHE_CONTROL: &str = "private, no-store";
 
 /// Documents the responses the authentication and rate-limit layers answer on every operation of
-/// an API challenging with `challenge`, and the default `Cache-Control` header and the
-/// `RateLimit-Policy` and `RateLimit` fields on every response.
+/// an API challenging with `challenge`, and the default `Cache-Control` header, the `Request-Id`
+/// header and the `RateLimit-Policy` and `RateLimit` fields on every response.
 pub(super) fn document(
     mut document: TransformOpenApi<'_>,
     challenge: Challenge,
@@ -56,6 +61,7 @@ pub(super) fn document(
                     })
                     .with(hash_middleware::rate_limit::document);
                 document_cache_control(operation);
+                document_request_id(operation);
             }
         }
     }
@@ -104,6 +110,39 @@ fn document_cache_control(operation: &mut Operation) {
     }
 }
 
+/// Documents the `Request-Id` header [`request::capture`] sets on every response of `operation`.
+fn document_request_id(operation: &mut Operation) {
+    let Some(responses) = &mut operation.responses else {
+        return;
+    };
+    for response in responses
+        .default
+        .iter_mut()
+        .chain(responses.responses.values_mut())
+        .filter_map(ReferenceOr::as_item_mut)
+    {
+        response.headers.insert(
+            "Request-Id".to_owned(),
+            ReferenceOr::Item(Header {
+                description: Some(
+                    "The ID of the request. Quote it when you ask about the request.".to_owned(),
+                ),
+                style: HeaderStyle::Simple,
+                required: true,
+                deprecated: None,
+                format: ParameterSchemaOrContent::Schema(SchemaObject {
+                    json_schema: schemars::json_schema!({"type": "string", "format": "uuid"}),
+                    example: None,
+                    external_docs: None,
+                }),
+                example: None,
+                examples: IndexMap::new(),
+                extensions: IndexMap::new(),
+            }),
+        );
+    }
+}
+
 /// Sets [`DEFAULT_CACHE_CONTROL`] on every response that carries no `Cache-Control` of its own.
 pub(super) fn default_cache_control() -> SetResponseHeaderLayer<HeaderValue> {
     SetResponseHeaderLayer::if_not_present(
@@ -137,6 +176,7 @@ pub(super) struct Middleware<P, I, L> {
     pub service_secret: Pin<Arc<Secret<str>>>,
     pub authentication_metrics: Arc<AuthenticationMetrics>,
     pub rate_limiters: Arc<RateLimiters>,
+    pub request_metrics: RequestMetrics,
     pub cors: CorsConfig,
 }
 
@@ -177,6 +217,10 @@ where
     /// response, rejections included. Every response that sets no `Cache-Control` of its own
     /// carries [`DEFAULT_CACHE_CONTROL`].
     ///
+    /// [`request::capture`] wraps all of this, so every response carries the ID of its request. On
+    /// the legacy routes, ahead of authentication, [`request::adopt`] answers a request presenting
+    /// the service secret with the ID it brings.
+    ///
     /// # Panics
     ///
     /// Panics if two groups serve the same path.
@@ -186,15 +230,20 @@ where
         apis: impl IntoIterator<Item = Api>,
         documentation: Router,
     ) -> Router {
-        let mut router = self.attach::<Option<ActorId>>(
-            legacy_routes,
-            &self.legacy_provider,
-            Some(Bootstrap {
-                routes: legacy::is_bootstrap_route,
-                service_secret: Pin::clone(&self.service_secret),
-            }),
-            Challenge::Service,
-        );
+        let mut router = self
+            .attach::<Option<ActorId>>(
+                legacy_routes,
+                &self.legacy_provider,
+                Some(Bootstrap {
+                    routes: legacy::is_bootstrap_route,
+                    service_secret: Pin::clone(&self.service_secret),
+                }),
+                Challenge::Service,
+            )
+            .layer(from_fn_with_state(
+                Pin::clone(&self.service_secret),
+                request::adopt,
+            ));
         let mut prefixes = Vec::new();
         for api in apis {
             prefixes.push((api.prefix, api.audience));
@@ -218,7 +267,15 @@ where
             Some(cors) => router.layer(cors),
             None => router,
         };
-        router.layer(default_cache_control())
+        router
+            .layer(default_cache_control())
+            .layer(from_fn_with_state(
+                Capture {
+                    client_ip_source: self.rate_limiters.client_ip_source(),
+                    metrics: self.request_metrics.clone(),
+                },
+                request::capture,
+            ))
     }
 
     /// Attaches authentication and the caller budget to `routes`.

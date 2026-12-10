@@ -43,6 +43,7 @@ use crate::rest::{
     credentials::{API_TOKEN, Actor, AdmitsAnonymous, Credentials, MaybeActor},
     middleware::Middleware,
     openapi,
+    request::RequestMetrics,
     routing::{self, Route, Routes},
 };
 
@@ -193,6 +194,7 @@ fn caller_router<C: Credentials>(
         service_secret: Secret::from_string(SERVICE_SECRET.to_owned()).to_arc(),
         authentication_metrics: Arc::new(AuthenticationMetrics::new(&meter)),
         rate_limiters: RateLimiters::start(&config, &meter),
+        request_metrics: RequestMetrics::new(&meter),
         cors: CorsConfig::default(),
     };
     (

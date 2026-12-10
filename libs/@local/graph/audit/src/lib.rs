@@ -10,6 +10,7 @@ mod action;
 mod actor;
 mod context;
 mod event;
+mod request;
 mod target;
 
 #[cfg(test)]
@@ -20,5 +21,6 @@ pub use self::{
     actor::AuditActor,
     context::{AuditContext, TraceId},
     event::{AuditEvent, AuditEventId, Outcome},
+    request::{ClientRequest, RequestId},
     target::{Target, TargetId, TargetKind},
 };

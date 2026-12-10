@@ -30,7 +30,9 @@ use super::{
     documentation,
     legacy::{self, ApiConfig, QueryLogger, RestApiStore, entity::ClusteringContext},
     middleware::{self, Middleware},
-    probe, rate_limit, telemetry,
+    probe, rate_limit,
+    request::RequestMetrics,
+    telemetry,
 };
 
 pub struct Dependencies<S> {
@@ -93,6 +95,7 @@ where
         service_secret: dependencies.service_secret,
         authentication_metrics: Arc::new(AuthenticationMetrics::new(&dependencies.meter)),
         rate_limiters: RateLimiters::start(&rate_limit_config, &dependencies.meter),
+        request_metrics: RequestMetrics::new(&dependencies.meter),
         cors: dependencies.cors,
     };
 
