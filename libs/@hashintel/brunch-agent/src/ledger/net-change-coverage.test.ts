@@ -9,14 +9,17 @@ import {
   unexplainedChangesOf,
 } from "./net-change-coverage";
 
-import type { RecordedNetChange } from "../petrinaut/recorded-net-changes";
+import type {
+  RecordedNetChange,
+  RecordedNetElement,
+} from "../petrinaut/recorded-net-changes";
 import type { NetElementAddress } from "./construction/reflections";
 import type { ReflectionRecord } from "./projection/records";
 
 const turns = ["user-1", "user-2", "user-3"];
 const turn = (id: string) => ({ id, excerpt: id });
 const changed = (
-  element: NetElementAddress,
+  element: RecordedNetElement,
   turnId: string,
   extra: Partial<RecordedNetChange> = {},
 ): RecordedNetChange => ({
