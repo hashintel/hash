@@ -17,6 +17,7 @@ import type { ClayIntegration } from "@local/hash-isomorphic-utils/system-types/
 /** Clay routine IDs stored on a user's connection, keyed by the enrichment action they serve. */
 export type ClayRoutineIds = {
   enrichCompany?: string;
+  enrichPerson?: string;
 };
 
 /** What Vault holds for a user's connection to Clay. */
@@ -55,10 +56,11 @@ const readRoutineIds = (value: unknown): ClayRoutineIds => {
   const record = value as Record<string, unknown>;
   const routineIds: ClayRoutineIds = {};
 
-  if (typeof record.enrichCompany === "string") {
-    const trimmed = record.enrichCompany.trim();
-    if (trimmed) {
-      routineIds.enrichCompany = trimmed;
+  for (const key of ["enrichCompany", "enrichPerson"] as const) {
+    const routineId = record[key];
+
+    if (typeof routineId === "string" && routineId.trim()) {
+      routineIds[key] = routineId.trim();
     }
   }
 

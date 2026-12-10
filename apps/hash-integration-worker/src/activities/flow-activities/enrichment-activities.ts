@@ -1,4 +1,5 @@
 import { createEnrichCompanyAction } from "./enrichment-activities/enrich-company-action.js";
+import { createEnrichPersonAction } from "./enrichment-activities/enrich-person-action.js";
 
 import type { EnrichmentProviderServices } from "./enrichment-activities/shared/enrichment-provider.js";
 
@@ -13,4 +14,8 @@ export const createEnrichmentActivities = (
    * Looks a company up by its domain or LinkedIn URL.
    */
   enrichCompanyAction: createEnrichCompanyAction(services),
+  /**
+   * Looks a person up by their email, their LinkedIn URL, or both.
+   */
+  enrichPersonAction: createEnrichPersonAction(services),
 });

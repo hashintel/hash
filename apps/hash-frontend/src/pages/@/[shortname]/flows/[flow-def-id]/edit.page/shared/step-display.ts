@@ -142,6 +142,13 @@ const listedActions: ListedAction[] = [
     icon: "microscope",
   },
   {
+    actionDefinitionId: "enrichPerson",
+    label: "Enrich person",
+    description: "Look a person up by their email or LinkedIn URL",
+    groupId: "research",
+    icon: "user",
+  },
+  {
     actionDefinitionId: "queryEntities",
     label: "Find entities",
     description: "Search one or more entity types, with conditions",

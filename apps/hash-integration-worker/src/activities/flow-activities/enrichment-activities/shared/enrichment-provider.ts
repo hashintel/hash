@@ -4,9 +4,11 @@
  */
 import {
   buildEnrichCompanyInputs,
+  buildEnrichPersonInputs,
   ClayRequestError,
   createClayClient,
   parseEnrichCompanyResult,
+  parseEnrichPersonResult,
 } from "@local/hash-backend-utils/integrations/clay";
 import { getClayConnection } from "@local/hash-backend-utils/integrations/clay-integration";
 import { isValidClayRoutineId } from "@local/hash-isomorphic-utils/clay-integration";
@@ -51,6 +53,26 @@ export type EnrichedCompany = {
   founded?: number;
 };
 
+/** What is known about a person. Each field is absent if the provider didn't return it. */
+export type EnrichedPerson = {
+  name?: string;
+  /** The title of the person's current role. */
+  title?: string;
+  /** The tagline the person gives themselves, which isn't necessarily their current role. */
+  headline?: string;
+  linkedInUrl?: string;
+  /** The name of the company of the person's current role. */
+  companyName?: string;
+  /** The domain of the company of the person's current role. */
+  companyDomain?: string;
+};
+
+/** Who to look a person up by: at least one of the two. */
+export type PersonIdentifiers = {
+  email?: string;
+  linkedInUrl?: string;
+};
+
 /** A run has one item, as each step looks up one record. */
 const itemId = "item";
 
@@ -93,7 +115,7 @@ const connect = async ({
   if (!connection) {
     throw new EnrichmentError(
       "notConfigured",
-      "The user this flow runs as hasn't connected Clay. Once the Clay integration is enabled for their account, they can add their Clay API key and routine ID under Settings > Integrations.",
+      "The user this flow runs as hasn't connected Clay. Once the Clay integration is enabled for their account, they can add their Clay API key and routine IDs under Settings > Integrations.",
     );
   }
 
@@ -221,4 +243,19 @@ export const createCompanyEnrichment = createRoutineLookup<
   buildInputs: buildEnrichCompanyInputs,
   /* A `ClayCompany` has the same fields as an `EnrichedCompany`. */
   parseResult: parseEnrichCompanyResult,
+});
+
+/**
+ * Makes a user's lookup of a person by their email, their LinkedIn URL, or both, with their Clay Enrich person
+ * routine. Their title and company are those of a role Clay reports as current, and absent otherwise.
+ */
+export const createPersonEnrichment = createRoutineLookup<
+  PersonIdentifiers,
+  EnrichedPerson
+>({
+  routineKey: "enrichPerson",
+  routineLabel: "Enrich person",
+  buildInputs: buildEnrichPersonInputs,
+  /* A `ClayPerson` has the same fields as an `EnrichedPerson`. */
+  parseResult: parseEnrichPersonResult,
 });

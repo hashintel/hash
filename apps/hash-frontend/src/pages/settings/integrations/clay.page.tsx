@@ -14,7 +14,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { TextField } from "@hashintel/design-system";
 import {
   clayConnectionPath,
-  invalidClayRoutineIdMessage,
+  clayRoutineLabels,
+  getInvalidClayRoutineIdMessage,
   isValidClayRoutineId,
 } from "@local/hash-isomorphic-utils/clay-integration";
 import { apiOrigin } from "@local/hash-isomorphic-utils/environment";
@@ -28,6 +29,7 @@ import { SettingsPageContainer } from "../shared/settings-page-container";
 import type { NextPageWithLayout } from "../../../shared/layout";
 import type {
   ClayConnectionResponse,
+  ClayRoutineField,
   ConnectClayRequest,
   ConnectClayResponse,
   DisconnectClayResponse,
@@ -66,6 +68,23 @@ type ClayConnectionSettings = Exclude<
   { error: string }
 >;
 
+const routineFields = Object.keys(clayRoutineLabels) as ClayRoutineField[];
+
+type RoutineIds = Record<ClayRoutineField, string>;
+
+/** The routine IDs saved on the connection, as the form shows them. */
+const savedRoutineIdsOf = (
+  settings: ClayConnectionSettings | "loading" | "failed" | null,
+): RoutineIds => {
+  const connection =
+    typeof settings === "object" && settings?.connected ? settings : null;
+
+  return {
+    enrichCompanyRoutineId: connection?.enrichCompanyRoutineId ?? "",
+    enrichPersonRoutineId: connection?.enrichPersonRoutineId ?? "",
+  };
+};
+
 /** The user's saved Clay connection, without its API key, or `null` if it couldn't be read. */
 const fetchClayConnection =
   async (): Promise<ClayConnectionSettings | null> => {
@@ -90,15 +109,15 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
   >("loading");
 
   const [apiKey, setApiKey] = useState("");
-  const [enrichCompanyRoutineId, setEnrichCompanyRoutineId] = useState("");
+  const [routineIds, setRoutineIds] = useState<RoutineIds>(
+    savedRoutineIdsOf(null),
+  );
 
   const loadSettings = useCallback(async () => {
     const loaded = await fetchClayConnection();
 
     setSettings(loaded ?? "failed");
-    setEnrichCompanyRoutineId(
-      loaded?.connected ? (loaded.enrichCompanyRoutineId ?? "") : "",
-    );
+    setRoutineIds(savedRoutineIdsOf(loaded));
   }, []);
 
   useEffect(() => {
@@ -109,14 +128,12 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
 
   const loading = settings === "loading";
   const connected = typeof settings === "object" && settings.connected;
-  const savedRoutineId =
-    typeof settings === "object" && settings.connected
-      ? settings.enrichCompanyRoutineId
-      : null;
+  const savedRoutineIds = savedRoutineIdsOf(settings);
 
-  const routineIdChanged =
-    enrichCompanyRoutineId.trim() !== (savedRoutineId ?? "");
-  const isDirty = apiKey.trim() !== "" || routineIdChanged;
+  const changedRoutineFields = routineFields.filter(
+    (field) => routineIds[field].trim() !== savedRoutineIds[field],
+  );
+  const isDirty = apiKey.trim() !== "" || changedRoutineFields.length > 0;
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
@@ -133,25 +150,26 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
     }
 
     const trimmedApiKey = apiKey.trim();
-    const trimmedRoutineId = enrichCompanyRoutineId.trim();
 
     if (!connected && !trimmedApiKey) {
       setErrorMessage("Please enter your Clay API key.");
       return;
     }
 
-    if (!connected && !trimmedRoutineId) {
-      setErrorMessage("Please enter your Clay Enrich company routine ID.");
+    if (routineFields.every((field) => !routineIds[field].trim())) {
+      setErrorMessage(
+        "Please enter at least one routine ID: the one for each kind of step you use.",
+      );
       return;
     }
 
-    if (connected && !trimmedRoutineId) {
-      setErrorMessage("Please enter your Clay Enrich company routine ID.");
-      return;
-    }
+    const invalidField = routineFields.find((field) => {
+      const routineId = routineIds[field].trim();
+      return routineId && !isValidClayRoutineId(routineId);
+    });
 
-    if (trimmedRoutineId && !isValidClayRoutineId(trimmedRoutineId)) {
-      setErrorMessage(invalidClayRoutineIdMessage);
+    if (invalidField) {
+      setErrorMessage(getInvalidClayRoutineIdMessage(invalidField));
       return;
     }
 
@@ -160,11 +178,15 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
     setConnecting(true);
 
     try {
+      /* An emptied routine ID is sent empty, which removes it. */
       const payload: ConnectClayRequest = {
         ...(trimmedApiKey ? { apiKey: trimmedApiKey } : {}),
-        ...(routineIdChanged
-          ? { enrichCompanyRoutineId: trimmedRoutineId }
-          : {}),
+        ...Object.fromEntries(
+          changedRoutineFields.map((field) => [
+            field,
+            routineIds[field].trim(),
+          ]),
+        ),
       };
       const failure = await changeClayConnection(payload);
 
@@ -226,7 +248,7 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
             Clay
           </>
         }
-        subHeading="Enrich companies in flows using your Clay account"
+        subHeading="Enrich companies and people in flows using your Clay account"
         sectionLabel={
           !enabled || typeof settings !== "object"
             ? undefined
@@ -287,7 +309,9 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
             >
               {connected
                 ? "Lookups use your Clay credits. Your saved API key isn't shown; leave it blank to keep it."
-                : "Lookups run on your Clay account and use your Clay credits."}
+                : "Lookups run on your Clay account and use your Clay credits."}{" "}
+              Add the routine ID for each kind of step you use, from your Clay
+              workspace, including the function: prefix.
             </Typography>
             <Stack gap={2.5} mb={2.5} maxWidth={480}>
               <TextField
@@ -308,19 +332,23 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
                 value={apiKey}
                 onChange={({ target }) => setApiKey(target.value)}
               />
-              <TextField
-                fullWidth
-                type="text"
-                autoComplete="off"
-                label="Enrich company routine ID"
-                placeholder="function:t_..."
-                helperText="From your Clay workspace, including the function: prefix."
-
-                value={enrichCompanyRoutineId}
-                onChange={({ target }) =>
-                  setEnrichCompanyRoutineId(target.value)
-                }
-              />
+              {routineFields.map((field) => (
+                <TextField
+                  key={field}
+                  fullWidth
+                  type="text"
+                  autoComplete="off"
+                  label={`${clayRoutineLabels[field]} routine ID`}
+                  placeholder="function:t_..."
+                  value={routineIds[field]}
+                  onChange={({ target }) =>
+                    setRoutineIds((current) => ({
+                      ...current,
+                      [field]: target.value,
+                    }))
+                  }
+                />
+              ))}
             </Stack>
             <Stack direction="row" spacing={2}>
               <Button
@@ -337,7 +365,7 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
                   disabled={!isDirty || connecting}
                   onClick={() => {
                     setApiKey("");
-                    setEnrichCompanyRoutineId(savedRoutineId ?? "");
+                    setRoutineIds(savedRoutineIds);
                     setErrorMessage(null);
                   }}
                 >

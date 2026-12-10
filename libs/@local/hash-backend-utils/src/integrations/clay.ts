@@ -12,3 +12,8 @@ export {
   type ClayCompany,
   parseEnrichCompanyResult,
 } from "./clay/enrich-company.js";
+export {
+  buildEnrichPersonInputs,
+  type ClayPerson,
+  parseEnrichPersonResult,
+} from "./clay/enrich-person.js";
