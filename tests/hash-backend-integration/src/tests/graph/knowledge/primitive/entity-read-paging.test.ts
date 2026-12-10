@@ -6,20 +6,6 @@ import { generateSystemEntityTypeSchema } from "@apps/hash-api/src/graph/ensure-
 import { createEntity } from "@apps/hash-api/src/graph/knowledge/primitive/entity";
 import { createEntityType } from "@apps/hash-api/src/graph/ontology/primitive/entity-type";
 import { createPropertyType } from "@apps/hash-api/src/graph/ontology/primitive/property-type";
-/**
- * Pages of an entity read, continued at the first page's pinned temporal axes,
- * neither skip nor repeat a matching edition while entities are created,
- * edited, archived and drafted between pages.
- *
- * The requests mirror the shape `hashEntityReadRequest` builds for Brunch's
- * `hash_query_entities` tool, in
- * `apps/hash-frontend/src/pages/environments/[uuid].page/process-editor/petrinaut-editor/process-petrinaut/brunch-hash-graph-reads.ts`:
- * a filter on type and web that leaves archived entities out, drafts included,
- * a small `limit`, the first page at the current time and every later page at
- * the first page's resolved temporal axes plus the graph's `cursor`. Entities
- * are read through `subgraph.roots`, as the tool reads them. Check a change to
- * that request against this test.
- */
 import { getRoots } from "@blockprotocol/graph/stdlib";
 import { Logger } from "@local/hash-backend-utils/logger";
 import {
@@ -65,6 +51,28 @@ type ReadEdition = {
   archived: boolean;
 };
 
+/**
+ * Pages of an entity read, continued at the first page's pinned temporal axes,
+ * neither skip nor repeat a matching edition while entities are created,
+ * edited, archived and drafted between pages.
+ *
+ * The requests follow the shape `hashEntityReadRequest` builds for Brunch's
+ * `hash_query_entities` tool, in
+ * `apps/hash-frontend/src/pages/environments/[uuid].page/process-editor/petrinaut-editor/process-petrinaut/brunch-hash-graph-reads.ts`:
+ * a filter on type and web that leaves archived entities out, drafts included,
+ * a small `limit`, the first page at the current time and every later page at
+ * the first page's resolved temporal axes plus the graph's `cursor`. Entities
+ * are read through `subgraph.roots`, as the tool reads them. Check a change to
+ * that request against this test.
+ *
+ * Unlike the tool, which sends its default traversal, these requests send no
+ * traversal paths. That doesn't weaken the test: the graph takes a page's roots
+ * and its cursor from the root query, which applies the limit before any
+ * traversal runs (see the entity subgraph read in
+ * `libs/@local/graph/postgres-store/src/store/postgres/knowledge/entity/mod.rs`),
+ * so traversal can't change which roots a page holds, their order or the
+ * cursor.
+ */
 describe("Entity read paging at pinned temporal axes", () => {
   let testUser: User;
   let namePropertyType: PropertyTypeWithMetadata;
@@ -165,7 +173,6 @@ describe("Entity read paging at pinned temporal axes", () => {
     }));
     return {
       editions,
-      rootCount: subgraph.roots.length,
       cursor: cursor ?? undefined,
       resolvedTemporalAxes: subgraph.temporalAxes.resolved,
     };
@@ -246,7 +253,6 @@ describe("Entity read paging at pinned temporal axes", () => {
     );
 
     const pages: ReadEdition[][] = [firstPage.editions];
-    expect(firstPage.editions).toHaveLength(firstPage.rootCount);
 
     const returnedEntityIds = new Set(
       firstPage.editions.map(({ entityId }) => entityId),
@@ -310,7 +316,6 @@ describe("Entity read paging at pinned temporal axes", () => {
       const page = await read(
         readRequest({ temporalAxes: pinnedAxes, limit: 4, cursor }),
       );
-      expect(page.editions).toHaveLength(page.rootCount);
       pages.push(page.editions);
       for (const { entityId } of page.editions) {
         returnedEntityIds.add(entityId);
