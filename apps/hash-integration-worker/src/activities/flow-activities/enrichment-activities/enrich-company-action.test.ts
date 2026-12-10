@@ -2,16 +2,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StatusCode } from "@local/status";
 
-import { enrichCompanyAction } from "./enrich-company-action.js";
-import { companyEnrichment } from "./shared/enrichment-provider.js";
+import { createEnrichCompanyAction } from "./enrich-company-action.js";
+import { createCompanyEnrichment } from "./shared/enrichment-provider.js";
 import { EnrichmentError } from "./shared/run-enrichment.js";
 
-import type { EnrichedCompany } from "./shared/enrichment-provider.js";
+import type {
+  EnrichedCompany,
+  EnrichmentProviderServices,
+} from "./shared/enrichment-provider.js";
 import type { EnrichmentRunState } from "./shared/run-enrichment.js";
 import type { StepInput } from "@local/hash-isomorphic-utils/flows/types";
 
+type CompanyLookup = ReturnType<typeof createCompanyEnrichment>;
+
+const { start, getRunState } = vi.hoisted(() => ({
+  start: vi.fn<CompanyLookup["start"]>(),
+  getRunState: vi.fn<CompanyLookup["getRunState"]>(),
+}));
+
 vi.mock("./shared/enrichment-provider.js", () => ({
-  companyEnrichment: { start: vi.fn(), getRunState: vi.fn() },
+  createCompanyEnrichment: vi.fn(() => ({ start, getRunState })),
+}));
+
+vi.mock("../shared/get-integration-flow-context.js", () => ({
+  getFlowContext: () =>
+    Promise.resolve({ userAuthentication: { actorId: "flow-user" } }),
 }));
 
 const currentContext = vi.hoisted(() => vi.fn());
@@ -20,8 +35,12 @@ vi.mock("@temporalio/activity", () => ({
   Context: { current: currentContext },
 }));
 
-const start = vi.mocked(companyEnrichment.start);
-const getRunState = vi.mocked(companyEnrichment.getRunState);
+const services = {
+  graphApiClient: {},
+  vaultClient: undefined,
+} as EnrichmentProviderServices;
+
+const enrichCompanyAction = createEnrichCompanyAction(services);
 
 /** What the activity did, in order. */
 let events: unknown[];
@@ -122,6 +141,17 @@ describe("enrichCompanyAction", () => {
       ["poll", "run-1"],
       ["heartbeat", details],
     ]);
+  });
+
+  it("looks the company up for the user the flow runs as", async () => {
+    runReports({ status: "notFound" });
+
+    await run();
+
+    const [owner] = vi.mocked(createCompanyEnrichment).mock.lastCall!;
+
+    expect(owner).toMatchObject(services);
+    await expect(owner.getUserAccountId()).resolves.toBe("flow-user");
   });
 
   it("succeeds with found false and no other output when nothing matches", async () => {
@@ -304,18 +334,17 @@ describe("enrichCompanyAction", () => {
     },
   );
 
-  it("fails with the worker's missing setting when it isn't set up", async () => {
+  it("fails with the configuration error when the connection isn't set up", async () => {
     start.mockRejectedValue(
       new EnrichmentError(
         "notConfigured",
-        "This HASH instance isn't set up to enrich companies: its integration worker needs CLAY_API_KEY.",
+        "The user this flow runs as hasn't connected Clay.",
       ),
     );
 
     await expect(run()).resolves.toEqual({
       code: StatusCode.FailedPrecondition,
-      message:
-        "This HASH instance isn't set up to enrich companies: its integration worker needs CLAY_API_KEY.",
+      message: "The user this flow runs as hasn't connected Clay.",
       contents: [],
     });
     expect(heartbeat).not.toHaveBeenCalled();

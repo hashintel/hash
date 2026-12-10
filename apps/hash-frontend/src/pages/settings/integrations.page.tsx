@@ -11,14 +11,18 @@ import { useHashInstance } from "../../components/hooks/use-hash-instance";
 import { extractWebId } from "../../lib/user-and-org";
 import { Button } from "../../shared/ui/button";
 import { getSettingsLayout } from "../shared/settings-layout";
+import { useEnabledFeatureFlags } from "../shared/use-enabled-feature-flags";
 import { WorkspaceContext } from "../shared/workspace-context";
 import { IntegrationIconTile } from "./integrations.page/integration-icon-tile";
+import { useClayIntegration } from "./integrations/shared/use-clay-integration";
 import { UserConnectedIntegrations } from "./integrations/user-connected-integrations";
 import { SettingsPageContainer } from "./shared/settings-page-container";
 
 import type { EnabledIntegrations } from "../../graphql/api-types.gen";
 import type { NextPageWithLayout } from "../../shared/layout";
+import type { UserConnectedIntegration } from "./integrations/user-connected-integrations";
 import type { WebId } from "@blockprotocol/type-system";
+import type { FeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 import type { FunctionComponent, ReactNode } from "react";
 
 type IntegrationCardProps = {
@@ -26,6 +30,8 @@ type IntegrationCardProps = {
   name: string;
   description: ReactNode;
   isConnectable?: boolean;
+  /** Whether the user has connected it already, in which case its page manages the connection. */
+  isConnected?: boolean;
 };
 
 const IntegrationCard = ({
@@ -33,6 +39,7 @@ const IntegrationCard = ({
   name,
   description,
   isConnectable,
+  isConnected,
 }: IntegrationCardProps) => {
   return (
     <Paper
@@ -53,11 +60,13 @@ const IntegrationCard = ({
         <IntegrationIconTile name={name} />
         <Button
           openInNewTab={!isConnectable}
-          variant={isConnectable ? "primary" : "tertiary"}
+          variant={
+            isConnectable ? (isConnected ? "secondary" : "primary") : "tertiary"
+          }
           size="xs"
           href={href}
         >
-          {isConnectable ? "Connect" : "Contact us"}
+          {isConnectable ? (isConnected ? "Manage" : "Connect") : "Contact us"}
         </Button>
       </Box>
       <Typography>
@@ -68,20 +77,47 @@ const IntegrationCard = ({
   );
 };
 
+type DisplayedIntegration = Pick<
+  Integration,
+  "availability" | "summaryHtml"
+> & {
+  name: string;
+};
+
 /**
- * Catalog integrations that a user can connect from this page, keyed by their
- * catalog name. An integration is connectable when its `enabledKey` is enabled
- * on the HASH instance.
+ * Integrations that the published catalog doesn't list yet, each shown only to the users who can connect it.
+ *
+ * @todo add Clay to `@hashintel/integrations-catalog`, with its icon, and remove it from here
+ */
+const uncataloguedIntegrations: DisplayedIntegration[] = [
+  {
+    name: "Clay",
+    summaryHtml:
+      "Company data for the enrichment steps of your flows, from your own Clay account",
+    availability: "Available",
+  },
+];
+
+/**
+ * Integrations that a user can connect from this page, keyed by their name. An integration is connectable when
+ * what it is `enabledBy` is on: a key of the HASH instance's enabled integrations, or a feature flag of the user's.
  */
 const connectableIntegrationsByName: Partial<
   Record<
-    Integration["name"],
+    string,
     {
-      enabledKey: keyof Omit<EnabledIntegrations, "__typename">;
+      enabledBy:
+        | { instanceKey: keyof Omit<EnabledIntegrations, "__typename"> }
+        | { featureFlag: FeatureFlag };
       getConnectHref: (params: { webId: WebId }) => string;
     }
   >
-> = {};
+> = {
+  Clay: {
+    enabledBy: { featureFlag: "clayIntegration" },
+    getConnectHref: () => "/settings/integrations/clay",
+  },
+};
 
 const availabilityRank: Record<Integration["availability"], number> = {
   Available: 0,
@@ -89,21 +125,38 @@ const availabilityRank: Record<Integration["availability"], number> = {
   "On Request": 2,
 };
 
-const AddNewIntegrations: FunctionComponent = () => {
+const AddNewIntegrations: FunctionComponent<{
+  /** The names of the integrations the user has connected. */
+  connectedIntegrationNames: string[];
+}> = ({ connectedIntegrationNames }) => {
   const { activeWorkspace } = useContext(WorkspaceContext);
   const { enabledIntegrations } = useHashInstance();
+  const enabledFeatureFlags = useEnabledFeatureFlags();
 
   const cards = useMemo(() => {
     if (!activeWorkspace) {
       return null;
     }
 
-    const isConnectable = (integration: Integration) => {
-      const connectable = connectableIntegrationsByName[integration.name];
-      return connectable ? enabledIntegrations[connectable.enabledKey] : false;
+    const isConnectable = (integration: DisplayedIntegration) => {
+      const enabledBy =
+        connectableIntegrationsByName[integration.name]?.enabledBy;
+
+      if (!enabledBy) {
+        return false;
+      }
+
+      return "featureFlag" in enabledBy
+        ? enabledFeatureFlags[enabledBy.featureFlag]
+        : enabledIntegrations[enabledBy.instanceKey];
     };
 
-    const sortedIntegrations = [...allIntegrations].sort((a, b) => {
+    const displayedIntegrations: DisplayedIntegration[] = [
+      ...allIntegrations,
+      ...uncataloguedIntegrations.filter(isConnectable),
+    ];
+
+    const sortedIntegrations = displayedIntegrations.sort((a, b) => {
       // Integrations the user can connect right now always sit at the top.
       const connectableDifference =
         Number(isConnectable(b)) - Number(isConnectable(a));
@@ -139,6 +192,7 @@ const AddNewIntegrations: FunctionComponent = () => {
           key={integration.name}
           href={href}
           isConnectable={isEnabledForUser}
+          isConnected={connectedIntegrationNames.includes(integration.name)}
           name={integration.name}
           description={
             <span
@@ -155,7 +209,12 @@ const AddNewIntegrations: FunctionComponent = () => {
         />
       );
     });
-  }, [activeWorkspace, enabledIntegrations]);
+  }, [
+    activeWorkspace,
+    connectedIntegrationNames,
+    enabledFeatureFlags,
+    enabledIntegrations,
+  ]);
 
   if (!activeWorkspace) {
     return <>Loading workspace...</>;
@@ -180,6 +239,29 @@ const AddNewIntegrations: FunctionComponent = () => {
 };
 
 const IntegrationsPage: NextPageWithLayout = () => {
+  const { integrationEntityId: clayIntegrationEntityId } = useClayIntegration();
+
+  const connectedIntegrations = useMemo<UserConnectedIntegration[]>(
+    () =>
+      clayIntegrationEntityId
+        ? [
+            {
+              entityId: clayIntegrationEntityId,
+              integrationName: "Clay",
+              integrationSlug: "clay",
+              sourceResource: { name: "API key" },
+              syncedWebNames: [],
+            },
+          ]
+        : [],
+    [clayIntegrationEntityId],
+  );
+
+  const connectedIntegrationNames = useMemo(
+    () => connectedIntegrations.map(({ integrationName }) => integrationName),
+    [connectedIntegrations],
+  );
+
   return (
     <SettingsPageContainer
       heading="Integrations"
@@ -187,8 +269,10 @@ const IntegrationsPage: NextPageWithLayout = () => {
       disableContentWrapper
     >
       <Stack gap={6}>
-        <AddNewIntegrations />
-        <UserConnectedIntegrations integrations={[]} />
+        <AddNewIntegrations
+          connectedIntegrationNames={connectedIntegrationNames}
+        />
+        <UserConnectedIntegrations integrations={connectedIntegrations} />
       </Stack>
     </SettingsPageContainer>
   );

@@ -16,5 +16,5 @@ The service uses the following environment variables:
 - `HASH_VAULT_PORT`: The port that the Vault server is running on, e.g. `8200`
 - `HASH_VAULT_ROOT_TOKEN`: The token to authenticate with the Vault server. If not present, login via AWS IAM is attempted instead.
 - `HASH_VAULT_MOUNT_PATH`: The mount path for the KV secrets engine, e.g. `secret`.
-- `CLAY_API_KEY`: A [Clay](https://www.clay.com) API key, for the **Enrich company** flow step. Without it, that step fails and everything else runs as usual.
-- `CLAY_ENRICH_COMPANY_ROUTINE_ID`: The ID of Clay's Enrich Company routine in the key's workspace, with its `function:` prefix. Needed by the same step.
+
+The **Enrich company** step uses the [Clay](https://www.clay.com) API key and workspace routine ID (`function:t_...`) that the user a flow runs as connected under Settings > Integrations. The worker reads them from Vault, so it needs the `HASH_VAULT_*` variables.

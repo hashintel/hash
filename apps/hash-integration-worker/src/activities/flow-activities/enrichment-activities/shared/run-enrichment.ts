@@ -1,5 +1,6 @@
 import { Context } from "@temporalio/activity";
 
+import { stringifyError } from "@local/hash-isomorphic-utils/stringify-error";
 import { StatusCode } from "@local/status";
 
 import type { Status } from "@local/status";
@@ -143,6 +144,9 @@ export const runEnrichment = async <Input, Result, Output>({
       const outcome =
         error instanceof EnrichmentError ? error.outcome : "unknown";
       const reason = error instanceof Error ? error.message : String(error);
+
+      /* The status shows only the message; the error's cause is for the worker's logs. */
+      context.log.warn(`Couldn't start the lookup: ${stringifyError(error)}`);
 
       switch (outcome) {
         case "notConfigured":

@@ -1,11 +1,16 @@
-import { enrichCompanyAction } from "./enrichment-activities/enrich-company-action.js";
+import { createEnrichCompanyAction } from "./enrichment-activities/enrich-company-action.js";
+
+import type { EnrichmentProviderServices } from "./enrichment-activities/shared/enrichment-provider.js";
 
 /**
- * Creates the flow action activities that look records up with a paid enrichment provider.
+ * Creates the flow action activities that look records up with a paid enrichment provider, which the user a flow runs
+ * as connects to under Settings > Integrations.
  */
-export const createEnrichmentActivities = () => ({
+export const createEnrichmentActivities = (
+  services: EnrichmentProviderServices,
+) => ({
   /**
    * Looks a company up by its domain or LinkedIn URL.
    */
-  enrichCompanyAction,
+  enrichCompanyAction: createEnrichCompanyAction(services),
 });
