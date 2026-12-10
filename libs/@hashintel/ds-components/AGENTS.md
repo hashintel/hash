@@ -82,12 +82,12 @@ With `strictTokens: true`, you must use the exact token names:
 | Token Type       | ❌ Invalid               | ✅ Valid                                     |
 | ---------------- | ------------------------ | -------------------------------------------- |
 | Spacing          | `spacing.4`, `default.4` | `"4"`, `"2"`, `"0.5"`                        |
-| Radii            | `radius.2`, `md.2`       | `sm`, `md`, `lg`, `full`                     |
+| Radii            | `radius.2`, `md.2`       | `sm`, `md`, `lg`, `xl`, `full`               |
 | FontSize         | `size.textsm`            | `xxs`, `xs`, `sm`, `base`, `lg`, `xl`, `2xl` |
 | LineHeight       | `leading.none.textsm`    | `none.text-sm`, `normal.text-base`           |
 | Arbitrary values | `64px`                   | `[64px]`                                     |
 
-Spacing and radii are the standard Panda scales, runtime-scaled via `--density-factor` and `--roundness-factor` (see `src/preset/tokens.ts`).
+Spacing is the standard Panda scale, runtime-scaled via `--density-factor`. Radii are scaled via `--roundness-factor` and use the Panda names with their own values (see `src/preset/tokens.ts`): `xs` 2px, `sm` 4px, `md` 6px, `lg` 8px, `xl` 10px, `2xl` 12px, `3xl` 16px, `4xl` 24px, `full`. From `xl` up each name is one step smaller than Panda's, and the Figma radius collection names the same values differently (`lg-xl` 10px, `xl` 12px, `2xl` 16px, `3xl` 24px).
 
 Token types for stories and public token access should come from `@hashintel/ds-helpers/tokens`.
 
@@ -277,14 +277,14 @@ Next.js), where hooks, inline functions, and property access through client
 references are all illegal — the pipeline restructures the pages accordingly
 and fails the build on violations:
 
-- `build:docs-demos` (pre-tsup) extracts every module-level export except
+- `build:docs-demos` (pre-tsdown) extracts every module-level export except
   `meta` from each page into a generated client module
   (`docs/demos/<slug>.gen.tsx` → `@hashintel/ds-components/docs/demos/<slug>`),
   and generates `compound-parts.gen.tsx`, which flattens compound members the
   page bodies use (`Banner.Title` → `BannerTitle`). The generated files are
   excluded from tsc (inline MDX components were never type-checked) and are
-  validated by the esbuild compile plus render verification.
-- `tsup` builds those plus the doc blocks as entry points
+  validated by the tsdown compile plus render verification.
+- `tsdown` builds those plus the doc blocks as entry points
   (`dist/docs/blocks/<name>.js`), all sharing chunks with the component
   entries so every surface uses one module instance per component, and banners
   every output with `"use client"`.

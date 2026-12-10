@@ -16,9 +16,10 @@ tower-layer   = { workspace = true, public = true }
 tower-service = { workspace = true, public = true }
 
 # Private workspace dependencies
-error-stack = { workspace = true }
-harpc-codec = { workspace = true }
-harpc-types = { workspace = true, features = ["serde"] }
+error-stack      = { workspace = true }
+harpc-codec      = { workspace = true }
+harpc-types      = { workspace = true, features = ["serde"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 bytes            = { workspace = true }
@@ -27,7 +28,6 @@ futures          = { workspace = true }
 pin-project      = { workspace = true }
 pin-project-lite = { workspace = true }
 serde            = { workspace = true, features = ["derive"] }
-simple-mermaid   = { workspace = true }
 thiserror        = { workspace = true }
 tokio            = { workspace = true, features = ["time"] }
 tower            = { workspace = true, features = ["util"] }

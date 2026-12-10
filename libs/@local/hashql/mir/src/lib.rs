@@ -1,7 +1,7 @@
 //! # HashQL MIR
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     // Language Features
     associated_type_defaults,
@@ -16,7 +16,9 @@
     allocator_ext,
     binary_heap_drain_sorted,
     clone_from_ref,
+    const_cmp,
     const_convert,
+    derive_const,
     const_index,
     const_type_name,
     get_mut_unchecked,

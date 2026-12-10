@@ -36,7 +36,7 @@ impl<'heap> Lattice<'heap> for ListType {
     ) -> SmallVec<TypeId, 4> {
         let element = env.join(self.kind.element, other.kind.element);
 
-        SmallVec::from_slice_copy(&[env.intern_type(PartialType {
+        SmallVec::from(&[env.intern_type(PartialType {
             span: self.span,
             kind: env.intern_kind(TypeKind::Intrinsic(IntrinsicType::List(Self { element }))),
         })])
@@ -49,7 +49,7 @@ impl<'heap> Lattice<'heap> for ListType {
     ) -> SmallVec<TypeId, 4> {
         let element = env.meet(self.kind.element, other.kind.element);
 
-        SmallVec::from_slice_copy(&[env.intern_type(PartialType {
+        SmallVec::from(&[env.intern_type(PartialType {
             span: self.span,
             kind: env.intern_kind(TypeKind::Intrinsic(IntrinsicType::List(Self { element }))),
         })])
@@ -124,7 +124,7 @@ impl<'heap> Lattice<'heap> for ListType {
         // Due to distribution rules, we know if there's a single element, it's the same as the
         // original type.
         if elements.len() == 1 {
-            return SmallVec::from_slice_copy(&[self.id]);
+            return SmallVec::from(&[self.id]);
         }
 
         elements
@@ -148,7 +148,7 @@ impl<'heap> Lattice<'heap> for ListType {
         // Due to distribution rules, we know if there's a single element, it's the same as the
         // original type.
         if elements.len() == 1 {
-            return SmallVec::from_slice_copy(&[self.id]);
+            return SmallVec::from(&[self.id]);
         }
 
         elements
@@ -248,6 +248,9 @@ impl<'heap> Inference<'heap> for ListType {
 ///
 /// 1. **Hash Consistency**: Different types may have different hashing algorithms
 /// 2. **Lookup Correctness**: Allowing substitution of key types could lead to failed lookups
+///
+/// Neither applies to a dictionary whose key type is uninhabited, because it has no entries. Such a
+/// dictionary is a subtype of a dictionary with any key type.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct DictType {
     pub key: TypeId,
@@ -265,9 +268,9 @@ impl DictType {
         // Check if the result is the same as the original types, if that is the case we can
         // return the original type id, instead of allocating a new one.
         if value == self.kind.value && keys == [self.kind.key] {
-            SmallVec::from_slice_copy(&[self.id])
+            SmallVec::from(&[self.id])
         } else if value == other.kind.value && keys == [other.kind.key] {
-            SmallVec::from_slice_copy(&[other.id])
+            SmallVec::from(&[other.id])
         } else {
             keys.iter()
                 .map(|&key| {
@@ -309,7 +312,7 @@ impl<'heap> Lattice<'heap> for DictType {
         } else if env.is_equivalent(self.kind.key, other.kind.key) {
             let value = env.join(self.kind.value, other.kind.value);
 
-            SmallVec::from_slice_copy(&[env.intern_type(PartialType {
+            SmallVec::from(&[env.intern_type(PartialType {
                 span: self.span,
                 kind: env.intern_kind(TypeKind::Intrinsic(IntrinsicType::Dict(Self {
                     key: self.kind.key,
@@ -318,7 +321,7 @@ impl<'heap> Lattice<'heap> for DictType {
             })])
         } else {
             // keys are not equivalent, cannot join
-            SmallVec::from_slice_copy(&[self.id, other.id])
+            SmallVec::from(&[self.id, other.id])
         }
     }
 
@@ -347,7 +350,7 @@ impl<'heap> Lattice<'heap> for DictType {
         } else if env.is_equivalent(self.kind.key, other.kind.key) {
             let value = env.meet(self.kind.value, other.kind.value);
 
-            SmallVec::from_slice_copy(&[env.intern_type(PartialType {
+            SmallVec::from(&[env.intern_type(PartialType {
                 span: self.span,
                 kind: env.intern_kind(TypeKind::Intrinsic(IntrinsicType::Dict(Self {
                     key: self.kind.key,
@@ -424,7 +427,7 @@ impl<'heap> Lattice<'heap> for DictType {
 
         if value.len() == 1 {
             // Distribution rules - if the returned value is a single type it must be the same type
-            return SmallVec::from_slice_copy(&[self.id]);
+            return SmallVec::from(&[self.id]);
         }
 
         value
@@ -451,7 +454,7 @@ impl<'heap> Lattice<'heap> for DictType {
 
         if value.len() == 1 {
             // Distribution rules - if the returned value is a single type it must be the same type
-            return SmallVec::from_slice_copy(&[self.id]);
+            return SmallVec::from(&[self.id]);
         }
 
         value
@@ -473,7 +476,12 @@ impl<'heap> Lattice<'heap> for DictType {
         supertype: Type<'heap, Self>,
         env: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> bool {
-        env.is_subtype_of(Variance::Invariant, self.kind.key, supertype.kind.key)
+        // HACK(BE-645): An empty dict is a member of `Dict<K, V>` for every `K`, which no single
+        // key type can state while keys are invariant. This check accepts a key type of `!` under
+        // any key type instead, because a dict whose key type is `!` has no entries to hash or look
+        // up. Join, meet and constraint collection still treat the key as invariant.
+        (env.is_never(self.kind.key)
+            || env.is_subtype_of(Variance::Invariant, self.kind.key, supertype.kind.key))
             && env.is_subtype_of(Variance::Covariant, self.kind.value, supertype.kind.value)
     }
 
@@ -595,7 +603,7 @@ impl<'heap> Lattice<'heap> for IntrinsicType {
             (Self::List(lhs), Self::List(rhs)) => self.with(lhs).join(other.with(rhs), env),
             (Self::Dict(lhs), Self::Dict(rhs)) => self.with(lhs).join(other.with(rhs), env),
             (Self::List(_), Self::Dict(_)) | (Self::Dict(_), Self::List(_)) => {
-                SmallVec::from_slice_copy(&[self.id, other.id])
+                SmallVec::from(&[self.id, other.id])
             }
         }
     }

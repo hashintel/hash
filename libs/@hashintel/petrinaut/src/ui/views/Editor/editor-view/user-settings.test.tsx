@@ -91,6 +91,14 @@ const renderPluginSettings = (
     </PetrinautNavigationProvider>,
   );
 
+/** The element that moves the dialog: the one around the section tabs. */
+const dragArea = (dialog: HTMLElement) => {
+  const tabs = dialog.querySelector('[data-scope="tabs"][data-part="root"]')!;
+  return [
+    ...dialog.querySelectorAll<HTMLElement>("[role='presentation']"),
+  ].find((element) => element.contains(tabs))!;
+};
+
 describe("user settings", () => {
   it.each(["heading", "top padding"])(
     "drags from %s, stays within the viewport, and stops on release",
@@ -98,9 +106,7 @@ describe("user settings", () => {
       renderSettings({ overlay: { type: "user-settings" } });
       const dialog = await screen.findByRole("dialog");
       const heading = screen.getByRole("heading", { name: "General" });
-      const handle = dialog.querySelector<HTMLElement>(
-        '[data-scope="tabs"][data-part="root"]',
-      )!;
+      const handle = dragArea(dialog);
       vi.spyOn(
         heading.closest("header")!,
         "getBoundingClientRect",
@@ -160,9 +166,7 @@ describe("user settings", () => {
     renderSettings({ overlay: { type: "user-settings", section: "viewport" } });
     const dialog = await screen.findByRole("dialog");
     const heading = screen.getByRole("heading", { name: "Viewport" });
-    const handle = dialog.querySelector<HTMLElement>(
-      '[data-scope="tabs"][data-part="root"]',
-    )!;
+    const handle = dragArea(dialog);
     const setPointerCapture = vi.fn();
     handle.setPointerCapture = setPointerCapture;
     vi.spyOn(

@@ -1,0 +1,29 @@
+diff --git a/dist/handlers/response-interceptor.js b/dist/handlers/response-interceptor.js
+index a0297a3..b0bf8eb 100644
+--- a/dist/handlers/response-interceptor.js
++++ b/dist/handlers/response-interceptor.js
+@@ -80,11 +80,6 @@ function copyHeaders(originalResponse, response) {
+         keys = keys.filter((key) => !['content-encoding', 'transfer-encoding'].includes(key));
+         keys.forEach((key) => {
+             let value = originalResponse.headers[key];
+-            if (key === 'set-cookie') {
+-                // remove cookie domain
+-                value = Array.isArray(value) ? value : [value];
+-                value = value.map((x) => x.replace(/Domain=[^;]+?/i, ''));
+-            }
+             response.setHeader(key, value);
+         });
+     }
+diff --git a/dist/http-proxy-middleware.js b/dist/http-proxy-middleware.js
+index f8c9b26..e58d85e 100644
+--- a/dist/http-proxy-middleware.js
++++ b/dist/http-proxy-middleware.js
+@@ -150,7 +150,7 @@ class HttpProxyMiddleware {
+         this.proxyOptions = options;
+         this.logger = (0, logger_1.getLogger)(options);
+         (0, debug_1.Debug)(`create proxy server`);
+-        this.proxy = httpProxy.createProxyServer({});
++        this.proxy = httpProxy.createProxyServer(options);
+         this.registerPlugins(this.proxy, this.proxyOptions);
+         this.pathRewriter = PathRewriter.createPathRewriter(this.proxyOptions.pathRewrite); // returns undefined when "pathRewrite" is not provided
+         // https://github.com/chimurai/http-proxy-middleware/issues/19

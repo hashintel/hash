@@ -240,7 +240,7 @@ const flatPortPlace = ({
   return {
     instance,
     port,
-    placeId: scopedId([...path, instance.id], portId(endpoint.portPlaceId)),
+    placeId: scopedId([...path, instance.id, portId(endpoint.portPlaceId)]),
   };
 };
 
@@ -406,7 +406,7 @@ const flattenNet = ({
   const placeIdMap = new Map<ID, ID>();
 
   for (const type of net.types) {
-    const id = scopedId(path, type.id);
+    const id = scopedId([...path, type.id]);
     assertUniqueFlatId({ ctx, kind: "types", id });
     typeIdMap.set(type.id, id);
     ctx.target.types.push({
@@ -417,7 +417,7 @@ const flattenNet = ({
   }
 
   for (const equation of net.differentialEquations) {
-    const id = scopedId(path, equation.id);
+    const id = scopedId([...path, equation.id]);
     assertUniqueFlatId({ ctx, kind: "differentialEquations", id });
     equationIdMap.set(equation.id, id);
     ctx.equationKeys.set(id, equationKey(netId, equation.id));
@@ -431,13 +431,13 @@ const flattenNet = ({
   }
 
   for (const parameter of net.parameters) {
-    const id = scopedId(path, parameter.id);
+    const id = scopedId([...path, parameter.id]);
     assertUniqueFlatId({ ctx, kind: "parameters", id });
     ctx.target.parameters.push({ ...parameter, id });
   }
 
   for (const place of net.places) {
-    const id = scopedId(path, place.id);
+    const id = scopedId([...path, place.id]);
     assertUniqueFlatId({ ctx, kind: "places", id });
     placeIdMap.set(place.id, id);
     ctx.placeParameterValues.set(id, parameterValues);
@@ -453,7 +453,7 @@ const flattenNet = ({
   }
 
   for (const transition of net.transitions) {
-    const id = scopedId(path, transition.id);
+    const id = scopedId([...path, transition.id]);
     assertUniqueFlatId({ ctx, kind: "transitions", id });
     ctx.transitionParameterValues.set(id, parameterValues);
 

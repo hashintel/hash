@@ -86,7 +86,7 @@
 //! and retries failures. The current-generation endpoint answers 503 before initial publication.
 //!
 //! ## Workspace dependencies
-#![cfg_attr(doc, doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd"))]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![recursion_limit = "256"]
 #![feature(
     // Language Features
@@ -116,6 +116,7 @@
     const_result_trait_fn,
     const_try,
     core_io,
+    derive_const,
     exact_size_is_empty,
     file_buffered,
     generic_atomic,

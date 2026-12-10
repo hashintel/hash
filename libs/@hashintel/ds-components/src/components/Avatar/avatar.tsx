@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { use, useState } from "react";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
@@ -53,7 +53,7 @@ export const Avatar = ({
   ...rest
 }: AvatarProps) => {
   // An enclosing AvatarGroup supplies size/tone; an explicit prop still wins.
-  const group = useContext(AvatarGroupContext);
+  const group = use(AvatarGroupContext);
   const size = sizeProp ?? group.size ?? "md";
   const tone = toneProp ?? group.tone ?? "neutral";
 

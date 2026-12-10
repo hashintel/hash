@@ -66,6 +66,13 @@ export {
   IconProvider,
 } from "./components/Icon/icon";
 export { iconNames } from "./components/Icon/icon-util";
+export { Kbd, type KbdKeyName, type KbdProps } from "./components/Kbd/kbd";
+export {
+  detectPlatform,
+  type KbdKey,
+  type KbdPlatform,
+  resolveKbdKeys,
+} from "./components/Kbd/kbd-util";
 export {
   LoadingSpinner,
   type LoadingSpinnerVariant,
@@ -90,11 +97,8 @@ export {
   Select,
   type SelectItem,
 } from "./components/Select/select";
-export {
-  Slider,
-  type SliderProps,
-  type SliderVariant,
-} from "./components/Slider/slider";
+export { Slider } from "./components/Slider/slider";
+export type { SliderMark } from "./components/Slider/slider-util";
 export { type TabItem, Tabs } from "./components/Tabs/tabs";
 export { TagsInput } from "./components/TagsInput/tags-input";
 export { TextArea } from "./components/TextArea/text-area";

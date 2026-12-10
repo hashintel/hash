@@ -2,7 +2,8 @@
   "package": "harpc-wire-protocol",
   "dependencies": [
     "error-stack",
-    "harpc-types"
+    "harpc-types",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "build:cli": {

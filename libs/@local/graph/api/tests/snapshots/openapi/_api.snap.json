@@ -1,13 +1,379 @@
 {
   "components": {
     "responses": {
+      "BadRequest": {
+        "content": {
+          "application/problem+json": {
+            "examples": {
+              "about:blank": {
+                "summary": "A required header is missing.",
+                "value": {
+                  "detail": "Missing header `limit`",
+                  "status": 400,
+                  "title": "Bad Request",
+                  "type": "about:blank"
+                }
+              },
+              "about:blank (2)": {
+                "summary": "A header occurs more than once.",
+                "value": {
+                  "detail": "Header `limit` occurs more than once",
+                  "status": 400,
+                  "title": "Bad Request",
+                  "type": "about:blank"
+                }
+              },
+              "about:blank (3)": {
+                "summary": "A header does not match its documented schema.",
+                "value": {
+                  "detail": "Failed to deserialize header `limit`: cannot parse u8: invalid digit found in string",
+                  "status": 400,
+                  "title": "Bad Request",
+                  "type": "about:blank"
+                }
+              },
+              "about:blank (4)": {
+                "summary": "The request body is not valid JSON.",
+                "value": {
+                  "detail": "Failed to parse the request body as JSON: EOF while parsing an object at line 1 column 1",
+                  "status": 400,
+                  "title": "Bad Request",
+                  "type": "about:blank"
+                }
+              },
+              "about:blank (5)": {
+                "summary": "The request body could not be read to its end.",
+                "value": {
+                  "detail": "Failed to buffer the request body: error reading a body from connection",
+                  "status": 400,
+                  "title": "Bad Request",
+                  "type": "about:blank"
+                }
+              }
+            },
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 400
+                        },
+                        "title": {
+                          "const": "Bad Request"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  ],
+                  "title": "A required header is missing."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 400
+                        },
+                        "title": {
+                          "const": "Bad Request"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  ],
+                  "title": "A header occurs more than once."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 400
+                        },
+                        "title": {
+                          "const": "Bad Request"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  ],
+                  "title": "A header does not match its documented schema."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 400
+                        },
+                        "title": {
+                          "const": "Bad Request"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  ],
+                  "title": "The request body is not valid JSON."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 400
+                        },
+                        "title": {
+                          "const": "Bad Request"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  ],
+                  "title": "The request body could not be read to its end."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 400
+                        },
+                        "title": {
+                          "const": "Bad Request"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "diagnostics": {
+                          "description": "The diagnostics of the query, the one that failed it first.",
+                          "items": {
+                            "$ref": "#/components/schemas/DiagnosticWithDiagnosticSeverity"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "diagnostics"
+                      ],
+                      "type": "object"
+                    }
+                  ],
+                  "title": "The query has an error, which `diagnostics` describes."
+                }
+              ]
+            }
+          },
+          "text/html": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "- A required header is missing.\n- A header occurs more than once.\n- A header does not match its documented schema.\n- The request body is not valid JSON.\n- The request body could not be read to its end.\n- The query has an error, which `diagnostics` describes.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Always `private, no-store`: the response depends on the caller, so no cache stores it.",
+            "example": "private, no-store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "RateLimit": {
+            "description": "For each budget in `RateLimit-Policy`, the number of requests it has left after this request, as `r`. An exhausted budget reports `r=0`.",
+            "example": "\"actor\";r=499",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "RateLimit-Policy": {
+            "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
+            "example": "\"actor\";q=500;w=50",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        }
+      },
       "InternalServerError": {
         "content": {
           "application/problem+json": {
+            "examples": {
+              "about:blank": {
+                "summary": "An internal error prevented the request from completing.",
+                "value": {
+                  "detail": "An internal error prevented the request from completing.",
+                  "status": 500,
+                  "title": "Internal Server Error",
+                  "type": "about:blank"
+                }
+              }
+            },
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 500
+                        },
+                        "title": {
+                          "const": "Internal Server Error"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  ],
+                  "title": "An internal error prevented the request from completing."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 500
+                        },
+                        "title": {
+                          "const": "Internal Server Error"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "diagnostics": {
+                          "description": "The diagnostics of the query, the one that failed it first.",
+                          "items": {
+                            "$ref": "#/components/schemas/DiagnosticWithDiagnosticSeverity"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "diagnostics"
+                      ],
+                      "type": "object"
+                    }
+                  ],
+                  "title": "An error in HashQL itself failed the query, which `diagnostics` describes."
+                }
+              ]
+            }
+          },
+          "text/html": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "- An internal error prevented the request from completing.\n- An error in HashQL itself failed the query, which `diagnostics` describes.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Always `private, no-store`: the response depends on the caller, so no cache stores it.",
+            "example": "private, no-store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "RateLimit": {
+            "description": "For each budget in `RateLimit-Policy`, the number of requests it has left after this request, as `r`. An exhausted budget reports `r=0`.",
+            "example": "\"actor\";r=499",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "RateLimit-Policy": {
+            "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
+            "example": "\"actor\";q=500;w=50",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "content": {
+          "application/problem+json": {
             "example": {
-              "detail": "An internal error prevented the request from completing.",
-              "status": 500,
-              "title": "Internal Server Error",
+              "detail": "Failed to buffer the request body: length limit exceeded",
+              "status": 413,
+              "title": "Content Too Large",
               "type": "about:blank"
             },
             "schema": {
@@ -18,10 +384,10 @@
                 {
                   "properties": {
                     "status": {
-                      "const": 500
+                      "const": 413
                     },
                     "title": {
-                      "const": "Internal Server Error"
+                      "const": "Content Too Large"
                     },
                     "type": {
                       "const": "about:blank"
@@ -32,11 +398,11 @@
                   ]
                 }
               ],
-              "title": "Internal Server Error"
+              "title": "Content Too Large"
             }
           }
         },
-        "description": "An internal error prevented the request from completing.",
+        "description": "The request body is larger than the operation accepts.",
         "headers": {
           "Cache-Control": {
             "description": "Always `private, no-store`: the response depends on the caller, so no cache stores it.",
@@ -68,39 +434,81 @@
       "ServiceUnavailable": {
         "content": {
           "application/problem+json": {
-            "example": {
-              "detail": "authentication is temporarily unavailable",
-              "status": 503,
-              "title": "Service Unavailable",
-              "type": "about:blank"
+            "examples": {
+              "about:blank": {
+                "summary": "The service is temporarily unavailable.",
+                "value": {
+                  "detail": "The service is temporarily unavailable.",
+                  "status": 503,
+                  "title": "Service Unavailable",
+                  "type": "about:blank"
+                }
+              },
+              "about:blank (2)": {
+                "summary": "Authentication is temporarily unavailable.",
+                "value": {
+                  "detail": "authentication is temporarily unavailable",
+                  "status": 503,
+                  "title": "Service Unavailable",
+                  "type": "about:blank"
+                }
+              }
             },
             "schema": {
-              "allOf": [
+              "anyOf": [
                 {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 503
+                        },
+                        "title": {
+                          "const": "Service Unavailable"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  ],
+                  "title": "The service is temporarily unavailable."
                 },
                 {
-                  "properties": {
-                    "status": {
-                      "const": 503
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
                     },
-                    "title": {
-                      "const": "Service Unavailable"
-                    },
-                    "type": {
-                      "const": "about:blank"
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 503
+                        },
+                        "title": {
+                          "const": "Service Unavailable"
+                        },
+                        "type": {
+                          "const": "about:blank"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
                     }
-                  },
-                  "required": [
-                    "type"
-                  ]
+                  ],
+                  "title": "Authentication is temporarily unavailable."
                 }
-              ],
-              "title": "Service Unavailable"
+              ]
             }
           }
         },
-        "description": "Authentication is temporarily unavailable.",
+        "description": "- The service is temporarily unavailable.\n- Authentication is temporarily unavailable.",
         "headers": {
           "Cache-Control": {
             "description": "Always `private, no-store`: the response depends on the caller, so no cache stores it.",
@@ -274,105 +682,1118 @@
             "style": "simple"
           }
         }
+      },
+      "UnprocessableEntity": {
+        "content": {
+          "application/problem+json": {
+            "example": {
+              "detail": "Failed to deserialize the JSON body into the target type: invalid type: string \"many\", expected u8 at line 1 column 6",
+              "status": 422,
+              "title": "Unprocessable Content",
+              "type": "about:blank"
+            },
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "const": 422
+                    },
+                    "title": {
+                      "const": "Unprocessable Content"
+                    },
+                    "type": {
+                      "const": "about:blank"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              ],
+              "title": "Unprocessable Content"
+            }
+          }
+        },
+        "description": "The request body does not match the schema of the operation.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Always `private, no-store`: the response depends on the caller, so no cache stores it.",
+            "example": "private, no-store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "RateLimit": {
+            "description": "For each budget in `RateLimit-Policy`, the number of requests it has left after this request, as `r`. An exhausted budget reports `r=0`.",
+            "example": "\"actor\";r=499",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "RateLimit-Policy": {
+            "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
+            "example": "\"actor\";q=500;w=50",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "content": {
+          "application/problem+json": {
+            "example": {
+              "detail": "Expected request with `Content-Type: application/json`",
+              "status": 415,
+              "title": "Unsupported Media Type",
+              "type": "about:blank"
+            },
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "const": 415
+                    },
+                    "title": {
+                      "const": "Unsupported Media Type"
+                    },
+                    "type": {
+                      "const": "about:blank"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              ],
+              "title": "Unsupported Media Type"
+            }
+          }
+        },
+        "description": "The request's `Content-Type` is missing or neither `application/json` nor `application/*+json`.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Always `private, no-store`: the response depends on the caller, so no cache stores it.",
+            "example": "private, no-store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "RateLimit": {
+            "description": "For each budget in `RateLimit-Policy`, the number of requests it has left after this request, as `r`. An exhausted budget reports `r=0`.",
+            "example": "\"actor\";r=499",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          "RateLimit-Policy": {
+            "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
+            "example": "\"actor\";q=500;w=50",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        }
       }
     },
     "schemas": {
-      "ActorId": {
-        "description": "An actor's type and UUID.",
+      "AdvisoryDiagnosticSeverity": {
+        "description": "The severity of a diagnostic that does not fail the compilation.",
         "oneOf": [
           {
+            "additionalProperties": false,
+            "description": "A warning about potentially problematic code.",
             "properties": {
-              "actorType": {
-                "const": "user",
+              "code": {
+                "const": 300
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
                 "type": "string"
               },
               "id": {
-                "description": "The UUID of a user.",
-                "format": "uuid",
+                "const": "warning"
+              },
+              "name": {
                 "type": "string"
               }
             },
             "required": [
-              "actorType",
-              "id"
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
             ],
-            "title": "User",
+            "title": "Warning",
             "type": "object"
           },
           {
+            "additionalProperties": false,
+            "description": "Additional information about the code being compiled.",
             "properties": {
-              "actorType": {
-                "const": "machine",
+              "code": {
+                "const": 200
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
                 "type": "string"
               },
               "id": {
-                "description": "The UUID of a machine actor.",
-                "format": "uuid",
+                "const": "note"
+              },
+              "name": {
                 "type": "string"
               }
             },
             "required": [
-              "actorType",
-              "id"
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
             ],
-            "title": "Machine",
+            "title": "Note",
             "type": "object"
           },
           {
+            "additionalProperties": false,
+            "description": "Low-level debugging information.",
             "properties": {
-              "actorType": {
-                "const": "ai",
+              "code": {
+                "const": 100
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
                 "type": "string"
               },
               "id": {
-                "description": "The UUID of an AI agent.",
-                "format": "uuid",
+                "const": "debug"
+              },
+              "name": {
                 "type": "string"
               }
             },
             "required": [
-              "actorType",
-              "id"
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
             ],
-            "title": "AI",
+            "title": "Debug",
             "type": "object"
           }
         ]
       },
-      "AuthenticatedCallerResponse": {
-        "description": "The caller of the request.",
+      "DiagnosticLabel": {
+        "description": "A range of the source that a diagnostic points at, with the text that explains it.",
         "properties": {
-          "actor": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ActorId"
-              }
-            ],
-            "description": "The actor the request's credentials identify."
-          }
-        },
-        "required": [
-          "actor"
-        ],
-        "type": "object"
-      },
-      "CallerResponse": {
-        "description": "The caller of the request.",
-        "properties": {
-          "actor": {
+          "highlight": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DiagnosticLabelKind"
+          },
+          "message": {
+            "type": "string"
+          },
+          "span": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ActorId"
+                "$ref": "#/components/schemas/PointerSpan"
               },
               {
                 "type": "null"
               }
-            ],
-            "description": "The actor the request's credentials identify, or `null` for an anonymous request."
+            ]
           }
         },
         "required": [
-          "actor"
+          "kind",
+          "message",
+          "highlight"
+        ],
+        "type": "object"
+      },
+      "DiagnosticLabelKind": {
+        "enum": [
+          "Primary",
+          "Secondary"
+        ],
+        "type": "string"
+      },
+      "DiagnosticLabels": {
+        "description": "The labels of a diagnostic. The first one is the primary label, and every other one is secondary.",
+        "properties": {
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticLabel"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "labels"
+        ],
+        "type": "object"
+      },
+      "DiagnosticMessage": {
+        "description": "A note or a help text of a diagnostic.",
+        "properties": {
+          "contents": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DiagnosticMessageKind"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticStyle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticSuggestions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "contents"
+        ],
+        "type": "object"
+      },
+      "DiagnosticMessageKind": {
+        "enum": [
+          "Note",
+          "Help"
+        ],
+        "type": "string"
+      },
+      "DiagnosticMessages": {
+        "description": "The notes and help texts of a diagnostic.",
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticMessage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "type": "object"
+      },
+      "DiagnosticPatch": {
+        "description": "A replacement for a range of the source.",
+        "properties": {
+          "replacement": {
+            "type": "string"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointerSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "replacement"
+        ],
+        "type": "object"
+      },
+      "DiagnosticSeverity": {
+        "description": "The severity of a diagnostic. A `code` of 400 or more fails the compilation.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "An internal compiler error, indicating a bug in the compiler itself.",
+            "properties": {
+              "code": {
+                "const": 600
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "id": {
+                "const": "ice"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
+            ],
+            "title": "Internal Compiler Error",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A fatal error that causes an immediate abort.",
+            "properties": {
+              "code": {
+                "const": 500
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "id": {
+                "const": "fatal"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
+            ],
+            "title": "Fatal",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "An error that prevents compilation from finishing.",
+            "properties": {
+              "code": {
+                "const": 400
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "id": {
+                "const": "error"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
+            ],
+            "title": "Error",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A warning about potentially problematic code.",
+            "properties": {
+              "code": {
+                "const": 300
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "id": {
+                "const": "warning"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
+            ],
+            "title": "Warning",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Additional information about the code being compiled.",
+            "properties": {
+              "code": {
+                "const": 200
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "id": {
+                "const": "note"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
+            ],
+            "title": "Note",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Low-level debugging information.",
+            "properties": {
+              "code": {
+                "const": 100
+              },
+              "color": {
+                "description": "A color as the hexadecimal code `#RRGGBB`.",
+                "pattern": "^#[0-9A-F]{6}$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "id": {
+                "const": "debug"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name",
+              "description",
+              "color"
+            ],
+            "title": "Debug",
+            "type": "object"
+          }
+        ]
+      },
+      "DiagnosticStyle": {
+        "description": "The style a terminal renders a message in.",
+        "properties": {
+          "background": {
+            "description": "A color as the hexadecimal code `#RRGGBB`.",
+            "pattern": "^#[0-9A-F]{6}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticStyleEffect"
+            },
+            "type": "array"
+          },
+          "foreground": {
+            "description": "A color as the hexadecimal code `#RRGGBB`.",
+            "pattern": "^#[0-9A-F]{6}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "underline": {
+            "description": "A color as the hexadecimal code `#RRGGBB`.",
+            "pattern": "^#[0-9A-F]{6}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "effects"
+        ],
+        "type": "object"
+      },
+      "DiagnosticStyleEffect": {
+        "enum": [
+          "bold",
+          "dimmed",
+          "italic",
+          "underline",
+          "double-underline",
+          "curly-underline",
+          "dotted-underline",
+          "dashed-underline",
+          "blink",
+          "invert",
+          "hidden",
+          "strikethrough"
+        ],
+        "type": "string"
+      },
+      "DiagnosticSuggestions": {
+        "description": "The patches that a message suggests, with an optional text that follows them.",
+        "properties": {
+          "patches": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticPatch"
+            },
+            "type": "array"
+          },
+          "trailer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "patches"
+        ],
+        "type": "object"
+      },
+      "DiagnosticWithAdvisoryDiagnosticSeverity": {
+        "description": "An issue that a compilation reports, such as an error or a warning. A diagnostic publishes human readable components (`title`, `labels` and `messages`), which should be considered perma-unstable and may change without notice between versions, and `category` and `severity` which are considered stable, and designed for machine readability.",
+        "properties": {
+          "category": {
+            "description": "The category identifying the type of diagnostic issue.",
+            "type": "string"
+          },
+          "labels": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticLabels"
+              }
+            ],
+            "description": "Labels pointing to specific locations in source code.\n\nLabels highlight relevant parts of the code and can include explanatory messages about\nwhat's wrong at each location."
+          },
+          "messages": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticMessages"
+              }
+            ],
+            "description": "Additional explanatory notes about the diagnostic.\n\nNotes provide extra context or background information to help users understand the issue."
+          },
+          "severity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdvisoryDiagnosticSeverity"
+              }
+            ],
+            "description": "The severity level of the diagnostic."
+          },
+          "title": {
+            "description": "Optional primary message describing the issue.\n\nIf not provided, the diagnostic will use the category's display name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "category",
+          "severity",
+          "labels",
+          "messages"
+        ],
+        "type": "object"
+      },
+      "DiagnosticWithDiagnosticSeverity": {
+        "description": "An issue that a compilation reports, such as an error or a warning. A diagnostic publishes human readable components (`title`, `labels` and `messages`), which should be considered perma-unstable and may change without notice between versions, and `category` and `severity` which are considered stable, and designed for machine readability.",
+        "properties": {
+          "category": {
+            "description": "The category identifying the type of diagnostic issue.",
+            "type": "string"
+          },
+          "labels": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticLabels"
+              }
+            ],
+            "description": "Labels pointing to specific locations in source code.\n\nLabels highlight relevant parts of the code and can include explanatory messages about\nwhat's wrong at each location."
+          },
+          "messages": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticMessages"
+              }
+            ],
+            "description": "Additional explanatory notes about the diagnostic.\n\nNotes provide extra context or background information to help users understand the issue."
+          },
+          "severity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticSeverity"
+              }
+            ],
+            "description": "The severity level of the diagnostic."
+          },
+          "title": {
+            "description": "Optional primary message describing the issue.\n\nIf not provided, the diagnostic will use the category's display name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "category",
+          "severity",
+          "labels",
+          "messages"
+        ],
+        "type": "object"
+      },
+      "ExpressionLocation": {
+        "enum": [
+          "query",
+          "inputs"
+        ],
+        "type": "string"
+      },
+      "HashQlRequest": {
+        "additionalProperties": false,
+        "description": "The query to run.",
+        "properties": {
+          "inputs": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JExprInputs"
+              }
+            ],
+            "description": "The value of each input that the query declares."
+          },
+          "query": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JExpr"
+              }
+            ],
+            "description": "The query, as a J-Expr."
+          }
+        },
+        "required": [
+          "query",
+          "inputs"
+        ],
+        "type": "object"
+      },
+      "JExpr": {
+        "description": "A HashQL expression in J-Expr syntax. A string is a path, an array is a call and an object constructs a value. An expression that matches this schema can still fail to parse.",
+        "examples": [
+          [
+            "==",
+            {
+              "#literal": 2
+            },
+            {
+              "#literal": 3
+            }
+          ]
+        ],
+        "oneOf": [
+          {
+            "description": "A path in HashQL syntax, such as `x`, `entity.metadata` or `::core::math::add`.",
+            "title": "Path",
+            "type": "string"
+          },
+          {
+            "description": "The callee, followed by the arguments. A string argument `\":label\"` passes the variable `label` as the argument labeled `label`.",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/JExpr"
+                },
+                {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JExpr"
+                  },
+                  "description": "An argument under a single key, `:` followed by the label. Caveat: the schema is broader than the value J-Expr allows.",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "pattern": "^:"
+                  },
+                  "title": "Labeled argument",
+                  "type": "object"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Call",
+            "type": "array"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A primitive value. A number with a fraction or an exponent is a float and any other number an integer, which JSON parsing does not preserve.",
+            "properties": {
+              "#literal": {
+                "type": [
+                  "null",
+                  "boolean",
+                  "number",
+                  "string"
+                ]
+              },
+              "#type": {
+                "description": "The type of the constructed value in HashQL type syntax, such as `List<Integer>`. Caveat: the schema is broader than the value J-Expr allows.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "#literal"
+            ],
+            "title": "Literal",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Fields by name. A name is an identifier. Caveat: the schema is broader than the value J-Expr allows.",
+            "properties": {
+              "#struct": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JExpr"
+                },
+                "type": "object"
+              },
+              "#type": {
+                "description": "The type of the constructed value in HashQL type syntax, such as `List<Integer>`. Caveat: the schema is broader than the value J-Expr allows.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "#struct"
+            ],
+            "title": "Struct",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A fixed number of elements in order.",
+            "properties": {
+              "#tuple": {
+                "items": {
+                  "$ref": "#/components/schemas/JExpr"
+                },
+                "type": "array"
+              },
+              "#type": {
+                "description": "The type of the constructed value in HashQL type syntax, such as `List<Integer>`. Caveat: the schema is broader than the value J-Expr allows.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "#tuple"
+            ],
+            "title": "Tuple",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Any number of elements in order.",
+            "properties": {
+              "#list": {
+                "items": {
+                  "$ref": "#/components/schemas/JExpr"
+                },
+                "type": "array"
+              },
+              "#type": {
+                "description": "The type of the constructed value in HashQL type syntax, such as `List<Integer>`. Caveat: the schema is broader than the value J-Expr allows.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "#list"
+            ],
+            "title": "List",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Entries mapping keys to values, as an object keyed by string or as an array of `[key, value]` pairs.",
+            "properties": {
+              "#dict": {
+                "oneOf": [
+                  {
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/JExpr"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/JExpr"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "#type": {
+                "description": "The type of the constructed value in HashQL type syntax, such as `List<Integer>`. Caveat: the schema is broader than the value J-Expr allows.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "#dict"
+            ],
+            "title": "Dict",
+            "type": "object"
+          }
+        ],
+        "title": "J-Expr expression"
+      },
+      "JExprInputs": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JExprValue"
+        },
+        "description": "Values supplied for the inputs of a HashQL query, keyed by input name. Each entry is a J-Expr value.",
+        "examples": [
+          {
+            "limit": {
+              "#literal": 10
+            },
+            "tags": {
+              "#list": [
+                {
+                  "#literal": "admin"
+                }
+              ]
+            }
+          }
+        ],
+        "title": "J-Expr inputs",
+        "type": "object"
+      },
+      "JExprValue": {
+        "description": "A HashQL value in J-Expr syntax: a constructor object, whose items are values. A value has no paths, calls or `#type` annotations.",
+        "examples": [
+          {
+            "#struct": {
+              "name": {
+                "#literal": "Alice"
+              },
+              "tags": {
+                "#list": [
+                  {
+                    "#literal": "admin"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "A primitive value. A number with a fraction or an exponent is a float and any other number an integer, which JSON parsing does not preserve.",
+            "properties": {
+              "#literal": {
+                "type": [
+                  "null",
+                  "boolean",
+                  "number",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "#literal"
+            ],
+            "title": "Literal",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Fields by name. A name is an identifier. Caveat: the schema is broader than the value J-Expr allows.",
+            "properties": {
+              "#struct": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JExprValue"
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "#struct"
+            ],
+            "title": "Struct",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A fixed number of elements in order.",
+            "properties": {
+              "#tuple": {
+                "items": {
+                  "$ref": "#/components/schemas/JExprValue"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "#tuple"
+            ],
+            "title": "Tuple",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Any number of elements in order.",
+            "properties": {
+              "#list": {
+                "items": {
+                  "$ref": "#/components/schemas/JExprValue"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "#list"
+            ],
+            "title": "List",
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Entries mapping keys to values, as an object keyed by string or as an array of `[key, value]` pairs.",
+            "properties": {
+              "#dict": {
+                "oneOf": [
+                  {
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/JExprValue"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/JExprValue"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "type": "array"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "#dict"
+            ],
+            "title": "Dict",
+            "type": "object"
+          }
+        ],
+        "title": "J-Expr value"
+      },
+      "PointerSpan": {
+        "description": "A range of the text of the query or of its inputs.",
+        "properties": {
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpressionLocation"
+              }
+            ],
+            "description": "The text the span is in: `query`, or `inputs` for the request's input values."
+          },
+          "pointer": {
+            "description": "The RFC 6901 JSON Pointer of the innermost value that contains the span.\n\nThis pointer is relative to the query or the inputs object of its location.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "range": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Range_of_uint"
+              }
+            ],
+            "description": "The byte range of the span in the text of its location."
+          }
+        },
+        "required": [
+          "location",
+          "range"
         ],
         "type": "object"
       },
@@ -408,6 +1829,45 @@
         ],
         "title": "Problem Details",
         "type": "object"
+      },
+      "QueryResponse": {
+        "description": "The result of a query.",
+        "properties": {
+          "advisories": {
+            "description": "The diagnostics of the query that did not fail it, such as warnings.",
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticWithAdvisoryDiagnosticSeverity"
+            },
+            "type": "array"
+          },
+          "value": {
+            "description": "The value the query evaluates to.\n\nEvery value is tagged with its HashQL kind, unless the request sets `Json-Compat`."
+          }
+        },
+        "required": [
+          "value",
+          "advisories"
+        ],
+        "type": "object"
+      },
+      "Range_of_uint": {
+        "properties": {
+          "end": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -426,25 +1886,60 @@
     }
   },
   "info": {
-    "description": "Errors use RFC 9457 Problem Details with the `application/problem+json` media type.\n\nReplacing `about:blank` with a specific problem type URI is a non-breaking change. Handle a problem type you do not recognize by its HTTP status code.\n",
+    "description": "Errors use RFC 9457 Problem Details with the `application/problem+json` media type. An operation that can answer an error in another media type documents it on that response.\n\nReplacing `about:blank` with a specific problem type URI is a non-breaking change. Handle a problem type you do not recognize by its HTTP status code.\n",
     "title": "Internal",
     "version": "unversioned"
   },
   "openapi": "3.1.0",
   "paths": {
-    "/_api/authenticated-caller": {
-      "get": {
-        "operationId": "getAuthenticatedCaller",
+    "/_api/hashql": {
+      "post": {
+        "description": "Compiles the query and evaluates it as the caller, with the values of `inputs` for the inputs that the query declares. Returns the value of the query with the diagnostics that did not fail it. A query that fails is answered with its diagnostics, and so is a value that does not have the type of its input.",
+        "operationId": "queryHashql",
+        "parameters": [
+          {
+            "description": "Whether a query that fails is answered with its diagnostics as an HTML page.",
+            "in": "header",
+            "name": "Interactive",
+            "schema": {
+              "default": false,
+              "description": "Whether a query that fails is answered with its diagnostics as an HTML page.",
+              "type": "boolean"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "Whether the value is answered as plain JSON, without the HashQL kind of each value.",
+            "in": "header",
+            "name": "Json-Compat",
+            "schema": {
+              "default": false,
+              "description": "Whether the value is answered as plain JSON, without the HashQL kind of each value.",
+              "type": "boolean"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HashQlRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticatedCallerResponse"
+                  "$ref": "#/components/schemas/QueryResponse"
                 }
               }
             },
-            "description": "The caller of the request.",
+            "description": "The result of a query.",
             "headers": {
               "Cache-Control": {
                 "description": "Always `private, no-store`: the response depends on the caller, so no cache stores it.",
@@ -473,8 +1968,20 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -494,79 +2001,9 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Get the authenticated caller",
+        "summary": "Run a HashQL query",
         "tags": [
-          "Caller"
-        ]
-      }
-    },
-    "/_api/caller": {
-      "get": {
-        "description": "Returns the actor the request's credentials identify, or `actor: null` for an anonymous request.",
-        "operationId": "getCaller",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CallerResponse"
-                }
-              }
-            },
-            "description": "The caller of the request.",
-            "headers": {
-              "Cache-Control": {
-                "description": "Always `private, no-store`: the response depends on the caller, so no cache stores it.",
-                "example": "private, no-store",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                },
-                "style": "simple"
-              },
-              "RateLimit": {
-                "description": "For each budget in `RateLimit-Policy`, the number of requests it has left after this request, as `r`. An exhausted budget reports `r=0`.",
-                "example": "\"actor\";r=499",
-                "schema": {
-                  "type": "string"
-                },
-                "style": "simple"
-              },
-              "RateLimit-Policy": {
-                "description": "The budgets the request was checked against, one list item each, in the format of draft-ietf-httpapi-ratelimit-headers-11. `q` is the number of requests a budget admits at once. `w` is the number of whole seconds an exhausted budget takes to refill. Sending at most `q` requests every `w` seconds stays within a budget's sustained rate.",
-                "example": "\"actor\";q=500;w=50",
-                "schema": {
-                  "type": "string"
-                },
-                "style": "simple"
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "security": [
-          {},
-          {
-            "sessionToken": []
-          },
-          {
-            "sessionCookie": []
-          }
-        ],
-        "summary": "Get the caller",
-        "tags": [
-          "Caller"
+          "HashQL"
         ]
       }
     }

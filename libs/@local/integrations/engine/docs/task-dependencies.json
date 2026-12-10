@@ -4,6 +4,7 @@
     "error-stack",
     "hash-codec",
     "hash-crypto",
+    "hash-doc-mermaid",
     "hash-graph-store",
     "hash-graph-temporal-versioning",
     "hash-integrations-definition",

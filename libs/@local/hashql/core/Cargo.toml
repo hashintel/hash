@@ -14,7 +14,7 @@ hashql-macros      = { workspace = true, public = true }
 
 # Public third-party dependencies
 anstyle   = { workspace = true, public = true }
-foldhash  = { workspace = true, public = true }
+foldhash  = { workspace = true, public = true, features = ["nightly", "std"] }
 hashbrown = { workspace = true, public = true }
 pretty    = { workspace = true, public = true }
 rayon     = { workspace = true, optional = true, public = true }
@@ -23,6 +23,7 @@ text-size = { workspace = true, public = true }
 zerocopy  = { workspace = true, optional = true, public = true, features = ["derive"] }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 anstyle-lossy        = { workspace = true }
@@ -35,7 +36,6 @@ memchr               = { workspace = true }
 rapidfuzz            = { workspace = true }
 roaring              = { workspace = true, features = ["std"] }
 serde                = { workspace = true, optional = true, features = ["alloc", "derive"] }
-simple-mermaid       = { workspace = true }
 tracing              = { workspace = true }
 unicase              = { workspace = true, features = ["nightly"] }
 unicode-segmentation = { workspace = true }

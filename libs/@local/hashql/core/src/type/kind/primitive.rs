@@ -36,15 +36,15 @@ impl<'heap> Lattice<'heap> for PrimitiveType {
         _: &mut LatticeEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 4> {
         if self.kind == other.kind {
-            return SmallVec::from_slice_copy(&[self.id]);
+            return SmallVec::from(&[self.id]);
         }
 
         match (*self.kind, *other.kind) {
             // `Integer <: Number`
-            (Self::Number, Self::Integer) => SmallVec::from_slice_copy(&[self.id]),
-            (Self::Integer, Self::Number) => SmallVec::from_slice_copy(&[other.id]),
+            (Self::Number, Self::Integer) => SmallVec::from(&[self.id]),
+            (Self::Integer, Self::Number) => SmallVec::from(&[other.id]),
 
-            _ => SmallVec::from_slice_copy(&[self.id, other.id]),
+            _ => SmallVec::from(&[self.id, other.id]),
         }
     }
 
@@ -54,15 +54,15 @@ impl<'heap> Lattice<'heap> for PrimitiveType {
         _: &mut LatticeEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 4> {
         if self.kind == other.kind {
-            return SmallVec::from_slice_copy(&[self.id]);
+            return SmallVec::from(&[self.id]);
         }
 
         match (*self.kind, *other.kind) {
             // `Integer <: Number`
-            (Self::Number, Self::Integer) => SmallVec::from_slice_copy(&[other.id]),
-            (Self::Integer, Self::Number) => SmallVec::from_slice_copy(&[self.id]),
+            (Self::Number, Self::Integer) => SmallVec::from(&[other.id]),
+            (Self::Integer, Self::Number) => SmallVec::from(&[self.id]),
 
-            _ => SmallVec::from_slice_copy(&[self.id, other.id]),
+            _ => SmallVec::from(&[self.id, other.id]),
         }
     }
 
@@ -117,14 +117,14 @@ impl<'heap> Lattice<'heap> for PrimitiveType {
         self: Type<'heap, Self>,
         _: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 16> {
-        SmallVec::from_slice_copy(&[self.id])
+        SmallVec::from(&[self.id])
     }
 
     fn distribute_intersection(
         self: Type<'heap, Self>,
         _: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 16> {
-        SmallVec::from_slice_copy(&[self.id])
+        SmallVec::from(&[self.id])
     }
 
     fn is_subtype_of(
@@ -207,9 +207,25 @@ impl<'heap> Lattice<'heap> for PrimitiveType {
     fn is_equivalent(
         self: Type<'heap, Self>,
         other: Type<'heap, Self>,
-        _: &mut AnalysisEnvironment<'_, 'heap>,
+        env: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> bool {
-        self.kind == other.kind
+        if self.kind == other.kind {
+            return true;
+        }
+
+        let _: ControlFlow<()> = env.record_diagnostic(|env| {
+            let help_message = match (*self.kind, *other.kind) {
+                (Self::Integer, Self::Number) | (Self::Number, Self::Integer) => Some(
+                    "These types must be the same here. An Integer can be used where a Number is \
+                     expected, but the two are different types.",
+                ),
+                _ => None,
+            };
+
+            type_mismatch(env, self, other, help_message)
+        });
+
+        false
     }
 
     fn simplify(self: Type<'heap, Self>, _: &mut SimplifyEnvironment<'_, 'heap>) -> TypeId {

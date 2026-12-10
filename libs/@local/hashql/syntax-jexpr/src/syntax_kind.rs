@@ -1,6 +1,6 @@
 use core::fmt::{self, Display};
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, hashql_core::id::Id)]
+#[derive(Debug, Copy, Clone, hashql_core::id::Id)]
 #[id(const, display = !)]
 #[repr(u8)]
 pub(crate) enum SyntaxKind {
@@ -70,6 +70,10 @@ pub(crate) enum SyntaxKind {
     /// Unrecognized or duplicate field preserved inside a constructor object.
     UnknownField,
 
+    // Input nodes
+    Inputs,
+    InputEntry,
+
     // Generic JSON recovery nodes
     JsonObject,
     JsonField,
@@ -121,6 +125,7 @@ impl SyntaxKind {
                 | Self::StructEntry
                 | Self::DictObjectEntry
                 | Self::LabeledArgEntry
+                | Self::InputEntry
                 | Self::JsonField
         )
     }
@@ -199,6 +204,8 @@ impl Display for SyntaxKind {
             Self::JsonObject => fmt.write_str("object"),
             Self::JsonField => fmt.write_str("object field"),
             Self::JsonArray => fmt.write_str("array"),
+            Self::InputEntry => fmt.write_str("input entry"),
+            Self::Inputs => fmt.write_str("inputs"),
             Self::Error => fmt.write_str("error"),
         }
     }

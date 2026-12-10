@@ -47,7 +47,7 @@ export default [
     },
   },
   {
-    // Doc blocks ship compiled into dist/docs, but tsup bundles their
+    // Doc blocks ship compiled into dist/docs, but tsdown bundles their
     // devDependency imports (react-markdown, prism-react-renderer, …) into
     // those chunks, so like stories they may import devDependencies.
     files: ["docs/**/*.ts{x,}"],

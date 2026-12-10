@@ -514,6 +514,10 @@ out of the list, arrow keys move between tabs, and selection follows focus.
 
 - Keep a readable text label inside each tab's `children` — it is the tab's
   accessible name, even when you add icons or tooltips around it.
+- Make a scrolling panel its own scroll container — set the overflow through
+  `className`; an item's `ref` and `onScroll` reach the element — instead of
+  nesting one inside it. The panel is the tab stop, so it is the element the
+  keyboard scrolls.
 
 ## API reference
 

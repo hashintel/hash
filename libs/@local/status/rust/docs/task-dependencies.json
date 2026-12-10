@@ -1,6 +1,8 @@
 {
   "package": "hash-status",
-  "dependencies": [],
+  "dependencies": [
+    "hash-doc-mermaid"
+  ],
   "tasks": {
     "doc:dependency-diagram": {
       "dependsOn": [

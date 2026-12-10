@@ -16,13 +16,13 @@ The Monaco layer wires the Monaco editor to the language server for authoring us
 
 ## Interface
 
-| Name                                 | Use it to                                                                                                                                                                                                              |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CodeEditor`                         | Edit one document. `path` names its URI, `value` and `onChange` carry the text.                                                                                                                                        |
-| `singleLine`, `onSubmit`, `onEscape` | Use the editor as a one-line expression input.                                                                                                                                                                         |
-| `mountSelection`                     | Say where the caret lands when the editor mounts.                                                                                                                                                                      |
-| `getDocumentUri`                     | Build the URI of a piece of user code, the same one the language server uses.                                                                                                                                          |
-| `useCodeNavigation`                  | Open the section that holds a piece of code and focus its editor. `EditorView` mounts its provider, which is a file of the editor shell. Outside it, as in the preview, the hook returns a default that opens nothing. |
+| Name                                 | Use it to                                                                                                                                                                                                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CodeEditor`                         | Edit one document. `path` names its URI, `value` and `onChange` carry the text.                                                                                                                                                                                          |
+| `singleLine`, `onSubmit`, `onEscape` | Use the editor as a one-line expression input.                                                                                                                                                                                                                           |
+| `mountSelection`                     | Say where the caret lands when the editor mounts.                                                                                                                                                                                                                        |
+| `getDocumentUri`                     | Build the URI of a piece of user code, the same one the language server uses.                                                                                                                                                                                            |
+| `useCodeNavigation`                  | Open the section that holds a piece of code and focus its editor, with the caret on a `position` when one is given. `EditorView` mounts its provider, which is a file of the editor shell. Outside it, as in the preview, the hook returns a default that opens nothing. |
 
 ## Data flow
 
@@ -38,6 +38,8 @@ A user types one character in a place's visualizer code:
 **Every editor on a document passes the `path` of that document.** Monaco keeps one model per URI, and two editors on one URI share its text and markers. When an editor moves to another path, `releaseReplacedModels` disposes the model it left, unless another editor is attached or the caller passed `keepCurrentModel`. `release-replaced-models.test.ts` holds this.
 
 **The model is the source of truth while the editor has focus.** Writing a controlled value into a focused editor moves the caret to the end. The tests in `code-editor-activity.test.tsx` cover typing in one view while another is hidden, and coming back to it.
+
+**The editor of a `path` answers the focus request for that path.** `open` from `useCodeNavigation` leaves a request, and the `CodeEditor` whose `path` it names takes focus, puts the caret on the request's position and brings that line into view. No section that holds code handles the request itself. Before it reveals the line the editor measures its container, because Monaco learns its size from a resize observer a frame after it mounts, and would centre the line in the height it started with. `focus-on-request.test.tsx` holds this.
 
 **An editor inside a hidden `Activity` is disposed.** React removes the effects of a hidden `Activity`, and the editor instance lives in one. A collapsed section keeps its editor through `retainOnCollapse`, which [Sub-views](doc:ui.sub-view/sub-views) describes.
 

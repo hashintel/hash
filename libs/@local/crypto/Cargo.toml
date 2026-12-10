@@ -16,12 +16,12 @@ zerocopy     = { workspace = true, public = true, features = ["derive"] }
 zeroize      = { workspace = true, public = true, features = ["alloc"] }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-aws-lc-rs      = { workspace = true }
-base16ct       = { workspace = true }
-derive_more    = { workspace = true, features = ["display"] }
-simple-mermaid = { workspace = true }
+aws-lc-rs   = { workspace = true }
+base16ct    = { workspace = true }
+derive_more = { workspace = true, features = ["display"] }
 
 [dev-dependencies]
 clap    = { workspace = true, features = ["derive", "env"] }

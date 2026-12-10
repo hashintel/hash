@@ -8,7 +8,13 @@
 
 import { useId, useState } from "react";
 
-import { Chip, Icon, type IconName, Toggle } from "@hashintel/ds-components";
+import {
+  Chip,
+  Icon,
+  type IconName,
+  Kbd,
+  Toggle,
+} from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { useUserSettings } from "../../../../../../../react/state/user-settings-context";
@@ -230,6 +236,12 @@ const ContributionTag = ({ item }: { item: PluginContributionItem }) => {
       {item.detail !== undefined && (
         <span className={tagDetailStyle}>{` · ${item.detail}`}</span>
       )}
+      {item.shortcut !== undefined && (
+        <span className={tagDetailStyle}>
+          {" · "}
+          <Kbd keys={item.shortcut} variant="naked" />
+        </span>
+      )}
     </li>
   );
 };
@@ -332,7 +344,7 @@ export const PluginRow = ({ manifest, status }: PluginRowProps) => {
               >
                 {contributions.map((item) => (
                   <ContributionTag
-                    key={`${item.kind}:${item.subject}:${item.detail ?? ""}`}
+                    key={`${item.kind}:${item.subject}:${item.detail ?? ""}:${item.shortcut ?? ""}`}
                     item={item}
                   />
                 ))}

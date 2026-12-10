@@ -1,7 +1,8 @@
 {
   "package": "hash-graph-migrations-macros",
   "dependencies": [
-    "hash-crypto"
+    "hash-crypto",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "doc:dependency-diagram": {

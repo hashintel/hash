@@ -191,13 +191,13 @@ wrapper also gives up its tab stop, so keyboard navigation is unaffected.
 non-interactive.
 
 ```tsx
-import { Button, Tooltip } from "@hashintel/ds-components";
+import { Button, Kbd, Tooltip } from "@hashintel/ds-components";
 
 export const SearchShortcutHint = () => (
   <Tooltip
     content={
       <>
-        Search entities <kbd>⌘ K</kbd>
+        Search entities <Kbd keys="mod+k" variant="soft" />
       </>
     }
   >
@@ -224,7 +224,7 @@ export const FlowRunSummary = () => (
         style={{
           width: 240,
           padding: 12,
-          borderRadius: 8,
+          borderRadius: "var(--radii-lg)",
           background: "white",
           boxShadow: "0 8px 24px rgba(0, 0, 0, 0.16)",
         }}

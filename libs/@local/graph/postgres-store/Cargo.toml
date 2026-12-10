@@ -25,6 +25,7 @@ tokio-postgres-rustls = { workspace = true, public = true }
 # Private workspace dependencies
 error-stack                    = { workspace = true, features = ["std", "serde", "unstable"] }
 hash-codec                     = { workspace = true, features = ["numeric", "postgres"] }
+hash-doc-mermaid               = { workspace = true }
 hash-graph-embeddings          = { workspace = true }
 hash-graph-temporal-versioning = { workspace = true, features = ["postgres"] }
 hash-graph-types               = { workspace = true, features = ["postgres"] }
@@ -48,7 +49,6 @@ rustls           = { workspace = true }
 semver           = { workspace = true, features = ["serde"] }
 serde            = { workspace = true, features = ["derive"] }
 serde_json       = { workspace = true }
-simple-mermaid   = { workspace = true }
 time             = { workspace = true }
 tracing          = { workspace = true }
 utoipa           = { workspace = true, optional = true, features = ["uuid"] }

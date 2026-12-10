@@ -65,6 +65,26 @@ const rowMeta = css({
   whiteSpace: "nowrap",
 });
 const openIcon = css({ display: "flex", color: "fg.subtle" });
+const typeIconSize = css({ width: "4", height: "4" });
+const typeEmoji = css({ textStyle: "sm", lineHeight: "none" });
+
+/** An entity type's icon, as the rest of HASH draws it: an image URL in the text colour, or an emoji. */
+const TypeIcon = ({ icon }: { icon: string }) =>
+  /^(https?:\/\/|\/)/.test(icon) ? (
+    <span
+      aria-hidden
+      className={typeIconSize}
+      /* The URL is the type's, so it can't be a class. */
+      style={{
+        backgroundColor: "currentColor",
+        mask: `url("${icon}") no-repeat center / contain`,
+      }}
+    />
+  ) : (
+    <span aria-hidden className={typeEmoji}>
+      {icon}
+    </span>
+  );
 
 /** Entities a run got or gave, a row each, which opens it. */
 export const EntityRows = ({
@@ -77,7 +97,7 @@ export const EntityRows = ({
 }) => (
   <div className={rows}>
     {entities.map((entity, index) => {
-      const { title, meta, icon, imageUrl } = getEntityDisplay(
+      const { title, meta, icon, typeIcon, imageUrl } = getEntityDisplay(
         entity,
         typesMap,
         { loading, failed },
@@ -87,6 +107,8 @@ export const EntityRows = ({
           <span className={thumbnail}>
             {imageUrl ? (
               <img src={imageUrl} alt="" className={thumbnailImage} />
+            ) : typeIcon ? (
+              <TypeIcon icon={typeIcon} />
             ) : (
               <Icon name={icon} size="sm" />
             )}

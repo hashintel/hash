@@ -43,22 +43,58 @@ export const getScheduledFlowRun = async (
   }
 };
 
-const describeFlowType = (flowType: string) =>
-  flowType === "ai" ? "an AI flow" : `an ${flowType} flow`;
+/**
+ * Why a schedule can't run the definition because it's another type of flow than the one the schedule was set up to
+ * run, or null if it isn't. Unlike the inputs, this can be checked on a definition that isn't valid yet.
+ *
+ * In practice a schedule added to an empty flow, which has since got a step: every step the editor adds is in
+ * `aiActionDefinitions`, so the messages talk about steps, not AI. Or the other way round, a flow whose steps have all
+ * been deleted, e.g. to replace them, which pausing gets past.
+ */
+export const getFlowTypeProblem = ({
+  flowDefinition,
+  scheduledFlowType,
+  when,
+}: {
+  flowDefinition: FlowDefinition<string>;
+  scheduledFlowType: string;
+  when: "saving" | "resuming";
+}): string | null => {
+  if (getFlowType(flowDefinition) === scheduledFlowType) {
+    return null;
+  }
+
+  if (scheduledFlowType !== "ai") {
+    return "it was added when the flow had no steps, so it can't run the flow now that it has some. Delete it and add it again.";
+  }
+
+  if (flowDefinition.steps.length > 0) {
+    return "it was added for another kind of flow than this one is now, so it can't run it. Delete it and add it again.";
+  }
+
+  return when === "saving"
+    ? "it can't run the flow while it has no steps. Pause it to save your changes, and resume it once steps are added back."
+    : "the flow needs at least one step before this schedule can be resumed. Add one, then try again.";
+};
 
 /**
- * Why a schedule couldn't start runs of a valid definition: the values it gives the flow's inputs would fail the check
- * a run makes when it starts, or the definition is another type of flow than the one the schedule was set up to run,
- * whose runs go to another task queue and need other arguments (e.g. data sources for an AI flow). Empty if it could.
+ * Why a schedule couldn't start runs of a valid definition, each with what to do about it: the values it gives the
+ * flow's inputs would fail the check a run makes when it starts, or the definition is another type of flow than the one
+ * the schedule was set up to run, whose runs go to another task queue and need other arguments. Empty if it could.
+ *
+ * Pausing fixes neither, unless the flow has lost all its steps: resuming makes the same check, and a schedule's inputs
+ * and task queue can't be changed.
  */
 export const getFlowScheduleProblems = ({
   flowDefinition,
   schedule,
   scheduledFlowType,
+  when,
 }: {
   flowDefinition: FlowDefinition<string>;
   schedule: HashEntity<FlowSchedule>;
   scheduledFlowType: string;
+  when: "saving" | "resuming";
 }): string[] => {
   const { inputs } = simplifyProperties(schedule.properties);
 
@@ -70,15 +106,18 @@ export const getFlowScheduleProblems = ({
     }),
   });
 
-  const problems = inputsProblem ? [inputsProblem] : [];
+  const flowTypeProblem = getFlowTypeProblem({
+    flowDefinition,
+    scheduledFlowType,
+    when,
+  });
 
-  const flowType = getFlowType(flowDefinition);
-
-  if (flowType !== scheduledFlowType) {
-    problems.push(
-      `it was set up to run ${describeFlowType(scheduledFlowType)}, not ${describeFlowType(flowType)}`,
-    );
-  }
-
-  return problems;
+  return [
+    ...(inputsProblem
+      ? [
+          `the values it gives the flow's inputs don't fit them any more (${inputsProblem}), and a schedule's values can't be changed. Change the inputs back, or delete the schedule and add it again.`,
+        ]
+      : []),
+    ...(flowTypeProblem ? [flowTypeProblem] : []),
+  ];
 };

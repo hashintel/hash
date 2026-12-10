@@ -309,6 +309,25 @@ describe("maximizing a subview", () => {
     expect(updateSubViewSection).not.toHaveBeenCalled();
   });
 
+  it("leaves focus in the section's content when it is there as the section fills the container", async () => {
+    render(<Harness />);
+    const code = screen.getByRole("textbox", { name: "Code" });
+    code.focus();
+    fireEvent.click(screen.getByRole("button", { name: "Expand Firing Time" }));
+
+    expect(
+      screen.getByRole("button", { name: "Back to Transition Collision" }),
+    ).toBeTruthy();
+    // Two frames: the header takes focus, when it does, in the first.
+    await act(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
+    expect(document.activeElement).toBe(code);
+  });
+
   it("returns with Escape and clears maximization when changing items or removing a section", async () => {
     const view = render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Expand Firing Time" }));

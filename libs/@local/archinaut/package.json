@@ -54,8 +54,8 @@
     "@tsconfig/bases": "catalog:",
     "@types/js-yaml": "^4",
     "@types/node": "catalog:",
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
     "oxlint": "catalog:",
     "vitest": "catalog:"
   },

@@ -3,6 +3,7 @@ import { useMergeRefs } from "use-callback-ref";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
+import { ClearGlyph } from "../../util/clear-glyph";
 import {
   preventAutocompleteProps,
   resolveAutoFocusProps,
@@ -13,7 +14,6 @@ import { Icon } from "../Icon/icon";
 import { LoadingSpinner } from "../Loading/loading-spinner";
 import { baseInputRecipe } from "./base-input.recipe";
 import { InputConnector } from "./input-connector";
-import { iconSizeMap } from "./text-input-util";
 
 import type {
   FormInputSize,
@@ -173,7 +173,8 @@ export const BaseInput = ({
 
   const hasBrowserControls = type === "number";
   const noAutocomplete = !!clearable || !autocomplete;
-  const showClear = clearable !== undefined && !disabled;
+  const showClear = clearable !== undefined;
+  const clearHidden = !clearable || !value || !!disabled;
 
   const {
     value: _extraValue,
@@ -207,7 +208,6 @@ export const BaseInput = ({
     )?.set?.call(input, "");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  const hasIcons = !!loading || showClear;
   const connectsLeft = connectToLeftInput && variant === "default";
   const connectsRight = connectToRightInput && variant === "default";
   const subtlePrefix = variant === "default" && prefix?.variant === "subtle";
@@ -221,7 +221,6 @@ export const BaseInput = ({
     disabled: !!disabled,
     loading: !!loading,
     hasBrowserControls,
-    hasIcons,
     editAndClear: showClear && showEditIcon,
     connectsLeft,
     connectsRight,
@@ -296,6 +295,12 @@ export const BaseInput = ({
     />
   );
 
+  const loadingSpinner = loading && (
+    <span className={classes.loading} data-part="loading">
+      <LoadingSpinner size={loadingSizeMap[size]} variant="bars" />
+    </span>
+  );
+
   return (
     <div
       ref={ref as React.Ref<HTMLDivElement>}
@@ -324,6 +329,8 @@ export const BaseInput = ({
           />
         )}
 
+        {align === "right" && loadingSpinner}
+
         <div className={classes.inputWrapper}>
           {input}
           {styledValue && !focused && (
@@ -350,32 +357,21 @@ export const BaseInput = ({
                 clearValue();
                 internalRef.current?.focus();
               }}
-              data-hidden={!clearable || !value ? "" : undefined}
-              className={cx(
-                classes.clear,
-                (!clearable || !value) && classes.hideClear,
-              )}
+              data-hidden={clearHidden ? "" : undefined}
+              className={cx(classes.clear, clearHidden && classes.hideClear)}
               aria-label="Clear input"
             >
-              <Icon
-                name="close"
-                size={iconSizeMap[size]}
-                className={classes.clearIcon}
-              />
+              <ClearGlyph className={classes.clearIcon} />
             </button>
           )}
-          {!disabled && showEditIcon && (
+          {showEditIcon && (
             <span className={classes.editIcon} data-part="edit">
               <Icon name="pencil" size={loadingSizeMap[size]} />
             </span>
           )}
         </div>
 
-        {loading && (
-          <span className={classes.loading} data-part="loading">
-            <LoadingSpinner size={loadingSizeMap[size]} variant="bars" />
-          </span>
-        )}
+        {align !== "right" && loadingSpinner}
 
         {suffix != null && renderAdornment("suffix", suffix, size, classes)}
         {connectToRightInput && variant === "default" && (

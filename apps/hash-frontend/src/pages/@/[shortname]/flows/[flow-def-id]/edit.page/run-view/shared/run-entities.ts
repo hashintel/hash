@@ -8,6 +8,7 @@ import {
 import {
   deserializeQueryEntitiesResponse,
   getClosedMultiEntityTypeFromMap,
+  getDisplayFieldsForClosedEntityType,
 } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
@@ -44,27 +45,36 @@ export const isFileEntity = (entity: HashEntity | undefined) =>
 export const getTypeKey = (entity: HashEntity) =>
   [...entity.metadata.entityTypeIds].sort().join(" ");
 
-/** A file by its name, type and size, with a thumbnail if it's an image, and any other entity by its label and type. */
+/**
+ * A file by its name, type and size, with a thumbnail if it's an image, and any other entity by its label and type.
+ * `typeIcon` is the entity type's own icon, an emoji or an image URL, which shows in place of `icon` when there is one.
+ */
 export const getEntityDisplay = (
   entity: HashEntity | undefined,
   typesMap: ClosedMultiEntityTypesRootMap | undefined,
   query: { loading: boolean; failed: boolean },
-): { title: string; meta: string; icon: IconName; imageUrl?: string } => {
+): {
+  title: string;
+  meta: string;
+  icon: IconName;
+  typeIcon?: string;
+  imageUrl?: string;
+} => {
   if (!entity || !typesMap) {
     if (query.loading) {
-      return { title: "Loading…", meta: "", icon: "cube" };
+      return { title: "Loading…", meta: "", icon: "asterisk" };
     }
 
     return query.failed
       ? {
           title: "Couldn't load this entity",
           meta: "Try again later",
-          icon: "cube",
+          icon: "asterisk",
         }
       : {
           title: "Entity not found",
           meta: "It may have been deleted, or be in a web you can't see",
-          icon: "cube",
+          icon: "asterisk",
         };
   }
 
@@ -88,7 +98,8 @@ export const getEntityDisplay = (
   return {
     title: generateEntityLabel(closedType, entity),
     meta: closedType.allOf.map(({ title }) => title).join(", "),
-    icon: "cube",
+    icon: "asterisk",
+    typeIcon: getDisplayFieldsForClosedEntityType(closedType).icon,
   };
 };
 

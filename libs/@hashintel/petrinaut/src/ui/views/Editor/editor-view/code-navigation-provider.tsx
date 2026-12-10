@@ -23,9 +23,8 @@ import type { PropsWithChildren } from "react";
 
 export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
   const navigate = usePetrinautNavigate();
-  const [focusRequest, setFocusRequest] = useState<{ path: string } | null>(
-    null,
-  );
+  const [focusRequest, setFocusRequest] =
+    useState<CodeNavigation["focusRequest"]>(null);
   const { activeNet } = use(ActiveNetContext);
   const petriNetDefinition = useSDCPNState(
     (document) => document.petriNetDefinition,
@@ -113,7 +112,7 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
       setFocusRequest((request) => (request?.path === path ? null : request)),
     open: (path, options) => {
       const entry = entries.find((candidate) => candidate.path === path);
-      if (!enabled || !entry) return;
+      if (!enabled || !entry) return false;
       const expandSection = () =>
         updateSubViewSection(entry.panel, entry.section, {
           ...subViewPanels[entry.panel]?.[entry.section],
@@ -127,7 +126,6 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
           },
           { cause: "user", action: "subview" },
         );
-        setFocusRequest({ path });
         // The section fills its container whether or not it is collapsed.
         // Expanding it only matters once the user goes back, so it waits:
         // the container then knows of the request first, and keeps the
@@ -137,6 +135,12 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
         expandSection();
         selectItem(entry.selection);
       }
+      if (options?.maximize || options?.position) {
+        // A new object each time, so asking again for the code that is
+        // already open moves its caret again.
+        setFocusRequest({ path, position: options.position });
+      }
+      return true;
     },
   };
   return (

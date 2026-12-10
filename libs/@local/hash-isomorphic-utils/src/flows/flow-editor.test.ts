@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createFlowEditor, type FlowEditor } from "./flow-editor.js";
 
-import type { FlowDefinition, StepInputSource } from "./types.js";
+import type { FlowDefinition, ValueSource } from "./types.js";
 
-const explanationOf = (stepId: string): StepInputSource => ({
+const explanationOf = (stepId: string): ValueSource => ({
   kind: "step-output",
   stepId,
   outputName: "explanation",
@@ -217,6 +217,24 @@ describe("createFlowEditor", () => {
       expect(editor.addStep("answerQuestion", { after: "first" })).toBe(
         "answerQuestion3",
       );
+
+      /* Nor the value of one of an entity's properties. */
+      const create = editor.addStep("createEntity", { after: "first" });
+      editor.setInputSource(create, "properties", {
+        kind: "properties",
+        values: [
+          {
+            propertyBaseUrl: "https://example.com/types/property-type/bio/",
+            dataTypeId: "https://example.com/types/data-type/text/v/1",
+            from: explanationOf("answerQuestion3"),
+          },
+        ],
+      });
+      editor.removeStep("answerQuestion3");
+
+      expect(editor.addStep("answerQuestion", { after: "first" })).toBe(
+        "answerQuestion4",
+      );
     });
   });
 
@@ -278,6 +296,160 @@ describe("createFlowEditor", () => {
       expect(editor.getState().flowDefinition.outputs).toStrictEqual([
         { name: "first", stepId: "first", outputName: "explanation" },
       ]);
+    });
+  });
+
+  describe("restoring a removed step", () => {
+    /** The flow with a flow output before the for-each step's, so restored outputs must go back to their index. */
+    const withOutputs: FlowDefinition = {
+      ...flowDefinition,
+      outputs: [
+        { name: "first", stepId: "first", outputName: "explanation" },
+        ...flowDefinition.outputs,
+      ],
+    };
+
+    it.each([
+      [
+        "a step nothing runs after or reads, inside a for-each step",
+        "answerQuestion",
+      ],
+      ["a step with connections to and from it, between two others", "second"],
+      [
+        "a step giving a flow output, run after and read from inside a for-each step",
+        "first",
+      ],
+      ["a for-each step with steps inside, giving a flow output", "each"],
+      ["the step a for-each step collects from", "answer"],
+    ])("puts back %s as it was, as an edit", (_case, stepId) => {
+      const editor = createFlowEditor(structuredClone(withOutputs));
+      const removal = editor.removeStep(stepId);
+      const listener = vi.fn();
+      editor.subscribe(listener);
+
+      editor.restoreStep(removal);
+
+      expect(editor.getState().flowDefinition).toStrictEqual(withOutputs);
+      expect(editor.getState().problemsByStepId).toEqual(new Map());
+      expect(listener).toHaveBeenCalledExactlyOnceWith({ edited: true });
+    });
+
+    it("keeps the edits made since the step was removed", () => {
+      const editor = loadFlow();
+      const removal = editor.removeStep("second");
+
+      editor.moveStep("first", { x: 10, y: 10 });
+      const added = editor.addStep("answerQuestion", { after: "first" });
+      editor.addConnection({ from: added, to: "each" });
+
+      editor.restoreStep(removal);
+
+      const { steps } = editor.getState().flowDefinition;
+
+      expect(steps.map(({ stepId }) => stepId)).toEqual([
+        "first",
+        "second",
+        "each",
+        added,
+      ]);
+      expect(stepOf(editor, "first")?.position).toEqual({ x: 10, y: 10 });
+      expect(stepOf(editor, "second")).toStrictEqual(flowDefinition.steps[1]);
+      expect(stepOf(editor, "each")?.runAfter).toEqual([
+        { stepId: "second" },
+        { stepId: added },
+      ]);
+    });
+
+    it.each(["each", null])(
+      "keeps the path destination set to %s after the step was removed",
+      (target) => {
+        const editor = loadFlow();
+        const check = editor.addStep("if", { after: "first" });
+        editor.setPathTarget(check, "true", "second");
+        const removed = editor.removeStep("second");
+        editor.setPathTarget(check, "true", "each");
+
+        if (target === null) {
+          editor.setPathTarget(check, "true", null);
+        }
+
+        editor.restoreStep(removed);
+
+        expect(stepOf(editor, "second")?.runAfter).toEqual([
+          { stepId: "first" },
+        ]);
+        expect(
+          (stepOf(editor, "each")?.runAfter ?? []).filter(
+            ({ stepId }) => stepId === check,
+          ),
+        ).toEqual(
+          target === null ? [] : [{ stepId: check, outputName: "true" }],
+        );
+      },
+    );
+
+    it("doesn't give a removed step's id to a new step, so the removed step can still be restored", () => {
+      const editor = loadFlow();
+      const removal = editor.removeStep("answerQuestion");
+
+      /* Nothing refers to the removed step, so only its removal keeps its id from being reused. */
+      expect(editor.addStep("answerQuestion", { after: "first" })).toBe(
+        "answerQuestion2",
+      );
+
+      editor.restoreStep(removal);
+
+      expect(stepOf(editor, "each")).toStrictEqual(flowDefinition.steps[2]);
+    });
+
+    it("leaves a for-each step collecting what it was set to collect since, and renames a flow output whose name was taken since", () => {
+      const editor = createFlowEditor({
+        ...structuredClone(flowDefinition),
+        outputs: [
+          { name: "explanation", stepId: "first", outputName: "explanation" },
+        ],
+      });
+      const removedFirst = editor.removeStep("first");
+      const removedAnswer = editor.removeStep("answer");
+
+      editor.setForEachCollect("each", {
+        stepId: "answerQuestion",
+        outputName: "explanation",
+      });
+      editor.markFlowOutput("second", "explanation");
+
+      editor.restoreStep(removedAnswer);
+      editor.restoreStep(removedFirst);
+
+      expect(stepOf(editor, "each")).toMatchObject({
+        collect: {
+          stepId: "answerQuestion",
+          outputName: "explanation",
+          as: "collectedExplanation",
+        },
+      });
+      expect(editor.getState().flowDefinition.outputs).toStrictEqual([
+        { name: "explanation 2", stepId: "first", outputName: "explanation" },
+        { name: "explanation", stepId: "second", outputName: "explanation" },
+      ]);
+    });
+
+    it("rejects restoring a step twice, or into a for-each step that's gone, leaving the flow as it was", () => {
+      const editor = loadFlow();
+      const removal = editor.removeStep("answer");
+
+      editor.restoreStep(removal);
+      const restored = editor.getState();
+
+      expect(() => editor.restoreStep(removal)).toThrow(/answer/);
+      expect(editor.getState()).toBe(restored);
+
+      const removedAgain = editor.removeStep("answer");
+      editor.removeStep("each");
+      const withoutEach = editor.getState();
+
+      expect(() => editor.restoreStep(removedAgain)).toThrow(/each/);
+      expect(editor.getState()).toBe(withoutEach);
     });
   });
 
@@ -733,6 +905,32 @@ describe("createFlowEditor", () => {
         whenMissing: "skip",
       });
 
+      /* One of an entity's properties reads the output too, beside one that doesn't. */
+      const bioUrl = "https://example.com/types/property-type/bio/";
+      const nameUrl = "https://example.com/types/property-type/name/";
+      const dataTypeId = "https://example.com/types/data-type/text/v/1";
+      const create = editor.addStep("createEntity", { after: "each" });
+      editor.setInputSource(create, "properties", {
+        kind: "properties",
+        values: [
+          {
+            propertyBaseUrl: bioUrl,
+            dataTypeId,
+            from: {
+              kind: "step-output",
+              stepId: "each",
+              outputName: "explanations",
+              access: "consume",
+            },
+          },
+          {
+            propertyBaseUrl: nameUrl,
+            dataTypeId,
+            from: explanationOf("first"),
+          },
+        ],
+      });
+
       editor.setForEachCollect("each", {
         stepId: "answer",
         outputName: "confidence",
@@ -743,6 +941,30 @@ describe("createFlowEditor", () => {
           stepId: "answer",
           outputName: "confidence",
           as: "collectedConfidence",
+        },
+      });
+      expect(stepOf(editor, create)).toMatchObject({
+        inputs: {
+          properties: {
+            kind: "properties",
+            values: [
+              {
+                propertyBaseUrl: bioUrl,
+                dataTypeId,
+                from: {
+                  kind: "step-output",
+                  stepId: "each",
+                  outputName: "collectedConfidence",
+                  access: "consume",
+                },
+              },
+              {
+                propertyBaseUrl: nameUrl,
+                dataTypeId,
+                from: explanationOf("first"),
+              },
+            ],
+          },
         },
       });
       expect(stepOf(editor, filter)).toMatchObject({

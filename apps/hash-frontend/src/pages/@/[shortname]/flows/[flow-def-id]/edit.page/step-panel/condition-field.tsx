@@ -68,7 +68,7 @@ type RowValues = Record<RowOperator, string | number | null>;
 const getIcon = ({ valueKind }: ConditionTarget): IconName =>
   valueKind.kind === "Text" && valueKind.options
     ? "list"
-    : getKindIcon({ payloadKind: valueKind.kind, array: false });
+    : getKindIcon({ payloadKind: valueKind.kind });
 
 const getOperator = (
   operator: RowOperator,

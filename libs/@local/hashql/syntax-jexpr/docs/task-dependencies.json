@@ -1,6 +1,7 @@
 {
   "package": "hashql-syntax-jexpr",
   "dependencies": [
+    "hash-doc-mermaid",
     "hashql-ast",
     "hashql-core",
     "hashql-diagnostics"

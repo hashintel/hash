@@ -15,13 +15,16 @@ const assertScopableId = (id: ID): void => {
   }
 };
 
-export const scopedId = (path: readonly ID[], id: ID): ID => {
+export const scopedId = (path: readonly ID[]): ID => {
+  if (path.length === 0) {
+    throw new Error("A scoped ID requires at least one path segment.");
+  }
+
   for (const part of path) {
     assertScopableId(part);
   }
-  assertScopableId(id);
 
-  return path.length === 0 ? id : [...path, id].join(scopeSeparator);
+  return path.join(scopeSeparator);
 };
 
 /** Whether the item sits inside a component instance. */

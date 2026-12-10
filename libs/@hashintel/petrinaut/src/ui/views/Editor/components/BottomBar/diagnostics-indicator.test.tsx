@@ -3,6 +3,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { HashIconProvider } from "@hashintel/ds-icons";
+import {
+  DiagnosticSeverity,
+  getDocumentUri,
+  type Diagnostic,
+} from "@hashintel/petrinaut-core";
 
 import {
   DEFAULT_LANGUAGE_CLIENT_CONTEXT,
@@ -12,22 +17,97 @@ import { DiagnosticsIndicator } from "./diagnostics-indicator";
 
 afterEach(cleanup);
 
+const {
+  Error: error,
+  Warning: warning,
+  Information: information,
+  Hint: hint,
+} = DiagnosticSeverity;
+
+const diagnostic = (severity: DiagnosticSeverity): Diagnostic => ({
+  message: "any",
+  severity,
+  range: {
+    start: { line: 0, character: 0 },
+    end: { line: 0, character: 1 },
+  },
+});
+
+/**
+ * The indicator over one transition kernel with a diagnostic per severity
+ * given. `blockingErrors` is what the language client counts as stopping a
+ * run, which leaves out the errors of a visualizer.
+ */
+const indicator = (
+  severities: DiagnosticSeverity[],
+  {
+    blockingErrors = severities.filter((severity) => severity === error).length,
+    onClick = () => {},
+  }: { blockingErrors?: number; onClick?: () => void } = {},
+) => (
+  <HashIconProvider motion="none">
+    <LanguageClientContext
+      value={{
+        ...DEFAULT_LANGUAGE_CLIENT_CONTEXT,
+        diagnosticsByUri: new Map([
+          [
+            getDocumentUri("transition-kernel", "t1"),
+            severities.map(diagnostic),
+          ],
+        ]),
+        totalDiagnosticsCount: severities.length,
+        errorDiagnosticsCount: blockingErrors,
+      }}
+    >
+      <DiagnosticsIndicator onClick={onClick} isExpanded={false} />
+    </LanguageClientContext>
+  </HashIconProvider>
+);
+
+const iconStatus = () =>
+  screen
+    .getByRole("button")
+    .querySelector("svg")
+    ?.getAttribute("data-icon-status");
+
+it("counts errors and warnings, and leaves notes out", () => {
+  const { rerender } = render(indicator([information, hint]));
+  expect(screen.getByRole("button", { name: "No diagnostic issues" })).toBe(
+    screen.getByRole("button"),
+  );
+  expect(iconStatus()).toBe("valid");
+
+  rerender(indicator([warning, information, hint]));
+  expect(
+    screen
+      .getByRole("button", { name: "1 diagnostic issue found" })
+      .querySelector("[data-diagnostic-count]")?.textContent,
+  ).toBe("1");
+  expect(iconStatus()).toBe("warning");
+
+  rerender(indicator([error, warning, hint]));
+  expect(
+    screen
+      .getByRole("button", { name: "2 diagnostic issues found" })
+      .querySelector("[data-diagnostic-count]")?.textContent,
+  ).toBe("2");
+  expect(iconStatus()).toBe("error");
+});
+
+it("counts an error that stops no run without turning red", () => {
+  render(indicator([error], { blockingErrors: 0 }));
+  expect(
+    screen
+      .getByRole("button", { name: "1 diagnostic issue found" })
+      .querySelector("[data-diagnostic-count]")?.textContent,
+  ).toBe("1");
+  expect(iconStatus()).toBe("warning");
+});
+
 it("keeps one animated icon as live diagnostics change severity", () => {
   const onClick = vi.fn();
-  const indicator = (total: number, errors: number) => (
-    <HashIconProvider motion="none">
-      <LanguageClientContext
-        value={{
-          ...DEFAULT_LANGUAGE_CLIENT_CONTEXT,
-          totalDiagnosticsCount: total,
-          errorDiagnosticsCount: errors,
-        }}
-      >
-        <DiagnosticsIndicator onClick={onClick} isExpanded={false} />
-      </LanguageClientContext>
-    </HashIconProvider>
-  );
-  const { rerender } = render(indicator(0, 0));
+  const twelve = [error, ...Array.from({ length: 11 }, () => warning)];
+  const { rerender } = render(indicator([], { onClick }));
   const icon = screen
     .getByRole("button", { name: "No diagnostic issues" })
     .querySelector("svg");
@@ -35,7 +115,7 @@ it("keeps one animated icon as live diagnostics change severity", () => {
   const strokes = Array.from(icon?.querySelectorAll("path") ?? []);
   expect(strokes).toHaveLength(2);
 
-  rerender(indicator(2, 1));
+  rerender(indicator([error, warning], { onClick }));
   const errorButton = screen.getByRole("button", {
     name: "2 diagnostic issues found",
   });
@@ -50,13 +130,13 @@ it("keeps one animated icon as live diagnostics change severity", () => {
   fireEvent.click(errorButton);
   expect(onClick).toHaveBeenCalledOnce();
 
-  rerender(indicator(1, 0));
+  rerender(indicator([warning], { onClick }));
   expect(icon?.getAttribute("data-icon-status")).toBe("warning");
   expect(Array.from(icon?.querySelectorAll("path") ?? [])).toEqual(strokes);
   expect(countWindow?.firstElementChild).toBe(count);
   expect(screen.queryByText("2")).toBeNull();
 
-  rerender(indicator(0, 0));
+  rerender(indicator([], { onClick }));
   expect(
     screen
       .getByRole("button", { name: "No diagnostic issues" })
@@ -73,7 +153,7 @@ it("keeps one animated icon as live diagnostics change severity", () => {
   expect(countWindow?.style.width).toBe("0px");
   expect(countWindow?.style.transition).toBe("none");
 
-  rerender(indicator(12, 1));
+  rerender(indicator(twelve, { onClick }));
   expect(countWindow?.firstElementChild).toBe(count);
   expect(count?.textContent).toBe("12");
   expect(

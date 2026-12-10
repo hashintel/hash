@@ -1,6 +1,7 @@
 {
   "package": "hashql-ast",
   "dependencies": [
+    "hash-doc-mermaid",
     "hashql-core",
     "hashql-diagnostics"
   ],

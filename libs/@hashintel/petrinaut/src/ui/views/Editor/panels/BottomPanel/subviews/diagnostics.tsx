@@ -1,23 +1,28 @@
 import { use } from "react";
 
 import { Banner } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../react/simulation/context";
 import { useEditorActions } from "../../../../../../react/state/editor-context";
-import { useCodeNavigation } from "../../../../../monaco/code-navigation-context";
+import {
+  useCodeNavigation,
+  type CodePosition,
+} from "../../../../../monaco/code-navigation-context";
+import { problemTextStyle } from "../../../../../shared/problem-severity";
 import { useKeptState } from "../../../../../shared/use-kept-state";
+import { severityOfDiagnostic } from "../../../shared/diagnostic-severity";
 import { useCompositionProblems } from "../../../shared/use-composition-problems";
 import { CompositionDiagnostics } from "./diagnostics/composition-diagnostics";
-import { countOf } from "./diagnostics/count-of";
 import { DiagnosticsGroup } from "./diagnostics/diagnostics-group";
 import {
   groupDiagnosticsByEntity,
   type EntityDiagnostics,
 } from "./diagnostics/group-diagnostics";
 import { NetClassSummary } from "./diagnostics/net-class-summary";
+import { describeSeverityCounts } from "./diagnostics/severity-counts";
 import {
   bulletStyle,
   diagnosticButtonStyle,
@@ -89,12 +94,16 @@ const DiagnosticsContent: React.FC = () => {
   );
   const hasSimulationError = simulationState === "Error" && !!simulationError;
 
-  // Clicking a diagnostic selects its entity. A visualizer's section is
-  // collapsed by default, so its diagnostics also open that section.
-  const revealDiagnostic = (entity: EntityDiagnostics, uri: string) => {
-    selectItem({ type: entity.entityType, id: entity.entityId });
-    if (entity.entityType === "place") {
-      codeNavigation.open(uri);
+  // Clicking a diagnostic opens its code over the properties panel, with the
+  // caret where the diagnostic starts. Where the code cannot be opened, as in
+  // a profile that hides source code, it selects the entity.
+  const revealDiagnostic = (
+    entity: EntityDiagnostics,
+    uri: string,
+    position: CodePosition,
+  ) => {
+    if (!codeNavigation.open(uri, { maximize: true, position })) {
+      selectItem({ type: entity.entityType, id: entity.entityId });
     }
   };
 
@@ -166,8 +175,8 @@ const DiagnosticsContent: React.FC = () => {
           <DiagnosticsGroup
             key={entityKey}
             label={entity.label}
-            count={countOf(entity.errorCount, "error")}
-            hasErrors
+            count={describeSeverityCounts(entity.counts)}
+            hasErrors={entity.counts.error > 0}
             expanded={!collapsedEntities.has(entityKey)}
             onToggle={() => toggleEntity(entityKey)}
           >
@@ -186,9 +195,14 @@ const DiagnosticsContent: React.FC = () => {
                       <button
                         type="button"
                         onClick={() =>
-                          revealDiagnostic(entity, codeDocument.uri)
+                          revealDiagnostic(
+                            entity,
+                            codeDocument.uri,
+                            diagnostic.range.start,
+                          )
                         }
-                        className={diagnosticButtonStyle}
+                        className={cx(diagnosticButtonStyle, problemTextStyle)}
+                        data-severity={severityOfDiagnostic(diagnostic)}
                       >
                         <span className={bulletStyle}>•</span>
                         {diagnostic.message}

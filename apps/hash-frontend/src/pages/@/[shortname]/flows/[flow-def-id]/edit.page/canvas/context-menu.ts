@@ -2,7 +2,7 @@ import { stepNoun } from "../shared/step-display";
 import { connectFromNewStep } from "../shared/step-paths";
 import { addPickedStep } from "./canvas-actions";
 
-import type { MenuItem } from "@hashintel/ds-components";
+import type { ItemOrGroup, MenuItem } from "@hashintel/ds-components";
 import type {
   FlowConnection,
   FlowEditor,
@@ -32,6 +32,7 @@ export const getContextMenuItems = ({
   steps,
   openAddMenu,
   selectStep,
+  deleteStep,
 }: {
   target: ContextTarget | null;
   editor: FlowEditor;
@@ -46,7 +47,9 @@ export const getContextMenuItems = ({
    */
   openAddMenu: (addStep: AddStepAt, parentStepId: string | null) => void;
   selectStep: (stepId: string) => void;
-}): MenuItem[] => {
+  /** Deletes the step as the Delete key would, with the toast that offers to undo it. */
+  deleteStep: (stepId: string) => void;
+}): ItemOrGroup<MenuItem>[] => {
   const disconnectAll = (
     stepIds: string[],
     { disabled = false } = {},
@@ -103,6 +106,19 @@ export const getContextMenuItems = ({
         disconnectAll([target.stepId], {
           disabled: incoming.length + outgoing.length === 0,
         }),
+        /* An unlabelled group, for the divider above it. */
+        {
+          id: "delete",
+          label: "",
+          items: [
+            {
+              id: "delete-step",
+              text: `Delete ${stepNoun.singular}`,
+              icon: "trash",
+              onClick: () => deleteStep(target.stepId),
+            },
+          ],
+        },
       ];
     }
     case "port": {

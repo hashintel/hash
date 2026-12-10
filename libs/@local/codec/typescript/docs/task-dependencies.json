@@ -14,7 +14,8 @@
         "harpc-types",
         "harpc-wire-protocol",
         "hash-codec",
-        "hash-codegen"
+        "hash-codegen",
+        "hash-doc-mermaid"
       ]
     },
     "codegen": {
@@ -27,7 +28,8 @@
         "harpc-types",
         "harpc-wire-protocol",
         "hash-codec",
-        "hash-codegen"
+        "hash-codegen",
+        "hash-doc-mermaid"
       ]
     },
     "lint:tsc": {
@@ -40,7 +42,8 @@
         "harpc-types",
         "harpc-wire-protocol",
         "hash-codec",
-        "hash-codegen"
+        "hash-codegen",
+        "hash-doc-mermaid"
       ]
     }
   }

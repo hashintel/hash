@@ -21,6 +21,13 @@
       "matchManagers": ["npm"],
       "matchPackageNames": ["ai", "/^@ai-sdk\\//", "/^@flue\\//"],
       "minimumReleaseAge": "14 days"
+    },
+    {
+      "description": "Do not open digest-only Mermaid PRs; a changed cdnjs `integrity` hash for the same version means changed bytes at a versioned URL. Version bumps still update the hash",
+      "matchDatasources": ["cdnjs"],
+      "matchDepNames": ["mermaid"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": false
     }
   ],
   "customManagers": [
@@ -44,6 +51,14 @@
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n\\s*(?:export )?MISE_VERSION=(?<currentValue>[0-9][^\\s]*)\\s"
       ],
       "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the Mermaid version and its `integrity` hash together, from the `// renovate:` annotated release in the `hash-doc-mermaid` macros",
+      "managerFilePatterns": ["libs/@local/doc-mermaid/src/lib.rs"],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+)\\n\\s*version = \"(?<currentValue>[0-9][^\"]*)\",\\n\\s*integrity = \"(?<currentDigest>sha[0-9]+-[^\"]+)\""
+      ]
     }
   ]
 }

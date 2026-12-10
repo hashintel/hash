@@ -4,7 +4,8 @@
     "error-stack",
     "harpc-types",
     "harpc-wire-protocol",
-    "hash-codegen"
+    "hash-codegen",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "build:types": {

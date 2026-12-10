@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button, SegmentedControl } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { getAllStepDefinitionsInFlowDefinition } from "@local/hash-isomorphic-utils/flows/util";
 
 import { AddTab } from "./left-panel/add-tab";
 import { RunStatus } from "./left-panel/run-status";
@@ -19,6 +20,7 @@ import { notReachedMark, startMark } from "./shared/step-states";
 import type { StepsTreeItem } from "./left-panel/steps-tree";
 import type { StepRunMark } from "./shared/step-states";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
+import type { ReactNode } from "react";
 
 type LeftPanelTab = "steps" | "add";
 
@@ -141,7 +143,11 @@ const StepsSection = ({
   onToggleGroup,
   onCollapseAll,
   run,
-}: StepsSectionProps & { run: StepsRun | null }) => {
+  startRow,
+}: StepsSectionProps & {
+  run: StepsRun | null;
+  startRow: ReactNode;
+}) => {
   const { steps } = flowDefinition;
   const getItemName = useItemNames(flowDefinition);
   const tree = getStepsTree(steps);
@@ -151,8 +157,10 @@ const StepsSection = ({
     <div className={stepsSection}>
       <div className={stepsHeader}>
         <p className={stepCount}>
-          {/* Start counts as a step, as the design shows. */}
-          {countSteps(steps.length + 1)}
+          {/* Start counts as a step, as the design shows, and so do steps inside a for-each step. */}
+          {countSteps(
+            getAllStepDefinitionsInFlowDefinition(flowDefinition).length + 1,
+          )}
         </p>
         <Button
           variant="ghost"
@@ -163,13 +171,7 @@ const StepsSection = ({
           onClick={() => onCollapseAll(groupIds)}
         />
       </div>
-      <TreeRow
-        depth={0}
-        icon={startDisplay.icon}
-        tone={startDisplay.tone}
-        label={startDisplay.description}
-        status={run && <RunStatus mark={startMark} live={run.live} />}
-      />
+      {startRow}
       <StepsTree
         tree={tree}
         depth={0}
@@ -186,9 +188,13 @@ const StepsSection = ({
 
 /** The flow editor's left panel: the flow's steps, and the steps that can be added to it. */
 export const LeftPanel = ({
+  startSelected,
+  onStartClick,
   onAddStep,
   ...stepsSectionProps
 }: StepsSectionProps & {
+  startSelected: boolean;
+  onStartClick: () => void;
   /** Adds a step that runs the action, in view. */
   onAddStep: (actionDefinitionId: string) => void;
 }) => {
@@ -209,7 +215,20 @@ export const LeftPanel = ({
         />
       </div>
       {tab === "steps" ? (
-        <StepsSection {...stepsSectionProps} run={null} />
+        <StepsSection
+          {...stepsSectionProps}
+          run={null}
+          startRow={
+            <TreeRow
+              depth={0}
+              icon={startDisplay.icon}
+              tone={startDisplay.tone}
+              label={startDisplay.description}
+              selected={startSelected}
+              onClick={onStartClick}
+            />
+          }
+        />
       ) : (
         <AddTab onAddStep={onAddStep} />
       )}
@@ -228,6 +247,18 @@ export const RunLeftPanel = ({
   live: boolean;
 }) => (
   <div className={panel}>
-    <StepsSection {...stepsSectionProps} run={{ marks: runMarks, live }} />
+    <StepsSection
+      {...stepsSectionProps}
+      run={{ marks: runMarks, live }}
+      startRow={
+        <TreeRow
+          depth={0}
+          icon={startDisplay.icon}
+          tone={startDisplay.tone}
+          label={startDisplay.description}
+          status={<RunStatus mark={startMark} live={live} />}
+        />
+      }
+    />
   </div>
 );

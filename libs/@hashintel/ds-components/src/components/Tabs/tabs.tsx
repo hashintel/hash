@@ -54,7 +54,7 @@ export const TabsRoot = <Value extends string = string>({
     [variant, orientation, size],
   );
   return (
-    <TabsRootContext.Provider value={contextValue}>
+    <TabsRootContext value={contextValue}>
       <ArkTabs.Root
         value={value}
         onValueChange={(details) =>
@@ -66,7 +66,7 @@ export const TabsRoot = <Value extends string = string>({
       >
         {children}
       </ArkTabs.Root>
-    </TabsRootContext.Provider>
+    </TabsRootContext>
   );
 };
 

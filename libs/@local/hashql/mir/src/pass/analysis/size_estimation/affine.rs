@@ -186,7 +186,7 @@ mod tests {
     fn coefficient_constructor_correctness() {
         let eq: AffineEquation<InformationRange> = AffineEquation::coefficient(2, 5);
 
-        assert_eq!(eq.coefficients.as_slice(), &[0, 0, 1, 0, 0]);
+        assert_eq!(eq.coefficients.as_ref(), &[0, 0, 1, 0, 0]);
         assert_eq!(eq.constant, InformationRange::empty());
     }
 
@@ -207,7 +207,7 @@ mod tests {
 
         SaturatingSemiring.plus(&mut lhs, &rhs);
 
-        assert_eq!(lhs.coefficients.as_slice(), &[5, 7, 9]);
+        assert_eq!(lhs.coefficients.as_ref(), &[5, 7, 9]);
 
         let expected_constant = {
             let mut c = InformationRange::one();
@@ -224,7 +224,7 @@ mod tests {
 
         SaturatingSemiring.join(&mut lhs, &rhs);
 
-        assert_eq!(lhs.coefficients.as_slice(), &[4, 5, 6]);
+        assert_eq!(lhs.coefficients.as_ref(), &[4, 5, 6]);
         assert_eq!(lhs.constant, InformationRange::one());
     }
 

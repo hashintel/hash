@@ -613,6 +613,8 @@ export const MaxTokensField = ({
 
 - An integer `step` makes an integer input: decimal-separator and exponent keys are blocked with a brief grey flash, and parsed values are truncated. A fractional step (or `"any"`) accepts every locale's decimal separator.
 - Typed values are never clamped: arrows and spin buttons stay within `min`/`max`, but typing can leave the range. Validate the value and set `invalid`.
+- Typing stops at `Number.MAX_SAFE_INTEGER`, past it a JavaScript number no longer holds every digit.
+- The field shows the number as typed: trailing zeros stay while editing, and very large or very small values are written out in full, never in exponent notation.
 - Scrolling over a focused field doesn't change the value — the wheel is disabled on focus to prevent accidental edits.
 - Spin buttons appear on focus and reserve their space while hidden, so the layout never shifts; Firefox never shows them.
 - The minimum width fits two digits plus padding — much narrower than other inputs — so number fields sit comfortably in table rows.

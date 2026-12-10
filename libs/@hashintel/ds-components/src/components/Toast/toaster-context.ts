@@ -1,7 +1,7 @@
-import { createContext, useContext } from "react";
+import { createContext, use } from "react";
 
 import type { Tone } from "../../util/form-shared";
-import type { ToastVariant } from "./toast.recipe";
+import type { ToastLayout, ToastVariant } from "./toast.recipe";
 import type { CreateToasterReturn, ToastPlacement } from "@ark-ui/react/toast";
 
 /**
@@ -12,9 +12,11 @@ import type { CreateToasterReturn, ToastPlacement } from "@ark-ui/react/toast";
  */
 export type ToastEntry = {
   content: React.ReactNode;
+  icon: React.ReactNode;
   className?: string;
   tone: Tone;
   variant: ToastVariant;
+  layout: ToastLayout;
   withPadding: boolean;
   renderCloseButton: boolean;
   closeOnEscape: boolean;
@@ -46,8 +48,6 @@ export type ToasterContextValue = {
 
 export const ToasterContext = createContext<ToasterContextValue | null>(null);
 
-export const ToastToneContext = createContext<Tone>("neutral");
-
 export type ToastInstance = {
   id: string;
   store: CreateToasterReturn;
@@ -58,7 +58,7 @@ export type ToastInstance = {
 export const ToastInstanceContext = createContext<ToastInstance | null>(null);
 
 export const useToasterContext = (): ToasterContextValue => {
-  const context = useContext(ToasterContext);
+  const context = use(ToasterContext);
   if (!context) {
     throw new Error("Toast must be rendered inside a Toaster");
   }

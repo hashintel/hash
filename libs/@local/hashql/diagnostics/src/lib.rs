@@ -1,14 +1,17 @@
 //! # HashQL Diagnostics
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     // Language Features
     const_trait_impl,
-    const_convert,
-    const_default,
+    impl_restriction,
 
     // Library Features
+    const_array,
+    const_closures,
+    const_convert,
+    const_default,
     variant_count,
 )]
 
@@ -31,5 +34,5 @@ pub use self::{
     issues::{DiagnosticIssues, DiagnosticSink},
     severity::Severity,
     source::{Source, Sources},
-    status::{Failure, IntoStatus, Status, StatusExt, Success},
+    status::{Failure, IntoStatus, IteratorStatusExt, Status, StatusExt, Success},
 };

@@ -10,12 +10,15 @@ export const diagnosticItemStyle = css({
   marginBottom: "[4px]",
 });
 
+/**
+ * A problem in a list. Its colour comes from its `data-severity`, through
+ * `problemTextStyle`.
+ */
 export const diagnosticButtonStyle = css({
   marginLeft: "[8px]",
   padding: "[2px 4px]",
   fontSize: "[11px]",
   fontFamily: "mono",
-  color: "[#dc2626]",
   lineHeight: "[1.5]",
   cursor: "pointer",
   borderRadius: "sm",
