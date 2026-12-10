@@ -42,8 +42,8 @@ FOR EACH ROW EXECUTE FUNCTION audit_log_reject_change();
 -- day from the database clock lets a reader bound its page by the time of its cursor.
 CREATE FUNCTION audit_log_reject_wrong_clock() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-    IF NEW.transaction_time NOT BETWEEN clock_timestamp() - INTERVAL '1 day'
-        AND clock_timestamp() + INTERVAL '1 day' THEN
+    IF NEW.transaction_time NOT BETWEEN clock_timestamp() - INTERVAL '24 hours'
+        AND clock_timestamp() + INTERVAL '24 hours' THEN
         RAISE EXCEPTION 'the `transaction_time` % of an `audit_log` row is more than a day from the database clock',
             NEW.transaction_time;
     END IF;
