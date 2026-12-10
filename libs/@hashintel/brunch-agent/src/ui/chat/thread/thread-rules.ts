@@ -25,7 +25,7 @@ export const replyEndedSinceLastSend = (messages: readonly ThreadMessage[]) =>
     .slice(messages.findLastIndex((message) => message.role === "user") + 1)
     .some(
       (message) =>
-        message.role === "assistant" && message.status?.type === "incomplete",
+        message.role === "assistant" && message.status.type === "incomplete",
     );
 
 /** The message's text parts, each a paragraph apart. */
