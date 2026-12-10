@@ -14,6 +14,7 @@ import {
   getArcEndpointKey,
   migrateLegacyComponentKeys,
   type ArcEndpoint,
+  type SDCPN,
 } from "@hashintel/petrinaut-core";
 
 import { browserToolEnvelopeOf } from "../client-tools/browser-tool-result";
@@ -37,7 +38,6 @@ import type { LedgerHistory } from "../ledger/commits";
 import type { NetElementAddress } from "../ledger/construction/reflections";
 import type { Turn } from "../ledger/projection/records";
 import type { NetElementKind } from "./petrinaut-tool-effects";
-import type { SDCPN } from "@hashintel/petrinaut-core";
 
 export const recordedChangeKinds = ["added", "updated", "removed"] as const;
 
@@ -169,7 +169,7 @@ const named = <Item extends { readonly id: string; readonly name?: string }>(
 const netElementsIn = (net: NetLike): ComparedElement[] => [
   ...named("place", net.places),
   ...named("transition", net.transitions, transitionCollections),
-  ...(net.transitions ?? []).flatMap((transition) => {
+  ...net.transitions.flatMap((transition) => {
     const parent = {
       kind: "transition",
       id: transition.id,
@@ -205,7 +205,7 @@ const netElementsIn = (net: NetLike): ComparedElement[] => [
     ];
   }),
   ...named("type", net.types, typeCollections),
-  ...(net.types ?? []).flatMap((type) =>
+  ...net.types.flatMap((type) =>
     type.elements.map((element): ComparedElement => ({
       element: { kind: "typeElement", id: element.elementId },
       name: element.name,
