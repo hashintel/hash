@@ -243,6 +243,19 @@ describe("sendEmailAction", () => {
     expect(sendMail).toHaveBeenCalledOnce();
   });
 
+  it("fails without sending in production when the allowance store is unavailable", async () => {
+    vi.stubEnv("ENVIRONMENT", "production");
+    const redisError = new Error("connect ECONNREFUSED 10.0.0.5:6379");
+    vi.mocked(reserveEmailSend).mockRejectedValue(redisError);
+
+    await expect(run({ to: "ada@example.com" })).resolves.toMatchObject({
+      code: StatusCode.Unavailable,
+      message: "The email could not be sent. Try again later.",
+    });
+    expect(captureException).toHaveBeenCalledExactlyOnceWith(redisError);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
   it("fails when the worker has no email transporter", async () => {
     vi.mocked(getEmailTransporter).mockReturnValue(null);
 

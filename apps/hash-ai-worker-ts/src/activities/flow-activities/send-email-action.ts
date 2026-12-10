@@ -211,9 +211,21 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
         );
       }
     } catch (error) {
-      /* The limits slow down abuse, but a broken allowance store shouldn't stop every flow email. */
       cancellationSignal.throwIfAborted();
       Sentry.captureException(error);
+
+      /* Anyone can receive in production, so the limits must hold there. Elsewhere only HASH addresses can. */
+      if (process.env.ENVIRONMENT === "production") {
+        activity.log.error(
+          "Flow email allowance could not be reserved",
+          errorSummary(error),
+        );
+        return failure(
+          StatusCode.Unavailable,
+          "The email could not be sent. Try again later.",
+        );
+      }
+
       activity.log.error(
         "Flow email allowance could not be reserved, sending without it",
         errorSummary(error),
