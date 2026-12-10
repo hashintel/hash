@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
 
+import {
+  ApolloClient,
+  ApolloLink,
+  InMemoryCache,
+  Observable,
+} from "@apollo/client";
 import { renderHook } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
@@ -10,9 +16,12 @@ const apollo = vi.hoisted(() => ({
   query: vi.fn<(options: unknown) => Promise<unknown>>(),
 }));
 
+/** A real Apollo client a test gives the page instead of the stub above. */
+const page = vi.hoisted((): { client?: unknown } => ({}));
+
 vi.mock("@apollo/client", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  useApolloClient: () => apollo,
+  useApolloClient: () => page.client ?? apollo,
 }));
 
 /** The page's signed-in user, as much of it as the lookup uses. */
@@ -80,7 +89,7 @@ test("the lookup asks the page's Apollo client for the graph's entities now, in 
     expect.objectContaining({
       query: queryEntitiesQuery,
       fetchPolicy: "network-only",
-      context: { fetchOptions: { signal } },
+      context: { queryDeduplication: false, fetchOptions: { signal } },
     }),
   );
   expect(lastScope()).toEqual(["alice-web", "example-web"]);
@@ -111,4 +120,50 @@ test("there is no lookup while nobody with a completed signup is signed in", () 
   expect(result.current).toBeNull();
   signIn(userWith("alice-web", [], false));
   expect(result.current).toBeNull();
+});
+
+test("two identical lookups are separate requests, so cancelling one leaves the other's answer", async () => {
+  /** Each request the link received, answered when the test says so. */
+  const requests: { signal: AbortSignal; answer: () => void }[] = [];
+  page.client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      (operation) =>
+        new Observable((observer) => {
+          const { signal } = operation.getContext().fetchOptions as {
+            signal: AbortSignal;
+          };
+          signal.addEventListener("abort", () => observer.error(signal.reason));
+          requests.push({
+            signal,
+            answer: () => {
+              observer.next(emptyAnswer);
+              observer.complete();
+            },
+          });
+        }),
+    ),
+  });
+  try {
+    const { result } = renderLookup(userWith("alice-web", []));
+    const first = new AbortController();
+    const second = new AbortController();
+    const firstLookup = result.current?.("Qu", first.signal);
+    const secondLookup = result.current?.("Qu", second.signal);
+
+    // Let the client hand both queries to its link.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(requests.map(({ signal }) => signal)).toEqual([
+      first.signal,
+      second.signal,
+    ]);
+    first.abort();
+    requests[1]?.answer();
+    await expect(firstLookup).rejects.toThrow();
+    await expect(secondLookup).resolves.toEqual([]);
+  } finally {
+    page.client = undefined;
+  }
 });
