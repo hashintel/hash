@@ -64,7 +64,7 @@ type Named = { id: ID; name: string };
 
 type Entry = Named & { entityKind: EntityNameKind };
 
-type Scope = {
+export type Scope = {
   /** Which of the four namespaces of a document this is. */
   space: "net" | "typeElements" | "scenarioParameters" | "components";
   componentId: ID | null;
@@ -176,7 +176,8 @@ const componentsScope = (sdcpn: SDCPN): Scope => ({
   entries: entriesOf("component", sdcpn.components),
 });
 
-const scopesOf = (sdcpn: SDCPN): Scope[] =>
+/** Every namespace of the document: each net, token type and scenario, and the components. */
+export const scopesOf = (sdcpn: SDCPN): Scope[] =>
   [null, ...(sdcpn.components ?? []).map(({ id }) => id)]
     .flatMap((componentId) => [
       netScope(sdcpn, componentId),

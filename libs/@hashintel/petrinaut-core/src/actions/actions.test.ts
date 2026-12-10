@@ -1453,6 +1453,185 @@ describe("Petrinaut core actions", () => {
     });
   });
 
+  describe("an id another object of the document has", () => {
+    const queue = {
+      id: "place-queue",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    };
+    const serve = {
+      id: "transition-serve",
+      name: "Serve",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "predicate" as const,
+      lambdaCode: "",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    };
+    const stage = {
+      id: "component-stage",
+      name: "Stage",
+      places: [],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+    };
+
+    test("is refused on an entity that is added, whatever its kind and its net", () => {
+      const instance = createInstance();
+      instance.mutations.addPlace(queue);
+      instance.mutations.addComponent(stage);
+
+      expect(() =>
+        instance.mutations.addPlace({ ...queue, name: "Done" }),
+      ).toThrow(
+        "The ID `place-queue` would name place `Queue` of the net and place `Done` of the net. Every object of a document has its own ID.",
+      );
+      expect(() =>
+        instance.mutations.addTransition({ ...serve, id: queue.id }),
+      ).toThrow(
+        "The ID `place-queue` would name place `Queue` of the net and transition `Serve` of the net.",
+      );
+      expect(() =>
+        instance.mutations.addPlace({
+          ...queue,
+          name: "Inbox",
+          targetComponentId: stage.id,
+        }),
+      ).toThrow(
+        "The ID `place-queue` would name place `Queue` of the net and place `Inbox` of component Stage.",
+      );
+      expect(() =>
+        instance.mutations.addMetric({
+          id: stage.id,
+          name: "Throughput",
+          code: "return 1;",
+        }),
+      ).toThrow(
+        "The ID `component-stage` would name metric `Throughput` of the net and component `Stage` of the document.",
+      );
+      const { places, transitions, metrics, components } =
+        instance.definition.get();
+      expect(places.map(({ name }) => name)).toEqual(["Queue"]);
+      expect(transitions).toEqual([]);
+      expect(metrics ?? []).toEqual([]);
+      expect(components?.[0]?.places).toEqual([]);
+    });
+
+    test("is refused when it is written as a UUID", () => {
+      const instance = createInstance();
+      const id = "0b0e7a6e-3a52-4f0e-9d4e-1c2f3a4b5c6d";
+      instance.mutations.addPlace({ ...queue, id });
+
+      expect(() =>
+        instance.mutations.addPlace({ ...queue, id, name: "Done" }),
+      ).toThrow(
+        `The ID \`${id}\` would name place \`Queue\` of the net and place \`Done\` of the net.`,
+      );
+      expect(instance.definition.get().places).toHaveLength(1);
+    });
+
+    test("is refused among the attributes of a token type and the parameters of a scenario, and two of them can each have it", () => {
+      const instance = createInstance();
+      const customer = {
+        id: "type-customer",
+        name: "Customer",
+        iconSlug: "circle",
+        displayColor: "#1E90FF",
+        elements: [{ id: "element-age", name: "age", type: "real" as const }],
+      };
+      const peak = {
+        id: "scenario-peak",
+        name: "Peak",
+        scenarioParameters: [
+          { id: "rate", name: "rate", type: "real" as const, default: 1 },
+        ],
+        parameterOverrides: {},
+        initialState: { type: "per_place" as const, content: {} },
+      };
+      instance.mutations.addType(customer);
+      instance.mutations.addScenario(peak);
+
+      expect(() =>
+        instance.mutations.addTypeElement({
+          typeId: customer.id,
+          element: { id: "element-age", name: "size", type: "real" },
+        }),
+      ).toThrow(
+        "The ID `element-age` would name dimension `age` of token type Customer and dimension `size` of token type Customer. Every dimension of a token type has its own ID.",
+      );
+      expect(() =>
+        instance.mutations.addScenario({
+          ...peak,
+          id: "scenario-night",
+          name: "Night",
+          scenarioParameters: [
+            ...peak.scenarioParameters,
+            { id: "rate", name: "load", type: "real", default: 2 },
+          ],
+        }),
+      ).toThrow(
+        "The ID `rate` would name scenario parameter `rate` of scenario Night and scenario parameter `load` of scenario Night. Every parameter of a scenario has its own ID.",
+      );
+
+      // An attribute is found through its token type and a scenario
+      // parameter through its scenario: another of each can have the id.
+      instance.mutations.addType({
+        ...customer,
+        id: "type-order",
+        name: "Order",
+      });
+      instance.mutations.addScenario({
+        ...peak,
+        id: "scenario-quiet",
+        name: "Quiet",
+      });
+      const { types, scenarios } = instance.definition.get();
+      expect(types.map(({ elements }) => elements.map(({ id }) => id))).toEqual(
+        [[idOf("element-age")], [idOf("element-age")]],
+      );
+      expect(scenarios?.map(({ name }) => name)).toEqual(["Peak", "Quiet"]);
+    });
+
+    test("stays where a document came to hold it, and no edit adds to it", () => {
+      const document = createJsonDocHandle({
+        initial: cloneSDCPN({ ...emptySDCPN, places: [queue] }),
+      });
+      // What a host or a merge writes to the document passes no action.
+      document.change((draft) => {
+        draft.places.push({
+          ...queue,
+          id: toPetrinautId(queue.id),
+          name: "Done",
+        });
+      });
+      const instance = createPetrinaut({ document });
+
+      // Another entity can be added, and a holder of the id renamed.
+      instance.mutations.addTransition(serve);
+      instance.mutations.updatePlace({
+        placeId: queue.id,
+        update: { name: "Line" },
+      });
+
+      expect(() =>
+        instance.mutations.addPlace({ ...queue, name: "Third" }),
+      ).toThrow(
+        "The ID `place-queue` would name place `Line` of the net, place `Done` of the net and place `Third` of the net.",
+      );
+      expect(instance.definition.get().places.map(({ name }) => name)).toEqual([
+        "Line",
+        "Done",
+      ]);
+    });
+  });
+
   describe("a name code reads", () => {
     const queueing: SDCPN = {
       ...emptySDCPN,
@@ -1774,6 +1953,8 @@ describe("Petrinaut core fusion actions", () => {
 
   const composed = (): SDCPN => ({
     ...emptySDCPN,
+    // Its own list: a test pushes onto it.
+    transitions: [],
     places: [
       {
         id: "buffer",
@@ -2174,6 +2355,20 @@ describe("Petrinaut core fusion actions", () => {
       targetComponentId: "machine",
       update: { isPort: false },
     });
+    expect(instance.definition.get().fusions).toBeUndefined();
+  });
+
+  test("a fusion under an id another object of the document has is refused", () => {
+    const instance = createInstance(composed());
+
+    expect(() =>
+      instance.mutations.addFusion({
+        id: "buffer",
+        members: [{ kind: "place", placeId: "buffer" }, port("m1", "in")],
+      }),
+    ).toThrow(
+      "The ID `buffer` would name place `Buffer` of the net and a fusion of the net. Every object of a document has its own ID.",
+    );
     expect(instance.definition.get().fusions).toBeUndefined();
   });
 
