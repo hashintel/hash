@@ -12,6 +12,7 @@ import {
   netChangeAccountsOf,
   type RunHistoryMessage,
 } from "./net-change-account.ts";
+import { renderRunPacket } from "./render-run-packet.ts";
 
 const place = (id: string, extra: object = {}) => ({
   id,
@@ -339,4 +340,18 @@ test("without a snapshot the accounts and totals are null", () => {
     packet.exchanges.every((exchange) => exchange.netChangeAccount === null),
   ).toBe(true);
   expect(packet.summary.netChangeTotals).toBeNull();
+  expect(renderRunPacket(packet)).toContain(
+    "- Net changes accounted for: unknown without a snapshot",
+  );
+});
+
+test("the Markdown gives the named share and a table by exchange, and calls out what nothing accounts for", () => {
+  const markdown = renderRunPacket(buildRunPacket({ ...packetInput, history }));
+  expect(markdown).toContain(
+    "- Net changes accounted for: 3 of 6 elements named in their exchange (50%: 2 by own id, 1 through a parent), 1 named later; 1 listed in a receipt, 1 at turn end (1 signal); **1 neither named nor listed**",
+  );
+  expect(markdown).toContain("## Net changes by exchange");
+  expect(markdown).toContain(
+    "| 2 | 0 | 1 | 0 | 0 | 0 | 1 | 1 | – | 0 |\n| 3 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |\n| 4 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | – | **1** |",
+  );
 });
