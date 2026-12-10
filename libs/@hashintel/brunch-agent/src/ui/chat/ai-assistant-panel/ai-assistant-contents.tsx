@@ -1,4 +1,4 @@
-import { useAui, useAuiState } from "@assistant-ui/react";
+import { AuiIf, useAui, useAuiState } from "@assistant-ui/react";
 import {
   type ReactNode,
   type RefObject,
@@ -13,6 +13,7 @@ import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
 import { Composer } from "../composer";
+import { PromptChips } from "../prompt-chips";
 import { Thread } from "../thread";
 import { useAnswerDock } from "./ai-assistant-contents/answer-dock";
 import { BrunchResponseStatus } from "./ai-assistant-contents/brunch-response-status";
@@ -25,10 +26,6 @@ import { ComposerSelection } from "./ai-assistant-contents/composer-selection";
 import { aiFooterMinHeight } from "./ai-assistant-contents/footer-height";
 import { isHiddenTranscriptTool } from "./ai-assistant-contents/get-message-render-items";
 import { HorizontalTabsHeader } from "./ai-assistant-contents/horizontal-tabs-container";
-import {
-  PromptChips,
-  type PromptChip,
-} from "./ai-assistant-contents/prompt-chips";
 import { errorNotification } from "./ai-assistant-contents/shared/error-notification";
 import { useAiAssistantEditorApi } from "./editor-api";
 import { getInteractiveTool } from "./interactive-tools/registry";
@@ -77,10 +74,8 @@ export type AiAssistantContentsProps = {
   onClearMessages?: () => void;
   onInteractiveToolSubmit?: OnInteractiveToolSubmit;
   onSelectToolTarget?: (target: AiToolTarget) => void;
-  onSendPrompt?: (prompt: string) => void;
   /** Sends the answers to Brunch's questions as the next message. */
   onSendAnswer?: (answer: string) => void;
-  promptChips?: PromptChip[];
   status: AiAssistantStatus;
   stopped?: boolean;
 };
@@ -260,9 +255,7 @@ export const AiAssistantContents = ({
   onHostTabSelectedChange,
   onInteractiveToolSubmit,
   onSelectToolTarget,
-  onSendPrompt,
   onSendAnswer,
-  promptChips,
   primaryLabel,
   primaryAttention = false,
   status,
@@ -327,12 +320,7 @@ export const AiAssistantContents = ({
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const showChips =
-    !chipsDismissed &&
-    !reviewingHostTab &&
-    onSendPrompt !== undefined &&
-    promptChips !== undefined &&
-    promptChips.length > 0;
+  const showChips = !chipsDismissed && !reviewingHostTab;
   const suppressChips = isBusy || experimentRunning || awaitingDecision;
 
   const showHostActions =
@@ -473,23 +461,26 @@ export const AiAssistantContents = ({
           data-review={reviewingHostTab || undefined}
         >
           {showChips && (
-            <div
-              className={css({
-                display: "block",
-                '&[data-suppressed="true"]': { visibility: "hidden" },
-              })}
-              data-brunch
-              data-suppressed={suppressChips || undefined}
-              aria-hidden={suppressChips || undefined}
-              inert={suppressChips}
+            <AuiIf
+              condition={(state) => state.suggestions.suggestions.length > 0}
             >
-              <PromptChips
-                chips={promptChips}
-                disabled={isBusy}
-                onDismiss={() => setChipsDismissed(true)}
-                onSelect={(prompt) => onSendPrompt(prompt)}
-              />
-            </div>
+              {/* Suppressed chips keep their space, hidden and out of reach. */}
+              <div
+                className={css({
+                  display: "block",
+                  '&[data-suppressed="true"]': { visibility: "hidden" },
+                })}
+                data-brunch
+                data-suppressed={suppressChips || undefined}
+                aria-hidden={suppressChips || undefined}
+                inert={suppressChips}
+              >
+                <PromptChips
+                  disabled={suppressChips}
+                  onDismiss={() => setChipsDismissed(true)}
+                />
+              </div>
+            </AuiIf>
           )}
           {!reviewingHostTab && <ComposerSelection />}
           <DockedComposer

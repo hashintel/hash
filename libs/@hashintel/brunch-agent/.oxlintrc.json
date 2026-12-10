@@ -137,7 +137,11 @@
       }
     },
     {
-      "files": ["src/ui/chat/thread.tsx", "src/ui/chat/composer.tsx"],
+      "files": [
+        "src/ui/chat/thread.tsx",
+        "src/ui/chat/composer.tsx",
+        "src/ui/chat/prompt-chips.tsx"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",

@@ -898,7 +898,6 @@ describe("AiAssistantContents", () => {
         additionalTab={{ label: "Workpiece", content: <p>Saved account</p> }}
         hostTabSelected
         messages={[]}
-        onSendPrompt={noop}
         onStop={noop}
         onSubmit={noop}
         promptChips={[{ id: "review", label: "Review", prompt: "Review" }]}
@@ -915,7 +914,6 @@ describe("AiAssistantContents", () => {
   });
 
   test("leaves composing to Chat while the host tab reviews", () => {
-    const onSendPrompt = vi.fn();
     const onStop = vi.fn();
     const onSubmit = vi.fn();
     const props = {
@@ -927,7 +925,6 @@ describe("AiAssistantContents", () => {
       ),
       composerStatus: <span>Budget pill</span>,
       messages: [] as PetrinautAiMessage[],
-      onSendPrompt,
       onStop,
       onSubmit,
       primaryLabel: "Chat",
@@ -987,7 +984,6 @@ describe("AiAssistantContents", () => {
     expect(
       screen.getByRole("textbox", { name: "Message AI assistant" }),
     ).not.toBeNull();
-    expect(onSendPrompt).not.toHaveBeenCalled();
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onStop).toHaveBeenCalledOnce();
   });
@@ -1629,7 +1625,6 @@ describe("AiAssistantContents", () => {
   test("shows Brunch work hints and hides prompt chips while work is active", () => {
     const props = {
       messages: [] as PetrinautAiMessage[],
-      onSendPrompt: noop,
       onStop: noop,
       onSubmit: noop,
       primaryLabel: "Chat",
@@ -2188,10 +2183,33 @@ describe("AiAssistantContents", () => {
     expect(screen.getByText("Response stopped")).not.toBeNull();
   });
 
+  test("sends a prompt chip as the composer sends, keeping the draft", async () => {
+    const onSubmit = vi.fn();
+    render(
+      <AiAssistantContents
+        input="Unsent draft"
+        messages={[]}
+        onStop={noop}
+        onSubmit={onSubmit}
+        promptChips={[
+          { id: "review", label: "Review", prompt: "Review the model" },
+        ]}
+        status="ready"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Review/u }));
+    await act(async () => {});
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Review the model");
+    expect(
+      screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Message AI assistant",
+      }).value,
+    ).toBe("Unsent draft");
+  });
+
   test("keeps Brunch prompt chips mounted but inaccessible while waiting", () => {
     const props = {
       messages: [] as PetrinautAiMessage[],
-      onSendPrompt: noop,
       onStop: noop,
       onSubmit: noop,
       primaryLabel: "Chat",
@@ -2315,7 +2333,6 @@ describe("AiAssistantContents", () => {
           parts: [{ type: "text" as const, text: "A stock answer" }],
         },
       ],
-      onSendPrompt: noop,
       onStop: noop,
       onSubmit: noop,
       promptChips: [{ id: "review", label: "Review", prompt: "Review" }],

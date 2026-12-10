@@ -52,6 +52,7 @@ import {
   definePetrinautAiInteractiveTool,
   type PetrinautAiInteractiveToolWidgetProps,
 } from "./ai-interactive-tool";
+import { REVIEW_CHIPS } from "./prompt-chips";
 import { createTestEditorApi } from "./testing/create-test-editor-api";
 import { TestAssistantPanel } from "./testing/test-assistant-panel";
 
@@ -5483,7 +5484,79 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(
       document.querySelector("[data-prompt-chips]")?.closest("[inert]"),
     ).not.toBeNull();
+    // A chip sends as typed text does, which would answer the question; a
+    // click that reaches it anyway sends nothing.
+    const hiddenChip = [
+      ...document.querySelectorAll("[data-prompt-chips] button"),
+    ].find((button) => button.textContent.includes("Suggest improvements"));
+    expect(hiddenChip).toBeInstanceOf(HTMLButtonElement);
+    fireEvent.click(hiddenChip!);
+    await act(async () => {});
     expect(requestMessages).toHaveLength(1);
+    expect(screen.getByText("Which environment?")).not.toBeNull();
+  });
+
+  test("sends a prompt chip as this page's send: to the end, keeping the draft", async () => {
+    const requestMessages: PetrinautAiMessage[][] = [];
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: () => Promise.resolve(null),
+      sendMessages: vi.fn(({ messages }) => {
+        requestMessages.push(structuredClone(messages));
+        return Promise.resolve(
+          streamChunks(
+            textChunks(
+              `answer-${requestMessages.length}`,
+              `Answer ${requestMessages.length}`,
+            ),
+          ),
+        );
+      }),
+    };
+    renderTestPanel({
+      aiAssistant: { transport },
+      initialMessage: "Explain the queue",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    await screen.findByText("Answer 1");
+    const chip = await screen.findByRole("button", {
+      name: /Suggest improvements/u,
+    });
+    const composer = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message AI assistant",
+    });
+    fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    const transcript = screen.getByTestId("ai-transcript");
+    Object.defineProperty(transcript, "scrollHeight", {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(transcript, "clientHeight", {
+      configurable: true,
+      value: 200,
+    });
+    transcript.scrollTo = ((options?: ScrollToOptions) => {
+      transcript.scrollTop = Math.min(options?.top ?? 0, 800);
+    }) as typeof transcript.scrollTo;
+    act(() => {
+      transcript.scrollTop = 800;
+      fireEvent.scroll(transcript);
+    });
+    act(() => {
+      transcript.scrollTop = 100;
+      fireEvent.scroll(transcript);
+    });
+    fireEvent.click(chip);
+    await screen.findByText("Answer 2");
+    expect(
+      transcript.scrollTop,
+      "A chip's send takes the reader to the end.",
+    ).toBe(800);
+    expect(composer.value).toBe("Unsent draft");
+    expect(requestMessages).toHaveLength(2);
+    expect(requestMessages[1]?.at(-1)).toMatchObject({
+      role: "user",
+      parts: [{ type: "text", text: REVIEW_CHIPS[0]?.prompt }],
+    });
   });
 
   test("retries an answer as a new turn while preserving history and the unsent draft", async () => {

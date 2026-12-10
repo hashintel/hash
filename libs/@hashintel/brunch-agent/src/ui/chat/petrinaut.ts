@@ -11,10 +11,10 @@ import type {
   PetrinautAiMessage,
   PetrinautAiTransport,
 } from "./ai-assistant-panel";
-import type { PromptChip } from "./ai-assistant-panel/ai-assistant-contents/prompt-chips";
 import type { PetrinautAiMutationExecutor } from "./ai-assistant-panel/types";
 import type { PetrinautAiAutomaticTool } from "./ai-automatic-tool";
 import type { PetrinautAiInteractiveTool } from "./ai-interactive-tool";
+import type { PromptChip } from "./prompt-chips";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
 

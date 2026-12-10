@@ -39,6 +39,7 @@ import {
 } from "./ai-assistant-panel/use-panel-conversation";
 import { withBareBrowserOutputs } from "./ai-assistant-panel/with-bare-browser-outputs";
 import { LocalToolCallAuthorityContext } from "./local-tool-call-authority";
+import { suggestionOf } from "./prompt-chips";
 import { VoiceSessionProvider } from "./voice-session/provider";
 
 import type { PetrinautAiAssistant } from "./petrinaut";
@@ -220,6 +221,10 @@ const ConversationAiAssistantPanel = ({
     isNetEmpty,
     starterChips: aiAssistant.starterChips,
   });
+  const suggestions = useMemo(
+    () => promptChips.map(suggestionOf),
+    [promptChips],
+  );
 
   // The transcript draws a finished message again when this set changes, so
   // it changes only with the tools: not on a keystroke or a streamed chunk.
@@ -234,8 +239,8 @@ const ConversationAiAssistantPanel = ({
     [automaticTools],
   );
 
-  // Only the composer's Send and Stop go through the conversation runtime;
-  // every other send goes to the controller directly.
+  // The composer's Send and Stop, a prompt chip and Retry go through the
+  // conversation runtime; every other send goes to the controller directly.
   const contents = (
     <AiAssistantContents
       additionalTab={aiAssistant.additionalTab}
@@ -266,13 +271,9 @@ const ConversationAiAssistantPanel = ({
       onInteractiveToolSubmit={panel.onInteractiveToolSubmit}
       onHostTabSelectedChange={setHostTabSelected}
       onSelectToolTarget={revealInEditor}
-      onSendPrompt={(prompt) => {
-        panel.submitUserText(prompt, "message");
-      }}
       onSendAnswer={(answer) => {
         panel.submitUserText(answer, "message");
       }}
-      promptChips={promptChips}
       primaryAttention={primaryAttention}
       primaryLabel={aiAssistant.primaryLabel}
       status={status}
@@ -294,6 +295,7 @@ const ConversationAiAssistantPanel = ({
         resendPrompt={({ text }) => {
           panel.submitUserText(text, "message", true);
         }}
+        suggestions={suggestions}
       >
         <ComposerHandleBinder ref={composerHandleRef} />
         {contents}
