@@ -3,6 +3,7 @@ import { toJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
 import {
+  browserToolEnvelopeOf,
   brunchTools,
   createdIdsOf,
   droppedAddressKinds,
@@ -174,20 +175,43 @@ const recordedCallSchema = v.object({
 export const unmatchedAddressesNote = (written: readonly string[]) =>
   `No element in the latest net view has the ${written.length === 1 ? "ID" : "IDs"} ${written.map((id) => JSON.stringify(id)).join(", ")}; the reflection records ${written.length === 1 ? "it" : "them"} as written. Check each against a net read.`;
 
-const turnCallSchema = v.object({ toolName: v.string(), input: v.unknown() });
+const turnCallSchema = v.object({
+  toolName: v.string(),
+  input: v.unknown(),
+  state: v.optional(v.string()),
+  output: v.optional(v.unknown()),
+});
+
+/** A change the editor refused, as its result records it. */
+const refusedChangeSchema = v.object({ applied: v.literal(false) });
+
+/**
+ * Whether a call has settled without creating anything: it failed or was
+ * denied, or the editor refused it. A call still in flight may yet create.
+ */
+const settledUncreated = ({
+  state,
+  output,
+}: v.InferOutput<typeof turnCallSchema>) =>
+  state === "output-error" ||
+  state === "output-denied" ||
+  (state === "output-available" &&
+    v.is(refusedChangeSchema, browserToolEnvelopeOf(output)?.output));
 
 /**
  * The IDs the calls of this commit's turn give the elements they create, in
  * the forms the document stores them under. History holds each call of the
  * response as soon as it is made, settled or not, but a change's read-back
  * only once its batch commits, so an element created beside the commit is
- * missing from the latest net view.
+ * missing from the latest net view. A call that settled without creating
+ * anything gives none.
  */
 const createdInTurn = (history: LedgerHistory, toolCallId: string) =>
   turnPartsWith(history, toolCallId).flatMap((part) =>
     v.is(turnCallSchema, part) &&
     part.toolName !== brunchTools.ledgerCommit &&
-    resolvesElementReferences(part.toolName)
+    resolvesElementReferences(part.toolName) &&
+    !settledUncreated(part)
       ? createdIdsOf(part.toolName, part.input).flatMap((created) => [
           created,
           toPetrinautId(created),

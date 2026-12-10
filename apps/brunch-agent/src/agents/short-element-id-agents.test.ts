@@ -777,3 +777,52 @@ describe.each(agentKinds)("the %s agent's created-ID refusals", (kind) => {
     ]);
   });
 });
+
+describe.each(agentKinds)(
+  "the %s agent's receipt note on elements a call of the same response creates",
+  (kind) => {
+    const creating = (settled: Record<string, unknown>) => ({
+      type: "dynamic-tool",
+      toolCallId: "add-counter",
+      toolName: agents[kind].addPlace,
+      input: placeCreate(kind, "counter"),
+      ...settled,
+    });
+
+    test("exempts an address a create still in flight names", async () => {
+      const { receipt } = await commitOn(
+        kind,
+        ["counter"],
+        [creating({ state: "input-available" })],
+      );
+      expect(receipt.status === "recorded" && (receipt.notes ?? [])).toEqual(
+        [],
+      );
+    });
+
+    test.each([
+      {
+        settled: "failed",
+        part: { state: "output-error", errorText: "Not started." },
+      },
+      {
+        settled: "refused",
+        part: {
+          state: "output-available",
+          output: {
+            brunchBrowserResult: true,
+            output: { applied: false, reason: "The ID is taken." },
+          },
+        },
+      },
+    ])(
+      "notes an address only a create that $settled names",
+      async ({ part }) => {
+        const { receipt } = await commitOn(kind, ["counter"], [creating(part)]);
+        expect(receipt.status === "recorded" && receipt.notes).toEqual([
+          unmatchedAddressesNote(["counter"]),
+        ]);
+      },
+    );
+  },
+);
