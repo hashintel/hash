@@ -28,9 +28,9 @@ export {
   type LedgerHistoryMessage,
 } from "./ledger/commits";
 export {
-  addressNamesElement,
   listsChange,
   netChangeCoverage,
+  reflectionNamesElement,
   turnUnexplainedChanges,
   unexplainedChangesSchema,
   type NetChangeCoverage,

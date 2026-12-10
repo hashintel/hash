@@ -1,8 +1,8 @@
 import {
-  addressNamesElement,
-  namesId,
+  isSameElement,
   netElementParentIn,
   parentChainOf,
+  reflectionNamesElement,
   storedNetElementId,
   traceLedger,
   type LedgerState,
@@ -39,7 +39,7 @@ export const netElementSelectionItem = (
 export const namesSelectionItem = (
   address: NetElementAddress,
   item: SelectionItem,
-): boolean => address.kind === item.type && namesId(address.id, item.id);
+): boolean => reflectionNamesElement(address, { kind: item.type, id: item.id });
 
 /** A conversation turn, by its ID and the opening of the user's words. */
 type Turn = LedgerTrace["turns"][number];
@@ -84,7 +84,7 @@ export const canvasSelectionBasis = (input: {
     input.changes.filter(
       (change): change is RecordedElementChange =>
         change.element !== undefined &&
-        namesSelectionItem(change.element, item),
+        isSameElement(change.element, { kind: item.type, id: item.id }),
     );
 
   const direct: SelectionItem[] = [];
@@ -101,7 +101,7 @@ export const canvasSelectionBasis = (input: {
         : netElementParentIn(input.net, { kind: item.type, id: item.id })) ??
       changesOf(item).at(-1)?.parent;
     const parent = parentChainOf(storedOn).find((candidate) =>
-      named((address) => addressNamesElement(address, candidate)),
+      named((address) => reflectionNamesElement(address, candidate)),
     );
     if (parent === undefined) uncovered.push(item);
     else parents.push(parent);
@@ -115,14 +115,14 @@ export const canvasSelectionBasis = (input: {
       : traceLedger(input.ledger, {
           netElement: (address) =>
             namesDirect(address) ||
-            parents.some((parent) => addressNamesElement(address, parent)),
+            parents.some((parent) => reflectionNamesElement(address, parent)),
         });
   const namedThrough = new Map<string, NetElementParent>();
   for (const reflection of trace?.reflections ?? []) {
     const addresses = reflection.netElements ?? [];
     if (addresses.some(namesDirect)) continue;
     const parent = parents.find((candidate) =>
-      addresses.some((address) => addressNamesElement(address, candidate)),
+      addresses.some((address) => reflectionNamesElement(address, candidate)),
     );
     if (parent !== undefined) namedThrough.set(reflection.address, parent);
   }

@@ -2,16 +2,17 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
-  addressNamesElement,
   arcDirections,
   brunchTools,
   foldCommits,
   generatedArcId,
+  isSameElement,
   namesId,
   netElementKinds,
   netElementParentIn,
   parentChainOf,
   recordedNetChanges,
+  reflectionNamesElement,
   traceLedger,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
@@ -29,8 +30,8 @@ import type {
   ArcElement,
   BrowserContext,
   LedgerTrace,
-  NetElementAddress,
   NetStructure,
+  RecordedNetElement,
 } from "@hashintel/brunch-agent";
 
 export const queryBasisToolDescription =
@@ -151,12 +152,6 @@ const basisContent = (trace: LedgerTrace) => ({
   turns: trace.turns,
 });
 
-/** Whether a reflection's net element address names the target, as the document or the model wrote it. */
-const namesTarget =
-  (kind: Selector["kind"], target: Omit<NetElement, "kind">) =>
-  (address: NetElementAddress) =>
-    address.kind === kind && namesId(address.id, target.id);
-
 /** The Ledger revision current when a call was made. */
 const ledgerRevisionAt = (
   snapshot: FlueConversationSnapshot,
@@ -179,14 +174,11 @@ const ledgerRevisionAt = (
  */
 const recordedChangesOf = (
   snapshot: FlueConversationSnapshot,
-  target: NetElementAddress,
+  target: RecordedNetElement,
 ) => {
   const calls = netCalls(snapshot);
   return recordedNetChanges(snapshot).flatMap((change) => {
-    if (
-      change.element === undefined ||
-      !addressNamesElement(target, change.element)
-    )
+    if (change.element === undefined || !isSameElement(target, change.element))
       return [];
     const call = calls.find(
       ({ toolCallId }) => toolCallId === change.toolCallId,
@@ -299,7 +291,11 @@ export const queryBasis = (input: {
   });
   const state = foldCommits(input.snapshot).state;
   const own = traceLedger(state, {
-    netElement: namesTarget(input.query.kind, target),
+    netElement: (address) =>
+      reflectionNamesElement(address, {
+        kind: input.query.kind,
+        id: target.id,
+      }),
   });
   // Petrinaut stores an arc on its transition, a type element on its type, and
   // a component's contents in the component: a reflection naming the nearest
@@ -316,7 +312,7 @@ export const queryBasis = (input: {
           .map((parent) => ({
             parent,
             trace: traceLedger(state, {
-              netElement: (address) => addressNamesElement(address, parent),
+              netElement: (address) => reflectionNamesElement(address, parent),
             }),
           }))
           .find(({ trace }) => trace.reflections.length > 0);

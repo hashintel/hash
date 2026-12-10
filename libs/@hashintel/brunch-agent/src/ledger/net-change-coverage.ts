@@ -8,11 +8,13 @@ import * as v from "valibot";
 import { namesId } from "../petrinaut/net-element-ids";
 import { netElementKinds } from "../petrinaut/petrinaut-tool-effects";
 import {
+  isSameElement,
   parentChainOf,
   recordedChangeKinds,
   recordedNetChanges,
   type RecordedElementChange,
   type RecordedNetChange,
+  type RecordedNetElement,
   type RecordedUnestablishedChange,
 } from "../petrinaut/recorded-net-changes";
 import { turnIdsOf } from "./turns";
@@ -22,12 +24,12 @@ import type { NetElementAddress } from "./construction/reflections";
 import type { ReflectionRecord } from "./projection/records";
 
 /**
- * Whether a reflection's address names an element: the one place an address
- * is compared with an element, as written by the model or as stored.
+ * Whether a reflection's address names an element: the one place an address,
+ * as the model wrote it, is compared with an element as the document stores it.
  */
-export const addressNamesElement = (
+export const reflectionNamesElement = (
   address: NetElementAddress,
-  element: NetElementAddress,
+  element: RecordedNetElement,
 ): boolean => address.kind === element.kind && namesId(address.id, element.id);
 
 export interface NetChangeCoverage {
@@ -61,7 +63,7 @@ export const netChangeCoverage = (input: {
         positionOf(reflection.turn === "" ? undefined : reflection.turn) >=
           changedIn &&
         (reflection.netElements ?? []).some((address) =>
-          via.some((candidate) => addressNamesElement(address, candidate)),
+          via.some((candidate) => reflectionNamesElement(address, candidate)),
         ),
     );
   };
@@ -103,11 +105,11 @@ export type UnexplainedChanges = v.InferOutput<typeof unexplainedChangesSchema>;
 
 type UnexplainedElement = v.InferOutput<typeof unexplainedElementSchema>;
 
-const elementKey = ({ kind, id }: NetElementAddress) => `${kind}\u0000${id}`;
+const elementKey = ({ kind, id }: RecordedNetElement) => `${kind}\u0000${id}`;
 
 /** The field of its parent's entry that counts an element stored on a parent. */
 const countFieldOf = (
-  kind: NetElementAddress["kind"],
+  kind: RecordedNetElement["kind"],
 ): "arcs" | "typeElements" | undefined =>
   kind === "arc" ? "arcs" : kind === "typeElement" ? "typeElements" : undefined;
 
@@ -127,7 +129,7 @@ export const unexplainedChangesOf = (
   const counted = new Map<string, Map<string, Set<string>>>();
   const calls: v.InferOutput<typeof unexplainedCallSchema>[] = [];
   const listed = (
-    address: NetElementAddress,
+    address: RecordedNetElement,
     name: string | undefined,
   ): UnexplainedElement => {
     const key = elementKey(address);
@@ -193,10 +195,8 @@ export const listsChange = (
     if (change.element === undefined) return false;
     const field = countFieldOf(change.element.kind);
     if (field !== undefined && change.parent !== undefined)
-      return (
-        entry[field] !== undefined && addressNamesElement(entry, change.parent)
-      );
-    return addressNamesElement(entry, change.element);
+      return entry[field] !== undefined && isSameElement(entry, change.parent);
+    return isSameElement(entry, change.element);
   });
 
 /** History up to a tool call, without it or anything after it. */

@@ -10,9 +10,11 @@
 import * as v from "valibot";
 
 import {
+  canonicalizeArcId,
   generateArcId,
   getArcEndpointKey,
   migrateLegacyComponentKeys,
+  toPetrinautId,
   type ArcEndpoint,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -24,12 +26,7 @@ import {
   canonicalContent,
   parseClientToolResultMetadata,
 } from "./browser-metadata";
-import {
-  generatedArcId,
-  namesId,
-  storedNetElementId,
-  type ArcElement,
-} from "./net-element-ids";
+import { generatedArcId, namesId, type ArcElement } from "./net-element-ids";
 import {
   netReaderToolNames,
   netStructureOf,
@@ -40,7 +37,6 @@ import {
 import { readRecordedCall, recordedCanonicalCallsOf } from "./recorded-calls";
 
 import type { LedgerHistory } from "../ledger/commits";
-import type { NetElementAddress } from "../ledger/construction/reflections";
 import type { Turn } from "../ledger/projection/records";
 import type { CanonicalPetrinautCall } from "./browser-executed-tools";
 import type { NetElementKind } from "./petrinaut-tool-effects";
@@ -49,12 +45,27 @@ export const recordedChangeKinds = ["added", "updated", "removed"] as const;
 
 export type RecordedChangeKind = (typeof recordedChangeKinds)[number];
 
+/** A net element as the document stores it: its kind and stored ID. */
+export interface RecordedNetElement {
+  readonly kind: NetElementKind;
+  readonly id: string;
+}
+
+/**
+ * Whether two elements as recorded or stored are one: the same kind and ID.
+ * A list of unexplained changes is matched against a change this way.
+ */
+export const isSameElement = (
+  listed: RecordedNetElement,
+  element: RecordedNetElement,
+): boolean => listed.kind === element.kind && namesId(listed.id, element.id);
+
 /**
  * The element Petrinaut stores an element on: an arc's transition, a type
  * element's type, or the component an element sits in. It has its own parent
  * in turn when it sits in a component.
  */
-export type NetElementParent = NetElementAddress & {
+export type NetElementParent = RecordedNetElement & {
   readonly name?: string;
   readonly parent?: NetElementParent;
 };
@@ -81,7 +92,7 @@ interface RecordedCall {
 /** One element a net change added, updated or removed, as history records it. */
 export interface RecordedElementChange extends RecordedCall {
   /** The element by kind and stored ID; an arc by its generated ID. */
-  readonly element: NetElementAddress;
+  readonly element: RecordedNetElement;
   /** The element's name when the change was made, or before it was removed. */
   readonly name?: string;
   readonly parent?: NetElementParent;
@@ -105,7 +116,7 @@ export type RecordedNetChange =
 
 /** One element of a net as the comparison sees it. */
 interface ComparedElement {
-  readonly element: NetElementAddress;
+  readonly element: RecordedNetElement;
   readonly name?: string;
   readonly parent?: NetElementParent;
   /** What a change to the element changes; positions and other presentation are not part of it. */
@@ -114,7 +125,7 @@ interface ComparedElement {
 
 type NetLike = NetStructure | NonNullable<NetStructure["components"]>[number];
 
-const keyOf = ({ kind, id }: NetElementAddress) => `${kind}\u0000${id}`;
+const keyOf = ({ kind, id }: RecordedNetElement) => `${kind}\u0000${id}`;
 
 /**
  * Fields the document revision leaves out that the structure projection
@@ -436,7 +447,14 @@ const targetedChangeOf = (
         );
   return entry(
     found ?? {
-      element: { kind, id: storedNetElementId({ kind, id: written.id }) },
+      // The ID the document stores for one the model wrote.
+      element: {
+        kind,
+        id:
+          kind === "arc"
+            ? canonicalizeArcId(written.id)
+            : toPetrinautId(written.id),
+      },
     },
     "updated",
   );
@@ -449,7 +467,7 @@ const targetedChangeOf = (
  */
 export const netElementParentIn = (
   definition: unknown,
-  element: NetElementAddress,
+  element: RecordedNetElement,
 ): NetElementParent | undefined =>
   elementsOf(structureOf(definition)).get(keyOf(element))?.parent;
 
