@@ -117,6 +117,17 @@ describe("companyEnrichment", () => {
       { status: "notFound" },
     ],
     [
+      "a result of another shape as failed, not as not found",
+      completeRun({
+        status: "complete",
+        result: { "Enrich person": { name: "Ada Example" } },
+      }),
+      {
+        status: "failed",
+        reason: expect.stringContaining('no "Enrich Company" output') as string,
+      },
+    ],
+    [
       "a failed item with its error",
       completeRun({
         status: "failed",

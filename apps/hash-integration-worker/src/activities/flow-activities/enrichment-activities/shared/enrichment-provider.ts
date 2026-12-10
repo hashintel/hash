@@ -54,7 +54,10 @@ const toEnrichmentError = (error: unknown) =>
     ? new EnrichmentError(error.outcome, error.message, { cause: error })
     : error;
 
-/** A lookup of one item of a Clay routine, whose result `parseResult` reads, returning `null` for no match. */
+/**
+ * A lookup of one item of a Clay routine, whose result `parseResult` reads, returning `null` for no match, or throwing
+ * for a result of another shape, which fails the lookup.
+ */
 const createRoutineLookup = <Input, Result>({
   purpose,
   routineIdEnvName,
@@ -104,7 +107,16 @@ const createRoutineLookup = <Input, Result>({
       return { status: "failed", reason: item.errorMessage };
     }
 
-    const result = parseResult(item.result);
+    let result;
+
+    try {
+      result = parseResult(item.result);
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: `Clay's result couldn't be read: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
 
     return result === null
       ? { status: "notFound" }
