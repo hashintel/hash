@@ -89,14 +89,14 @@ A page in the trash leaves search and is listed by a search for the trash. It ca
 Blocks:
 
 - **A block that was removed from a page keeps its row.** Notion leaves it out of the page's list, and no list names the blocks that are gone. Asked for by its id, the block answers with `in_trash: true`, and the collection keeps no earlier ids to ask for. Its page and the page's other blocks are written by one load, so a block of a page with another `_dlt_load_id` than the page's row is one that is gone.
-- **The blocks of a wiki's own page are not read.** A wiki is a database with blocks of its own, and the walk starts from pages.
+- **A block whose parent is a database is not read.** The walk starts from pages, and Notion also lets a block hang below a database. In the workspace only a wiki has such blocks: they are the content of its home page.
 - **The comments on a block are not read.**
 
 What a row holds:
 
 - **`properties` is one json column.** A relation or a people property holds at most 25 entries there.
 - **`users` does not hold guests.** A column that refers to a user can hold an id without a row.
-- **`parent_block_id` can name a block without a row.** In the workspace 13 of 135 pages sit in the columns of a wiki's own page, whose blocks are not read.
+- **`parent_block_id` can name a block without a row.** That is a block below a database, which is not read. In the workspace 13 of 135 pages sit inside such blocks, so their parent is not known.
 - **A linked database is not collected.** It is a view of a database that sits on another page. The API returns it as a database without a data source, and databases are read from their data sources.
 - **A resolved comment cannot be read.** It looks like a deleted one.
 - **A file is a link that expires after an hour.**
