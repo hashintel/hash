@@ -223,6 +223,24 @@ try {
         ),
       [[reply.text, "Recorded."]],
     );
+
+    // A continuation that again ends without a commit: the check finds its
+    // own signal in history and lets the turn end.
+    const unheeded = await turn(clientFor("unheeded"), [
+      fauxAssistantMessage([reply]),
+      fauxAssistantMessage([fauxText("Nothing to record.")]),
+    ]);
+    assert.deepEqual(
+      unheeded.history.settlements.map(({ outcome }) => outcome),
+      ["completed"],
+      "The response settles.",
+    );
+    assert.equal(unheeded.signals.length, 1, "The check speaks once.");
+    assert.equal(
+      unheeded.requests.length,
+      2,
+      "The turn ends at the next stop point without another request.",
+    );
   } else {
     assert.equal(
       uncommitted.signals.length,
