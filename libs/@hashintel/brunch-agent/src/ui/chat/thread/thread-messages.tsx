@@ -1,5 +1,5 @@
 import { MessagePrimitive, useAui, useAuiState } from "@assistant-ui/react";
-import { type ReactNode, use, useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -40,18 +40,21 @@ import { ThreadWorkingRow } from "./work-status";
 export const ThreadSystemNote = ({
   text,
   children,
-}: {
-  text?: string;
-  children?: ReactNode;
-}) =>
+  ...rootProps
+}: Omit<MessagePrimitive.Root.Props, "asChild"> & { text?: string }) =>
   children === undefined ? (
-    <div role="note" data-role="system" className={systemNoteStyle}>
+    <div
+      {...rootProps}
+      role="note"
+      data-role="system"
+      className={systemNoteStyle}
+    >
       <Icon name="info" size="xs" className={systemNoteIconStyle} />
       {/* A note's text parts arrive a line apart; keep them so. */}
       <div className={css({ whiteSpace: "pre-line" })}>{text}</div>
     </div>
   ) : (
-    <div role="note" data-role="system">
+    <div {...rootProps} role="note" data-role="system">
       {children}
     </div>
   );
@@ -61,14 +64,18 @@ const SystemMessage = () => {
   const messageId = useAuiState((state) => state.message.id);
   const text = useAuiState((state) => textOf(state.message.content));
   return HostPiece === undefined ? (
-    <ThreadSystemNote text={text} />
+    <MessagePrimitive.Root asChild>
+      <ThreadSystemNote text={text} />
+    </MessagePrimitive.Root>
   ) : (
-    <HostPiece
-      messageId={messageId}
-      place="system-note"
-      active={false}
-      stopped={false}
-    />
+    <MessagePrimitive.Root>
+      <HostPiece
+        messageId={messageId}
+        place="system-note"
+        active={false}
+        stopped={false}
+      />
+    </MessagePrimitive.Root>
   );
 };
 
@@ -80,7 +87,7 @@ const UserMessage = () => {
   const content = useAuiState((state) => state.message.content);
   const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
   return (
-    <div
+    <MessagePrimitive.Root
       className={messageStyle({ role: "user" })}
       data-role="user"
       data-voice-origin={voice || undefined}
@@ -104,7 +111,7 @@ const UserMessage = () => {
           stopped={false}
         />
       )}
-    </div>
+    </MessagePrimitive.Root>
   );
 };
 
@@ -235,7 +242,7 @@ const AssistantMessage = () => {
 
   return (
     <>
-      <div
+      <MessagePrimitive.Root
         className={messageStyle({ role: "assistant" })}
         data-role="assistant"
         data-voice-origin={voice || undefined}
@@ -264,7 +271,7 @@ const AssistantMessage = () => {
         {answerFinished(content) && (
           <AnswerActions messageId={messageId} answer={textOf(content)} />
         )}
-      </div>
+      </MessagePrimitive.Root>
       {noReply && (
         <div className={endingNoteStyle} role="status">
           No reply received
