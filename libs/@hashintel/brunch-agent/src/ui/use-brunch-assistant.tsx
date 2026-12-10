@@ -241,7 +241,7 @@ export const useBrunchAssistant = ({
   hostSave,
   versionLoad,
   starterChips,
-  highlightCode = false,
+  highlightCode,
 }: BrunchConnection & {
   /**
    * The editor shows Brunch's assistant. Brunch reads no history, checks no
@@ -281,7 +281,7 @@ export const useBrunchAssistant = ({
    */
   readonly versionLoad?: VersionLoad;
   /**
-   * Highlight code blocks in the chat's replies. Off by default: the
+   * Highlight code blocks in the chat's replies. Off unless `true`: the
    * highlighter is then never loaded and code draws as plain text.
    */
   readonly highlightCode?: boolean;

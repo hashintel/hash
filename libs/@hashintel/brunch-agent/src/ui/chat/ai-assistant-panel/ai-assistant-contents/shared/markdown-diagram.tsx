@@ -43,7 +43,9 @@ type DiagramOutcome = { code: string } & (
 /**
  * Draws at once when Pele has loaded and the source's diagram type with it,
  * so a diagram mounted again (as when its reply settles) never shows the
- * placeholder. Anything else is left to `drawDiagram`.
+ * placeholder. A source of a loaded type that Pele rejects gets its message
+ * at once too. Anything else, such as a type not loaded yet, is left to
+ * `drawDiagram`.
  */
 const drawLoaded = (code: string): DiagramOutcome | undefined => {
   const loaded = pele.current();
@@ -55,8 +57,11 @@ const drawLoaded = (code: string): DiagramOutcome | undefined => {
   }
   try {
     return { code, svg: loaded.render(code, renderOptions).svg };
-  } catch {
-    return undefined;
+  } catch (error) {
+    return error instanceof loaded.PeleError &&
+      error.code !== "unsupported-diagram"
+      ? { code, error: error.message }
+      : undefined;
   }
 };
 

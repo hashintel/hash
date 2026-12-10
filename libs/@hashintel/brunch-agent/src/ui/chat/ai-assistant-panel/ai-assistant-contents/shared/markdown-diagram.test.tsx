@@ -179,6 +179,26 @@ describe("mermaid diagrams", () => {
     expect(container.textContent).not.toContain("Drawing diagram");
   });
 
+  test("a settled bad diagram mounted again once its type has loaded shows its error at once, drawn once", async () => {
+    const markdown = fence(malformedSource);
+    const first = render(<Markdown>{markdown}</Markdown>);
+    await waitFor(() => expect(diagramState(first.container)).toBe("failed"));
+    first.unmount();
+    const callsBefore = drawCalls.count;
+
+    const { container } = render(<Markdown>{markdown}</Markdown>);
+
+    expect(diagramState(container)).toBe("failed");
+    expect(container.textContent).toContain("Parse error on line 2");
+    expect(container.textContent).not.toContain("Drawing diagram");
+    // Let any second draw land.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(drawCalls.count).toBe(callsBefore + 1);
+    expect(diagramState(container)).toBe("failed");
+  });
+
   describe("model-written diagram source", () => {
     /** Targets that stay in the document: none, or a `#fragment`. */
     const offDocumentUrl = /url\(\s*(?!['"]?#)/i;
