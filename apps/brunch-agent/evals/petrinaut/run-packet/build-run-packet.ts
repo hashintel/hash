@@ -4,6 +4,7 @@ import {
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 
+import { commitCheckSignalType } from "../../../src/agents/petrinaut/commit-check.ts";
 import {
   requestedModelOf,
   turnErrorOf,
@@ -211,6 +212,11 @@ export interface PacketExchange {
   readonly activeMs: number | null;
   /** Each step's tool categories (`+`-joined, led by `text` when it also wrote reply text), or `reply` for a step without tools. */
   readonly stepShape: readonly string[];
+  /**
+   * Whether the end-of-turn commit check told Brunch the exchange had
+   * recorded nothing, and how many steps followed it; null when it did not.
+   */
+  readonly commitCheck: { readonly stepsAfter: number } | null;
   readonly usage: Usage;
 }
 
@@ -273,6 +279,8 @@ export interface RunPacket {
     readonly ledgerRefused: number;
     readonly ledgerArgumentChars: number;
     readonly ledgerDroppedAddressKinds: number;
+    /** Exchanges the end-of-turn commit check told Brunch had recorded nothing. */
+    readonly commitChecks: number;
     readonly longToolCalls: number;
     /** Null without a server-log chronology. */
     readonly modelRequests: {
@@ -483,6 +491,7 @@ const buildExchange = (
   const callsById = new Map<string, MutableToolCall>();
   const compactions: { tokensBefore: number | null }[] = [];
   const timeline: TimelineEntry[] = [];
+  let stepsBeforeCommitCheck: number | null = null;
 
   for (const event of events) {
     const { payload } = event;
@@ -578,6 +587,10 @@ const buildExchange = (
         timeline.push({ at: event.at, kind: "compaction" });
         break;
       }
+      case "signal":
+        if (stringField(payload, "signalType") === commitCheckSignalType)
+          stepsBeforeCommitCheck ??= steps.length;
+        break;
       case "submission_settled":
         settledAt ??= event.at;
         outcome = stringField(payload, "outcome") ?? null;
@@ -789,6 +802,10 @@ const buildExchange = (
             ),
           ].join("+"),
     ),
+    commitCheck:
+      stepsBeforeCommitCheck === null
+        ? null
+        : { stepsAfter: steps.length - stepsBeforeCommitCheck },
     usage: packetSteps.reduce(
       (total, step) => addUsage(total, step.usage),
       zeroUsage,
@@ -930,6 +947,7 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       ledgerDroppedAddressKinds: total(
         (exchange) => exchange.ledger.droppedAddressKinds,
       ),
+      commitChecks: total((exchange) => (exchange.commitCheck ? 1 : 0)),
       longToolCalls: total((exchange) => exchange.longToolCalls.length),
       modelRequests: hasChronology
         ? {

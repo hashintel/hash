@@ -53,6 +53,7 @@ Every persona run and probe ends by writing `evidence/packet.json` and `evidence
 - model steps, each split into time before first output (hidden reasoning), tool-argument streaming and reply text, and tool phases;
 - each step's shape (its tool categories, in order);
 - the tool mix, skill activations, Ledger commit sizes, net growth, tokens and cost;
+- whether the end-of-turn commit check (`BRUNCH_COMMIT_CHECK`) told Brunch the exchange had recorded nothing, and how many steps followed it (marked `commit check` among the step shapes);
 - each model request's provider and model, and which requests failed and which were retries, including failed requests that left no step;
 - what it could not account for: exchanges that never settled (left out of the time sums), steps cut off mid-message or mid-tools, and stored records it could not read.
 
