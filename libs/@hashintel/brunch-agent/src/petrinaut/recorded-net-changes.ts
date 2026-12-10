@@ -20,6 +20,7 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { browserToolEnvelopeOf } from "../client-tools/browser-tool-result";
+import { brunchSignals } from "../constants";
 import { turnOpening } from "../ledger/turns";
 import { browserToolFacts } from "./browser-executed-tools";
 import {
@@ -619,3 +620,36 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
 export const recordedNetChanges = (
   history: LedgerHistory,
 ): RecordedNetChange[] => placedNetChanges(history).map(({ change }) => change);
+
+/**
+ * What `recordedNetChanges` reads from history, as a string that changes
+ * exactly when it may: the messages that can open a turn, and each settled
+ * tool result. Text or reasoning streaming into a reply leaves it as it is, so
+ * a reader can skip deriving again on each streamed delta. It reads only IDs
+ * and states, so it costs a scan of the parts and no parsing.
+ */
+export const recordedNetChangesInputKey = (history: LedgerHistory): string => {
+  const inputs: string[] = [];
+  for (const message of history.messages) {
+    // A superset of what `turnOpening` accepts, without parsing comments.
+    if (
+      (message.role === "user" && (message.purpose ?? "user") === "user") ||
+      (message.role === "system" &&
+        message.signal?.tagName === brunchSignals.ledgerComments)
+    )
+      inputs.push(`turn\u0000${message.id}\u0000${message.parts.length}`);
+    else if (
+      message.role === "assistant" &&
+      (message.purpose ?? "assistant") === "assistant"
+    )
+      for (const part of message.parts)
+        if (
+          isRecord(part) &&
+          part.type === "dynamic-tool" &&
+          part.state === "output-available" &&
+          typeof part.toolCallId === "string"
+        )
+          inputs.push(`result\u0000${part.toolCallId}`);
+  }
+  return inputs.join("\u0001");
+};

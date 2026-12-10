@@ -3,7 +3,10 @@ import { expect, test } from "vitest";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { generatedArcId } from "./net-element-ids";
-import { recordedNetChanges } from "./recorded-net-changes";
+import {
+  recordedNetChanges,
+  recordedNetChangesInputKey,
+} from "./recorded-net-changes";
 
 import type { LedgerHistoryMessage } from "../ledger/commits";
 
@@ -902,4 +905,67 @@ test("a HASH Petrinaut tool's change gives its elements like a canonical one, a 
     ["petrinaut_update_arc", arcId("serve", "input", "buffer"), "added"],
     ["petrinaut_update_arc", arcId("serve", "input", "queue"), "removed"],
   ]);
+});
+
+test("what the derivation reads changes when a result settles or a turn opens, not when a reply streams text", () => {
+  const added = change(
+    "add",
+    "addPlace",
+    {},
+    { before: "r1", after: "r2" },
+    net({ places: [place("queue", "Queue")] }),
+  );
+  const keyOf = (messages: LedgerHistoryMessage[]) =>
+    recordedNetChangesInputKey({ messages });
+  const replying = (parts: readonly unknown[]) => [
+    user("user-1", "Add a queue."),
+    assistant("assistant-1", parts),
+  ];
+  const streaming = (text: string) => ({
+    type: "text",
+    text,
+    state: "streaming",
+  });
+  const settled = keyOf(replying([read("read", "r1", net()), added]));
+  expect(
+    keyOf(replying([read("read", "r1", net()), added, streaming("I a")])),
+  ).toBe(settled);
+  expect(
+    keyOf(
+      replying([
+        read("read", "r1", net()),
+        added,
+        streaming("I added"),
+        { type: "reasoning", text: "Because", state: "streaming" },
+      ]),
+    ),
+  ).toBe(settled);
+  // A net tool's call before its result, then with it.
+  const pending = { ...added, state: "input-available", output: undefined };
+  const beforeResult = keyOf(replying([read("read", "r1", net()), pending]));
+  expect(beforeResult).not.toBe(settled);
+  expect(keyOf(replying([read("read", "r1", net())]))).toBe(beforeResult);
+  // Any tool's result settling, and a new turn opening.
+  expect(
+    keyOf(
+      replying([
+        read("read", "r1", net()),
+        added,
+        {
+          type: "dynamic-tool",
+          toolName: "ledger_commit",
+          toolCallId: "commit",
+          state: "output-available",
+          input: {},
+          output: {},
+        },
+      ]),
+    ),
+  ).not.toBe(settled);
+  expect(
+    keyOf([
+      ...replying([read("read", "r1", net()), added]),
+      user("user-2", "And a desk."),
+    ]),
+  ).not.toBe(settled);
 });
