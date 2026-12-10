@@ -8,7 +8,7 @@ import {
   sharedIdNet,
   sharedIdPlace,
   sharedIdTransition,
-} from "../testing/shared-id-net";
+} from "../../testing/shared-id-net";
 import { reflectionsNotInNet } from "./brunch-ledger-open-net";
 import {
   namesSelectionItem,

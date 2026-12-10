@@ -11,7 +11,7 @@ import {
   sharedIdNet,
   sharedIdPlace,
   sharedIdTransition,
-} from "../ui/testing/shared-id-net";
+} from "../testing/shared-id-net";
 import { generatedArcId, namesId } from "./net-element-ids";
 import { addressNamesElement, netElementLookupOf } from "./net-element-lookup";
 import { netElementKinds } from "./petrinaut-tool-effects";
