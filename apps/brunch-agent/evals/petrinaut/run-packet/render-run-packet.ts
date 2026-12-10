@@ -148,7 +148,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
     modelRequestsLine(summary),
     `- Skill activations: ${counted(summary.skillActivations) || "none"}; resource reads: ${summary.skillResourceReads}`,
     `- Skill reloads: ${summary.skillReloads} (${summary.skillReloadsAfterCompaction} after a compaction); compactions: ${summary.compactions}`,
-    `- Ledger: ${summary.ledgerCommits} commits (${summary.ledgerRefused} refused), ${summary.ledgerArgumentChars} argument chars`,
+    `- Ledger: ${summary.ledgerCommits} commits (${summary.ledgerRefused} refused), ${summary.ledgerArgumentChars} argument chars, ${summary.ledgerDroppedAddressKinds} address kinds dropped`,
     `- Tool calls of ${seconds(30_000)} or more (likely approval waits): ${summary.longToolCalls}`,
     `- Tokens: ${summary.usage.inputTokens} input, ${summary.usage.cacheReadTokens} cache read, ${summary.usage.cacheWriteTokens} cache write, ${summary.usage.outputTokens} output (${summary.usage.reasoningTokens} reasoning); USD ${summary.usage.costUsd.toFixed(2)}`,
   );

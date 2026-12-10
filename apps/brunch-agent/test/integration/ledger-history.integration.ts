@@ -210,9 +210,20 @@ try {
       }),
     (context) => {
       observed.commit1 = toolOutput(context, "commit-1");
+      // The reflection's address carries a kind, which the schema the model
+      // is shown leaves out: the call is recorded as written, and the kind is
+      // dropped when it is read.
       return call("commit-2", "ledger_commit", {
         entries: [
           claim("Three people load a hazardous truck.", { supersedes: "c1" }),
+          [
+            "reflection/create",
+            {
+              text: "The loading bay place holds trucks waiting for a crew.",
+              netElements: [{ kind: "place", id: "loading-bay" }],
+              claims: ["$0"],
+            },
+          ],
         ],
       });
     },
@@ -234,7 +245,13 @@ try {
     },
   );
   await speak("Two people load each truck; we need to size the night crew.");
-  save("history-turn-1", await client.history());
+  const turn1History = await client.history();
+  save("history-turn-1", turn1History);
+  observed.commit2Input = turn1History.messages
+    .flatMap((message) => message.parts)
+    .find(
+      (part) => part.type === "dynamic-tool" && part.toolCallId === "commit-2",
+    );
 
   await application.stop();
   application = await loadBuiltBrunchApplication();
@@ -325,6 +342,7 @@ try {
   const finalLedger = foldCommits(finalHistory);
   observed.reconstructed = finalLedger.commits;
   observed.comments = finalLedger.state.comments;
+  observed.reflections = finalLedger.state.reflections;
   observed.userMessageIds = finalHistory.messages
     .filter((message) => message.role === "user" && message.purpose === "user")
     .map((message) => message.id);
@@ -358,8 +376,40 @@ assert.partialDeepStrictEqual(observed.commit1, {
 });
 assert.partialDeepStrictEqual(
   observed.commit2,
-  { status: "recorded", commitId: "commit-2", revision: 2, ids: ["c2"] },
-  "A later call in the same turn sees the earlier accepted commit.",
+  {
+    status: "recorded",
+    commitId: "commit-2",
+    revision: 2,
+    ids: ["c2", "r1"],
+    notes: [
+      "Ignored the kind on 1 net element address: an address names its element by ID alone, so give only the ID.",
+    ],
+  },
+  "A later call in the same turn sees the earlier accepted commit, and a kind on an address is dropped with a note.",
+);
+assert.partialDeepStrictEqual(
+  observed.commit2Input,
+  {
+    input: {
+      entries: [
+        ["claim/create"],
+        [
+          "reflection/create",
+          { netElements: [{ kind: "place", id: "loading-bay" }] },
+        ],
+      ],
+    },
+  },
+  "History records the call as the model wrote it.",
+);
+assert.partialDeepStrictEqual(
+  observed.reflections,
+  [{ address: "r1", netElements: [{ id: "loading-bay" }] }],
+  "The fold reads the address by ID alone.",
+);
+assert.deepEqual(
+  (observed.reflections as { netElements?: unknown[] }[])[0]?.netElements,
+  [{ id: "loading-bay" }],
 );
 assert.partialDeepStrictEqual(observed.sibling1, {
   status: "recorded",

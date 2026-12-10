@@ -221,6 +221,7 @@ test("tool calls are categorised, and Ledger commits counted with their argument
     refused: 0,
     recordsAdded: 3,
     argumentChars: 3_600,
+    droppedAddressKinds: 0,
   });
   expect(exchange?.netChanges).toBe(1);
   expect(exchange?.netAfter).toEqual({ places: 2, transitions: 1, arcs: 2 });
@@ -229,6 +230,41 @@ test("tool calls are categorised, and Ledger commits counted with their argument
     cacheWriteTokens: 50,
     costUsd: 0.01,
   });
+});
+
+test("counts the address kinds the model wrote into Ledger commits, per exchange and in the summary", () => {
+  const kinded = {
+    entries: [
+      [
+        "reflection/create",
+        {
+          text: "Bays hold trucks.",
+          netElements: [{ kind: "place", id: "bay" }, { id: "load" }],
+        },
+      ],
+      [
+        "reflection/create",
+        { text: "Loading.", netElements: [{ kind: "transition", id: "load" }] },
+      ],
+    ],
+  };
+  const packet = buildRunPacket({
+    ...input,
+    events: input.events.map((streamEvent) =>
+      streamEvent.payload.toolCallId === "call-commit" &&
+      streamEvent.type === "assistant_tool_call"
+        ? {
+            ...streamEvent,
+            payload: { ...streamEvent.payload, arguments: kinded },
+          }
+        : streamEvent,
+    ),
+  });
+  expect(
+    packet.exchanges.map(({ ledger }) => ledger.droppedAddressKinds),
+  ).toEqual([2, 0]);
+  expect(packet.summary.ledgerDroppedAddressKinds).toBe(2);
+  expect(buildRunPacket(input).summary.ledgerDroppedAddressKinds).toBe(0);
 });
 
 test("an approval wait is kept out of Brunch's active time", () => {

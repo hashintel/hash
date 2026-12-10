@@ -184,14 +184,46 @@ const readRecordedEntry = (entry: unknown): unknown => {
 };
 
 /**
- * A batch as a conversation recorded it, with each net element its
- * reflections name addressed by ID alone. Conversations recorded while an
- * address also carried the element's kind still fold: the kind is dropped
- * here, before the batch meets {@link ledgerAppendSchema}, which refuses it.
- * Takes whatever was recorded, so it reads no more of the shape than those
- * addresses and leaves the rest for the schema to judge.
+ * A batch as the model wrote it or a conversation recorded it, with each net
+ * element its reflections name addressed by ID alone. An address names its
+ * element by ID, so a kind beside the ID is dropped here, before the batch
+ * meets {@link ledgerAppendSchema}, which has no kind: a new call that sends
+ * one is recorded as if it had not, and conversations recorded while
+ * addresses carried a kind still fold. Takes whatever was written, so it
+ * reads no more of the shape than those addresses and leaves the rest for the
+ * schema to judge.
  */
 export const readRecordedLedgerAppend = (input: unknown): unknown =>
   isRecord(input) && isList(input.entries)
     ? { ...input, entries: input.entries.map(readRecordedEntry) }
     : input;
+
+/**
+ * How many net element addresses in a batch, as the model wrote it or a
+ * conversation recorded it, carry a kind that {@link readRecordedLedgerAppend}
+ * drops.
+ */
+export const droppedAddressKinds = (input: unknown): number => {
+  if (!isRecord(input) || !isList(input.entries)) {
+    return 0;
+  }
+  let count = 0;
+  for (const entry of input.entries) {
+    if (!isList(entry)) {
+      continue;
+    }
+    const [route, payload] = entry;
+    if (
+      route === "reflection/create" &&
+      isRecord(payload) &&
+      isList(payload.netElements)
+    ) {
+      for (const address of payload.netElements) {
+        if (isRecord(address) && "kind" in address) {
+          count += 1;
+        }
+      }
+    }
+  }
+  return count;
+};

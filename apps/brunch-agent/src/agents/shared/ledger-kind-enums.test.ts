@@ -34,6 +34,8 @@ import {
   commitToolDescription,
   createLedgerCommitTool,
   createLedgerCompileTool,
+  droppedKindsNote,
+  ledgerCommitInputSchemaWith,
 } from "./ledger-tools.ts";
 
 type Batch = LedgerAppend["entries"];
@@ -85,13 +87,27 @@ const log = () => ({
   error: vi.fn<FlueLogger["error"]>(),
 });
 
+/** Validates a call's arguments as Flue does before the tool runs, with the input's own validator. */
+const validated = async <Output>(
+  input: { readonly "~standard": v.StandardProps<unknown, Output> },
+  value: unknown,
+): Promise<Output> => {
+  const result = await input["~standard"].validate(value);
+  if (result.issues) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+};
+
 /** A pass-through durable-step surface; nothing is recorded in tests. */
 const step: ToolStep = {
   do: async (_name, fn) => await fn(),
 };
 
-/** Runs the real commit tool as the next call after the settled batches. */
-const runCommit = async (prior: readonly Batch[], entries: Batch) => {
+/**
+ * Runs the real commit tool as the next call after the settled batches, with
+ * `entries` as the model wrote them: history records them unread, and the
+ * tool runs on what its input makes of them.
+ */
+const runCommit = async (prior: readonly Batch[], entries: unknown) => {
   const settled = settledHistory(prior);
   const toolCallId = `commit-${prior.length + 1}`;
   const history: LedgerHistory = {
@@ -101,13 +117,13 @@ const runCommit = async (prior: readonly Batch[], entries: Batch) => {
       {
         id: `response-${prior.length + 1}`,
         role: "assistant",
-        parts: [commitPart(toolCallId, entries)],
+        parts: [{ ...commitPart(toolCallId, []), input: { entries } }],
       },
     ],
   };
   const tool = createLedgerCommitTool(async () => history);
   const result = await tool.run({
-    data: v.parse(tool.input, { entries }),
+    data: await validated(tool.input, { entries }),
     toolCallId,
     log: log(),
     step,
@@ -574,7 +590,7 @@ test("only a recorded commit that sets endTurn in a turn that has replied ends t
     };
     const tool = createLedgerCommitTool(async () => history);
     const result = await tool.run({
-      data: v.parse(tool.input, {
+      data: await validated(tool.input, {
         entries: batch,
         ...(endTurn === undefined ? {} : { endTurn }),
       }),
@@ -1402,24 +1418,130 @@ test("Flue's tool schema asks for a reflection's net elements by ID, not kind", 
   expect(Object.keys(address ?? {})).toEqual(["id"]);
 });
 
-test("a net element address with a kind is refused", () => {
-  const reflection = (netElements: unknown[]) => ({
-    entries: [["reflection/create", { text: "Why.", netElements }]],
+test("the commit tool shows the model the schema Flue showed for it, which has no kind", () => {
+  const input = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
   });
   expect(
-    v.safeParse(ledgerAppendSchema, reflection([{ id: "queue" }])).success,
-  ).toBe(true);
-  expect(
-    v.safeParse(
-      ledgerAppendSchema,
-      reflection([{ kind: "place", id: "queue" }]),
-    ).success,
-  ).toBe(false);
+    input["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
+  ).toEqual(flueParameters(ledgerAppendSchema));
+  expect(JSON.stringify(flueParameters(ledgerAppendSchema))).not.toMatch(
+    /"kind":\{"enum":\["place"/u,
+  );
+});
+
+/** A batch whose reflection names the dryer place with each address given. */
+const dryerReflection = (netElements: unknown[]) => [
+  [
+    "entity/create",
+    {
+      name: "Available dryer",
+      kind: "resource",
+      origin: "stated",
+      status: "confirmed",
+    },
+  ],
+  [
+    "reflection/create",
+    {
+      text: "The place represents available dryer capacity.",
+      netElements,
+      entities: ["$0"],
+    },
+  ],
+];
+
+describe("a kind the model sends on a net element address", () => {
+  test("is dropped: the commit records the same IDs and records as one without", async () => {
+    const plain = await runCommit([], dryerReflection([{ id: "p-dryer" }]));
+    for (const kind of ["place", "transition", "banana"]) {
+      const kinded = await runCommit(
+        [],
+        dryerReflection([{ kind, id: "p-dryer" }]),
+      );
+      expect(kinded, kind).toEqual({
+        ...plain,
+        notes: [droppedKindsNote(1)],
+      });
+    }
+    expect(plain).not.toHaveProperty("notes");
+  });
+
+  test("is noted on the receipt with how many addresses carried one", async () => {
+    const receipt = await runCommit(
+      [],
+      dryerReflection([
+        { kind: "place", id: "p-dryer" },
+        { kind: "transition", id: "t-dry" },
+        { id: "t-load" },
+      ]),
+    );
+    expect(receipt).toMatchObject({
+      status: "recorded",
+      notes: [droppedKindsNote(2)],
+    });
+    expect(droppedKindsNote(2)).toBe(
+      "Ignored the kind on 2 net element addresses: an address names its element by ID alone, so give only the ID.",
+    );
+  });
+
+  test("folds the same live and replayed", async () => {
+    const commit = async (entries: unknown) => {
+      const output = await runCommit([], entries);
+      const history: LedgerHistory = {
+        messages: [
+          { id: "turn-1", role: "user", parts: [] },
+          {
+            id: "response-1",
+            role: "assistant",
+            parts: [
+              {
+                ...commitPart("commit-1", []),
+                input: { entries },
+                state: "output-available",
+                output,
+              },
+            ],
+          },
+        ],
+      };
+      return foldCommits(history);
+    };
+    const plain = await commit(dryerReflection([{ id: "p-dryer" }]));
+    const kinded = await commit(
+      dryerReflection([{ kind: "place", id: "p-dryer" }]),
+    );
+    expect(kinded.rejected).toEqual([]);
+    expect(kinded.state).toEqual(plain.state);
+    expect(kinded.state.reflections[0]?.netElements).toEqual([
+      { id: "p-dryer" },
+    ]);
+  });
+
+  test("an address without an ID is refused as before", async () => {
+    const input = ledgerCommitInputSchemaWith({
+      appendSchema: ledgerAppendSchema,
+    });
+    for (const address of [{ kind: "place" }, { id: "" }, {}]) {
+      const result = await input["~standard"].validate({
+        entries: dryerReflection([address]),
+      });
+      expect(result.issues, JSON.stringify(address)).toBeDefined();
+    }
+    expect(
+      v.safeParse(ledgerAppendSchema, {
+        entries: dryerReflection([{ kind: "place", id: "p-dryer" }]),
+      }).success,
+    ).toBe(false);
+  });
 });
 
 const live = process.env.BRUNCH_LIVE_MODEL_TESTS === "1";
 
 describe.skipIf(!live).concurrent("kind enums with a live model", () => {
+  const commitInput = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
+  });
   /** Sends one message with the commit tool; fails unless the call parses. */
   const append = async (
     message: string,
@@ -1450,7 +1572,9 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
         {
           name: brunchTools.ledgerCommit,
           description: commitToolDescription,
-          parameters: flueParameters(ledgerAppendSchema),
+          parameters: commitInput["~standard"].jsonSchema.input({
+            target: "draft-2020-12",
+          }),
         },
       ],
     };
@@ -1467,7 +1591,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
         `No ${brunchTools.ledgerCommit} call: ${response.stopReason}`,
       );
     expect(call.name).toBe(brunchTools.ledgerCommit);
-    const recorded = v.parse(ledgerAppendSchema, call.arguments);
+    const recorded = await validated(commitInput, call.arguments);
     if (prior.length === 0)
       for (const [route] of recorded.entries)
         expect(route).not.toMatch(/\/update\//);
