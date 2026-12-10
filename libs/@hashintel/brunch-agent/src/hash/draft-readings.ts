@@ -1,22 +1,23 @@
 /**
- * Readings of an unsent HASH draft: the route HASH's process page asks while
- * a signed-in person pauses typing, what it sends, and what it gets back.
- * The page sends only the draft's words; it never waits for an answer
- * before sending a message, and the request is not a chat turn.
+ * Readings of an unsent HASH draft: the route HASH's environment editor asks
+ * while a signed-in person pauses typing, what it sends, and what it gets
+ * back. The editor sends only the draft's words; it never waits for an
+ * answer before sending a message, and the request is not a chat turn.
  *
  * `POST` with `Content-Type: application/json` and the person's HASH session
  * cookie, from one of HASH's allowed origins. Answers:
  * - 200 with a {@link HashDraftReadings} (`ambiguities` may be empty: the
- *   model found nothing worth asking about);
+ *   model found nothing worth asking about), `Cache-Control: no-store`;
  * - 400 for a body that isn't a {@link HashDraftReadingsInput};
  * - 401 without a signed-in HASH session of a completed signup;
  * - 413 for a body over the agent routes' request limit;
  * - 415 for any other content type;
- * - 429 with `retry-after` past the per-person allowance;
+ * - 429 past the per-person allowance. Its HTTP `retry-after` header is not
+ *   exposed to a cross-origin script; the editor needs only the status;
  * - 502 when the model call failed or its answer wasn't readings, which is
- *   never an empty result;
+ *   never an empty result, and for a request its caller cancelled, whose
+ *   answer nobody reads;
  * - 503 when the session check or the model is unavailable.
- * Every answer is `Cache-Control: no-store`.
  */
 
 import * as v from "valibot";
