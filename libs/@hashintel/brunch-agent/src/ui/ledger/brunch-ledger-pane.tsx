@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -9,8 +10,8 @@ import {
 import {
   latestTurnChanges,
   projectLedger,
+  recordedNetChanges,
   type LedgerHistoryMessage,
-  type LedgerTrace,
 } from "@hashintel/brunch-agent";
 import { Button, TextArea, Toggle } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -21,10 +22,15 @@ import { BrunchLedgerDocument } from "./brunch-ledger-document";
 import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
 import { reflectionsNotInNet } from "./brunch-ledger-open-net";
 import {
-  traceCanvasSelection,
+  canvasSelectionBasis,
   tracedAddresses,
+  type CanvasSelectionBasis,
 } from "./brunch-ledger-selection";
-import { reflectionsSwitchLabel } from "./brunch-ledger-wording";
+import {
+  changedWithoutReasoning,
+  namedThroughNote,
+  reflectionsSwitchLabel,
+} from "./brunch-ledger-wording";
 
 import type {
   PendingComments,
@@ -37,6 +43,8 @@ const noticeStyle = css({
   fontSize: "xs",
   marginBottom: "3",
 });
+
+const throughStyle = css({ color: "neutral.s90" });
 
 const basisStyle = css({
   fontSize: "sm",
@@ -53,21 +61,47 @@ const basisStyle = css({
   "& blockquote": { color: "neutral.s100", fontStyle: "italic" },
 });
 
-/** Why the selected net elements are modelled as they are, from the Ledger. */
-const SelectionBasis = ({ trace }: { trace: LedgerTrace }) => {
-  if (trace.reflections.length === 0)
+/**
+ * Why the selected net elements are modelled as they are, from the Ledger:
+ * the reflections behind them, then the turns that changed those no
+ * reflection names.
+ */
+const SelectionBasis = ({
+  basis: { trace, namedThrough, changedIn },
+}: {
+  basis: CanvasSelectionBasis;
+}) => {
+  const changedLines = changedIn.map((turn) => (
+    <p key={turn.id}>{changedWithoutReasoning(turn.excerpt)}</p>
+  ));
+  if (trace === undefined || trace.reflections.length === 0)
     return (
       <aside className={basisStyle} aria-label="Basis of the selection">
-        <p>Brunch recorded no reasoning for the selected net elements.</p>
+        {changedLines.length > 0 ? (
+          changedLines
+        ) : (
+          <p>Brunch recorded no reasoning for the selected net elements.</p>
+        )}
       </aside>
     );
   return (
     <aside className={basisStyle} aria-label="Basis of the selection">
       <h2>Why the selection is modelled this way</h2>
       <ul>
-        {trace.reflections.map((reflection) => (
-          <li key={reflection.address}>{reflection.text}</li>
-        ))}
+        {trace.reflections.map((reflection) => {
+          const parent = namedThrough.get(reflection.address);
+          return (
+            <li key={reflection.address}>
+              {reflection.text}
+              {parent !== undefined && (
+                <span className={throughStyle}>
+                  {" "}
+                  {namedThroughNote(parent)}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {trace.claims.length > 0 && (
         <>
@@ -90,6 +124,9 @@ const SelectionBasis = ({ trace }: { trace: LedgerTrace }) => {
             <blockquote key={turn.id}>“{turn.excerpt}”</blockquote>
           ))}
         </>
+      )}
+      {changedLines.length > 0 && (
+        <div className={css({ marginTop: "2" })}>{changedLines}</div>
       )}
     </aside>
   );
@@ -208,7 +245,8 @@ const commentTargetOf = (
  * canvas selection, it shows why the selection is modelled as it is and marks
  * the records behind it. With `comments`, the user can select text and comment
  * on the records it touches. With `loadedVersionNet`, it marks reflections on
- * elements that net lacks as not in this version.
+ * elements that net lacks as not in this version. With `openNet`, a selected
+ * element is explained through the element it is stored on.
  */
 export const BrunchLedgerPane = ({
   messages,
@@ -217,6 +255,7 @@ export const BrunchLedgerPane = ({
   comments,
   highlightChanges = true,
   loadedVersionNet,
+  openNet,
 }: {
   messages: readonly LedgerHistoryMessage[];
   /** The editor's selection, when the pane sits beside a canvas. */
@@ -228,6 +267,8 @@ export const BrunchLedgerPane = ({
   highlightChanges?: boolean;
   /** The open net, once the host has loaded another saved version of it. */
   loadedVersionNet?: SDCPN;
+  /** The open net, read when the pane renders, to find what a selected element is stored on. */
+  openNet?: { readonly get: () => SDCPN };
 }) => {
   const id = useId();
   const paneRef = useRef<HTMLElement>(null);
@@ -244,7 +285,13 @@ export const BrunchLedgerPane = ({
     highlightChanges && ledger
       ? latestTurnChanges({ messages }, ledger)
       : undefined;
-  const trace = ledger && traceCanvasSelection(ledger, selection);
+  const changes = useMemo(() => recordedNetChanges({ messages }), [messages]);
+  const basis = canvasSelectionBasis({
+    ledger,
+    selection,
+    changes,
+    ...(openNet === undefined ? {} : { net: openNet.get() }),
+  });
   const projection = ledger && projectLedger(ledger);
   const reflectionCount = {
     held: ledger?.reflections.length ?? 0,
@@ -293,7 +340,10 @@ export const BrunchLedgerPane = ({
       })}
     >
       {projection === undefined ? (
-        <p className={noticeStyle}>Nothing is recorded in the Ledger yet.</p>
+        <>
+          {basis && <SelectionBasis basis={basis} />}
+          <p className={noticeStyle}>Nothing is recorded in the Ledger yet.</p>
+        </>
       ) : (
         <>
           <div
@@ -316,12 +366,12 @@ export const BrunchLedgerPane = ({
               {reflectionsSwitchLabel(reflectionCount)}
             </span>
           </div>
-          {trace && <SelectionBasis trace={trace} />}
+          {basis && <SelectionBasis basis={basis} />}
           <div ref={documentRef}>
             <BrunchLedgerDocument
               projection={projection}
               options={{
-                traced: tracedAddresses(trace),
+                traced: tracedAddresses(basis?.trace),
                 changed: changed ?? new Map(),
                 showReflections,
                 ...(notInThisVersion ? { notInThisVersion } : {}),
