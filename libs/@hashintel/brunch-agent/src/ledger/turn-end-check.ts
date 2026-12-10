@@ -8,7 +8,7 @@ import * as v from "valibot";
 
 import { brunchSignals, brunchTools } from "../constants";
 import {
-  recordedNetChanges,
+  placedNetChanges,
   type RecordedNetChange,
 } from "../petrinaut/recorded-net-changes";
 import {
@@ -18,14 +18,13 @@ import {
   type LedgerHistoryMessage,
 } from "./commits";
 import {
-  historyBeforeCall,
   listsChange,
-  turnUnexplainedChanges,
+  turnUnexplainedAmong,
   unexplainedChangesOf,
   unexplainedChangesSchema,
   type UnexplainedChanges,
 } from "./net-change-coverage";
-import { turnOpening } from "./turns";
+import { turnIdsOf, turnOpening } from "./turns";
 
 import type { DeliveredMessage } from "@flue/sdk";
 
@@ -95,34 +94,41 @@ export const turnEndUnexplainedChanges = (
   const opening = history.messages[opened];
   if (opening === undefined) return undefined;
   const turn = history.messages.slice(opened + 1);
-  const unexplained = turnUnexplainedChanges({
-    history,
+  const placed = placedNetChanges(history);
+  const unexplained = turnUnexplainedAmong({
+    changes: placed.map(({ change }) => change),
     reflections: foldCommits(history).state.reflections,
     turnId: opening.id,
+    turns: turnIdsOf(history),
   });
   if (unexplained.length === 0) return undefined;
-  const receipts = turn.flatMap((message) =>
-    message.role === "assistant"
-      ? message.parts.flatMap((part) => {
-          const parsed = v.safeParse(commitPartSchema, part);
-          return parsed.success &&
-            parsed.output.output.status === "recorded" &&
-            parsed.output.output.unexplainedChanges !== undefined
-            ? [
-                {
-                  list: parsed.output.output.unexplainedChanges,
-                  // What the receipt could have seen: the changes settled before it.
-                  saw: new Set(
-                    recordedNetChanges(
-                      historyBeforeCall(history, parsed.output.toolCallId),
-                    ).map(changeIdentity),
-                  ),
-                },
-              ]
-            : [];
-        })
-      : [],
-  );
+  const receipts = turn.flatMap((message, offset) => {
+    if (message.role !== "assistant") return [];
+    const messageIndex = opened + 1 + offset;
+    return message.parts.flatMap((part, partIndex) => {
+      const parsed = v.safeParse(commitPartSchema, part);
+      return parsed.success &&
+        parsed.output.output.status === "recorded" &&
+        parsed.output.output.unexplainedChanges !== undefined
+        ? [
+            {
+              list: parsed.output.output.unexplainedChanges,
+              // What the receipt could have seen: the changes settled before it.
+              saw: new Set(
+                placed
+                  .filter(
+                    (change) =>
+                      change.messageIndex < messageIndex ||
+                      (change.messageIndex === messageIndex &&
+                        change.partIndex < partIndex),
+                  )
+                  .map(({ change }) => changeIdentity(change)),
+              ),
+            },
+          ]
+        : [];
+    });
+  });
   const reported = turn.flatMap((message) => {
     const list = signalUnexplainedChanges(message);
     return list === undefined ? [] : [list];

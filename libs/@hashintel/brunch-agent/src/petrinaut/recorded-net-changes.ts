@@ -282,7 +282,7 @@ const netElementsIn = (
 ];
 
 /** Every element the document holds, in the root net and in each component, by kind and ID. */
-const elementsOf = (net: NetStructure): Map<string, ComparedElement> => {
+const collectElements = (net: NetStructure): Map<string, ComparedElement> => {
   const all = [
     ...netElementsIn(net),
     ...named("scenario", net.scenarios),
@@ -299,6 +299,26 @@ const elementsOf = (net: NetStructure): Map<string, ComparedElement> => {
     ),
   ];
   return new Map(all.map((entry) => [keyOf(entry.element), entry]));
+};
+
+/**
+ * By net: its elements, built once, since one change's net after is the next
+ * one's net before. A view's net is never changed after it is read.
+ */
+const elementsByNet = new WeakMap<
+  NetStructure,
+  ReadonlyMap<string, ComparedElement>
+>();
+
+/** `collectElements`, once per net. */
+const elementsOf = (
+  net: NetStructure,
+): ReadonlyMap<string, ComparedElement> => {
+  const cached = elementsByNet.get(net);
+  if (cached !== undefined) return cached;
+  const elements = collectElements(net);
+  elementsByNet.set(net, elements);
+  return elements;
 };
 
 /** The net at one revision, as a result recorded it. */
@@ -471,19 +491,19 @@ export const netElementParentIn = (
 ): NetElementParent | undefined =>
   elementsOf(structureOf(definition)).get(keyOf(element))?.parent;
 
-/**
- * Every element each applied net change added, updated or removed, in
- * conversation order, with its tool call and turn. A change applied without a
- * net history holds to compare it with is one entry with no element. Reads
- * nothing but history, so the browser and the server derive the same list.
- */
-export const recordedNetChanges = (
-  history: LedgerHistory,
-): RecordedNetChange[] => {
+/** A recorded change with where its result sits in history. */
+export interface PlacedNetChange {
+  readonly change: RecordedNetChange;
+  readonly messageIndex: number;
+  readonly partIndex: number;
+}
+
+/** `recordedNetChanges`, each with where its result sits in history. */
+export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
   const views = new Map<string, NetView>();
-  const changes: RecordedNetChange[] = [];
+  const placed: PlacedNetChange[] = [];
   let turn: Turn | undefined;
-  for (const message of history.messages) {
+  for (const [messageIndex, message] of history.messages.entries()) {
     const opening = turnOpening(message);
     if (opening !== undefined) turn = opening.turn;
     if (
@@ -491,7 +511,9 @@ export const recordedNetChanges = (
       (message.purpose ?? "assistant") !== "assistant"
     )
       continue;
-    for (const candidate of message.parts) {
+    for (const [partIndex, candidate] of message.parts.entries()) {
+      const record = (change: RecordedNetChange) =>
+        placed.push({ change, messageIndex, partIndex });
       const parsed = v.safeParse(toolPartSchema, candidate);
       if (!parsed.success) continue;
       const part = parsed.output;
@@ -550,7 +572,7 @@ export const recordedNetChanges = (
       };
       if (before === undefined && after === undefined) {
         // Recorded before results carried a document revision.
-        if (changesMeaning) changes.push(targeted(recorded, undefined));
+        if (changesMeaning) record(targeted(recorded, undefined));
         continue;
       }
       if (after === undefined || after === before) {
@@ -562,26 +584,38 @@ export const recordedNetChanges = (
           !changesMeaning
         )
           continue;
-        changes.push(targeted(recorded, views.get(before)));
+        record(targeted(recorded, views.get(before)));
         continue;
       }
       const call: RecordedCall = { ...recorded, revision: after };
       const readBack = metadata?.readBack;
       const startedFrom = before === undefined ? undefined : views.get(before);
-      if (readBack !== undefined)
-        views.set(after, { net: structureOf(readBack), level: "structure" });
-      if (startedFrom === undefined || readBack === undefined) {
+      const netAfter =
+        readBack === undefined ? undefined : structureOf(readBack);
+      if (netAfter !== undefined)
+        views.set(after, { net: netAfter, level: "structure" });
+      if (startedFrom === undefined || netAfter === undefined) {
         // A layout or title change names no element, so there is nothing to establish.
-        if (facts.targets.length > 0) changes.push(call);
+        if (facts.targets.length > 0) record(call);
         continue;
       }
-      const compared = compareViews(startedFrom, structureOf(readBack));
+      const compared = compareViews(startedFrom, netAfter);
       // The revision moved, yet the views show nothing: a change to code
       // alone, compared against an outline that leaves code out.
       if (compared.length === 0 && changesMeaning)
-        changes.push(targeted(call, startedFrom));
-      for (const change of compared) changes.push({ ...call, ...change });
+        record(targeted(call, startedFrom));
+      for (const change of compared) record({ ...call, ...change });
     }
   }
-  return changes;
+  return placed;
 };
+
+/**
+ * Every element each applied net change added, updated or removed, in
+ * conversation order, with its tool call and turn. A change applied without a
+ * net history holds to compare it with is one entry with no element. Reads
+ * nothing but history, so the browser and the server derive the same list.
+ */
+export const recordedNetChanges = (
+  history: LedgerHistory,
+): RecordedNetChange[] => placedNetChanges(history).map(({ change }) => change);
