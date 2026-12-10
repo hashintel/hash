@@ -1,49 +1,58 @@
-import { isValidElement, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  isValidElement,
+  use,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
+import { loadOnce } from "./load-once";
 import { MarkdownDiagram } from "./markdown-diagram";
 import { markdownCodeTokenStyle } from "./markdown-style";
 
 import type { HighlightCode } from "./code-highlighter";
 
-let loadedHighlighter: HighlightCode | undefined;
-let highlighterLoading: Promise<HighlightCode> | undefined;
+/**
+ * Whether code blocks are highlighted. Off, the highlighter is never loaded
+ * and code draws as plain text. Diagrams don't depend on it.
+ */
+export const MarkdownCodeHighlightingContext = createContext(false);
 
-const loadHighlighter = (): Promise<HighlightCode> => {
-  highlighterLoading ??= import("./code-highlighter")
-    .then(({ createCodeHighlighter }) => createCodeHighlighter())
-    .then((highlightCode) => {
-      loadedHighlighter = highlightCode;
-      return highlightCode;
-    });
-  return highlighterLoading;
-};
+const highlighter = loadOnce({
+  load: () =>
+    import("./code-highlighter").then(({ createCodeHighlighter }) =>
+      createCodeHighlighter(),
+    ),
+  failureMessage: "Code highlighting failed to load",
+});
 
-/** The highlighter once loaded; the first code block starts the load. */
+/**
+ * The highlighter once loaded, while highlighting is on; the first code
+ * block starts the load. `undefined` while it loads, when it failed to load,
+ * and while highlighting is off.
+ */
 const useCodeHighlighter = (): HighlightCode | undefined => {
-  const [highlighter, setHighlighter] = useState(() => loadedHighlighter);
+  const highlightingOn = use(MarkdownCodeHighlightingContext);
+  const [loaded, setLoaded] = useState(() =>
+    highlightingOn ? (highlighter.current() ?? undefined) : undefined,
+  );
   useEffect(() => {
-    if (highlighter) {
+    if (!highlightingOn || loaded) {
       return;
     }
     let mounted = true;
-    void loadHighlighter().then(
-      (highlightCode) => {
-        if (mounted) {
-          // A function in state is wrapped, or React would call it.
-          setHighlighter(() => highlightCode);
-        }
-      },
-      (error: unknown) => {
-        // The block stays plain text.
-        // eslint-disable-next-line no-console
-        console.error("Code highlighting failed to load", error);
-      },
-    );
+    void highlighter.load().then((highlightCode) => {
+      if (mounted && highlightCode) {
+        // A function in state is wrapped, or React would call it.
+        setLoaded(() => highlightCode);
+      }
+    });
     return () => {
       mounted = false;
     };
-  }, [highlighter]);
-  return highlighter;
+  }, [highlightingOn, loaded]);
+  return highlightingOn ? loaded : undefined;
 };
 
 /**

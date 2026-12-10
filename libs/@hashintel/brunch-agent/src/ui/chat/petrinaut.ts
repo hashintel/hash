@@ -80,6 +80,11 @@ export type PetrinautAiAssistant = {
   primaryLabel?: string;
   /** Status shown while a turn is submitted or streaming. */
   workingLabel?: string;
+  /**
+   * Highlight code blocks in replies. Off by default: the highlighter is then
+   * never loaded and code draws as plain text.
+   */
+  highlightCode?: boolean;
   /** Resolve host tool cards from their identity, lifecycle and payload. */
   resolveToolPresentation?: PetrinautAiToolPresentationResolver;
   /** Whether the panel may clear this conversation. Defaults to true. */

@@ -61,6 +61,7 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
 import { applyPetrinautAiMutation } from "./ai-assistant-panel/apply-petrinaut-ai-mutation";
 import { createDiagnosticsAwareAiTransport } from "./ai-assistant-panel/create-diagnostics-aware-ai-transport";
 import { createReasoningTimingAwareAiTransport } from "./ai-assistant-panel/create-reasoning-timing-aware-ai-transport";
@@ -2731,7 +2732,11 @@ const ConversationAiAssistantPanel = ({
     <LocalToolCallAuthorityContext
       value={{ deliveredHere, deliveries: toolCallDeliveries }}
     >
-      {contents}
+      <MarkdownCodeHighlightingContext
+        value={aiAssistant.highlightCode ?? false}
+      >
+        {contents}
+      </MarkdownCodeHighlightingContext>
     </LocalToolCallAuthorityContext>
   );
 };

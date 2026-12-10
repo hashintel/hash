@@ -241,6 +241,7 @@ export const useBrunchAssistant = ({
   hostSave,
   versionLoad,
   starterChips,
+  highlightCode = false,
 }: BrunchConnection & {
   /**
    * The editor shows Brunch's assistant. Brunch reads no history, checks no
@@ -279,6 +280,11 @@ export const useBrunchAssistant = ({
    * agent once, and the Ledger marks reflections on elements the net lacks.
    */
   readonly versionLoad?: VersionLoad;
+  /**
+   * Highlight code blocks in the chat's replies. Off by default: the
+   * highlighter is then never loaded and code draws as plain text.
+   */
+  readonly highlightCode?: boolean;
 }): BrunchAssistant => {
   const currentNetId = openDocument?.documentId ?? null;
   const editor = openDocument?.editor ?? null;
@@ -826,6 +832,7 @@ export const useBrunchAssistant = ({
       },
       resolveToolPresentation: resolveBrunchToolPresentation,
       workingLabel: "Working…",
+      highlightCode,
       renderComposerControl: (context: PetrinautAiComposerControlContext) => {
         const admittedContext: PetrinautAiComposerControlContext = {
           ...context,
@@ -943,6 +950,7 @@ export const useBrunchAssistant = ({
     flueHistory.ready,
     flueHistory.snapshot,
     highlightChanges,
+    highlightCode,
     hostTools,
     hostSaveTool,
     inBandBrowserTools,

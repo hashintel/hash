@@ -3,8 +3,10 @@ import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Markdown } from "./markdown";
+import { MarkdownCodeHighlightingContext } from "./markdown-code-block";
 
 import type * as PeleLazy from "pele/lazy";
+import type { ReactNode } from "react";
 
 const peleLoads = vi.hoisted(() => ({ count: 0 }));
 
@@ -18,11 +20,19 @@ vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 
 afterEach(cleanup);
 
+const HighlightingOn = ({ children }: { children: ReactNode }) => (
+  <MarkdownCodeHighlightingContext value>
+    {children}
+  </MarkdownCodeHighlightingContext>
+);
+
 test("Pele loads only once a reply has a mermaid block", async () => {
+  // Highlighting on, so the code block loads the highlighter but not Pele.
   const { container, rerender } = render(
     <Markdown>
       {"# Plan\n\n```ts\nconst a = 1;\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |"}
     </Markdown>,
+    { wrapper: HighlightingOn },
   );
   await waitFor(() =>
     expect(container.querySelector("pre > code span[style]")).not.toBeNull(),
