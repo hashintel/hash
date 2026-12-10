@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { Agent } from "undici";
 
 import { getGraph } from "@local/hash-graph-client";
@@ -8,6 +10,49 @@ import { getRequiredEnv } from "./environment.js";
 import type { Logger } from "./logger.js";
 import type { GraphApi } from "@local/hash-graph-client";
 import type { Status } from "@local/status";
+import type { IncomingMessage } from "node:http";
+
+type ForwardedHeaders = Record<
+  "cf-connecting-ip" | "request-id" | "user-agent" | "x-forwarded-for",
+  string | undefined
+>;
+
+const forwardedHeaders = new AsyncLocalStorage<ForwardedHeaders>();
+
+const joinHeaderValue = (value: string | string[] | undefined) =>
+  Array.isArray(value) ? value.join(", ") : value;
+
+/**
+ * Runs `callback` so that every Graph request sent while it runs carries the client headers of
+ * `request` and `requestId`.
+ *
+ * `CF-Connecting-IP` and `User-Agent` cross unchanged, and the address of the connection is
+ * appended to `X-Forwarded-For`, as a proxy in front of the Graph passes them on. The Graph reads
+ * the client from them as it does for a client calling it directly. `Request-Id` carries
+ * `requestId`. A Graph request sent outside of `callback` carries none of them.
+ */
+export const forwardClientToGraph = <T>(
+  request: IncomingMessage,
+  requestId: string,
+  callback: () => T,
+): T => {
+  const forwardedFor = [
+    joinHeaderValue(request.headers["x-forwarded-for"]),
+    request.socket.remoteAddress,
+  ]
+    .filter((entry) => entry !== undefined && entry !== "")
+    .join(", ");
+
+  return forwardedHeaders.run(
+    {
+      "cf-connecting-ip": joinHeaderValue(request.headers["cf-connecting-ip"]),
+      "request-id": requestId,
+      "user-agent": request.headers["user-agent"],
+      "x-forwarded-for": forwardedFor === "" ? undefined : forwardedFor,
+    },
+    callback,
+  );
+};
 
 const dispatcher = new Agent({
   connections: 128,
@@ -65,6 +110,13 @@ export const createGraphClient = (
     }
 
     const headers = new Headers(init?.headers);
+    for (const [name, value] of Object.entries(
+      forwardedHeaders.getStore() ?? {},
+    )) {
+      if (value !== undefined) {
+        headers.set(name, value);
+      }
+    }
     headers.set("Authorization", authorization);
 
     // Node's `fetch` takes an undici `dispatcher`, which the DOM `RequestInit` type lacks.
