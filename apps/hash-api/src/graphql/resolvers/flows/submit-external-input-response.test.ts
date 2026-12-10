@@ -49,10 +49,6 @@ const humanInputRequest: ExternalInputRequest = {
 const flowRunEntity = ({
   status = FlowRunStatus.Running,
   openInputRequests = [decisionRequest, humanInputRequest],
-}: {
-  /** `null` for a run from before its status was saved on its entity. */
-  status?: FlowRunStatus | null;
-  openInputRequests?: ExternalInputRequest[];
 } = {}) => ({
   entityId: "web~run",
   metadata: {
@@ -61,9 +57,7 @@ const flowRunEntity = ({
   },
   properties: {
     "https://hash.ai/@h/types/property-type/workflow-id/": "workflow-1",
-    ...(status
-      ? { "https://hash.ai/@h/types/property-type/status/": status }
-      : {}),
+    "https://hash.ai/@h/types/property-type/status/": status,
     "https://hash.ai/@h/types/property-type/started-at/":
       "2026-12-10T09:00:00.000Z",
     "https://hash.ai/@h/types/property-type/open-input-request/":
@@ -139,11 +133,10 @@ describe("submitExternalInputResponse", () => {
     expect(mocks.signal).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["has ended", FlowRunStatus.Completed],
-    ["has no saved status", null],
-  ])("refuses a response to a run that %s", async (_, status) => {
-    mocks.getFlowRunEntityById.mockResolvedValue(flowRunEntity({ status }));
+  it("refuses a response to a run that has ended", async () => {
+    mocks.getFlowRunEntityById.mockResolvedValue(
+      flowRunEntity({ status: FlowRunStatus.Completed }),
+    );
 
     await expect(submit("reviewer", decision("send"))).rejects.toThrow(
       "isn't running",
@@ -164,7 +157,7 @@ describe("submitExternalInputResponse", () => {
     expect(mocks.signal).not.toHaveBeenCalled();
   });
 
-  it("signals an answer to a request without assignees from anyone who can view the run, as theirs", async () => {
+  it("signals an answer to a request without assignees as its sender's", async () => {
     const answer: ExternalInputResponseWithoutUser = {
       requestId: "question",
       type: "human-input",

@@ -45,7 +45,6 @@ const createRandom = (seed: number) => {
   };
 
   return {
-    next,
     /** A whole number from 0 up to, but not including, `limit`. */
     below: (limit: number) => Math.floor(next() * limit),
     chance: (probability: number) => next() < probability,
