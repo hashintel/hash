@@ -35,6 +35,7 @@ Records say what was entered, not what happens. What happened last Tuesday, or h
    - Exact versioned `entityTypeIds` read those versions. Base URLs, `titles`, `webIds`, or no filter read each type's latest version, or every version with `allVersions: true`.
    - A latest-only read that hits `limit` can't page with `cursor`, because the graph does not support cursors with latest-version filtering: raise `limit` (up to 1,000) or narrow by `titles`, `entityTypeIds` or `webIds`.
    - `cursor` pages a type read only with `allVersions: true` or exact versioned `entityTypeIds`. `allVersions: true` returns every version of each type, so the same type appears once per version.
+   - A type-read cursor belongs to the read that gave it: between pages, change nothing except `limit` or `maxTokens`. A cursor given with any other field changed is refused with an error: repeat that read without a cursor to start from page 1.
    - A type comes with its full description, each property's base URL, title and full description (including units), and its links from its entities (left) to destination types (right).
    - Type reads aren't limited to the USER's webs. A type from HASH's shared webs, or any other web outside the USER's and their organisations', comes back marked `(external web)`.
    - Filter by `entityTypeIds` or `titles` where you can.

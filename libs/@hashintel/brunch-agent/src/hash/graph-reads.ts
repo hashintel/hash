@@ -352,6 +352,35 @@ const propertyEqualsSchemaWith = ({ subject }: { subject: string }) =>
     ),
   );
 
+/** `fields` as one phrase: `a, b and c`, or `a, b or c`. */
+export const hashReadFieldList = (
+  fields: readonly string[],
+  conjunction: "and" | "or",
+) =>
+  fields.length <= 1
+    ? fields.join("")
+    : `${fields.slice(0, -1).join(", ")} ${conjunction} ${fields.at(-1)}`;
+
+/**
+ * The entity-read input fields that only shape a page, never which entities
+ * match: a cursor carries over a change to any of them, and to no other field.
+ * `traversalDepth` adds linked entities to a page but never changes the
+ * matched roots the graph's cursor pages through.
+ */
+const entityReadPageFields = [
+  "limit",
+  "properties",
+  "fullValuesFor",
+  "traversalDepth",
+  "maxTokens",
+] as const;
+
+/**
+ * The entity-type-read input fields that only shape a page, never which types
+ * match: a cursor carries over a change to either, and to no other field.
+ */
+const entityTypeReadPageFields = ["limit", "maxTokens"] as const;
+
 const offsetMessage = "offset must be a whole number >= 0.";
 const pathLimitMessage = "limit must be a whole number >= 1.";
 
@@ -482,7 +511,7 @@ export const hashEntityReadInputSchema = v.strictObject({
       v.string(),
       v.minLength(1),
       v.description(
-        "The cursor a full page gave, copied exactly, to read the next page of the same read at the same snapshot time. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. A cursor is refused with an error when the read would match a different set of entities: a changed entityTypes, propertyEquals, webIds, entityIds, includeDrafts or includeArchived, or, for a read without webIds, a change in the user's webs. The same read restated (lists reordered or repeated, a default spelled out) is accepted. Omit it to read the first page.",
+        `The cursor a full page gave, copied exactly, to read the next page of the same read at the same snapshot time. Only ${hashReadFieldList(entityReadPageFields, "and")} may change between pages. A cursor is refused with an error when the read would match a different set of entities: any other field changed, or, for a read without webIds, a change in the user's webs. The same read restated (lists reordered or repeated, a default spelled out) is accepted. Omit it to read the first page.`,
       ),
     ),
   ),
@@ -493,6 +522,10 @@ export type HashEntityReadInput = v.InferOutput<
   typeof hashEntityReadInputSchema
 >;
 
+/** The entity-read input fields that only shape a page (`entityReadPageFields`). */
+export const hashEntityReadPageFields: readonly (keyof HashEntityReadInput &
+  (typeof entityReadPageFields)[number])[] = entityReadPageFields;
+
 export const parseHashEntityReadInput = (input: unknown): HashEntityReadInput =>
   v.parse(hashEntityReadInputSchema, input);
 
@@ -502,6 +535,25 @@ export const parseHashEntityReadInput = (input: unknown): HashEntityReadInput =>
  */
 const allVersionsPagingCaveat =
   "allVersions: true returns every version of each type, so the same type appears once per version";
+
+/**
+ * Whether a type read matches each type's latest version only: unless
+ * `allVersions` is true or every `entityTypeIds` entry names an exact
+ * published version. The graph can't combine a cursor with latest-version
+ * filtering (H-1442), so only a read that isn't latest-only can page.
+ */
+export const hashEntityTypeReadLatestOnly = ({
+  entityTypeIds,
+  allVersions,
+}: {
+  readonly entityTypeIds?: readonly string[];
+  readonly allVersions?: boolean;
+}) =>
+  allVersions !== true &&
+  (entityTypeIds === undefined ||
+    !entityTypeIds.every(
+      (id) => hashEntityTypeSelectorKind(id) === "versionedUrl",
+    ));
 
 const typeCursorRequiresAllVersionsMessage = `A type read takes a cursor only with allVersions: true or exact published versioned entityTypeIds, because the graph does not support cursors with latest-version filtering. To keep latest versions only, raise limit up to ${formattedMaxLimit} or narrow by titles, entityTypeIds or webIds instead; ${allVersionsPagingCaveat}.`;
 
@@ -549,26 +601,26 @@ export const hashEntityTypeReadInputSchema = v.pipe(
         v.string(),
         v.minLength(1),
         v.description(
-          "The cursor a full type-read page gave (when allVersions: true or reading exact versioned entityTypeIds), copied exactly, to read the next page of the same read. It looks like a versioned type URL but is a position in the read, not an entityTypeId: pass it only as cursor, never in entityTypeIds or as a type. Omit it to read the first page.",
+          `The cursor a full type-read page gave (when allVersions: true or reading exact versioned entityTypeIds), copied exactly, to read the next page of the same read. Only ${hashReadFieldList(entityTypeReadPageFields, "and")} may change between pages: a cursor carried to a read with any other field changed is refused with an error. The same read restated (lists reordered or repeated, a default spelled out) is accepted. Omit it to read the first page.`,
         ),
       ),
     ),
     maxTokens: maxTokensSchema,
   }),
-  v.check(({ cursor, allVersions, entityTypeIds }) => {
-    if (cursor === undefined || allVersions === true) return true;
-    return (
-      entityTypeIds !== undefined &&
-      entityTypeIds.every(
-        (id) => hashEntityTypeSelectorKind(id) === "versionedUrl",
-      )
-    );
-  }, typeCursorRequiresAllVersionsMessage),
+  v.check(
+    (input) =>
+      input.cursor === undefined || !hashEntityTypeReadLatestOnly(input),
+    typeCursorRequiresAllVersionsMessage,
+  ),
 );
 
 export type HashEntityTypeReadInput = v.InferOutput<
   typeof hashEntityTypeReadInputSchema
 >;
+
+/** The entity-type-read input fields that only shape a page (`entityTypeReadPageFields`). */
+export const hashEntityTypeReadPageFields: readonly (keyof HashEntityTypeReadInput &
+  (typeof entityTypeReadPageFields)[number])[] = entityTypeReadPageFields;
 
 export const parseHashEntityTypeReadInput = (
   input: unknown,
@@ -775,13 +827,21 @@ export type HashWebScope = v.InferOutput<typeof hashWebScopeSchema>;
 const countSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
 
 /**
- * Settled by HASH's page when an entity read's serialized payload would exceed
- * the browser-to-agent transport ceiling, so the model receives a refusal
- * instead of an HTTP 413 transport failure.
+ * Settled by HASH's page when a read's or count's serialized payload would
+ * exceed the browser-to-agent transport ceiling, so the model receives a
+ * refusal instead of an HTTP 413 transport failure. A count settles exactly
+ * this; each read adds what it held.
  */
-export const hashEntityReadOversizedSchema = v.object({
+export const hashReadOversizedSchema = v.object({
   refused: v.literal(true),
   payloadBytes: countSchema,
+});
+
+export type HashReadOversized = v.InferOutput<typeof hashReadOversizedSchema>;
+
+/** An entity read's oversized refusal, with how many entities it held. */
+export const hashEntityReadOversizedSchema = v.object({
+  ...hashReadOversizedSchema.entries,
   matched: countSchema,
   linked: countSchema,
 });
@@ -790,14 +850,9 @@ export type HashEntityReadOversized = v.InferOutput<
   typeof hashEntityReadOversizedSchema
 >;
 
-/**
- * Settled by HASH's page when an entity type read's serialized payload would
- * exceed the browser-to-agent transport ceiling, so the model receives a
- * refusal instead of an HTTP 413 transport failure.
- */
+/** An entity type read's oversized refusal, with how many types it held. */
 export const hashEntityTypeReadOversizedSchema = v.object({
-  refused: v.literal(true),
-  payloadBytes: countSchema,
+  ...hashReadOversizedSchema.entries,
   types: countSchema,
 });
 
@@ -896,8 +951,10 @@ const hashEntityTypeSchema = v.object({
 export const hashEntityTypeReadResultSchema = v.object({
   entityTypes: v.array(hashEntityTypeSchema),
   /**
-   * Set when more types match and cursor pagination is supported (`allVersions: true`
-   * or exact versioned `entityTypeIds`).
+   * Set when more types match and the read can page (it isn't latest-only,
+   * `hashEntityTypeReadLatestOnly`): where the next page starts, as the page
+   * encoded it. Opaque to the agent and the model, which pass it back
+   * unchanged as the next read's `cursor`.
    */
   cursor: v.optional(v.pipe(v.string(), v.minLength(1))),
   /**
@@ -961,36 +1018,30 @@ export type HashEntityCountResult = v.InferOutput<
 >;
 
 /**
- * A count, plain or by links, whose serialized result would exceed the
- * browser-to-agent transport ceiling, so the model receives a refusal instead
- * of an HTTP 413 transport failure.
- */
-export const hashEntityCountOversizedSchema = v.object({
-  refused: v.literal(true),
-  payloadBytes: countSchema,
-});
-
-export type HashEntityCountOversized = v.InferOutput<
-  typeof hashEntityCountOversizedSchema
->;
-
-/**
  * How many entities a count by links reads, or would read, of one kind: the
  * counted entities (`counted`), the links of one type it follows (`link`), the
  * displayed grouped entities it labels (`grouped`), or displayed entities
  * (examples, or examples and groups) it labels (`labelled`).
  */
+const hashEntityCountJoinCountedReadSchema = v.object({
+  role: v.literal("counted"),
+  /** The entity types counted: the input's selectors (empty for an untyped count). */
+  entityTypes: v.array(v.string()),
+  entities: countSchema,
+});
+
 const hashEntityCountJoinReadSchema = v.variant("role", [
+  hashEntityCountJoinCountedReadSchema,
   v.object({
-    role: v.picklist(["counted", "grouped", "labelled"]),
-    /** The entity types read: the input's selectors (empty for untyped counted reads or id label lookups). */
+    role: v.picklist(["grouped", "labelled"]),
+    /** Empty: these entities are read by id, not by type. */
     entityTypes: v.array(v.string()),
     entities: countSchema,
   }),
   v.object({
     role: v.literal("link"),
     /** The one link type read. */
-    entityTypes: v.array(v.string()),
+    entityTypes: v.strictTuple([v.string()]),
     entities: countSchema,
     /**
      * Whether the read took only the links at the counted entity types (where
@@ -1076,8 +1127,6 @@ export const hashEntityCountJoinResultSchema = v.variant("outcome", [
   v.object({
     outcome: v.literal("sized"),
     webScope: hashWebScopeSchema,
-    /** How many counted entities there are, by their size: none was read. */
-    ofType: countSchema,
     /** No entity qualifies. */
     count: v.literal(0),
     /**
@@ -1085,8 +1134,14 @@ export const hashEntityCountJoinResultSchema = v.variant("outcome", [
      * link type had no links to follow, so no counted entity can qualify.
      */
     stepWithoutLinks: hashEntityCountStepSchema,
-    /** How many counted and link entities were sized; none was read. */
-    sized: v.array(hashEntityCountJoinReadSchema),
+    /**
+     * How many counted entities there are, first, then the links of each type
+     * followed, by their sizes: none was read.
+     */
+    sized: v.tupleWithRest(
+      [hashEntityCountJoinCountedReadSchema],
+      hashEntityCountJoinReadSchema,
+    ),
     requests: countSchema,
   }),
   v.object({

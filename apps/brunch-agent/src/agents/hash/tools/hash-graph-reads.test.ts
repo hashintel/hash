@@ -384,10 +384,11 @@ test("a property whose short name is shared is named in a path by its base URL, 
   expect(pathLine(text, [otherTitle])).toBe(
     `  path ${JSON.stringify([otherTitle])}: "Other"`,
   );
-  // The short name both would share names neither.
+  // The short name both would share names neither, and the stop says so,
+  // naming each property by the full name to use instead.
   const shared = pathRead([holder], holder.entityId, ["title"]);
   expect(pathLine(shared, ["title"])).toBe(
-    `  path ["title"]: nothing at "title" in the entity's properties: its keys are ${hashTitle}, ${otherTitle}`,
+    `  path ["title"]: nothing at "title" in the entity's properties: 2 properties are called title, so name one by its full name instead: ${hashTitle}, ${otherTitle}`,
   );
 });
 
@@ -2729,7 +2730,6 @@ test("a count by links settled without reading, because a followed link type has
     ({
       outcome: "sized",
       webScope: "default",
-      ofType: 500,
       count: 0,
       sized: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 500 },
@@ -2847,7 +2847,7 @@ test("an empty type read by titles says titles match exactly and how to find the
   );
 });
 
-test("type-read paging text offers latest-only narrowing before allVersions, says what allVersions returns, and that a cursor is not an entityTypeId", () => {
+test("type-read paging text offers latest-only narrowing before allVersions, says what allVersions returns, and which fields may change between pages", () => {
   const type = {
     entityTypeId: salesOrderTypeId,
     title: "Sales Order",
@@ -2861,21 +2861,22 @@ test("type-read paging text offers latest-only narrowing before allVersions, say
   expect(hasMore).toContain(
     "To keep latest versions only, raise limit up to 1,000 or narrow by titles, entityTypeIds or webIds. Only if you need every version, pass allVersions: true and page with cursor: allVersions: true returns every version of each type, so the same type appears once per version.",
   );
-  const cursor = `${salesOrderTypeId}`;
+  const cursor = "c_0f8b2c1e-6d0a-4c2e-9d3b-7a5e1f2c3d4e";
   expect(
     hashEntityTypeReadForModel(
       { entityTypes: [type], cursor },
       { allVersions: true, limit: 1 },
     ),
   ).toContain(
-    `with cursor: ${cursor} (pass it only as cursor: it is a position in this read, not an entityTypeId)`,
+    `To read the next page, repeat the same read, changing at most limit or maxTokens, with cursor: ${cursor}`,
   );
   expect(hashEntityTypeReadDescription).toContain(
     "allVersions: true returns every version of each type, so the same type appears once per version",
   );
   expect(hashEntityTypeReadDescription).toContain(
-    "pass it only as cursor, never as an entityTypeId",
+    "A cursor belongs to the read that gave it: between pages, change nothing except limit or maxTokens, or it is refused with an error.",
   );
+  expect(hashEntityTypeReadDescription).not.toContain("position in the read");
 });
 
 test("an exists: false condition whose link type had no links says it holds for every counted entity, and why", () => {

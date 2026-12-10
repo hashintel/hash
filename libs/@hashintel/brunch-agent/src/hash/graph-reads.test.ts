@@ -13,7 +13,7 @@ import {
   hashEntityCountMaxJoinEntities,
   hashEntityCountMaxPathSteps,
   hashEntityCountMaxWhereConditions,
-  hashEntityCountOversizedSchema,
+  hashReadOversizedSchema,
   hashEntityCountResultSchema,
   hashEntityCountWhereConditions,
   hashEntityReadDefaultLimit,
@@ -22,6 +22,7 @@ import {
   hashEntityReadMaxTraversalDepth,
   hashEntityReadOversizedSchema,
   hashEntityTypeReadDefaultLimit,
+  hashEntityTypeReadLatestOnly,
   hashEntityTypeReadOversizedSchema,
   hashEntityTypeReadResultSchema,
   hashEntityTypeSelectorKind,
@@ -29,6 +30,7 @@ import {
   hashPropertyBaseUrl,
   hashPropertySlug,
   hashReadDefaultMaxTokens,
+  hashReadFieldList,
   hashReadLabelPreviewLength,
   hashReadMaxMaxTokens,
   hashReadMinMaxTokens,
@@ -746,13 +748,16 @@ test("a count by links settles as counted, sized, refused or incomplete, without
   const sized = {
     outcome: "sized",
     webScope: "default",
-    ofType: 3,
     count: 0,
     stepWithoutLinks: { linkType: "Has Customer", direction: "outgoing" },
     sized: reads,
     requests: 2,
   };
   expect(v.parse(hashEntityCountJoinResultSchema, sized)).toEqual(sized);
+  // The counted size is the first sized read's, and isn't restated.
+  expect(
+    v.parse(hashEntityCountJoinResultSchema, { ...sized, ofType: 3 }),
+  ).not.toHaveProperty("ofType");
   const { stepWithoutLinks: _step, ...sizedWithoutStep } = sized;
   for (const malformed of [
     sizedWithoutStep,
@@ -761,6 +766,18 @@ test("a count by links settles as counted, sized, refused or incomplete, without
       stepWithoutLinks: { linkType: "Has Customer", direction: "sideways" },
     },
     { ...sized, count: 1 },
+    // The counted size comes first.
+    { ...sized, sized: [...reads].reverse() },
+    { ...sized, sized: [] },
+    // A link read reads exactly one link type.
+    {
+      ...sized,
+      sized: [
+        reads[0],
+        { ...reads[1], entityTypes: ["Has Customer", "Has Supplier"] },
+      ],
+    },
+    { ...sized, sized: [reads[0], { ...reads[1], entityTypes: [] }] },
   ]) {
     expect(
       v.safeParse(hashEntityCountJoinResultSchema, malformed).success,
@@ -791,10 +808,10 @@ test("a count by links settles as counted, sized, refused or incomplete, without
 
 test("a count over the transport limit is a refusal with its payload size", () => {
   const oversized = { refused: true, payloadBytes: 13_400_000 };
-  expect(v.parse(hashEntityCountOversizedSchema, oversized)).toEqual(oversized);
-  expect(
-    v.safeParse(hashEntityCountOversizedSchema, { refused: true }).success,
-  ).toBe(false);
+  expect(v.parse(hashReadOversizedSchema, oversized)).toEqual(oversized);
+  expect(v.safeParse(hashReadOversizedSchema, { refused: true }).success).toBe(
+    false,
+  );
 });
 
 test("browser oversized entity-read and type-read refusal schemas validate payload metadata", () => {
@@ -850,7 +867,7 @@ test("the entity cursor is refused only when the read would match a different se
   );
 });
 
-test("type-read paging text says allVersions returns every version and the cursor is not an entityTypeId", () => {
+test("type-read paging text says allVersions returns every version and which fields may change between pages", () => {
   const { entries } = hashEntityTypeReadInputSchema;
   expect(descriptionOf(entries.allVersions)).toContain(
     "so the same type appears once per version",
@@ -859,7 +876,10 @@ test("type-read paging text says allVersions returns every version and the curso
     "to keep latest versions only, raise limit up to 1,000 or narrow by titles, entityTypeIds or webIds instead",
   );
   expect(descriptionOf(entries.cursor)).toContain(
-    "not an entityTypeId: pass it only as cursor, never in entityTypeIds or as a type",
+    "Only limit and maxTokens may change between pages: a cursor carried to a read with any other field changed is refused with an error.",
+  );
+  expect(descriptionOf(hashEntityReadInputSchema.entries.cursor)).toContain(
+    "Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages.",
   );
   expect(() =>
     parseHashEntityTypeReadInput({
@@ -868,4 +888,32 @@ test("type-read paging text says allVersions returns every version and the curso
   ).toThrow(
     "To keep latest versions only, raise limit up to 1,000 or narrow by titles, entityTypeIds or webIds instead; allVersions: true returns every version of each type, so the same type appears once per version.",
   );
+});
+
+test("a type read is latest-only unless it reads all versions or names only exact versions, and only a read that isn't takes a cursor", () => {
+  const base = "https://hash.ai/@h/types/entity-type/user/";
+  const versioned = `${base}v/7`;
+  for (const [input, latestOnly] of [
+    [{}, true],
+    [{ entityTypeIds: [base] }, true],
+    [{ entityTypeIds: [base, versioned] }, true],
+    [{ entityTypeIds: [versioned] }, false],
+    [{ allVersions: true }, false],
+    [{ entityTypeIds: [base], allVersions: true }, false],
+  ] as const) {
+    expect(hashEntityTypeReadLatestOnly(input)).toBe(latestOnly);
+    expect(
+      v.safeParse(hashEntityTypeReadInputSchema, { ...input, cursor: "c_1" })
+        .success,
+    ).toBe(!latestOnly);
+  }
+});
+
+test("a list of fields reads as one phrase", () => {
+  expect(hashReadFieldList([], "and")).toBe("");
+  expect(hashReadFieldList(["limit"], "or")).toBe("limit");
+  expect(hashReadFieldList(["limit", "maxTokens"], "or")).toBe(
+    "limit or maxTokens",
+  );
+  expect(hashReadFieldList(["a", "b", "c"], "and")).toBe("a, b and c");
 });

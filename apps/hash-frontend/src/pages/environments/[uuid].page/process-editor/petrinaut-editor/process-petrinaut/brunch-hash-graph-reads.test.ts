@@ -2,12 +2,18 @@ import { expect, test, vi } from "vitest";
 
 import {
   type HashEntityCountInput,
+  type HashEntityReadInput,
   type HashEntityReadResult,
+  type HashEntityTypeReadInput,
   type HashEntityTypeReadResult,
   hashEntityReadDefaultLimit,
+  hashEntityReadInputSchema,
   hashEntityReadMaxPayloadBytes,
   hashEntityReadMaxTraversalDepth,
+  hashEntityReadPageFields,
   hashEntityTypeReadDefaultLimit,
+  hashEntityTypeReadInputSchema,
+  hashEntityTypeReadPageFields,
 } from "@hashintel/brunch-agent";
 
 import {
@@ -1115,6 +1121,98 @@ test.each([
     query.mockResolvedValueOnce(response);
     await expect(
       runTool(tool, { ...page1Input, cursor: page1.cursor }),
+    ).resolves.not.toHaveProperty("error");
+  },
+);
+
+/** A second value for each entity-read field that picks which entities match, to change between pages. */
+const changedEntityReadMatchFields: Record<
+  Exclude<
+    keyof HashEntityReadInput,
+    (typeof hashEntityReadPageFields)[number] | "cursor"
+  >,
+  unknown
+> = {
+  entityTypes: ["Customer"],
+  webIds: [aliceWebId],
+  entityIds: [`${aliceWebId}~${supplierUuid}`],
+  propertyEquals: [
+    {
+      property: "https://hash.ai/@alice/types/property-type/status/",
+      value: "open",
+    },
+  ],
+  includeDrafts: true,
+  includeArchived: true,
+};
+
+/** A second value for each entity-read field that only shapes a page. */
+const changedEntityReadPageFields: Record<
+  (typeof hashEntityReadPageFields)[number],
+  unknown
+> = {
+  limit: 10,
+  properties: ["https://hash.ai/@alice/types/property-type/status/"],
+  fullValuesFor: [`${aliceWebId}~${supplierUuid}`],
+  traversalDepth: 0,
+  maxTokens: 5_000,
+};
+
+test("every entity-read input field outside the page-shaping set is covered by the cursor's read check", () => {
+  expect(
+    new Set([
+      ...Object.keys(changedEntityReadMatchFields),
+      ...hashEntityReadPageFields,
+      "cursor",
+    ]),
+  ).toEqual(new Set(Object.keys(hashEntityReadInputSchema.entries)));
+});
+
+test.each(
+  Object.keys(hashEntityReadInputSchema.entries).filter(
+    (field) =>
+      field !== "cursor" &&
+      !(hashEntityReadPageFields as readonly string[]).includes(field),
+  ),
+)(
+  "an entity-read cursor carried to a read with %s changed is refused without querying",
+  async (field) => {
+    const query = vi
+      .fn<QueryEntitySubgraph>()
+      .mockResolvedValueOnce(pageEndingAt(graphCursor));
+    const tool = readTool(query);
+    const page1Input = { entityTypes: ["Supplier"] };
+    const page1 = (await runTool(tool, page1Input)) as HashEntityReadResult;
+    query.mockClear();
+    await expect(
+      runTool(tool, {
+        ...page1Input,
+        [field]:
+          changedEntityReadMatchFields[
+            field as keyof typeof changedEntityReadMatchFields
+          ],
+        cursor: page1.cursor,
+      }),
+    ).resolves.toEqual(cursorFromAnotherRead);
+    expect(query).not.toHaveBeenCalled();
+  },
+);
+
+test.each([...hashEntityReadPageFields])(
+  "an entity-read cursor carried to the same read with %s changed keeps paging",
+  async (field) => {
+    const query = vi
+      .fn<QueryEntitySubgraph>()
+      .mockResolvedValue(pageEndingAt(graphCursor));
+    const tool = readTool(query);
+    const page1Input = { entityTypes: ["Supplier"] };
+    const page1 = (await runTool(tool, page1Input)) as HashEntityReadResult;
+    await expect(
+      runTool(tool, {
+        ...page1Input,
+        [field]: changedEntityReadPageFields[field],
+        cursor: page1.cursor,
+      }),
     ).resolves.not.toHaveProperty("error");
   },
 );
@@ -2412,16 +2510,17 @@ test("latest-version type reads report hasMore without a broken cursor, allVersi
   expect(latestResult).toMatchObject({ hasMore: true });
   expect(latestResult).not.toHaveProperty("cursor");
 
-  // allVersions: true returns the real cursor for pagination.
-  await expect(
-    runTool(
-      createHashEntityTypeReadTool(
-        () => Promise.resolve(withCursor),
-        () => reader,
-      ),
-      { allVersions: true },
+  // allVersions: true gives an opaque token for the next page, never the
+  // graph's cursor.
+  const paged = (await runTool(
+    createHashEntityTypeReadTool(
+      () => Promise.resolve(withCursor),
+      () => reader,
     ),
-  ).resolves.toMatchObject({ cursor: typeUrl("supplier") });
+    { allVersions: true },
+  )) as HashEntityTypeReadResult;
+  expect(paged.cursor).toMatch(/^c_/u);
+  expect(paged.cursor).not.toContain(typeUrl("supplier"));
 
   await expect(
     runTool(
@@ -2433,11 +2532,14 @@ test("latest-version type reads report hasMore without a broken cursor, allVersi
     ),
   ).resolves.not.toHaveProperty("cursor");
 
-  // Invalid or draft versioned cursors settle with an error without querying (BE-161).
+  // A cursor this tool didn't issue, the graph's own cursor included, settles
+  // with an error without querying.
   const query = vi.fn<QueryEntityTypes>(() => Promise.resolve(typesResponse));
   for (const badCursor of [
     "not-a-url",
+    typeUrl("supplier"),
     "https://hash.ai/@alice/types/entity-type/supplier/v/2-draft.lane.1",
+    `c_${crypto.randomUUID()}`,
   ]) {
     await expect(
       runTool(
@@ -2447,13 +2549,125 @@ test("latest-version type reads report hasMore without a broken cursor, allVersi
           cursor: badCursor,
         },
       ),
-    ).resolves.toEqual({
-      error:
-        "The cursor isn't one this type read gave. Repeat the read without a cursor to start from the first page.",
-    });
+    ).resolves.toEqual(malformedCursor);
   }
   expect(query).not.toHaveBeenCalled();
 });
+
+const typesPageEndingAt = (cursor: string) =>
+  ({
+    queryEntityTypes: { ...typesResponse.queryEntityTypes, cursor },
+  }) as unknown as QueryEntityTypesQuery;
+
+test("a type-read cursor passes the graph's cursor it stands for to the next page's request", async () => {
+  const query = vi
+    .fn<QueryEntityTypes>()
+    .mockResolvedValueOnce(typesPageEndingAt(typeUrl("supplier")))
+    .mockResolvedValueOnce(typesResponse);
+  const tool = createHashEntityTypeReadTool(query, () => reader);
+  const input = { allVersions: true, limit: 1 };
+  const page1 = (await runTool(tool, input)) as HashEntityTypeReadResult;
+  const page2 = await runTool(tool, { ...input, cursor: page1.cursor });
+  expect(page2).not.toHaveProperty("error");
+  expect(query).toHaveBeenLastCalledWith(
+    hashEntityTypeReadRequest(input, typeUrl("supplier") as VersionedUrl),
+    expect.any(AbortSignal),
+  );
+});
+
+const typeCursorFromAnotherRead = {
+  error:
+    "The cursor belongs to a different read: its filters changed. Only limit and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
+};
+
+/** A second value for each type-read field that picks which types match, to change between pages. */
+const changedTypeReadMatchFields: Record<
+  Exclude<
+    keyof HashEntityTypeReadInput,
+    (typeof hashEntityTypeReadPageFields)[number] | "cursor"
+  >,
+  unknown
+> = {
+  entityTypeIds: [typeUrl("customer")],
+  titles: ["Supplier"],
+  webIds: [aliceWebId],
+  allVersions: false,
+};
+
+const changedTypeReadPageFields: Record<
+  (typeof hashEntityTypeReadPageFields)[number],
+  unknown
+> = { limit: 10, maxTokens: 5_000 };
+
+const typeReadFields = Object.keys(
+  hashEntityTypeReadInputSchema.pipe[0].entries,
+);
+
+test("every type-read input field outside the page-shaping set is covered by the cursor's read check", () => {
+  expect(
+    new Set([
+      ...Object.keys(changedTypeReadMatchFields),
+      ...hashEntityTypeReadPageFields,
+      "cursor",
+    ]),
+  ).toEqual(new Set(typeReadFields));
+});
+
+test.each(
+  typeReadFields.filter(
+    (field) =>
+      field !== "cursor" &&
+      !(hashEntityTypeReadPageFields as readonly string[]).includes(field),
+  ),
+)(
+  "a type-read cursor carried to a read with %s changed is refused without querying",
+  async (field) => {
+    const query = vi
+      .fn<QueryEntityTypes>()
+      .mockResolvedValueOnce(typesPageEndingAt(typeUrl("supplier")));
+    const tool = createHashEntityTypeReadTool(query, () => reader);
+    // Exact versioned ids page without allVersions, so it can change too.
+    const page1Input = {
+      entityTypeIds: [typeUrl("supplier")],
+      allVersions: true,
+    };
+    const page1 = (await runTool(tool, page1Input)) as HashEntityTypeReadResult;
+    query.mockClear();
+    await expect(
+      runTool(tool, {
+        ...page1Input,
+        [field]:
+          changedTypeReadMatchFields[
+            field as keyof typeof changedTypeReadMatchFields
+          ],
+        cursor: page1.cursor,
+      }),
+    ).resolves.toEqual(typeCursorFromAnotherRead);
+    expect(query).not.toHaveBeenCalled();
+  },
+);
+
+test.each([...hashEntityTypeReadPageFields])(
+  "a type-read cursor carried to the same read with %s changed, or restated, keeps paging",
+  async (field) => {
+    const query = vi.fn<QueryEntityTypes>(() =>
+      Promise.resolve(typesPageEndingAt(typeUrl("supplier"))),
+    );
+    const tool = createHashEntityTypeReadTool(query, () => reader);
+    const page1 = (await runTool(tool, {
+      titles: ["Supplier", "Customer"],
+      allVersions: true,
+    })) as HashEntityTypeReadResult;
+    await expect(
+      runTool(tool, {
+        titles: ["Customer", "Supplier", "Customer"],
+        allVersions: true,
+        [field]: changedTypeReadPageFields[field],
+        cursor: page1.cursor,
+      }),
+    ).resolves.not.toHaveProperty("error");
+  },
+);
 
 test("a failed type query settles the read with its message", async () => {
   const tool = createHashEntityTypeReadTool(

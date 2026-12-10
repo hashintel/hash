@@ -105,6 +105,8 @@ type JoinReadName = JoinRead extends infer Read
 
 type CountedResult = Extract<HashEntityCountJoinResult, { outcome: "counted" }>;
 
+type SizedResult = Extract<HashEntityCountJoinResult, { outcome: "sized" }>;
+
 /**
  * What a count by links reads: the counted selector (optionally narrowed by
  * `entityTypes` and `propertyEquals`) and each distinct link type followed by
@@ -731,7 +733,7 @@ export const runHashEntityJoinCount = async <Cursor>(
   const linkPlans = plan.links.map(({ linkType, endpointAnchor }) => ({
     name: {
       role: "link" as const,
-      entityTypes: [linkType],
+      entityTypes: [linkType] satisfies [string],
       limitedToCountedTypes: endpointAnchor !== undefined,
     },
     selector: {
@@ -765,22 +767,22 @@ export const runHashEntityJoinCount = async <Cursor>(
   requests += linkSizes.length;
   const linkSizeByType = new Map(
     linkPlans.map(({ name }, index) => [
-      name.entityTypes[0] ?? "",
+      name.entityTypes[0],
       linkSizes[index] ?? 0,
     ]),
   );
 
   // Every `where` condition is ANDed: if any `exists: true` step has 0 links
   // at the pinned snapshot, no counted entity can qualify. Skip this shortcut
-  // under `includeDrafts: true` so `ofType` still reports deduplicated entities
-  // rather than raw edition rows from `graph.size`.
+  // under `includeDrafts: true`: there `graph.size` counts edition rows, not
+  // the deduplicated entities a counted result's `ofType` reports.
   const stepWithoutLinks =
     input.includeDrafts === true
       ? undefined
       : hashEntityCountWhereConditions(input.where)
           .flatMap((condition) => (condition.exists ? condition.path : []))
           .find((step) => (linkSizeByType.get(step.linkType) ?? 0) === 0);
-  const sized: JoinRead[] = [
+  const sized: SizedResult["sized"] = [
     { ...countedName, entities: countedSize },
     ...linkPlans.map(({ name }, index) => ({
       ...name,
@@ -791,7 +793,6 @@ export const runHashEntityJoinCount = async <Cursor>(
     return {
       outcome: "sized",
       webScope,
-      ofType: countedSize,
       count: 0,
       stepWithoutLinks: {
         linkType: stepWithoutLinks.linkType,

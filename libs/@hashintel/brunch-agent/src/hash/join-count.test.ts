@@ -1059,7 +1059,6 @@ describe("the paged read", () => {
     expect(result).toEqual({
       outcome: "sized",
       webScope: "default",
-      ofType: 500,
       count: 0,
       sized: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 500 },

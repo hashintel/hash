@@ -12,13 +12,11 @@ import {
   extractDraftIdFromEntityId,
   extractWebIdFromEntityId,
   isOwnedOntologyElementMetadata,
-  validateVersionedUrl,
 } from "@blockprotocol/type-system";
 import {
   brunchTools,
   type HashEntityCountInput,
   type HashEntityCountJoinResult,
-  type HashEntityCountOversized,
   type HashEntityCountResult,
   type HashEntityReadInput,
   type HashEntityReadOversized,
@@ -31,17 +29,21 @@ import {
   type HashJoinGraph,
   type HashJoinTypeSelector,
   type HashReadFailure,
+  type HashReadOversized,
   type HashWebReadResult,
   type HashWebScope,
   hashBaseEntityId,
   hashEntityReadDefaultLimit,
   hashEntityReadDefaultTraversalDepth,
   hashEntityReadMaxPayloadBytes,
+  hashEntityReadPageFields,
   hashEntityTypeReadDefaultLimit,
+  hashEntityTypeReadLatestOnly,
+  hashEntityTypeReadPageFields,
   hashEntityTypeSelectorKind,
-  hashIsPublishedVersionedUrl,
   hashPropertyBaseUrl,
   hashPropertySlug,
+  hashReadFieldList,
   hashReadLabelPreviewLength,
   parseHashEntityCountInput,
   parseHashEntityReadInput,
@@ -132,10 +134,37 @@ const webIdsFilter = (webIds: readonly string[] = []): Filter[] =>
  * Entities archived neither by their metadata flag nor, as pages and
  * notifications are, by their `archived` property.
  */
+const archivedBaseUrl = systemPropertyTypes.archived.propertyTypeBaseUrl;
+
 const notArchivedFilters: Filter[] = [
   { equal: [{ path: ["archived"] }, { parameter: false }] },
   pageOrNotificationNotArchivedFilter,
 ];
+
+/**
+ * Whether an entity the graph returned is archived, by its metadata flag or,
+ * as pages and notifications are, by its `archived` property: what
+ * `notArchivedFilters` leaves out of matches, applied to the entities a
+ * response holds, which the filter doesn't reach when they come by traversal.
+ */
+const isArchivedEntity = (
+  entity: Pick<HashEntity, "metadata" | "properties">,
+): boolean =>
+  entity.metadata.archived === true ||
+  entity.properties[archivedBaseUrl] === true;
+
+/**
+ * The editions of an entity an id matches: with drafts included, every
+ * edition of the entity, its drafts too; otherwise the edition the id names
+ * only (the live one, or the draft a draft id names).
+ */
+const entityEditionsFilter = (
+  entityId: EntityId,
+  includeDrafts: boolean,
+): Filter =>
+  includeDrafts
+    ? generateEntityIdFilter({ entityId, includeArchived: true })
+    : generateEntityEditionFilter(entityId);
 
 /** What the reads need of the signed-in user. */
 export type HashWebReadUser = Pick<
@@ -213,10 +242,8 @@ export const hashEntityReadWebIds = (
  * orgs'. Every other entity is external, and with no user signed in, all are.
  */
 const ownWebIdsOf = (user: HashWebReadUser | undefined): ReadonlySet<WebId> =>
-  new Set<WebId>(
-    user === undefined
-      ? []
-      : [user.accountId, ...user.memberOf.map(({ org }) => org.webId)],
+  new Set(
+    (user === undefined ? [] : websOf(user)).map(({ webId }) => webId as WebId),
   );
 
 /** One link from an entity, followed to the entity on its other end. */
@@ -281,59 +308,101 @@ export type HashEntityReadCursor = {
   readonly temporalAxes?: QueryTemporalAxes;
 };
 
+const compareText = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+/** `[key, value]` pairs ordered by key, by code unit. */
+const byKey = <Value>(entries: [string, Value][]): [string, Value][] =>
+  entries.sort(([left], [right]) => compareText(left, right));
+
 /**
- * What decides which entities a read matches, written canonically so that the
- * same read restated (arrays reordered or repeated, defaults given or omitted,
- * a property by base URL or versioned id, the default webs or the same webs
- * named) gives the same key. Built from the parsed input and the webs the read
- * resolved to, so it also changes when the signed-in user's webs do. Leaves
- * out what only shapes the page: `limit`, `properties`, `fullValuesFor`,
- * `maxTokens`, and `traversalDepth`, which adds linked entities to a page but
- * never changes the matched roots the graph's cursor pages through.
+ * `value` written so that the same value restated gives the same JSON: lists
+ * as sets (deduplicated, in one order), object keys in one order.
+ */
+const canonicalKeyValue = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? [
+        ...new Set(
+          value.map((item) => JSON.stringify(canonicalKeyValue(item))),
+        ),
+      ].sort()
+    : typeof value === "object" && value !== null
+      ? Object.fromEntries(
+          byKey(Object.entries(value)).map(([key, item]) => [
+            key,
+            canonicalKeyValue(item),
+          ]),
+        )
+      : value;
+
+/**
+ * What decides what a read matches: every input field except `cursor` and
+ * the read's `pageFields` (which only shape a page), each as the page
+ * `resolved` it where given (such as the webs a read without webIds covers),
+ * written canonically so that the same read restated (lists reordered or
+ * repeated, a default spelled out) gives the same key. Every boolean a read
+ * takes defaults to false, so a false one counts as omitted. A field added to
+ * a read's input is part of its key unless named a page field.
+ */
+const hashReadKey = <Input extends object>(
+  input: Input,
+  pageFields: readonly string[],
+  resolved: { readonly [Field in keyof Input]?: unknown } = {},
+): string =>
+  JSON.stringify(
+    canonicalKeyValue(
+      Object.fromEntries(
+        Object.entries({ ...input, ...resolved }).filter(
+          ([field, value]) =>
+            field !== "cursor" &&
+            !pageFields.includes(field) &&
+            value !== undefined &&
+            value !== false,
+        ),
+      ),
+    ),
+  );
+
+/**
+ * An entity read's key (`hashReadKey`), with each property condition named by
+ * its base URL and the webs the read resolved to in place of the input's, so
+ * it also changes when the signed-in user's webs do.
  */
 const hashEntityReadKey = (
   input: HashEntityReadInput,
   webIds: readonly string[] | undefined,
-): string => {
-  const sortedSet = (values: readonly string[] = []) =>
-    [...new Set(values)].sort();
-  return JSON.stringify({
-    entityTypes: sortedSet(input.entityTypes),
-    propertyEquals: sortedSet(
-      (input.propertyEquals ?? []).map(({ property, value }) =>
-        JSON.stringify([hashPropertyBaseUrl(property), value]),
-      ),
-    ),
-    webIds: webIds === undefined ? null : sortedSet(webIds),
-    entityIds: sortedSet(input.entityIds),
-    includeDrafts: input.includeDrafts === true,
-    includeArchived: input.includeArchived === true,
+): string =>
+  hashReadKey(input, hashEntityReadPageFields, {
+    propertyEquals: input.propertyEquals?.map(({ property, value }) => ({
+      property: hashPropertyBaseUrl(property),
+      value,
+    })),
+    webIds,
   });
-};
 
-/** An issued entity-read cursor and the key of the read that issued it. */
-type HashEntityReadCursorEntry = {
-  readonly pageCursor: HashEntityReadCursor;
+/** An issued cursor: where the next page starts, and the key of the read that issued it. */
+type HashReadCursorEntry<PageCursor> = {
+  readonly pageCursor: PageCursor;
   readonly readKey: string;
 };
 
-/** How many issued entity-read cursors one read tool remembers. */
+/** How many issued cursors one read tool, entity or type, remembers. */
 export const hashEntityReadMaxCursors = 64;
 
 /**
- * The page's memory of the cursors an entity read gave: each issued token is
- * an unguessable id standing for the graph's cursor, the snapshot time page 1
- * resolved, and the key of the read that issued it (`hashEntityReadKey`), so
- * the model can neither edit a timestamp to read older state, forge a cursor,
- * nor carry one over to a different read. Past `maxEntries`, the oldest token
- * is forgotten.
+ * The page's memory of the cursors a read gave: each issued token is an
+ * unguessable id standing for where the graph's next page starts (for an
+ * entity read, also the snapshot time page 1 resolved) and the key of the
+ * read that issued it (`hashReadKey`), so the model can neither edit a
+ * timestamp to read older state, forge a cursor, nor carry one over to a
+ * different read. Past `maxEntries`, the oldest token is forgotten.
  */
-const createHashEntityReadCursorStore = ({
+const createHashReadCursorStore = <PageCursor>({
   maxEntries = hashEntityReadMaxCursors,
 }: { readonly maxEntries?: number } = {}) => {
-  const entries = new Map<string, HashEntityReadCursorEntry>();
+  const entries = new Map<string, HashReadCursorEntry<PageCursor>>();
   return {
-    issue: (entry: HashEntityReadCursorEntry): string => {
+    issue: (entry: HashReadCursorEntry<PageCursor>): string => {
       while (entries.size >= maxEntries) {
         const oldest = entries.keys().next().value;
         if (oldest === undefined) {
@@ -345,7 +414,7 @@ const createHashEntityReadCursorStore = ({
       entries.set(token, entry);
       return token;
     },
-    resolve: (token: string): HashEntityReadCursorEntry | undefined =>
+    resolve: (token: string): HashReadCursorEntry<PageCursor> | undefined =>
       entries.get(token),
     revoke: (token: string): void => {
       entries.delete(token);
@@ -358,15 +427,30 @@ const malformedCursor: HashReadFailure = {
     "The cursor is expired or wasn't issued by this read. Repeat the read without a cursor to start from the first page.",
 };
 
-const cursorFromAnotherRead: HashReadFailure = {
-  error:
-    "The cursor belongs to a different read: its filters changed, or, for a read without webIds, the user's webs it covers did. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
-};
+/**
+ * The refusal of a cursor carried to a read with a different key: which
+ * fields may change between pages, and, for a read whose default scope is the
+ * user's webs, that a change in them counts too.
+ */
+const cursorFromAnotherReadWith = ({
+  pageFields,
+  scopedToUserWebs,
+}: {
+  readonly pageFields: readonly string[];
+  readonly scopedToUserWebs: boolean;
+}): HashReadFailure => ({
+  error: `The cursor belongs to a different read: its filters changed${scopedToUserWebs ? ", or, for a read without webIds, the user's webs it covers did" : ""}. Only ${hashReadFieldList(pageFields, "and")} may change between pages. Repeat the read without a cursor to start from the first page.`,
+});
 
-const malformedTypeCursor: HashReadFailure = {
-  error:
-    "The cursor isn't one this type read gave. Repeat the read without a cursor to start from the first page.",
-};
+const entityCursorFromAnotherRead = cursorFromAnotherReadWith({
+  pageFields: hashEntityReadPageFields,
+  scopedToUserWebs: true,
+});
+
+const typeCursorFromAnotherRead = cursorFromAnotherReadWith({
+  pageFields: hashEntityTypeReadPageFields,
+  scopedToUserWebs: false,
+});
 
 /**
  * The `queryEntitySubgraph` request for one page of a read, limited to
@@ -392,16 +476,16 @@ export const hashEntityReadRequest = (
     (entityId) => entityId as EntityId,
   );
   const namesDraft = namedDraftIds(input).size > 0;
-  const entityIdFilter = (entityId: EntityId): Filter =>
-    input.includeDrafts === true
-      ? generateEntityIdFilter({ entityId, includeArchived: true })
-      : generateEntityEditionFilter(entityId);
   return {
     filter: {
       all: [
         ...entityTypesFilter(input.entityTypes),
         ...propertyEqualsFilter(input.propertyEquals),
-        ...anyOf(entityIds.map(entityIdFilter)),
+        ...anyOf(
+          entityIds.map((entityId) =>
+            entityEditionsFilter(entityId, input.includeDrafts === true),
+          ),
+        ),
         ...webIdsFilter(webIds),
         ...(input.includeArchived === true ? [] : notArchivedFilters),
       ],
@@ -419,8 +503,6 @@ export const hashEntityReadRequest = (
     ...(pageCursor === undefined ? {} : { cursor: pageCursor.cursor }),
   };
 };
-
-const archivedBaseUrl = systemPropertyTypes.archived.propertyTypeBaseUrl;
 
 /** The closed type of an entity with these types, if the response has it. */
 const closedTypeIn = (
@@ -450,13 +532,6 @@ const collectPropertyKeys = (value: unknown, found: Set<string>) => {
     }
   }
 };
-
-const compareText = (left: string, right: string) =>
-  left < right ? -1 : left > right ? 1 : 0;
-
-/** `[key, value]` pairs ordered by key, by code unit. */
-const byKey = <Value>(entries: [string, Value][]): [string, Value][] =>
-  entries.sort(([left], [right]) => compareText(left, right));
 
 /**
  * `value` with every object's keys in one order, at every depth, and arrays in
@@ -654,12 +729,7 @@ const hashEntityReadResult = (
       : new Set([...onlyDrafts].map(hashBaseEntityId));
 
   const entities = inPageOrder(getEntities(subgraph, false), matched)
-    .filter(
-      (entity) =>
-        includeArchived ||
-        (entity.metadata.archived !== true &&
-          entity.properties[archivedBaseUrl] !== true),
-    )
+    .filter((entity) => includeArchived || !isArchivedEntity(entity))
     .filter(({ metadata: { recordId }, linkData }) => {
       const { entityId } = recordId;
       return (
@@ -877,16 +947,16 @@ const settlingQueryFailure = async <Result>(
  * standing for the graph's cursor and page 1's snapshot time, both of which
  * stay in the page. An input the agent's contract doesn't allow rejects; a
  * failed query, a cursor this tool didn't give (or has forgotten), a cursor
- * given by a read that matched differently (`hashEntityReadKey`), or a read
+ * given by a read that matched differently (`hashReadKey`), or a read
  * that names neither webs nor entities with no user to scope to, settles
- * `{ error }`. A serialized result exceeding the 12 MiB browser transport
- * guard settles `{ refused: true, ... }`.
+ * `{ error }`. A serialized result over `hashEntityReadMaxPayloadBytes`, the
+ * browser-to-agent transport limit, settles `{ refused: true, ... }`.
  */
 export const createHashEntityReadTool = (
   queryEntitySubgraph: QueryEntitySubgraph,
   currentUser: () => HashWebReadUser | undefined,
 ): PetrinautAiAutomaticTool => {
-  const cursors = createHashEntityReadCursorStore();
+  const cursors = createHashReadCursorStore<HashEntityReadCursor>();
   return {
     toolName: brunchTools.hashQueryEntities,
     inputParser: { parse: parseHashEntityReadInput },
@@ -907,7 +977,7 @@ export const createHashEntityReadTool = (
       }
       const readKey = hashEntityReadKey(readInput, webScope.webIds);
       if (cursorEntry !== undefined && cursorEntry.readKey !== readKey) {
-        return cursorFromAnotherRead;
+        return entityCursorFromAnotherRead;
       }
       const pageCursor = cursorEntry?.pageCursor;
       const request = hashEntityReadRequest(
@@ -958,50 +1028,29 @@ const latestTypeVersionFilter: Filter = {
   equal: [{ path: ["version"] }, { parameter: "latest" }],
 };
 
-const decodeHashEntityTypeReadCursor = (
-  text: string,
-): VersionedUrl | HashReadFailure => {
-  if (!hashIsPublishedVersionedUrl(text)) {
-    return malformedTypeCursor;
-  }
-  const validated = validateVersionedUrl(text);
-  return validated.type === "Ok" ? validated.inner : malformedTypeCursor;
-};
-
-/** Whether this type-read input emits a `version == "latest"` filter (incompatible with cursors, H-1442). */
-const typeReadUsesLatestFilter = (
-  input: Pick<HashEntityTypeReadInput, "entityTypeIds" | "allVersions">,
-) =>
-  input.allVersions !== true &&
-  (input.entityTypeIds === undefined ||
-    input.entityTypeIds.some(
-      (id) => hashEntityTypeSelectorKind(id) === "baseUrl",
-    ));
-
 /**
  * The `queryEntityTypes` request for one page: every given filter must match.
- * When `allVersions` is false (default), base URLs, `titles`, `webIds`, and
- * unfiltered queries apply a single `version == "latest"` filter (grouped so
- * Postgres emits the `ontology_ids` CTE at most once). When `allVersions` is
- * true or every `entityTypeId` is an exact published version, no latest filter
- * is added and cursor pagination (`after`) works natively.
+ * A latest-only read (`hashEntityTypeReadLatestOnly`) applies a single
+ * `version == "latest"` filter to its base URLs, `titles`, `webIds`, or
+ * unfiltered query (grouped so Postgres emits the `ontology_ids` CTE at most
+ * once), and matches any versioned `entityTypeIds` at their own version. Any
+ * other read adds no latest filter, so cursor pagination (`after`) works.
  */
 export const hashEntityTypeReadRequest = (
   input: Omit<HashEntityTypeReadInput, "cursor">,
   after?: VersionedUrl,
 ): QueryEntityTypesRequest => {
   const entityTypeIds = input.entityTypeIds;
-  const allVersions = input.allVersions === true;
   let idFilters: Filter[];
 
-  if (entityTypeIds === undefined) {
-    idFilters = allVersions ? [] : [latestTypeVersionFilter];
-  } else if (allVersions) {
+  if (!hashEntityTypeReadLatestOnly(input)) {
     idFilters = anyOf(
-      entityTypeIds.map((id) => ({
+      (entityTypeIds ?? []).map((id) => ({
         equal: [{ path: [hashEntityTypeSelectorKind(id)] }, { parameter: id }],
       })),
     );
+  } else if (entityTypeIds === undefined) {
+    idFilters = [latestTypeVersionFilter];
   } else {
     const baseUrls = entityTypeIds.filter(
       (id) => hashEntityTypeSelectorKind(id) === "baseUrl",
@@ -1018,12 +1067,6 @@ export const hashEntityTypeReadRequest = (
           })),
         ),
       ];
-    } else if (baseUrls.length === 0) {
-      idFilters = anyOf(
-        versionedUrls.map((id) => ({
-          equal: [{ path: ["versionedUrl"] }, { parameter: id }],
-        })),
-      );
     } else {
       // Group all base URLs under a single `version == "latest"` branch so
       // Postgres emits the `ontology_ids` CTE once, never duplicated.
@@ -1062,7 +1105,7 @@ export const hashEntityTypeReadRequest = (
       ],
     },
     // `QueryEntityTypesResponse` exposes no server-resolved `temporalAxes`, so
-    // paginated type reads (`allVersions: true` or exact versioned URLs) resolve
+    // paginated type reads (those not latest-only) resolve
     // live `now` per page rather than pinning a potentially skewed browser clock.
     temporalAxes: currentTimeInstantTemporalAxes,
     includeEntityTypes: "resolved",
@@ -1073,9 +1116,9 @@ export const hashEntityTypeReadRequest = (
 
 /**
  * Each returned type with its properties (keyed by base URL and listed by it, carrying title
- * and description/units where resolved), its links, and either `cursor` (when
- * cursor continuation is supported) or `hasMore: true` (when `version == "latest"`
- * hit `limit` and cursors are unavailable under H-1442). A type is marked
+ * and description/units where resolved), its links, and, when more follow,
+ * either `cursor`, the token `issueCursor` gives for the graph's cursor, or,
+ * for a latest-only read, which can't page (H-1442), `hasMore: true`. A type is marked
  * `external` unless its metadata places it in one of `ownWebIds`: a type in
  * any other web (HASH's shared webs included) or fetched from outside HASH is.
  */
@@ -1083,10 +1126,12 @@ const hashEntityTypeReadResult = (
   response: QueryEntityTypesQuery,
   ownWebIds: ReadonlySet<WebId>,
   {
-    usesLatestFilter,
+    latestOnly,
+    issueCursor,
     maxPayloadBytes = hashEntityReadMaxPayloadBytes,
   }: {
-    readonly usesLatestFilter: boolean;
+    readonly latestOnly: boolean;
+    readonly issueCursor: (after: VersionedUrl) => string;
     readonly maxPayloadBytes?: number;
   },
 ): HashEntityTypeReadResult | HashEntityTypeReadOversized => {
@@ -1210,9 +1255,9 @@ const hashEntityTypeReadResult = (
     entityTypes: projected,
     ...(cursor === undefined
       ? {}
-      : usesLatestFilter
+      : latestOnly
         ? { hasMore: true as const }
-        : { cursor }),
+        : { cursor: issueCursor(cursor) }),
   };
 };
 
@@ -1225,53 +1270,78 @@ export type QueryEntityTypes = (
 /**
  * Brunch's HASH entity type read, run in the page, unscoped (most types live
  * in HASH's shared webs) but marking types outside the webs of the user
- * signed in when it runs external. An input the agent's contract doesn't
- * allow rejects; a failed query or invalid cursor settles `{ error }`.
+ * signed in when it runs external. One call reads one page, from the input's
+ * cursor if it has one: a token this tool issued and still remembers (the
+ * last `hashEntityReadMaxCursors`), standing for the graph's cursor, which
+ * stays in the page. An input the agent's contract doesn't allow rejects; a
+ * failed query, a cursor this tool didn't give (or has forgotten), or one
+ * given by a read that matched differently (`hashReadKey`) settles
+ * `{ error }`. A serialized result over `hashEntityReadMaxPayloadBytes`
+ * settles `{ refused: true, ... }`.
  */
 export const createHashEntityTypeReadTool = (
   queryEntityTypes: QueryEntityTypes,
   currentUser: () => HashWebReadUser | undefined,
-): PetrinautAiAutomaticTool => ({
-  toolName: brunchTools.hashQueryEntityTypes,
-  inputParser: { parse: parseHashEntityTypeReadInput },
-  outputParser: { parse: (value) => value },
-  execute: async ({ input, signal }) => {
-    const typeInput = parseHashEntityTypeReadInput(input);
-    const after =
-      typeInput.cursor === undefined
-        ? undefined
-        : decodeHashEntityTypeReadCursor(typeInput.cursor);
-    if (after !== undefined && typeof after === "object" && "error" in after) {
-      return after;
-    }
-    const usesLatestFilter = typeReadUsesLatestFilter(typeInput);
-    const request = hashEntityTypeReadRequest(typeInput, after);
-    return settlingQueryFailure(
-      signal,
-      async (): Promise<
-        HashEntityTypeReadResult | HashEntityTypeReadOversized
-      > => {
-        const result = hashEntityTypeReadResult(
-          await queryEntityTypes(request, signal),
-          ownWebIdsOf(currentUser()),
-          { usesLatestFilter },
-        );
-        if ("refused" in result) {
+): PetrinautAiAutomaticTool => {
+  const cursors = createHashReadCursorStore<VersionedUrl>();
+  return {
+    toolName: brunchTools.hashQueryEntityTypes,
+    inputParser: { parse: parseHashEntityTypeReadInput },
+    outputParser: { parse: (value) => value },
+    execute: async ({ input, signal }) => {
+      const typeInput = parseHashEntityTypeReadInput(input);
+      const cursorEntry =
+        typeInput.cursor === undefined
+          ? undefined
+          : cursors.resolve(typeInput.cursor);
+      if (typeInput.cursor !== undefined && cursorEntry === undefined) {
+        return malformedCursor;
+      }
+      // Keyed only when a cursor is checked or issued, so a read that gives
+      // none serializes nothing.
+      const readKey = () =>
+        hashReadKey(typeInput, hashEntityTypeReadPageFields);
+      if (cursorEntry !== undefined && cursorEntry.readKey !== readKey()) {
+        return typeCursorFromAnotherRead;
+      }
+      const request = hashEntityTypeReadRequest(
+        typeInput,
+        cursorEntry?.pageCursor,
+      );
+      return settlingQueryFailure(
+        signal,
+        async (): Promise<
+          HashEntityTypeReadResult | HashEntityTypeReadOversized
+        > => {
+          const result = hashEntityTypeReadResult(
+            await queryEntityTypes(request, signal),
+            ownWebIdsOf(currentUser()),
+            {
+              latestOnly: hashEntityTypeReadLatestOnly(typeInput),
+              issueCursor: (after) =>
+                cursors.issue({ pageCursor: after, readKey: readKey() }),
+            },
+          );
+          if ("refused" in result) {
+            return result;
+          }
+          const payloadBytes = serializedPayloadBytes(result);
+          if (payloadBytes > hashEntityReadMaxPayloadBytes) {
+            if (result.cursor !== undefined) {
+              cursors.revoke(result.cursor);
+            }
+            return {
+              refused: true as const,
+              payloadBytes,
+              types: result.entityTypes.length,
+            };
+          }
           return result;
-        }
-        const payloadBytes = serializedPayloadBytes(result);
-        if (payloadBytes > hashEntityReadMaxPayloadBytes) {
-          return {
-            refused: true as const,
-            payloadBytes,
-            types: result.entityTypes.length,
-          };
-        }
-        return result;
-      },
-    );
-  },
-});
+        },
+      );
+    },
+  };
+};
 
 /** The signed-in user's own web, then each org web they belong to. */
 const hashWebReadResult = (
@@ -1440,9 +1510,6 @@ const hashJoinGraph = (
   };
   return {
     size: async (selector, signal) => {
-      if (webScope.webIds.length === 0) {
-        throw new Error("An entity count's web scope can't be empty.");
-      }
       const temporalAxes = await resolveSnapshot(signal);
       const response = await summarizeEntities(
         {
@@ -1462,22 +1529,18 @@ const hashJoinGraph = (
     page: async (selector, limit, cursor, signal) => {
       const temporalAxes = await resolveSnapshot(signal);
       const isLabelLookup = "entityIds" in selector;
-      // Label lookups use base entity IDs. When `includeDrafts` is true,
-      // match any edition of each base ID (`generateEntityIdFilter`, matching
-      // `hashEntityReadRequest`) so draft-only and draft-edited displayed
-      // entities return their draft edition for labelling; otherwise match the
-      // live edition only.
-      const entityIdFilter = (id: string): Filter =>
-        includeDrafts
-          ? generateEntityIdFilter({
-              entityId: id as EntityId,
-              includeArchived: true,
-            })
-          : generateEntityEditionFilter(id as EntityId);
+      // Label lookups use base entity IDs, matched as the entity read matches
+      // them (`entityEditionsFilter`), so with drafts, draft-only and
+      // draft-edited displayed entities return their draft edition for
+      // labelling; otherwise the live edition only.
       const filter: Filter = isLabelLookup
         ? {
             all: [
-              ...anyOf(selector.entityIds.map(entityIdFilter)),
+              ...anyOf(
+                selector.entityIds.map((id) =>
+                  entityEditionsFilter(id as EntityId, includeDrafts),
+                ),
+              ),
               ...(includeArchived ? [] : notArchivedFilters),
             ],
           }
@@ -1507,12 +1570,7 @@ const hashJoinGraph = (
         getEntities(subgraph, false),
         rootOrderOf(subgraph),
       )
-        .filter(
-          (entity) =>
-            includeArchived ||
-            (entity.metadata.archived !== true &&
-              entity.properties[archivedBaseUrl] !== true),
-        )
+        .filter((entity) => includeArchived || !isArchivedEntity(entity))
         .map((entity) => {
           const { entityId } = entity.metadata.recordId;
           const webId = extractWebIdFromEntityId(entityId);
@@ -1590,7 +1648,7 @@ export const markUnreadGroupsExternal = (
  */
 const guardCountPayload = <Result>(
   result: Result,
-): Result | HashEntityCountOversized => {
+): Result | HashReadOversized => {
   const payloadBytes = serializedPayloadBytes(result);
   return payloadBytes > hashEntityReadMaxPayloadBytes
     ? { refused: true, payloadBytes }
@@ -1603,7 +1661,8 @@ const guardCountPayload = <Result>(
  * links (`runHashEntityJoinCount`), read page by page in the same webs and
  * joined here. An input the agent's contract doesn't allow rejects; a failed
  * query, or no user to scope to, settles `{ error }`; a serialized result
- * exceeding the 12 MiB browser transport guard settles `{ refused: true, ... }`.
+ * over `hashEntityReadMaxPayloadBytes`, the browser-to-agent transport limit,
+ * settles `{ refused: true, ... }`.
  */
 export const createHashEntityCountTool = (
   summarizeEntities: SummarizeEntities,

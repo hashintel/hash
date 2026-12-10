@@ -614,7 +614,8 @@ test("an entity read asking for an entity's full values is issued as asked, and 
 });
 
 test("a full page of the type read shows the model its cursor (allVersions) or hasMore guidance (latest), and the last page says nothing of more", async () => {
-  const cursor = supplierType.entityTypeId;
+  // The page's opaque token, as the page issues it.
+  const cursor = "c_0f8b2c1e-6d0a-4c2e-9d3b-7a5e1f2c3d4e";
   const output = { entityTypes: [supplierType] };
   const paged = await readOnce(
     brunchTools.hashQueryEntityTypes,
@@ -625,7 +626,7 @@ test("a full page of the type read shows the model its cursor (allVersions) or h
     },
   );
   expect(paged.seen?.split("\n")[1]).toBe(
-    `This page is full (limit 25, max 1,000), so more entity types may match. To read the next page, repeat the same read with cursor: ${cursor} (pass it only as cursor: it is a position in this read, not an entityTypeId)`,
+    `This page is full (limit 25, max 1,000), so more entity types may match. To read the next page, repeat the same read, changing at most limit or maxTokens, with cursor: ${cursor}`,
   );
 
   const latestMore = await readOnce(
