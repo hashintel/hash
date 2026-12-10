@@ -118,6 +118,7 @@ export const draftReadingsLimit = ({
 type PassOutcome =
   | { readonly kind: "readings"; readonly readings: HashDraftReadings }
   | { readonly kind: "unavailable" }
+  | { readonly kind: "cancelled" }
   | { readonly kind: "failed"; readonly reason: string };
 
 const readingsFromText = (text: string): HashDraftReadings | undefined => {
@@ -177,6 +178,11 @@ export const draftReadingsHandler = ({
       inputTokens: message.usage.input,
       outputTokens: message.usage.output,
     };
+    // The caller left (a newer pause, a sent message): not a failure.
+    if (signal.aborted || message.stopReason === "aborted") {
+      logger.info("[brunch] draft readings cancelled", fields);
+      return { kind: "cancelled" };
+    }
     if (message.stopReason !== "stop") {
       logger.warn("[brunch] draft readings failed", {
         ...fields,
@@ -212,11 +218,18 @@ export const draftReadingsHandler = ({
     try {
       outcome = await pass(input.output.draft, context.req.raw.signal);
     } catch (error) {
-      logger.warn("[brunch] draft readings failed", {
-        reason: "thrown",
-        error: error instanceof Error ? error.name : "unknown",
-      });
-      outcome = { kind: "failed", reason: "thrown" };
+      if (context.req.raw.signal.aborted) {
+        logger.info("[brunch] draft readings cancelled", {
+          error: error instanceof Error ? error.name : "unknown",
+        });
+        outcome = { kind: "cancelled" };
+      } else {
+        logger.warn("[brunch] draft readings failed", {
+          reason: "thrown",
+          error: error instanceof Error ? error.name : "unknown",
+        });
+        outcome = { kind: "failed", reason: "thrown" };
+      }
     }
     switch (outcome.kind) {
       case "readings":
@@ -231,6 +244,8 @@ export const draftReadingsHandler = ({
           503,
           noStore,
         );
+      // Nobody reads a cancelled request's answer; it stays a non-result.
+      case "cancelled":
       case "failed":
         return context.json({ error: "draft readings failed" }, 502, noStore);
     }

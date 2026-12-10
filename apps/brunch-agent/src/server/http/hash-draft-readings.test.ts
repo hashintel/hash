@@ -186,6 +186,9 @@ const loadApp = async () => {
     app,
     /** Everything the app logged, as one string. */
     logText: () => JSON.stringify(logged.flatMap((spy) => spy.mock.calls)),
+    /** What the app logged as a warning or error. */
+    warnText: () =>
+      JSON.stringify(logged.slice(1).flatMap((spy) => spy.mock.calls)),
   };
 };
 
@@ -270,7 +273,7 @@ test("a draft nothing in is worth asking about answers an empty list", async () 
 });
 
 test("a provider failure or an answer that isn't readings is a failure, never an empty result, and its text stays out of logs", async () => {
-  const { app, logText } = await loadApp();
+  const { app, logText, warnText } = await loadApp();
   scripted.responses.push(
     () =>
       fauxAssistantMessage("", {
@@ -291,6 +294,13 @@ test("a provider failure or an answer that isn't readings is a failure, never an
   expect(logText()).toContain("draft readings failed");
   expect(logText()).not.toContain("sk-secret-key");
   expect(logText()).not.toContain("same truck");
+  // A cancelled pass is a non-result too, logged as cancellation, not failure.
+  scripted.responses.push(() =>
+    fauxAssistantMessage("", { stopReason: "aborted" }),
+  );
+  expect(await ask(app)).toMatchObject({ status: 502 });
+  expect(logText()).toContain("draft readings cancelled");
+  expect(warnText()).not.toContain("draft readings cancelled");
 });
 
 test("a request without a signed-in session of a completed signup never reaches the model", async () => {
