@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { REVIEW_CHIPS } from "./prompt-chips";
+import { REVIEW_CHIPS } from "../../prompt-chips";
 import { selectPromptChips } from "./select-prompt-chips";
 
 const starterChips = [

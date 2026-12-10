@@ -7,6 +7,7 @@ import {
   type AssistantRuntime,
   type RespondToToolApprovalOptions,
   type ThreadMessageLike,
+  type ThreadSuggestion,
 } from "@assistant-ui/react";
 import {
   useLayoutEffect,
@@ -154,6 +155,8 @@ export type ConversationRuntimeProviderProps = {
    * the thread offers no Retry.
    */
   readonly resendPrompt?: ConversationActions["send"];
+  /** What the thread offers to send, such as a host's prompt chips. */
+  readonly suggestions?: readonly ThreadSuggestion[];
   readonly children?: ReactNode;
 };
 
@@ -161,6 +164,7 @@ export const ConversationRuntimeProvider = ({
   source,
   blocks = noBlocks,
   resendPrompt,
+  suggestions,
   children,
 }: ConversationRuntimeProviderProps) => {
   const view = useSyncExternalStore(source.subscribe, source.getView);
@@ -212,6 +216,7 @@ export const ConversationRuntimeProvider = ({
       : undefined,
     onRespondToToolApproval: (response) =>
       actions.respondToApproval(toApprovalResponse(source.getView(), response)),
+    suggestions,
     extras,
   });
   useLayoutEffect(() => {
