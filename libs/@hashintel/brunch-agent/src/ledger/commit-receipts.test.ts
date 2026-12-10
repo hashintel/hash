@@ -237,3 +237,53 @@ test("the fold reads a recorded receipt with and without the unexplained changes
     "ledger-2",
   ]);
 });
+
+test("a receipt lists an edit that moved no revision, such as to a description, when no reflection names its element", () => {
+  const describe = {
+    type: "dynamic-tool",
+    toolName: "updatePlace",
+    toolCallId: "describe",
+    state: "output-available",
+    input: { placeId: "queue", update: { description: "Where cases wait." } },
+    output: {
+      brunchBrowserResult: true,
+      output: {
+        title: "Updated place queue",
+        target: { kind: "selection", item: { type: "place", id: "queue" } },
+        applied: true,
+      },
+      metadata: { documentRevision: { before: "r1" } },
+    },
+  };
+  const receipt = (entries: readonly unknown[]) =>
+    prepareAppend({
+      history: {
+        messages: [
+          userTurn("user-1", "Say what the queue is."),
+          assistantTurn("assistant-1", [
+            netRead("read", "r1", netWith(["queue"])),
+            describe,
+            pendingCommit("ledger-1", entries),
+          ]),
+        ],
+      },
+      toolCallId: "ledger-1",
+      entries: entriesOf(entries),
+    });
+  expect(receipt([queueEntity])).toMatchObject({
+    status: "recorded",
+    unexplainedChanges: [
+      { kind: "place", id: "queue", name: "queue", change: "updated" },
+    ],
+  });
+  const named = [
+    [
+      "reflection/create",
+      {
+        text: "The queue holds the cases waiting.",
+        netElements: [{ kind: "place", id: "queue" }],
+      },
+    ],
+  ];
+  expect(receipt(named)).not.toHaveProperty("unexplainedChanges");
+});

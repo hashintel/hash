@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
 import { generatedArcId } from "./net-element-ids";
 import { recordedNetChanges } from "./recorded-net-changes";
 
@@ -90,6 +92,30 @@ const change = (
     brunchBrowserResult: true,
     output: { applied: true, title: toolName },
     metadata: { documentRevision: revisions, readBack },
+  },
+});
+
+/** An applied change that moved no revision: the result carries its target, if any, and no read-back. */
+const unmoved = (
+  toolCallId: string,
+  toolName: string,
+  input: object,
+  before: string,
+  target?: object,
+) => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId,
+  state: "output-available",
+  input,
+  output: {
+    brunchBrowserResult: true,
+    output: {
+      title: toolName,
+      ...(target === undefined ? {} : { target }),
+      applied: true,
+    },
+    metadata: { documentRevision: { before } },
   },
 });
 
@@ -574,6 +600,139 @@ test("an edit to a description, which moves no revision, is not credited to the 
   expect(
     changes.map(({ element, change: kind }) => [element?.id, kind]),
   ).toEqual([["desk", "added"]]);
+});
+
+test("an applied edit that moves no revision is one update of the element its result names, with no revision, and is not credited again to the next change", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Describe the queue, then add a desk."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          net({ places: [place("queue", "Queue", { description: "Old" })] }),
+        ),
+        unmoved(
+          "describe",
+          "updatePlace",
+          { placeId: "queue", update: { description: "New" } },
+          "r1",
+          { kind: "selection", item: { type: "place", id: "queue" } },
+        ),
+        change(
+          "desk",
+          "addPlace",
+          {},
+          { before: "r1", after: "r2" },
+          net({
+            places: [
+              place("queue", "Queue", { description: "New" }),
+              place("desk", "Desk"),
+            ],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    {
+      toolCallId: "describe",
+      operation: "updatePlace",
+      turn: { id: "user-1", excerpt: "Describe the queue, then add a desk." },
+      element: { kind: "place", id: "queue" },
+      name: "Queue",
+      change: "updated",
+    },
+    expect.objectContaining({
+      toolCallId: "desk",
+      element: { kind: "place", id: "desk" },
+      change: "added",
+      revision: "r2",
+    }),
+  ]);
+});
+
+test("a scenario or metric that moved no revision is the one its result shows in the simulate view", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Describe the rush."),
+      assistant("assistant-1", [
+        unmoved(
+          "describe",
+          "updateScenario",
+          { scenarioId: "rush", update: { description: "Lunch" } },
+          "r1",
+          { kind: "simulateView", mode: "scenarios", itemId: "rush" },
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toMatchObject([
+    // With no net to look it up in, the ID is the one the document stores.
+    {
+      element: { kind: "scenario", id: toPetrinautId("rush") },
+      change: "updated",
+    },
+  ]);
+});
+
+test("a component edit that moved no revision, whose result names no target, is the component its call names", () => {
+  const desk = toPetrinautId("desk");
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Describe the desk."),
+      assistant("assistant-1", [
+        unmoved(
+          "describe",
+          "updateComponent",
+          { componentId: "desk", update: { description: "A desk" } },
+          "r1",
+        ),
+        // Recorded when a component was a subnet, under the names of then.
+        unmoved(
+          "describe-legacy",
+          "updateSubnet",
+          { subnetId: desk, update: { description: "A desk" } },
+          "r1",
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toMatchObject([
+    {
+      toolCallId: "describe",
+      element: { kind: "component", id: desk },
+      change: "updated",
+    },
+    {
+      toolCallId: "describe-legacy",
+      operation: "updateComponent",
+      element: { kind: "component", id: desk },
+      change: "updated",
+    },
+  ]);
+});
+
+test("a HASH update that only moves a node, which moves no revision, gives nothing", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Move the queue."),
+      assistant("assistant-1", [
+        unmoved(
+          "move",
+          "petrinaut_update_place",
+          {
+            editor_id: "process-editor",
+            placeId: "queue",
+            position: { x: 10, y: 10 },
+          },
+          "r1",
+          { kind: "selection", item: { type: "place", id: "queue" } },
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([]);
 });
 
 test("a HASH Petrinaut tool's change gives its elements like a canonical one, a moved arc as a removal and an addition", () => {

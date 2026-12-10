@@ -24,7 +24,12 @@ import {
   canonicalContent,
   parseClientToolResultMetadata,
 } from "./browser-metadata";
-import { generatedArcId, type ArcElement } from "./net-element-ids";
+import {
+  generatedArcId,
+  namesId,
+  storedNetElementId,
+  type ArcElement,
+} from "./net-element-ids";
 import {
   netReaderToolNames,
   netStructureOf,
@@ -32,11 +37,12 @@ import {
   type NetReaderLevel,
   type NetStructure,
 } from "./net-readers";
-import { readRecordedCall } from "./recorded-calls";
+import { readRecordedCall, recordedCanonicalCallsOf } from "./recorded-calls";
 
 import type { LedgerHistory } from "../ledger/commits";
 import type { NetElementAddress } from "../ledger/construction/reflections";
 import type { Turn } from "../ledger/projection/records";
+import type { CanonicalPetrinautCall } from "./browser-executed-tools";
 import type { NetElementKind } from "./petrinaut-tool-effects";
 
 export const recordedChangeKinds = ["added", "updated", "removed"] as const;
@@ -50,8 +56,11 @@ interface RecordedCall {
   readonly toolCallId: string;
   /** The tool of today that takes the recorded call. */
   readonly operation: string;
-  /** The document revision the change produced. */
-  readonly revision: string;
+  /**
+   * The document revision the change produced; absent when it produced none,
+   * as an edit to a description alone does.
+   */
+  readonly revision?: string;
   /** The turn the change was made in; absent before any turn opened. */
   readonly turn?: Turn;
 }
@@ -243,6 +252,23 @@ const atLevel = (net: NetStructure, level: NetReaderLevel): NetStructure =>
     ? (projectNetDefinition(net, "outline") as NetStructure)
     : net;
 
+/** What a change did to one element, apart from the call that made it. */
+type ElementChange = Omit<RecordedElementChange, keyof RecordedCall>;
+
+const entry = (
+  {
+    element,
+    name,
+    parent,
+  }: Pick<ComparedElement, "element" | "name" | "parent">,
+  change: RecordedChangeKind,
+): ElementChange => ({
+  element,
+  ...(name === undefined ? {} : { name }),
+  ...(parent === undefined ? {} : { parent }),
+  change,
+});
+
 /**
  * Each element added, updated or removed between two views of the net. An
  * outline as the net before is compared at the outline's level, so a change
@@ -251,20 +277,11 @@ const atLevel = (net: NetStructure, level: NetReaderLevel): NetStructure =>
 const compareViews = (
   before: NetView,
   after: NetStructure,
-): Omit<RecordedElementChange, keyof RecordedCall>[] => {
+): ElementChange[] => {
   const previous = elementsOf(before.net);
   const next = elementsOf(atLevel(after, before.level));
   const nextFull = before.level === "outline" ? elementsOf(after) : next;
-  const changes: Omit<RecordedElementChange, keyof RecordedCall>[] = [];
-  const entry = (
-    { element, name, parent }: ComparedElement,
-    change: RecordedChangeKind,
-  ) => ({
-    element,
-    ...(name === undefined ? {} : { name }),
-    ...(parent === undefined ? {} : { parent }),
-    change,
-  });
+  const changes: ElementChange[] = [];
   for (const [key, element] of next) {
     const earlier = previous.get(key);
     const shown = nextFull.get(key) ?? element;
@@ -294,6 +311,86 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** A stored view can list its components under `subnets`, as a document written with that key does. */
 const structureOf = (definition: unknown): NetStructure =>
   netStructureOf(migrateLegacyComponentKeys(definition) as SDCPN);
+
+const revealTargetSchema = v.union([
+  v.object({
+    kind: v.literal("selection"),
+    item: v.object({ type: v.string(), id: v.string() }),
+  }),
+  v.object({
+    kind: v.literal("simulateView"),
+    mode: v.string(),
+    itemId: v.string(),
+  }),
+]);
+
+/** An element by its kind and its ID as a result or a call wrote it. */
+interface WrittenElement {
+  readonly kind: string;
+  readonly id: string;
+}
+
+/** The element an applied result shows the user: selected on the canvas, or open in the simulate view. */
+const resultTargetOf = (output: unknown): WrittenElement | undefined => {
+  if (!isRecord(output)) return undefined;
+  const parsed = v.safeParse(revealTargetSchema, output.target);
+  if (!parsed.success) return undefined;
+  const target = parsed.output;
+  if (target.kind === "selection")
+    return { kind: target.item.type, id: target.item.id };
+  const kind =
+    target.mode === "scenarios"
+      ? "scenario"
+      : target.mode === "metrics"
+        ? "metric"
+        : undefined;
+  return kind === undefined ? undefined : { kind, id: target.itemId };
+};
+
+/**
+ * The element a call names for the one kind its tool targets, under the
+ * `<kind>Id` key canonical inputs use: for a result that shows no target, as
+ * `updateComponent`'s doesn't.
+ */
+const callTargetOf = (
+  calls: readonly CanonicalPetrinautCall[],
+): WrittenElement | undefined => {
+  for (const { toolName, input } of calls) {
+    const [kind, ...others] = browserToolFacts(toolName).targets;
+    if (kind === undefined || others.length > 0 || !isRecord(input)) continue;
+    const id = input[`${kind}Id`];
+    if (typeof id === "string") return { kind, id };
+  }
+  return undefined;
+};
+
+/**
+ * An applied change that moved no revision, such as an edit to a description
+ * alone: an update of the element its result or call names, when its tool
+ * can change that kind. Its name and parent are the net's before it, when
+ * history holds that net.
+ */
+const unmovedChangeOf = (
+  written: WrittenElement,
+  targets: readonly NetElementKind[],
+  view: NetView | undefined,
+): ElementChange | undefined => {
+  const kind = targets.find((target) => target === written.kind);
+  if (kind === undefined) return undefined;
+  const found =
+    view === undefined
+      ? undefined
+      : [...elementsOf(view.net).values()].find(
+          ({ element }) =>
+            element.kind === kind && namesId(written.id, element.id),
+        );
+  return entry(
+    found ?? {
+      element: { kind, id: storedNetElementId({ kind, id: written.id }) },
+    },
+    "updated",
+  );
+};
 
 /**
  * Every element each applied net change added, updated or removed, in
@@ -340,17 +437,42 @@ export const recordedNetChanges = (
           });
         continue;
       }
-      const applied =
-        after !== undefined &&
-        after !== before &&
-        !(isRecord(envelope.output) && envelope.output.applied === false);
-      if (!applied) continue;
-      const call: RecordedCall = {
+      if (isRecord(envelope.output) && envelope.output.applied === false)
+        continue;
+      const recorded = {
         toolCallId: part.toolCallId,
         operation: toolName,
-        revision: after,
         ...(turn === undefined ? {} : { turn }),
       };
+      if (after === undefined || after === before) {
+        // Applied, yet the revision didn't move: the revision leaves out
+        // descriptions, appearance and layout. Layout is no change.
+        if (
+          before === undefined ||
+          !(isRecord(envelope.output) && envelope.output.applied === true)
+        )
+          continue;
+        const operations = recordedCanonicalCallsOf(part.toolName, part.input);
+        const changesMeaning =
+          operations.length === 0
+            ? facts.targets.length > 0
+            : operations.some(
+                (operation) =>
+                  browserToolFacts(operation.toolName).targets.length > 0,
+              );
+        if (!changesMeaning) continue;
+        const written =
+          resultTargetOf(envelope.output) ?? callTargetOf(operations);
+        const change =
+          written === undefined
+            ? undefined
+            : unmovedChangeOf(written, facts.targets, views.get(before));
+        changes.push(
+          change === undefined ? recorded : { ...recorded, ...change },
+        );
+        continue;
+      }
+      const call: RecordedCall = { ...recorded, revision: after };
       const readBack = metadata?.readBack;
       const startedFrom = before === undefined ? undefined : views.get(before);
       if (readBack !== undefined)
