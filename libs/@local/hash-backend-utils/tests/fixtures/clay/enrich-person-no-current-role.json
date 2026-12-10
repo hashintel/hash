@@ -1,0 +1,79 @@
+{
+  "Enrich person": {
+    "dob": null,
+    "org": null,
+    "url": "https://www.linkedin.com/in/ada-example",
+    "name": "Ada Example",
+    "slug": "ada-example",
+    "title": null,
+    "awards": [],
+    "country": "Exampleland",
+    "courses": [],
+    "patents": [],
+    "summary": "Builds things &amp; writes about them.",
+    "user_id": null,
+    "headline": "Founder at Previous Example Co",
+    "projects": [],
+    "education": [
+      {
+        "degree": "BSc",
+        "end_date": "2012-06-01",
+        "start_date": "2009-09-01",
+        "school_name": "Example University"
+      }
+    ],
+    "languages": [{ "language": "English", "proficiency": "Native" }],
+    "last_name": "Example",
+    "person_id": null,
+    "experience": [
+      {
+        "url": "https://www.linkedin.com/company/previous-example-co",
+        "title": "Founder",
+        "org_id": 1001,
+        "company": "Previous Example Co",
+        "summary": null,
+        "end_date": "2025-03-01",
+        "locality": "Example City",
+        "company_id": null,
+        "is_current": false,
+        "start_date": "2020-01-01",
+        "location_type": null,
+        "company_domain": "previous.example",
+        "clay_company_id": 2002,
+        "yearly_revenue_range": "1M-10M"
+      },
+      {
+        "url": null,
+        "title": "Engineer",
+        "org_id": null,
+        "company": "Older Example Ltd",
+        "summary": "Wrote software.",
+        "end_date": "2019-12-01",
+        "locality": "Example City",
+        "company_id": null,
+        "is_current": false,
+        "start_date": "2015-01-01",
+        "location_type": null,
+        "company_domain": null,
+        "yearly_revenue_range": null
+      }
+    ],
+    "first_name": "Ada",
+    "jobs_count": 2,
+    "profile_id": 3003,
+    "connections": 500,
+    "last_refresh": "2026-12-01T00:00:00.000Z",
+    "others_named": null,
+    "publications": [],
+    "volunteering": [],
+    "location_name": "Example City, Exampleland",
+    "num_followers": 600,
+    "certifications": [],
+    "picture_url_copy": null,
+    "picture_url_orig": null,
+    "latest_experience": null,
+    "current_experience": [],
+    "people_also_viewed": null,
+    "structured_location": { "city": "Example City", "country": "Exampleland" }
+  }
+}

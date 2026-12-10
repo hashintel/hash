@@ -7190,6 +7190,30 @@ export type UsesPropertiesWithMetadata = LinkPropertiesWithMetadata & {
 };
 
 /**
+ * The user secret something uses.
+ */
+export type UsesUserSecret = {
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/uses-user-secret/v/1"];
+  properties: UsesUserSecretProperties;
+  propertiesWithMetadata: UsesUserSecretPropertiesWithMetadata;
+};
+
+export type UsesUserSecretOutgoingLinkAndTarget = never;
+
+export type UsesUserSecretOutgoingLinksByLinkEntityTypeId = {};
+
+/**
+ * The user secret something uses.
+ */
+export type UsesUserSecretProperties = LinkProperties & {};
+
+export type UsesUserSecretPropertiesWithMetadata =
+  LinkPropertiesWithMetadata & {
+    metadata?: ObjectMetadata;
+    value: {};
+  };
+
+/**
  * An amount denominated in Bolivar Soberano (ISO 4217 VES).
  */
 export type VESDataType = CurrencyDataType;

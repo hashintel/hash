@@ -7,18 +7,14 @@ use hashql_core::id::bit_vec::{BitRelations as _, FiniteBitSet};
 
 use crate::syntax_kind::SyntaxKind;
 
+#[expect(clippy::cast_possible_truncation)]
 const DOMAIN_SIZE: u32 = {
     assert!(
         SyntaxKind::VARIANT_COUNT <= u64::BITS as usize,
         "SyntaxKind variants must fit in a 64-bit FiniteBitSet"
     );
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "asserted above that SyntaxKind::VARIANT_COUNT <= 64"
-    )]
-    {
-        SyntaxKind::VARIANT_COUNT as u32
-    }
+
+    SyntaxKind::VARIANT_COUNT as u32
 };
 
 #[derive(Copy, Clone)]

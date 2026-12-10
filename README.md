@@ -261,6 +261,10 @@ During development, the dummy email transporter writes emails to a local folder.
 - `SMTP_SERVER_USERNAME`: auth username for SMTP server (optional if API is automatically authenticated)
 - `SMTP_SERVER_PASSWORD`: password for SMTP server (optional if API is automatically authenticated)
 
+#### Enrichment
+
+The integration worker's **Enrich company** and **Enrich person** flow steps look companies and people up with [Clay](https://www.clay.com). Each lookup that finds a record uses Clay credits, from the account of the user the flow runs as: users with the `clayIntegration` feature flag connect Clay with their own API key and the workspace routine ID (`function:t_...`) of each step they use, under Settings > Integrations. The connection is kept in Vault, so the API and the integration worker both need the `HASH_VAULT_*` variables.
+
 #### Postgres
 
 - `POSTGRES_PORT` (default: `5432`)

@@ -5,7 +5,7 @@ use std::fs;
 use camino::Utf8PathBuf;
 use hashql_core::id::{Id, IdSlice, IdVec};
 use proptest::{prop_assert, prop_assert_eq, property_test};
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 use zerocopy::{LE, U64};
 
 use super::{
@@ -978,9 +978,9 @@ fn built_postings_uphold_the_membership_contract(
     let parents: IdVec<OntologyRowId, SmallVec<OntologyRowId, 2>> = (0..domain as u64)
         .map(|type_row| {
             if type_row & 1 == 1 {
-                smallvec![OntologyRowId::new(type_row - 1)]
+                SmallVec::from([OntologyRowId::new(type_row - 1)])
             } else {
-                smallvec![]
+                SmallVec::new()
             }
         })
         .collect();

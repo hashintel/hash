@@ -3,9 +3,13 @@ import { lowerCase, upperFirst } from "lodash";
 /** An input or output's name as people read it, e.g. `entityTypeIds` as "Entity type ids". */
 export const getNameLabel = (name: string) => upperFirst(lowerCase(name));
 
-/** Outputs that read other than by their name, by action: If sends its value to Yes or No. */
+/**
+ * Outputs that read other than by their name, by action: If sends its value to Yes or No, and Classify's confidence
+ * says its range, to compare it with.
+ */
 const outputLabels: Partial<Record<string, Record<string, string>>> = {
   if: { true: "Yes", false: "No" },
+  classify: { confidence: "Confidence (0–1)" },
 };
 
 /** A step's output as people read it. A for-each step has no `actionDefinitionId`. */

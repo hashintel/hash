@@ -30,6 +30,7 @@ postgres-types    = { workspace = true, features = ["uuid-1"] }
 serde             = { workspace = true }
 serde_json        = { workspace = true, features = ["raw_value"] }
 tokio-postgres    = { workspace = true }
+tracing           = { workspace = true }
 url               = { workspace = true }
 uuid              = { workspace = true }
 

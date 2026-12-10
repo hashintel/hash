@@ -1,6 +1,6 @@
 use hashql_core::id::{Id as _, IdSlice, IdVec};
 use proptest::{arbitrary::any, prop_assert, prop_assert_eq, property_test};
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 use uuid::Uuid;
 
 use super::{
@@ -845,10 +845,10 @@ fn built_columns_uphold_the_contract_laws(
 /// Assigns hand-stage direct types that distinguish the expected cell unions.
 fn hand_types() -> IdVec<NodeRowId, SmallVec<OntologyRowId, 2>> {
     vec![
-        smallvec![OntologyRowId::new(5)],
-        smallvec![OntologyRowId::new(7)],
-        smallvec![OntologyRowId::new(2), OntologyRowId::new(5)],
-        smallvec![OntologyRowId::new(9)],
+        SmallVec::from([OntologyRowId::new(5)]),
+        SmallVec::from([OntologyRowId::new(7)]),
+        SmallVec::from([OntologyRowId::new(2), OntologyRowId::new(5)]),
+        SmallVec::from([OntologyRowId::new(9)]),
     ]
     .into_iter()
     .collect()
@@ -916,10 +916,10 @@ fn quad_build_gathers_types_through_the_base_order() {
     // Types keyed by the permuted rows: the same types per point as
     // the hand fixture.
     let types: IdVec<NodeRowId, SmallVec<OntologyRowId, 2>> = vec![
-        smallvec![OntologyRowId::new(7)],
-        smallvec![OntologyRowId::new(5)],
-        smallvec![OntologyRowId::new(9)],
-        smallvec![OntologyRowId::new(2), OntologyRowId::new(5)],
+        SmallVec::from([OntologyRowId::new(7)]),
+        SmallVec::from([OntologyRowId::new(5)]),
+        SmallVec::from([OntologyRowId::new(9)]),
+        SmallVec::from([OntologyRowId::new(2), OntologyRowId::new(5)]),
     ]
     .into_iter()
     .collect();
@@ -983,7 +983,7 @@ fn quad_build_rejects_what_no_tree_covers() {
 
     // A direct type beyond the file's u32 ordinals.
     let mut types = hand_types();
-    types[NodeRowId::from_u32(2)] = smallvec![OntologyRowId::new(u64::from(u32::MAX) + 1)];
+    types[NodeRowId::from_u32(2)] = SmallVec::from([OntologyRowId::new(u64::from(u32::MAX) + 1)]);
     assert_eq!(
         QuadTree::build(&lod, &types, config)
             .expect_err("an oversized type ordinal must not build"),
@@ -1038,7 +1038,7 @@ fn quad_trees_uphold_the_contract_laws(
     let ids = identities(rows.len() as u128);
     let types: IdVec<NodeRowId, SmallVec<OntologyRowId, 2>> = rows
         .iter()
-        .map(|&(.., type_row)| smallvec![OntologyRowId::new(type_row)])
+        .map(|&(.., type_row)| SmallVec::from([OntologyRowId::new(type_row)]))
         .collect();
     let config = LodConfig {
         span: log2(span_log2),

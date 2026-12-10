@@ -172,7 +172,7 @@ type VaultSecret<D = unknown> = {
 
 const userSecretPathPrefix = "users";
 
-const userSecretServices = ["google", "linear"] as const;
+const userSecretServices = ["clay", "google", "linear"] as const;
 
 export type UserSecretService = (typeof userSecretServices)[number];
 
@@ -220,6 +220,23 @@ const parseUserSecretPath = (
 };
 
 const invalidUserSecretPathMessage = `User secret path must have the form '${userSecretPathPrefix}/<accountId>/<service>/...' with service one of ${userSecretServices.map((service) => `'${service}'`).join(", ")}, and segments other than '.' or '..' containing only alphanumeric characters, underscores, hyphens, and periods`;
+
+/** @throws if `path` isn't the path of a secret that belongs to `userAccountId` */
+const assertOwnUserSecretPath = (
+  path: string,
+  userAccountId: ActorEntityUuid,
+) => {
+  const parsedPath = parseUserSecretPath(path);
+  if (!parsedPath) {
+    throw new Error(invalidUserSecretPathMessage);
+  }
+
+  if (parsedPath.accountId !== userAccountId) {
+    throw new Error(
+      `User accountId '${parsedPath.accountId}' in secret path does not match provided accountId '${userAccountId}'`,
+    );
+  }
+};
 
 type RenewableToken = {
   clientToken: string;
@@ -388,22 +405,28 @@ export class VaultClient {
   }): Promise<VaultSecret<D>> {
     const { path } = params;
 
-    const parsedPath = parseUserSecretPath(path);
-    if (!parsedPath) {
-      throw new Error(invalidUserSecretPathMessage);
-    }
-
-    if (parsedPath.accountId !== params.userAccountId) {
-      throw new Error(
-        `User accountId '${parsedPath.accountId}' in secret path does not match provided accountId '${params.userAccountId}'`,
-      );
-    }
+    assertOwnUserSecretPath(path, params.userAccountId);
 
     const response = await this.#client.get<{ data: VaultSecret<D> }>(
       `/${this.#secretMountPath}/data/${path}`,
     );
 
     return response.data.data;
+  }
+
+  /**
+   * Permanently deletes a user's secret: every version of it, and its metadata. A write keeps the versions before
+   * it, so this is the only way to leave nothing of a secret to read or restore.
+   */
+  async delete(params: {
+    path: string;
+    userAccountId: ActorEntityUuid;
+  }): Promise<void> {
+    const { path } = params;
+
+    assertOwnUserSecretPath(path, params.userAccountId);
+
+    await this.#client.delete(`/${this.#secretMountPath}/metadata/${path}`);
   }
 }
 
