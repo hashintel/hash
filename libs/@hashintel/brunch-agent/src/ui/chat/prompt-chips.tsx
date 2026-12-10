@@ -13,8 +13,8 @@ import { css } from "@hashintel/ds-helpers/css";
 import type { ThreadSuggestion } from "@assistant-ui/react";
 
 /**
- * A chip a host offers: the prompt it sends, the label it shows, and an id
- * the host keys it by.
+ * A chip a host offers: the prompt it sends, the label it shows, and an id of
+ * the host's own, which the thread doesn't read.
  */
 export type PromptChip = {
   id: string;
@@ -29,31 +29,6 @@ export const suggestionOf = ({
   title: label,
   prompt,
 });
-
-/**
- * Quick-action chips shown when the net already has content — they ask the
- * AI to audit or describe the existing model rather than build from scratch.
- */
-export const REVIEW_CHIPS: PromptChip[] = [
-  {
-    id: "suggest-improvements",
-    label: "Suggest improvements",
-    prompt:
-      "Review the current Petri net and suggest a few improvements. Don't make changes yet — let me choose.",
-  },
-  {
-    id: "review-completeness",
-    label: "Review completeness",
-    prompt:
-      "Review the current Petri net for completeness. Anything implied by the domain that isn't modelled?",
-  },
-  {
-    id: "explain-this-model",
-    label: "Explain this model",
-    prompt:
-      "Explain this Petri net in plain terms — what the modelled process is, the role of each feature, etc.",
-  },
-];
 
 const containerStyle = css({
   display: "flex",
