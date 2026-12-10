@@ -45,6 +45,7 @@ type BrunchMutationApprovalDecision =
 
 type PendingApproval = {
   readonly toolName: string;
+  readonly input: unknown;
   readonly resolve: (decision: BrunchMutationApprovalDecision) => void;
   readonly removeAbortListener: () => void;
 };
@@ -53,10 +54,17 @@ export interface BrunchMutationApprovalCoordinator {
   request(params: {
     readonly toolCallId: string;
     readonly toolName: string;
+    /**
+     * The call as admitted, with its short element IDs resolved: what its
+     * card names while it waits.
+     */
+    readonly input?: unknown;
     readonly signal: AbortSignal;
   }): Promise<BrunchMutationApprovalDecision>;
   resolve(toolCallId: string, choice: BrunchMutationApprovalChoice): boolean;
   hasPending(toolCallId: string): boolean;
+  /** The input a waiting call was admitted with, if it is waiting and was given one. */
+  pendingInput(toolCallId: string): unknown;
   /**
    * A refused call keeps its streamed input-available state until the refusal
    * output round-trips, so its part alone cannot tell it from an executing call.
@@ -166,7 +174,7 @@ export const createBrunchMutationApprovalCoordinator =
     };
 
     return {
-      request: ({ toolCallId, toolName, signal }) => {
+      request: ({ toolCallId, toolName, input, signal }) => {
         const stopped = {
           decision: "deny",
           reason: policyFor(toolName).stoppedReason,
@@ -184,6 +192,7 @@ export const createBrunchMutationApprovalCoordinator =
           signal.addEventListener("abort", onAbort, { once: true });
           pending.set(toolCallId, {
             toolName,
+            input,
             resolve,
             removeAbortListener: () =>
               signal.removeEventListener("abort", onAbort),
@@ -206,6 +215,7 @@ export const createBrunchMutationApprovalCoordinator =
         );
       },
       hasPending: (toolCallId) => pending.has(toolCallId),
+      pendingInput: (toolCallId) => pending.get(toolCallId)?.input,
       approvalState: (toolCallId) =>
         pending.has(toolCallId)
           ? "awaiting"
@@ -509,7 +519,12 @@ export const createBrunchMutationAdmission =
       return { admitted: true };
     // An approval row renders only for inputs its schema accepts.
     parseIssuedInput(toolName, input);
-    const decision = await approval.request({ toolCallId, toolName, signal });
+    const decision = await approval.request({
+      toolCallId,
+      toolName,
+      input,
+      signal,
+    });
     return decision.decision === "allow"
       ? { admitted: true }
       : {
@@ -586,6 +601,9 @@ export const createBrunchMutationApprovalWidget = (
     readonly net: BrunchEditorApi["document"]["net"];
   }) => {
     const nameOf = nameLookupOf(useStore(net));
+    // The transcript holds the call as the model wrote it, short element IDs
+    // included; the coordinator holds it as admitted, with them resolved.
+    const admitted = coordinator.pendingInput(toolCallId) ?? input;
     return (
       <section
         className={containerStyle}
@@ -599,9 +617,11 @@ export const createBrunchMutationApprovalWidget = (
             fontSize: "sm",
           })}
         >
-          {removalDescriptions(toolName, input, nameOf).map((description) => (
-            <li key={description}>{description}</li>
-          ))}
+          {removalDescriptions(toolName, admitted, nameOf).map(
+            (description) => (
+              <li key={description}>{description}</li>
+            ),
+          )}
         </ul>
         <p className={css({ fontSize: "xs", color: "neutral.s90" })}>
           Associated arcs or references may also be removed. Always allow

@@ -14,7 +14,10 @@ import {
   toPetrinautAiToolOutput,
 } from "../../ui/chat/ai-assistant-panel/tool-summaries";
 import { createTestEditorApi } from "../../ui/chat/testing/create-test-editor-api";
-import { createInBandBrowserCalls } from "./in-band-browser-call";
+import {
+  createInBandBrowserCalls,
+  type InBandBrowserCallAdmission,
+} from "./in-band-browser-call";
 
 import type { FlueClient } from "@flue/sdk";
 
@@ -496,10 +499,13 @@ const arcIds = {
   transition: "622c0d3a-0000-4000-8000-000000000002",
 };
 
-const runIssuedArc = async (issued: {
-  readonly input: unknown;
-  readonly resolvedElementIds?: Record<string, string>;
-}) => {
+const runIssuedArc = async (
+  issued: {
+    readonly input: unknown;
+    readonly resolvedElementIds?: Record<string, string>;
+  },
+  admit: InBandBrowserCallAdmission = async () => ({ admitted: true }),
+) => {
   const executed: unknown[] = [];
   vi.stubGlobal(
     "fetch",
@@ -522,7 +528,7 @@ const runIssuedArc = async (issued: {
     binding,
     metadataFor: () => undefined,
     prepareInput: () => {},
-    admit: async () => ({ admitted: true }),
+    admit,
     acceptsRevision: () => true,
   });
   await calls.run(
@@ -630,4 +636,26 @@ test("a call whose short element IDs resolve to other elements than the issued c
       },
     }),
   ).rejects.toThrow("Issued browser input does not match the admitted call.");
+});
+
+test("admission decides on the model's call with its short element IDs resolved", async () => {
+  const issuedInput = {
+    transitionId: arcIds.transition,
+    arcDirection: "input",
+    placeId: arcIds.place,
+    weight: 1,
+  } as const;
+  const admitted: unknown[] = [];
+  const admit: InBandBrowserCallAdmission = async ({ input }) => {
+    admitted.push(input);
+    return { admitted: true };
+  };
+  await runIssuedArc(
+    {
+      input: issuedInput,
+      resolvedElementIds: { "622c": arcIds.transition, "804f": arcIds.place },
+    },
+    admit,
+  );
+  expect(admitted).toEqual([issuedInput]);
 });
