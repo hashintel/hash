@@ -16,6 +16,18 @@ export const isStopped = (status: MessageStatus | undefined) =>
 export const isPlaceholder = (message: ThreadMessage) =>
   message.metadata.isOptimistic === true;
 
+/**
+ * A reply after the last user message ended stopped or failed: that turn is
+ * over, even while the run stays open.
+ */
+export const replyEndedSinceLastSend = (messages: readonly ThreadMessage[]) =>
+  messages
+    .slice(messages.findLastIndex((message) => message.role === "user") + 1)
+    .some(
+      (message) =>
+        message.role === "assistant" && message.status?.type === "incomplete",
+    );
+
 /** The message's text parts, each a paragraph apart. */
 export const textOf = (content: Content) =>
   content
