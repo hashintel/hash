@@ -205,6 +205,33 @@ describe("a call recorded under a name that has not changed", () => {
     });
   });
 
+  test("reads each short ID in its recorded map as the stored ID it resolved to, and nothing else", () => {
+    const queue = "804f5a1e-0000-4000-8000-000000000001";
+    const input = {
+      transitionId: "622c",
+      arcDirection: "input",
+      placeId: "804f",
+      weight: 2,
+    };
+
+    expect(
+      readRecordedCall("updateArcWeight", input, { "804f": queue }),
+    ).toEqual({
+      toolName: "updateArcWeight",
+      input: { ...input, placeId: queue },
+    });
+    expect(readRecordedCall("updateArcWeight", input).input).toBe(input);
+    expect(
+      recordedCanonicalCallsOf(
+        "removePlace",
+        { placeId: "804f" },
+        {
+          "804f": queue,
+        },
+      ),
+    ).toEqual([{ toolName: "removePlace", input: { placeId: queue } }]);
+  });
+
   test("makes no canonical call when its tool does not take its input, and does not throw", () => {
     expect(
       recordedCanonicalCallsOf("petrinaut_remove_place", {

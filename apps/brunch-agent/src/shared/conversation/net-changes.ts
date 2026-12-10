@@ -24,6 +24,10 @@ export type NetElement = DocumentNetElement & { readonly arc?: ArcElement };
 export interface NetCall {
   readonly toolCallId: string;
   readonly toolName: string;
+  /**
+   * The call's input in today's keys, with each short ID the model wrote
+   * read as the stored ID its recorded map resolved it to.
+   */
   readonly input: unknown;
   readonly output: unknown;
   readonly revisionBefore?: string;
@@ -37,7 +41,9 @@ export interface NetCall {
 /**
  * One chronological projection of the browser's settled results, without
  * replay. Each call is under the tool of today that takes it, and in that
- * tool's keys: a conversation may have recorded it under older ones.
+ * tool's keys: a conversation may have recorded it under older ones. Its
+ * references are the stored IDs they named: the result's recorded map is
+ * applied here, once, for every reader of a call's input.
  */
 export const netCalls = (snapshot: FlueConversationSnapshot): NetCall[] =>
   snapshot.messages.flatMap((message, messageIndex) =>
@@ -45,13 +51,14 @@ export const netCalls = (snapshot: FlueConversationSnapshot): NetCall[] =>
       ? message.parts.flatMap((part, partIndex) => {
           if (part.type !== "dynamic-tool" || part.state !== "output-available")
             return [];
+          const envelope = browserToolEnvelopeOf(part.output);
+          if (!envelope) return [];
           const { toolName, input } = readRecordedCall(
             part.toolName,
             part.input,
+            envelope.resolvedElementIds,
           );
           if (!browserToolFacts(toolName).runsOnNet) return [];
-          const envelope = browserToolEnvelopeOf(part.output);
-          if (!envelope) return [];
           const recordedMetadata = envelope.metadata;
           const metadata = parseClientToolResultMetadata(recordedMetadata);
           return [

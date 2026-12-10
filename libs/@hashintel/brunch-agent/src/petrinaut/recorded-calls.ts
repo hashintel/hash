@@ -1,10 +1,18 @@
 /**
- * Reads the Petrinaut calls a conversation recorded before a component was
- * called a component. The tools that define one were then named after the
- * subnet, HASH's tools for an instance had the names its tools for a
- * component have today, and inputs carried `subnetId` and `targetSubnetId`.
- * Nothing writes these names or keys: this module is the one place in the
- * assistant that knows them.
+ * Reads the Petrinaut calls a conversation recorded, as the tools of today
+ * take them, with the stored IDs they named.
+ *
+ * A call recorded before a component was called a component used older
+ * names: the tools that define one were then named after the subnet, HASH's
+ * tools for an instance had the names its tools for a component have today,
+ * and inputs carried `subnetId` and `targetSubnetId`. Nothing writes these
+ * names or keys: this module is the one place in the assistant that knows
+ * them.
+ *
+ * A call that named existing elements by short ID is recorded as the model
+ * wrote it, with what each short ID resolved to recorded beside its result.
+ * Reading it applies that map and nothing else, so a call recorded without
+ * one reads as it always has.
  */
 
 import { z } from "zod";
@@ -21,7 +29,13 @@ import {
   canonicalCallsOf,
   type CanonicalPetrinautCall,
 } from "./browser-executed-tools";
+import {
+  resolveElementReferences,
+  resolvesElementReferences,
+  storedIdIn,
+} from "./element-references";
 
+import type { ResolvedElementIds } from "./resolved-element-ids";
 import type { PetrinautAiToolName } from "@hashintel/petrinaut-core/ai";
 
 /** A call of a tool, by the tool's name and the call's input. */
@@ -115,23 +129,45 @@ const fits = ({ toolName, input }: RecordedCall): boolean =>
   isHashPetrinautToolName(toolName) &&
   hashPetrinautTools[toolName].inputSchema.safeParse(input).success;
 
+/** `call` with the references its recorded map names resolved to stored IDs. */
+const withResolvedReferences = (
+  call: RecordedCall,
+  resolvedElementIds: ResolvedElementIds | undefined,
+): RecordedCall =>
+  resolvedElementIds === undefined || !resolvesElementReferences(call.toolName)
+    ? call
+    : {
+        toolName: call.toolName,
+        input: resolveElementReferences({
+          toolName: call.toolName,
+          input: call.input,
+          storedOf: storedIdIn(resolvedElementIds),
+        }).input,
+      };
+
 /**
  * A call a conversation recorded, as the tool of today that takes it and in
- * that tool's keys. A name that passed from HASH's tool for an instance to
- * its tool for a component is read as today's tool when the input fits it,
- * and else as the instance tool it was when the input fits that.
+ * that tool's keys, with each short ID in `resolvedElementIds`, the map
+ * recorded beside its result, read as the stored ID it resolved to. A name
+ * that passed from HASH's tool for an instance to its tool for a component is
+ * read as today's tool when the input fits it, and else as the instance tool
+ * it was when the input fits that.
  */
 export const readRecordedCall = (
   toolName: string,
   input: unknown,
+  resolvedElementIds?: ResolvedElementIds,
 ): RecordedCall => {
   const call = read(definitionToolNames.get(toolName) ?? toolName, input);
   const instanceToolName = instanceToolNames.get(toolName);
   if (instanceToolName === undefined || fits(call)) {
-    return call;
+    return withResolvedReferences(call, resolvedElementIds);
   }
   const instanceCall = read(instanceToolName, input);
-  return fits(instanceCall) ? instanceCall : call;
+  return withResolvedReferences(
+    fits(instanceCall) ? instanceCall : call,
+    resolvedElementIds,
+  );
 };
 
 /**
@@ -141,8 +177,9 @@ export const readRecordedCall = (
 export const recordedCanonicalCallsOf = (
   toolName: string,
   input: unknown,
+  resolvedElementIds?: ResolvedElementIds,
 ): readonly CanonicalPetrinautCall[] => {
-  const call = readRecordedCall(toolName, input);
+  const call = readRecordedCall(toolName, input, resolvedElementIds);
   try {
     return canonicalCallsOf(call.toolName, call.input);
   } catch (error) {
