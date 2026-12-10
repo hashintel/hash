@@ -15,6 +15,7 @@ const otherAccountId =
 const legitimatePaths = [
   `users/${ownAccountId}/google/account/108234567890123456789`,
   `users/${ownAccountId}/linear/workspace/9cfb4a3e-2f8d-4c5b-a1e6-7d0b3c2e1f4a`,
+  `users/${ownAccountId}/clay/api-key`,
 ] as const;
 
 const invalidPaths = [
@@ -42,10 +43,12 @@ describe("VaultClient", () => {
   let server: Server;
   let client: VaultClient;
   const requestedUrls: string[] = [];
+  const requestedMethods: string[] = [];
 
   beforeAll(async () => {
     server = createServer((request, response) => {
       requestedUrls.push(request.url ?? "");
+      requestedMethods.push(request.method ?? "");
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify({ data: { data: {}, metadata: {} } }));
     });
@@ -70,6 +73,7 @@ describe("VaultClient", () => {
 
   beforeEach(() => {
     requestedUrls.length = 0;
+    requestedMethods.length = 0;
   });
 
   describe("read", () => {
@@ -113,6 +117,29 @@ describe("VaultClient", () => {
           data: { value: "secret" },
         }),
       ).rejects.toThrow("User secret path must have the form");
+
+      expect(requestedUrls).toStrictEqual([]);
+    });
+  });
+
+  describe("delete", () => {
+    it.each(legitimatePaths)(
+      "deletes every version of %s, through its metadata",
+      async (path) => {
+        await client.delete({ path, userAccountId: ownAccountId });
+
+        expect(requestedUrls).toStrictEqual([`/v1/secret/metadata/${path}`]);
+        expect(requestedMethods).toStrictEqual(["DELETE"]);
+      },
+    );
+
+    it("rejects a path owned by another account without a request", async () => {
+      await expect(
+        client.delete({
+          path: `users/${otherAccountId}/google/account/1`,
+          userAccountId: ownAccountId,
+        }),
+      ).rejects.toThrow("does not match provided accountId");
 
       expect(requestedUrls).toStrictEqual([]);
     });

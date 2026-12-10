@@ -969,3 +969,144 @@ describe("Filter List and If steps", () => {
     expect(typeChecks).toBeDefined();
   });
 });
+
+describe("Read Entity steps", () => {
+  const emailUrl = "https://example.com/types/property-type/email/" as BaseUrl;
+  const personType =
+    "https://example.com/types/entity-type/person/v/1" as VersionedUrl;
+  const email = constant("EntityProperty", {
+    kind: "entityProperty",
+    propertyTypeBaseUrl: emailUrl,
+  });
+
+  it("type the value read by the kind given to T, and save it on the step", () => {
+    const { flowDefinition } = defineFlow(
+      {
+        flowDefinitionId: "email-people",
+        name: "Email people",
+        description: "Read each person's email address and use it",
+        inputs: {},
+      },
+      ({ step, forEach }) => {
+        const people = step("people", actions.queryEntities, {
+          description: "Find people",
+          inputs: {
+            query: constant("EntityQuery", {
+              filter: {
+                equal: [
+                  { path: ["type", "versionedUrl"] },
+                  { parameter: personType },
+                ],
+              },
+            }),
+          },
+        });
+
+        const explanations = forEach("eachPerson", people.outputs.entities, {
+          description: "For each person",
+          collectAs: "explanations",
+          steps: (person, scope) => {
+            const address = scope.step("email", actions.readEntity, {
+              description: "Read their email address",
+              inputs: { entityId: person, property: email },
+              typeArguments: { T: "Text" },
+            });
+
+            expectTypeOf(address.outputs.value).toEqualTypeOf<
+              Ref<"Text", false, false>
+            >();
+
+            return scope.step("answer", actions.answerQuestion, {
+              description: "Answer a question about it",
+              inputs: { question: address.outputs.value.orSkip() },
+            }).outputs.explanation;
+          },
+        });
+
+        return { outputs: { explanations } };
+      },
+    );
+
+    expect(flowDefinition.steps[1]).toMatchObject({
+      kind: "for-each",
+      steps: [
+        {
+          stepId: "email",
+          inputs: { entityId: { kind: "item" } },
+          typeArguments: { T: "Text" },
+        },
+        {
+          stepId: "answer",
+          inputs: {
+            question: {
+              kind: "step-output",
+              stepId: "email",
+              outputName: "value",
+              whenMissing: "skip",
+            },
+          },
+        },
+      ],
+    });
+  });
+
+  it("reject a step without a kind T allows, and passing the value read to an input of another kind, or without skipping when it's missing", () => {
+    const typeChecks = (
+      step: AddStep,
+      person: Ref<"EntityId", false, true>,
+    ) => {
+      // @ts-expect-error -- T needs a kind
+      step("untyped", actions.readEntity, {
+        description: "",
+        inputs: { entityId: person, property: email },
+      });
+
+      step("duration", actions.readEntity, {
+        description: "",
+        inputs: { entityId: person, property: email },
+        // @ts-expect-error -- T can't be a Duration
+        typeArguments: { T: "Duration" },
+      });
+
+      step("unknownTypeArg", actions.readEntity, {
+        description: "",
+        inputs: { entityId: person, property: email },
+        // @ts-expect-error -- readEntity has no type parameter U
+        typeArguments: { T: "Text", U: "Number" },
+      });
+
+      step("unexpectedTypeArgs", actions.answerQuestion, {
+        description: "",
+        inputs: { question: constant("Text", "hi") },
+        // @ts-expect-error -- answerQuestion has no type parameters
+        typeArguments: { T: "Text" },
+      });
+
+      const age = step("age", actions.readEntity, {
+        description: "",
+        inputs: { entityId: person, property: email },
+        typeArguments: { T: "Number" },
+      });
+
+      step("answerWithNumber", actions.answerQuestion, {
+        description: "",
+        // @ts-expect-error -- the property is read as a Number, and `question` takes Text
+        inputs: { question: age.outputs.value.orSkip() },
+      });
+
+      const address = step("email", actions.readEntity, {
+        description: "",
+        inputs: { entityId: person, property: email },
+        typeArguments: { T: "Text" },
+      });
+
+      step("answerWithoutSkipping", actions.answerQuestion, {
+        description: "",
+        // @ts-expect-error -- the value is missing when the entity doesn't have the property
+        inputs: { question: address.outputs.value },
+      });
+    };
+
+    expect(typeChecks).toBeDefined();
+  });
+});

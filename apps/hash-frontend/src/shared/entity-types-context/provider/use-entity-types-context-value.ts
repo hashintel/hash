@@ -65,89 +65,102 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
 
     setTypes((currentTypes) => ({ ...currentTypes, loading: true }));
 
-    const res = await queryEntityTypes({
-      data: {
-        latestOnly: false,
-        includeArchived: true,
-      },
-    });
+    try {
+      const res = await queryEntityTypes({
+        data: {
+          latestOnly: false,
+          includeArchived: true,
+        },
+      });
 
-    if (controller.signal.aborted) {
-      throw new Error("Request was aborted");
-    }
-
-    const subgraph = res.data;
-    const entityTypes = subgraph ? getEntityTypes(subgraph) : [];
-
-    const typesByVersion: Record<VersionedUrl, EntityTypeWithMetadata> =
-      Object.fromEntries(entityTypes.map((type) => [type.schema.$id, type]));
-
-    const isSpecialEntityTypeLookup = Object.fromEntries(
-      entityTypes.map((type) => [
-        type.schema.$id,
-        isSpecialEntityType(type.schema, typesByVersion),
-      ]),
-    );
-
-    const entityTypeParentIds = Object.fromEntries(
-      entityTypes.map((type) => [
-        type.schema.$id,
-        getParentIds(type.schema, typesByVersion),
-      ]),
-    );
-
-    const includesSpecialEntityTypes = (
-      entityTypeIds: VersionedUrl[],
-    ): SpecialEntityTypeRecord => {
-      const specialTypeRecord: SpecialEntityTypeRecord = {
-        isFile: false,
-        isImage: false,
-        isLink: false,
-      };
-
-      for (const entityTypeId of entityTypeIds) {
-        const record = isSpecialEntityTypeLookup[entityTypeId];
-
-        if (record) {
-          specialTypeRecord.isFile = specialTypeRecord.isFile || record.isFile;
-          specialTypeRecord.isImage =
-            specialTypeRecord.isImage || record.isImage;
-          specialTypeRecord.isLink = specialTypeRecord.isLink || record.isLink;
-        }
+      if (controller.signal.aborted) {
+        throw new Error("Request was aborted");
       }
 
-      return specialTypeRecord;
-    };
+      const subgraph = res.data;
+      const entityTypes = subgraph ? getEntityTypes(subgraph) : [];
 
-    setTypes({
-      entityTypes,
-      entityTypeParentIds,
-      isSpecialEntityTypeLookup,
-      includesSpecialEntityTypes,
-      subgraph: subgraph ?? null,
-      loading: false,
-    });
+      const typesByVersion: Record<VersionedUrl, EntityTypeWithMetadata> =
+        Object.fromEntries(entityTypes.map((type) => [type.schema.$id, type]));
 
-    // Fetch permissions separately so the types above aren't blocked on it
-    const entityTypeIds = entityTypes.map((type) => type.schema.$id);
-    if (entityTypeIds.length === 0) {
-      setEntityTypePermissions({});
-    } else {
-      void checkEntityTypePermissions({
-        variables: { entityTypeIds },
-      }).then(({ data }) => {
-        if (controller.signal.aborted || !data) {
-          return;
+      const isSpecialEntityTypeLookup = Object.fromEntries(
+        entityTypes.map((type) => [
+          type.schema.$id,
+          isSpecialEntityType(type.schema, typesByVersion),
+        ]),
+      );
+
+      const entityTypeParentIds = Object.fromEntries(
+        entityTypes.map((type) => [
+          type.schema.$id,
+          getParentIds(type.schema, typesByVersion),
+        ]),
+      );
+
+      const includesSpecialEntityTypes = (
+        entityTypeIds: VersionedUrl[],
+      ): SpecialEntityTypeRecord => {
+        const specialTypeRecord: SpecialEntityTypeRecord = {
+          isFile: false,
+          isImage: false,
+          isLink: false,
+        };
+
+        for (const entityTypeId of entityTypeIds) {
+          const record = isSpecialEntityTypeLookup[entityTypeId];
+
+          if (record) {
+            specialTypeRecord.isFile =
+              specialTypeRecord.isFile || record.isFile;
+            specialTypeRecord.isImage =
+              specialTypeRecord.isImage || record.isImage;
+            specialTypeRecord.isLink =
+              specialTypeRecord.isLink || record.isLink;
+          }
         }
-        setEntityTypePermissions(
-          Object.fromEntries(
-            data.checkUserPermissionsOnEntityTypes.map((record) => [
-              record.entityTypeId,
-              record.permissions,
-            ]),
-          ),
-        );
+
+        return specialTypeRecord;
+      };
+
+      setTypes({
+        entityTypes,
+        entityTypeParentIds,
+        isSpecialEntityTypeLookup,
+        includesSpecialEntityTypes,
+        subgraph: subgraph ?? null,
+        loading: false,
       });
+
+      // Fetch permissions separately so the types above aren't blocked on it
+      const entityTypeIds = entityTypes.map((type) => type.schema.$id);
+      if (entityTypeIds.length === 0) {
+        setEntityTypePermissions({});
+      } else {
+        void checkEntityTypePermissions({
+          variables: { entityTypeIds },
+        }).then(({ data }) => {
+          if (controller.signal.aborted || !data) {
+            return;
+          }
+          setEntityTypePermissions(
+            Object.fromEntries(
+              data.checkUserPermissionsOnEntityTypes.map((record) => [
+                record.entityTypeId,
+                record.permissions,
+              ]),
+            ),
+          );
+        });
+      }
+    } catch (error) {
+      /**
+       * Consumers waiting on `loading` would otherwise wait for good. A request
+       * which was replaced leaves this to the one that replaced it.
+       */
+      if (controllerRef.current === controller) {
+        setTypes((currentTypes) => ({ ...currentTypes, loading: false }));
+      }
+      throw error;
     }
   }, [checkEntityTypePermissions, queryEntityTypes]);
 

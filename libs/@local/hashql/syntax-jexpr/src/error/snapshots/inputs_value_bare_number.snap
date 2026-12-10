@@ -1,0 +1,15 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "{\"limit\": 10}"
+---
+error[jexpr::lexer::unexpected-token]: Unexpected token
+  ╭▸ 
+1 │ {"limit": 10}
+  │           ━━ expected a value, found number
+  │
+  ╰ note: primitive values in J-Expr must be wrapped in `{"#literal": ...}`
+help: wrap the value in a `#literal` object
+  ╭╴
+1 - {"limit": 10}
+1 + {"limit": {"#literal": 10}}
+  ╰╴

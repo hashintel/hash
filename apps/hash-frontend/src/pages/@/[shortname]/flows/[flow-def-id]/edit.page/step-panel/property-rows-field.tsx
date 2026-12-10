@@ -14,10 +14,11 @@ import {
   getSourceEntityTypes,
   useItemNames,
 } from "../shared/item-name";
+import { useFlowPropertyTitles } from "../shared/picked-property";
 import { getKindIcon } from "../shared/value-display";
 import { getPathInSource } from "./field-problems";
 import { InputField } from "./input-field";
-import { brokenSourceCodes } from "./input-sources";
+import { brokenSourceCodes, getSkipNote } from "./input-sources";
 import {
   getProblemRowIndex,
   getSourceKindError,
@@ -104,6 +105,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
     includeArchived: true,
   });
   const getItemName = useItemNames(flowDefinition);
+  const propertyTitles = useFlowPropertyTitles(flowDefinition);
   const shapes = useMemo(
     () => createStepShapeResolver(flowDefinition),
     [flowDefinition],
@@ -396,6 +398,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
                 brokenProblem={brokenProblem}
                 invalid={errors.length > 0}
                 getItemName={getItemName}
+                propertyTitles={propertyTitles}
                 onPick={(from) => setValue({ from })}
                 onType={(value) => setValue({ value })}
                 onClear={() => clearRowValue(index, baseUrl)}
@@ -420,6 +423,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
             as="legend"
             label={title}
             errors={shownErrors.length > 0 ? shownErrors : undefined}
+            descriptionBottom={getSkipNote(setRow?.from)}
             labelActions={
               <Button
                 variant="ghost"

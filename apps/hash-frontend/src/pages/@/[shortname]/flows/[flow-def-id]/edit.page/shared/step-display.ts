@@ -37,6 +37,8 @@ const actionGroups = {
   people: { label: "People", icon: "user", tone: "yellow" },
   messages: { label: "Messages", icon: "at", tone: "blue" },
   documents: { label: "Documents", icon: "download", tone: "orange" },
+  /* Shares Documents' hue until Design picks one. */
+  research: { label: "Research", icon: "microscope", tone: "orange" },
   entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
   lists: { label: "Lists", icon: "list", tone: "purple" },
@@ -133,11 +135,32 @@ const listedActions: ListedAction[] = [
     icon: "download",
   },
   {
+    actionDefinitionId: "enrichCompany",
+    label: "Enrich company",
+    description: "Look a company up by its domain or LinkedIn URL",
+    groupId: "research",
+    icon: "microscope",
+  },
+  {
+    actionDefinitionId: "enrichPerson",
+    label: "Enrich person",
+    description: "Look a person up by their email or LinkedIn URL",
+    groupId: "research",
+    icon: "user",
+  },
+  {
     actionDefinitionId: "queryEntities",
     label: "Find entities",
     description: "Search one or more entity types, with conditions",
     groupId: "entities",
     icon: "search",
+  },
+  {
+    actionDefinitionId: "readEntity",
+    label: "Read entity",
+    description: "Get the value of one property of an entity",
+    groupId: "entities",
+    icon: "fileLines",
   },
   {
     actionDefinitionId: "createEntity",
@@ -195,6 +218,14 @@ const listedActions: ListedAction[] = [
     description: "Send a value to Yes or No by a condition",
     groupId: "flowControl",
     icon: "diagramSubtask",
+  },
+  {
+    actionDefinitionId: "classify",
+    label: "Classify",
+    description: "Sort text or entities into categories you choose",
+    groupId: "flowControl",
+    icon: "sparkles",
+    tone: "pink",
   },
   forEachListing,
 ];
