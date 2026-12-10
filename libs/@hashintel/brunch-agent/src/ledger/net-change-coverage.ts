@@ -260,15 +260,25 @@ export const turnUnexplainedChanges = (input: {
   readonly reflections: readonly ReflectionRecord[];
   /** Absent for changes made before any turn opened. */
   readonly turnId: string | undefined;
-}): (RecordedElementChange | RecordedUnestablishedChange)[] => {
-  const changes = recordedNetChanges(input.history).filter(
-    (change) => change.turn?.id === input.turnId,
-  );
-  return [
-    ...netChangeCoverage({
-      changes,
-      reflections: input.reflections,
-      turns: turnIdsOf(input.history),
-    }).unexplained,
-  ];
-};
+}): (RecordedElementChange | RecordedUnestablishedChange)[] =>
+  turnUnexplainedAmong({
+    changes: recordedNetChanges(input.history),
+    reflections: input.reflections,
+    turnId: input.turnId,
+    turns: turnIdsOf(input.history),
+  });
+
+/** `turnUnexplainedChanges` over changes already derived from history. */
+export const turnUnexplainedAmong = (input: {
+  readonly changes: readonly RecordedNetChange[];
+  readonly reflections: readonly ReflectionRecord[];
+  readonly turnId: string | undefined;
+  /** Turn IDs in conversation order. */
+  readonly turns: readonly string[];
+}): (RecordedElementChange | RecordedUnestablishedChange)[] => [
+  ...netChangeCoverage({
+    changes: input.changes.filter((change) => change.turn?.id === input.turnId),
+    reflections: input.reflections,
+    turns: input.turns,
+  }).unexplained,
+];
