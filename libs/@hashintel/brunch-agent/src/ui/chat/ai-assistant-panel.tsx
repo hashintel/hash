@@ -90,7 +90,8 @@ const ConversationAiAssistantPanel = ({
   initialMessage,
   onInitialMessageConsumed,
 }: AiAssistantPanelProps) => {
-  // TODO(FE-2029): let the panel run under the React Compiler.
+  // The panel opts out of the React Compiler until the conversation model
+  // replaces its controller.
   "use no memo";
 
   // The panel owns open state. Voice runs inside the open panel; the plugin
