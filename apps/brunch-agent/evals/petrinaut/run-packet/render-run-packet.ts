@@ -70,7 +70,8 @@ const netChangesTable = (packet: RunPacket): string[] => {
         String(account.namedThroughParent),
         String(account.namedLater),
         String(account.listedInReceipt),
-        account.turnEndSignal ? String(account.listedAtTurnEnd) : "–",
+        account.turnEndSignals === 0 ? "–" : String(account.listedAtTurnEnd),
+        String(account.turnEndSignals),
         account.neither === 0 ? "0" : `**${account.neither}**`,
       ],
     ];
@@ -80,7 +81,7 @@ const netChangesTable = (packet: RunPacket): string[] => {
     "",
     "## Net changes by exchange",
     "",
-    "Calls are tool calls that moved the document revision; the other columns count distinct elements. Named means by a reflection of the same exchange. Turn end is `–` when the end-of-turn signal did not fire.",
+    "Calls are tool calls that moved the document revision; the other columns count distinct elements. Named means by a reflection of the same exchange. Turn end is `–` when no end-of-turn signal fired; Signals counts how many did.",
     "",
     table(
       [
@@ -93,6 +94,7 @@ const netChangesTable = (packet: RunPacket): string[] => {
         "Named later",
         "In a receipt",
         "At turn end",
+        "Signals",
         "Neither",
       ],
       rows,

@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 import { runNodeScript } from "./run-node-script.ts";
 
-test("a turn that changes the net without a reflection naming the change hears of it once, after a commit or after offer_answers, and the next step ends the turn, on the website agent and the HASH agent", async () => {
+test("a turn that changes the net without a reflection naming the change hears of it, after a commit or after offer_answers, hears again only of a later change, and a stop with no new change ends the turn, on the website agent and the HASH agent", async () => {
   const { exitCode, stdout, stderr } = await runNodeScript(
     join(import.meta.dirname, "unexplained-changes.integration.ts"),
     join(import.meta.dirname, "../../../.."),

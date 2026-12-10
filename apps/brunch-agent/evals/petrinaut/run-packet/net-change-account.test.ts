@@ -204,30 +204,50 @@ messages = [
   ]),
 ];
 messages = withCommit(messages, "commit-2", [entityEntry]);
-// 3: exit, listed by the end-of-turn signal.
-const signal = unexplainedChangesMessage([
-  { kind: "place", id: "exit", name: "exit", change: "added" },
-]);
-messages = [
-  ...messages,
-  user("user-3", "sub-3"),
-  assistant("assistant-3", "sub-3", [
-    change("add-exit", "addPlace", "r4", "r5", four),
-  ]),
-  {
-    id: "signal-3",
+const withLobby = net(
+  [
+    place("queue"),
+    place("desk", { name: "Front desk" }),
+    place("exit"),
+    place("lobby"),
+  ],
+  [serve],
+);
+/** An end-of-turn signal as history stores it: after the whole response. */
+const storedSignal = (
+  id: string,
+  list: Parameters<typeof unexplainedChangesMessage>[0],
+): RunHistoryMessage => {
+  const signal = unexplainedChangesMessage(list);
+  return {
+    id,
     role: "system",
     purpose: "dispatch",
     submissionId: "sub-3",
     signal: { tagName: signal.tagName },
     parts: [{ type: "text", text: signal.body }],
-  },
+  };
+};
+// 3: exit, listed by the end-of-turn signal; then lobby, added after it and listed by a second.
+messages = [
+  ...messages,
+  user("user-3", "sub-3"),
+  assistant("assistant-3", "sub-3", [
+    change("add-exit", "addPlace", "r4", "r4b", four),
+    change("add-lobby", "addPlace", "r4b", "r5", withLobby),
+  ]),
+  storedSignal("signal-3", [
+    { kind: "place", id: "exit", name: "exit", change: "added" },
+  ]),
+  storedSignal("signal-3b", [
+    { kind: "place", id: "lobby", name: "lobby", change: "added" },
+  ]),
 ];
 // 4: desk named; then a description-only edit to queue after the commit, which nothing names or lists.
 messages = [
   ...messages,
   user("user-4", "sub-4"),
-  assistant("assistant-4", "sub-4", [read("r5", four)]),
+  assistant("assistant-4", "sub-4", [read("r5", withLobby)]),
 ];
 messages = withCommit(messages, "commit-4", [
   reflectionOf([{ kind: "place", id: "desk" }]),
@@ -251,7 +271,7 @@ const zero = {
   namedLater: 0,
   listedInReceipt: 0,
   listedAtTurnEnd: 0,
-  turnEndSignal: false,
+  turnEndSignals: 0,
   neither: 0,
 };
 
@@ -273,12 +293,12 @@ test("an element changed twice counts once, listed in its receipt and named late
   });
 });
 
-test("an exchange where the end-of-turn signal fired counts what it listed", () => {
+test("an exchange where the end-of-turn signal fired twice counts both signals and what they listed", () => {
   expect(netChangeAccountsOf(history).get("sub-3")).toEqual({
     ...zero,
-    elementsChanged: 1,
-    listedAtTurnEnd: 1,
-    turnEndSignal: true,
+    elementsChanged: 2,
+    listedAtTurnEnd: 2,
+    turnEndSignals: 2,
   });
 });
 
@@ -314,22 +334,22 @@ test("the packet gives each exchange its account and the run its totals", () => 
     [
       expect.objectContaining({ elementsChanged: 3 }),
       expect.objectContaining({ elementsChanged: 1, listedInReceipt: 1 }),
-      expect.objectContaining({ turnEndSignal: true }),
+      expect.objectContaining({ turnEndSignals: 2 }),
       expect.objectContaining({ neither: 1 }),
       // An exchange history holds no turn of changed nothing.
       zero,
     ],
   );
   expect(packet.summary.netChangeTotals).toEqual({
-    elementsChanged: 6,
+    elementsChanged: 7,
     withoutRevision: 1,
     unestablished: 0,
     namedByOwnId: 2,
     namedThroughParent: 1,
     namedLater: 1,
     listedInReceipt: 1,
-    listedAtTurnEnd: 1,
-    turnEndSignals: 1,
+    listedAtTurnEnd: 2,
+    turnEndSignals: 2,
     neither: 1,
   });
 });
@@ -348,10 +368,10 @@ test("without a snapshot the accounts and totals are null", () => {
 test("the Markdown gives the named share and a table by exchange, and calls out what nothing accounts for", () => {
   const markdown = renderRunPacket(buildRunPacket({ ...packetInput, history }));
   expect(markdown).toContain(
-    "- Net changes accounted for: 3 of 6 elements named in their exchange (50%: 2 by own id, 1 through a parent), 1 named later; 1 listed in a receipt, 1 at turn end (1 signal); **1 neither named nor listed**",
+    "- Net changes accounted for: 3 of 7 elements named in their exchange (43%: 2 by own id, 1 through a parent), 1 named later; 1 listed in a receipt, 2 at turn end (2 signals); **1 neither named nor listed**",
   );
   expect(markdown).toContain("## Net changes by exchange");
   expect(markdown).toContain(
-    "| 2 | 0 | 1 | 0 | 0 | 0 | 1 | 1 | – | 0 |\n| 3 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |\n| 4 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | – | **1** |",
+    "| 2 | 0 | 1 | 0 | 0 | 0 | 1 | 1 | – | 0 | 0 |\n| 3 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 0 |\n| 4 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | – | 0 | **1** |",
   );
 });

@@ -6,8 +6,8 @@ import { diagnostics } from "../../server/runtime-diagnostics.ts";
 
 /**
  * The end-of-turn check both agents mount: when a turn would end with net
- * changes that no reflection names and no receipt of the turn listed, the
- * model hears of them once, in the same turn.
+ * changes that no reflection names and nothing in the turn has listed, the
+ * model hears of them in the same turn.
  */
 export const useTurnEndCheck = ({
   instanceId,
