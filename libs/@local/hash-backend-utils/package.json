@@ -77,7 +77,8 @@
     "uuid": "14.0.0",
     "wait-on": "9.0.1",
     "winston": "3.18.3",
-    "winston-transport": "4.9.0"
+    "winston-transport": "4.9.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@local/eslint": "workspace:*",

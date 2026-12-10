@@ -268,6 +268,10 @@ For flow emails, SMTP uses implicit TLS on port 465 and requires STARTTLS on oth
 
 The worker reserves capacity in shared Redis before each flow email. In any rolling hour it allows 60 send attempts per actor, 200 per web and 10 per recipient across the instance. Failed sends consume their reservation. Retries within the same activity attempt share it. A reset that sends again needs a new reservation. Configure the worker with `HASH_REDIS_HOST` and `HASH_REDIS_PORT`, and set `HASH_REDIS_ENCRYPTED_TRANSIT=true` when Redis requires TLS. If Redis is unavailable, the step reports the error to Sentry. Unless `ENVIRONMENT` is `production`, where anyone can receive, it then sends without a reservation; in production it fails before sending.
 
+#### Enrichment
+
+The integration worker's **Enrich company** and **Enrich person** flow steps look companies and people up with [Clay](https://www.clay.com). Each lookup that finds a record uses Clay credits, from the account of the user the flow runs as: users with the `clayIntegration` feature flag connect Clay with their own API key and the workspace routine ID (`function:t_...`) of each step they use, under Settings > Integrations. The connection is kept in Vault, so the API and the integration worker both need the `HASH_VAULT_*` variables.
+
 #### Postgres
 
 - `POSTGRES_PORT` (default: `5432`)

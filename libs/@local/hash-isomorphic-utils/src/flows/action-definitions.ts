@@ -6,6 +6,7 @@ import {
   minCategories,
 } from "./category.js";
 import { checkSendEmailStep } from "./email-address.js";
+import { checkEnrichPersonStep } from "./enrich-person.js";
 import { checkQueryInput } from "./entity-query.js";
 import {
   checkCreateEntityStep,
@@ -75,6 +76,8 @@ export type AiFlowActionDefinitionId =
  * Activities that are registered to the 'integration' temporal task queue.
  */
 export type IntegrationFlowActionDefinitionId =
+  | "enrichCompany"
+  | "enrichPerson"
   | "getHistoricalFlightArrivals"
   | "getLiveFlightPositions"
   | "getScheduledFlights"
@@ -1493,6 +1496,184 @@ const aiFlowActionDefinitionsAsConst = {
 >;
 
 const integrationFlowActionDefinitionsAsConst = {
+  enrichCompany: {
+    actionDefinitionId: "enrichCompany",
+    activitySettings: slowlyHeartbeatingActivitySettings,
+    name: "Enrich Company",
+    description:
+      "Look a company up by its domain or LinkedIn URL and return what is known about it. Each lookup that finds the company is paid for.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "company",
+        description:
+          "The company's domain, e.g. 'hash.ai', or its LinkedIn URL, which matches more accurately.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Boolean",
+        name: "found",
+        description:
+          "Whether the company was found. If not, the step still succeeds and no other output is set.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Text",
+        name: "name",
+        description: "The company's name.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "description",
+        description: "What the company does.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "industry",
+        description: "The company's industry.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "website",
+        description: "The company's website URL.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "domain",
+        description: "The company's domain, e.g. 'hash.ai'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Number",
+        name: "employeeCount",
+        description: "How many people the company employs.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "size",
+        description: "The company's size as a range, e.g. '11-50 employees'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "country",
+        description:
+          "The country the company is based in, as a two-letter code, e.g. 'GB'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Number",
+        name: "founded",
+        description: "The year the company was founded.",
+        array: false,
+        required: false,
+      },
+    ],
+  },
+  enrichPerson: {
+    actionDefinitionId: "enrichPerson",
+    activitySettings: slowlyHeartbeatingActivitySettings,
+    name: "Enrich Person",
+    description:
+      "Look a person up by their email, their LinkedIn URL, or both, and return what is known about them and their current role. Each lookup that finds the person is paid for.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "email",
+        description:
+          "The person's email address. Give this, the LinkedIn URL, or both.",
+        required: false,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "linkedInUrl",
+        description:
+          "The person's LinkedIn profile URL. Give this, the email, or both.",
+        required: false,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Boolean",
+        name: "found",
+        description:
+          "Whether the person was found. If not, the step still succeeds and no other output is set.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Text",
+        name: "name",
+        description: "The person's full name.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "title",
+        description:
+          "The person's job title in their current role. Not set if no role is known to be current.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "headline",
+        description:
+          "The tagline on the person's profile, which may describe an earlier role or none.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "linkedInUrl",
+        description: "The person's LinkedIn profile URL.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "companyName",
+        description:
+          "The name of the company of the person's current role. Not set if no role is known to be current.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "companyDomain",
+        description:
+          "The domain of the company of the person's current role, e.g. 'hash.ai'. Not set if no role is known to be current.",
+        array: false,
+        required: false,
+      },
+    ],
+    check: checkEnrichPersonStep,
+  },
   getHistoricalFlightArrivals: {
     actionDefinitionId: "getHistoricalFlightArrivals",
     activitySettings: slowlyHeartbeatingActivitySettings,

@@ -37,6 +37,8 @@ const actionGroups = {
   people: { label: "People", icon: "user", tone: "yellow" },
   messages: { label: "Messages", icon: "at", tone: "blue" },
   documents: { label: "Documents", icon: "download", tone: "orange" },
+  /* Shares Documents' hue until Design picks one. */
+  research: { label: "Research", icon: "microscope", tone: "orange" },
   entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
   lists: { label: "Lists", icon: "list", tone: "purple" },
@@ -131,6 +133,20 @@ const listedActions: ListedAction[] = [
     description: "Download a file from a URL into HASH",
     groupId: "documents",
     icon: "download",
+  },
+  {
+    actionDefinitionId: "enrichCompany",
+    label: "Enrich company",
+    description: "Look a company up by its domain or LinkedIn URL",
+    groupId: "research",
+    icon: "microscope",
+  },
+  {
+    actionDefinitionId: "enrichPerson",
+    label: "Enrich person",
+    description: "Look a person up by their email or LinkedIn URL",
+    groupId: "research",
+    icon: "user",
   },
   {
     actionDefinitionId: "queryEntities",

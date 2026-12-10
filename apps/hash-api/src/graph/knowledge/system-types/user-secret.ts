@@ -1,3 +1,4 @@
+import { extractWebIdFromEntityId } from "@blockprotocol/type-system";
 import { getSecretEntitiesForIntegration } from "@local/hash-backend-utils/user-secret";
 import { createUserSecretPath } from "@local/hash-backend-utils/vault";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
@@ -144,8 +145,21 @@ export const createUserSecret = async <
      */
     const managingBotAuthentication = { actorId: managingBotAccountId };
 
+    /**
+     * The managing bot can archive every user's secrets, so only archive the ones this write replaces: anyone who can
+     * see the integration could link another user's secret to it.
+     */
+    const replacedPairs = linkAndSecretPairs.filter(
+      ({ userSecret }) =>
+        extractWebIdFromEntityId(userSecret.metadata.recordId.entityId) ===
+          userAccountId &&
+        userSecret.properties[
+          "https://hash.ai/@h/types/property-type/vault-path/"
+        ] === vaultPath,
+    );
+
     await Promise.all(
-      linkAndSecretPairs.flatMap(({ userSecret, usesUserSecretLink }) => [
+      replacedPairs.flatMap(({ userSecret, usesUserSecretLink }) => [
         userSecret.archive(graphApi, managingBotAuthentication, provenance),
         usesUserSecretLink.archive(
           graphApi,

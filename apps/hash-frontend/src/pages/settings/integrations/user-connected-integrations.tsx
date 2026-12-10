@@ -21,6 +21,7 @@ export type UserConnectedIntegration = {
   /** The path segment of the integration's page under `/settings/integrations`. */
   integrationSlug: string;
   sourceResource: { name: string; logoUrl?: string | null };
+  /** Empty for an integration that syncs nothing. */
   syncedWebNames: string[];
 };
 
@@ -72,7 +73,7 @@ export const UserConnectedIntegrations = ({
                 </Stack>
               </SettingsTableCell>
               <SettingsTableCell>
-                {integration.syncedWebNames.join(", ")}
+                {integration.syncedWebNames.join(", ") || "–"}
               </SettingsTableCell>
               <SettingsTableCell>
                 <UserIntegrationContextMenu

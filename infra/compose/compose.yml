@@ -885,3 +885,7 @@ services:
       HASH_TEMPORAL_SERVER_PORT: "7233"
       HASH_OTLP_ENDPOINT: "http://otel-collector:4317"
       INTERNAL_API_KEY: "${INTERNAL_API_KEY:-development-api-key}"
+      HASH_VAULT_HOST: "http://vault"
+      HASH_VAULT_PORT: "8200"
+      HASH_VAULT_ROOT_TOKEN: "${HASH_VAULT_ROOT_TOKEN:-dev_root_token}"
+      HASH_VAULT_MOUNT_PATH: "secret"
