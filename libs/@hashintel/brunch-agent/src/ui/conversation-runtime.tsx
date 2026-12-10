@@ -151,6 +151,12 @@ const noBlocks: readonly ConversationBlock[] = [];
  */
 const keepMessage = (message: ThreadMessageLike) => message;
 
+/**
+ * Sends a prompt as a new user message. It must always send a message, never
+ * answer a pending tool with the text as the composer's send may.
+ */
+export type ResendPrompt = (message: { readonly text: string }) => void;
+
 export type ConversationRuntimeProviderProps = {
   readonly source: ConversationSource;
   readonly blocks?: readonly ConversationBlock[];
@@ -159,7 +165,7 @@ export type ConversationRuntimeProviderProps = {
    * an answer resends the prompt `promptToResend` finds before it. Without it
    * the thread offers no Retry.
    */
-  readonly resendPrompt?: ConversationActions["send"];
+  readonly resendPrompt?: ResendPrompt;
   /** What the thread offers to send, such as a host's prompt chips. */
   readonly suggestions?: readonly ThreadSuggestion[];
   readonly children?: ReactNode;
