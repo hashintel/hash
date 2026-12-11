@@ -31,6 +31,7 @@ import {
   reportExperimentProgress,
 } from "./experiment-progress";
 
+import type { StoredRunMetadata } from "../../petrinaut/experiments/stored-run-metadata";
 import type {
   PetrinautAiAutomaticTool,
   PetrinautAiAutomaticToolExecuteParams,
@@ -141,7 +142,8 @@ const createExperiment = async (
       .get()
       .find(({ id }) => id === result.experimentId);
     if (!record) {
-      handHostToolResultMetadata(toolCallId, { runOmitted: "no-record" });
+      const omitted: StoredRunMetadata = { runOmitted: "no-record" };
+      handHostToolResultMetadata(toolCallId, omitted);
       return result;
     }
     // Summarised before the copy is handed, so a throw here hands nothing.
@@ -150,10 +152,10 @@ const createExperiment = async (
     // A copy over its budget is left out, and the card shows the run as no
     // longer available. The copy carries its own
     // `format: "brunch.petrinaut-run/1"`.
-    handHostToolResultMetadata(
-      toolCallId,
-      fits ? { run: packed } : { runOmitted: "too-large" },
-    );
+    const stored: StoredRunMetadata = fits
+      ? { run: packed }
+      : { runOmitted: "too-large" };
+    handHostToolResultMetadata(toolCallId, stored);
     return { ...result, summary };
   } finally {
     clearExperimentProgress(toolCallId);
