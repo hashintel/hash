@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 
 import {
@@ -260,7 +261,8 @@ describe("createVaultClient, logging in via IAM", () => {
     vi.stubEnv("HASH_VAULT_ROOT_TOKEN", "");
     vi.stubEnv("AWS_REGION", "us-east-1");
     vi.stubEnv("AWS_ACCESS_KEY_ID", "test-access-key-id");
-    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "test-secret-access-key");
+    // Generated because code scanning reports a literal set as a secret key, and any value signs the request
+    vi.stubEnv("AWS_SECRET_ACCESS_KEY", randomUUID());
     // The AWS SDK ignores credentials in the environment when a profile is set
     vi.stubEnv("AWS_PROFILE", "");
 
