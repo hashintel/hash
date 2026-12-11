@@ -81,8 +81,9 @@ beforeAll(async () => {
   vi.stubEnv("BRUNCH_CHAT_THINKING", "");
   const { HashAgent } = await import("./agent.ts");
   hashAgent = HashAgent;
-  // As the server does: the net after a change rides in a trailing block on a
-  // model whose catalogue entry accepts system messages mid-conversation.
+  // As the server does: the net after a change rides in a trailing block on
+  // an OpenAI Responses model whose catalogue entry accepts system messages
+  // mid-conversation.
   const trailingNetBlock = createTrailingNetBlock({
     agentNames: new Set([HashAgent.agentName]),
     blockFor: (conversation) => netViews.view(conversation)?.block,
@@ -95,14 +96,13 @@ beforeAll(async () => {
   });
   const flaggedFaux: Provider = {
     ...faux.provider,
-    getModels: () =>
-      faux.provider.getModels().map(
-        (model) =>
-          ({
-            ...model,
-            compat: { supportsMidConvoSystemMessages: true },
-          }) as Model<Api>,
-      ),
+    getModels: () => [
+      {
+        ...faux.getModel(),
+        api: "openai-responses",
+        compat: { supportsMidConvoSystemMessages: true },
+      } as Model<Api>,
+    ],
   };
   const flue = await start({
     agents: [HashAgent],

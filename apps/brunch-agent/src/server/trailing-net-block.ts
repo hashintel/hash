@@ -2,7 +2,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 
-import { netCarrierOf, netSectionName } from "../shared/context-projection.ts";
+import {
+  type NetBlock,
+  netCarrierOf,
+  netSectionName,
+} from "../shared/context-projection.ts";
 
 import type { NetViewKey } from "../shared/conversation/net-freshness.ts";
 import type { Provider, SystemMessage } from "@earendil-works/pi-ai";
@@ -16,11 +20,14 @@ type RequestScope = {
 
 /**
  * Appends the net after the latest change as one system message, last in a
- * mounted agent's own conversation request, on a model that accepts system
- * messages mid-conversation. The provider stores a prompt only up to its last
- * user message or tool result, so the block, replaced on every request, never
- * changes the stored prefix. The context projection renders the block's text
- * (`blockFor`); this only places it.
+ * mounted agent's own conversation request, on a model that takes the block
+ * (`netCarrierOf`). The provider stores a prompt only up to its last user
+ * message or tool result, so the block, replaced on every request, never
+ * changes the stored prefix. The context projection renders the block and
+ * chooses it for the agent's configured model (`blockFor`); this only places
+ * it. A request whose model does not take the block fails with an error,
+ * since its prompt would hold no net while a change expects the block's
+ * revision.
  *
  * Scope follows Flue's operations: a mounted agent's submission names the
  * conversation, a task call clears it, and only a model request whose
@@ -32,10 +39,15 @@ export const createTrailingNetBlock = ({
   blockFor,
 }: {
   agentNames: ReadonlySet<string>;
-  blockFor: (conversation: NetViewKey) => string | undefined;
+  blockFor: (conversation: NetViewKey) => NetBlock | undefined;
 }) => {
   const storage = new AsyncLocalStorage<RequestScope>();
-  /** Model requests, by turn ID, that are an agent's own conversation step. */
+  /**
+   * Model requests, by turn ID, that are an agent's own conversation step.
+   * Flue emits `turn` when the request's response ends, also in error;
+   * a request that throws before its stream reaches the agent loop has none,
+   * so its ID goes when the throw passes the model operation.
+   */
   const agentSteps = new Set<string>();
 
   const observe = (observation: FlueObservation): void => {
@@ -67,14 +79,17 @@ export const createTrailingNetBlock = ({
           { conversation: undefined, turnId: undefined },
           next,
         );
-      case "model":
+      case "model": {
+        const { turnId } = operation;
         return storage.run(
-          {
-            conversation: enclosing?.conversation,
-            turnId: operation.turnId,
-          },
-          next,
+          { conversation: enclosing?.conversation, turnId },
+          () =>
+            next().catch((error: unknown) => {
+              agentSteps.delete(turnId);
+              throw error;
+            }),
         );
+      }
       default:
         return next();
     }
@@ -87,11 +102,16 @@ export const createTrailingNetBlock = ({
     if (
       scope?.conversation === undefined ||
       scope.turnId === undefined ||
-      !agentSteps.has(scope.turnId) ||
-      netCarrierOf(model) !== "trailingBlock"
+      !agentSteps.has(scope.turnId)
     )
       return undefined;
-    return blockFor(scope.conversation);
+    const net = blockFor(scope.conversation);
+    if (net === undefined) return undefined;
+    if (netCarrierOf(model) !== "trailingBlock")
+      throw new Error(
+        `The net block was chosen for model ${net.model}, but the request is to model ${model.provider}/${model.id}, which does not take it.`,
+      );
+    return net.text;
   };
 
   /** Wrap the raw provider, inside every other wrapper, so a retried request carries the block again. */

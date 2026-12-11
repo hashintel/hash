@@ -47,7 +47,6 @@ import { createTrailingNetBlock } from "../src/server/trailing-net-block.ts";
 import {
   createBrunchContextProjection,
   netBlockText,
-  netCarrierOf,
 } from "../src/shared/context-projection.ts";
 import { browserResultEnvelope } from "../src/shared/conversation/browser-tool-executor.ts";
 import { createNetViewTracker } from "../src/shared/conversation/net-freshness.ts";
@@ -69,25 +68,31 @@ const modelSpecifier = "faux/faux-1";
 const smallModelSpecifier = "faux/faux-small";
 const blockModelSpecifier = "faux/faux-small-block";
 
-// As the server does, for the block agent only: its model accepts system
-// messages mid-conversation, so the net after a change rides in a trailing
-// block that the provider wrapper places.
+// As the server does, for the block agent only: its model is an OpenAI
+// Responses model that accepts system messages mid-conversation, so the net
+// after a change rides in a trailing block that the provider wrapper places.
 const blockNetViews = createNetViewTracker();
 const trailingNetBlock = createTrailingNetBlock({
   agentNames: new Set(["block-projection-contract"]),
   blockFor: (conversation) => blockNetViews.view(conversation)?.block,
 });
+const fauxBlockModel = faux.getModel("faux-small-block");
+if (!fauxBlockModel) throw new Error("The faux provider has no block model.");
+const blockModel = {
+  ...fauxBlockModel,
+  api: "openai-responses",
+  compat: { supportsMidConvoSystemMessages: true },
+} as Model<Api>;
 const providerWithBlockModel: Provider = {
   ...faux.provider,
   getModels: () =>
-    faux.provider.getModels().map((model) =>
-      `${model.provider}/${model.id}` === blockModelSpecifier
-        ? ({
-            ...model,
-            compat: { supportsMidConvoSystemMessages: true },
-          } as Model<Api>)
-        : model,
-    ),
+    faux.provider
+      .getModels()
+      .map((model) =>
+        `${model.provider}/${model.id}` === blockModelSpecifier
+          ? blockModel
+          : model,
+      ),
 };
 
 /** Every request the model received, with the scripted reply it produced. */
@@ -374,7 +379,7 @@ function BlockProjectionContractAgent({ id }: AgentProps) {
   });
   useContextProjection(
     createBrunchContextProjection({
-      netCarrier: () => netCarrierOf(resolveModel(blockModelSpecifier)),
+      chatModel: () => resolveModel(blockModelSpecifier),
       observe: (_entries, net) =>
         blockNetViews.observe(
           { agentName: BlockProjectionContractAgent.agentName, instanceId: id },
@@ -946,7 +951,7 @@ describe("model-only context projection", () => {
     expect(JSON.stringify(recorded?.output)).toContain("queue-readback-1");
   });
 
-  test("on a model that accepts system messages mid-conversation, each agent request ends with the latest change's read-back and no summary request carries it", async () => {
+  test("on an OpenAI Responses model that accepts system messages mid-conversation, each agent request ends with the latest change's read-back and no summary request carries it", async () => {
     const { client, speak } = conversation(BlockProjectionContractAgent);
     placesAdded = 0;
     const firstRequest = requests.length;

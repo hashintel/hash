@@ -5,6 +5,8 @@ import {
   type Message,
   type Model,
 } from "@earendil-works/pi-ai";
+import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
+import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { expect, test } from "vitest";
 
@@ -21,9 +23,10 @@ faux.setResponses(
   }),
 );
 const unflagged = faux.getModel() as Model<Api>;
-// Pi's catalogue sets this flag on Brunch's default model; the faux one has none.
+// As Pi's catalogue entry for Brunch's default model; the faux one has neither.
 const flagged = {
   ...unflagged,
+  api: "openai-responses",
   compat: { supportsMidConvoSystemMessages: true },
 } as Model<Api>;
 
@@ -32,26 +35,32 @@ const block = createTrailingNetBlock({
   blockFor: ({ agentName, instanceId }) =>
     instanceId === "no-view"
       ? undefined
-      : `<net of ${agentName}/${instanceId}>`,
+      : {
+          text: `<net of ${agentName}/${instanceId}>`,
+          model: "openai/gpt-6.1-sol",
+        },
 });
 const provider = block.wrap(faux.provider);
 
 let turns = 0;
 
-/** One provider request, scoped as Flue scopes it, returning the messages the provider received. */
-const request = async ({
-  agentName = "mounted",
-  instanceId = "conversation",
-  purpose = "agent",
-  inTask = false,
-  model = flagged,
-}: {
+type Scope = {
   agentName?: string;
   instanceId?: string;
   purpose?: string;
   inTask?: boolean;
-  model?: Model<Api>;
-} = {}) => {
+};
+
+/** Runs `send` as one model request, scoped and observed as Flue scopes it. */
+const inRequest = async <T>(
+  {
+    agentName = "mounted",
+    instanceId = "conversation",
+    purpose = "agent",
+    inTask = false,
+  }: Scope,
+  send: () => Promise<T>,
+): Promise<T> => {
   turns += 1;
   const turnId = `turn-${turns}`;
   const observed = (type: string) =>
@@ -61,21 +70,10 @@ const request = async ({
     return block.interceptor(
       { type: "model", turnId },
       { agentName, instanceId, turnId },
-      async () => {
-        await provider
-          .streamSimple(
-            model,
-            normalizeContext({
-              systemPrompt: "Lead.",
-              messages: [{ role: "user", content: "Hi.", timestamp: 0 }],
-            }),
-          )
-          .result();
-        return seen.at(-1) ?? [];
-      },
+      send,
     );
   };
-  const messages = await block.interceptor(
+  const result = await block.interceptor(
     { type: "agent", operationId: "submission", operationKind: "prompt" },
     { agentName, instanceId },
     () =>
@@ -84,8 +82,24 @@ const request = async ({
         : call(),
   );
   observed("turn");
-  return messages;
+  return result;
 };
+
+const leadContext = () =>
+  normalizeContext({
+    systemPrompt: "Lead.",
+    messages: [{ role: "user", content: "Hi.", timestamp: 0 }],
+  });
+
+/** One provider request, returning the messages the provider received. */
+const request = ({
+  model = flagged,
+  ...scope
+}: Scope & { model?: Model<Api> } = {}) =>
+  inRequest(scope, async () => {
+    await provider.streamSimple(model, leadContext()).result();
+    return seen.at(-1) ?? [];
+  });
 
 const roles = (messages: Message[]) =>
   messages.map((message) =>
@@ -106,15 +120,15 @@ test("an agent's own request on a flagged model ends with one net block", async 
   expect(roles(await request())).toEqual(["system", "user", "system(net)"]);
 });
 
-test("no block without the flag, without a view, for compaction, in a task, or for another agent", async () => {
+test("no block without a view, for compaction, in a task, or for another agent", async () => {
   for (const options of [
-    { model: unflagged },
-    { instanceId: "no-view" },
+    { instanceId: "no-view", model: unflagged },
     { purpose: "compaction" },
     { purpose: "compaction_prefix" },
     { inTask: true },
     { agentName: "unmounted" },
   ]) {
+    // eslint-disable-next-line no-await-in-loop -- Each request reads the context the faux provider saw last.
     expect(roles(await request(options))).toEqual(["system", "user"]);
   }
 });
@@ -129,4 +143,68 @@ test("a request outside any Flue operation gets no block", async () => {
     )
     .result();
   expect(roles(seen.at(-1) ?? [])).toEqual(["user"]);
+});
+
+test("a request to a model that does not take the block fails, naming both models", async () => {
+  await expect(request({ model: unflagged })).rejects.toThrow(
+    "The net block was chosen for model openai/gpt-6.1-sol, but the request is to model faux/faux-1, which does not take it.",
+  );
+});
+
+test("a model request that throws before its response forgets its turn", async () => {
+  const turnId = "thrown";
+  const inAgent = <T>(next: () => Promise<T>) =>
+    block.interceptor(
+      { type: "agent", operationId: "submission", operationKind: "prompt" },
+      { agentName: "mounted", instanceId: "conversation" },
+      () => block.interceptor({ type: "model", turnId }, { turnId }, next),
+    );
+  block.observe({
+    type: "turn_request",
+    turnId,
+    purpose: "agent",
+  } as unknown as FlueObservation);
+  await expect(
+    inAgent(() => Promise.reject(new Error("Interceptor failed."))),
+  ).rejects.toThrow("Interceptor failed.");
+  // No `turn` follows; the same turn ID no longer gets the block.
+  const messages = await inAgent(async () => {
+    await provider
+      .streamSimple(
+        flagged,
+        normalizeContext({
+          messages: [{ role: "user", content: "Hi.", timestamp: 0 }],
+        }),
+      )
+      .result();
+    return seen.at(-1) ?? [];
+  });
+  expect(roles(messages)).toEqual(["user"]);
+});
+
+test("Pi's OpenAI Responses adapter sends the block as the last input item, a developer item after an unchanged prefix", async () => {
+  const openai = block.wrap(openaiProvider());
+  const inputOf = async (scope: Scope) => {
+    let input: unknown;
+    await inRequest(scope, () =>
+      openai
+        .streamSimple(OPENAI_MODELS["gpt-6.1-sol"], leadContext(), {
+          apiKey: "unused",
+          fetch: () => Promise.reject(new Error("No request leaves the test.")),
+          onPayload: (payload) => {
+            ({ input } = payload as { input: unknown });
+          },
+        })
+        .result(),
+    );
+    if (!Array.isArray(input)) throw new Error("No payload input was built.");
+    return input as unknown[];
+  };
+  const withBlock = await inputOf({});
+  const without = await inputOf({ agentName: "unmounted" });
+  expect(withBlock.slice(0, -1)).toEqual(without);
+  expect(withBlock.at(-1)).toMatchObject({ role: "developer" });
+  expect(JSON.stringify(withBlock.at(-1))).toContain(
+    "<net of mounted/conversation>",
+  );
 });

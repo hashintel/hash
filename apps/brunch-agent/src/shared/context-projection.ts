@@ -63,11 +63,21 @@ export type ShownNetView = {
  */
 export const shownNetView = (
   entries: readonly ContextProjectionEntry[],
+): ShownNetView | undefined =>
+  shownNetViewOf(
+    entries,
+    entries.map(({ message }) => browserEnvelope(message)),
+  );
+
+/** `shownNetView` over envelopes already parsed, one per entry. */
+const shownNetViewOf = (
+  entries: readonly ContextProjectionEntry[],
+  envelopes: readonly (BrowserToolEnvelope | undefined)[],
 ): ShownNetView | undefined => {
   let shown: ShownNetView | undefined;
   for (const [entryIndex, { message }] of entries.entries()) {
     if (message.role !== "toolResult") continue;
-    const envelope = browserEnvelope(message);
+    const envelope = envelopes[entryIndex];
     const view = envelope && netResultView(message.toolName, envelope.metadata);
     if (view)
       shown = {
@@ -97,24 +107,37 @@ export const netBlockText = (readBack: NetStructure): string =>
 
 /**
  * Where a change's read-back reaches the model: in one block at the end of
- * every request, replaced each time, or on the change's own result. The
- * block needs a model that accepts system messages mid-conversation; on any
- * other model Pi folds it into the leading message and rewrites the prompt.
+ * every request, replaced each time, or on the change's own result.
  */
 export type NetCarrier = "trailingBlock" | "toolResult";
 
-/** The carrier a model's Pi catalogue entry allows. */
-export const netCarrierOf = ({ compat }: Model<Api>): NetCarrier =>
+/**
+ * The carrier for a model. The block must sit after the point up to which the
+ * provider stores the prompt. OpenAI's Responses API stores it up to the last
+ * user message or tool result, and Pi's `openai-responses` adapter sends a
+ * later system message as a `developer` item where it stands when the model's
+ * catalogue entry sets `supportsMidConvoSystemMessages`. Without the flag Pi
+ * folds the message into the leading one, and Pi's Anthropic adapter puts a
+ * cache breakpoint on the last system message; either would store the block.
+ */
+export const netCarrierOf = ({ api, compat }: Model<Api>): NetCarrier =>
+  api === "openai-responses" &&
   compat !== undefined &&
   "supportsMidConvoSystemMessages" in compat &&
   compat.supportsMidConvoSystemMessages === true
     ? "trailingBlock"
     : "toolResult";
 
-/** What a request shows the model of the net, and the trailing block's text when it carries the view. */
+/** The trailing block's text and the model, as `provider/id`, it was chosen for. */
+export type NetBlock = {
+  readonly text: string;
+  readonly model: string;
+};
+
+/** What a request shows the model of the net, and the trailing block when it carries the view. */
 export type NetShown = {
   readonly shown: ShownNetView | undefined;
-  readonly block: string | undefined;
+  readonly block: NetBlock | undefined;
 };
 
 /**
@@ -124,9 +147,9 @@ export type NetShown = {
  */
 const projectInBandBrowserResult = (
   entry: ContextProjectionEntry,
+  envelope: BrowserToolEnvelope | undefined,
   readBack: NetStructure | undefined,
 ): ContextProjectionEntry => {
-  const envelope = browserEnvelope(entry.message);
   if (!envelope || entry.message.role !== "toolResult") return entry;
   return {
     ...entry,
@@ -212,11 +235,12 @@ const projectCommentSignal = (
 
 export type BrunchContextProjectionOptions = {
   /**
-   * Where a change's read-back reaches the model, asked on each projection
-   * (the model resolves only once providers are registered); `toolResult`
-   * when absent.
+   * The agent's chat model, which decides where a change's read-back reaches
+   * the model (`netCarrierOf`). Asked on each projection, because the model
+   * resolves only once providers are registered. Without it the read-back is
+   * on the change's result.
    */
-  netCarrier?: () => NetCarrier;
+  chatModel?: () => Model<Api>;
   /** Receives exactly the canonical entries of the model's next request, and what it shows of the net. */
   observe?: (entries: readonly ContextProjectionEntry[], net: NetShown) => void;
 };
@@ -227,18 +251,26 @@ export type BrunchContextProjectionOptions = {
  */
 export const createBrunchContextProjection =
   ({
-    netCarrier,
+    chatModel,
     observe,
   }: BrunchContextProjectionOptions = {}): ContextProjection =>
   (entries) => {
-    const shown = shownNetView(entries);
+    const envelopes = entries.map(({ message }) => browserEnvelope(message));
+    const shown = shownNetViewOf(entries, envelopes);
     const readBack =
       shown?.view.kind === "change" ? shown.view.readBack : undefined;
-    const inBlock = netCarrier?.() === "trailingBlock";
+    const model = chatModel?.();
+    const inBlock =
+      model !== undefined && netCarrierOf(model) === "trailingBlock";
     observe?.(entries, {
       shown,
       block:
-        inBlock && readBack !== undefined ? netBlockText(readBack) : undefined,
+        inBlock && readBack !== undefined
+          ? {
+              text: netBlockText(readBack),
+              model: `${model.provider}/${model.id}`,
+            }
+          : undefined,
     });
     return entries.map((entry, entryIndex) => {
       switch (entry.message.role) {
@@ -249,6 +281,7 @@ export const createBrunchContextProjection =
         default:
           return projectInBandBrowserResult(
             entry,
+            envelopes[entryIndex],
             !inBlock && entryIndex === shown?.entryIndex ? readBack : undefined,
           );
       }

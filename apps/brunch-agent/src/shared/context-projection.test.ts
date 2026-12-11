@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 
+import { createModels, type Api, type Model } from "@earendil-works/pi-ai";
+import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { expect, test } from "vitest";
 
 import {
@@ -7,9 +9,12 @@ import {
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
 
+import { openaiProviderWithAddedModels } from "../server/openai-provider";
+import { DEFAULT_CHAT_MODEL } from "./chat-model";
 import {
   createBrunchContextProjection,
   netBlockText,
+  netCarrierOf,
   projectBrunchContext,
   shownNetView,
 } from "./context-projection";
@@ -256,6 +261,49 @@ const replyText = (id: string): ContextProjectionEntry =>
     message: { role: "assistant", content: [{ type: "text", text: id }] },
   }) as unknown as ContextProjectionEntry;
 
+/** Pi's catalogue, as the server registers it. */
+const catalogue = createModels();
+catalogue.setProvider(anthropicProvider());
+catalogue.setProvider(openaiProviderWithAddedModels());
+const catalogued = (specifier: string): Model<Api> => {
+  const slash = specifier.indexOf("/");
+  const model = catalogue.getModel(
+    specifier.slice(0, slash),
+    specifier.slice(slash + 1),
+  );
+  if (!model) throw new Error(`Pi's catalogue has no model ${specifier}.`);
+  return model;
+};
+
+test("the trailing block is chosen only for an OpenAI Responses model that accepts system messages mid-conversation", () => {
+  expect(netCarrierOf(catalogued(DEFAULT_CHAT_MODEL))).toBe("trailingBlock");
+  const anthropic = catalogued("anthropic/claude-opus-5-5");
+  expect(anthropic.compat).toMatchObject({
+    supportsMidConvoSystemMessages: true,
+  });
+  expect(netCarrierOf(anthropic)).toBe("toolResult");
+  const unflagged = catalogued("openai/gpt-4o");
+  expect(unflagged.api).toBe("openai-responses");
+  expect(netCarrierOf(unflagged)).toBe("toolResult");
+});
+
+/** A catalogue model that takes the given carrier. */
+const modelFor = (carrier: NetCarrier): Model<Api> =>
+  catalogued(
+    carrier === "trailingBlock" ? DEFAULT_CHAT_MODEL : "openai/gpt-4o",
+  );
+
+test("the projection records the block with the model it was chosen for", () => {
+  let model: string | undefined;
+  createBrunchContextProjection({
+    chatModel: () => modelFor("trailingBlock"),
+    observe: (_entries, net) => {
+      model = net.block?.model;
+    },
+  })([user("u1"), calls(), change("a1")]);
+  expect(model).toBe(DEFAULT_CHAT_MODEL);
+});
+
 const viewOf = (input: readonly ContextProjectionEntry[]) => {
   const shown = shownNetView(input);
   return shown && { id: shown.toolCallId, kind: shown.view.kind };
@@ -288,7 +336,7 @@ const shownIds = (
   input: readonly ContextProjectionEntry[],
   netCarrier: NetCarrier,
 ) =>
-  createBrunchContextProjection({ netCarrier: () => netCarrier })(
+  createBrunchContextProjection({ chatModel: () => modelFor(netCarrier) })(
     input,
   ).flatMap(({ id, message }) => {
     if (message.role !== "toolResult") return [];
@@ -310,9 +358,9 @@ const blockText = (place: string) =>
 const blockOf = (input: readonly ContextProjectionEntry[]) => {
   let block: string | undefined;
   createBrunchContextProjection({
-    netCarrier: () => "trailingBlock",
+    chatModel: () => modelFor("trailingBlock"),
     observe: (_entries, net) => {
-      ({ block } = net);
+      block = net.block?.text;
     },
   })(input);
   return block;
@@ -345,9 +393,9 @@ test("in the trailing block, every change result is bare and the block carries t
   expect(shownIds(input, "trailingBlock")).toEqual([]);
   expect(
     contentOf(
-      createBrunchContextProjection({ netCarrier: () => "trailingBlock" })(
-        input,
-      )[4],
+      createBrunchContextProjection({
+        chatModel: () => modelFor("trailingBlock"),
+      })(input)[4],
     ),
   ).toEqual([{ type: "text", text: JSON.stringify({ id: "a2" }) }]);
   expect(blockOf(input)).toBe(blockText("a2"));
@@ -368,7 +416,7 @@ test("with the trailing block, no entry's text changes from one request to the n
     [replyText("t2"), user("u3")],
   ];
   const project = createBrunchContextProjection({
-    netCarrier: () => "trailingBlock",
+    chatModel: () => modelFor("trailingBlock"),
   });
   const texts = (input: readonly ContextProjectionEntry[]) =>
     project(input).map(({ message }) => JSON.stringify(message));

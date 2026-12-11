@@ -1,3 +1,4 @@
+import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
 import { expect, test } from "vitest";
 
 import { createBrunchContextProjection } from "../context-projection";
@@ -57,7 +58,10 @@ const shownBy = (
 ): NetShown => {
   let recorded: NetShown | undefined;
   createBrunchContextProjection({
-    netCarrier: () => netCarrier,
+    chatModel: () =>
+      netCarrier === "trailingBlock"
+        ? OPENAI_MODELS["gpt-6.1-sol"]
+        : OPENAI_MODELS["gpt-4o"],
     observe: (_entries, net) => {
       recorded = net;
     },

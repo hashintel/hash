@@ -32,10 +32,7 @@ import {
   selectChatModelSpecifier,
   selectChatThinking,
 } from "../../shared/chat-model.ts";
-import {
-  createBrunchContextProjection,
-  netCarrierOf,
-} from "../../shared/context-projection.ts";
+import { createBrunchContextProjection } from "../../shared/context-projection.ts";
 import {
   BrowserCallNotStartedError,
   issueBrowserCall,
@@ -90,7 +87,7 @@ export const HashAgent = ({ id }: AgentProps): string => {
   useContextProjection(
     withPetrinautVersionLoadNotes(
       createBrunchContextProjection({
-        netCarrier: () => netCarrierOf(resolveModel(chatModelSpecifier)),
+        chatModel: () => resolveModel(chatModelSpecifier),
         observe: (_entries, net) =>
           netViews.observe(
             { agentName: HashAgent.agentName, instanceId: id },

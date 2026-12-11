@@ -181,8 +181,9 @@ instrument({
   },
   dispose() {},
 });
-// The net after the latest change rides last in each mounted agent's own
-// model request, replaced every time; see `trailing-net-block.ts`.
+// On a model that takes it, the net after the latest change rides last in
+// each mounted agent's own model request, replaced every time; see
+// `trailing-net-block.ts`.
 const trailingNetBlock = createTrailingNetBlock({
   agentNames: mountedAgentNames,
   blockFor: (conversation) => netViews.view(conversation)?.block,

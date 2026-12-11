@@ -31,10 +31,7 @@ import {
   selectChatModelSpecifier,
   selectChatThinking,
 } from "../../shared/chat-model.ts";
-import {
-  createBrunchContextProjection,
-  netCarrierOf,
-} from "../../shared/context-projection.ts";
+import { createBrunchContextProjection } from "../../shared/context-projection.ts";
 import { issueBrowserCall } from "../../shared/conversation/browser-call-rendezvous.ts";
 import { latestCanonicalNetReadBefore } from "../../shared/conversation/net-changes.ts";
 import {
@@ -77,7 +74,7 @@ export function PetrinautAgent({ id }: AgentProps) {
   const words = useWords(submitted?.words);
   useContextProjection(
     createBrunchContextProjection({
-      netCarrier: () => netCarrierOf(resolveModel(CHAT_MODEL_SPECIFIER)),
+      chatModel: () => resolveModel(CHAT_MODEL_SPECIFIER),
       observe: (_entries, net) =>
         netViews.observe(
           { agentName: PetrinautAgent.agentName, instanceId: id },
