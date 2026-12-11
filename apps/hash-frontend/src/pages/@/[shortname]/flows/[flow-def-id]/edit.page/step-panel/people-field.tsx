@@ -1,3 +1,6 @@
+import { countBy } from "lodash";
+import { useMemo } from "react";
+
 import { Combobox, Form, LoadingSpinner } from "@hashintel/ds-components";
 import { typedActionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { payloadKindSchemas } from "@local/hash-isomorphic-utils/flows/payload-schemas";
@@ -26,6 +29,23 @@ export const PeopleField = ({
   problems: { message: string }[];
 }) => {
   const { users, loading } = useUsers();
+  const { items, names } = useMemo(() => {
+    const people = (users ?? []).filter(
+      ({ accountSignupComplete }) => accountSignupComplete,
+    );
+    const nameCounts = countBy(people, ({ displayName }) => displayName);
+    const labels = new Map<EntityId, string>();
+    const options = people.map(({ entity, displayName, shortname }) => {
+      const value = entity.metadata.recordId.entityId;
+      const handle = `@${shortname}`;
+      labels.set(
+        value,
+        displayName && nameCounts[displayName] === 1 ? displayName : handle,
+      );
+      return { value, text: `${displayName} (${handle})` };
+    });
+    return { items: options, names: labels };
+  }, [users]);
   const errors = problems.map(({ message }) => message);
   const selected = !source
     ? []
@@ -40,17 +60,6 @@ export const PeopleField = ({
       </Form.Field>
     );
   }
-
-  const items = (users ?? [])
-    .filter(({ accountSignupComplete }) => accountSignupComplete)
-    .map(({ entity, displayName, shortname }) => ({
-      value: entity.metadata.recordId.entityId,
-      text: `${displayName} (@${shortname})`,
-      displayName,
-    }));
-  const names = new Map(
-    items.map(({ value, displayName }) => [value, displayName]),
-  );
 
   if (!selected || selected.some((id) => !names.has(id))) {
     return (
