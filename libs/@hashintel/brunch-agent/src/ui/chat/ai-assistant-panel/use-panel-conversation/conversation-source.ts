@@ -358,10 +358,17 @@ const conversationCallsOf = (
   return calls;
 };
 
-const noticeOf = (error: Error | null | undefined): ConversationNotice =>
-  error === null || error === undefined
-    ? undefined
-    : { source: panelNoticeSource, message: error.message };
+/** One notice per failure, so a notice keeps its identity while its failure is shown. */
+const noticesByFailure = new WeakMap<Error, NonNullable<ConversationNotice>>();
+
+const noticeOf = (error: Error | null | undefined): ConversationNotice => {
+  if (error === null || error === undefined) return undefined;
+  const known = noticesByFailure.get(error);
+  if (known !== undefined) return known;
+  const notice = { source: panelNoticeSource, message: error.message };
+  noticesByFailure.set(error, notice);
+  return notice;
+};
 
 /** The view the inputs describe, before it is compared with the last one. */
 export const conversationViewOf = (
@@ -396,13 +403,6 @@ const sameCalls = (
   );
 };
 
-const sameNotice = (left: ConversationNotice, right: ConversationNotice) =>
-  left === right ||
-  (left !== undefined &&
-    right !== undefined &&
-    left.source === right.source &&
-    left.message === right.message);
-
 /** Whether two views show the same thing, by the identity of their messages and call entries. */
 const sameConversationView = (
   left: ConversationView,
@@ -412,7 +412,7 @@ const sameConversationView = (
   left.stopPending === right.stopPending &&
   left.mayStop === right.mayStop &&
   left.outOfDate === right.outOfDate &&
-  sameNotice(left.notice, right.notice) &&
+  left.notice === right.notice &&
   sameItems(left.messages, right.messages) &&
   sameCalls(left.calls, right.calls);
 

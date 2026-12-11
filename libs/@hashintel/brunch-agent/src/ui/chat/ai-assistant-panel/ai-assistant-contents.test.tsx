@@ -1396,7 +1396,7 @@ describe("AiAssistantContents", () => {
         api={createTestEditorApi(undefined, { notify: addNotification })}
       >
         <AiAssistantContents
-          error={new Error(message)}
+          notice={new Error(message)}
           messages={[]}
           onStop={noop}
           onSubmit={noop}
@@ -1416,6 +1416,64 @@ describe("AiAssistantContents", () => {
     ).toBeNull();
   });
 
+  describe("posts one notification per failure", () => {
+    const reply = (text: string): PetrinautAiMessage => ({
+      id: "assistant-1",
+      role: "assistant",
+      parts: [{ type: "text", text }],
+    });
+    const renderFailure = (notice: Error | undefined) => {
+      const addNotification = vi.fn(() => "notification-id");
+      const api = createTestEditorApi(undefined, { notify: addNotification });
+      const contentsWith = (
+        failure: Error | undefined,
+        messages: PetrinautAiMessage[],
+      ) => (
+        <TestEditorApi api={api}>
+          <AiAssistantContents
+            notice={failure}
+            messages={messages}
+            onStop={noop}
+            onSubmit={noop}
+            status="streaming"
+          />
+        </TestEditorApi>
+      );
+      const view = render(contentsWith(notice, [reply("Partial")]));
+      return {
+        addNotification,
+        rerender: (failure: Error | undefined, messages = [reply("Partial")]) =>
+          view.rerender(contentsWith(failure, messages)),
+      };
+    };
+
+    test("while messages stream under the same failure", () => {
+      const failure = new Error("Busy.");
+      const { addNotification, rerender } = renderFailure(failure);
+      rerender(failure, [reply("Partial answer")]);
+      rerender(failure, [reply("Partial answer, longer")]);
+      expect(addNotification).toHaveBeenCalledOnce();
+    });
+
+    test("again for a second failure with the same message", () => {
+      const { addNotification, rerender } = renderFailure(new Error("Busy."));
+      rerender(new Error("Busy."));
+      expect(addNotification).toHaveBeenCalledTimes(2);
+      expect(addNotification).toHaveBeenLastCalledWith({
+        detail: "Busy.",
+        message: "AI assistant error",
+        tone: "error",
+      });
+    });
+
+    test("again for a failure repeated after its notice was dismissed", () => {
+      const { addNotification, rerender } = renderFailure(new Error("Busy."));
+      rerender(undefined);
+      rerender(new Error("Busy."));
+      expect(addNotification).toHaveBeenCalledTimes(2);
+    });
+  });
+
   test("marks the reply a failure ended, beside the global alert", () => {
     const addNotification = vi.fn(() => "notification-id");
     render(
@@ -1423,7 +1481,7 @@ describe("AiAssistantContents", () => {
         api={createTestEditorApi(undefined, { notify: addNotification })}
       >
         <AiAssistantContents
-          error={new Error("The model is unavailable.")}
+          notice={new Error("The model is unavailable.")}
           messages={[
             {
               id: "user-1",
@@ -4429,7 +4487,7 @@ describe("AiAssistantContents Markdown and actions", () => {
               ],
             },
           ]}
-          error={status === "error" ? new Error("Network failed") : undefined}
+          notice={status === "error" ? new Error("Network failed") : undefined}
           onStop={noop}
           onSubmit={noop}
           status={status}

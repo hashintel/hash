@@ -2761,7 +2761,7 @@ export const usePanelConversation = ({
     // eslint-disable-next-line react/refs -- the termination is read while rendering the view, as above; this hook opts out of the compiler.
     chatStatus === "error" || (status === "error" && automaticToolTurnFailed());
   const latestError = streamError ?? error;
-  // The one error the view's notice and the panel both show, minus a dismissed one.
+  // The error the view's notice shows, minus a dismissed one.
   const shownError = latestError === dismissedNotice ? undefined : latestError;
   // Typed text with target "auto" would answer a pending tool, as `submitText`
   // decides.
@@ -2864,7 +2864,6 @@ export const usePanelConversation = ({
       composerStatus,
       deliveredHere,
       displayMessages,
-      error: shownError,
       experimentStates,
       hostExperimentRunning: hostExperimentReport?.running ?? false,
       inputMode: interactionMode,

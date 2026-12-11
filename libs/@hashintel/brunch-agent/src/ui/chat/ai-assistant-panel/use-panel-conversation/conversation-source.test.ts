@@ -448,6 +448,20 @@ describe("the bridge's view fields", () => {
     expect(conversationViewOf(inputsOf({})).mayStop).toBe(false);
   });
 
+  test("the notice is one object while it is the same failure, and a new one for a new failure with the same message", () => {
+    const failure = new Error("The stream was lost.");
+    const { notice } = conversationViewOf(inputsOf({ notice: failure }));
+    expect(
+      conversationViewOf(inputsOf({ messages: [user("u1")], notice: failure }))
+        .notice,
+    ).toBe(notice);
+    expect(
+      conversationViewOf(
+        inputsOf({ notice: new Error("The stream was lost.") }),
+      ).notice,
+    ).not.toBe(notice);
+  });
+
   test("outOfDate follows the host's staleness", () => {
     expect(conversationViewOf(inputsOf({ outOfDate: true })).outOfDate).toBe(
       true,
@@ -684,6 +698,16 @@ describe("the bridge's source", () => {
       second.messages[0],
       "an unchanged message keeps its envelope, so its conversion stays cached",
     ).toBe(first.messages[0]);
+  });
+
+  test("a new failure with the same message is a new view", () => {
+    const store = createConversationSourceStore(
+      () => handlers,
+      conversationViewOf(inputsOf({ notice: new Error("Busy.") })),
+    );
+    const first = store.source.getView();
+    store.update(conversationViewOf(inputsOf({ notice: new Error("Busy.") })));
+    expect(store.source.getView()).not.toBe(first);
   });
 
   test("publish tells subscribers once per new view", () => {

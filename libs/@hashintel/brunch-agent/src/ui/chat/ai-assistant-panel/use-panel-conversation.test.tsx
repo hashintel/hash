@@ -91,7 +91,7 @@ const lastMessageOf = (
 ) => result.current.source.getView().messages.at(-1);
 
 describe("usePanelConversation's notice", () => {
-  test("a dismissed stream failure stays dismissed in the view and the panel, across Clear, until another send fails", async () => {
+  test("a dismissed stream failure stays dismissed in the view, across Clear, until another send fails", async () => {
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
       failingStream("The stream was lost."),
     );
@@ -113,10 +113,6 @@ describe("usePanelConversation's notice", () => {
     });
     expect(result.current.source.getView().notice).toBeUndefined();
     expect(
-      result.current.panel.error,
-      "the panel draws no error the view's notice dismissed",
-    ).toBeUndefined();
-    expect(
       lastMessageOf(result),
       "the dismissal hides only the notice, not the failed reply's ending",
     ).toMatchObject({
@@ -131,7 +127,6 @@ describe("usePanelConversation's notice", () => {
       result.current.source.getView().notice,
       "Clear brings no dismissed notice back while `useChat` keeps its error",
     ).toBeUndefined();
-    expect(result.current.panel.error).toBeUndefined();
 
     sendMessages.mockImplementation(async () =>
       failingStream("The stream was lost again."),
@@ -143,9 +138,6 @@ describe("usePanelConversation's notice", () => {
       expect(result.current.source.getView().notice?.message).toBe(
         "The stream was lost again.",
       ),
-    );
-    expect(result.current.panel.error?.message).toBe(
-      "The stream was lost again.",
     );
   });
 });

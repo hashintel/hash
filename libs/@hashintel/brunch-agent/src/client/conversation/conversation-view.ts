@@ -147,7 +147,11 @@ export type ConversationView = {
   readonly calls: Readonly<Record<string, ConversationCall>>;
   /** The observation is reconnecting and shows the last record it had. */
   readonly outOfDate: boolean;
-  /** The last operational failure to show, until dismissed or superseded. */
+  /**
+   * The last operational failure to show, until dismissed or superseded. A
+   * source keeps the same object while it is the same failure, and gives a new
+   * object for a new failure, even one with the same message.
+   */
   readonly notice:
     | { readonly source: string; readonly message: string }
     | undefined;

@@ -262,7 +262,6 @@ const ConversationAiAssistantPanel = ({
       sendCount={panel.sendCount}
       composerControl={panel.composerControl}
       composerStatus={panel.composerStatus}
-      error={panel.error}
       experimentStates={panel.experimentStates}
       hostExperimentRunning={panel.hostExperimentRunning}
       onCancelExperiment={panel.onCancelExperiment}

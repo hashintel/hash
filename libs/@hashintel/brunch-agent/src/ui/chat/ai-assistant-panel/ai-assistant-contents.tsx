@@ -19,7 +19,11 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
-import { latestReplyOf } from "../../conversation-runtime";
+import {
+  latestReplyOf,
+  useConversationExtras,
+  type ConversationExtras,
+} from "../../conversation-runtime";
 import { Composer } from "../composer";
 import { PromptChips } from "../prompt-chips";
 import { Thread } from "../thread";
@@ -77,7 +81,6 @@ export type AiAssistantContentsProps = {
   composerControl?: ReactNode;
   composerStatus?: ReactNode;
   composerFocusRequest?: number;
-  error?: Error;
   experimentStates?: Record<string, AiExperimentState>;
   hostExperimentRunning?: boolean;
   onCancelExperiment?: (toolCallId: string) => void;
@@ -257,7 +260,6 @@ export const AiAssistantContents = ({
   composerControl,
   composerStatus,
   composerFocusRequest = 0,
-  error,
   interactiveTools = EMPTY_INTERACTIVE_TOOLS,
   isOpen = true,
   hostAttentionCount = 0,
@@ -327,18 +329,20 @@ export const AiAssistantContents = ({
 
   const [chipsDismissed, setChipsDismissed] = useState(false);
 
-  const notifiedErrorRef = useRef<Error | undefined>(undefined);
+  // The source keeps one notice object per failure, so each failure posts once.
+  const notice = useConversationExtras((extras) => extras.notice);
+  const notifiedNoticeRef = useRef<ConversationExtras["notice"]>(undefined);
   useEffect(() => {
-    if (!error) {
-      notifiedErrorRef.current = undefined;
+    if (notice === undefined) {
+      notifiedNoticeRef.current = undefined;
       return;
     }
-    if (notifiedErrorRef.current === error) {
+    if (notifiedNoticeRef.current === notice) {
       return;
     }
-    notifiedErrorRef.current = error;
-    notifications.add(errorNotification("AI assistant error", error.message));
-  }, [notifications, error]);
+    notifiedNoticeRef.current = notice;
+    notifications.add(errorNotification("AI assistant error", notice.message));
+  }, [notifications, notice]);
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
