@@ -22,6 +22,10 @@ import {
   WithBrunchEditorApi,
 } from "../editor-api-plugin";
 import {
+  readComposerText,
+  replaceComposerText,
+} from "../testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
 } from "../testing/petrinaut-jsdom";
@@ -346,7 +350,7 @@ test("the Ledger reviews without the chat composer, keeping its comments, Stop a
   const composer = await screen.findByRole("textbox", {
     name: "Message AI assistant",
   });
-  fireEvent.change(composer, { target: { value: "Unsent draft" } });
+  await replaceComposerText(composer, "Unsent draft");
   const ledgerTab = screen.getByRole("tab", { name: /Ledger/u });
   await act(async () => fireEvent.click(ledgerTab));
 
@@ -390,13 +394,7 @@ test("the Ledger reviews without the chat composer, keeping its comments, Stop a
   await act(async () =>
     fireEvent.click(screen.getByRole("tab", { name: /Chat/u })),
   );
-  expect(
-    (
-      screen.getByRole("textbox", {
-        name: "Message AI assistant",
-      }) as HTMLTextAreaElement
-    ).value,
-  ).toBe("Unsent draft");
+  expect(await readComposerText()).toBe("Unsent draft");
   expect(sent).toHaveLength(1);
 });
 

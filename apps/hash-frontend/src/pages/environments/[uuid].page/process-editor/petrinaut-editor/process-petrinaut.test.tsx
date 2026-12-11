@@ -72,6 +72,11 @@ vi.mock("./process-petrinaut/brunch-hash-graph-reads", () => ({
   useBrunchHashGraphReadTools: () => hashGraphReadTools,
 }));
 
+// The `#` lookup's wiring has its own suite.
+vi.mock("./process-petrinaut/brunch-hash-entity-lookup", () => ({
+  useBrunchHashEntityLookup: () => null,
+}));
+
 vi.mock("./process-petrinaut/top-bar-plugin", () => ({
   topBarPlugin: topBarPluginMarker,
 }));

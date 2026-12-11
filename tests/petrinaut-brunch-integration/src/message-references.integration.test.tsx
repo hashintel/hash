@@ -24,6 +24,10 @@ import {
 } from "@hashintel/brunch-agent";
 import { canonicalBrunchFlueAdapter } from "@hashintel/brunch-agent/client";
 import {
+  findComposerField,
+  replaceComposerText,
+} from "@hashintel/brunch-agent/testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
@@ -199,10 +203,8 @@ test("reference directives in a sent message reach the model beside the person's
       await screen.findByRole("button", { name: "Show AI assistant" }),
     );
     const send = async (text: string, reply: string) => {
-      const field = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-        name: "Message AI assistant",
-      });
-      fireEvent.change(field, { target: { value: text } });
+      // Typed, a directive stays text: the field sends it as written.
+      await replaceComposerText(await findComposerField(), text);
       fireEvent.click(screen.getByRole("button", { name: "Send message" }));
       expect(
         await screen.findByText(reply, {}, { timeout: 20_000 }),
@@ -253,9 +255,15 @@ test("reference directives in a sent message reach the model beside the person's
         .map(textOf),
     ).toEqual([referencedText, laterText]);
 
-    // The thread draws the text as sent.
+    // The thread draws the sent turn's references by their names, with no
+    // directive syntax or id.
     await waitFor(() =>
-      expect(document.body.textContent).toContain(referencedText),
+      expect(
+        Array.from(
+          document.querySelectorAll('[data-role="user"]'),
+          (turn) => turn.textContent,
+        ),
+      ).toContain("How long do tokens wait in Queue for Acme Ltd?"),
     );
   } finally {
     unmount();

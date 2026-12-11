@@ -22,6 +22,7 @@ import {
   ordinaryConstructionConversationIdFrom,
 } from "../client/conversation/brunch-conversation-id";
 import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
+import { replaceComposerText } from "./testing/composer-field";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
@@ -405,12 +406,10 @@ test.each(["Dismiss", "Run"] as const)(
       name: "Show AI assistant",
     });
     fireEvent.click(showPanel);
-    const composer = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+    const composer = await screen.findByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(composer, {
-      target: { value: "Draft a baseline experiment." },
-    });
+    await replaceComposerText(composer, "Draft a baseline experiment.");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     const card = await screen.findByRole("region", {
       name: "Drafted experiment",

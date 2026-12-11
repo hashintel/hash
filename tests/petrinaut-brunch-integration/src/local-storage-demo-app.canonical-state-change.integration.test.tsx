@@ -20,6 +20,10 @@ import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/a
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
 import {
+  findComposerField,
+  replaceComposerText,
+} from "@hashintel/brunch-agent/testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
@@ -251,12 +255,10 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
       }),
     );
     fireEvent.click(showPanel);
-    const composer = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(composer, {
-      target: { value: "Create a baseline scenario and throughput metric." },
-    });
+    await replaceComposerText(
+      await findComposerField(),
+      "Create a baseline scenario and throughput metric.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     // The first removal asks once; Always allow covers the second in this conversation.
     fireEvent.click(

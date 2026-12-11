@@ -22,6 +22,7 @@ import {
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
 import { BrunchAssistantContext, brunchPlugin } from "../editor-api-plugin";
+import { composerField, replaceComposerText } from "../testing/composer-field";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
@@ -104,10 +105,7 @@ const sendFromComposer = async (text: string) => {
   fireEvent.click(
     await screen.findByRole("button", { name: "Show AI assistant" }),
   );
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Message AI assistant" }),
-    { target: { value: text } },
-  );
+  await replaceComposerText(composerField(), text);
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 };
 
@@ -274,10 +272,7 @@ test("shows the editor's selection on the composer and sends it with the message
     })),
   );
   expect(await screen.findByText("Asking about place: Queue")).toBeTruthy();
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Message AI assistant" }),
-    { target: { value: "Why is this here?" } },
-  );
+  await replaceComposerText(composerField(), "Why is this here?");
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await screen.findByText("It holds work.", {}, { timeout: 4_000 });
   // The editor selects the ID the document stores, which Brunch's net reads
@@ -527,10 +522,7 @@ test("runs automatic tools against the editor through refusal-aware plugin edits
     fireEvent.click(
       await screen.findByRole("button", { name: "Show AI assistant" }),
     );
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { target: { value: "Add a queue" } },
-    );
+    await replaceComposerText(composerField(), "Add a queue");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await screen.findByText("Tool settled.", {}, { timeout: 4_000 });
     const output = transport.requests[1]

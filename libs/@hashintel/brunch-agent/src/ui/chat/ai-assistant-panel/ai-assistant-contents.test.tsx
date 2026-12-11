@@ -15,6 +15,13 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
+import {
+  composerField,
+  pressInComposer,
+  readComposerText,
+  replaceComposerText,
+  typeInComposer,
+} from "../../testing/composer-field";
 import { resolveBrunchToolPresentation } from "../../tools/brunch-tool-presentation";
 import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
 import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../testing/contents-under-runtime";
@@ -44,6 +51,19 @@ const ChatFrame = ({ children }: { children: ReactNode }) => (
 
 const render = (ui: ReactNode) =>
   renderWithoutPanel(ui, { wrapper: ChatFrame });
+
+/** Whether the elements sit in one composer form, in this order. */
+const inComposerOrder = (...elements: HTMLElement[]) => {
+  const form = elements[0]?.closest("form");
+  if (!form) return false;
+  // `querySelectorAll` lists the form's elements in document order.
+  const order = Array.from(form.querySelectorAll("*"));
+  const positions = elements.map((element) => order.indexOf(element));
+  return positions.every(
+    (position, index) =>
+      position >= 0 && (index === 0 || position > positions[index - 1]!),
+  );
+};
 
 const renderMarkdown = vi.hoisted(() => vi.fn());
 
@@ -827,9 +847,7 @@ describe("AiAssistantContents", () => {
     expect(resendPrompt).toHaveBeenCalledExactlyOnceWith({
       text: "Explain the queue",
     });
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
-      "Unsent draft",
-    );
+    expect(await readComposerText()).toBe("Unsent draft");
   });
 
   test("withholds Retry while another answer is streaming", () => {
@@ -869,7 +887,7 @@ describe("AiAssistantContents", () => {
     );
   });
 
-  test("switches to host content without unmounting chat or losing its draft and Stop control", () => {
+  test("switches to host content without unmounting chat or losing its draft and Stop control", async () => {
     const onStop = vi.fn();
     const contentMounted = vi.fn();
     render(
@@ -904,11 +922,7 @@ describe("AiAssistantContents", () => {
     expect(onStop).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("tab", { name: "AI" }));
     expect(screen.getByRole("tabpanel", { name: "AI" })).toBe(transcript);
-    expect(
-      screen.getByRole<HTMLTextAreaElement>("textbox", {
-        name: "Message AI assistant",
-      }).value,
-    ).toBe("Unsent question");
+    expect(await readComposerText()).toBe("Unsent question");
     expect(contentMounted).toHaveBeenCalledOnce();
   });
 
@@ -1117,7 +1131,7 @@ describe("AiAssistantContents", () => {
       expect(screen.queryByText("Not applied")).toBeNull();
     },
   );
-  test("refocuses an open assistant on request", () => {
+  test("refocuses an open assistant on request", async () => {
     const props = {
       input: "Keep this draft",
       messages: [],
@@ -1141,10 +1155,10 @@ describe("AiAssistantContents", () => {
       </>,
     );
     expect(document.activeElement).toBe(input);
-    expect((input as HTMLTextAreaElement).value).toBe("Keep this draft");
+    expect(await readComposerText()).toBe("Keep this draft");
   });
 
-  test("keeps the draft, transcript, and host controls mounted through docking and closing", () => {
+  test("keeps the draft, transcript, and host controls mounted through docking and closing", async () => {
     const mount = vi.fn();
     const unmount = vi.fn();
     const stop = vi.fn();
@@ -1157,11 +1171,11 @@ describe("AiAssistantContents", () => {
     const panel = screen.getAllByRole("complementary", {
       name: "AI assistant",
     })[1]!;
-    const textarea = screen.getByRole("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
     const transcript = screen.getByTestId("ai-transcript");
-    fireEvent.change(textarea, { target: { value: "Keep this draft" } });
+    await replaceComposerText(field, "Keep this draft");
     fireEvent.click(screen.getByRole("tab", { name: "Workpiece" }));
     const workpiece = screen.getByRole("tabpanel", { name: "Workpiece" });
     fireEvent.click(screen.getByRole("button", { name: "Close AI assistant" }));
@@ -1177,11 +1191,7 @@ describe("AiAssistantContents", () => {
     expect(workpiece.textContent).toContain("Saved model account");
     expect(transcript.hidden).toBe(true);
     fireEvent.click(screen.getByRole("tab", { name: "AI" }));
-    expect(
-      screen.getByRole<HTMLTextAreaElement>("textbox", {
-        name: "Message AI assistant",
-      }).value,
-    ).toBe("Keep this draft");
+    expect(await readComposerText()).toBe("Keep this draft");
     expect(screen.getByTestId("ai-transcript")).toBe(transcript);
     expect(screen.getByText("The infection rate")).not.toBeNull();
     expect(mount).toHaveBeenCalledTimes(1);
@@ -1391,11 +1401,7 @@ describe("AiAssistantContents", () => {
       />,
     );
 
-    expect(
-      screen.getByRole<HTMLTextAreaElement>("textbox", {
-        name: "Message AI assistant",
-      }).disabled,
-    ).toBe(false);
+    expect(composerField().getAttribute("contenteditable")).toBe("true");
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
         name: "New conversation",
@@ -1541,7 +1547,7 @@ describe("AiAssistantContents", () => {
     expect(container.querySelectorAll('[data-role="user"]')).toHaveLength(0);
   });
 
-  test("keeps completed messages memoized when interactive tools are omitted", () => {
+  test("keeps completed messages memoized when interactive tools are omitted", async () => {
     const messages: PetrinautAiMessage[] = [
       {
         id: "assistant-1",
@@ -1560,15 +1566,12 @@ describe("AiAssistantContents", () => {
 
     expect(renderMarkdown).toHaveBeenCalledOnce();
 
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { target: { value: "Next message" } },
-    );
+    await replaceComposerText(composerField(), "Next message");
 
     expect(renderMarkdown).toHaveBeenCalledOnce();
   });
 
-  test("renders a host composer control before the textarea and send button", () => {
+  test("renders a host composer control before the text field and send button", () => {
     render(
       <AiAssistantContents
         composerControl={
@@ -1583,14 +1586,11 @@ describe("AiAssistantContents", () => {
       />,
     );
 
-    const textarea = screen.getByRole("textbox", {
-      name: "Message AI assistant",
-    });
+    const field = composerField();
     const control = screen.getByRole("button", { name: "Alternate input" });
     const sendButton = screen.getByRole("button", { name: "Send message" });
 
-    expect(control.nextElementSibling).toBe(textarea);
-    expect(textarea.nextElementSibling?.contains(sendButton)).toBe(true);
+    expect(inComposerOrder(control, field, sendButton)).toBe(true);
   });
 
   test.each([
@@ -1610,12 +1610,10 @@ describe("AiAssistantContents", () => {
         />,
       );
       const control = screen.getByRole("button", { name: "Host setting" });
-      const textarea = screen.getByRole("textbox", {
-        name: "Message AI assistant",
-      });
-      expect(control.nextElementSibling).toBe(textarea);
       expect(
-        textarea.nextElementSibling?.contains(
+        inComposerOrder(
+          control,
+          composerField(),
           screen.getByRole("button", { name: actionLabel }),
         ),
       ).toBe(true);
@@ -1634,13 +1632,9 @@ describe("AiAssistantContents", () => {
     );
 
     const send = screen.getByRole("button", { name: "Send message" });
-    const textarea = screen.getByRole("textbox", {
-      name: "Message AI assistant",
-    });
-    expect(textarea.closest("form")?.querySelectorAll("button")).toHaveLength(
-      1,
-    );
-    expect(textarea.nextElementSibling?.contains(send)).toBe(true);
+    const field = composerField();
+    expect(field.closest("form")?.querySelectorAll("button")).toHaveLength(1);
+    expect(inComposerOrder(field, send)).toBe(true);
   });
 
   test("shows Brunch work hints and hides prompt chips while work is active", () => {
@@ -1727,7 +1721,7 @@ describe("AiAssistantContents", () => {
 
   test.each(["Chat", "AI assistant"])(
     "enables the %s Send only for trimmed input",
-    (primaryLabel) => {
+    async (primaryLabel) => {
       const onSubmit = vi.fn();
       const props = {
         messages: [] as PetrinautAiMessage[],
@@ -1742,16 +1736,13 @@ describe("AiAssistantContents", () => {
           name: "Send message",
         });
       const type = (value: string) =>
-        fireEvent.change(
-          screen.getByRole("textbox", { name: "Message AI assistant" }),
-          { target: { value } },
-        );
+        replaceComposerText(composerField(), value);
       expect(send().disabled).toBe(true);
 
-      type("   ");
+      await type("   ");
       expect(send().disabled).toBe(true);
 
-      type("  Create a queue  ");
+      await type("  Create a queue  ");
       fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
       expect(onSubmit).toHaveBeenCalledOnce();
@@ -1760,7 +1751,7 @@ describe("AiAssistantContents", () => {
 
   test.each(["Chat", "AI assistant"])(
     "prioritizes %s Stop and retains disabled Send",
-    (primaryLabel) => {
+    async (primaryLabel) => {
       const onStop = vi.fn();
       const props = {
         input: "Draft",
@@ -1776,10 +1767,7 @@ describe("AiAssistantContents", () => {
       fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
       expect(onStop).toHaveBeenCalledOnce();
 
-      fireEvent.change(
-        screen.getByRole("textbox", { name: "Message AI assistant" }),
-        { target: { value: "" } },
-      );
+      await replaceComposerText(composerField(), "");
       rendered.rerender(<AiAssistantContents {...props} status="ready" />);
 
       expect(
@@ -2281,11 +2269,7 @@ describe("AiAssistantContents", () => {
     fireEvent.click(screen.getByRole("button", { name: /Review/u }));
     await act(async () => {});
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Review the model");
-    expect(
-      screen.getByRole<HTMLTextAreaElement>("textbox", {
-        name: "Message AI assistant",
-      }).value,
-    ).toBe("");
+    expect(await readComposerText()).toBe("");
   });
 
   test("keeps Brunch prompt chips mounted but inaccessible while waiting", () => {
@@ -2929,10 +2913,7 @@ describe("AiAssistantContents", () => {
       screen.getByRole("button", { name: "Scroll to latest" }),
     ).not.toBeNull();
 
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { target: { value: "Three" } },
-    );
+    await replaceComposerText(composerField(), "Three");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await act(async () => {});
 
@@ -4193,7 +4174,7 @@ describe("AiAssistantContents Markdown and actions", () => {
     expect(container.querySelector("[href^='javascript']")).toBeNull();
   });
 
-  test("prioritizes Stop and retains disabled Send", () => {
+  test("prioritizes Stop and retains disabled Send", async () => {
     const onStop = vi.fn();
     const props = {
       input: "Draft",
@@ -4208,10 +4189,7 @@ describe("AiAssistantContents Markdown and actions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
     expect(onStop).toHaveBeenCalledOnce();
 
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { target: { value: "" } },
-    );
+    await replaceComposerText(composerField(), "");
     rendered.rerender(<AiAssistantContents {...props} status="ready" />);
 
     expect(
@@ -4221,7 +4199,7 @@ describe("AiAssistantContents Markdown and actions", () => {
     ).toBe(true);
   });
 
-  test("enables Send only for trimmed input", () => {
+  test("enables Send only for trimmed input", async () => {
     const onSubmit = vi.fn();
     const props = {
       messages: [] as PetrinautAiMessage[],
@@ -4232,17 +4210,13 @@ describe("AiAssistantContents Markdown and actions", () => {
     render(<AiAssistantContents {...props} />);
     const send = () =>
       screen.getByRole<HTMLButtonElement>("button", { name: "Send message" });
-    const type = (value: string) =>
-      fireEvent.change(
-        screen.getByRole("textbox", { name: "Message AI assistant" }),
-        { target: { value } },
-      );
+    const type = (value: string) => replaceComposerText(composerField(), value);
     expect(send().disabled).toBe(true);
 
-    type("   ");
+    await type("   ");
     expect(send().disabled).toBe(true);
 
-    type("  Create a queue  ");
+    await type("  Create a queue  ");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(onSubmit).toHaveBeenCalledOnce();
@@ -4876,14 +4850,14 @@ describe("questions docked on the composer", () => {
   const dock = () =>
     screen.queryByRole("region", { name: "Brunch's questions" });
   const composer = () =>
-    screen.getByRole<HTMLTextAreaElement>("textbox", {
+    screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
   const option = (name: string) => screen.getByRole("button", { name });
   const send = (name = "Send message") =>
     fireEvent.click(screen.getByRole("button", { name }));
 
-  test("a click writes the option's answer into the composer, and Send sends it", () => {
+  test("a click writes the option's answer into the composer, and Send sends it", async () => {
     const { onSendAnswer, onSubmit } = renderDock();
     expect(
       within(screen.getByTestId("ai-transcript")).queryByText(
@@ -4893,7 +4867,9 @@ describe("questions docked on the composer", () => {
     ).toBeNull();
 
     fireEvent.click(option("Drops out"));
-    expect(composer().value).toBe("It drops out until quality releases it");
+    expect(await readComposerText()).toBe(
+      "It drops out until quality releases it",
+    );
     expect(document.activeElement).toBe(composer());
     expect(option("Drops out").getAttribute("aria-pressed")).toBe("true");
     expect(onSendAnswer).not.toHaveBeenCalled();
@@ -4906,22 +4882,26 @@ describe("questions docked on the composer", () => {
     expect(dock(), "Questions that were sent don't come back.").toBeNull();
   });
 
-  test("another click replaces the first pick and keeps what the person typed", () => {
+  test("another click replaces the first pick and keeps what the person typed", async () => {
     renderDock({ input: "Only for imported lots." });
     fireEvent.click(option("Stays open"));
     fireEvent.click(option("Drops out"));
-    expect(composer().value).toBe(
+    expect(await readComposerText()).toBe(
       "It drops out until quality releases it\nOnly for imported lots.",
     );
     expect(option("Stays open").getAttribute("aria-pressed")).toBe("false");
+    // The pick leaves the caret at the end of the text.
+    expect(document.activeElement).toBe(composer());
+    await typeInComposer(composer(), " Mostly.");
+    expect(await readComposerText()).toBe(
+      "It drops out until quality releases it\nOnly for imported lots. Mostly.",
+    );
   });
 
-  test("the person's own words in the composer are the answer", () => {
+  test("the person's own words in the composer are the answer", async () => {
     const { onSendAnswer } = renderDock();
-    fireEvent.change(composer(), {
-      target: { value: "Neither: it is scrapped." },
-    });
-    fireEvent.keyDown(composer(), { key: "Enter" });
+    await replaceComposerText(composer(), "Neither: it is scrapped.");
+    await pressInComposer(composer(), "Enter");
     expect(onSendAnswer).toHaveBeenCalledExactlyOnceWith(
       "Neither: it is scrapped.",
     );
@@ -4946,7 +4926,7 @@ describe("questions docked on the composer", () => {
     { kind: "confirm", label: "Production demand", text: "Production demand?" },
   ];
 
-  test("several questions show one at a time: Send moves on, and on the last sends them all", () => {
+  test("several questions show one at a time: Send moves on, and on the last sends them all", async () => {
     const { onSendAnswer } = renderDock({
       messages: [opening, asking(three)],
     });
@@ -4960,11 +4940,9 @@ describe("questions docked on the composer", () => {
     expect(
       screen.getByText("Type your answer in the message box."),
     ).not.toBeNull();
-    expect(composer().value).toBe("");
-    fireEvent.change(composer(), {
-      target: { value: "The last one took nine days." },
-    });
-    fireEvent.keyDown(composer(), { key: "Enter" });
+    expect(await readComposerText()).toBe("");
+    await replaceComposerText(composer(), "The last one took nine days.");
+    await pressInComposer(composer(), "Enter");
 
     expect(screen.getByText("Question 3/3 · Production demand")).not.toBeNull();
     fireEvent.click(option("Yes"));
@@ -4979,18 +4957,18 @@ describe("questions docked on the composer", () => {
     );
   });
 
-  test("Send moves past a question left empty", () => {
+  test("Send moves past a question left empty", async () => {
     const { onSendAnswer } = renderDock({
       messages: [opening, asking(three)],
     });
     fireEvent.click(option("Stays open"));
     send("Continue to next question");
-    expect(composer().value).toBe("");
+    expect(await readComposerText()).toBe("");
     expect(
       screen.getByRole("button", { name: "Continue to next question" }),
     ).not.toBeNull();
 
-    fireEvent.keyDown(composer(), { key: "Enter" });
+    await pressInComposer(composer(), "Enter");
     expect(screen.getByText("Question 3/3 · Production demand")).not.toBeNull();
     send("Send answers");
     expect(onSendAnswer).toHaveBeenCalledExactlyOnceWith(
@@ -5005,13 +4983,13 @@ describe("questions docked on the composer", () => {
   };
   const askingAgain = { ...asking([quarantine]), id: "asking-again" };
 
-  test("a reply with other questions discards the draft left for the earlier ones", () => {
+  test("a reply with other questions discards the draft left for the earlier ones", async () => {
     const { onSendAnswer, rerender } = renderDock({
       messages: [opening, asking(three)],
     });
     fireEvent.click(option("Stays open"));
     send("Continue to next question");
-    fireEvent.change(composer(), { target: { value: "Nine days." } });
+    await replaceComposerText(composer(), "Nine days.");
 
     // A follow-up sent on its own keeps the composer's text while Brunch replies.
     const props = { onSendAnswer, onSubmit: noop };
@@ -5034,7 +5012,7 @@ describe("questions docked on the composer", () => {
       />,
     );
 
-    expect(composer().value).toBe("");
+    expect(await readComposerText()).toBe("");
     expect(option("Stays open").getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(option("Drops out"));
     send();
@@ -5043,13 +5021,13 @@ describe("questions docked on the composer", () => {
     );
   });
 
-  test("a failed turn between them doesn't let the earlier draft answer the next questions", () => {
+  test("a failed turn between them doesn't let the earlier draft answer the next questions", async () => {
     const { onSendAnswer, rerender } = renderDock({
       messages: [opening, asking(three)],
     });
     fireEvent.click(option("Stays open"));
     send("Continue to next question");
-    fireEvent.change(composer(), { target: { value: "Nine days." } });
+    await replaceComposerText(composer(), "Nine days.");
 
     const props = { onSendAnswer, onSubmit: noop };
     // The follow-up failed: settled, with no questions showing.
@@ -5068,14 +5046,14 @@ describe("questions docked on the composer", () => {
       />,
     );
 
-    expect(composer().value).toBe("");
+    expect(await readComposerText()).toBe("");
   });
 
-  test("what the person types after a reply without questions stays for the next ones", () => {
+  test("what the person types after a reply without questions stays for the next ones", async () => {
     const { onSendAnswer, rerender } = renderDock({
       messages: [opening, asking(three)],
     });
-    fireEvent.change(composer(), { target: { value: "Nine days." } });
+    await replaceComposerText(composer(), "Nine days.");
 
     const props = { onSendAnswer, onSubmit: noop };
     const plainReply: PetrinautAiMessage = {
@@ -5089,7 +5067,7 @@ describe("questions docked on the composer", () => {
         messages={[opening, asking(three), followUp, plainReply]}
       />,
     );
-    fireEvent.change(composer(), { target: { value: "Also, we scrap it." } });
+    await replaceComposerText(composer(), "Also, we scrap it.");
     rerender(
       <Docked
         {...props}
@@ -5097,7 +5075,7 @@ describe("questions docked on the composer", () => {
       />,
     );
 
-    expect(composer().value).toBe("Also, we scrap it.");
+    expect(await readComposerText()).toBe("Also, we scrap it.");
   });
 
   test("an equivalent message refresh keeps a focused option's description", () => {
@@ -5115,7 +5093,7 @@ describe("questions docked on the composer", () => {
     ).toBe("It drops out until quality releases it");
   });
 
-  test("the arrows step between questions, each keeping its answer", () => {
+  test("the arrows step between questions, each keeping its answer", async () => {
     const { onSendAnswer } = renderDock({
       messages: [opening, asking(three)],
     });
@@ -5129,7 +5107,9 @@ describe("questions docked on the composer", () => {
 
     fireEvent.click(option("Previous question"));
     fireEvent.click(option("Previous question"));
-    expect(composer().value).toBe("It drops out until quality releases it");
+    expect(await readComposerText()).toBe(
+      "It drops out until quality releases it",
+    );
     expect(option("Drops out").getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(option("Next question"));
@@ -5140,7 +5120,7 @@ describe("questions docked on the composer", () => {
     );
   });
 
-  test("a turn of open questions docks too, each showing its wording", () => {
+  test("a turn of open questions docks too, each showing its wording", async () => {
     const { onSendAnswer } = renderDock({
       messages: [
         opening,
@@ -5158,9 +5138,7 @@ describe("questions docked on the composer", () => {
         "Can you walk me through one recent order?",
       ),
     ).not.toBeNull();
-    fireEvent.change(composer(), {
-      target: { value: "It took nine days." },
-    });
+    await replaceComposerText(composer(), "It took nine days.");
     send();
     expect(onSendAnswer).toHaveBeenCalledExactlyOnceWith("It took nine days.");
   });
