@@ -8,6 +8,7 @@ import { describe, expect, test } from "vitest";
 
 import * as JExpr from "../JExpr/index.js";
 import * as TypeSyntax from "../JExpr/Type/index.js";
+import * as $Value from "../Value.js";
 import * as Expression from "./Expression.js";
 import * as ProgramError from "./ProgramError.js";
 import * as TypeExpression from "./TypeExpression.js";
@@ -251,6 +252,36 @@ describe("structural_values", () => {
     );
   });
 
+  test("host_collections", () => {
+    expect.hasAssertions();
+    const key = Expression.input("key", BigInt);
+    const tags = new $Value.List(["a", Expression.input("tag", String)]);
+    const scores = new $Value.Dict([[key, new $Value.List([0.5])]]);
+
+    expect(emit(Expression.Structural.struct({ tags, scores }))).toBe(
+      '{"#struct":{"tags":{"#list":[{"#literal":"a"},["::kernel::special_form::input","tag","::kernel::type::String"]]},"scores":{"#dict":[[["::kernel::special_form::input","key","::kernel::type::Integer"],{"#list":[{"#literal":0.5}]}]]}}}',
+    );
+    expect(emit(Expression.Structural.tuple([[tags]]))).toMatch(
+      /^\{"#tuple":\[\{"#tuple":\[\{"#list":\[\{"#literal":"a"\},/u,
+    );
+    expect(emit(Expression.Structural.tuple([new $Value.Dict([])]))).toBe(
+      '{"#tuple":[{"#dict":[]}]}',
+    );
+  });
+
+  test("host_opaque", () => {
+    expect.hasAssertions();
+    const id = new $Value.Opaque("::core::uuid::Uuid", "00000000");
+
+    expect(Expression.Structural.isValue(new $Value.List([id]))).toBe(false);
+    // @ts-expect-error An opaque value is no member of a list.
+    const refused = Expression.Structural.tuple([new $Value.List([id])]);
+
+    expect(
+      Result.getOrThrow(Result.flip(Expression.toJExpr(refused))).reason._tag,
+    ).toBe("InvalidExpression");
+  });
+
   test("dictionary_key_forms", () => {
     expect.hasAssertions();
     const key = Expression.input("key", BigInt);
@@ -455,6 +486,17 @@ describe("structural_guards", () => {
     expect(Expression.Structural.isValue(new Map([["a", 1n]]))).toBe(false);
     expect(Expression.Structural.isValue(new Set(["a"]))).toBe(false);
     expect(Expression.Structural.isValue({ nested: new Map() })).toBe(false);
+  });
+
+  test("host_collections", () => {
+    expect.hasAssertions();
+    expect(Expression.Structural.isValue(new $Value.List(["a"]))).toBe(true);
+    expect(Expression.Structural.isValue(new $Value.List([new Map()]))).toBe(
+      false,
+    );
+    expect(TypeExpression.Structural.isValue(new $Value.List([String]))).toBe(
+      false,
+    );
   });
 
   test("cyclic_value", () => {

@@ -179,7 +179,7 @@ export declare namespace Expression {
 /**
  * Expression grammar for {@link @local/hashql#Program.Structural.Grammar | structural shorthand}.
  *
- * Leaves are {@link Value | expression handles and host primitives}. Constructions return an {@link Expression} that combines input requirements from every nested expression, and trailing annotations on `struct` and `tuple` emit `#type`.
+ * Leaves are {@link Value | expression handles and host primitives}. A {@link @local/hashql#Value.List | `Value.List`} stands for a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} for a dictionary, and neither emits `#type`. Constructions return an {@link Expression} that combines input requirements from every nested expression, and trailing annotations on `struct` and `tuple` emit `#type`.
  *
  * @category Models
  * @since 0.1.0
@@ -197,6 +197,7 @@ export interface Grammar extends $Structural.Grammar {
   >;
   readonly Annotation: readonly [] | readonly [type: $Structural.Definition];
   readonly Match: "Subsumption";
+  readonly Collections: true;
 }
 
 /**

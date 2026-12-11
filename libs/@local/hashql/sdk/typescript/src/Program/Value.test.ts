@@ -7,6 +7,7 @@ import { Result } from "effect";
 import { describe, expect, test } from "vitest";
 
 import * as JExpr from "../JExpr/index.js";
+import * as $Value from "../Value.js";
 import * as Expression from "./Expression.js";
 import { program } from "./index.js";
 import * as Prelude from "./Prelude.js";
@@ -57,6 +58,65 @@ describe("structural", () => {
     expect(
       emit(Value.Structural.dict(String, BigInt, { "first item": 1n })),
     ).toBe('{"#dict":[[{"#literal":"first item"},{"#literal":1}]]}');
+  });
+
+  test("host_collections", () => {
+    expect.hasAssertions();
+
+    const tags = new $Value.List(["a", "b"]);
+    const scores = new $Value.Dict([[{ left: 1n }, new $Value.List([0.5])]]);
+
+    expect(emit(Value.Structural.struct({ tags, scores }))).toBe(
+      '{"#struct":{"tags":{"#list":[{"#literal":"a"},{"#literal":"b"}]},"scores":{"#dict":[[{"#struct":{"left":{"#literal":1}}},{"#list":[{"#literal":0.5}]}]]}}}',
+    );
+    expect(emit(Value.Structural.list(List(String), [tags]))).toBe(
+      '{"#list":[{"#list":[{"#literal":"a"},{"#literal":"b"}]}]}',
+    );
+    expect(emit(Value.Structural.tuple([new $Value.Dict([])]))).toBe(
+      '{"#tuple":[{"#dict":[]}]}',
+    );
+    expect(Value.Structural.isValue(new $Value.List([tags]))).toBe(true);
+    expect(Value.Structural.isValue(new $Value.List([new Map()]))).toBe(false);
+  });
+
+  test("host_opaque", () => {
+    expect.hasAssertions();
+
+    const id = new $Value.Opaque("::core::uuid::Uuid", "00000000");
+
+    expect(Value.Structural.isValue(id)).toBe(false);
+    expect(Value.Structural.isValue(new $Value.List([id]))).toBe(false);
+    // @ts-expect-error An opaque value is no member of a struct.
+    expect(reason(Value.Structural.struct({ id }))).toBe("InvalidExpression");
+    expect(
+      // @ts-expect-error An opaque value is no member of a list.
+      reason(Value.Structural.tuple([new $Value.List([id])])),
+    ).toBe("InvalidExpression");
+  });
+
+  test("host_pointer", () => {
+    expect.hasAssertions();
+
+    const pointer = new $Value.Pointer(0);
+
+    expect(Value.Structural.isValue(pointer)).toBe(false);
+    // @ts-expect-error A pointer is no member of a tuple.
+    expect(reason(Value.Structural.tuple([pointer, null]))).toBe(
+      "InvalidExpression",
+    );
+  });
+
+  test("cyclic_host_list", () => {
+    expect.hasAssertions();
+
+    // oxlint-disable-next-line typescript/no-restricted-types -- a list that holds itself has no element type
+    const members: unknown[] = [];
+    const list = new $Value.List(members);
+    members.push(list);
+
+    expect(Value.Structural.isValue(list)).toBe(false);
+    // @ts-expect-error A list of unknown members is no value.
+    expect(reason(Value.Structural.tuple([list]))).toBe("InvalidExpression");
   });
 
   test("tuple_positions", () => {
@@ -172,6 +232,21 @@ describe("inputs", () => {
         ],
       },
     });
+    expect(JExpr.Inputs.compile(inputs)).toBe(
+      '{"tags":{"#list":[{"#literal":"a"}]},"scores":{"#dict":[[{"#literal":"alpha"},{"#literal":0.5}]]}}',
+    );
+  });
+
+  test("host_collections", () => {
+    expect.hasAssertions();
+
+    const inputs = Result.getOrThrow(
+      Value.inputs(query, {
+        tags: new $Value.List(["a"]),
+        scores: new $Value.Dict([["alpha", 0.5]]),
+      }),
+    );
+
     expect(JExpr.Inputs.compile(inputs)).toBe(
       '{"tags":{"#list":[{"#literal":"a"}]},"scores":{"#dict":[[{"#literal":"alpha"},{"#literal":0.5}]]}}',
     );

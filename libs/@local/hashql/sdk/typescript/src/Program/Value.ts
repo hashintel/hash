@@ -3,7 +3,7 @@
  *
  * A {@link Value} holds value syntax or a construction failure alongside its HashQL type descriptor. {@link Structural} constructs values from host primitives, records, arrays, {@link Structural.list | `list`} and {@link Structural.dict | `dict`}. Because the value grammar permits no expressions and no `#type`, values require no inputs. Definitions supplied to collections or annotations exist for TypeScript checking and syntax validation alone. {@link inputs} encodes a program's input record into the {@link JExpr.Inputs.Inputs} document HashQL reads, and {@link toJExpr} extracts one value's syntax.
  *
- * Host values determine the emitted syntax rather than the target type. A `number` emits a Float literal even when integral (`1` becomes `1.0`), a `bigint` emits an Integer literal, and an array emits a tuple. TypeScript checks each host value against its descriptor, while runtime validation covers syntax, identifiers and duplicate fields, leaving semantic type checks to the HashQL compiler. Nominal ({@link Type.Opaque}) types such as `::core::uuid::Uuid` accept no host shorthand.
+ * Host values determine the emitted syntax rather than the target type. A `number` emits a Float literal even when integral (`1` becomes `1.0`), a `bigint` emits an Integer literal, and an array emits a tuple. A {@link @local/hashql#Value.List | `Value.List`} emits a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} a dictionary, so the lists and dictionaries a program evaluates to are values for the next one. TypeScript checks each host value against its descriptor, while runtime validation covers syntax, identifiers and duplicate fields, leaving semantic type checks to the HashQL compiler. Nominal ({@link Type.Opaque}) types such as `::core::uuid::Uuid` accept no host shorthand, and a {@link @local/hashql#Value.Opaque | `Value.Opaque`} fails to lower with `InvalidExpression`.
  *
  * @example <caption>Encode a program's inputs.</caption>
  * ```ts
@@ -118,7 +118,7 @@ type LeafType<H> =
 /**
  * Value grammar for {@link @local/hashql#Program.Structural.Grammar | structural shorthand}.
  *
- * Leaves are {@link Value} handles and host primitives (`bigint` for Integer, `number` for Number, `string`, `boolean` and `null`). Values require no inputs. A trailing annotation on `struct` or `tuple` overrides the descriptor TypeScript sees without checking the fields against it, validates as type syntax and emits no `#type`.
+ * Leaves are {@link Value} handles and host primitives (`bigint` for Integer, `number` for Number, `string`, `boolean` and `null`). A {@link @local/hashql#Value.List | `Value.List`} stands for a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} for a dictionary. Values require no inputs. A trailing annotation on `struct` or `tuple` overrides the descriptor TypeScript sees without checking the fields against it, validates as type syntax and emits no `#type`.
  *
  * @category Models
  * @since 0.1.0
@@ -133,6 +133,7 @@ export interface Grammar extends $Structural.Grammar {
   readonly Handle: Value<Extract<this["Target"], Type.Any>>;
   readonly Annotation: readonly [] | readonly [type: $Structural.Definition];
   readonly Match: "Subsumption";
+  readonly Collections: true;
 }
 
 const literalParser = SchemaParser.decodeResult(
@@ -202,6 +203,10 @@ const instance: Walk.Collection<VAST.Node.Any> = {
   tuple: (members) => new VAST.Tuple(members),
   list: (members) => new VAST.List(members),
   dict: (entries) => new VAST.Dict(entries),
+  host: {
+    list: (members) => new VAST.List(members),
+    dict: (entries) => new VAST.Dict(entries),
+  },
   definition: (definition) =>
     pipe(
       TypeExpression.Structural.type(definition),

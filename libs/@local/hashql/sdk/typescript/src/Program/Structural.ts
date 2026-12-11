@@ -1,7 +1,8 @@
+import type * as Type from "../Type.js";
 /**
  * Structural shorthand for HashQL values and types.
  *
- * Plain host records denote structs, using their enumerable own string keys in JavaScript property order. Plain host arrays denote fixed-length tuples, never lists. Lists and dictionaries require an explicit `list` or `dict` call in value-bearing grammars, or a generic type constructor in the type grammar.
+ * Plain host records denote structs, using their enumerable own string keys in JavaScript property order. Plain host arrays denote fixed-length tuples, never lists. Lists and dictionaries require an explicit `list` or `dict` call in value-bearing grammars, or a generic type constructor in the type grammar. The value-bearing grammars also take a {@link @local/hashql#Value.List | `Value.List`} as a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} as a dictionary, which is what a program evaluates the two to. Neither carries a definition, so neither emits `#type`.
  *
  * This module exports only the shared contract types ({@link Grammar}, {@link Vocabulary}, {@link Collections}, {@link Value} and {@link Definition}). Call the constructors through the bound vocabulary for the grammar you are building:
  *
@@ -55,7 +56,7 @@
  * @module
  */
 // oxlint-disable max-lines -- shared shorthand types, vocabulary contracts and examples live together as the reference home for all three bound vocabularies
-import type * as Type from "../Type.js";
+import type * as $Value from "../Value.js";
 import type * as Inputs from "./Inputs.js";
 import type * as TypeExpression from "./TypeExpression.js";
 import type { ReadonlyRecord } from "effect/Record";
@@ -103,6 +104,9 @@ export interface Grammar {
 
   /** How {@link Value.Exact} matches shorthand against a requested descriptor. A value of one union member is a value of the union, so `"Subsumption"` accepts shorthand for a member of a {@link Type.Union} and any shorthand for {@link Type.Unknown}. A definition of one member defines only that member, so `"Identity"` requires the shorthand to denote the descriptor itself. */
   readonly Match: "Subsumption" | "Identity";
+
+  /** Whether a {@link @local/hashql#Value.List | `Value.List`} stands for a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} for a dictionary, as a record does for a struct. */
+  readonly Collections: boolean;
 }
 
 /**
@@ -161,11 +165,22 @@ interface Entered<V> {
   readonly type: (value: V) => V;
 }
 
+interface AnyList<G extends Grammar> extends $Value.List<Value.Any<G>> {}
+
+interface AnyDict<G extends Grammar> extends $Value.Dict<
+  Value.Any<G>,
+  Value.Any<G>
+> {}
+
+type Collection<G extends Grammar, C> = [G["Collections"]] extends [true]
+  ? C
+  : never;
+
 type Positions<G extends Grammar, Ts extends readonly Type.Any[], Path> = {
   readonly [K in keyof Ts]: ValueWithin<G, Ts[K], Path>;
 };
 
-// TypeScript resolves the fields of a struct when something reads them and the positions of a tuple at once, so only a tuple descriptor that contains itself needs the path.
+// TypeScript resolves the fields of a struct when something reads them and the positions of a tuple at once, so only a tuple descriptor that contains itself needs the path. The members of a list or a dictionary start a new path, which keeps the positions of a tuple that holds a list of itself.
 type ValueWithin<G extends Grammar, T extends Type.Any, Path> =
   // oxlint-disable-next-line typescript/no-restricted-types -- the host slot plays no part here
   | Kind<G, "Leaf", T, unknown>
@@ -176,18 +191,22 @@ type ValueWithin<G extends Grammar, T extends Type.Any, Path> =
         ? [Entered<T>] extends [Path]
           ? readonly Value.Any<G>[]
           : Positions<G, T["fields"], Path | Entered<T>>
-        : [G["Match"]] extends ["Subsumption"]
-          ? T extends Type.Union<infer Ts extends readonly Type.Any[]>
-            ? ValueWithin<G, Ts[number], Path>
-            : T extends Type.Unknown
-              ? Value.Any<G>
-              : never
-          : never);
+        : T extends Type.List<infer U>
+          ? Collection<G, $Value.List<Value<G, U>>>
+          : T extends Type.Dict<infer K, infer V>
+            ? Collection<G, $Value.Dict<Value<G, K>, Value<G, V>>>
+            : [G["Match"]] extends ["Subsumption"]
+              ? T extends Type.Union<infer Ts extends readonly Type.Any[]>
+                ? ValueWithin<G, Ts[number], Path>
+                : T extends Type.Unknown
+                  ? Value.Any<G>
+                  : never
+              : never);
 
 /**
  * Shorthand accepted by grammar `G` for the HashQL descriptor `T`.
  *
- * Accepts any leaf of `G` matching `T`, a record of matching field shorthand for a {@link Type.Struct}, and a positional array for a {@link Type.Tuple}. Where the grammar's {@link Grammar.Match | `Match`} is `"Subsumption"`, a {@link Type.Union} also accepts shorthand for any member type, and {@link Type.Unknown} accepts any shorthand of `G`. Lists, dictionaries and nominal ({@link Type.Opaque}) types have no plain-record or plain-array shorthand and require a matching handle leaf.
+ * Accepts any leaf of `G` matching `T`, a record of matching field shorthand for a {@link Type.Struct}, and a positional array for a {@link Type.Tuple}. Where the grammar's {@link Grammar.Match | `Match`} is `"Subsumption"`, a {@link Type.Union} also accepts shorthand for any member type, and {@link Type.Unknown} accepts any shorthand of `G`. Lists, dictionaries and nominal ({@link Type.Opaque}) types have no plain-record or plain-array shorthand and require a matching handle leaf. Where the grammar's {@link Grammar.Collections | `Collections`} is `true`, a {@link Type.List} also accepts a {@link @local/hashql#Value.List | `Value.List`} and a {@link Type.Dict} a {@link @local/hashql#Value.Dict | `Value.Dict`}, whose members are shorthand for the element types.
  *
  * For a tuple descriptor that contains itself, this type accepts any array at the position where the descriptor repeats. {@link Value.Exact} still checks that position.
  *
@@ -282,16 +301,29 @@ type MatchesAlternative<G extends Grammar, T extends Type.Any, V, Path> =
       : Subsumes<G, T, V, Path>
     : [T] extends [Type.Union.Any | Type.Unknown]
       ? Subsumes<G, T, V, Path>
-      : // oxlint-disable-next-line typescript/no-restricted-types -- an array of any elements, each matched on its own
-        V extends readonly unknown[]
-        ? [T] extends [Type.Tuple.Any]
-          ? MatchesPositions<G, T["fields"], V, Path>
+      : V extends $Value.List<infer M>
+        ? [T] extends [Type.List<infer U>]
+          ? MatchesAll<G, U, M, Path>
           : false
-        : V extends HostObject
-          ? [T] extends [Type.Struct<infer F>]
-            ? MatchesFields<G, F, V, Path>
+        : V extends $Value.Dict<infer HK, infer HV>
+          ? [T] extends [Type.Dict<infer K, infer U>]
+            ? [MatchesAll<G, K, HK, Path>, MatchesAll<G, U, HV, Path>] extends [
+                true,
+                true,
+              ]
+              ? true
+              : false
             : false
-          : false;
+          : // oxlint-disable-next-line typescript/no-restricted-types -- an array of any elements, each matched on its own
+            V extends readonly unknown[]
+            ? [T] extends [Type.Tuple.Any]
+              ? MatchesPositions<G, T["fields"], V, Path>
+              : false
+            : V extends HostObject
+              ? [T] extends [Type.Struct<infer F>]
+                ? MatchesFields<G, F, V, Path>
+                : false
+              : false;
 
 type OpenArray<G extends Grammar, V, Path> = [Value.Any<G>] extends [V]
   ? false
@@ -299,16 +331,24 @@ type OpenArray<G extends Grammar, V, Path> = [Value.Any<G>] extends [V]
     ? false
     : [Entered<V>] extends [Path]
       ? false
-      : // oxlint-disable-next-line typescript/no-restricted-types -- an array of any elements, each checked on its own
-        V extends readonly unknown[]
-        ? number extends V["length"]
-          ? true
-          : OpenArrays<G, V, Path | Entered<V>>[number]
-        : V extends HostObject
-          ? {
-              readonly [K in keyof V]: OpenArray<G, V[K], Path | Entered<V>>;
-            }[keyof V]
-          : false;
+      : V extends $Value.List<infer M>
+        ? OpenArray<G, M, Path | Entered<V>>
+        : V extends $Value.Dict<infer HK, infer HV>
+          ? OpenArray<G, HK | HV, Path | Entered<V>>
+          : // oxlint-disable-next-line typescript/no-restricted-types -- an array of any elements, each checked on its own
+            V extends readonly unknown[]
+            ? number extends V["length"]
+              ? true
+              : OpenArrays<G, V, Path | Entered<V>>[number]
+            : V extends HostObject
+              ? {
+                  readonly [K in keyof V]: OpenArray<
+                    G,
+                    V[K],
+                    Path | Entered<V>
+                  >;
+                }[keyof V]
+              : false;
 
 // oxlint-disable-next-line typescript/no-restricted-types -- an array of any elements, each checked on its own
 type OpenArrays<G extends Grammar, V extends readonly unknown[], Path> = {
@@ -328,54 +368,68 @@ type RequirementsWithin<G extends Grammar, V, Path> = [Value.Any<G>] extends [V]
   ? Inputs.Erased
   : Inputs.Conservative<RequirementAlternatives<G, V, Path>>;
 
+type MemberRequirements<G extends Grammar, M, Path> = [M] extends [never]
+  ? Inputs.Empty
+  : Inputs.Conservative<RequirementsWithin<G, M, Path>>;
+
 type RequirementAlternatives<G extends Grammar, V, Path> =
   V extends Leaf<G>
     ? Kind<G, "Inputs", Type.Any, V>
     : [Entered<V>] extends [Path]
       ? Inputs.Empty
-      : V extends readonly [infer Head, ...infer Tail]
-        ? Inputs.Conservative<
-            Inputs.Merge<
-              RequirementsWithin<G, Head, Path | Entered<V>>,
-              RequirementsWithin<G, Tail, Path | Entered<V>>
-            >
-          >
-        : V extends readonly (infer M)[]
-          ? [M] extends [never]
-            ? Inputs.Empty
-            : Inputs.Conservative<RequirementsWithin<G, M, Path | Entered<V>>>
-          : V extends HostObject
-            ? [keyof V] extends [never]
-              ? Inputs.Empty
-              : Inputs.Conservative<
-                  {
-                    [K in keyof V]: RequirementsWithin<
-                      G,
-                      Bounded<G, V[K]>,
-                      Path | Entered<V>
-                    >;
-                  }[keyof V]
+      : V extends $Value.List<infer M>
+        ? MemberRequirements<G, M, Path | Entered<V>>
+        : V extends $Value.Dict<infer HK, infer HV>
+          ? MemberRequirements<G, HK | HV, Path | Entered<V>>
+          : V extends readonly [infer Head, ...infer Tail]
+            ? Inputs.Conservative<
+                Inputs.Merge<
+                  RequirementsWithin<G, Head, Path | Entered<V>>,
+                  RequirementsWithin<G, Tail, Path | Entered<V>>
                 >
-            : Inputs.Empty;
+              >
+            : V extends readonly (infer M)[]
+              ? MemberRequirements<G, M, Path | Entered<V>>
+              : V extends HostObject
+                ? [keyof V] extends [never]
+                  ? Inputs.Empty
+                  : Inputs.Conservative<
+                      {
+                        [K in keyof V]: RequirementsWithin<
+                          G,
+                          Bounded<G, V[K]>,
+                          Path | Entered<V>
+                        >;
+                      }[keyof V]
+                    >
+                : Inputs.Empty;
 
 export declare namespace Value {
   /** Any shorthand accepted by grammar `G`: a leaf, or leaves nested recursively in arrays and field records. */
-  export type Any<G extends Grammar> = Leaf<G> | readonly Any<G>[] | Fields<G>;
+  export type Any<G extends Grammar> =
+    | Leaf<G>
+    | readonly Any<G>[]
+    | Fields<G>
+    | Collection<G, AnyList<G> | AnyDict<G>>;
 
   /**
    * Infers the HashQL type descriptor of shorthand `V` in grammar `G` without widening.
    *
-   * Arrays infer positional {@link Type.Tuple} descriptors and records infer {@link Type.Struct} descriptors. Distributes over TypeScript unions, keeping every host-side alternative's descriptor.
+   * Arrays infer positional {@link Type.Tuple} descriptors and records infer {@link Type.Struct} descriptors. A {@link @local/hashql#Value.List | `Value.List`} infers a {@link Type.List} and a {@link @local/hashql#Value.Dict | `Value.Dict`} a {@link Type.Dict}, each from the type of its members. Distributes over TypeScript unions, keeping every host-side alternative's descriptor.
    */
   export type Type<G extends Grammar, V> =
     V extends Leaf<G>
       ? Kind<G, "Type", Type.Any, V>
-      : // oxlint-disable-next-line typescript/no-restricted-types -- an array of any elements, each typed on its own
-        V extends readonly unknown[]
-        ? { readonly _tag: "Tuple"; readonly fields: PositionTypes<G, V> }
-        : V extends HostObject
-          ? Type.Struct<{ readonly [K in keyof V]: Type<G, V[K]> }>
-          : never;
+      : V extends $Value.List<infer M>
+        ? Type.List<Type<G, M>>
+        : V extends $Value.Dict<infer HK, infer HV>
+          ? Type.Dict<Type<G, HK>, Type<G, HV>>
+          : // oxlint-disable-next-line typescript/no-restricted-types -- an array of any elements, each typed on its own
+            V extends readonly unknown[]
+            ? { readonly _tag: "Tuple"; readonly fields: PositionTypes<G, V> }
+            : V extends HostObject
+              ? Type.Struct<{ readonly [K in keyof V]: Type<G, V[K]> }>
+              : never;
 
   /**
    * Constrains `V` to match `T` without dropping extra struct fields or widening tuple positions.
@@ -391,7 +445,7 @@ export declare namespace Value {
   /**
    * Constrains `V` so every array in it has a statically known length.
    *
-   * Tuple descriptors record one type per position, so an open-ended array such as `readonly string[]` has no positional descriptor. Evaluates to `unknown` (leaving an intersection `V & FixedLength<G, V>` unchanged) when every array at any depth and in every union arm is a fixed-length tuple, and to `never` otherwise. Passes for the erased {@link Any}, whose array shapes are statically unknown.
+   * Tuple descriptors record one type per position, so an open-ended array such as `readonly string[]` has no positional descriptor. A {@link @local/hashql#Value.List | `Value.List`} or a {@link @local/hashql#Value.Dict | `Value.Dict`} holds any number of members, each of which has to pass. Evaluates to `unknown` (leaving an intersection `V & FixedLength<G, V>` unchanged) when every array at any depth and in every union arm is a fixed-length tuple, and to `never` otherwise. Passes for the erased {@link Any}, whose array shapes are statically unknown.
    */
   export type FixedLength<G extends Grammar, V> = [
     OpenArray<G, V, never>,
@@ -530,7 +584,7 @@ export interface Vocabulary<G extends Grammar> {
   /**
    * Recognizes host values that match the recursive shape of grammar `G`'s shorthand.
    *
-   * Traverses enumerable own string-keyed properties of arrays and plain records (`Object.prototype` or `null` prototype), testing each leaf against grammar `G`'s leaf predicate. Rejects other host instances such as `Map`, `Set` or `Date`, and an array or record that contains itself. Does not validate struct field names, stored handle syntax or non-finite numbers. Those failures appear when lowering.
+   * Traverses enumerable own string-keyed properties of arrays and plain records (`Object.prototype` or `null` prototype), testing each leaf against grammar `G`'s leaf predicate. Where the grammar's {@link Grammar.Collections | `Collections`} is `true`, it also traverses the members of a {@link @local/hashql#Value.List | `Value.List`} and the keys and values of a {@link @local/hashql#Value.Dict | `Value.Dict`}. Rejects other host instances such as `Map`, `Set` or `Date`, and an array or record that contains itself. Does not validate struct field names, stored handle syntax or non-finite numbers. Those failures appear when lowering.
    */
   // oxlint-disable-next-line typescript/no-restricted-types -- the guard accepts unchecked host values
   readonly isValue: (value: unknown) => value is Value.Any<G>;

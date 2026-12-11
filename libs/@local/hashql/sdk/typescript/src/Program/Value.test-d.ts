@@ -5,6 +5,7 @@
  */
 import { describe, expectTypeOf, test } from "vitest";
 
+import * as $Value from "../Value.js";
 import * as Expression from "./Expression.js";
 import { program } from "./index.js";
 import * as Prelude from "./Prelude.js";
@@ -13,6 +14,7 @@ import * as Value from "./Value.js";
 import type * as Type from "../Type.js";
 import type { Program } from "./index.js";
 import type * as Semantic from "./PreludeTypes.js";
+import type * as Structural from "./Structural.js";
 
 const { List, Uuid } = Prelude.builtin.types;
 
@@ -174,6 +176,144 @@ describe("host", () => {
     ).toEqualTypeOf<Value.Value<Type.Unknown>>();
   });
 
+  test("host_collections", () => {
+    type Tags = Type.List<Type.PrimitiveString>;
+    type Mixed = Type.List<
+      Type.Union<[Type.PrimitiveInteger, Type.PrimitiveString]>
+    >;
+    type Scores = Type.Dict<
+      Type.Struct<{ readonly left: Type.PrimitiveInteger }>,
+      Type.Union<[Type.PrimitiveBoolean, Type.PrimitiveNull]>
+    >;
+    type Rows = Type.List<Type.Tuple<[Type.PrimitiveInteger, Tags]>>;
+
+    // What a program of each type evaluates to is a value of that type.
+    expectTypeOf<
+      Value.Structural.Value.Exact<Tags, $Value.Value<Tags>>
+    >().toEqualTypeOf<$Value.List<string>>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Mixed, $Value.Value<Mixed>>
+    >().toEqualTypeOf<$Value.List<bigint | string>>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Scores, $Value.Value<Scores>>
+    >().toEqualTypeOf<$Value.Value<Scores>>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Rows, $Value.Value<Rows>>
+    >().toEqualTypeOf<$Value.Value<Rows>>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Type.List<Type.Unknown>, $Value.List<bigint>>
+    >().toEqualTypeOf<$Value.List<bigint>>();
+
+    expectTypeOf<
+      Value.Structural.Value.Exact<Tags, $Value.List<bigint>>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<
+        Type.List<Named>,
+        $Value.List<{ readonly name: string; readonly extra: boolean }>
+      >
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<
+        Scores,
+        $Value.Dict<{ readonly left: bigint }, string>
+      >
+    >().toEqualTypeOf<never>();
+    // The type grammar takes neither.
+    expectTypeOf<$Value.List<string>>().toExtend<Value.Structural.Value.Any>();
+    expectTypeOf<$Value.List<string>>().not.toExtend<Structural.Definition>();
+    // A record with the members of the class is a struct, and an array is a tuple.
+    expectTypeOf<
+      Value.Structural.Value.Exact<Tags, { readonly members: readonly ["a"] }>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Tags, readonly ["a"]>
+    >().toEqualTypeOf<never>();
+  });
+
+  test("host_collection_members", () => {
+    const tags = new $Value.List(["a"]);
+
+    expectTypeOf(Value.Structural.struct({ tags })).toEqualTypeOf<
+      Value.Value<
+        Type.Struct<{ readonly tags: Type.List<Type.PrimitiveString> }>
+      >
+    >();
+    expectTypeOf(Value.Structural.list(List(String), [tags])).toEqualTypeOf<
+      Value.Value<Type.List<Type.List<Type.PrimitiveString>>>
+    >();
+    // @ts-expect-error A member of a list is a tuple of a fixed length.
+    Value.Structural.struct({ rows: new $Value.List<string[]>([]) });
+  });
+
+  test("host_opaque", () => {
+    type Id = $Value.Opaque<"::core::uuid::Uuid", string>;
+
+    expectTypeOf<
+      Value.Structural.Value.Exact<Semantic.Uuid, Id>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Type.Unknown, Id>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Type.Unknown, $Value.List<Id>>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<
+        Type.Unknown,
+        $Value.Dict<string, readonly [Id]>
+      >
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Type.Unknown, { readonly id: Id }>
+    >().toEqualTypeOf<never>();
+  });
+
+  test("host_pointer", () => {
+    type Identity = Type.Function<[Type.PrimitiveString], Type.PrimitiveString>;
+
+    expectTypeOf<
+      Value.Structural.Value.Exact<Identity, $Value.Value<Identity>>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Type.Unknown, $Value.Pointer>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<
+        Type.Unknown,
+        $Value.List<readonly [$Value.Pointer, null]>
+      >
+    >().toEqualTypeOf<never>();
+  });
+
+  test("recursive_host_collections", () => {
+    interface Tree {
+      readonly _tag: "Struct";
+      readonly fields: {
+        readonly label: Type.PrimitiveString;
+        readonly children: Type.List<Tree>;
+      };
+    }
+    interface Labelled {
+      readonly label: string;
+      readonly children: $Value.List<Labelled>;
+    }
+    interface Numbered {
+      readonly label: bigint;
+      readonly children: $Value.List<Numbered>;
+    }
+
+    expectTypeOf<
+      Value.Structural.Value.Exact<Tree, $Value.Value<Tree>>
+    >().toEqualTypeOf<$Value.Value<Tree>>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Tree, Labelled>
+    >().toEqualTypeOf<Labelled>();
+    expectTypeOf<
+      Value.Structural.Value.Exact<Tree, Numbered>
+    >().toEqualTypeOf<never>();
+  });
+
   test("annotation", () => {
     expectTypeOf(
       Value.Structural.struct({ count: 1n }, { count: Number }),
@@ -281,6 +421,18 @@ describe("inputs", () => {
     Value.inputs(query, { tags: strings });
   });
 
+  test("host_list_input", () => {
+    expectTypeOf(
+      Value.inputs(query, { tags: new $Value.List(["a"]) }),
+    ).toBeObject();
+    expectTypeOf(
+      // @ts-expect-error `tags` is a list of strings.
+      Value.inputs(query, { tags: new $Value.List([1n]) }),
+    ).toBeObject();
+    // @ts-expect-error A list is no array.
+    expectTypeOf(Value.inputs(query, { tags: ["a"] })).toBeObject();
+  });
+
   test("opaque_input", () => {
     const lookup = program(Expression.input("id", Uuid));
     expectTypeOf<Value.Inputs<Program.Inputs<typeof lookup>>>().toEqualTypeOf<{
@@ -288,5 +440,9 @@ describe("inputs", () => {
     }>();
     // @ts-expect-error No host value fits an opaque type.
     Value.inputs(lookup, { id: "00000000-0000-0000-0000-000000000000" });
+    Value.inputs(lookup, {
+      // @ts-expect-error What a program evaluates an opaque type to is no input.
+      id: new $Value.Opaque("::core::uuid::Uuid", "00000000"),
+    });
   });
 });
