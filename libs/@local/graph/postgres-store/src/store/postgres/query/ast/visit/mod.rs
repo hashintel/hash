@@ -7,6 +7,9 @@
 //! - [`Visitor`] inspects AST nodes by shared reference without allocating or cloning.
 //! - [`VisitorMut`] rewrites AST nodes in place by mutable reference.
 //!
+//! For structural rewrites that consume an [`Expression`] by value and assemble replacement nodes,
+//! see [`Fold`] and [`InfallibleFold`].
+//!
 //! Each `visit_*` method delegates to its companion `walk_*` helper by default, visiting children
 //! in the exact left-to-right order and short-circuiting through [`Try`] as soon as a step returns
 //! a residual.
@@ -33,18 +36,19 @@
 //!   shadow outer `WITH` and `FROM` bindings.
 //!
 //! [`Alias`]: crate::store::postgres::query::Alias
+//! [`Expression`]: super::Expression
 //! [`Expression::Exists`]: super::Expression::Exists
 //! [`Expression::Parameter`]: super::Expression::Parameter
 //! [`Expression::Select`]: super::Expression::Select
 //! [`Expression::visit`]: super::Expression::visit
 //! [`Expression::visit_mut`]: super::Expression::visit_mut
+//! [`Fold`]: super::Fold
 //! [`FromItem`]: super::FromItem
 //! [`FromItem::Subquery`]: super::FromItem::Subquery
 //! [`SelectClause::SetOperation`]: super::SelectClause::SetOperation
 //! [`SelectCompiler`]: crate::store::postgres::query::SelectCompiler
 //! [`SelectStatement`]: super::SelectStatement
 //! [`SimpleSelect`]: super::SimpleSelect
-//! [`Transpile`]: crate::store::postgres::query::Transpile
 //! [`Try`]: core::ops::Try
 
 pub mod r#mut;

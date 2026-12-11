@@ -10,6 +10,7 @@ mod assembly;
 mod clause;
 mod column_reference;
 mod expression;
+pub mod fold;
 mod identifier;
 mod non_empty;
 mod parameter;
@@ -31,6 +32,7 @@ pub use self::{
         BinaryExpression, BinaryOperator, Constant, EqualityOperator, Expression, Function,
         UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, WindowDefinition,
     },
+    fold::Fold,
     identifier::Identifier,
     non_empty::{EmptyVecError, NonEmptyVec},
     parameter::{ParameterIndex, ZeroParameterIndexError},
