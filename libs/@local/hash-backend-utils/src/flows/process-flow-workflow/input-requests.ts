@@ -1,12 +1,18 @@
 import {
+  condition,
   proxyActivities,
   proxySinks,
   setHandler,
+  upsertMemo,
   workflowInfo,
 } from "@temporalio/workflow";
 
-import { getAcceptedDecision } from "@local/hash-isomorphic-utils/flows/decision-request";
+import {
+  getAcceptedDecision,
+  getDecisionOutputs,
+} from "@local/hash-isomorphic-utils/flows/decision-request";
 import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/signals";
+import { StatusCode } from "@local/status";
 
 import {
   externalInputRequestSignal,
@@ -17,10 +23,13 @@ import type { SentrySinks } from "../../temporal/sinks/sentry.js";
 import type { createCommonFlowActivities } from "./common-activities.js";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type {
+  ClosedInputRequest,
   ExternalInputRequest,
   ExternalInputRequestSignal,
   ExternalInputResponseSignal,
+  StepOutput,
 } from "@local/hash-isomorphic-utils/flows/types";
+import type { Status } from "@local/status";
 
 const sinks = proxySinks<SentrySinks>();
 
@@ -57,8 +66,11 @@ export const setInputRequestHandlers = ({
       request: ExternalInputRequestSignal;
       raisedAt: string;
       response?: ExternalInputResponseSignal;
+      /** Set once the run stops waiting for an answer it didn't get, after which it takes none. */
+      closed?: ClosedInputRequest;
     }
   >();
+  const closedInputRequests: ClosedInputRequest[] = [];
 
   let savingOpenInputRequests = Promise.resolve();
   let openInputRequestsSaveQueued = false;
@@ -80,7 +92,7 @@ export const setInputRequestHandlers = ({
       const openInputRequests: ExternalInputRequest[] = [
         ...externalInputRequestsById.values(),
       ]
-        .filter(({ response }) => !response)
+        .filter(({ response, closed }) => !response && !closed)
         .map(({ request, raisedAt }) => ({ ...request, raisedAt }))
         .reverse();
 
@@ -137,10 +149,14 @@ export const setInputRequestHandlers = ({
         return;
       }
 
-      /* A decision keeps the first answer it accepts, and ignores every other. */
+      /*
+       * A decision keeps the first answer it accepts, and ignores every other, as well as any once the run has stopped
+       * waiting for one.
+       */
       if (
         inputRequestRecord.request.type === "decision" &&
         (inputRequestRecord.response ||
+          inputRequestRecord.closed ||
           !getAcceptedDecision(inputRequestRecord.request, response))
       ) {
         return;
@@ -169,4 +185,92 @@ export const setInputRequestHandlers = ({
 
     return inputRequestRecord.response ?? null;
   });
+
+  /** Stops waiting for an answer to a request that hasn't had one, and records that in the run's memo. */
+  const closeRequest = (
+    requestId: string,
+    reason: ClosedInputRequest["reason"],
+  ) => {
+    const inputRequestRecord = externalInputRequestsById.get(requestId);
+
+    if (
+      !inputRequestRecord ||
+      inputRequestRecord.response ||
+      inputRequestRecord.closed
+    ) {
+      return;
+    }
+
+    inputRequestRecord.closed = {
+      requestId,
+      stepId: inputRequestRecord.request.stepId,
+      reason,
+      closedAt: new Date().toISOString(),
+    };
+    closedInputRequests.push(inputRequestRecord.closed);
+    upsertMemo({ closedInputRequests });
+    saveOpenInputRequests();
+  };
+
+  return {
+    /**
+     * The outputs of a step whose activity raised a `decision` request with the step run's id (see
+     * `ActionDefinition.awaitsDecision`), once the request takes an answer, or a failure if it expires first.
+     *
+     * It waits on a timer in the workflow rather than in an activity, so a wait of days holds no worker and survives
+     * workers restarting. A run that's cancelled while it waits rejects.
+     */
+    waitForDecision: async ({
+      stepRunId,
+      expiredMessage,
+    }: {
+      stepRunId: string;
+      expiredMessage: string;
+    }): Promise<Status<{ outputs: StepOutput[] }>> => {
+      const inputRequestRecord = externalInputRequestsById.get(stepRunId);
+
+      if (inputRequestRecord?.request.type !== "decision") {
+        return {
+          code: StatusCode.Internal,
+          message: `The step raised no decision request ${stepRunId}`,
+          contents: [],
+        };
+      }
+
+      const { request } = inputRequestRecord;
+      const answered = () => inputRequestRecord.response !== undefined;
+      const expiresAt =
+        request.expiresAt === undefined
+          ? undefined
+          : Date.parse(request.expiresAt);
+
+      if (expiresAt === undefined) {
+        await condition(answered);
+      } else if (!answered() && expiresAt > Date.now()) {
+        /* Only for a time still to come: `condition` takes a timeout of 0 to mean none. */
+        await condition(answered, expiresAt - Date.now());
+      }
+
+      /* An answer that arrives with the timer is applied before this resumes, and counts. */
+      const { response } = inputRequestRecord;
+
+      if (response?.type !== "decision") {
+        closeRequest(stepRunId, "expired");
+
+        return {
+          code: StatusCode.DeadlineExceeded,
+          message: expiredMessage,
+          contents: [],
+        };
+      }
+
+      return {
+        code: StatusCode.Ok,
+        contents: [{ outputs: getDecisionOutputs(request, response) }],
+      };
+    },
+    closeRequest,
+  };
 };
+
+export type InputRequests = ReturnType<typeof setInputRequestHandlers>;

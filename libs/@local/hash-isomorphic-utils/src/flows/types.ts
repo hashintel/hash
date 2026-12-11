@@ -1322,6 +1322,17 @@ export type SkippedStep = {
 };
 
 /**
+ * An input request the run stopped waiting for without an answer: it expired, or its step failed. Nothing signals
+ * that, so the engine records the requests it closed in the run's Temporal memo, under `closedInputRequests`.
+ */
+export type ClosedInputRequest = {
+  requestId: string;
+  stepId: string;
+  reason: "expired" | "stepFailed";
+  closedAt: string;
+};
+
+/**
  * A for-each step the engine fanned out into a run of its steps per item. Fanning out runs no activity, so the engine
  * records when it fanned out in the run's Temporal memo, under `startedForEachSteps`.
  */
