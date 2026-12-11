@@ -24,8 +24,10 @@ const users = vi.hoisted(() =>
   })),
 );
 
+const useUsers = vi.hoisted(() => vi.fn(() => ({ users, loading: false })));
+
 vi.mock("../../../../../../../components/hooks/use-users", () => ({
-  useUsers: () => ({ users, loading: false }),
+  useUsers,
 }));
 
 afterEach(cleanup);
@@ -50,6 +52,20 @@ const renderPeople = (ids: string[]) => {
   );
   return editor;
 };
+
+it("keeps saved reviewers while the cached directory is incomplete", () => {
+  useUsers.mockReturnValueOnce({ users: users.slice(0, 1), loading: true });
+  const ids = users.map(({ entity }) => entity.metadata.recordId.entityId);
+  const editor = renderPeople(ids);
+  expect(screen.getByPlaceholderText("Loading people…")).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(screen.queryByText("Clear people")).toBeNull();
+  expect(editor.getState().flowDefinition.steps[0]).toMatchObject({
+    inputs: { assignees: { payload: { value: ids } } },
+  });
+});
 
 it("distinguishes namesakes and removes only the person picked", () => {
   const ids = users.map(({ entity }) => entity.metadata.recordId.entityId);
