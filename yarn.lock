@@ -7021,6 +7021,7 @@ __metadata:
     "@pierre/highlights": "npm:0.6.0"
     "@testing-library/dom": "npm:10.4.2"
     "@testing-library/react": "npm:16.3.2"
+    "@testing-library/user-event": "npm:14.6.8"
     "@tsconfig/bases": "catalog:"
     "@types/node": "catalog:"
     "@types/react": "npm:19.3.0"
@@ -18019,7 +18020,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@testing-library/user-event@npm:^14.6.3":
+"@testing-library/user-event@npm:14.6.8, @testing-library/user-event@npm:^14.6.3":
   version: 14.6.8
   resolution: "@testing-library/user-event@npm:14.6.8"
   peerDependencies:
