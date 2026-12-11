@@ -123,6 +123,12 @@ pub(super) fn eval_origin_field(provenance: &Expression, key: &'static str) -> E
     provenance.clone().json_extract("origin").json_extract(key)
 }
 
+macro_rules! nz {
+    ($value:expr) => {
+        const { ::core::num::NonZero::new($value).unwrap() }
+    };
+}
+
 /// Splits a stored entity ID into the fields of an `EntityId`.
 ///
 /// The store writes `<web>~<uuid>`, followed by `~<draft>` when the ID names a draft. Subscripting
@@ -139,9 +145,9 @@ fn eval_entity_id<A: Allocator>(
     object(
         db,
         [
-            (sym::web_id, parts.clone().array_element(1)),
-            (sym::entity_uuid, parts.clone().array_element(2)),
-            (sym::draft_id, parts.array_element(3)),
+            (sym::web_id, parts.clone().array_element(nz!(1))),
+            (sym::entity_uuid, parts.clone().array_element(nz!(2))),
+            (sym::draft_id, parts.array_element(nz!(3))),
         ],
     )
 }

@@ -31,27 +31,12 @@ use core::marker::PhantomData;
 
 use tokio_postgres::types::ToSql;
 
+use super::ParameterIndex;
 use crate::store::postgres::query::{
     ColumnReference, Expression, FromItem, SelectExpression, SelectStatement, TableName,
     TableReference, Transpile as _,
     table::{Alias, DatabaseColumn, Table},
 };
-
-/// A `$n` parameter slot, created by binding its value.
-///
-/// Converts into [`Expression::Parameter`], which is the only way a statement cites it. Where
-/// the statement needs a type annotation for inference, cast the converted expression.
-#[derive(Debug, Copy, Clone)]
-pub struct Placeholder {
-    /// The 1-based parameter index.
-    index: usize,
-}
-
-impl From<Placeholder> for Expression {
-    fn from(placeholder: Placeholder) -> Self {
-        Self::Parameter(placeholder.index)
-    }
-}
 
 /// The parameter list of one statement under construction.
 ///
@@ -65,13 +50,12 @@ pub struct Binder<'params> {
 }
 
 impl<'params> Binder<'params> {
-    /// Binds `value` as the next parameter and returns its placeholder.
-    pub fn bind(&mut self, value: &'params (dyn ToSql + Sync)) -> Placeholder {
+    /// Binds `value` as the next parameter and returns its parameter index.
+    pub fn bind(&mut self, value: &'params (dyn ToSql + Sync)) -> ParameterIndex {
         self.parameters.push(value);
 
-        Placeholder {
-            index: self.parameters.len(),
-        }
+        ParameterIndex::new(self.parameters.len())
+            .unwrap_or_else(|| unreachable!("after a push the length is always non-zero"))
     }
 
     /// Returns the bound parameters, in placeholder order.

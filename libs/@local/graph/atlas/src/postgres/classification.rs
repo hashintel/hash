@@ -6,7 +6,7 @@
 //! answers against its requests.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Binder, BoundStatement, CommonTableExpression, Expression, FromItem, Placeholder,
+    Aliased, Binder, BoundStatement, CommonTableExpression, Expression, FromItem, ParameterIndex,
     SelectList, SelectStatement, SimpleSelect, Table, WithClause, table::EntityEdge,
 };
 use tokio_postgres::{Row, types::ToSql};
@@ -115,7 +115,7 @@ pub(crate) fn classification_statement<'params>(
     };
 
     // Joins one outgoing attachment edge by its kind, keeping identities without one.
-    let attachment_join = |edge: Aliased<EntityEdge>, kind: Placeholder| {
+    let attachment_join = |edge: Aliased<EntityEdge>, kind: ParameterIndex| {
         vec![
             edge.column(&EntityEdge::SourceWebId)
                 .equal(CorpusTable::Requests.column(Requests::WebId)),

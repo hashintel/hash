@@ -8,7 +8,7 @@
 //! snapshot or on a caller's own connection, and its own module doc names which.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, ColumnName, Correlation, Expression, FromItem, Function, Placeholder, PostgresType,
+    Aliased, ColumnName, Correlation, Expression, FromItem, Function, ParameterIndex, PostgresType,
     SelectExpression, SelectStatement, SimpleSelect, Table,
     table::{DatabaseColumn, EntityEditions, EntityTemporalMetadata},
 };
@@ -52,7 +52,10 @@ pub(crate) const REQUEST: Correlation<Request> = Correlation::new("request");
 /// ```sql
 /// unnest(<web_ids>::uuid[], <entity_uuids>::uuid[]) AS request(web_id, entity_uuid)
 /// ```
-pub(crate) fn request_pair(web_ids: Placeholder, entity_uuids: Placeholder) -> FromItem<'static> {
+pub(crate) fn request_pair(
+    web_ids: ParameterIndex,
+    entity_uuids: ParameterIndex,
+) -> FromItem<'static> {
     FromItem::function(Function::Unnest(vec![
         Expression::from(web_ids).cast(uuid_array()),
         Expression::from(entity_uuids).cast(uuid_array()),
@@ -100,8 +103,8 @@ pub(crate) fn request_arrays<I: Iterator<Item = ArchivedEntityId>>(
 /// ```
 pub(crate) fn requests(
     axes: Axes,
-    web_ids: Placeholder,
-    entity_uuids: Placeholder,
+    web_ids: ParameterIndex,
+    entity_uuids: ParameterIndex,
 ) -> SelectStatement {
     const META: Aliased<EntityTemporalMetadata> =
         Aliased::of(Table::EntityTemporalMetadata, "meta");

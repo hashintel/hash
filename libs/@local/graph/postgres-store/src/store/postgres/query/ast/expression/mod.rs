@@ -1,18 +1,22 @@
+use core::{
+    fmt::{self, Display, Formatter, Write as _},
+    num::NonZero,
+    ops::ControlFlow,
+};
+
+use hash_graph_store::filter::PathToken;
+
+use super::{
+    ColumnName, ColumnReference, ParameterIndex, TableReference, Visitor, VisitorMut, visit,
+};
+use crate::store::postgres::query::{SelectStatement, Transpile, postgres_type::PostgresType};
+
 mod binary;
 mod constant;
 mod function;
 mod unary;
 mod variadic;
 mod window;
-
-use core::{
-    fmt::{
-        Display, Formatter, Write as _, {self},
-    },
-    ops::ControlFlow,
-};
-
-use hash_graph_store::filter::PathToken;
 
 pub use self::{
     binary::{BinaryExpression, BinaryOperator},
@@ -22,8 +26,6 @@ pub use self::{
     variadic::{VariadicExpression, VariadicOperator},
     window::WindowDefinition,
 };
-use super::{ColumnName, ColumnReference, TableReference};
-use crate::store::postgres::query::{SelectStatement, Transpile, postgres_type::PostgresType};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum EqualityOperator {
@@ -40,7 +42,7 @@ pub enum EqualityOperator {
 pub enum Expression {
     ColumnReference(ColumnReference<'static>),
     /// A parameter are transpiled as a placeholder, e.g. `$1`, in order to prevent SQL injection.
-    Parameter(usize),
+    Parameter(ParameterIndex),
     /// [`Constant`]s are directly transpiled into the SQL query. Caution has to be taken to
     /// prevent SQL injection and no user input should ever be used as a [`Constant`].
     Constant(Constant),
@@ -73,7 +75,7 @@ pub enum Expression {
     /// Transpiles to `(<expr>)[<index>]` in PostgreSQL.
     ArrayElement {
         expr: Box<Self>,
-        index: usize,
+        index: NonZero<usize>,
     },
     /// 1-based array slice access, both bounds inclusive.
     ///
@@ -534,7 +536,7 @@ impl Expression {
     }
 
     #[must_use]
-    pub fn array_element(self, index: usize) -> Self {
+    pub fn array_element(self, index: NonZero<usize>) -> Self {
         Self::ArrayElement {
             expr: Box::new(self),
             index,
@@ -560,166 +562,65 @@ impl From<Constant> for Expression {
     }
 }
 
-/// Expression-tree traversal.
+/// Expression-local closure traversal.
 ///
-/// Both visitors run in pre-order (the expression itself before its children) and do not descend
-/// into [`Expression::Select`] or [`Expression::Exists`] subqueries. Statement-level structures
-/// own their traversal. A visitor with no answer for the tables hiding inside a subquery matches
-/// on either variant and breaks.
+/// [`visit`](Self::visit) and [`visit_mut`](Self::visit_mut) run in pre-order (visiting an
+/// expression before its children) and stop at [`Expression::Select`] and [`Expression::Exists`]
+/// subquery boundaries. A caller with no answer for tables inside a subquery matches on either
+/// variant and returns [`ControlFlow::Break`]. For traversal that crosses into subqueries and
+/// statement clauses, implement [`Visitor`] or [`VisitorMut`].
 impl Expression {
-    /// Calls `visitor` for this expression and every nested sub-expression, stopping at the first
-    /// [`ControlFlow::Break`].
+    /// Visits this expression and nested sub-expressions in pre-order, stopping at subqueries.
     pub fn visit<B>(&self, visitor: &mut impl FnMut(&Self) -> ControlFlow<B>) -> ControlFlow<B> {
-        visitor(self)?;
-        self.for_each_child(&mut |child| child.visit(visitor))
+        struct ClosureVisitor<'visitor, F> {
+            callback: &'visitor mut F,
+        }
+
+        impl<B, F> Visitor<'_> for ClosureVisitor<'_, F>
+        where
+            F: FnMut(&Expression) -> ControlFlow<B>,
+        {
+            type Result = ControlFlow<B>;
+
+            fn visit_expression(&mut self, expression: &Expression) -> Self::Result {
+                (self.callback)(expression)?;
+                visit::r#ref::walk_expression(self, expression)
+            }
+
+            fn visit_select_statement(&mut self, _select: &SelectStatement) -> Self::Result {
+                ControlFlow::Continue(())
+            }
+        }
+
+        ClosureVisitor { callback: visitor }.visit_expression(self)
     }
 
-    /// Calls `visitor` mutably for this expression and every nested sub-expression, stopping at
-    /// the first [`ControlFlow::Break`].
+    /// Visits this expression and nested sub-expressions mutably, stopping at subqueries.
     pub fn visit_mut<B>(
         &mut self,
         visitor: &mut impl FnMut(&mut Self) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
-        visitor(self)?;
-        self.for_each_child_mut(&mut |child| child.visit_mut(visitor))
-    }
+        struct ClosureVisitorMut<'visitor, F> {
+            callback: &'visitor mut F,
+        }
 
-    fn for_each_child<B>(
-        &self,
-        visitor: &mut impl FnMut(&Self) -> ControlFlow<B>,
-    ) -> ControlFlow<B> {
-        match self {
-            Self::ColumnReference(_)
-            | Self::Parameter(_)
-            | Self::Constant(_)
-            | Self::Select(_)
-            | Self::Exists(_) => ControlFlow::Continue(()),
-            Self::Function(function) => function.for_each_child(visitor),
-            Self::ArraySlice { expr, lower, upper } => {
-                visitor(expr)?;
-                visitor(lower)?;
-                visitor(upper)
+        impl<B, F> VisitorMut for ClosureVisitorMut<'_, F>
+        where
+            F: FnMut(&mut Expression) -> ControlFlow<B>,
+        {
+            type Result = ControlFlow<B>;
+
+            fn visit_expression(&mut self, expression: &mut Expression) -> Self::Result {
+                (self.callback)(expression)?;
+                visit::r#mut::walk_expression(self, expression)
             }
-            Self::Window(expr, window) => {
-                visitor(expr)?;
-                for partition in window.partition_by.iter().flatten() {
-                    visitor(partition)?;
-                }
-                if let Some(order_by) = &window.order_by {
-                    order_by.for_each_child(visitor)?;
-                }
+
+            fn visit_select_statement(&mut self, _select: &mut SelectStatement) -> Self::Result {
                 ControlFlow::Continue(())
-            }
-            Self::Cast(expr, _)
-            | Self::FieldAccess { expr, .. }
-            | Self::ArrayElement { expr, .. }
-            | Self::Grouped(expr) => visitor(expr),
-            Self::Row(exprs) => {
-                for expr in exprs {
-                    visitor(expr)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::CaseWhen {
-                conditions,
-                else_result,
-            } => {
-                for (condition, result) in conditions {
-                    visitor(condition)?;
-                    visitor(result)?;
-                }
-                if let Some(else_result) = else_result {
-                    visitor(else_result)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::Unary(unary) => visitor(&unary.expr),
-            Self::Binary(binary) => {
-                visitor(&binary.left)?;
-                visitor(&binary.right)
-            }
-            Self::Variadic(variadic) => {
-                for expr in &variadic.exprs {
-                    visitor(expr)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::StartsWith(lhs, rhs)
-            | Self::EndsWith(lhs, rhs)
-            | Self::ContainsSegment(lhs, rhs) => {
-                visitor(lhs)?;
-                visitor(rhs)
             }
         }
-    }
 
-    fn for_each_child_mut<B>(
-        &mut self,
-        visitor: &mut impl FnMut(&mut Self) -> ControlFlow<B>,
-    ) -> ControlFlow<B> {
-        match self {
-            Self::ColumnReference(_)
-            | Self::Parameter(_)
-            | Self::Constant(_)
-            | Self::Select(_)
-            | Self::Exists(_) => ControlFlow::Continue(()),
-            Self::Function(function) => function.for_each_child_mut(visitor),
-            Self::ArraySlice { expr, lower, upper } => {
-                visitor(expr)?;
-                visitor(lower)?;
-                visitor(upper)
-            }
-            Self::Window(expr, window) => {
-                visitor(expr)?;
-                for partition in window.partition_by.iter_mut().flat_map(|list| &mut **list) {
-                    visitor(partition)?;
-                }
-                if let Some(order_by) = &mut window.order_by {
-                    order_by.for_each_child_mut(visitor)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::Cast(expr, _)
-            | Self::FieldAccess { expr, .. }
-            | Self::ArrayElement { expr, .. }
-            | Self::Grouped(expr) => visitor(expr),
-            Self::Row(exprs) => {
-                for expr in exprs {
-                    visitor(expr)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::CaseWhen {
-                conditions,
-                else_result,
-            } => {
-                for (condition, result) in conditions {
-                    visitor(condition)?;
-                    visitor(result)?;
-                }
-                if let Some(else_result) = else_result {
-                    visitor(else_result)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::Unary(unary) => visitor(&mut unary.expr),
-            Self::Binary(binary) => {
-                visitor(&mut binary.left)?;
-                visitor(&mut binary.right)
-            }
-            Self::Variadic(variadic) => {
-                for expr in &mut variadic.exprs {
-                    visitor(expr)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::StartsWith(lhs, rhs)
-            | Self::EndsWith(lhs, rhs)
-            | Self::ContainsSegment(lhs, rhs) => {
-                visitor(lhs)?;
-                visitor(rhs)
-            }
-        }
+        ClosureVisitorMut { callback: visitor }.visit_expression(self)
     }
 }
 
@@ -866,12 +767,24 @@ mod tests {
         test_helper::max_version_expression,
     };
 
+    macro_rules! param {
+        ($index:expr) => {
+            const { Expression::Parameter(ParameterIndex::from_usize(NonZero::new($index).unwrap())) }
+        };
+    }
+
+    macro_rules! nz {
+        ($index:expr) => {
+            const { NonZero::new($index).unwrap() }
+        };
+    }
+
     #[test]
     fn conjunction_folds_without_wrapping_lone_conditions() {
         assert_eq!(Expression::conjunction(vec![]), None);
         assert_eq!(Expression::disjunction(vec![]), None);
 
-        let condition = Expression::Parameter(1);
+        let condition = param!(1);
         assert_eq!(
             Expression::conjunction(vec![condition.clone()]),
             Some(condition.clone())
@@ -884,13 +797,13 @@ mod tests {
         );
 
         assert_eq!(
-            Expression::conjunction(vec![condition.clone(), Expression::Parameter(2)])
+            Expression::conjunction(vec![condition.clone(), param!(2)])
                 .expect("two conditions should fold to an `AND` expression")
                 .transpile_to_string(),
             "($1) AND ($2)"
         );
         assert_eq!(
-            Expression::disjunction(vec![condition, Expression::Parameter(2)])
+            Expression::disjunction(vec![condition, param!(2)])
                 .expect("two conditions should fold to an `OR` expression")
                 .transpile_to_string(),
             "(($1) OR ($2))"
@@ -936,9 +849,7 @@ mod tests {
         assert_eq!(
             Expression::Window(
                 Box::new(Expression::from(Function::RowNumber)),
-                WindowDefinition::builder()
-                    .partition_by(Expression::Parameter(1))
-                    .build(),
+                WindowDefinition::builder().partition_by(param!(1)).build(),
             )
             .transpile_to_string(),
             "row_number() OVER (PARTITION BY $1)"
@@ -949,12 +860,12 @@ mod tests {
     fn transpile_array_agg_with_ordering() {
         assert_eq!(
             Expression::from(Function::ArrayAgg {
-                expression: Box::new(Expression::Parameter(1)),
+                expression: Box::new(param!(1)),
                 order_by: Some(
                     OrderByClause::builder()
                         .sort_by(
                             SortBy::builder()
-                                .expression(Expression::Parameter(1))
+                                .expression(param!(1))
                                 .direction(SortDirection::Ascending),
                         )
                         .build(),
@@ -969,7 +880,7 @@ mod tests {
     fn transpile_array_agg_without_ordering() {
         assert_eq!(
             Expression::from(Function::ArrayAgg {
-                expression: Box::new(Expression::Parameter(1)),
+                expression: Box::new(param!(1)),
                 order_by: None,
             })
             .transpile_to_string(),
@@ -982,7 +893,7 @@ mod tests {
         assert_eq!(
             Expression::from(Function::L2Normalize(Box::new(Expression::from(
                 Function::Subvector {
-                    vector: Box::new(Expression::Parameter(1)),
+                    vector: Box::new(param!(1)),
                     start: 1,
                     count: 512,
                 }
@@ -998,17 +909,13 @@ mod tests {
     #[test]
     fn transpile_json_array_elements() {
         assert_eq!(
-            Expression::from(Function::JsonArrayElements(Box::new(
-                Expression::Parameter(1)
-            )))
-            .transpile_to_string(),
+            Expression::from(Function::JsonArrayElements(Box::new(param!(1))))
+                .transpile_to_string(),
             "jsonb_array_elements($1)"
         );
         assert_eq!(
-            Expression::from(Function::JsonArrayElementsText(Box::new(
-                Expression::Parameter(1)
-            )))
-            .transpile_to_string(),
+            Expression::from(Function::JsonArrayElementsText(Box::new(param!(1))))
+                .transpile_to_string(),
             "jsonb_array_elements_text($1)"
         );
     }
@@ -1016,8 +923,7 @@ mod tests {
     #[test]
     fn transpile_json_typeof() {
         assert_eq!(
-            Expression::from(Function::JsonTypeof(Box::new(Expression::Parameter(1))))
-                .transpile_to_string(),
+            Expression::from(Function::JsonTypeof(Box::new(param!(1)))).transpile_to_string(),
             "jsonb_typeof($1)"
         );
     }
@@ -1026,8 +932,8 @@ mod tests {
     fn transpile_json_path_query_array() {
         assert_eq!(
             Expression::from(Function::JsonPathQueryArray(
-                Box::new(Expression::Parameter(1)),
-                Box::new(Expression::Parameter(2)),
+                Box::new(param!(1)),
+                Box::new(param!(2)),
             ))
             .transpile_to_string(),
             "jsonb_path_query_array($1, $2)"
@@ -1038,8 +944,8 @@ mod tests {
     fn transpile_json_object_agg() {
         assert_eq!(
             Expression::from(Function::JsonObjectAgg {
-                key: Box::new(Expression::Parameter(1)),
-                value: Box::new(Expression::Parameter(2)),
+                key: Box::new(param!(1)),
+                value: Box::new(param!(2)),
             })
             .transpile_to_string(),
             "jsonb_object_agg($1, $2)"
@@ -1053,11 +959,8 @@ mod tests {
                 Box::new(Expression::from(Function::Count(None))),
                 WindowDefinition::builder()
                     .partition_by(
-                        NonEmptyVec::try_from(vec![
-                            Expression::Parameter(1),
-                            Expression::Parameter(2),
-                        ])
-                        .expect("the partition list is non-empty"),
+                        NonEmptyVec::try_from(vec![param!(1), param!(2),])
+                            .expect("the partition list is non-empty"),
                     )
                     .build(),
             )
@@ -1065,8 +968,7 @@ mod tests {
             "count(*) OVER (PARTITION BY $1, $2)"
         );
         assert_eq!(
-            Expression::from(Function::Count(Some(Box::new(Expression::Parameter(1)))))
-                .transpile_to_string(),
+            Expression::from(Function::Count(Some(Box::new(param!(1))))).transpile_to_string(),
             "count($1)"
         );
     }
@@ -1074,35 +976,33 @@ mod tests {
     #[test]
     fn transpile_text_functions() {
         assert_eq!(
-            Expression::from(Function::Ln(Box::new(Expression::Parameter(1))))
-                .transpile_to_string(),
+            Expression::from(Function::Ln(Box::new(param!(1)))).transpile_to_string(),
             "ln($1)"
         );
         assert_eq!(
-            Expression::from(Function::Md5(Box::new(Expression::Parameter(1))))
-                .transpile_to_string(),
+            Expression::from(Function::Md5(Box::new(param!(1)))).transpile_to_string(),
             "md5($1)"
         );
         assert_eq!(
             Expression::from(Function::CharLength(Box::new(Expression::from(
-                Function::Btrim(Box::new(Expression::Parameter(1)))
+                Function::Btrim(Box::new(param!(1)))
             ))))
             .transpile_to_string(),
             "char_length(btrim($1))"
         );
         assert_eq!(
             Expression::from(Function::ConcatWs {
-                separator: Box::new(Expression::Parameter(1)),
-                expressions: vec![Expression::Parameter(2), Expression::Parameter(3)],
+                separator: Box::new(param!(1)),
+                expressions: vec![param!(2), param!(3)],
             })
             .transpile_to_string(),
             "concat_ws($1, $2, $3)"
         );
         assert_eq!(
             Expression::from(Function::Substring {
-                string: Box::new(Expression::Parameter(1)),
+                string: Box::new(param!(1)),
                 start: Box::new(Expression::add(
-                    Expression::Parameter(2),
+                    param!(2),
                     Expression::Constant(Constant::U32(1)),
                 )),
             })
@@ -1111,19 +1011,19 @@ mod tests {
         );
         assert_eq!(
             Expression::from(Function::RegexpReplace {
-                string: Box::new(Expression::Parameter(1)),
-                pattern: Box::new(Expression::Parameter(2)),
-                replacement: Box::new(Expression::Parameter(3)),
+                string: Box::new(param!(1)),
+                pattern: Box::new(param!(2)),
+                replacement: Box::new(param!(3)),
             })
             .transpile_to_string(),
             "regexp_replace($1, $2, $3)"
         );
         assert_eq!(
             Expression::from(Function::StringToArray(
-                Box::new(Expression::Parameter(1)),
-                Box::new(Expression::Parameter(2)),
+                Box::new(param!(1)),
+                Box::new(param!(2)),
             ))
-            .array_element(3)
+            .array_element(nz!(3))
             .transpile_to_string(),
             "(string_to_array($1, $2))[3]"
         );
@@ -1132,8 +1032,7 @@ mod tests {
     #[test]
     fn transpile_regex_match() {
         assert_eq!(
-            Expression::regex_match(Expression::Parameter(1), Expression::Parameter(2))
-                .transpile_to_string(),
+            Expression::regex_match(param!(1), param!(2)).transpile_to_string(),
             "$1 ~ $2"
         );
     }
@@ -1142,9 +1041,9 @@ mod tests {
     fn transpile_array_slice() {
         assert_eq!(
             Expression::ArraySlice {
-                expr: Box::new(Expression::Parameter(1)),
+                expr: Box::new(param!(1)),
                 lower: Box::new(Expression::Constant(Constant::U32(1))),
-                upper: Box::new(Expression::Parameter(2)),
+                upper: Box::new(param!(2)),
             }
             .transpile_to_string(),
             "($1)[1:$2]"
@@ -1155,7 +1054,7 @@ mod tests {
     fn transpile_json_extract_keeps_jsonb() {
         assert_eq!(
             Expression::from(Function::JsonExtract(
-                Box::new(Expression::Parameter(1)),
+                Box::new(param!(1)),
                 PathToken::Field(Cow::Borrowed("allOf")),
             ))
             .transpile_to_string(),
@@ -1220,9 +1119,9 @@ mod tests {
     #[test]
     fn transpile_subtract() {
         let subtract_expr = Expression::subtract(
-            Expression::Parameter(1),
+            param!(1),
             Expression::Function(Function::ArrayLiteral {
-                elements: vec![Expression::Parameter(2), Expression::Parameter(3)],
+                elements: vec![param!(2), param!(3)],
                 element_type: PostgresType::Text,
             }),
         );
@@ -1236,11 +1135,11 @@ mod tests {
     fn transpile_concatenate() {
         let concat_expr = Expression::concatenate(vec![
             Expression::Function(Function::ArrayLiteral {
-                elements: vec![Expression::Parameter(1)],
+                elements: vec![param!(1)],
                 element_type: PostgresType::Text,
             }),
             Expression::Function(Function::ArrayLiteral {
-                elements: vec![Expression::Parameter(2)],
+                elements: vec![param!(2)],
                 element_type: PostgresType::Text,
             }),
         ]);
@@ -1279,8 +1178,7 @@ mod tests {
     #[test]
     fn transpile_json_agg() {
         assert_eq!(
-            Expression::Function(Function::JsonAgg(Box::new(Expression::Parameter(1))))
-                .transpile_to_string(),
+            Expression::Function(Function::JsonAgg(Box::new(param!(1)))).transpile_to_string(),
             "jsonb_agg($1)"
         );
     }
@@ -1288,12 +1186,8 @@ mod tests {
     #[test]
     fn transpile_unnest_multiple() {
         assert_eq!(
-            Expression::Function(Function::Unnest(vec![
-                Expression::Parameter(1),
-                Expression::Parameter(2),
-                Expression::Parameter(3),
-            ]))
-            .transpile_to_string(),
+            Expression::Function(Function::Unnest(vec![param!(1), param!(2), param!(3),]))
+                .transpile_to_string(),
             "UNNEST($1, $2, $3)"
         );
     }
@@ -1302,7 +1196,7 @@ mod tests {
     fn transpile_field_access() {
         assert_eq!(
             Expression::FieldAccess {
-                expr: Box::new(Expression::Parameter(1)),
+                expr: Box::new(param!(1)),
                 field: ColumnName::from(Identifier::from("filter")),
             }
             .transpile_to_string(),
@@ -1315,7 +1209,7 @@ mod tests {
         assert_eq!(
             Expression::Unary(UnaryExpression {
                 op: UnaryOperator::IsNotFalse,
-                expr: Box::new(Expression::Parameter(1)),
+                expr: Box::new(param!(1)),
             })
             .transpile_to_string(),
             "$1 IS NOT FALSE"
@@ -1325,27 +1219,19 @@ mod tests {
     #[test]
     fn transpile_cast_types() {
         assert_eq!(
-            Expression::Parameter(1)
-                .cast(PostgresType::JsonB)
-                .transpile_to_string(),
+            param!(1).cast(PostgresType::JsonB).transpile_to_string(),
             "($1::jsonb)"
         );
         assert_eq!(
-            Expression::Parameter(1)
-                .cast(PostgresType::Numeric)
-                .transpile_to_string(),
+            param!(1).cast(PostgresType::Numeric).transpile_to_string(),
             "($1::numeric)"
         );
         assert_eq!(
-            Expression::Parameter(1)
-                .cast(PostgresType::Int4)
-                .transpile_to_string(),
+            param!(1).cast(PostgresType::Int4).transpile_to_string(),
             "($1::int4)"
         );
         assert_eq!(
-            Expression::Parameter(1)
-                .cast(PostgresType::Int8)
-                .transpile_to_string(),
+            param!(1).cast(PostgresType::Int8).transpile_to_string(),
             "($1::int8)"
         );
     }
@@ -1379,12 +1265,12 @@ mod tests {
     fn transpile_row_constructor() {
         assert_eq!(Expression::Row(vec![]).transpile_to_string(), "ROW()");
         assert_eq!(
-            Expression::Row(vec![Expression::Parameter(1)]).transpile_to_string(),
+            Expression::Row(vec![param!(1)]).transpile_to_string(),
             "ROW($1)"
         );
         assert_eq!(
             Expression::Row(vec![
-                Expression::Parameter(1),
+                param!(1),
                 Expression::Constant(Constant::from(42_u32)),
             ])
             .transpile_to_string(),
