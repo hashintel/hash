@@ -319,7 +319,7 @@ const ledgerReviewControls = async () => {
     await page.getByText(commentReply, { exact: true }).waitFor();
     observed.chatAfterComment = {
       ...(await controls()),
-      draft: await composer.inputValue(),
+      draft: await composer.innerText(),
     };
     // Keyboard: arrow keys move between the tabs and select them.
     await chatTab.focus();
@@ -334,7 +334,7 @@ const ledgerReviewControls = async () => {
     await page.keyboard.press("ArrowLeft");
     observed.keyboardBack = {
       chatSelected: await chatTab.getAttribute("aria-selected"),
-      draft: await composer.inputValue(),
+      draft: await composer.innerText(),
     };
   } finally {
     process.stdout.write(`OBSERVED ${JSON.stringify(observed)}\n`);

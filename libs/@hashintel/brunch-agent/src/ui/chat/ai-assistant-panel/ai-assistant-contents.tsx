@@ -37,11 +37,13 @@ import { getInteractiveTool } from "./interactive-tools/registry";
 
 import type { PetrinautAiInputMode } from "../ai-assistant-composer-control";
 import type { PetrinautAiInteractiveTool } from "../ai-interactive-tool";
+import type { ComposerFieldHandle } from "../composer/rich-text-field";
 import type { PetrinautAiAssistant } from "../petrinaut";
 import type { AiExperimentState } from "./ai-assistant-contents/experiment-card";
 import type { OnInteractiveToolSubmit } from "./ai-assistant-contents/tool-list";
 import type { AiToolTarget } from "./tool-summaries";
 import type { PetrinautAiMessage } from "./types";
+import type { TriggerAdapter } from "@assistant-ui/react";
 
 export type { OnInteractiveToolSubmit };
 
@@ -49,7 +51,12 @@ type AiAssistantStatus = "submitted" | "streaming" | "ready" | "error";
 
 const EMPTY_INTERACTIVE_TOOLS: readonly PetrinautAiInteractiveTool[] = [];
 
-export type AiAssistantContentsProps = {
+export type AiAssistantContentsProps = Pick<
+  PetrinautAiAssistant,
+  "lookupEntities" | "requestDraftReadings"
+> & {
+  /** The composer's `$`: the net's named elements. */
+  netElements?: TriggerAdapter;
   additionalTab?: PetrinautAiAssistant["additionalTab"];
   headerActions?: PetrinautAiAssistant["headerActions"];
   actionsInputMode?: PetrinautAiAssistant["actionsInputMode"];
@@ -173,16 +180,20 @@ const DockedComposer = ({
   control,
   hint,
   inputRef,
-  isOpen,
   textEntry,
-}: {
+  netElements,
+  lookupEntities,
+  requestDraftReadings,
+}: Pick<
+  AiAssistantContentsProps,
+  "netElements" | "lookupEntities" | "requestDraftReadings"
+> & {
   messages: PetrinautAiMessage[];
   dockEnabled: boolean;
   onSendAnswer: (answer: string) => void;
   control?: ReactNode;
   hint?: string;
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-  isOpen: boolean;
+  inputRef: RefObject<ComposerFieldHandle | null>;
   textEntry: boolean;
 }) => {
   const aui = useAui();
@@ -202,8 +213,10 @@ const DockedComposer = ({
         control={control}
         hint={hint}
         inputRef={inputRef}
-        isOpen={isOpen}
         textEntry={textEntry}
+        netElements={netElements}
+        lookupEntities={lookupEntities}
+        requestDraftReadings={requestDraftReadings}
         takeover={
           answerDock && {
             onSubmit: answerDock.onSubmit,
@@ -275,6 +288,9 @@ export const AiAssistantContents = ({
   renderSystemMessage,
   sendCount,
   workingLabel,
+  netElements,
+  lookupEntities,
+  requestDraftReadings,
 }: AiAssistantContentsProps) => {
   const panelId = useId();
   const aiTabId = `${panelId}-ai`;
@@ -329,7 +345,7 @@ export const AiAssistantContents = ({
     notifications.add(errorNotification("AI assistant error", error.message));
   }, [notifications, error]);
 
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const inputRef = useRef<ComposerFieldHandle | null>(null);
 
   const showChips = !chipsDismissed && !reviewingHostTab;
   const suppressChips =
@@ -341,7 +357,7 @@ export const AiAssistantContents = ({
     if (isOpen) {
       const target = inputRef.current;
       if (target) {
-        target.focus({ preventScroll: true });
+        target.focus();
       } else {
         // A review tab draws no text field and the panel API names no focus
         // target, so focus falls back to the panel.
@@ -510,8 +526,10 @@ export const AiAssistantContents = ({
               control={composerControl}
               hint={composerHint}
               inputRef={inputRef}
-              isOpen={isOpen}
               textEntry={!reviewingHostTab}
+              netElements={netElements}
+              lookupEntities={lookupEntities}
+              requestDraftReadings={requestDraftReadings}
             />
           </div>
         </div>

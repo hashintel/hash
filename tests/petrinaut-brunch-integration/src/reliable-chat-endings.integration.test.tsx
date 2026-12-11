@@ -21,6 +21,12 @@ import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-buil
 import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/app/local-storage-demo/assistant-selection";
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import {
+  composerField,
+  composerText,
+  findComposerField,
+  replaceComposerText,
+} from "@hashintel/brunch-agent/testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
@@ -162,10 +168,7 @@ const openPanel = async () => {
 };
 
 const send = async (text: string) => {
-  const composer = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-    name: "Message AI assistant",
-  });
-  fireEvent.change(composer, { target: { value: text } });
+  await replaceComposerText(await findComposerField(), text);
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 };
 
@@ -436,12 +439,7 @@ test("a no-reply notice does not return under another tab's turn after an unadmi
     ({ unmount } = await openPanel());
     await send("Lost message.");
     await waitFor(
-      () =>
-        expect(
-          screen.getByRole<HTMLTextAreaElement>("textbox", {
-            name: "Message AI assistant",
-          }).value,
-        ).toBe("Lost message."),
+      () => expect(composerText(composerField())).toBe("Lost message."),
       { timeout: 20_000 },
     );
     // A definite refusal drops the optimistic message from the transcript.

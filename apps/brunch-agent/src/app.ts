@@ -16,6 +16,7 @@ import {
   browserToolFacts,
   brunchRoutes,
   brunchTools,
+  hashDraftReadingsRoute,
 } from "@hashintel/brunch-agent";
 import { getLatestNetDefinitionToolName } from "@hashintel/petrinaut-core";
 import {
@@ -38,6 +39,11 @@ import {
   createAgentCors,
   parseCorsAllowedOrigins,
 } from "./server/http/cors.ts";
+import {
+  draftReadingsHandler,
+  draftReadingsLimit,
+  requireJsonBody,
+} from "./server/http/hash-draft-readings.ts";
 import { hashSessionActor } from "./server/http/hash-session-actor.ts";
 import {
   hashTurnLimit,
@@ -330,6 +336,21 @@ const agentBodyLimit = bodyLimit({
   maxSize: 16 * 1024 * 1024,
   onError: (context) => context.json({ error: "request too large" }, 413),
 });
+// Readings of the signed-in person's unsent draft: one model request beside
+// the HASH agent, never a turn, so it binds no conversation and counts apart
+// from the turn limit. Registered before the mount for the identity route's
+// reason.
+if (mountedAgents.some(({ route }) => route === brunchRoutes.hashAgent)) {
+  app.use(hashDraftReadingsRoute, hashCors);
+  app.post(
+    hashDraftReadingsRoute,
+    requireJsonBody,
+    agentBodyLimit,
+    resolveSessionActor,
+    draftReadingsLimit(),
+    draftReadingsHandler({ providers: chatProviders }),
+  );
+}
 for (const { route, aliases = [], agent } of mountedAgents) {
   const broadcaster = liveToolBroadcasters.get(agent.agentName);
   if (broadcaster === undefined)

@@ -20,6 +20,10 @@ import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/a
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
 import {
+  findComposerField,
+  replaceComposerText,
+} from "@hashintel/brunch-agent/testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
@@ -279,12 +283,10 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
       }),
     );
     fireEvent.click(showPanel);
-    const composer = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(composer, {
-      target: { value: "Add a scenario and a metric." },
-    });
+    await replaceComposerText(
+      await findComposerField(),
+      "Add a scenario and a metric.",
+    );
     let supersededRowShown = false;
     const rowObserver = new MutationObserver(() => {
       supersededRowShown ||= document.body.textContent.includes(

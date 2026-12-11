@@ -260,6 +260,8 @@ export const useBrunchAssistant = ({
   hostSave,
   versionLoad,
   starterChips,
+  lookupEntities,
+  requestDraftReadings,
 }: BrunchConnection & {
   /**
    * The editor shows Brunch's assistant. Brunch reads no history, checks no
@@ -286,6 +288,18 @@ export const useBrunchAssistant = ({
   readonly hostTools?: readonly PetrinautAiAutomaticTool[];
   /** Host-owned empty-net suggestions; omitted by default. Pass a stable list. */
   readonly starterChips?: PetrinautAiAssistant["starterChips"];
+  /**
+   * The host's entities for the composer's `#`, for a host whose signed-in
+   * person has a graph. Pass one that keeps its identity while that person
+   * and their scope do.
+   */
+  readonly lookupEntities?: PetrinautAiAssistant["lookupEntities"];
+  /**
+   * Readings of the composer's paused draft, for a host whose signed-in
+   * person may ask for them. Pass one that keeps its identity while that
+   * person and their scope do.
+   */
+  readonly requestDraftReadings?: PetrinautAiAssistant["requestDraftReadings"];
   /**
    * The host's own Save, for a host whose agent saves: Brunch offers the
    * agent's save from it, its refusals settle a save before its card, and the
@@ -856,6 +870,8 @@ export const useBrunchAssistant = ({
         : undefined,
       primaryLabel: "Chat",
       starterChips,
+      ...(lookupEntities === undefined ? {} : { lookupEntities }),
+      ...(requestDraftReadings === undefined ? {} : { requestDraftReadings }),
       mapMessagesForDisplay: (messages: PetrinautAiMessage[]) => {
         const shown = showLedgerComments(messages);
         const withNotes = withInterviewBudgetLevelChanges(
@@ -990,6 +1006,7 @@ export const useBrunchAssistant = ({
     currentNetId,
     pointer,
     draftInteractiveTool,
+    requestDraftReadings,
     editor,
     flueClientPromise,
     flueHistory.messages,
@@ -1005,6 +1022,7 @@ export const useBrunchAssistant = ({
     interviewBudgetLevelChanges,
     interviewClosing,
     interviewRepliesAsked,
+    lookupEntities,
     mapVoiceMessages,
     mutationApprovalTools,
     setInterviewBudgetLevel,

@@ -23,6 +23,12 @@ import { NotificationsProvider } from "@hashintel/petrinaut/react";
 
 import { VoiceMediationHistory } from "../../client/voice/history/voice-mediation-history";
 import { showLedgerComments } from "../ledger/brunch-ledger-comment-messages";
+import {
+  focusComposerAtEnd,
+  readComposerText,
+  replaceComposerText,
+  typeInComposer,
+} from "../testing/composer-field";
 import { AiAssistantPanel } from "./ai-assistant-panel";
 import { definePetrinautAiAutomaticTool } from "./ai-automatic-tool";
 import { createTestEditorApi } from "./testing/create-test-editor-api";
@@ -261,7 +267,7 @@ const finishedRenders = () => {
 };
 
 const textbox = () =>
-  screen.getByRole<HTMLTextAreaElement>("textbox", {
+  screen.getByRole("textbox", {
     name: "Message AI assistant",
   });
 
@@ -306,12 +312,12 @@ test("typing and a streamed reply leave finished messages untouched but for thei
   expect(renders.rendersOf(shell)).toBeGreaterThan(0);
 
   renders.reset();
-  for (const value of ["F", "Fo", "Fol", "Foll", "Follo"]) {
-    fireEvent.change(textbox(), { target: { value } });
-  }
-  expect(textbox().value, "The five keystrokes reached the composer.").toBe(
-    "Follo",
-  );
+  await focusComposerAtEnd(textbox());
+  await typeInComposer(textbox(), "Follo");
+  expect(
+    await readComposerText(),
+    "The five keystrokes reached the composer.",
+  ).toBe("Follo");
   expect
     .soft(finishedRenders(), "Typing rendered finished messages.")
     .toEqual({});
@@ -323,7 +329,7 @@ test("typing and a streamed reply leave finished messages untouched but for thei
 
   // From before Send until the reply's turn settles, with typing while the
   // reply streams.
-  fireEvent.change(textbox(), { target: { value: "Go on" } });
+  await replaceComposerText(textbox(), "Go on");
   renders.reset();
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await waitFor(() => expect(screen.getByText("Go on")).not.toBeNull());
@@ -342,9 +348,9 @@ test("typing and a streamed reply leave finished messages untouched but for thei
   });
 
   await pushText("Streaming", "Streaming");
-  fireEvent.change(textbox(), { target: { value: "N" } });
+  await replaceComposerText(textbox(), "N");
   await pushText(" one", "Streaming one");
-  fireEvent.change(textbox(), { target: { value: "Ne" } });
+  await replaceComposerText(textbox(), "Ne");
   await pushText(" two", "Streaming one two");
   act(() => {
     reply.push({ type: "text-end", id: "late-text" });

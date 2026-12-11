@@ -100,3 +100,23 @@ test("reads an ordinary message, an invalid allowance, invalid words and an inva
     ),
   ).toEqual({ words: [], selection: [] });
 });
+
+test("round trips a message's references beside its selection, and sends nothing for none", () => {
+  const references = [
+    { type: "place", id: "queue-1", label: "Queue" },
+    { type: "place", id: "queue-2", label: "Queue" },
+    { type: "entity", id: "web~entity", label: "Acme Ltd" },
+  ] as const;
+  const selection = [{ type: "place", id: "queue-1" }] as const;
+  expect(
+    readPetrinautSubmissionContext(
+      submitted(petrinautSubmissionContext({ selection, references })),
+    ),
+  ).toEqual({ words: [], selection, references });
+  expect(petrinautSubmissionContext({ references: [] })).toBeUndefined();
+  expect(
+    readPetrinautSubmissionContext(
+      submitted({ references: [{ type: "user", id: "lu", label: "Lu" }] }),
+    ),
+  ).toEqual({ words: [], selection: [] });
+});

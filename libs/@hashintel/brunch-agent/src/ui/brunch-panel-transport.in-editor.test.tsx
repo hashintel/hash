@@ -25,6 +25,12 @@ import { AiAssistantPanel } from "./chat/ai-assistant-panel";
 import { pendingCommentsFor } from "./ledger/brunch-ledger-comments";
 import { BrunchLedgerCommentsBar } from "./ledger/brunch-ledger-comments-bar";
 import {
+  composerField,
+  composerText,
+  readComposerText,
+  replaceComposerText,
+} from "./testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadLanguageServer,
@@ -124,10 +130,10 @@ test("real panel keeps rejected comments and preserves composer text, then clear
   fireEvent.click(
     await screen.findByRole("button", { name: "Show AI assistant" }),
   );
-  const composer = screen.getByRole<HTMLTextAreaElement>("textbox", {
+  const composer = screen.getByRole("textbox", {
     name: "Message AI assistant",
   });
-  fireEvent.change(composer, { target: { value: "Unsent ordinary draft" } });
+  await replaceComposerText(composer, "Unsent ordinary draft");
   fireEvent.click(screen.getByRole("button", { name: "Queue comment" }));
   fireEvent.click(await screen.findByRole("button", { name: "Send" }));
   await screen.findByRole("button", { name: "Retry" });
@@ -135,14 +141,14 @@ test("real panel keeps rejected comments and preserves composer text, then clear
   expect(
     screen.getByRole("group", { name: "Ledger comments" }).textContent,
   ).toContain("1 comment");
-  expect(composer.value).toBe("Unsent ordinary draft");
+  expect(await readComposerText()).toBe("Unsent ordinary draft");
 
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() =>
     expect(screen.queryByRole("group", { name: "Ledger comments" })).toBeNull(),
   );
   expect(wait).toHaveBeenCalledOnce();
-  expect(composer.value).toBe("Unsent ordinary draft");
+  expect(await readComposerText()).toBe("Unsent ordinary draft");
   await act(async () =>
     response.reject(new Error("Response failed after admission")),
   );
@@ -239,14 +245,14 @@ test.each([
     fireEvent.click(
       await screen.findByRole("button", { name: "Show AI assistant" }),
     );
-    const composer = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    const composer = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(composer, { target: { value: "Hello Brunch" } });
+    await replaceComposerText(composer, "Hello Brunch");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     // A failed send gives the text back; a delivered one leaves it sent.
     await waitFor(() =>
-      expect(composer.value).toBe(delivered ? "" : "Hello Brunch"),
+      expect(composerText(composer)).toBe(delivered ? "" : "Hello Brunch"),
     );
     // Let the panel's 80ms message throttle publish the settled transcript.
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
@@ -367,10 +373,7 @@ test.each([
     fireEvent.click(
       await screen.findByRole("button", { name: "Show AI assistant" }),
     );
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { target: { value: "The reservoir is slow." } },
-    );
+    await replaceComposerText(composerField(), "The reservoir is slow.");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(wait).toHaveBeenCalledOnce());
     await waitFor(() =>
@@ -875,10 +878,10 @@ test("real panel offers experiment delivery retry after ambiguous admission and 
   fireEvent.click(
     await screen.findByRole("button", { name: "Show AI assistant" }),
   );
-  const composer = screen.getByRole<HTMLTextAreaElement>("textbox", {
+  const composer = screen.getByRole("textbox", {
     name: "Message AI assistant",
   });
-  fireEvent.change(composer, { target: { value: "Keep this draft" } });
+  await replaceComposerText(composer, "Keep this draft");
   fireEvent.click(screen.getByRole("button", { name: "Finish experiment" }));
   fireEvent.click(
     await screen.findByRole("button", { name: "Retry result summary" }),
@@ -895,7 +898,7 @@ test("real panel offers experiment delivery retry after ambiguous admission and 
   expect(send.mock.calls[0]?.[0].message).toEqual(
     send.mock.calls[1]?.[0].message,
   );
-  expect(composer.value).toBe("Keep this draft");
+  expect(await readComposerText()).toBe("Keep this draft");
   await act(async () =>
     response.reject(new Error("Experiment response failed after admission")),
   );

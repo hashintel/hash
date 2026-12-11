@@ -17,6 +17,7 @@ import { createBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
 import { definePetrinautAiInteractiveTool } from "../chat/ai-interactive-tool";
 import { fixedBrunchAssistant } from "../chat/testing/fixed-brunch-assistant";
 import { brunchPlugin, BrunchAssistantContext } from "../editor-api-plugin";
+import { replaceComposerText } from "../testing/composer-field";
 import { useFlueChatHistory } from "./use-flue-chat-history";
 
 import type { PetrinautAiVoiceModeContext } from "../chat/ai-assistant-composer-control";
@@ -334,12 +335,10 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
     name: "Show AI assistant",
   });
   await act(async () => fireEvent.click(showFirstPanel));
-  const composer = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+  const composer = await screen.findByRole("textbox", {
     name: "Message AI assistant",
   });
-  fireEvent.change(composer, {
-    target: { value: "Start a stoppable response" },
-  });
+  await replaceComposerText(composer, "Start a stoppable response");
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await screen.findByText("Durably interrupted response");
   await act(async () =>
