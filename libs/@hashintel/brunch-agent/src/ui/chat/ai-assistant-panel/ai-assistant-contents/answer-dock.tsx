@@ -18,7 +18,7 @@ import {
   pickedOption,
   pickOption,
 } from "../../../../conversation/question-kinds";
-import { isSpokenLine } from "../use-panel-conversation/conversation-source";
+import { responseIndexOf } from "../use-panel-conversation/conversation-source";
 
 import type { PetrinautAiMessage } from "../types";
 
@@ -81,10 +81,7 @@ const typedHint = (question: OfferedQuestion) =>
  * failed, even if its offer went through before the turn ended.
  */
 export const currentOffer = (messages: readonly PetrinautAiMessage[]) => {
-  // Host system notes can trail the turn they annotate.
-  const message = messages.findLast(
-    (each) => each.role !== "system" && !isSpokenLine(each),
-  );
+  const message = messages[responseIndexOf(messages)];
   if (
     message?.role !== "assistant" ||
     message.metadata?.stopped === true ||
