@@ -25,40 +25,42 @@ graph TD
     13[<a href="../hashql_hir/index.html">hashql-hir</a>]
     14[<a href="../hashql_macros/index.html">hashql-macros</a>]
     15[<a href="../hashql_mir/index.html">hashql-mir</a>]
-    16[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
-    17[<a href="../darwin_kperf/index.html">darwin-kperf</a>]
-    18[<a href="../darwin_kperf_criterion/index.html">darwin-kperf-criterion</a>]
-    19[<a href="../darwin_kperf_events/index.html">darwin-kperf-events</a>]
-    20[<a href="../darwin_kperf_sys/index.html">darwin-kperf-sys</a>]
-    21[<a href="../error_stack/index.html">error-stack</a>]
-    22[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    16[<a href="../hashql_syntax_core/index.html">hashql-syntax-core</a>]
+    17[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
+    18[<a href="../darwin_kperf/index.html">darwin-kperf</a>]
+    19[<a href="../darwin_kperf_criterion/index.html">darwin-kperf-criterion</a>]
+    20[<a href="../darwin_kperf_events/index.html">darwin-kperf-events</a>]
+    21[<a href="../darwin_kperf_sys/index.html">darwin-kperf-sys</a>]
+    22[<a href="../error_stack/index.html">error-stack</a>]
+    23[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
     0 --> 4
     0 --> 5
     1 -.-> 2
     1 --> 7
     2 --> 3
     4 --> 12
-    4 --> 16
+    4 --> 17
     5 --> 10
-    5 --> 21
+    5 --> 22
     6 --> 3
     7 -.-> 6
     7 --> 6
-    7 --> 21
+    7 --> 22
     8 -.-> 9
     9 --> 12
-    9 --> 16
+    9 --> 17
     10 --> 1
     10 --> 11
     10 --> 14
-    10 -.-> 18
+    10 -.-> 19
     11 --> 3
     12 --> 15
     13 -.-> 9
     15 --> 13
-    16 --> 8
     16 --> 10
-    17 --> 19
-    17 --> 20
-    18 --> 17
-    22 -.-> 4
+    17 --> 8
+    17 --> 16
+    18 --> 20
+    18 --> 21
+    19 --> 18
+    23 -.-> 4

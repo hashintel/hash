@@ -18,9 +18,9 @@ use super::{
     UnexpectedTokenContext, insert_range, suggest_similar,
 };
 use crate::{
-    span::Span,
+    Span,
     syntax_kind::SyntaxKind,
-    syntax_kind_set::{Conjunction, SyntaxKindSet},
+    syntax_kind_set::{self, Conjunction, SyntaxKindSet},
 };
 
 const INVALID_STRING: TerminalDiagnosticCategory = TerminalDiagnosticCategory {
@@ -264,7 +264,7 @@ pub(crate) fn unexpected_eof<A: Allocator>(
 ) -> LexerDiagnostic {
     match context {
         EofContext::Document => {
-            let label = if expected.is_empty() || expected.is_complete() {
+            let label = if expected.is_empty() || syntax_kind_set::is_complete(expected) {
                 Cow::Borrowed("unexpected end of input")
             } else {
                 Cow::Owned(format!(
@@ -293,7 +293,7 @@ pub(crate) fn unexpected_eof<A: Allocator>(
             diagnostic
         }
         EofContext::FieldValue { key, field } => {
-            let label = if expected.is_empty() || expected.is_complete() {
+            let label = if expected.is_empty() || syntax_kind_set::is_complete(expected) {
                 Cow::Borrowed("unexpected end of input, expected a value")
             } else {
                 Cow::Owned(format!(
@@ -361,7 +361,7 @@ fn unexpected_token_general(
     expected: SyntaxKindSet,
     grammar: GrammarKind,
 ) -> LexerDiagnostic {
-    let label = if expected.is_empty() || expected.is_complete() {
+    let label = if expected.is_empty() || syntax_kind_set::is_complete(expected) {
         format!("unexpected {found}")
     } else {
         format!(
@@ -383,7 +383,7 @@ fn unexpected_token_general(
         diagnostic.add_message(Message::note(
             "commas separate elements in arrays and entries in objects",
         ));
-    } else if expected.contains_closing_delimiter() {
+    } else if syntax_kind_set::contains_closing_delimiter(expected) {
         diagnostic.add_message(Message::help(
             "close the enclosing container or check for a missing separator",
         ));
@@ -394,7 +394,7 @@ fn unexpected_token_general(
         && expected == SyntaxKindSet::from_kind(SyntaxKind::LBrace)
     {
         diagnostic.add_message(Message::help(VALUE_HELP));
-    } else if expected.contains_value() {
+    } else if syntax_kind_set::contains_value(expected) {
         diagnostic.add_message(Message::help(
             "provide a valid JSON value such as a string, number, boolean, `null`, object, or \
              array",
@@ -413,7 +413,7 @@ fn missing_field_value(
     key: TextRange,
     spans: &mut SpanTable<Span>,
 ) -> LexerDiagnostic {
-    let label = if expected.is_empty() || expected.is_complete() {
+    let label = if expected.is_empty() || syntax_kind_set::is_complete(expected) {
         format!("expected a value for this field, found {found}")
     } else {
         format!(
