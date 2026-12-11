@@ -67,6 +67,11 @@ export interface BrunchMutationApprovalCoordinator {
    */
   approvalState(toolCallId: string): ToolApprovalState | null;
   /**
+   * Whether the person answered the call with Deny. A call stopped or closed
+   * before anyone answered is refused in `approvalState` but not here.
+   */
+  refusedByPerson(toolCallId: string): boolean;
+  /**
    * The calls waiting for a decision. A new set whenever a call enters or
    * leaves the approval gate, so rendering from it re-renders on every change.
    */
@@ -122,6 +127,7 @@ export const createBrunchMutationApprovalCoordinator =
   (): BrunchMutationApprovalCoordinator => {
     const pending = new Map<string, PendingApproval>();
     const refused = new Set<string>();
+    const deniedByPerson = new Set<string>();
     const listeners = new Set<() => void>();
     let alwaysAllow = false;
     let closed = false;
@@ -175,6 +181,7 @@ export const createBrunchMutationApprovalCoordinator =
         if (!approval || closed || !offers(approval.toolName, kind))
           return false;
         if (kind === "allow-always") alwaysAllow = true;
+        if (kind === "reject-once") deniedByPerson.add(toolCallId);
         return settle(
           toolCallId,
           kind === "reject-once"
@@ -192,6 +199,7 @@ export const createBrunchMutationApprovalCoordinator =
           : refused.has(toolCallId)
             ? "refused"
             : null,
+      refusedByPerson: (toolCallId) => deniedByPerson.has(toolCallId),
       getPendingSnapshot: () => pendingSnapshot,
       subscribe: (listener) => {
         listeners.add(listener);

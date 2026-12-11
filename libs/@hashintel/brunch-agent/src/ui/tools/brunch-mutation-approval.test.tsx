@@ -419,6 +419,37 @@ describe("Brunch destructive edit approval", () => {
     expect(coordinator.approvalState("after-close")).toBe("refused");
   });
 
+  test("only a person's Deny is recorded as their refusal, not a stopped or closed call", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const request = (
+      toolCallId: string,
+      signal = new AbortController().signal,
+    ) => coordinator.request({ toolCallId, toolName: "removePlace", signal });
+
+    const allowed = request("allowed");
+    const denied = request("denied");
+    const stopped = new AbortController();
+    const aborted = request("aborted", stopped.signal);
+    const closedWhileWaiting = request("closed-while-waiting");
+    expect(coordinator.refusedByPerson("denied")).toBe(false);
+
+    coordinator.resolve("allowed", "allow-once");
+    coordinator.resolve("denied", "reject-once");
+    stopped.abort();
+    coordinator.close();
+    await Promise.all([allowed, denied, aborted, closedWhileWaiting]);
+    await request("arrived-closed");
+
+    expect(coordinator.refusedByPerson("denied")).toBe(true);
+    expect(coordinator.refusedByPerson("allowed")).toBe(false);
+    expect(coordinator.refusedByPerson("aborted")).toBe(false);
+    expect(coordinator.refusedByPerson("closed-while-waiting")).toBe(false);
+    expect(coordinator.refusedByPerson("arrived-closed")).toBe(false);
+    expect(coordinator.refusedByPerson("unknown")).toBe(false);
+    expect(coordinator.approvalState("closed-while-waiting")).toBe("refused");
+    expect(coordinator.approvalState("arrived-closed")).toBe("refused");
+  });
+
   test("closing stops waiting approvals and reopening accepts new ones", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const waiting = coordinator.request({
