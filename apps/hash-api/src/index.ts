@@ -323,25 +323,26 @@ const kratosProxy = guardKratosProxy({
        * header for some reason (e.g. ["https://localhost:3000", "https://localhost:3000"]),
        * which is also not permitted by browsers when including credentials in requests.
        *
-       * Therefore we manually set the `Access-Control-Allow-Origin` header to the
-       * expected value here before returning the response, to prevent CORS errors
-       * in modern browsers.
+       * Therefore we replace the upstream `Access-Control-Allow-Origin` header
+       * with the value set by the `cors` middleware before the response
+       * interceptor copies the upstream headers, to prevent CORS errors in
+       * modern browsers. The interceptor callback does not run for bodyless
+       * responses (e.g. the `204` from the logout endpoint), so the header
+       * cannot be set there.
        */
       proxyRes: (proxyRes, req, res) => {
         const expectedAccessControlAllowOriginHeader = res.getHeader(
           "access-control-allow-origin",
         );
 
-        return responseInterceptor((responseBuffer, _, __, inflightRes) => {
-          if (typeof expectedAccessControlAllowOriginHeader === "string") {
-            inflightRes.setHeader(
-              "access-control-allow-origin",
-              expectedAccessControlAllowOriginHeader,
-            );
-          }
+        if (typeof expectedAccessControlAllowOriginHeader === "string") {
+          proxyRes.headers["access-control-allow-origin"] =
+            expectedAccessControlAllowOriginHeader;
+        }
 
-          return Promise.resolve(responseBuffer);
-        })(proxyRes, req, res);
+        return responseInterceptor((responseBuffer) =>
+          Promise.resolve(responseBuffer),
+        )(proxyRes, req, res);
       },
     },
   }),
