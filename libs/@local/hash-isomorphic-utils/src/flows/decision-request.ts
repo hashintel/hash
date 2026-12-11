@@ -51,9 +51,7 @@ export const getDecisionOutputs = (
 export const getDecisionExpiredMessage = (expiresAfterSeconds: number) => {
   const days = expiresAfterSeconds / (24 * 60 * 60);
 
-  return Number.isInteger(days)
-    ? `No one answered within ${days} ${days === 1 ? "day" : "days"}`
-    : "No one answered in time";
+  return `No one answered within ${days} days`;
 };
 
 /**

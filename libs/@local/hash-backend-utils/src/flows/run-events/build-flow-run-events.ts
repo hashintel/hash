@@ -781,7 +781,6 @@ export const buildFlowRunEvents = (
               response,
             });
 
-            /* A step that waits for this answer finishes with it. */
             const awaitingStep = stepsAwaitingDecisions.get(response.requestId);
 
             if (decisionOutputs && awaitingStep) {
