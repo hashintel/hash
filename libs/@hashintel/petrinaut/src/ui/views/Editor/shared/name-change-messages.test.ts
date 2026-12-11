@@ -215,4 +215,91 @@ describe("unrewrittenCodeMessage", () => {
       "2 pieces of code still read a former name and were left as written, in `Consume`, `Stock`.",
     );
   });
+
+  test("names the component of code inside one, which Diagnostics does not check", () => {
+    expect(
+      message({
+        places: [],
+        transitions: [],
+        components: [
+          {
+            id: "c1",
+            name: "Stage",
+            places: [{ id: "p1", name: "Raw material" }],
+            transitions: [unreadable("t1", "Consume")],
+          },
+        ],
+      }),
+    ).toBe(
+      "1 piece of code still reads a former name and was left as written, in `Consume` of component `Stage`.",
+    );
+  });
+
+  test("names the transition whose places shared a name, and says what to check", () => {
+    expect(
+      message({
+        places: [
+          { id: "p1", name: "Queue" },
+          { id: "p2", name: "Queue" },
+        ],
+        transitions: [
+          {
+            id: "t1",
+            name: "Serve",
+            inputArcs: [{ placeId: "p1" }, { placeId: "p2" }],
+            outputArcs: [],
+            lambdaCode: "return input.Queue.count > 0;",
+          },
+        ],
+      }),
+    ).toBe(
+      "1 piece of code still reads a former name and was left as written, in `Serve`. Where two objects shared a name, check which of them the code means.",
+    );
+  });
+
+  test("points to Diagnostics for a shared name neither object kept", () => {
+    expect(
+      message({
+        places: [
+          { id: "p1", name: "waiting line" },
+          { id: "p2", name: "waiting line" },
+        ],
+        transitions: [
+          {
+            id: "t1",
+            name: "Serve",
+            inputArcs: [{ placeId: "p1" }, { placeId: "p2" }],
+            outputArcs: [],
+            lambdaCode: 'return input["waiting line"].count > 0;',
+          },
+        ],
+      }),
+    ).toBe(
+      "1 piece of code still reads a former name and was left as written, in `Serve`. The Diagnostics tab lists the errors. Where two objects shared a name, check which of them the code means.",
+    );
+  });
+
+  test("says both where some code has an error and some reads a shared name", () => {
+    expect(
+      message({
+        places: [
+          { id: "p1", name: "Raw material" },
+          { id: "p2", name: "Queue" },
+          { id: "p3", name: "Queue" },
+        ],
+        transitions: [
+          unreadable("t1", "Consume"),
+          {
+            id: "t2",
+            name: "Serve",
+            inputArcs: [{ placeId: "p2" }, { placeId: "p3" }],
+            outputArcs: [],
+            lambdaCode: "return input.Queue.count > 0;",
+          },
+        ],
+      }),
+    ).toBe(
+      "2 pieces of code still read a former name and were left as written, in `Consume`, `Serve`. The Diagnostics tab lists the errors. Where two objects shared a name, check which of them the code means.",
+    );
+  });
 });

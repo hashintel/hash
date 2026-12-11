@@ -5,14 +5,16 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-/** `names` as a message lists them: the first three, then how many more there are. */
-const nameUpToThree = (names: readonly string[]): string => {
-  const listed = names
-    .slice(0, 3)
-    .map((name) => `\`${name}\``)
-    .join(", ");
-  return names.length > 3 ? `${listed} and ${names.length - 3} more` : listed;
+/** `items` as a message lists them: the first three, then how many more there are. */
+const upToThree = (items: readonly string[]): string => {
+  const listed = items.slice(0, 3).join(", ");
+  return items.length > 3 ? `${listed} and ${items.length - 3} more` : listed;
 };
+
+const quoted = (name: string): string => `\`${name}\``;
+
+const nameUpToThree = (names: readonly string[]): string =>
+  upToThree(names.map(quoted));
 
 /**
  * Whether a pasted item only took a number: the name it came with is one of
@@ -57,38 +59,54 @@ export const changedNamesMessage = (
   } changed to fit: put in the right case, shortened or numbered.`;
 };
 
-type CodeCarrier = { name: string; checkedInDiagnostics: boolean };
+type CodeCarrier = {
+  /** The entity as a message names it. */
+  label: string;
+  checkedInDiagnostics: boolean;
+};
+
+type Named = { id: string; name: string };
 
 /**
  * The entities of `sdcpn` that carry code, by id. The Diagnostics tab lists
- * the errors of transitions, differential equations and visualizers. The
- * code of a metric or a scenario is checked where it is edited.
+ * the errors of the transitions, differential equations and visualizers of
+ * the root net. It checks no code of a component, and the code of a metric
+ * or a scenario is checked where it is edited.
  */
 const codeCarriersOf = (sdcpn: SDCPN): Map<string, CodeCarrier> => {
   const carriers = new Map<string, CodeCarrier>();
-  for (const net of [sdcpn, ...(sdcpn.components ?? [])]) {
-    for (const { id, name } of [
-      ...net.transitions,
-      ...net.differentialEquations,
-      ...net.places,
-    ]) {
-      carriers.set(id, { name, checkedInDiagnostics: true });
+  const carry = (
+    entities: readonly Named[],
+    label: (name: string) => string,
+    checkedInDiagnostics: boolean,
+  ) => {
+    for (const { id, name } of entities) {
+      carriers.set(id, { label: label(name), checkedInDiagnostics });
     }
+  };
+  const withCode = (
+    net: Pick<SDCPN, "transitions" | "differentialEquations" | "places">,
+  ) => [...net.transitions, ...net.differentialEquations, ...net.places];
+  carry(withCode(sdcpn), quoted, true);
+  for (const component of sdcpn.components ?? []) {
+    // A name is one of its net alone, so the component is named with it.
+    carry(
+      withCode(component),
+      (name) => `${quoted(name)} of component ${quoted(component.name)}`,
+      false,
+    );
   }
-  for (const { id, name } of [
-    ...(sdcpn.metrics ?? []),
-    ...(sdcpn.scenarios ?? []),
-  ]) {
-    carriers.set(id, { name, checkedInDiagnostics: false });
-  }
+  carry([...(sdcpn.metrics ?? []), ...(sdcpn.scenarios ?? [])], quoted, false);
   return carriers;
 };
 
 /**
  * What to say after opening a file where code that reads a former name could
  * not be rewritten. It names the entities of `sdcpn` that hold the code, and
- * points to the Diagnostics tab where the tab checks every piece. Null where
- * all code was rewritten.
+ * points to the Diagnostics tab where the tab checks every piece that now
+ * reads a name that is gone. Code left for a name two entities shared may
+ * read the one that kept it and run as written, so for it the message says
+ * what to check. Null where all code was rewritten.
  */
 export const unrewrittenCodeMessage = (
   nameChanges: EntityNameChanges | null,
@@ -103,15 +121,23 @@ export const unrewrittenCodeMessage = (
       ? "1 piece of code still reads a former name and was left as written"
       : `${unrewritten.length} pieces of code still read a former name and were left as written`;
   const carriers = codeCarriersOf(sdcpn);
-  const held = unrewritten.map(({ itemId }) => carriers.get(itemId));
-  const names = [
-    ...new Set(held.flatMap((carrier) => (carrier ? [carrier.name] : []))),
+  const labels = [
+    ...new Set(
+      unrewritten.flatMap(({ itemId }) => carriers.get(itemId)?.label ?? []),
+    ),
   ];
-  const where = names.length > 0 ? `, in ${nameUpToThree(names)}` : "";
-  const diagnostics = held.every(
-    (carrier) => carrier?.checkedInDiagnostics === true,
-  )
-    ? " The Diagnostics tab lists the errors."
-    : "";
-  return `${left}${where}.${diagnostics}`;
+  const where = labels.length > 0 ? `, in ${upToThree(labels)}` : "";
+  const broken = unrewritten.filter(({ resolves }) => !resolves);
+  const inDiagnostics =
+    broken.length > 0 &&
+    broken.every(
+      ({ itemId }) => carriers.get(itemId)?.checkedInDiagnostics === true,
+    );
+  const next = [
+    inDiagnostics ? " The Diagnostics tab lists the errors." : "",
+    unrewritten.some(({ cause }) => cause === "shared name")
+      ? " Where two objects shared a name, check which of them the code means."
+      : "",
+  ].join("");
+  return `${left}${where}.${next}`;
 };
