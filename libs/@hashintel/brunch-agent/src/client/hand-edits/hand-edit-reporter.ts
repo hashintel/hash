@@ -61,7 +61,7 @@ const showsNet = (
   (browserToolFacts(toolName).observesNet || before !== after);
 
 /**
- * Tells the durable agents server when the user edits the bound document by
+ * Tells the HASH agent server when the user edits the bound document by
  * hand, as a `brunch.hand-edit` note the model reads, so it learns that its
  * view of the net is out of date.
  *

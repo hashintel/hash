@@ -63,7 +63,7 @@ const noReader: Reader = {
 };
 
 /**
- * A conversation's history on the durable agents server, in the shape the
+ * A conversation's history on the HASH agent server, in the shape the
  * panel reads Flue's observation in: the chat's messages and the snapshot
  * built from it (`reopenSuccessorConversation`). Read when the conversation
  * opens and again on `refresh`, at each Ledger commit and at the end of each

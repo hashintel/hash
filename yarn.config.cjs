@@ -38,11 +38,11 @@ const ignoredWorkspaces = [];
 
 /**
  * Dependency scopes a workspace may pin apart from the rest of the project.
- * The durable agents spike runs on Pi Durable, which pins a newer Pi than
+ * The HASH agent server runs on Pi Durable, which pins a newer Pi than
  * Brunch's Flue deployment, so Yarn keeps both.
  */
 const workspaceSubstrateExemptions = {
-  "@apps/durable-agents": "@earendil-works/",
+  "@apps/hash-agent": "@earendil-works/",
 };
 
 const allowedGitDependencies = [];

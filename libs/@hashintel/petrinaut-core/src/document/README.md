@@ -29,6 +29,7 @@ one of these.
 | `GRID_SIZE`                                             | `grid-size.ts`               | The grid unit the node positions of the bundled examples are multiples of         |
 | `isSDCPNEqual`                                          | `deep-equal.ts`              | Whether two documents are equal                                                   |
 | `hashPetrinautDocument`                                 | `hash-petrinaut-document.ts` | A hash of a document, or of the part of it that a simulation reads                |
+| `isPetrinautDocumentHash`                               | `hash-petrinaut-document.ts` | Whether a value has the form of such a hash                                       |
 
 ## Protocol: the id rule
 

@@ -329,7 +329,7 @@ describe("net freshness", () => {
     expect(adapter.acceptsRevision(seen)).toBe(false);
   });
 
-  test("on the durable agents server, the chain and the recorded results survive a reload through the call records", () => {
+  test("on the HASH agent server, the chain and the recorded results survive a reload through the call records", () => {
     const record = (
       toolCallId: string,
       status: SuccessorBrowserCall["status"],

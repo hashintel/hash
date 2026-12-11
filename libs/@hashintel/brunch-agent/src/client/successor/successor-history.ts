@@ -35,7 +35,7 @@ const refusalReason = async (response: Response) => {
 };
 
 /**
- * Read a conversation's history from the durable agents server, which
+ * Read a conversation's history from the HASH agent server, which
  * creates nothing: its messages, or that the server has no such
  * conversation. Any other answer rejects with the server's reason.
  */
@@ -74,7 +74,7 @@ const endings: Partial<Record<UIMessageChunk["type"], SuccessorTurnEnding>> = {
 };
 
 /**
- * `stream`, a turn's stream from the durable agents server, passed through
+ * `stream`, a turn's stream from the HASH agent server, passed through
  * unchanged, telling `onLedgerCommit` of each `ledger_commit` result in it
  * and `onEnd` of how the turn ended, with the response it streamed. A
  * stream cut off before its end tells nothing: the turn may run on.

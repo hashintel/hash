@@ -31,7 +31,7 @@ import {
 
 import {
   brunchAgentOrigin,
-  durableAgentsOrigin,
+  hashAgentOrigin,
 } from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";
 import { useBrunchHashGraphReadTools } from "./process-petrinaut/brunch-hash-graph-reads";
@@ -44,21 +44,21 @@ const editorPluginsWithBrunch = [topBarPlugin, brunchPlugin];
 
 /**
  * The server the page's assistant runs on, which the page calls directly:
- * the durable agents server when this deployment names one, else Brunch's,
+ * the HASH agent server when this deployment names one, else Brunch's,
  * or `null` when it names neither.
  */
 const selectBrunchServer = (): {
   readonly kind: BrunchBackend["kind"];
   readonly origin: string;
 } | null =>
-  durableAgentsOrigin !== null
-    ? { kind: "successor", origin: durableAgentsOrigin }
+  hashAgentOrigin !== null
+    ? { kind: "successor", origin: hashAgentOrigin }
     : brunchAgentOrigin !== null
       ? { kind: "flue", origin: brunchAgentOrigin }
       : null;
 
 /**
- * Brunch's HASH agent on Brunch's server; on the durable agents server, its
+ * Brunch's HASH agent on Brunch's server; on the HASH agent server, its
  * base, which the assistant extends.
  */
 const brunchChatEndpoint = ({
@@ -200,7 +200,7 @@ const BrunchSession = memo(
      * assistant reports it, so anything keyed on the server reads it here.
      */
     backend: BrunchBackend;
-    /** Brunch's HASH agent, or the durable agents server's base. */
+    /** Brunch's HASH agent, or the HASH agent server's base. */
     chatEndpoint: string;
     openDocument: BrunchOpenDocument;
     /** The open net's conversation with Brunch. */
@@ -310,7 +310,7 @@ export const ProcessPetrinaut = ({
     () => (readonly ? null : { documentId: entityId, editor }),
     [entityId, readonly, editor],
   );
-  // On the durable agents server, the conversation belongs to the process's
+  // On the HASH agent server, the conversation belongs to the process's
   // web, never the active workspace.
   const brunchKind = brunch?.kind ?? null;
   const brunchBackend = useMemo<BrunchBackend | null>(() => {

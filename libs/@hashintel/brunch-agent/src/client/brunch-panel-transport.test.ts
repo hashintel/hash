@@ -959,7 +959,7 @@ test.each(["fulfilled", "rejected"] as const)(
   },
 );
 
-describe("on the durable agents server", () => {
+describe("on the HASH agent server", () => {
   const conversation = {
     endpoint: "http://durable.test",
     actorKey: "actor-1",

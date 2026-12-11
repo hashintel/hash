@@ -8,7 +8,7 @@ import {
 
 const deployment = vi.hoisted(() => ({
   brunchOrigin: null as string | null,
-  durableAgentsOrigin: null as string | null,
+  hashAgentOrigin: null as string | null,
   sentryDsn: undefined as string | undefined,
 }));
 
@@ -16,8 +16,8 @@ vi.mock("./public-env", () => ({
   get brunchAgentOrigin() {
     return deployment.brunchOrigin;
   },
-  get durableAgentsOrigin() {
-    return deployment.durableAgentsOrigin;
+  get hashAgentOrigin() {
+    return deployment.hashAgentOrigin;
   },
   get SENTRY_DSN() {
     return deployment.sentryDsn;
@@ -54,7 +54,7 @@ const otherPaths = [
 afterEach(() => {
   vi.unstubAllEnvs();
   deployment.brunchOrigin = null;
-  deployment.durableAgentsOrigin = null;
+  deployment.hashAgentOrigin = null;
   deployment.sentryDsn = undefined;
 });
 
@@ -164,13 +164,13 @@ describe("buildCspHeader with Brunch configured", () => {
   });
 });
 
-describe("buildCspHeader with the durable agents server configured", () => {
+describe("buildCspHeader with the HASH agent server configured", () => {
   test.each([...processEditorPaths, ...otherPaths])(
-    "lets %s connect to the durable agents server, beside Brunch",
+    "lets %s connect to the HASH agent server, beside Brunch",
     (pathname) => {
       vi.stubEnv("NODE_ENV", "production");
       deployment.brunchOrigin = "https://agent.brunch.example";
-      deployment.durableAgentsOrigin = "https://durable.brunch.example";
+      deployment.hashAgentOrigin = "https://durable.brunch.example";
       const header = buildCspHeader({ nonce: "abc", pathname });
 
       expect(directiveSources(header, "connect-src")).toEqual(
@@ -188,7 +188,7 @@ describe("buildCspHeader with the durable agents server configured", () => {
       buildCspHeader({ nonce: "abc", pathname: "/" }),
       "connect-src",
     );
-    deployment.durableAgentsOrigin = "https://durable.brunch.example";
+    deployment.hashAgentOrigin = "https://durable.brunch.example";
     const withDurable = directiveSources(
       buildCspHeader({ nonce: "abc", pathname: "/" }),
       "connect-src",

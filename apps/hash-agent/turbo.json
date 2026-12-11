@@ -1,0 +1,130 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "start": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": [
+        "PORT",
+        "HASH_AGENT_TRUST_PROXY",
+        "API_ORIGIN",
+        "BRUNCH_HASH_CORS_ALLOWED_ORIGINS",
+        "HASH_AGENT_MODEL",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "HASH_AGENT_MAX_TURNS",
+        "HASH_AGENT_MAX_CONCURRENT_REQUESTS",
+        "HASH_AGENT_ABANDONED_TURN_MS",
+        "HASH_AGENT_RESTART_LIMIT",
+        "HASH_AGENT_PG_POOL_MAX",
+        "HASH_AGENT_PG_POOL_WAIT_MS",
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD"
+      ]
+    },
+    "test:integration": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": [
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD"
+      ]
+    },
+    "test:unit": {
+      "dependsOn": ["^build"],
+      "env": ["TEST_COVERAGE"]
+    },
+    "test:manual:restart-turn": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": [
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD"
+      ]
+    },
+    "test:manual:browser-call": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "test:manual:async-browser-call": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "test:manual:hash-session": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "test:manual:postgres-viewer": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": [
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD"
+      ]
+    },
+    "test:manual:load": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": [
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD"
+      ]
+    },
+    "test:manual:ownership-unit": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": [
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD"
+      ]
+    },
+    "test:manual:two-writers": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": [
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD"
+      ]
+    }
+  }
+}
