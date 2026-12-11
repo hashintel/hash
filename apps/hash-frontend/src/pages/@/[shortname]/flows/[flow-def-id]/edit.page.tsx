@@ -312,8 +312,13 @@ const FlowEditor = ({
 
   /* The web the flow is in, which the editor's path names. */
   const webId = extractWebIdFromEntityId(flowDefinitionEntityId);
-  const getRunPath = (flowRunEntityId: EntityId) =>
-    generateRunViewPath({ shortname, flowDefinitionEntityId, flowRunEntityId });
+  const getRunPath = (flowRunEntityId: EntityId, stepId?: string) =>
+    generateRunViewPath({
+      shortname,
+      flowDefinitionEntityId,
+      flowRunEntityId,
+      stepId,
+    });
 
   /* In the URL, so a view or a run can be linked to and Back returns to the one before. */
   const view: FlowEditorView = router.query.view === "logs" ? "logs" : "editor";
@@ -330,7 +335,7 @@ const FlowEditor = ({
   const shape = parseAsParam(router.query.as);
   const showShape = (nextShape: FlowShape) => {
     const path = flowRunEntityId
-      ? getRunPath(flowRunEntityId)
+      ? getRunPath(flowRunEntityId, linkedStepId ?? undefined)
       : generateFlowEditorPath({ shortname, flowDefinitionEntityId });
 
     void router.push(withAsParam(path, nextShape), undefined, {
@@ -462,7 +467,8 @@ const FlowEditor = ({
       {view === "logs" ? (
         flowRunEntityId ? (
           <RunView
-            key={flowRunEntityId}
+            /* A link to another step of this run must reset its selection too. */
+            key={`${flowRunEntityId}:${linkedStepId ?? ""}`}
             flowRunEntityId={flowRunEntityId}
             flowDefinitionEntityId={flowDefinitionEntityId}
             currentDefinition={flowDefinition}

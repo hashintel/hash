@@ -119,30 +119,6 @@ export const getRunRequests = (events: FlowRunEvent[]): RunRequest[] => {
   });
 };
 
-/** What its answer said, on one line: the choice's label, or the answers to its questions. `null` if it has none. */
-export const getAnswerText = ({ request, answer }: RunRequest) => {
-  if (!answer) {
-    return null;
-  }
-
-  const { said } = answer;
-
-  if (!said) {
-    return "Answer can't be shown";
-  }
-
-  if (said.type === "human-input") {
-    return said.answers.join(" · ");
-  }
-
-  const label =
-    request.type === "decision"
-      ? request.data.choices.find(({ value }) => value === said.choice)?.label
-      : undefined;
-
-  return label ?? said.choice;
-};
-
 /**
  * Whether the account can answer the request, as the API decides: one with assignees takes answers only from them, and
  * one without from anyone who can see the run, except a decision, which then takes none.
