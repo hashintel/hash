@@ -411,15 +411,18 @@ describe("Brunch destructive edit approval", () => {
           .getAllByRole("button")
           .map((button) => !(button as HTMLButtonElement).disabled);
 
-      fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+      try {
+        fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
-      await waitFor(() => expect(enabled()).toEqual([true, true, true]));
-      expect(container.textContent).toBe(shown);
-      expect(logged).toHaveBeenCalledExactlyOnceWith(
-        expect.stringContaining("respondToApproval"),
-        new Error("This call has no pending approval."),
-      );
-      logged.mockRestore();
+        await waitFor(() => expect(enabled()).toEqual([true, true, true]));
+        expect(container.textContent).toBe(shown);
+        expect(logged).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining("respondToApproval"),
+          new Error("This call has no pending approval."),
+        );
+      } finally {
+        logged.mockRestore();
+      }
       fireEvent.click(screen.getByRole("button", { name: "Deny" }));
       expect(respondToApproval).toHaveBeenCalledTimes(2);
       expect(respondToApproval).toHaveBeenLastCalledWith({
