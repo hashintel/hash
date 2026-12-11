@@ -51,7 +51,7 @@ const stoppedNoteStyle = css({
   alignSelf: "center",
   paddingY: "1",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
 });
 

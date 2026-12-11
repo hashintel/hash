@@ -6,8 +6,6 @@ import {
   useCommands,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { hostFontFamily } from "../../../../../shared/host-font-family";
-
 import type { CSSProperties } from "react";
 
 const overlayStyle: CSSProperties = {
@@ -34,12 +32,13 @@ const paletteStyle: CSSProperties = {
   boxShadow: "0 16px 48px rgba(0, 0, 0, 0.25)",
   overflow: "hidden",
   fontSize: 14,
-  fontFamily: hostFontFamily,
+  lineHeight: "18px",
 };
 
 const inputStyle: CSSProperties = {
   font: "inherit",
-  fontSize: 15,
+  fontSize: 15.5,
+  lineHeight: "20px",
   border: "none",
   outline: "none",
   padding: "14px 16px",
@@ -68,7 +67,8 @@ const rowStyle = (isActive: boolean): CSSProperties => ({
 
 const categoryStyle: CSSProperties = {
   color: "#5a6270",
-  fontSize: 12,
+  fontSize: 12.05,
+  lineHeight: "16px",
   minWidth: 64,
 };
 

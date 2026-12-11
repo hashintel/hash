@@ -20,7 +20,7 @@ const panelStyle = css({
 const titleStyle = css({
   color: "[#1f2933]",
   fontSize: "[14px]",
-  fontWeight: "[600]",
+  fontWeight: "[700]",
 });
 
 const bodyStyle = css({

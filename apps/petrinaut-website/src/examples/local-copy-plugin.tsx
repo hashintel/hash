@@ -13,7 +13,7 @@ import { navigationStateToSharedSearch } from "./navigation-search";
 
 const copyFailedStyle = css({
   color: "red.s100",
-  fontSize: "xs",
+  textStyle: "xs",
   whiteSpace: "nowrap",
 });
 
@@ -58,7 +58,7 @@ const useLocalCopyPlugin: PluginHook<typeof LocalCopyPlugin> = (api) => {
               Couldn't save: browser storage is full or blocked
             </span>
           ) : null}
-          <Button size="sm" variant="subtle" onClick={makeLocalCopy}>
+          <Button size="md" variant="subtle" onClick={makeLocalCopy}>
             Make a local copy
           </Button>
         </>
