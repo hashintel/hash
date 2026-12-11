@@ -1,0 +1,308 @@
+import { expect, test } from "vitest";
+
+import { initialConversationState } from "./reduce-conversation";
+import { selectConversationStateView } from "./select-conversation-state-view";
+
+import type { ConversationApprovalsView } from "./conversation-approvals";
+import type {
+  ConversationRecordMessage,
+  ConversationRecordSettlement,
+} from "./conversation-record";
+import type {
+  ConversationState,
+  StartedCallStatus,
+} from "./reduce-conversation";
+
+const message = (
+  role: "user" | "assistant",
+  submissionId: string,
+): ConversationRecordMessage => ({
+  id: `${role}-${submissionId}`,
+  role,
+  purpose: role,
+  display: "visible",
+  submissionId,
+  parts: [{ type: "text", text: "Hello.", state: "done" }],
+});
+
+/** Another page's submission, running until `settlements` settles it. */
+const withRecord = (
+  settlements: readonly ConversationRecordSettlement[],
+): ConversationState => ({
+  ...initialConversationState,
+  observation: {
+    phase: "live",
+    record: {
+      conversationId: "conversation-1",
+      messages: [
+        message("user", "submission-9"),
+        message("assistant", "submission-9"),
+      ],
+      settlements,
+    },
+    error: undefined,
+  },
+});
+
+test("Stop is offered while a submission another page started runs", () => {
+  expect(selectConversationStateView(withRecord([]))).toMatchObject({
+    isRunning: true,
+    mayStop: true,
+    stopPending: false,
+  });
+});
+
+test("Stop is offered while this page's send is being admitted", () => {
+  const view = selectConversationStateView({
+    ...initialConversationState,
+    sends: [
+      {
+        messageId: "page-1",
+        text: "Hello.",
+        context: undefined,
+        state: "sending",
+      },
+    ],
+  });
+  expect(view).toMatchObject({ mayStop: true, stopPending: false });
+});
+
+test("Stop is not offered while one waits for the record, which shows it pending", () => {
+  const view = selectConversationStateView({
+    ...withRecord([]),
+    stop: { submissionId: "submission-9", reason: "user", state: "requested" },
+  });
+  expect(view).toMatchObject({ mayStop: false, stopPending: true });
+  expect(view.messages.at(-1)).toMatchObject({ status: { type: "running" } });
+});
+
+test("a failed Stop is not pending, and Stop is offered again", () => {
+  const view = selectConversationStateView({
+    ...withRecord([]),
+    stop: { submissionId: "submission-9", reason: "user", state: "failed" },
+  });
+  expect(view).toMatchObject({ mayStop: true, stopPending: false });
+});
+
+test("the stopped ending comes from the settlement alone", () => {
+  const view = selectConversationStateView(
+    withRecord([{ submissionId: "submission-9", outcome: "aborted" }]),
+  );
+  expect(view).toMatchObject({
+    isRunning: false,
+    mayStop: false,
+    stopPending: false,
+  });
+  expect(view.messages.at(-1)).toMatchObject({
+    status: { type: "incomplete", reason: "cancelled" },
+  });
+});
+
+test("nothing running offers no Stop", () => {
+  expect(selectConversationStateView(initialConversationState)).toMatchObject({
+    mayStop: false,
+    stopPending: false,
+  });
+});
+
+/** An approval gate that holds `pending` and has refused `refused`. */
+const approvalsWith = ({
+  pending = [],
+  refused = [],
+}: {
+  readonly pending?: readonly string[];
+  readonly refused?: readonly string[];
+}): ConversationApprovalsView => ({
+  getPendingSnapshot: () => new Set(pending),
+  approvalState: (toolCallId) =>
+    pending.includes(toolCallId)
+      ? "awaiting"
+      : refused.includes(toolCallId)
+        ? "refused"
+        : null,
+  optionsFor: (toolName) =>
+    toolName === "removePlace"
+      ? ["allow-once", "allow-always", "reject-once"]
+      : ["allow-once", "reject-once"],
+});
+
+const withCalls = (
+  ...calls: readonly (readonly [string, string, StartedCallStatus])[]
+): ConversationState => ({
+  ...withRecord([]),
+  calls: new Map(
+    calls.map(([toolCallId, toolName, status]) => [
+      toolCallId,
+      { toolCallId, toolName, submissionId: "submission-9", status },
+    ]),
+  ),
+});
+
+test("a call the approval gate holds awaits consent, with the options its policy offers for the tool", () => {
+  const view = selectConversationStateView(
+    withCalls(
+      ["call-remove", "removePlace", "running"],
+      ["call-save", "appSaveNet", "running"],
+      ["call-read", "readNetOutline", "running"],
+    ),
+    approvalsWith({ pending: ["call-remove", "call-save"] }),
+  );
+  expect(view.calls).toEqual({
+    "call-remove": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "allow-always", "reject-once"] },
+    },
+    "call-save": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "reject-once"] },
+    },
+    "call-read": { status: "running" },
+  });
+});
+
+test("a call whose approval was refused or stopped is ended, whatever its runner reported", () => {
+  const view = selectConversationStateView(
+    withCalls(
+      ["call-denied", "removePlace", "done"],
+      ["call-stopped", "removePlace", "ended"],
+      ["call-allowed", "removePlace", "done"],
+    ),
+    approvalsWith({ refused: ["call-denied", "call-stopped"] }),
+  );
+  expect(view.calls).toEqual({
+    "call-denied": { status: "ended" },
+    "call-stopped": { status: "ended" },
+    "call-allowed": { status: "done" },
+  });
+});
+
+test("without an approval gate, calls show their runner's status", () => {
+  const view = selectConversationStateView(
+    withCalls(["call-remove", "removePlace", "running"]),
+  );
+  expect(view.calls).toEqual({ "call-remove": { status: "running" } });
+});
+
+const browserTools = {
+  runsInBrowser: (toolName: string) => toolName !== "serverLookup",
+};
+
+/** Submission `submission-9`, its reply holding these tool parts, settled by `settlements`. */
+const withToolParts = (
+  parts: readonly (readonly [
+    string,
+    string,
+    "input-available" | "output-available",
+  ])[],
+  settlements: readonly ConversationRecordSettlement[] = [],
+): ConversationState => ({
+  ...initialConversationState,
+  observation: {
+    phase: "live",
+    record: {
+      conversationId: "conversation-1",
+      messages: [
+        message("user", "submission-9"),
+        {
+          ...message("assistant", "submission-9"),
+          parts: parts.map(([toolCallId, toolName, state]) =>
+            state === "input-available"
+              ? { type: "dynamic-tool", toolCallId, toolName, state, input: {} }
+              : {
+                  type: "dynamic-tool",
+                  toolCallId,
+                  toolName,
+                  state,
+                  input: {},
+                  output: {},
+                },
+          ),
+        },
+      ],
+      settlements,
+    },
+    error: undefined,
+  },
+});
+
+test("an issued browser call of a submission another page started is held elsewhere", () => {
+  const view = selectConversationStateView(
+    withToolParts([
+      ["call-waiting", "removePlace", "input-available"],
+      ["call-answered", "readNetOutline", "output-available"],
+      ["call-server", "serverLookup", "input-available"],
+    ]),
+    undefined,
+    browserTools,
+  );
+  expect(view.calls).toEqual({ "call-waiting": { status: "held-elsewhere" } });
+});
+
+test("no call is held elsewhere once its submission settled, nor in a submission this page started", () => {
+  const settled = withToolParts(
+    [["call-waiting", "removePlace", "input-available"]],
+    [{ submissionId: "submission-9", outcome: "aborted" }],
+  );
+  expect(
+    selectConversationStateView(settled, undefined, browserTools).calls,
+  ).toEqual({});
+
+  const startedHere = {
+    ...withToolParts([["call-waiting", "removePlace", "input-available"]]),
+    submissionsStartedHere: new Set(["submission-9"]),
+  };
+  expect(
+    selectConversationStateView(startedHere, undefined, browserTools).calls,
+  ).toEqual({});
+});
+
+test("no call is held elsewhere while this page's send is being admitted, as it may be that send's", () => {
+  const state: ConversationState = {
+    ...withToolParts([["call-waiting", "removePlace", "input-available"]]),
+    sends: [
+      {
+        messageId: "page-1",
+        text: "Hello.",
+        context: undefined,
+        state: "sending",
+      },
+    ],
+  };
+  expect(
+    selectConversationStateView(state, undefined, browserTools).calls,
+  ).toEqual({});
+});
+
+test("without tools, no call is held elsewhere", () => {
+  expect(
+    selectConversationStateView(
+      withToolParts([["call-waiting", "removePlace", "input-available"]]),
+    ).calls,
+  ).toEqual({});
+});
+
+test("a send keeps its message object while the send is unchanged", () => {
+  const send = {
+    messageId: "page-1",
+    text: "Hello.",
+    context: undefined,
+    state: "sending" as const,
+  };
+  const state: ConversationState = {
+    ...withRecord([{ submissionId: "submission-9", outcome: "completed" }]),
+    sends: [send],
+  };
+  const first = selectConversationStateView(state);
+  const second = selectConversationStateView({ ...state });
+  expect(second.messages.at(-1)).toBe(first.messages.at(-1));
+  expect(second.messages[0]).toBe(first.messages[0]);
+
+  const unconfirmed = selectConversationStateView({
+    ...state,
+    sends: [{ ...send, state: "unconfirmed" }],
+  });
+  expect(unconfirmed.messages.at(-1)).not.toBe(first.messages.at(-1));
+  expect(unconfirmed.messages.at(-1)).toMatchObject({
+    sendState: "unconfirmed",
+  });
+});
