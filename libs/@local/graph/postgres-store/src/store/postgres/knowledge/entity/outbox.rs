@@ -1,19 +1,95 @@
 //! The entity outbox, recording which entities a transaction changed.
 
+use core::{error::Error, num::NonZero};
+
+use bytes::{BufMut as _, BytesMut};
 use error_stack::{Report, ResultExt as _};
+use futures::{Stream, StreamExt as _, TryFutureExt as _};
+use hash_graph_store::error::QueryError;
 use hash_graph_temporal_versioning::{DecisionTime, Timestamp, TransactionTime};
-use postgres_types::ToSql;
-use tokio_postgres::GenericClient as _;
+use postgres_types::{FromSql, IsNull, ToSql, Type, to_sql_checked};
+use tokio_postgres::{GenericClient as _, Row};
 use tracing::Instrument as _;
-use type_system::{knowledge::entity::EntityId, principal::actor::ActorId};
+use type_system::{
+    knowledge::entity::EntityId,
+    principal::actor::{ActorEntityUuid, ActorId},
+};
 
 use crate::store::{
     error::StoreError,
-    postgres::{AsClient, InTransaction, PostgresStore},
+    postgres::{AsClient, InTransaction, PostgresStore, TransactionState},
 };
 
+/// Reads one page of the outbox after a cursor.
+///
+/// A transaction's rows become visible when it commits, which can be after a transaction with a
+/// higher id has committed. `pg_snapshot_xmin` is the id of the oldest transaction still running
+/// in the database cluster as the statement's snapshot sees it, so every transaction below it has
+/// finished and none of its rows can appear later.
+const ENTITY_OUTBOX_PAGE: &str = "
+SELECT transaction_id,
+       ordinal,
+       change_kind,
+       actor_id,
+       web_id,
+       entity_uuid,
+       draft_id,
+       transaction_time,
+       decision_time
+FROM entity_outbox
+WHERE (transaction_id, ordinal) > ($1, $2)
+  AND transaction_id < pg_snapshot_xmin(pg_current_snapshot())
+ORDER BY transaction_id, ordinal
+LIMIT $3";
+
+/// The id Postgres assigned to a transaction, as `pg_current_xact_id()` returns it.
+///
+/// Ids are local to one database cluster: they order the transactions of that cluster by when
+/// each first wrote, and ids of different clusters cannot be compared.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TransactionId(u64);
+
+impl TransactionId {
+    #[must_use]
+    pub const fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+impl ToSql for TransactionId {
+    to_sql_checked!();
+
+    fn to_sql(&self, _: &Type, out: &mut BytesMut) -> Result<IsNull, Box<dyn Error + Sync + Send>> {
+        out.put_u64(self.0);
+        Ok(IsNull::No)
+    }
+
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::XID8
+    }
+}
+
+impl<'row> FromSql<'row> for TransactionId {
+    #[expect(
+        clippy::big_endian_bytes,
+        reason = "Postgres sends an `xid8` in network byte order"
+    )]
+    fn from_sql(_: &Type, raw: &'row [u8]) -> Result<Self, Box<dyn Error + Sync + Send>> {
+        Ok(Self(u64::from_be_bytes(raw.try_into()?)))
+    }
+
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::XID8
+    }
+}
+
 /// What a transaction did to an entity.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, ToSql)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, ToSql, FromSql)]
 #[postgres(name = "entity_change_kind", rename_all = "snake_case")]
 pub enum EntityChangeKind {
     Created,
@@ -22,6 +98,103 @@ pub enum EntityChangeKind {
     Unarchived,
     Purged,
     Erased,
+}
+
+/// The position of an [`EntityOutboxEvent`] in the outbox.
+///
+/// Cursors order events by transaction id first, which is the order in which transactions first
+/// wrote and not the order in which they committed.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntityOutboxCursor {
+    /// The transaction that recorded the event.
+    pub transaction_id: TransactionId,
+    /// The position of the event among the events of its transaction.
+    pub ordinal: i32,
+}
+
+/// A change to an entity, read from the outbox by
+/// [`PostgresStore::entity_outbox_events_after`].
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct EntityOutboxEvent {
+    /// Where the event sits in the outbox. Reading after this cursor resumes with the next event.
+    pub cursor: EntityOutboxCursor,
+    pub change_kind: EntityChangeKind,
+    /// The actor that made the change.
+    pub actor_id: ActorEntityUuid,
+    pub entity_id: EntityId,
+    /// The transaction time of the write that changed the entity.
+    pub transaction_time: Timestamp<TransactionTime>,
+    /// The decision time at which the change takes effect.
+    pub decision_time: Timestamp<DecisionTime>,
+}
+
+fn decode_event(row: &Row) -> Result<EntityOutboxEvent, tokio_postgres::Error> {
+    Ok(EntityOutboxEvent {
+        cursor: EntityOutboxCursor {
+            transaction_id: row.try_get(0)?,
+            ordinal: row.try_get(1)?,
+        },
+        change_kind: row.try_get(2)?,
+        actor_id: row.try_get(3)?,
+        entity_id: EntityId {
+            web_id: row.try_get(4)?,
+            entity_uuid: row.try_get(5)?,
+            draft_id: row.try_get(6)?,
+        },
+        transaction_time: row.try_get(7)?,
+        decision_time: row.try_get(8)?,
+    })
+}
+
+impl<C, S> PostgresStore<C, S>
+where
+    C: AsClient,
+    S: TransactionState,
+{
+    /// Reads up to `limit` outbox events after `cursor`, or from the start of the outbox.
+    ///
+    /// The events come in cursor order and only from transactions older than the oldest
+    /// transaction still running in the database cluster. A caller that continues from the cursor
+    /// of the last event it read therefore never skips or repeats an event, and an open
+    /// transaction delays the events of all later ones until it finishes.
+    ///
+    /// One statement serves the call. A caller that reads further state for the events inside the
+    /// same `REPEATABLE READ` transaction reads it from the snapshot that contained them.
+    ///
+    /// # Errors
+    ///
+    /// The stream yields [`QueryError`] when the statement fails or a row fails to decode.
+    pub fn entity_outbox_events_after(
+        &self,
+        cursor: Option<EntityOutboxCursor>,
+        limit: NonZero<u32>,
+    ) -> impl Stream<Item = Result<EntityOutboxEvent, Report<QueryError>>> + Send + '_ {
+        // No transaction has id 0, so every event lies after this pair.
+        let (transaction_id, ordinal) = cursor.map_or((TransactionId(0), 0), |cursor| {
+            (cursor.transaction_id, cursor.ordinal)
+        });
+        let limit = NonZero::<i64>::from(limit).get();
+
+        async move {
+            self.as_client()
+                .query_raw(
+                    ENTITY_OUTBOX_PAGE,
+                    [&transaction_id as &(dyn ToSql + Sync), &ordinal, &limit],
+                )
+                .await
+        }
+        .instrument(tracing::info_span!(
+            "SELECT entity outbox",
+            otel.kind = "client",
+            db.system = "postgresql",
+            peer.service = "Postgres",
+        ))
+        .try_flatten_stream()
+        .map(|row| {
+            row.and_then(|row| decode_event(&row))
+                .map_err(|error| Report::new(error).change_context(QueryError))
+        })
+    }
 }
 
 impl<C> PostgresStore<C, InTransaction>
