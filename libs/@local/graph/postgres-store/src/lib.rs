@@ -11,6 +11,7 @@
     const_closures,
     const_trait_impl,
     extend_one,
+    try_trait_v2,
     variant_count
 )]
 #![cfg_attr(not(miri), doc(test(attr(deny(warnings, clippy::all)))))]

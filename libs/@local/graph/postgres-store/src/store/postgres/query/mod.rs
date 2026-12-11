@@ -2,16 +2,6 @@
 
 //! Postgres implementation to compile queries.
 
-mod ast;
-mod compile;
-mod data_type;
-mod entity;
-mod entity_type;
-pub mod postgres_type;
-mod property_type;
-pub(crate) mod rows;
-pub mod table;
-
 use core::{
     convert::identity,
     error::Error,
@@ -28,6 +18,18 @@ use hash_graph_store::{
 use tokio_postgres::Row;
 use type_system::knowledge::{Entity, PropertyValue};
 
+use crate::store::postgres::crud::QueryRecordDecode;
+
+mod ast;
+mod compile;
+mod data_type;
+mod entity;
+mod entity_type;
+pub mod postgres_type;
+mod property_type;
+pub(crate) mod rows;
+pub mod table;
+
 pub use self::{
     ast::{
         Aliased, AliasedCorrelation, BinaryExpression, BinaryOperator, Binder, BoundStatement,
@@ -35,17 +37,16 @@ pub use self::{
         EqualityOperator, Expression, FromItem, FromItemFunctionBuilder, FromItemJoinBuilder,
         FromItemSubqueryBuilder, FromItemTableBuilder, Function, GroupByClause, GroupingElement,
         Identifier, JoinType, Materialization, NonEmptyVec, NonFinitePercentage, NullsOrder,
-        OnConflict, OrderByClause, Placeholder, SamplePercentage, SamplingMethod, SelectClause,
+        OnConflict, OrderByClause, ParameterIndex, SamplePercentage, SamplingMethod, SelectClause,
         SelectExpression, SelectList, SelectQuantifier, SelectStatement, SetOperator,
         SetQuantifier, SimpleSelect, SortBy, SortDirection, Statement, TableName, TableReference,
-        TableSample, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
-        WindowDefinition, WithClause, bulk_insert,
+        TableSample, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, Visitor,
+        VisitorMut, WindowDefinition, WithClause, ZeroParameterIndexError, bulk_insert, visit,
     },
     compile::{Distinctness, SelectCompiler, SelectCompilerError, StatementShape},
     postgres_type::PostgresType,
     table::{Alias, Column, ForeignKeyReference, JsonField, ReferenceTable, Relation, Table},
 };
-use crate::store::postgres::crud::QueryRecordDecode;
 
 pub trait PostgresRecord: QueryRecord + QueryRecordDecode<Output = Self> {
     type CompilationParameters: Send + 'static;
@@ -178,10 +179,11 @@ where
                 .map(|(sorting_record, parameter)| {
                     let expression = (*parameter != CursorField::Json(PropertyValue::Null))
                         .then(|| compiler.add_parameter(parameter));
+
                     compiler.add_cursor_selection(
                         &sorting_record.path,
                         identity,
-                        expression,
+                        expression.map(Into::into),
                         sorting_record.ordering,
                         sorting_record.nulls,
                     )

@@ -9,7 +9,7 @@
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, ColumnReference, CommonTableExpression, Constant,
     Correlation, Expression, FromItem, Function, GroupByClause, GroupingElement, NonEmptyVec,
-    Placeholder, PostgresType, SelectClause, SelectExpression, SelectList, SelectStatement,
+    ParameterIndex, PostgresType, SelectClause, SelectExpression, SelectList, SelectStatement,
     SimpleSelect, SortBy, Table, WindowDefinition, WithClause,
     table::{
         DatabaseColumn, EntityEdge, EntityEditions, EntityEmbeddings, EntityIsOfType,
@@ -46,7 +46,7 @@ use crate::dataset::TemporalAxes;
 /// ```
 pub(crate) fn link_typed(
     edition: impl Into<Expression>,
-    link_root: Placeholder,
+    link_root: ParameterIndex,
 ) -> SelectStatement {
     const IS_LINK: Aliased<EntityIsOfType> = Aliased::of(Table::EntityIsOfType, "is_link");
     const LINK_TYPE: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "link_type");
@@ -108,7 +108,7 @@ pub(crate) fn link_typed(
 /// INNER JOIN entity_editions AS edition ON <the edition join>
 /// WHERE embedding.property IS NULL AND NOT EXISTS (<link-typed>)
 /// ```
-pub(crate) fn scope(axes: Axes, link_root: Placeholder) -> SelectStatement {
+pub(crate) fn scope(axes: Axes, link_root: ParameterIndex) -> SelectStatement {
     const EMBEDDING: Aliased<EntityEmbeddings> = Aliased::of(Table::EntityEmbeddings, "embedding");
     const META: Aliased<EntityTemporalMetadata> =
         Aliased::of(Table::EntityTemporalMetadata, "meta");
@@ -382,7 +382,7 @@ impl DatabaseColumn<'_> for TypeOrdinals {
 ///   AND is_of_type.entity_edition_id IN (SELECT entity_edition_id FROM <S>)
 /// GROUP BY is_of_type.entity_edition_id
 /// ```
-pub(crate) fn type_rows<S: EditionSource>(types: Placeholder) -> SelectStatement {
+pub(crate) fn type_rows<S: EditionSource>(types: ParameterIndex) -> SelectStatement {
     const IS_OF_TYPE: Aliased<EntityIsOfType> = Aliased::of(Table::EntityIsOfType, "is_of_type");
     const ORDINALS: Correlation<TypeOrdinals> = Correlation::new("mapping");
 

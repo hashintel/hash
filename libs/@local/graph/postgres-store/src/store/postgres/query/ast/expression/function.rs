@@ -1,7 +1,4 @@
-use core::{
-    fmt::{self, Write as _},
-    ops::ControlFlow,
-};
+use core::fmt::{self, Write as _};
 
 use hash_graph_store::filter::PathToken;
 
@@ -180,222 +177,6 @@ pub enum Function {
         count: usize,
     },
     Now,
-}
-
-/// Direct-child traversal for [`Expression::visit`] and [`Expression::visit_mut`].
-///
-/// [`Expression::visit`]: super::Expression::visit
-/// [`Expression::visit_mut`]: super::Expression::visit_mut
-impl Function {
-    pub(super) fn for_each_child<B>(
-        &self,
-        visitor: &mut impl FnMut(&Expression) -> ControlFlow<B>,
-    ) -> ControlFlow<B> {
-        match self {
-            Self::Count(Some(expr))
-            | Self::Min(expr)
-            | Self::Max(expr)
-            | Self::JsonAgg(expr)
-            | Self::JsonExtractText(expr)
-            | Self::JsonExtractAsText(expr, _)
-            | Self::JsonExtract(expr, _)
-            | Self::JsonTypeof(expr)
-            | Self::JsonScalar(expr)
-            | Self::JsonArrayElements(expr)
-            | Self::JsonArrayElementsText(expr)
-            | Self::JsonEach(expr)
-            | Self::ToJson(expr)
-            | Self::Lower(expr)
-            | Self::Upper(expr)
-            | Self::LowerInc(expr)
-            | Self::UpperInc(expr)
-            | Self::LowerInf(expr)
-            | Self::UpperInf(expr)
-            | Self::ExtractEpochMs(expr)
-            | Self::BinaryQuantize(expr)
-            | Self::L2Normalize(expr)
-            | Self::Ln(expr)
-            | Self::Md5(expr)
-            | Self::Btrim(expr)
-            | Self::CharLength(expr)
-            | Self::Subvector { vector: expr, .. } => visitor(expr),
-            Self::JsonContains(lhs, rhs)
-            | Self::ArrayPositions(lhs, rhs)
-            | Self::JsonPathQueryFirst(lhs, rhs)
-            | Self::JsonPathQueryArray(lhs, rhs)
-            | Self::Coalesce(lhs, rhs)
-            | Self::StringToArray(lhs, rhs)
-            | Self::JsonObjectAgg {
-                key: lhs,
-                value: rhs,
-            }
-            | Self::Substring {
-                string: lhs,
-                start: rhs,
-            } => {
-                visitor(lhs)?;
-                visitor(rhs)
-            }
-            Self::RegexpReplace {
-                string,
-                pattern,
-                replacement,
-            }
-            | Self::JsonSet {
-                target: string,
-                path: pattern,
-                value: replacement,
-            } => {
-                visitor(string)?;
-                visitor(pattern)?;
-                visitor(replacement)
-            }
-            Self::JsonExtractPath(exprs)
-            | Self::JsonBuildArray(exprs)
-            | Self::Unnest(exprs)
-            | Self::ArrayLiteral {
-                elements: exprs, ..
-            } => {
-                for expr in exprs {
-                    visitor(expr)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::ConcatWs {
-                separator,
-                expressions,
-            } => {
-                visitor(separator)?;
-                for expr in expressions {
-                    visitor(expr)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::JsonBuildObject(pairs) => {
-                for (key, value) in pairs {
-                    visitor(key)?;
-                    visitor(value)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::ArrayAgg {
-                expression,
-                order_by,
-            } => {
-                visitor(expression)?;
-                if let Some(order_by) = order_by {
-                    order_by.for_each_child(visitor)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::Count(None) | Self::Now | Self::RowNumber => ControlFlow::Continue(()),
-        }
-    }
-
-    pub(super) fn for_each_child_mut<B>(
-        &mut self,
-        visitor: &mut impl FnMut(&mut Expression) -> ControlFlow<B>,
-    ) -> ControlFlow<B> {
-        match self {
-            Self::Count(Some(expr))
-            | Self::Min(expr)
-            | Self::Max(expr)
-            | Self::JsonAgg(expr)
-            | Self::JsonExtractText(expr)
-            | Self::JsonExtractAsText(expr, _)
-            | Self::JsonExtract(expr, _)
-            | Self::JsonTypeof(expr)
-            | Self::JsonScalar(expr)
-            | Self::JsonArrayElements(expr)
-            | Self::JsonArrayElementsText(expr)
-            | Self::JsonEach(expr)
-            | Self::ToJson(expr)
-            | Self::Lower(expr)
-            | Self::Upper(expr)
-            | Self::LowerInc(expr)
-            | Self::UpperInc(expr)
-            | Self::LowerInf(expr)
-            | Self::UpperInf(expr)
-            | Self::ExtractEpochMs(expr)
-            | Self::BinaryQuantize(expr)
-            | Self::L2Normalize(expr)
-            | Self::Ln(expr)
-            | Self::Md5(expr)
-            | Self::Btrim(expr)
-            | Self::CharLength(expr)
-            | Self::Subvector { vector: expr, .. } => visitor(expr),
-            Self::JsonContains(lhs, rhs)
-            | Self::ArrayPositions(lhs, rhs)
-            | Self::JsonPathQueryFirst(lhs, rhs)
-            | Self::JsonPathQueryArray(lhs, rhs)
-            | Self::Coalesce(lhs, rhs)
-            | Self::StringToArray(lhs, rhs)
-            | Self::JsonObjectAgg {
-                key: lhs,
-                value: rhs,
-            }
-            | Self::Substring {
-                string: lhs,
-                start: rhs,
-            } => {
-                visitor(lhs)?;
-                visitor(rhs)
-            }
-            Self::RegexpReplace {
-                string,
-                pattern,
-                replacement,
-            }
-            | Self::JsonSet {
-                target: string,
-                path: pattern,
-                value: replacement,
-            } => {
-                visitor(string)?;
-                visitor(pattern)?;
-                visitor(replacement)
-            }
-            Self::JsonExtractPath(exprs)
-            | Self::JsonBuildArray(exprs)
-            | Self::Unnest(exprs)
-            | Self::ArrayLiteral {
-                elements: exprs, ..
-            } => {
-                for expr in exprs {
-                    visitor(expr)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::ConcatWs {
-                separator,
-                expressions,
-            } => {
-                visitor(separator)?;
-                for expr in expressions {
-                    visitor(expr)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::JsonBuildObject(pairs) => {
-                for (key, value) in pairs {
-                    visitor(key)?;
-                    visitor(value)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::ArrayAgg {
-                expression,
-                order_by,
-            } => {
-                visitor(expression)?;
-                if let Some(order_by) = order_by {
-                    order_by.for_each_child_mut(visitor)?;
-                }
-                ControlFlow::Continue(())
-            }
-            Self::Count(None) | Self::Now | Self::RowNumber => ControlFlow::Continue(()),
-        }
-    }
 }
 
 impl Transpile for Function {
@@ -726,19 +507,25 @@ mod tests {
     use core::ops::ControlFlow;
 
     use super::Function;
-    use crate::store::postgres::query::{Expression, Transpile as _};
+    use crate::store::postgres::query::{Expression, ParameterIndex, Transpile as _};
 
     #[test]
     fn json_set_parameters() {
         let mut expression = Expression::from(Function::JsonSet {
-            target: Box::new(Expression::Parameter(1)),
-            path: Box::new(Expression::Parameter(2)),
-            value: Box::new(Expression::Parameter(3)),
+            target: Box::new(Expression::Parameter(
+                ParameterIndex::new(1).expect("non-zero"),
+            )),
+            path: Box::new(Expression::Parameter(
+                ParameterIndex::new(2).expect("non-zero"),
+            )),
+            value: Box::new(Expression::Parameter(
+                ParameterIndex::new(3).expect("non-zero"),
+            )),
         });
         let mut parameters = Vec::new();
         let visited: ControlFlow<()> = expression.visit(&mut |child| {
-            if let Expression::Parameter(index) = child {
-                parameters.push(*index);
+            if let &Expression::Parameter(index) = child {
+                parameters.push(index.as_usize());
             }
             ControlFlow::Continue(())
         });
@@ -747,7 +534,7 @@ mod tests {
 
         let rewritten: ControlFlow<()> = expression.visit_mut(&mut |child| {
             if let Expression::Parameter(index) = child {
-                *index += 3;
+                *index = ParameterIndex::new(index.as_usize() + 3).expect("non-zero");
             }
             ControlFlow::Continue(())
         });

@@ -58,7 +58,7 @@ use hashql_mir::{
 pub use self::{
     authorization::AuthorizationPatch,
     continuation::ContinuationField,
-    parameters::{Parameter, ParameterIndex, ParameterValue, Parameters, TemporalAxis},
+    parameters::{Parameter, ParameterId, ParameterValue, Parameters, TemporalAxis},
     prepared::{
         PatchPreparedQuery, PatchPreparedQueryLayer, PreparedQueries, PreparedQuery,
         PreparedQueryPatch,

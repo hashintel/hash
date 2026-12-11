@@ -3263,7 +3263,7 @@ fn entity_cursor_pagination() {
         .add_cursor_selection(
             &EntityQueryPath::Uuid,
             core::convert::identity,
-            Some(parameter),
+            Some(parameter.into()),
             Ordering::Ascending,
             None,
         )
@@ -3588,7 +3588,7 @@ fn fetch_keys_then_hydrate_with_cursor() {
         .add_cursor_selection(
             &EntityQueryPath::Uuid,
             core::convert::identity,
-            Some(parameter),
+            Some(parameter.into()),
             Ordering::Ascending,
             None,
         )
@@ -3868,7 +3868,15 @@ mod cursor_condition {
     use hash_graph_store::query::{NullOrdering, Ordering};
 
     use super::{super::CursorKey, *};
-    use crate::store::postgres::query::{Alias, Expression, PostgresQueryPath as _};
+    use crate::store::postgres::query::{
+        Alias, Expression, ParameterIndex, PostgresQueryPath as _,
+    };
+
+    macro_rules! param {
+        ($index:expr) => {
+            const { ParameterIndex::new($index).unwrap() }
+        };
+    }
 
     fn key(number: usize) -> Expression {
         Expression::ColumnReference(EntityQueryPath::Uuid.terminating_column().0.aliased(Alias {
@@ -3903,7 +3911,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[nullable_key(
                 0,
-                Some(Expression::Parameter(1)),
+                Some(Expression::Parameter(param!(1))),
                 Ordering::Ascending,
                 Some(NullOrdering::First)
             )])
@@ -3914,7 +3922,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[nullable_key(
                 0,
-                Some(Expression::Parameter(1)),
+                Some(Expression::Parameter(param!(1))),
                 Ordering::Ascending,
                 None
             )])
@@ -3924,7 +3932,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[nullable_key(
                 0,
-                Some(Expression::Parameter(1)),
+                Some(Expression::Parameter(param!(1))),
                 Ordering::Descending,
                 Some(NullOrdering::First)
             )])
@@ -3938,7 +3946,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[nullable_key(
                 0,
-                Some(Expression::Parameter(1)),
+                Some(Expression::Parameter(param!(1))),
                 Ordering::Ascending,
                 Some(NullOrdering::Last)
             )])
@@ -3999,7 +4007,7 @@ mod cursor_condition {
                 nullable_key(0, None, Ordering::Ascending, Some(NullOrdering::First)),
                 nullable_key(
                     1,
-                    Some(Expression::Parameter(1)),
+                    Some(Expression::Parameter(param!(1))),
                     Ordering::Ascending,
                     Some(NullOrdering::First)
                 ),
@@ -4015,7 +4023,7 @@ mod cursor_condition {
             transpiled(&[
                 nullable_key(
                     0,
-                    Some(Expression::Parameter(1)),
+                    Some(Expression::Parameter(param!(1))),
                     Ordering::Ascending,
                     Some(NullOrdering::First)
                 ),
@@ -4031,7 +4039,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[CursorKey {
                 expression: key(0),
-                value: Some(Expression::Parameter(1)),
+                value: Some(Expression::Parameter(param!(1))),
                 ordering: Ordering::Ascending,
                 nulls: None,
                 non_null: true,
@@ -4047,13 +4055,13 @@ mod cursor_condition {
             transpiled(&[
                 nullable_key(
                     0,
-                    Some(Expression::Parameter(1)),
+                    Some(Expression::Parameter(param!(1))),
                     Ordering::Ascending,
                     Some(NullOrdering::First)
                 ),
                 nullable_key(
                     1,
-                    Some(Expression::Parameter(2)),
+                    Some(Expression::Parameter(param!(2))),
                     Ordering::Descending,
                     None
                 ),
