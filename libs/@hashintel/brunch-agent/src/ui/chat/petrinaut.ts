@@ -1,7 +1,4 @@
-import type {
-  approvalOptionsFor,
-  BrunchMutationApprovalCoordinator,
-} from "../tools/brunch-mutation-approval";
+import type { BrunchMutationApprovalCoordinator } from "../tools/brunch-mutation-approval";
 import type {
   PetrinautAiComposerControl,
   PetrinautAiInputMode,
@@ -29,15 +26,12 @@ export type PetrinautAiToolPresentationState = "pending" | "success" | "error";
 
 /**
  * A read view of the host's tool approval gate: the calls waiting for a
- * decision, where a call stands, the answers its tool offers, and answering.
+ * decision, where a call stands, and answering.
  */
 export type PetrinautAiToolApprovals = Pick<
   BrunchMutationApprovalCoordinator,
   "subscribe" | "getPendingSnapshot" | "approvalState" | "resolve"
-> & {
-  /** The answers a call of `toolName` offers, by the gate's own policy. */
-  optionsFor: typeof approvalOptionsFor;
-};
+>;
 
 /** A tool card's tone. */
 export type PetrinautAiToolPresentationTone =

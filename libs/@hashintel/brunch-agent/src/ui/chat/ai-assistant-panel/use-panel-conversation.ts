@@ -50,6 +50,7 @@ import { browserToolFacts } from "../../../petrinaut/browser-executed-tools";
 import { withRequestInputMode } from "../../../shared/request-input-mode";
 import { useLatest } from "../../shared/use-latest";
 import { useTemporaryEditRefusal } from "../../temporary-editor-compat";
+import { approvalOptionsFor } from "../../tools/brunch-mutation-approval";
 import { readUserGuidePage } from "../docs/user-guide";
 import { VoiceSessionContext } from "../voice-session/context";
 import { applyPetrinautAiMutation } from "./apply-petrinaut-ai-mutation";
@@ -2670,7 +2671,7 @@ export const usePanelConversation = ({
           : {
               pending: pendingApprovals,
               approvalState: toolApprovals.approvalState,
-              optionsFor: toolApprovals.optionsFor,
+              optionsFor: approvalOptionsFor,
             },
     },
     outOfDate: aiAssistant.messagesOutOfDate === true,
@@ -2687,6 +2688,8 @@ export const usePanelConversation = ({
       void stopComposer();
     },
     resolveApproval: (toolCallId, kind) => {
+      // `false` means the call left the gate since the thread drew it; the
+      // next view shows where it stands, so there is nothing to undo.
       toolApprovals?.resolve(toolCallId, kind);
     },
     // Sends again under the message's own id, so Flue can deduplicate it and

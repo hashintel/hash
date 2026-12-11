@@ -21,16 +21,22 @@ import type {
   ConversationUserMessagePart,
   ConversationView,
 } from "../../../../client/conversation/conversation-view";
-import type { ToolApprovalState } from "../../../../client/tools/tool-approval-state";
+import type {
+  approvalOptionsFor,
+  BrunchMutationApprovalCoordinator,
+} from "../../../tools/brunch-mutation-approval";
 import type { PetrinautAiMessage } from "../types";
 
 type ConversationNotice = ConversationView["notice"];
 
 /** What the approval gate tells the view about the calls it holds. */
-type BridgeApprovals = {
-  readonly pending: ReadonlySet<string>;
-  readonly approvalState: (toolCallId: string) => ToolApprovalState | null;
-  readonly optionsFor: (toolName: string) => readonly ApprovalOptionKind[];
+type BridgeApprovals = Readonly<
+  Pick<BrunchMutationApprovalCoordinator, "approvalState">
+> & {
+  readonly pending: ReturnType<
+    BrunchMutationApprovalCoordinator["getPendingSnapshot"]
+  >;
+  readonly optionsFor: typeof approvalOptionsFor;
 };
 
 /** Which tool calls are this page's browser calls, and where each stands. */
