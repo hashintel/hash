@@ -404,6 +404,15 @@ export type RewrittenCode = {
 };
 
 /**
+ * Whether `code` can be read to its end, which `rewriteCodeReferences` does
+ * not try where it has no rename to carry.
+ */
+export const canReadCode = (
+  code: string,
+  { jsx = false }: { jsx?: boolean } = {},
+): boolean => code.trim() === "" || tokenize(code, jsx) !== null;
+
+/**
  * `code` with the names of `renames` written as their new names, wherever
  * the code reads the net by one of them. Code no rename concerns comes back
  * as it is, the same string.

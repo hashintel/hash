@@ -9,7 +9,9 @@ const effects = (code: number, unrewritten = 0): NameChangeEffects => ({
   unrewritten: Array.from({ length: unrewritten }, (_, index) => ({
     itemId: `transition-${index + 1}`,
     part: "kernel",
+    cause: "unreadable",
     reason: "",
+    resolves: false,
     names: [{ from: "Queue", to: "Line" }],
   })),
 });
