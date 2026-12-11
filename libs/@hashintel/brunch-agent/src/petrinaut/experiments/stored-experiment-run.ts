@@ -479,13 +479,18 @@ export const expandRun = (packed: PackedRun): StoredRun => {
 const jsonBytes = (value: unknown): number =>
   new TextEncoder().encode(JSON.stringify(value)).length;
 
+/** A packed copy whose size is recorded. */
+type SizedPackedRun = PackedRun & {
+  readonly reduction: { readonly packedBytes: number };
+};
+
 /**
  * The packed copy with its own size recorded, that field's digits included.
  * It is serialised once, with a one-digit size: the size it records differs
  * from that one only by its extra digits.
  */
-const withPackedBytes = (packed: PackedRun): PackedRun => {
-  const withSize = (packedBytes: number): PackedRun => ({
+const withPackedBytes = (packed: PackedRun): SizedPackedRun => {
+  const withSize = (packedBytes: number): SizedPackedRun => ({
     ...packed,
     reduction: { ...packed.reduction, packedBytes },
   });
@@ -528,8 +533,7 @@ export const packRunWithin = (
 ): PackedRunWithin => {
   const packAt = (maxPoints: number) =>
     withPackedBytes(packRun(reduceRun(source, { maxPoints })));
-  const bytesOf = (packed: PackedRun) =>
-    packed.reduction.packedBytes ?? Number.POSITIVE_INFINITY;
+  const bytesOf = (packed: SizedPackedRun) => packed.reduction.packedBytes;
   const most = packAt(defaultMaxPoints);
   if (bytesOf(most) <= byteLimit) return { packed: most, fits: true };
   const fewest = packAt(minPoints);
