@@ -52,26 +52,16 @@ type RenewableToken = {
  *
  * An `AxiosError` carries the request's headers and body, and both `JSON.stringify` and the logger's own
  * expansion of errors include them. For a renewal that is the Vault token, and for a login the signed AWS request.
+ * The response body is left out too: Vault can pass on AWS's error text, which can quote the signed headers.
  */
-const loggableVaultRequestError = (error: unknown) => {
-  if (!(error instanceof AxiosError)) {
-    return error;
-  }
-
-  const responseBody: unknown = error.response?.data;
-
-  return {
-    message: error.message,
-    code: error.code,
-    status: error.response?.status,
-    vaultErrors:
-      typeof responseBody === "object" &&
-      responseBody !== null &&
-      "errors" in responseBody
-        ? responseBody.errors
-        : undefined,
-  };
-};
+const loggableVaultRequestError = (error: unknown) =>
+  error instanceof AxiosError
+    ? {
+        message: error.message,
+        code: error.code,
+        status: error.response?.status,
+      }
+    : error;
 
 /**
  * Construct a signed AWS GetCallerIdentity request and send it to Vault.

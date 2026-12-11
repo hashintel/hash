@@ -199,7 +199,10 @@ describe("createVaultClient, logging in via IAM", () => {
         requests.push("login");
 
         if (refuseLogin) {
-          respond(400, { errors: ["login refused"] });
+          // Vault can pass on AWS's error text, which can quote the signed request
+          respond(400, {
+            errors: ["signature mismatch in iam_request_headers"],
+          });
         } else {
           issuedTokens += 1;
           respond(200, {
@@ -301,7 +304,7 @@ describe("createVaultClient, logging in via IAM", () => {
 
     const logs = safeStringify(logged);
     expect(logs).not.toContain("issued-token-1");
-    expect(logs).toContain("permission denied");
+    expect(logs).toContain("status code 403");
   });
 
   it("does not log the signed AWS request when the login fails", async () => {
@@ -310,8 +313,8 @@ describe("createVaultClient, logging in via IAM", () => {
     await expect(createVaultClient({ logger })).resolves.toBeUndefined();
 
     const logs = safeStringify(logged);
-    // A field of the login request's body, which holds the signed AWS request
+    // Names the field of the login request that holds the signed AWS request
     expect(logs).not.toContain("iam_request_headers");
-    expect(logs).toContain("login refused");
+    expect(logs).toContain("status code 400");
   });
 });
