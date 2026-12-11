@@ -1,11 +1,8 @@
 //! By-value folders over SQL [`Expression`] trees.
 //!
-//! Folding consumes an [`Expression`] tree by value and assembles replacement nodes:
-//!
-//! - [`Fold`] supports fallible or short-circuiting rewrites parameterized over any [`Try`] carrier
-//!   (`Result<T, E>`, `Option<T>`, or `ControlFlow<B, T>`).
-//! - [`InfallibleFold`] expresses total `Expression -> Expression` rewrites without wrapping each
-//!   step in [`Result`].
+//! [`Fold`] supports fallible or short-circuiting rewrites parameterized over any [`Try`] carrier
+//! (`Result<T, E>`, `Option<T>`, or `ControlFlow<B, T>`). Infallible folds are expressed through
+//! `Result<T, !>`, or `ControlFlow<!, T>`.
 //!
 //! For read-only inspection or in-place mutation without rebuilding nodes, implement [`Visitor`] or
 //! [`VisitorMut`].
@@ -66,7 +63,8 @@ where
 /// [`Self::Output`]. Default implementations delegate to the companion `walk_*` helpers in this
 /// module, propagating residuals early through [`Try`].
 ///
-/// For transformations that cannot fail, implement [`InfallibleFold`].
+/// For transformations that cannot fail, use `Result<T, !>` as the [`Self::Output`] type, and
+/// `Result<!, !>` as the [`Self::Residual`] type.
 ///
 /// # Implementation Note
 ///
