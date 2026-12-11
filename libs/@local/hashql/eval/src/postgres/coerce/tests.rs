@@ -1,8 +1,9 @@
 use core::num::NonZero;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType,
-    ParameterIndex, Table, TextFormat, Transpile as _, table::EntityIds,
+    Aliased, Constant, Expression, ExpressionInfo, ExpressionKind, ExpressionNullability,
+    ExpressionType, ParameterIndex, Table, TextFormat, TextLiteral, Transpile as _,
+    table::EntityIds,
 };
 
 use super::{
@@ -15,6 +16,12 @@ fn parameter(r#type: ExpressionType, nullability: ExpressionNullability) -> Expr
         kind: ExpressionKind::Parameter(ParameterIndex::from_usize(NonZero::<usize>::MIN)),
         info: ExpressionInfo::new(r#type, nullability),
     }
+}
+
+fn text(value: &'static str) -> Expression {
+    Expression::from(Constant::Text(
+        TextLiteral::new(value).expect("should not contain NUL"),
+    ))
 }
 
 fn coerce<T>(expression: Expression) -> String
@@ -37,7 +44,7 @@ fn bool_jsonb() {
     assert_eq!(coerced.info.nullability, ExpressionNullability::Nullable);
     assert_eq!(
         coerced.transpile_to_string(),
-        "CASE WHEN jsonb_typeof($1) = 'boolean' THEN (($1)::bool) END"
+        "CASE WHEN jsonb_typeof($1) = 'boolean'::text THEN (($1)::bool) END"
     );
 }
 
@@ -52,7 +59,7 @@ fn bool_or_false() {
     assert_eq!(nullable.info.nullability, ExpressionNullability::NonNull);
     assert_eq!(
         nullable.transpile_to_string(),
-        "COALESCE(CASE WHEN jsonb_typeof($1) = 'boolean' THEN (($1)::bool) END, FALSE)"
+        "COALESCE(CASE WHEN jsonb_typeof($1) = 'boolean'::text THEN (($1)::bool) END, FALSE)"
     );
 
     let non_null = Bool::coerce(parameter(
@@ -71,7 +78,7 @@ fn int8_jsonb() {
             ExpressionType::JsonB,
             ExpressionNullability::NonNull
         )),
-        "CASE WHEN jsonb_typeof($1) = 'number' THEN CASE WHEN (floor(((($1)::numeric))) = \
+        "CASE WHEN jsonb_typeof($1) = 'number'::text THEN CASE WHEN (floor(((($1)::numeric))) = \
          ((($1)::numeric))) AND (((($1)::numeric)) >= ((-9223372036854775808)::numeric)) AND \
          (((($1)::numeric)) <= (9223372036854775807::numeric)) THEN (((($1)::numeric))::int8) END \
          END"
@@ -85,8 +92,8 @@ fn bitwise_int8_jsonb() {
             ExpressionType::JsonB,
             ExpressionNullability::NonNull
         )),
-        "CASE WHEN jsonb_typeof($1) = 'boolean' THEN (((($1)::bool)::int4)::int8) WHEN \
-         jsonb_typeof($1) = 'number' THEN CASE WHEN (floor(((($1)::numeric))) = \
+        "CASE WHEN jsonb_typeof($1) = 'boolean'::text THEN (((($1)::bool)::int4)::int8) WHEN \
+         jsonb_typeof($1) = 'number'::text THEN CASE WHEN (floor(((($1)::numeric))) = \
          ((($1)::numeric))) AND (((($1)::numeric)) >= ((-9223372036854775808)::numeric)) AND \
          (((($1)::numeric)) <= (9223372036854775807::numeric)) THEN (((($1)::numeric))::int8) END \
          END"
@@ -111,8 +118,8 @@ fn integral_numeric_numeric() {
             ExpressionType::Numeric,
             ExpressionNullability::NonNull
         )),
-        "CASE WHEN (($1) != ('NaN'::numeric)) AND (($1) != ('Infinity'::numeric)) AND (($1) != \
-         ('-Infinity'::numeric)) AND (floor(($1)) = ($1)) THEN ($1) END"
+        "CASE WHEN (($1) != ('NaN'::text::numeric)) AND (($1) != ('Infinity'::text::numeric)) AND \
+         (($1) != ('-Infinity'::text::numeric)) AND (floor(($1)) = ($1)) THEN ($1) END"
     );
 }
 
@@ -150,20 +157,16 @@ fn uuid_text_formatted() {
         "(($1)::uuid)"
     );
     assert_eq!(
-        coerce::<Uuid>(Expression::from(Constant::Text(
-            "550e8400-e29b-41d4-a716-446655440000"
-        ))),
-        "(('550e8400-e29b-41d4-a716-446655440000')::uuid)"
+        coerce::<Uuid>(text("550e8400-e29b-41d4-a716-446655440000")),
+        "(('550e8400-e29b-41d4-a716-446655440000'::text)::uuid)"
     );
     assert_eq!(
-        coerce::<Uuid>(Expression::from(Constant::Text(
-            "550E8400-E29B-41D4-A716-446655440000"
-        ))),
-        "CASE WHEN ('550E8400-E29B-41D4-A716-446655440000') = ((((CASE WHEN \
-         pg_input_is_valid('550E8400-E29B-41D4-A716-446655440000', 'uuid') THEN \
-         '550E8400-E29B-41D4-A716-446655440000' END)::uuid))::text) THEN ((CASE WHEN \
-         pg_input_is_valid('550E8400-E29B-41D4-A716-446655440000', 'uuid') THEN \
-         '550E8400-E29B-41D4-A716-446655440000' END)::uuid) END"
+        coerce::<Uuid>(text("550E8400-E29B-41D4-A716-446655440000")),
+        "CASE WHEN ('550E8400-E29B-41D4-A716-446655440000'::text) = ((((CASE WHEN \
+         pg_input_is_valid('550E8400-E29B-41D4-A716-446655440000'::text, 'uuid') THEN \
+         '550E8400-E29B-41D4-A716-446655440000'::text END)::uuid))::text) THEN ((CASE WHEN \
+         pg_input_is_valid('550E8400-E29B-41D4-A716-446655440000'::text, 'uuid') THEN \
+         '550E8400-E29B-41D4-A716-446655440000'::text END)::uuid) END"
     );
 }
 
@@ -174,9 +177,9 @@ fn uuid_jsonb() {
             ExpressionType::JsonB,
             ExpressionNullability::NonNull
         )),
-        "CASE WHEN ((($1) #>> '{}'::text[])) = ((((CASE WHEN (jsonb_typeof($1) = 'string') AND \
-         (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
-         END)::uuid))::text) THEN ((CASE WHEN (jsonb_typeof($1) = 'string') AND \
+        "CASE WHEN ((($1) #>> '{}'::text[])) = ((((CASE WHEN (jsonb_typeof($1) = 'string'::text) \
+         AND (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
+         END)::uuid))::text) THEN ((CASE WHEN (jsonb_typeof($1) = 'string'::text) AND \
          (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
          END)::uuid) END"
     );
@@ -194,8 +197,8 @@ fn jsonb_float8() {
 #[test]
 fn jsonb_text_literal() {
     assert_eq!(
-        coerce::<Jsonb>(Expression::from(Constant::Text("archived"))),
-        "to_jsonb(('archived'::text))"
+        coerce::<Jsonb>(text("archived")),
+        "to_jsonb('archived'::text)"
     );
 }
 

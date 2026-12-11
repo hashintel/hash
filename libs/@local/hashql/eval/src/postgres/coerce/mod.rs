@@ -16,7 +16,8 @@
 use core::marker::PhantomData;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Constant, Expression, ExpressionNullability, ExpressionType, Function, PostgresType, TextFormat,
+    Constant, Expression, ExpressionNullability, ExpressionType, Function, PostgresType,
+    TextFormat, TextLiteral,
 };
 
 mod json;
@@ -72,11 +73,15 @@ pub(super) enum JsonType {
 }
 
 impl JsonType {
-    const fn as_str(self) -> &'static str {
+    const fn name(self) -> TextLiteral {
+        const BOOLEAN: TextLiteral = TextLiteral::new("boolean").expect("should not contain NUL");
+        const NUMBER: TextLiteral = TextLiteral::new("number").expect("should not contain NUL");
+        const STRING: TextLiteral = TextLiteral::new("string").expect("should not contain NUL");
+
         match self {
-            Self::Boolean => "boolean",
-            Self::Number => "number",
-            Self::String => "string",
+            Self::Boolean => BOOLEAN,
+            Self::Number => NUMBER,
+            Self::String => STRING,
         }
     }
 }
@@ -84,13 +89,13 @@ impl JsonType {
 /// Checks the runtime JSON type of a `jsonb` expression.
 ///
 /// ```sql
-/// jsonb_typeof(<jsonb>) = '<expected>'
+/// jsonb_typeof(<jsonb>) = '<expected>'::text
 /// ```
 pub(super) fn json_type_is(jsonb: &Expression, expected: JsonType) -> Expression {
     jsonb
         .clone()
         .json_typeof()
-        .equal(Expression::from(Constant::Text(expected.as_str())))
+        .equal(Expression::from(Constant::Text(expected.name())))
 }
 
 /// Casts a `CASE` expression that already yields `NULL` for values invalid for `target`.

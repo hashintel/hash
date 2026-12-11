@@ -1,4 +1,6 @@
-use hash_graph_postgres_store::store::postgres::query::{Constant, Expression, PostgresType};
+use hash_graph_postgres_store::store::postgres::query::{
+    Constant, Expression, PostgresType, TextLiteral,
+};
 
 use super::{Coerce, Coerced, JsonType, guarded_cast, json_type_is, lift, null, parse};
 
@@ -27,8 +29,12 @@ pub(super) fn exact_numeric(float: Expression) -> Expression {
     const TWO_POW_52: i128 = 1_i128 << 52;
     const TWO_POW_42: i128 = 1_i128 << 42;
     const TWO_POW_84: i128 = 1_i128 << 84;
-    const NEG_TWO_POW_128: &str = "-340282366920938463463374607431768211456";
-    const POS_TWO_POW_128: &str = "340282366920938463463374607431768211456";
+    const NEG_TWO_POW_128: TextLiteral =
+        TextLiteral::new("-340282366920938463463374607431768211456")
+            .expect("should not contain NUL");
+    const POS_TWO_POW_128: TextLiteral =
+        TextLiteral::new("340282366920938463463374607431768211456")
+            .expect("should not contain NUL");
 
     let value = float.grouped();
 
@@ -173,26 +179,31 @@ fn integral(numeric: Expression) -> Expression {
 ///
 /// ```sql
 /// CASE
-///   WHEN <numeric> != 'NaN'::numeric
-///    AND <numeric> != 'Infinity'::numeric
-///    AND <numeric> != '-Infinity'::numeric
+///   WHEN <numeric> != 'NaN'::text::numeric
+///    AND <numeric> != 'Infinity'::text::numeric
+///    AND <numeric> != '-Infinity'::text::numeric
 ///    AND floor(<numeric>) = <numeric>
 ///   THEN <numeric>
 /// END
 /// ```
 fn finite_integral(numeric: Expression) -> Expression {
+    const NAN: TextLiteral = TextLiteral::new("NaN").expect("should not contain NUL");
+    const INFINITY: TextLiteral = TextLiteral::new("Infinity").expect("should not contain NUL");
+    const NEG_INFINITY: TextLiteral =
+        TextLiteral::new("-Infinity").expect("should not contain NUL");
+
     let value = numeric.grouped();
 
     let is_finite_integral = Expression::all(vec![
         value
             .clone()
-            .not_equal(Expression::from(Constant::Text("NaN")).cast(PostgresType::Numeric)),
+            .not_equal(Expression::from(Constant::Text(NAN)).cast(PostgresType::Numeric)),
         value
             .clone()
-            .not_equal(Expression::from(Constant::Text("Infinity")).cast(PostgresType::Numeric)),
+            .not_equal(Expression::from(Constant::Text(INFINITY)).cast(PostgresType::Numeric)),
         value
             .clone()
-            .not_equal(Expression::from(Constant::Text("-Infinity")).cast(PostgresType::Numeric)),
+            .not_equal(Expression::from(Constant::Text(NEG_INFINITY)).cast(PostgresType::Numeric)),
         value.clone().floor().equal(value.clone()),
     ]);
 

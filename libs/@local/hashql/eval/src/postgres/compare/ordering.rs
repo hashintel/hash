@@ -1,4 +1,6 @@
-use hash_graph_postgres_store::store::postgres::query::{BinaryOperator, Expression, PostgresType};
+use hash_graph_postgres_store::store::postgres::query::{
+    BinaryOperator, Collation, Expression, PostgresType,
+};
 
 use super::{OperandPlacement, binary, coerce_to, is_comparable, is_lossless_numeric_pair};
 use crate::postgres::coerce::{
@@ -42,7 +44,7 @@ pub(crate) enum ScalarOrderingDomain {
 /// (<text>) COLLATE "C"
 /// ```
 fn collate(text: Expression) -> Expression {
-    text.grouped().collate("C")
+    text.grouped().collate(Collation::C)
 }
 
 /// Chooses the coercion target for a `jsonb` operand ordered against `native_type`.
