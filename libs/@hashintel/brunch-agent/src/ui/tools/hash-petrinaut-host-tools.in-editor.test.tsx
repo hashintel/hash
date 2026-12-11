@@ -25,9 +25,12 @@ import {
 } from "@hashintel/petrinaut/ui/plugin";
 
 import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
-import { roundTo } from "../experiment-run-source";
-import { summariseRun } from "../experiment-run-summary";
-import { expandRun, type PackedRun } from "../stored-experiment-run";
+import { roundTo } from "../../petrinaut/experiments/experiment-run-source";
+import { summariseRun } from "../../petrinaut/experiments/experiment-run-summary";
+import {
+  expandRun,
+  type PackedRun,
+} from "../../petrinaut/experiments/stored-experiment-run";
 import {
   InProcessLspWorker,
   NoopResizeObserver,

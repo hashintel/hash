@@ -13,15 +13,15 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { netDetailSchema } from "../../hash/petrinaut-tools";
+import { summariseRun } from "../../petrinaut/experiments/experiment-run-summary";
 import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
+import { packRunWithin } from "../../petrinaut/experiments/stored-experiment-run";
 import {
   applyPetrinautAiCommand,
   executePetrinautAiMutation,
   executeSetNetTitle,
 } from "../chat/ai-assistant-panel";
 import { readUserGuidePage } from "../chat/docs/user-guide";
-import { summariseRun } from "../experiment-run-summary";
-import { packRunWithin } from "../stored-experiment-run";
 import {
   handHostToolResultMetadata,
   netReadOutput,
