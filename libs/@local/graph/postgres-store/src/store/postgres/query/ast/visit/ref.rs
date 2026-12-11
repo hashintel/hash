@@ -34,8 +34,8 @@ macro_rules! try_ok {
 ///
 /// ```rust
 /// use hash_graph_postgres_store::store::postgres::query::{
-///     Expression, FromItem, SelectExpression, SelectStatement, SimpleSelect, Table, TableName,
-///     Visitor,
+///     Expression, FromItem, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
+///     Table, TableName, Visitor,
 /// };
 ///
 /// #[derive(Default)]
@@ -54,7 +54,9 @@ macro_rules! try_ok {
 ///
 /// let subquery = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(Expression::Parameter(1))])
+///         .selects(vec![SelectExpression::new(Expression::Parameter(
+///             ParameterIndex::new(1).expect("non-zero"),
+///         ))])
 ///         .from(
 ///             FromItem::table(Table::OntologyIds)
 ///                 .alias("inner_ids")

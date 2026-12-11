@@ -653,7 +653,7 @@ impl Transpile for Expression {
                 fmt.write_char(']')
             }
             Self::ColumnReference(column) => column.transpile(fmt),
-            Self::Parameter(index) => write!(fmt, "${index}"),
+            Self::Parameter(index) => index.transpile(fmt),
             Self::Constant(constant) => constant.transpile(fmt),
             Self::Function(function) => function.transpile(fmt),
             Self::Window(expression, window) => {
