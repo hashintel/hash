@@ -1217,7 +1217,8 @@ describe("AiAssistantContents", () => {
     );
     expect(screen.getByText("Partial reply")).not.toBeNull();
     expect(screen.getByText("Later completed reply")).not.toBeNull();
-    expect(screen.getAllByText("Stopped")).toHaveLength(1);
+    expect(screen.getAllByText("Response stopped")).toHaveLength(1);
+    expect(screen.queryByText("Stopped")).toBeNull();
   });
 
   test("keeps non-Voice assistant errors in global notifications", () => {
@@ -1332,7 +1333,7 @@ describe("AiAssistantContents", () => {
       />,
     );
     expect(
-      container.querySelector('[data-work-status="streaming"]'),
+      container.querySelector('[data-answer="brunch"][data-active]'),
     ).not.toBeNull();
     expect(container.querySelector('[data-work-status="pending"]')).toBeNull();
   });
@@ -2126,6 +2127,66 @@ describe("AiAssistantContents", () => {
     expect(screen.queryByTestId("brunch-response-status")).toBeNull();
     expect(screen.queryByRole("button", { name: "Working…" })).toBeNull();
     expect(screen.queryByText(/Brunch/u)).toBeNull();
+  });
+
+  test("shows one Working… for a reply begun with nothing in it", () => {
+    const request: PetrinautAiMessage = {
+      id: "request",
+      role: "user",
+      parts: [{ type: "text", text: "Review this model" }],
+    };
+    const props = { onStop: noop, onSubmit: noop, primaryLabel: "Chat" };
+    const { rerender } = render(
+      <AiAssistantContents
+        {...props}
+        messages={[request, { id: "response", role: "assistant", parts: [] }]}
+        status="streaming"
+      />,
+    );
+    const transcript = screen.getByTestId("ai-transcript");
+    const [waiting, ...others] = within(transcript).getAllByRole("status");
+    expect(others).toHaveLength(0);
+    expect(waiting?.textContent).toBe("Working…");
+    expect(screen.queryByRole("button", { name: "Working…" })).toBeNull();
+    expect(transcript.querySelector('[data-work-status="streaming"]')).toBe(
+      null,
+    );
+
+    rerender(
+      <AiAssistantContents
+        {...props}
+        messages={[
+          request,
+          {
+            id: "response",
+            role: "assistant",
+            parts: [{ type: "reasoning", text: "Inspect", state: "streaming" }],
+          },
+        ]}
+        status="streaming"
+      />,
+    );
+    expect(screen.getAllByRole("button", { name: "Working…" })).toHaveLength(1);
+    expect(within(transcript).queryByRole("status")).toBeNull();
+
+    rerender(
+      <AiAssistantContents
+        {...props}
+        messages={[
+          request,
+          {
+            id: "response",
+            role: "assistant",
+            metadata: { stopped: true },
+            parts: [],
+          },
+        ]}
+        status="ready"
+      />,
+    );
+    expect(screen.getByText("Response stopped")).not.toBeNull();
+    expect(transcript.querySelector("[data-work-status]")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stopped" })).toBeNull();
   });
 
   test("keeps Activity off Live's spoken reply message", () => {

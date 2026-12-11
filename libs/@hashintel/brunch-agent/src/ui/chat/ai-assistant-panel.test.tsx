@@ -2371,7 +2371,7 @@ describe("AiAssistantPanel composer submissions", () => {
     );
 
     await waitFor(() => expect(aborted).toHaveBeenCalledOnce());
-    expect(await screen.findByText("Stopped")).not.toBeNull();
+    expect(await screen.findByText("Response stopped")).not.toBeNull();
     await waitFor(() =>
       expect(
         screen
