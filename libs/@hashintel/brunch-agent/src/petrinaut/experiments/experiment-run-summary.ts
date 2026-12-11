@@ -414,12 +414,12 @@ export const summariseRun = (
 
 /**
  * A short summary of a settled run from its result's own fields, for when
- * `summariseRun` throws: each metric's final value, and an optimisation's
- * objective value.
+ * `summariseRun` throws: each metric's value as the result reports it, and an
+ * optimisation's objective value.
  */
 export const summariseResult = (result: PetrinautExperimentResult): string =>
   [
-    `**${result.name}**, ${result.runsCompleted} runs. The run finished, but its full summary could not be built; these are the final values.`,
+    `**${result.name}**, ${result.runsCompleted} runs. The run finished, but its full summary could not be built; these are the metric values its result reports.`,
     "",
     ...result.metrics.map(
       ({ label, value }) => `- **${label}**: ${format(value)}`,

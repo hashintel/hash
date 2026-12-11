@@ -450,7 +450,7 @@ describe("summariseResult", () => {
       }),
     ).toBe(
       [
-        "**Tuning**, 12 runs. The run finished, but its full summary could not be built; these are the final values.",
+        "**Tuning**, 12 runs. The run finished, but its full summary could not be built; these are the metric values its result reports.",
         "",
         "- **Throughput**: 12.35",
         "- **Backlog**: –",

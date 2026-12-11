@@ -673,7 +673,7 @@ test("a complete run whose summary throws returns its result with a summary of t
     ...completeResult,
     metrics,
     summary:
-      "**Queue study**, 2 runs. The run finished, but its full summary could not be built; these are the final values.\n\n- **Queue length**: 3.142",
+      "**Queue study**, 2 runs. The run finished, but its full summary could not be built; these are the metric values its result reports.\n\n- **Queue length**: 3.142",
   });
   expect(result?.metadata).toMatchObject({
     run: { format: "brunch.petrinaut-run/1" },

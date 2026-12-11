@@ -109,10 +109,10 @@ const sourceArcExists = (
 /**
  * Runs `request`. A settled run's output is Petrinaut's result with a summary
  * of how each metric moved, which the model reads; its reduced copy goes to
- * the result's metadata, which the model doesn't. When a complete run's copy is left out,
- * the metadata's `runOmitted` says why: `"too-large"` for a copy over its
- * budget, `"no-record"` when no record is found (the output then has no
- * summary), `"failed"` when packing it threw. A summary that throws is
+ * the result's metadata, which the model doesn't. When a complete run's copy
+ * is left out, the metadata's `runOmitted` says why: `"too-large"` for a copy
+ * over its budget, `"no-record"` when no record is found (the output then has
+ * no summary), `"failed"` when packing it threw. A summary that throws is
  * replaced by a short one of the result's own fields. A cancelled or failed
  * run's output is Petrinaut's result alone.
  */
