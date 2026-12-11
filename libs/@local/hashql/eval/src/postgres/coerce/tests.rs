@@ -1,0 +1,229 @@
+use core::num::NonZero;
+
+use hash_graph_postgres_store::store::postgres::query::{
+    Aliased, Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType,
+    ParameterIndex, Table, TextFormat, Transpile as _, table::EntityIds,
+};
+
+use super::{
+    BitwiseInt8, BitwiseNumeric, Bool, Coerce, Float8, Int8, IntegralNumeric, JsonObjectKey, Jsonb,
+    JsonbElement, Numeric, Uuid,
+};
+
+fn parameter(r#type: ExpressionType, nullability: ExpressionNullability) -> Expression {
+    Expression::typed_parameter(
+        ParameterIndex::from_usize(NonZero::<usize>::MIN),
+        r#type,
+        nullability,
+    )
+}
+
+fn coerce<T>(expression: Expression) -> String
+where
+    T: Coerce + ?Sized,
+{
+    T::coerce(expression)
+        .into_expression()
+        .transpile_to_string()
+}
+
+#[test]
+fn bool_jsonb() {
+    let coerced = Bool::coerce(parameter(
+        ExpressionType::JsonB,
+        ExpressionNullability::NonNull,
+    ))
+    .into_expression();
+
+    assert_eq!(coerced.info.nullability, ExpressionNullability::Nullable);
+    assert_eq!(
+        coerced.transpile_to_string(),
+        "CASE WHEN jsonb_typeof($1) = 'boolean' THEN (($1)::bool) END"
+    );
+}
+
+#[test]
+fn bool_or_false() {
+    let nullable = Bool::coerce(parameter(
+        ExpressionType::JsonB,
+        ExpressionNullability::NonNull,
+    ))
+    .or_false();
+
+    assert_eq!(nullable.info.nullability, ExpressionNullability::NonNull);
+    assert_eq!(
+        nullable.transpile_to_string(),
+        "COALESCE(CASE WHEN jsonb_typeof($1) = 'boolean' THEN (($1)::bool) END, FALSE)"
+    );
+
+    let non_null = Bool::coerce(parameter(
+        ExpressionType::Bool,
+        ExpressionNullability::NonNull,
+    ))
+    .or_false();
+
+    assert_eq!(non_null.transpile_to_string(), "$1");
+}
+
+#[test]
+fn int8_jsonb() {
+    assert_eq!(
+        coerce::<Int8>(parameter(
+            ExpressionType::JsonB,
+            ExpressionNullability::NonNull
+        )),
+        "CASE WHEN jsonb_typeof($1) = 'number' THEN CASE WHEN (floor(((($1)::numeric))) = \
+         ((($1)::numeric))) AND (((($1)::numeric)) >= ((-9223372036854775808)::numeric)) AND \
+         (((($1)::numeric)) <= (9223372036854775807::numeric)) THEN (((($1)::numeric))::int8) END \
+         END"
+    );
+}
+
+#[test]
+fn bitwise_int8_jsonb() {
+    assert_eq!(
+        coerce::<BitwiseInt8>(parameter(
+            ExpressionType::JsonB,
+            ExpressionNullability::NonNull
+        )),
+        "CASE WHEN jsonb_typeof($1) = 'boolean' THEN (((($1)::bool)::int4)::int8) WHEN \
+         jsonb_typeof($1) = 'number' THEN CASE WHEN (floor(((($1)::numeric))) = \
+         ((($1)::numeric))) AND (((($1)::numeric)) >= ((-9223372036854775808)::numeric)) AND \
+         (((($1)::numeric)) <= (9223372036854775807::numeric)) THEN (((($1)::numeric))::int8) END \
+         END"
+    );
+}
+
+#[test]
+fn float8_numeric() {
+    assert_eq!(
+        coerce::<Float8>(parameter(
+            ExpressionType::Numeric,
+            ExpressionNullability::NonNull
+        )),
+        "((CASE WHEN pg_input_is_valid((($1)::text), 'float8') THEN $1 END)::float8)"
+    );
+}
+
+#[test]
+fn integral_numeric_numeric() {
+    assert_eq!(
+        coerce::<IntegralNumeric>(parameter(
+            ExpressionType::Numeric,
+            ExpressionNullability::NonNull
+        )),
+        "CASE WHEN (($1) != ('NaN'::numeric)) AND (($1) != ('Infinity'::numeric)) AND (($1) != \
+         ('-Infinity'::numeric)) AND (floor(($1)) = ($1)) THEN ($1) END"
+    );
+}
+
+#[test]
+fn bitwise_numeric_bool() {
+    assert_eq!(
+        coerce::<BitwiseNumeric>(parameter(
+            ExpressionType::Bool,
+            ExpressionNullability::NonNull
+        )),
+        "((($1)::int4)::numeric)"
+    );
+}
+
+#[test]
+fn uuid_text() {
+    assert_eq!(
+        coerce::<Uuid>(parameter(
+            ExpressionType::TEXT,
+            ExpressionNullability::NonNull
+        )),
+        "CASE WHEN ($1) = ((((CASE WHEN pg_input_is_valid($1, 'uuid') THEN $1 END)::uuid))::text) \
+         THEN ((CASE WHEN pg_input_is_valid($1, 'uuid') THEN $1 END)::uuid) END"
+    );
+}
+
+#[test]
+fn uuid_text_formatted() {
+    let formatted = ExpressionType::Text {
+        format: Some(TextFormat::Uuid),
+    };
+
+    assert_eq!(
+        coerce::<Uuid>(parameter(formatted, ExpressionNullability::NonNull)),
+        "(($1)::uuid)"
+    );
+    assert_eq!(
+        coerce::<Uuid>(Expression::from(Constant::Text(
+            "550e8400-e29b-41d4-a716-446655440000"
+        ))),
+        "(('550e8400-e29b-41d4-a716-446655440000')::uuid)"
+    );
+    assert_eq!(
+        coerce::<Uuid>(Expression::from(Constant::Text(
+            "550E8400-E29B-41D4-A716-446655440000"
+        ))),
+        "CASE WHEN ('550E8400-E29B-41D4-A716-446655440000') = ((((CASE WHEN \
+         pg_input_is_valid('550E8400-E29B-41D4-A716-446655440000', 'uuid') THEN \
+         '550E8400-E29B-41D4-A716-446655440000' END)::uuid))::text) THEN ((CASE WHEN \
+         pg_input_is_valid('550E8400-E29B-41D4-A716-446655440000', 'uuid') THEN \
+         '550E8400-E29B-41D4-A716-446655440000' END)::uuid) END"
+    );
+}
+
+#[test]
+fn uuid_jsonb() {
+    assert_eq!(
+        coerce::<Uuid>(parameter(
+            ExpressionType::JsonB,
+            ExpressionNullability::NonNull
+        )),
+        "CASE WHEN ((($1) #>> '{}'::text[])) = ((((CASE WHEN (jsonb_typeof($1) = 'string') AND \
+         (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
+         END)::uuid))::text) THEN ((CASE WHEN (jsonb_typeof($1) = 'string') AND \
+         (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
+         END)::uuid) END"
+    );
+}
+
+#[test]
+fn jsonb_float8() {
+    let float = || parameter(ExpressionType::Float8, ExpressionNullability::NonNull);
+    let exact = coerce::<Numeric>(float());
+
+    assert_eq!(coerce::<JsonbElement>(float()), exact);
+    assert_eq!(coerce::<Jsonb>(float()), format!("to_jsonb({exact})"));
+}
+
+#[test]
+fn jsonb_text_literal() {
+    assert_eq!(
+        coerce::<Jsonb>(Expression::from(Constant::Text("archived"))),
+        "to_jsonb(('archived'::text))"
+    );
+}
+
+#[test]
+fn jsonb_untyped() {
+    const ENTITIES: Aliased<EntityIds> = Aliased::of(Table::EntityIds, "entities");
+
+    assert_eq!(
+        coerce::<Jsonb>(ENTITIES.column(&EntityIds::WebId)),
+        "to_jsonb(\"entities\".\"web_id\")"
+    );
+    assert_eq!(
+        coerce::<Jsonb>(Expression::new(ExpressionKind::Row(vec![
+            Expression::from(Constant::Boolean(true))
+        ]))),
+        "to_jsonb(ROW(TRUE))"
+    );
+    assert_eq!(coerce::<Jsonb>(Expression::from(Constant::Null)), "NULL");
+}
+
+#[test]
+fn json_object_key_jsonb() {
+    assert_eq!(
+        coerce::<JsonObjectKey>(parameter(
+            ExpressionType::JsonB,
+            ExpressionNullability::Nullable
+        )),
+        "(($1) #>> '{}'::text[])"
+    );
+}

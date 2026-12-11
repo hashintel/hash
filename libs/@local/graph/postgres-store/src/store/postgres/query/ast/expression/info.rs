@@ -149,6 +149,36 @@ impl ExpressionType {
             _ => Self::Unknown,
         }
     }
+
+    /// Returns the corresponding [`PostgresType`], discarding any [`TextFormat`].
+    ///
+    /// Returns `None` for [`Self::Unknown`], [`Self::Row`], and arrays whose element type has no
+    /// [`PostgresType`].
+    #[must_use]
+    pub fn to_postgres_type(&self) -> Option<PostgresType> {
+        Some(match *self {
+            Self::Unknown | Self::Row(_) => return None,
+            Self::Array(ref element) => PostgresType::Array(Box::new(element.to_postgres_type()?)),
+            Self::Bool => PostgresType::Bool,
+            Self::Int4 => PostgresType::Int4,
+            Self::Int8 => PostgresType::Int8,
+            Self::Float8 => PostgresType::Float8,
+            Self::Numeric => PostgresType::Numeric,
+            Self::Text { .. } => PostgresType::Text,
+            Self::Uuid => PostgresType::Uuid,
+            Self::TimestampTz => PostgresType::TimestampTz,
+            Self::TstzRange => PostgresType::TstzRange,
+            Self::JsonB => PostgresType::JsonB,
+            Self::JsonPath => PostgresType::JsonPath,
+            Self::Vector { dimensions } => PostgresType::Vector { dimensions },
+            Self::Bit => PostgresType::Bit,
+            Self::EntityEdgeKind => PostgresType::EntityEdgeKind,
+            Self::EdgeDirection => PostgresType::EdgeDirection,
+            Self::PrincipalType => PostgresType::PrincipalType,
+            Self::PolicyEffect => PostgresType::PolicyEffect,
+            Self::Continuation => PostgresType::Continuation,
+        })
+    }
 }
 
 impl From<&PostgresType> for ExpressionType {

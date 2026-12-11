@@ -71,6 +71,24 @@ use self::{
 use crate::context::CodeGenerationContext;
 
 mod authorization;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        unused_imports,
+        reason = "the filter compiler does not coerce its operands yet"
+    )
+)]
+mod coerce;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        unused_imports,
+        reason = "the filter compiler does not call the comparisons yet"
+    )
+)]
+mod compare;
 mod continuation;
 pub(crate) mod error;
 mod filter;
