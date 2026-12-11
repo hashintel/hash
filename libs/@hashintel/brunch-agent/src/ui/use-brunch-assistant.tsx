@@ -126,6 +126,43 @@ const createConversationTrackerFor = (
   _conversationId: string | null,
 ): BrunchPanelConversationTracker => new BrunchPanelConversationTracker();
 
+/**
+ * Which session a set of `useBrunchAssistant` props describes. The session's
+ * client is rebuilt on its binding (the open document and the conversation
+ * the host's pointer stores for it), the actor, the actor header and the
+ * endpoint, so the key covers each of them; it leaves out `selected`, which
+ * `BrunchProvider` decides, the editor's handle, which a version load replaces
+ * on the same document, and `fetch`, which the session reads through a stable
+ * delegate. A conversation the hook picks itself (a fresh one after Clear, or
+ * this browser's stored one when the host passes no pointer) is not a prop and
+ * is not in the key.
+ */
+export const brunchSessionKeyOf = (
+  session: Pick<
+    Parameters<typeof useBrunchAssistant>[0],
+    | "openDocument"
+    | "conversationPointer"
+    | "actorKey"
+    | "legacyActorHeader"
+    | "chatEndpoint"
+  >,
+): string => {
+  const pointer = session.conversationPointer;
+  return JSON.stringify([
+    session.openDocument?.documentId ?? null,
+    pointer === undefined
+      ? ["browser"]
+      : pointer.conversationId === undefined
+        ? ["reading"]
+        : pointer.conversationId === null
+          ? ["first"]
+          : ["stored", pointer.conversationId],
+    session.actorKey,
+    session.legacyActorHeader ?? false,
+    session.chatEndpoint,
+  ]);
+};
+
 const useProcessAgentSession = (
   input: BrunchConnection & {
     readonly binding: ProcessAgentBinding | null;
