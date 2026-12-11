@@ -14,48 +14,103 @@ import type {
 } from "@assistant-ui/react";
 
 type ThreadPart = Exclude<ThreadMessageLike["content"], string>[number];
-type JsonObject = NonNullable<
-  Extract<ThreadPart, { type: "tool-call" }>["args"]
->;
+type ThreadToolCallPart = Extract<ThreadPart, { type: "tool-call" }>;
+type ThreadApproval = NonNullable<ThreadToolCallPart["approval"]>;
+type JsonObject = NonNullable<ThreadToolCallPart["args"]>;
 type PartStatus = NonNullable<Extract<ThreadPart, { type: "text" }>["status"]>;
 type MessageStatus = NonNullable<ThreadMessageLike["status"]>;
 type ToolPart = Extract<ConversationMessagePart, { toolCallId: string }>;
 type FilePart = Extract<ConversationMessagePart, { type: "file" }>;
 type DataPart = Extract<ConversationMessagePart, { type: `data-${string}` }>;
 
-/** A message requires action exactly when one of its parts has an approval from here. */
-const pendingApprovalOf = (
+/**
+ * Whether a tool-call part waits on the person's answer, as assistant-ui's core
+ * reads it: an approval with no decision and no resolution. The core accepts
+ * an answer through a part only then, and a message requires action exactly
+ * when one of its parts does.
+ */
+export const hasPendingApproval = ({
+  approval,
+}: Pick<ThreadToolCallPart, "approval">) =>
+  approval !== undefined &&
+  approval.approved === undefined &&
+  approval.resolution === undefined;
+
+/**
+ * A settled call's result. A denied call's result is its reason as text, the
+ * shape an errored call's has, where upstream's adapter gives `{ error }`.
+ */
+const settlementOf = (part: ToolPart) => {
+  switch (part.state) {
+    case "output-available":
+      return { result: part.output };
+    case "output-error":
+      return { result: part.errorText, isError: true };
+    case "output-denied":
+      return {
+        result: part.approval.reason ?? "Tool approval denied",
+        isError: true,
+      };
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * The part's own approval wins, taken as assistant-ui's AI SDK v6 adapter takes
+ * it. Otherwise the call's entry speaks: a browser call held for the person's
+ * consent is pending while its message runs and it has no result, the one
+ * approval that does not originate on the part; an entry that says how the
+ * person answered gives a settled one.
+ */
+const approvalOf = (
   message: ConversationAssistantMessage,
   part: ToolPart,
-  calls: ConversationView["calls"],
-) => {
-  const call = calls[part.toolCallId];
-  if (
-    message.status.type !== "running" ||
-    call?.status !== "awaiting-consent" ||
-    part.state === "output-available" ||
-    part.state === "output-error" ||
-    part.state === "output-denied"
-  ) {
+  call: ConversationCall | undefined,
+): ThreadApproval | undefined => {
+  if (part.approval !== undefined) {
+    const { id, approved, reason } = part.approval;
+    return {
+      id,
+      ...(approved === undefined ? {} : { approved }),
+      ...(reason === undefined ? {} : { reason }),
+    };
+  }
+  if (call === undefined) {
     return undefined;
   }
-  return call.approval;
+  if (call.status === "awaiting-consent") {
+    return message.status.type === "running" && settlementOf(part) === undefined
+      ? {
+          id: part.toolCallId,
+          options: call.approval.options.map((kind) => ({ id: kind, kind })),
+        }
+      : undefined;
+  }
+  return call.approved === undefined
+    ? undefined
+    : { id: part.toolCallId, approved: call.approved };
 };
 
 const messageStatusOf = (
   message: ConversationAssistantMessage,
   calls: ConversationView["calls"],
 ): MessageStatus => {
+  if (
+    message.parts.some(
+      (part) =>
+        isToolUIPart(part) &&
+        hasPendingApproval({
+          approval: approvalOf(message, part, calls[part.toolCallId]),
+        }),
+    )
+  ) {
+    return { type: "requires-action", reason: "tool-calls" };
+  }
   const { status } = message;
   switch (status.type) {
     case "running":
-      return message.parts.some(
-        (part) =>
-          isToolUIPart(part) &&
-          pendingApprovalOf(message, part, calls) !== undefined,
-      )
-        ? { type: "requires-action", reason: "tool-calls" }
-        : { type: "running" };
+      return { type: "running" };
     case "complete":
       return { type: "complete", reason: "stop" };
     case "incomplete":
@@ -160,7 +215,7 @@ const toAssistantThreadPart = (
     return undefined;
   }
   const args = (part.input ?? {}) as JsonObject;
-  const approval = pendingApprovalOf(message, part, calls);
+  const approval = approvalOf(message, part, calls[part.toolCallId]);
   return {
     type: "tool-call",
     toolCallId: part.toolCallId,
@@ -168,21 +223,8 @@ const toAssistantThreadPart = (
     // The AI SDK parts carry no raw input text while input streams, so
     // assistant-ui derives `argsText` from `args`.
     args,
-    ...(part.state === "output-available" ? { result: part.output } : {}),
-    ...(part.state === "output-error"
-      ? { result: part.errorText, isError: true }
-      : {}),
-    ...(approval === undefined
-      ? {}
-      : {
-          approval: {
-            id: part.toolCallId,
-            options: approval.options.map((kind) => ({
-              id: kind,
-              kind,
-            })),
-          },
-        }),
+    ...settlementOf(part),
+    ...(approval === undefined ? {} : { approval }),
   };
 };
 

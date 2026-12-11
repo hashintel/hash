@@ -8,6 +8,7 @@ import type {
   ThreadUserMessage,
   ThreadUserMessagePart,
   ToolApprovalOptionKind,
+  ToolCallMessagePart,
 } from "@assistant-ui/react";
 
 export type ConversationMessagePart = PetrinautAiMessage["parts"][number];
@@ -30,8 +31,9 @@ type IncompleteMessageStatus = Extract<MessageStatus, { type: "incomplete" }>;
  * Named after assistant-ui's `MessageStatus`, narrowed to the endings Brunch
  * has: a stopped message is `incomplete` with
  * `cancelled`, a failed one `incomplete` with `error`, and a completed one that
- * produced no reply carries `noReply`. A call awaiting consent is read from
- * `ConversationView.calls`, not from here.
+ * produced no reply carries `noReply`. Whether it requires action is read from
+ * its tool parts' approvals, the part's own or one its call's entry in
+ * `ConversationView.calls` gives, not from here.
  */
 export type ConversationMessageStatus =
   | Extract<MessageStatus, { type: "running" }>
@@ -103,6 +105,13 @@ export type CallStatus =
   | "ended"
   | "held-elsewhere";
 
+/**
+ * A browser call's entry. Consent for a browser call is held on this page, so
+ * its approval comes from here, not from the call's AI SDK part: pending while
+ * it awaits consent, and settled where an entry no longer awaiting it carries
+ * `approved`, whether the person allowed or refused the call. An entry
+ * without `approved` says nothing about consent.
+ */
 export type ConversationCall =
   | {
       readonly status: "awaiting-consent";
@@ -112,7 +121,9 @@ export type ConversationCall =
        */
       readonly approval: { readonly options: readonly ApprovalOptionKind[] };
     }
-  | { readonly status: Exclude<CallStatus, "awaiting-consent"> };
+  | ({ readonly status: Exclude<CallStatus, "awaiting-consent"> } & Readonly<
+      Pick<NonNullable<ToolCallMessagePart["approval"]>, "approved">
+    >);
 
 export type ConversationView = {
   readonly messages: readonly ConversationMessage[];
