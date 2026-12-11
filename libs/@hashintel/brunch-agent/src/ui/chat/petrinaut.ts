@@ -26,11 +26,15 @@ export type PetrinautAiToolPresentationState = "pending" | "success" | "error";
 
 /**
  * A read view of the host's tool approval gate: the calls waiting for a
- * decision, where a call stands, and answering.
+ * decision, where a call stands, whether the person refused it, and answering.
  */
 export type PetrinautAiToolApprovals = Pick<
   BrunchMutationApprovalCoordinator,
-  "subscribe" | "getPendingSnapshot" | "approvalState" | "resolve"
+  | "subscribe"
+  | "getPendingSnapshot"
+  | "approvalState"
+  | "refusedByPerson"
+  | "resolve"
 >;
 
 /** A tool card's tone. */

@@ -2704,6 +2704,7 @@ export const usePanelConversation = ({
           : {
               pending: pendingApprovals,
               approvalState: toolApprovals.approvalState,
+              refusedByPerson: toolApprovals.refusedByPerson,
               optionsFor: approvalOptionsFor,
             },
     },

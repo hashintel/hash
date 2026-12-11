@@ -39,7 +39,7 @@ type ConversationNotice = ConversationView["notice"];
 
 /** What the approval gate tells the view about the calls it holds. */
 type BridgeApprovals = Readonly<
-  Pick<BrunchMutationApprovalCoordinator, "approvalState">
+  Pick<BrunchMutationApprovalCoordinator, "approvalState" | "refusedByPerson">
 > & {
   readonly pending: ReturnType<
     BrunchMutationApprovalCoordinator["getPendingSnapshot"]
@@ -209,7 +209,8 @@ const callEntries = {
   running: { status: "running" },
   done: { status: "done" },
   failed: { status: "failed" },
-  refused: { status: "ended", approved: false },
+  ended: { status: "ended" },
+  refusedByPerson: { status: "ended", approved: false },
 } as const satisfies Record<string, ConversationCall>;
 
 const awaitingConsentEntries = new Map<string, ConversationCall>();
@@ -242,9 +243,13 @@ const callOf = (
   }
   // A refusal is stored as the call's output, so the gate's word comes first.
   // The gate remembers refusals only: a call it allowed and one it never held
-  // both read as past it, so no entry says a call was allowed.
+  // both read as past it, so no entry says a call was allowed. Of its
+  // refusals, only a person's Deny says what the person chose; a call stopped
+  // or closed before anyone answered ends with no answer.
   if (approvals?.approvalState(toolCallId) === "refused") {
-    return callEntries.refused;
+    return approvals.refusedByPerson(toolCallId)
+      ? callEntries.refusedByPerson
+      : callEntries.ended;
   }
   switch (part.state) {
     case "output-available":

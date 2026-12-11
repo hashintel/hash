@@ -292,6 +292,7 @@ describe("the bridge's browser calls", () => {
     approvals: {
       pending: new Set(["t1"]),
       approvalState: () => "awaiting",
+      refusedByPerson: () => false,
       optionsFor: () => options,
     },
   });
@@ -322,24 +323,38 @@ describe("the bridge's browser calls", () => {
     });
   });
 
-  const pastTheGate = (state: "refused" | null): BridgeViewInputs["calls"] => ({
+  const pastTheGate = (
+    state: "refused" | null,
+    { byPerson = false } = {},
+  ): BridgeViewInputs["calls"] => ({
     ...noCalls,
     isBrowserTool: (toolName) => toolName === "deletePlace",
     approvals: {
       pending: new Set(),
       approvalState: (toolCallId) => (toolCallId === "t1" ? state : null),
+      refusedByPerson: (toolCallId) => toolCallId === "t1" && byPerson,
       optionsFor: () => ["allow-once", "reject-once"],
     },
   });
 
-  test("a refused approval's call is ended with its refusal settled, though the refusal is stored as output", () => {
+  test("a denied call is ended with the person's refusal, though the refusal is stored as output", () => {
+    const view = conversationViewOf(
+      inputsOf({
+        messages: [callMessage("output-available")],
+        calls: pastTheGate("refused", { byPerson: true }),
+      }),
+    );
+    expect(view.calls.t1).toEqual({ status: "ended", approved: false });
+  });
+
+  test("a call stopped before anyone answered is ended without a refusal", () => {
     const view = conversationViewOf(
       inputsOf({
         messages: [callMessage("output-available")],
         calls: pastTheGate("refused"),
       }),
     );
-    expect(view.calls.t1).toEqual({ status: "ended", approved: false });
+    expect(view.calls.t1).toEqual({ status: "ended" });
   });
 
   test("a call past the gate unrefused says nothing about consent, since the coordinator can't tell allowed from never asked", () => {
