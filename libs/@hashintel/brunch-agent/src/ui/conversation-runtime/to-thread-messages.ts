@@ -1,3 +1,5 @@
+import { getToolName, isDataUIPart, isToolUIPart } from "ai";
+
 import type {
   ConversationAssistantMessage,
   ConversationCall,
@@ -20,15 +22,6 @@ type MessageStatus = NonNullable<ThreadMessageLike["status"]>;
 type ToolPart = Extract<ConversationMessagePart, { toolCallId: string }>;
 type FilePart = Extract<ConversationMessagePart, { type: "file" }>;
 type DataPart = Extract<ConversationMessagePart, { type: `data-${string}` }>;
-
-/** A tool part by its type, as the AI SDK tells one apart. */
-const isToolPart = (part: ConversationMessagePart): part is ToolPart =>
-  part.type === "dynamic-tool" || part.type.startsWith("tool-");
-
-const toolNameOf = (part: ToolPart) =>
-  part.type === "dynamic-tool"
-    ? part.toolName
-    : part.type.slice("tool-".length);
 
 /** A message requires action exactly when one of its parts has an approval from here. */
 const pendingApprovalOf = (
@@ -58,7 +51,7 @@ const messageStatusOf = (
     case "running":
       return message.parts.some(
         (part) =>
-          isToolPart(part) &&
+          isToolUIPart(part) &&
           pendingApprovalOf(message, part, calls) !== undefined,
       )
         ? { type: "requires-action", reason: "tool-calls" }
@@ -160,10 +153,10 @@ const toAssistantThreadPart = (
     case "step-start":
       return undefined;
   }
-  if (part.type.startsWith("data-") && "data" in part) {
+  if (isDataUIPart(part)) {
     return dataPartOf(part);
   }
-  if (!isToolPart(part)) {
+  if (!isToolUIPart(part)) {
     return undefined;
   }
   const args = (part.input ?? {}) as JsonObject;
@@ -171,7 +164,7 @@ const toAssistantThreadPart = (
   return {
     type: "tool-call",
     toolCallId: part.toolCallId,
-    toolName: toolNameOf(part),
+    toolName: getToolName(part),
     // The AI SDK parts carry no raw input text while input streams, so
     // assistant-ui derives `argsText` from `args`.
     args,
@@ -248,7 +241,7 @@ const callsOf = (
   calls: ConversationView["calls"],
 ) =>
   message.parts.flatMap((part) =>
-    isToolPart(part) ? [calls[part.toolCallId]] : [],
+    isToolUIPart(part) ? [calls[part.toolCallId]] : [],
   );
 
 const cache = new WeakMap<
