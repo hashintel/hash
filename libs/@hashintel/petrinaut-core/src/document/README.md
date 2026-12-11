@@ -55,7 +55,14 @@ of an older document, and a paste calls it on the copied entities before they
 reach the net. `nameChangeEffects` runs the same rewrite on a copy and returns
 what it did, for a caller that says what a rename will change before it is
 made. `followNameChangesInAdHocScenario` runs it on an ad-hoc scenario kept
-outside the document, as the one a run is set up with is.
+outside the document, as the one a run is set up with is, and
+`nameChangeEffects` counts the expressions of such a scenario when it is
+handed one.
+
+`followNameChanges` returns the code it left as written, each piece with its
+`cause`. Code left for a shared name that one of the entities kept runs as
+written and reads that entity, so no check of the net reports it: `resolves`
+is true for such a piece alone.
 
 `rewriteCodeReferences` works on the tokens of the code, with no parser: the
 TypeScript compiler is not loaded where a document is opened. It follows
@@ -72,7 +79,7 @@ any other property read with a dot as a token attribute.
 | `selection.ts` imports `arc-id.ts` and nothing else.                                                                              | The package entry `./selection` promises a host an import with no dependency.                       | No test: read the imports of `dist/selection.js` after a build |
 | The hash ignores the order of object keys, and the parts a caller excludes.                                                       | Two saves of one net must hash alike, and a moved node must not look like a change to a simulation. | `hash-petrinaut-document.test.ts`                              |
 | Two documents are equal when one has a key set to `undefined` that the other lacks.                                               | A JSON round trip drops such a key.                                                                 | `deep-equal.test.ts`                                           |
-| A former name that named more than one entity is not followed into code.                                                          | Code that reads a shared name does not say which entity it reads.                                   | `code-names.test.ts`                                           |
+| A former name that named more than one entity is not followed into code, and the code that reads it is listed as left.            | Code that reads a shared name does not say which entity it reads.                                   | `code-names.test.ts`                                           |
 | A token attribute is not followed into code that tokens of several types reach, where the name is not the same attribute in each. | The code does not say which type a token is of.                                                     | `code-names.test.ts`                                           |
 | Code that cannot be read to its end is left whole.                                                                                | Half a rewrite reads two names for one entity.                                                      | `rewrite-code-references.test.ts`, `code-names.test.ts`        |
 
