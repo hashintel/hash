@@ -1,3 +1,5 @@
+use hashql_eval::postgres::EntityFields;
+
 /// Parsed temporal interval from an `//@ axis` directive.
 #[derive(Debug, Clone)]
 pub(crate) struct AxisInterval {
@@ -20,16 +22,27 @@ pub(crate) struct AxisDirectives {
     pub transaction: Option<AxisInterval>,
 }
 
-/// Parses `//@ axis[decision]` and `//@ axis[transaction]` directives from
-/// the source text.
+/// Parsed directives from a test file.
+pub(crate) struct Directives {
+    pub axis: AxisDirectives,
+    pub entity_fields: EntityFields,
+}
+
+/// Parses the `//@` directives from the source text.
+///
+/// `//@ entity-fields = stored` compiles the queries with [`EntityFields::Stored`]. Without the
+/// directive, they are compiled with [`EntityFields::Accessed`].
+///
+/// `//@ axis[decision]` and `//@ axis[transaction]` set the interval of an axis.
 ///
 /// Supported interval syntax:
 /// - `(T)` : point interval (pinned)
 /// - `[a, b)` / `(a, b]` / `[a, b]` / `(a, b)` : range with bounds
 /// - `(, b]` / `(, b)` : unbounded start
 /// - `[a,)` / `(a,)` : unbounded end
-pub(crate) fn parse_directives(source: &str) -> AxisDirectives {
+pub(crate) fn parse_directives(source: &str) -> Directives {
     let mut directives = AxisDirectives::default();
+    let mut entity_fields = EntityFields::Accessed;
 
     for line in source.lines() {
         let trimmed = line.trim();
@@ -43,6 +56,21 @@ pub(crate) fn parse_directives(source: &str) -> AxisDirectives {
         };
 
         let rest = rest.trim();
+
+        if let Some(rest) = rest.strip_prefix("entity-fields") {
+            let value = rest
+                .trim()
+                .strip_prefix('=')
+                .expect("malformed entity-fields directive: missing =");
+
+            entity_fields = match value.trim() {
+                "accessed" => EntityFields::Accessed,
+                "stored" => EntityFields::Stored,
+                other => panic!("unknown entity fields: {other}"),
+            };
+
+            continue;
+        }
 
         let Some(rest) = rest.strip_prefix("axis[") else {
             continue;
@@ -67,7 +95,10 @@ pub(crate) fn parse_directives(source: &str) -> AxisDirectives {
         }
     }
 
-    directives
+    Directives {
+        axis: directives,
+        entity_fields,
+    }
 }
 
 /// Parses an interval expression like `(T)`, `[a, b)`, `(, b]`, etc.
