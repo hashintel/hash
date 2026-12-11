@@ -17,7 +17,10 @@ import {
   percentileFromBins,
 } from "./petrinaut-run-statistics";
 
-import type { PetrinautExperimentRequest } from "@hashintel/petrinaut-core";
+import type {
+  PetrinautExperimentRequest,
+  PetrinautExperimentResult,
+} from "@hashintel/petrinaut-core";
 
 const significantDigits = 4;
 /** Times the table samples a metric at, first and last included. */
@@ -408,3 +411,20 @@ export const summariseRun = (
     lines.push("", ...optimisationLines(source, optimisation, ranked));
   return lines.join("\n");
 };
+
+/**
+ * A short summary of a settled run from its result's own fields, for when
+ * `summariseRun` throws: each metric's final value, and an optimisation's
+ * objective value.
+ */
+export const summariseResult = (result: PetrinautExperimentResult): string =>
+  [
+    `**${result.name}**, ${result.runsCompleted} runs. The run finished, but its full summary could not be built; these are the final values.`,
+    "",
+    ...result.metrics.map(
+      ({ label, value }) => `- **${label}**: ${format(value)}`,
+    ),
+    ...(result.optimization
+      ? [`- **Objective value**: ${format(result.optimization.objectiveValue)}`]
+      : []),
+  ].join("\n");
