@@ -6,11 +6,18 @@ import {
 } from "@flue/runtime";
 
 import {
+  type AskJev,
+  jevFailureReason,
+  type JevResult,
+  readJevPointers,
+} from "./capture-hint/jev-pointers.ts";
+import {
   matchKnownNames,
   nameMatchers,
-  readKnownThings,
+  readKnown,
 } from "./capture-hint/known-things.ts";
 import { parseSpans } from "./capture-hint/parse-spans.ts";
+import { readPrecedingTurn } from "./capture-hint/preceding-turn.ts";
 import { renderHint } from "./capture-hint/render-hint.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -21,6 +28,9 @@ import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
  * tag, so the run packet finds the hint by it.
  */
 export const captureHintSignalType = "brunch.capture-hint";
+
+export { createTypeSafeJev } from "./capture-hint/jev-client.ts";
+export type { AskJev } from "./capture-hint/jev-pointers.ts";
 
 /** How long the hint may take before the turn goes on without it. */
 const captureHintTimeoutMs = 2000;
@@ -41,23 +51,50 @@ export interface CaptureHint {
   readonly spans: number;
   readonly known: number;
   readonly timings: CaptureHintTimings;
+  /**
+   * With Jev asked, the signal's record of how the hint was made: `mode`
+   * (`jev`, or `parse` with the `reason` Jev gave none), and Jev's
+   * `jev-ms`, `jev-requests` and `jev-tokens`.
+   */
+  readonly attributes?: Readonly<Record<string, string>>;
 }
+
+/** The record a hint carries when Jev was asked. */
+const jevAttributes = (
+  outcome:
+    | { readonly result: JevResult }
+    | { readonly reason: string; readonly ms: number },
+): Record<string, string> =>
+  "result" in outcome
+    ? {
+        mode: "jev",
+        "jev-ms": String(outcome.result.ms),
+        "jev-requests": String(outcome.result.requests),
+        ...(outcome.result.inputTokens === null
+          ? {}
+          : { "jev-tokens": String(outcome.result.inputTokens) }),
+      }
+    : { mode: "parse", reason: outcome.reason, "jev-ms": String(outcome.ms) };
 
 const roundMs = (ms: number): number => Math.round(ms * 100) / 100;
 
 /**
- * The parse-only hint for the person's words: the message split into
- * numbered clauses, each with its marks and the known things it names.
- * Words with no letter or digit in them get no hint.
+ * The hint for the person's words: the message split into numbered clauses,
+ * each with its marks and the known things it names. With `askJev`, Jev's
+ * pointers are added; when Jev gives none, for any reason, the hint is the
+ * parse-only one and its attributes say why. Words with no letter or digit
+ * in them get no hint.
  */
 export const buildCaptureHint = async ({
   userText,
   readHistory,
   signal,
+  askJev,
 }: {
   readonly userText: string;
   readonly readHistory: () => Promise<FlueConversationSnapshot>;
   readonly signal: AbortSignal;
+  readonly askJev?: AskJev;
 }): Promise<CaptureHint | undefined> => {
   if (!/[\p{L}\p{N}]/u.test(userText)) return undefined;
   const started = performance.now();
@@ -67,20 +104,45 @@ export const buildCaptureHint = async ({
   const history = await readHistory();
   signal.throwIfAborted();
   const read = performance.now();
-  const known = readKnownThings(history);
+  const { things: known, openClaims } = readKnown(history);
   const matchers = nameMatchers(known);
   const folded = performance.now();
-  const body = renderHint(
-    spans.map((span) => ({
-      ...span,
-      names: matchKnownNames(span.text, matchers),
-    })),
-  );
+  const hintSpans = spans.map((span) => ({
+    ...span,
+    names: matchKnownNames(span.text, matchers),
+  }));
+  let body = renderHint(hintSpans);
+  let attributes: Record<string, string> | undefined;
+  if (askJev) {
+    const asked = performance.now();
+    try {
+      const result = await readJevPointers({
+        ask: askJev,
+        input: {
+          userText,
+          spans: hintSpans,
+          precedingTurn: readPrecedingTurn(history),
+          entities: known.filter(({ source }) => source === "ledger"),
+          openClaims,
+        },
+        signal,
+      });
+      body = renderHint(hintSpans, result.pointers);
+      attributes = jevAttributes({ result });
+    } catch (error) {
+      signal.throwIfAborted();
+      attributes = jevAttributes({
+        reason: jevFailureReason(error),
+        ms: Math.round(performance.now() - asked),
+      });
+    }
+  }
   const finished = performance.now();
   return {
     body,
     spans: spans.length,
     known: known.length,
+    ...(attributes === undefined ? {} : { attributes }),
     timings: {
       parseMs: roundMs(parsed - started),
       historyMs: roundMs(read - parsed),
@@ -130,11 +192,15 @@ export const runCaptureHint = async ({
       type: captureHintSignalType,
       tagName: captureHintSignalType,
       body: hint.body,
+      ...(hint.attributes === undefined
+        ? {}
+        : { attributes: { ...hint.attributes } }),
     });
     log.info("Capture hint appended.", {
       spans: hint.spans,
       known: hint.known,
       ...hint.timings,
+      ...hint.attributes,
     });
   } catch (error) {
     log.warn("Capture hint skipped; the turn goes on without it.", {
@@ -163,17 +229,20 @@ const keptSubmissionStateName = "brunch.capture-hint.submission.v1";
  *   `undefined` for a signal delivery.
  * @param userText The person's own words, or `undefined` when the delivery
  *   holds none.
+ * @param askJev Sends a request to Jev; given, the hint adds its pointers.
  */
 export const useCaptureHint = ({
   delivery,
   submitted,
   userText,
   readHistory,
+  askJev,
 }: {
   readonly delivery: DeliveredMessage;
   readonly submitted: PetrinautSubmissionContext | undefined;
   readonly userText: string | undefined;
   readonly readHistory: () => Promise<FlueConversationSnapshot>;
+  readonly askJev?: AskJev;
 }): PetrinautSubmissionContext | undefined => {
   const [kept, setKept] = usePersistentState<PetrinautSubmissionContext | null>(
     keptSubmissionStateName,
@@ -185,7 +254,12 @@ export const useCaptureHint = ({
     if (userText === undefined) return;
     await runCaptureHint({
       build: (deadline) =>
-        buildCaptureHint({ userText, readHistory, signal: deadline }),
+        buildCaptureHint({
+          userText,
+          readHistory,
+          signal: deadline,
+          ...(askJev === undefined ? {} : { askJev }),
+        }),
       append,
       log,
       signal,

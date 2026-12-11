@@ -1,16 +1,21 @@
 /**
  * The capture hint through the real built Flue mount with a local scripted
- * model; no provider calls. Spawned by `capture-hint.test.ts`, once with
- * `BRUNCH_CAPTURE_HINT` set to `parse` and once with it off, since the built
- * application reads the switch when it loads. Each run prints a digest of
- * its model requests with any hint taken out, so the wrapper can show that
- * the hint is the only difference between the two.
+ * model; no provider calls. Spawned by `capture-hint.test.ts` with
+ * `BRUNCH_CAPTURE_HINT` set to `parse`, to `jev` or off, since the built
+ * application reads the switch when it loads. With `jev`, a local HTTP
+ * server stands in for TypeSafe, reached through the SDK's own base-URL
+ * variable, and `CAPTURE_HINT_JEV_REPLY` says how it answers: `answer`,
+ * `slow` (after 2 s) or `error` (HTTP 500). Each run prints a digest of its
+ * model requests with any hint taken out, so the wrapper can show that the
+ * hint is the only difference between the runs.
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { zstdDecompressSync } from "node:zlib";
 
 import {
   type AssistantMessage,
@@ -42,7 +47,84 @@ import { captureHintSignalType } from "../../src/agents/petrinaut/capture/captur
 import { flueConversationId } from "../../src/shared/conversation/identity.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
 
-const hintOn = process.env.BRUNCH_CAPTURE_HINT === "parse";
+import type { AddressInfo } from "node:net";
+
+const hintMode = process.env.BRUNCH_CAPTURE_HINT;
+const hintOn = hintMode === "parse" || hintMode === "jev";
+const jevReply = process.env.CAPTURE_HINT_JEV_REPLY ?? "answer";
+const jevAnswers = hintMode === "jev" && jevReply === "answer";
+const typesafeKey = "test-typesafe-key";
+
+/** What the stand-in for TypeSafe received: each request's body and headers. */
+const jevReceived: {
+  readonly body: string;
+  readonly headers: Record<string, unknown>;
+}[] = [];
+
+/** Answers yes to two questions and no to the rest. */
+const jevAnswer = (questions: Record<string, { readonly type: string }>) =>
+  Object.fromEntries(
+    Object.entries(questions).map(([name, question]) => {
+      const yes = [
+        "message.msg.answers_pending_question",
+        "newThing.s1.new",
+      ].includes(name);
+      return [
+        name,
+        question.type === "score"
+          ? {
+              type: "score",
+              score: 0.1,
+              confidence: 0.9,
+              legend: {},
+              probabilities: { "0": 0.95, "1": 0.03, "2": 0.02 },
+            }
+          : { type: "noul", noul: yes ? 0.9 : 0.05 },
+      ];
+    }),
+  );
+
+const typesafe = createServer((request, response) => {
+  const chunks: Buffer[] = [];
+  request.on("data", (chunk: Buffer) => chunks.push(chunk));
+  request.on("end", () => {
+    const raw = Buffer.concat(chunks);
+    const body = (
+      request.headers["content-encoding"] === "zstd"
+        ? zstdDecompressSync(raw)
+        : raw
+    ).toString("utf8");
+    jevReceived.push({ body, headers: { ...request.headers } });
+    const reply = () => {
+      if (jevReply === "error") {
+        response.writeHead(500, { "content-type": "application/json" });
+        response.end(JSON.stringify({ detail: "Stand-in failure." }));
+        return;
+      }
+      const { questions } = JSON.parse(body) as {
+        questions: Record<string, { type: string }>;
+      };
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          model: "jev-1.14.0",
+          answers: jevAnswer(questions),
+          usage: { input_tokens: 1234, output_tokens: 10 },
+        }),
+      );
+    };
+    if (jevReply === "slow") setTimeout(reply, 2000);
+    else reply();
+  });
+});
+if (hintMode === "jev") {
+  await new Promise<void>((resolve) => {
+    typesafe.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = typesafe.address() as AddressInfo;
+  process.env.TYPESAFE_BASE_URL = `http://127.0.0.1:${port}`;
+  process.env.TYPESAFE_API_KEY = typesafeKey;
+}
 
 const directory = mkdtempSync(join(tmpdir(), "brunch-capture-hint-"));
 process.env.NODE_ENV = "test";
@@ -263,6 +345,48 @@ try {
         textOf(hint).includes('reported ("QA says")'),
       textOf(hint),
     );
+    const record = firstTurn.messages[personIndex + 1]?.signal?.attributes;
+    if (hintMode === "parse") {
+      assert.equal(record, undefined, "A parse hint carries no record.");
+    } else if (jevAnswers) {
+      assert.ok(
+        textOf(hint).includes(
+          "~ something not yet in the Ledger may be named here",
+        ) && textOf(hint).includes("~ may answer a question you asked"),
+        textOf(hint),
+      );
+      assert.equal(record?.mode, "jev", JSON.stringify(record));
+      assert.equal(record["jev-requests"], "1");
+      assert.equal(record["jev-tokens"], "1234");
+      const [received] = jevReceived;
+      assert.ok(received, "Jev was asked.");
+      const { state } = JSON.parse(received.body) as {
+        state: Record<string, unknown>;
+      };
+      assert.equal(state.user_message, personText);
+      assert.deepEqual(state.spans, [
+        "We quarantine Flowbind on arrival,",
+        "for about 4 days.",
+        "QA says it rarely fails.",
+      ]);
+      assert.equal(state.previous_user_message, null);
+      assert.ok(
+        !received.body.includes(typesafeKey),
+        "No credential in the request's body.",
+      );
+    } else {
+      assert.ok(
+        textOf(hint).includes("Generated by a parser.") &&
+          !textOf(hint).includes("~ "),
+        textOf(hint),
+      );
+      assert.equal(record?.mode, "parse", JSON.stringify(record));
+      assert.equal(
+        record.reason,
+        jevReply === "slow" ? "timeout" : "http-500",
+        JSON.stringify(record),
+      );
+    }
   } else {
     assert.equal(hints.length, 0, "No hint with the switch off.");
     assert.ok(
@@ -322,6 +446,22 @@ try {
       "The later hint names the entity the first turn recorded.",
     );
   }
+  if (jevAnswers) {
+    assert.equal(
+      jevReceived.length,
+      2,
+      "Jev is asked once for each message from the person, never for Ledger comments.",
+    );
+    const { state } = JSON.parse(jevReceived[1]!.body) as {
+      state: Record<string, unknown>;
+    };
+    assert.equal(state.previous_user_message, personText);
+    assert.ok(
+      String(state.assistant_message).includes("Noted. How long is release?"),
+      String(state.assistant_message),
+    );
+    assert.deepEqual(state.known_entities, { e1: "Flowbind (resource)" });
+  }
   assert.ok(third.system.includes(allowanceInstruction));
 
   const digest = createHash("sha256")
@@ -330,6 +470,8 @@ try {
   process.stdout.write(`CAPTURE_HINT_REQUESTS ${digest}\n`);
   process.stdout.write(`CAPTURE_HINT_${hintOn ? "ON" : "OFF"}_PASS\n`);
 } finally {
+  typesafe.closeAllConnections();
+  typesafe.close();
   await application.stop();
   rmSync(directory, { recursive: true, force: true });
 }

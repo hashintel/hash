@@ -1,11 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
+  type AskJev,
   buildCaptureHint,
   type CaptureHint,
   captureHintSignalType,
+  createTypeSafeJev,
   runCaptureHint,
 } from "./capture-hint.ts";
+import { JevFailure, type JevRequest } from "./capture-hint/jev-pointers.ts";
 
 import type { AgentAppendMessage, FlueLogger } from "@flue/runtime";
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -21,12 +24,15 @@ const seededHistory = {
     {
       id: "u1",
       role: "user",
+      purpose: "user",
       parts: [{ type: "text", text: "One pump fills one reservoir." }],
     },
     {
       id: "a1",
       role: "assistant",
+      purpose: "assistant",
       parts: [
+        { type: "text", text: "How often does the pump start?" },
         {
           type: "dynamic-tool",
           toolName: "ledger_commit",
@@ -80,6 +86,7 @@ describe("buildCaptureHint", () => {
     );
     expect(hint?.spans).toBe(5);
     expect(hint?.known).toBe(2);
+    expect(hint?.attributes).toBeUndefined();
   });
 
   test("a span with nothing found still appears, as its quote alone", async () => {
@@ -107,6 +114,145 @@ describe("buildCaptureHint", () => {
     );
     expect(hints).toEqual([undefined, undefined, undefined]);
     expect(readHistory).not.toHaveBeenCalled();
+  });
+});
+
+/** Answers every question with the probability `answer` gives its name. */
+const scriptedJev =
+  (answer: (name: string) => number, requests: JevRequest[] = []): AskJev =>
+  async (request) => {
+    requests.push(request);
+    return {
+      answers: Object.fromEntries(
+        Object.entries(request.questions).map(([name, question]) => {
+          const p = answer(name);
+          return [
+            name,
+            question.type === "score"
+              ? {
+                  type: "score",
+                  score: 2 * p,
+                  confidence: 0.9,
+                  legend: {},
+                  probabilities: { "0": 1 - p, "1": p / 2, "2": p / 2 },
+                }
+              : { type: "noul", noul: p },
+          ];
+        }),
+      ),
+      inputTokens: 1234,
+    };
+  };
+
+const failingJev =
+  (reason: string): AskJev =>
+  async () => {
+    throw new JevFailure(reason);
+  };
+
+describe("buildCaptureHint with Jev", () => {
+  const message = "The pump starts at 3.5 m. Nights are quiet.";
+  const buildWith = (askJev: AskJev, signal = new AbortController().signal) =>
+    buildCaptureHint({
+      userText: message,
+      readHistory: async () => seededHistory,
+      signal,
+      askJev,
+    });
+
+  test("adds Jev's pointers to the parsed hint, apart from code's own links, and records that it reached Jev", async () => {
+    const answers: Record<string, number> = {
+      "message.msg.answers_pending_question": 0.9,
+      "kinds.msg.resource": 0.9,
+      "newThing.s2.new": 0.8,
+      "spanKinds.s1.threshold": 0.7,
+      "spanCues.s2.calendar": 0.8,
+      "entities.s2.e2": 0.9,
+    };
+    const requests: JevRequest[] = [];
+    const hint = await buildWith(
+      scriptedJev((name) => answers[name] ?? 0.02, requests),
+    );
+    expect(hint?.body).toBe(
+      [
+        "Marks come from a parser; pointers (~) from a fast classifier. The message is the evidence: a pointer shows where to look, and any of them may be wrong. A span without one may still matter. Both describe the Ledger as it stood before this message.",
+        '1  "The pump starts at 3.5 m."',
+        "   3.5 m · e1 Pump",
+        "   ~ may involve: threshold (output)",
+        '2  "Nights are quiet."',
+        "   ~ something not yet in the Ledger may be named here · may describe: shifts or calendar · possibly e2 Reservoir",
+        "The whole message:",
+        "~ may answer a question you asked",
+        "~ the message may involve: resource (system)",
+      ].join("\n"),
+    );
+    const { "jev-ms": jevMs, ...record } = hint?.attributes ?? {};
+    expect(record).toEqual({
+      mode: "jev",
+      "jev-requests": "1",
+      "jev-tokens": "1234",
+    });
+    expect(jevMs).toMatch(/^\d+$/);
+    const [request] = requests;
+    expect(request?.state).toMatchObject({
+      previous_user_message: "One pump fills one reservoir.",
+      assistant_message: "How often does the pump start?",
+      user_message: message,
+      spans: ["The pump starts at 3.5 m.", "Nights are quiet."],
+      known_entities: { e1: "Pump (resource)", e2: "Reservoir (location)" },
+      open_claims: {},
+    });
+    expect(Object.keys(request?.questions ?? {})).not.toContain(
+      "entities.s1.e1",
+    );
+  });
+
+  const parseOnly = async () =>
+    (
+      await buildCaptureHint({
+        userText: message,
+        readHistory: async () => seededHistory,
+        signal: new AbortController().signal,
+      })
+    )?.body;
+
+  test.each([
+    ["a timeout", failingJev("timeout"), "timeout"],
+    ["an HTTP error", failingJev("http-500"), "http-500"],
+    ["an aborted request", failingJev("aborted"), "aborted"],
+    ["a missing key", createTypeSafeJev(undefined), "missing-key"],
+    ["a blank key", createTypeSafeJev("  "), "missing-key"],
+    [
+      "a malformed answer",
+      (async () => ({ answers: { nothing: true }, inputTokens: 1 })) as AskJev,
+      "malformed",
+    ],
+    [
+      "an unexpected error",
+      (async () => {
+        throw new Error("socket hang up");
+      }) as AskJev,
+      "error",
+    ],
+  ])(
+    "%s gives the parse-only hint, recorded with why",
+    async (_case, askJev, reason) => {
+      const hint = await buildWith(askJev);
+      expect(hint?.body).toBe(await parseOnly());
+      const { "jev-ms": jevMs, ...record } = hint?.attributes ?? {};
+      expect(record).toEqual({ mode: "parse", reason });
+      expect(jevMs).toMatch(/^\d+$/);
+    },
+  );
+
+  test("a turn aborted while Jev is asked builds no hint", async () => {
+    const turn = new AbortController();
+    const building = buildWith(async (_request, signal) => {
+      turn.abort();
+      signal.throwIfAborted();
+      throw new JevFailure("aborted");
+    }, turn.signal);
+    await expect(building).rejects.toThrow("aborted");
   });
 });
 
@@ -154,6 +300,27 @@ describe("runCaptureHint", () => {
       "Capture hint appended.",
       expect.objectContaining({ historyMs: 1, totalMs: 3 }),
     );
+  });
+
+  test("appends the hint's record as the signal's attributes", async () => {
+    const { appended, context } = envelope();
+    await runCaptureHint({
+      ...context,
+      signal: new AbortController().signal,
+      build: async () => ({
+        ...hint,
+        attributes: { mode: "parse", reason: "timeout", "jev-ms": "1500" },
+      }),
+    });
+    expect(appended).toEqual([
+      {
+        kind: "signal",
+        type: captureHintSignalType,
+        tagName: captureHintSignalType,
+        body: hint.body,
+        attributes: { mode: "parse", reason: "timeout", "jev-ms": "1500" },
+      },
+    ]);
   });
 
   test("a builder that throws appends nothing, logs why, and does not throw", async () => {
