@@ -11,15 +11,21 @@
  * A caller reads the names before it changes them and hands them back
  * after: `followNameChanges` compares the two by id, so it serves an edit
  * that renames one entity and one that replaces a whole list alike.
+ * `nameChangeEffects` says what one rename would do before it is made.
  */
-import { getArcEndpoint } from "./arc-endpoints";
+import { Immer } from "immer";
+
+import { getArcEndpoint, getArcEndpointKey } from "./arc-endpoints";
 import {
+  canReadCode,
+  renameMaps,
   rewriteCodeReferences,
   type CodeRenames,
 } from "./rewrite-code-references";
 
 import type {
   AdHocPlaceState,
+  AdHocScenarioState,
   Color,
   Component,
   ComponentInstance,
@@ -79,7 +85,21 @@ export type UnrewrittenCode = {
   /** The entity that carries the code. */
   itemId: ID;
   part: CodePart;
+  /**
+   * Why the code was left. It cannot be read to its end, or tokens of
+   * several types reach it and a name is not the same attribute in each, or
+   * a name it reads was the name of more than one entity.
+   */
+  cause: "unreadable" | "ambiguous attribute" | "shared name";
+  /** The cause as a sentence. */
   reason: string;
+  /**
+   * Whether every name listed still names something the code reaches. True
+   * only for a shared name that one of the entities kept: the code then
+   * runs as written and reads that entity, so no check of the net reports
+   * it.
+   */
+  resolves: boolean;
   /** The names the code holds that changed, with the name each has now. */
   names: { from: string; to: string }[];
 };
@@ -101,6 +121,51 @@ const netsOf = (sdcpn: SDCPN): [ID | null, Net][] => [
     component,
   ]),
 ];
+
+/**
+ * An entity whose name code reads, by where the document holds it.
+ * `componentId` is the component whose net holds the entity, or null for the
+ * root net.
+ */
+export type CodeNamedEntity =
+  | {
+      kind: "place" | "parameter" | "componentInstance";
+      componentId: ID | null;
+      id: ID;
+    }
+  | { kind: "typeElement"; componentId: ID | null; typeId: ID; id: ID }
+  | { kind: "scenarioParameter"; scenarioId: ID; id: ID };
+
+/** The entity of `sdcpn` that `entity` points at, where the document has it. */
+const codeNamedEntityIn = (
+  sdcpn: SDCPN,
+  entity: CodeNamedEntity,
+): Named | undefined => {
+  if (entity.kind === "scenarioParameter") {
+    return sdcpn.scenarios
+      ?.find(({ id }) => id === entity.scenarioId)
+      ?.scenarioParameters.find(({ id }) => id === entity.id);
+  }
+  const net: Net | undefined =
+    entity.componentId === null
+      ? sdcpn
+      : sdcpn.components?.find(({ id }) => id === entity.componentId);
+  if (net === undefined) {
+    return undefined;
+  }
+  switch (entity.kind) {
+    case "place":
+      return net.places.find(({ id }) => id === entity.id);
+    case "parameter":
+      return net.parameters.find(({ id }) => id === entity.id);
+    case "componentInstance":
+      return net.componentInstances?.find(({ id }) => id === entity.id);
+    case "typeElement":
+      return net.types
+        .find(({ id }) => id === entity.typeId)
+        ?.elements.find(({ id }) => id === entity.id);
+  }
+};
 
 /** The names code reads `sdcpn` by, as they are now. */
 export const readCodeNames = (sdcpn: SDCPN): CodeNames => {
@@ -173,6 +238,103 @@ const renamesOf = (
   return renames;
 };
 
+/** What became of a former name that more than one entity had. */
+type SharedName = {
+  /** The names that took its place. */
+  taken: readonly string[];
+  /** Whether one of the entities has the name still. */
+  kept: boolean;
+};
+
+/** Notes in `shared` that an entity that had the shared name `was` has `now`. */
+const noteSharedName = (
+  shared: Map<string, SharedName>,
+  was: string,
+  now: string,
+): void => {
+  const { taken, kept } = shared.get(was) ?? { taken: [], kept: false };
+  shared.set(
+    was,
+    now === was
+      ? { taken, kept: true }
+      : { taken: taken.includes(now) ? taken : [...taken, now], kept },
+  );
+};
+
+/** `shared` without the names every entity kept, which leave code as it was. */
+const changedSharedNames = (
+  shared: ReadonlyMap<string, SharedName>,
+): Map<string, SharedName> =>
+  new Map([...shared].filter(([, { taken }]) => taken.length > 0));
+
+/**
+ * The former names of `entities` that more than one entity had and one of
+ * them at least has no longer. Code that reads such a name does not say
+ * which entity it means.
+ */
+const sharedNamesOf = (
+  before: NamesById | undefined,
+  entities: readonly Named[] | undefined,
+): Map<string, SharedName> => {
+  const shared = new Map<string, SharedName>();
+  for (const { was, now, followed } of namesThenAndNow(
+    before,
+    entities,
+  ).values()) {
+    if (!followed) {
+      noteSharedName(shared, was, now);
+    }
+  }
+  return changedSharedNames(shared);
+};
+
+const codeNameKinds = [
+  "places",
+  "parameters",
+  "scenarioParameters",
+  "attributes",
+] as const satisfies readonly (keyof CodeRenames)[];
+
+/**
+ * The shared former names a piece of code can read, by kind as `CodeRenames`
+ * has them.
+ */
+type SharedNames = {
+  [Kind in keyof CodeRenames]?: ReadonlyMap<string, SharedName>;
+};
+
+/**
+ * The names of `shared` that `reads` finds, each once per name that took its
+ * place, and whether each of them is a name an entity kept.
+ */
+const sharedNamesFound = (
+  shared: SharedNames,
+  reads: (kind: keyof CodeRenames, name: string) => boolean,
+): { names: { from: string; to: string }[]; kept: boolean } => {
+  const found = codeNameKinds.flatMap((kind) =>
+    [...(shared[kind] ?? [])].filter(([name]) => reads(kind, name)),
+  );
+  return {
+    names: found.flatMap(([name, { taken }]) =>
+      taken.map((to) => ({ from: name, to })),
+    ),
+    kept: found.every(([, { kept }]) => kept),
+  };
+};
+
+/** Whether `code` reads the net by `name`, as a rename of that kind would find it. */
+const readsName = (
+  code: string,
+  kind: keyof CodeRenames,
+  name: string,
+  jsx: boolean,
+): boolean =>
+  rewriteCodeReferences(
+    code,
+    { [kind]: new Map([[name, `${name}_`]]) },
+    { jsx },
+  ).count > 0;
+
 const hasRenames = (
   before: NamesById | undefined,
   entities: readonly Named[] | undefined,
@@ -187,6 +349,13 @@ const unreadable =
 
 const ambiguous = (name: string): string =>
   `Tokens of more than one type reach this code, and \`${name}\` is not the same attribute in each, so the code was left as it is.`;
+
+const sharedName = (names: readonly string[]): string =>
+  `More than one entity was named ${names
+    .map((name) => `\`${name}\``)
+    .join(
+      ", ",
+    )}, and the code does not say which it reads, so it was left as it is.`;
 
 /** Whether `code` reads an attribute of a token under `name`. */
 const readsAttribute = (code: string, name: string): boolean => {
@@ -203,7 +372,7 @@ const namesIn = (
   renames: CodeRenames,
 ): { from: string; to: string }[] => {
   const found = new Map<string, string>();
-  for (const map of Object.values(renames)) {
+  for (const map of renameMaps(renames)) {
     for (const [former, renamed] of map) {
       if (code.includes(former)) {
         found.set(former, renamed);
@@ -251,12 +420,12 @@ const rekeyColumns = (
  * `before`, so it reads the same entity by the name it has now. `sdcpn` is
  * changed in place, and only where a piece of code changes.
  *
- * Three cases leave code as written. A former name that named more than one
- * entity is not followed, except in the code of a transition whose arcs
- * reach one of those places alone. A token attribute is not followed into code that
- * tokens of several types reach, where the name is not the same attribute
- * in each. Code that cannot be read to its end is left whole. The last two
- * are listed in `unrewritten`.
+ * Three cases leave code as written, and `unrewritten` lists the code of
+ * each. A former name that named more than one entity is not followed,
+ * except in the code of a transition whose arcs reach one of those places
+ * alone. A token attribute is not followed into code that tokens of several
+ * types reach, where the name is not the same attribute in each. Code that
+ * cannot be read to its end is left whole.
  */
 export const followNameChanges = (
   sdcpn: SDCPN,
@@ -307,11 +476,17 @@ export const followNameChanges = (
    * The attribute renames code may apply, given the token types whose
    * tokens reach it. A name is left out, and listed as unsure, where one of
    * those types has an attribute that had the name and does not take the
-   * same new one: the code does not say which type a token is of.
+   * same new one: the code does not say which type a token is of. `shared`
+   * has the names two attributes of one of the types had, kept where each
+   * of those types has an attribute of the name still.
    */
   const attributeRenames = (
     types: Iterable<Color>,
-  ): { renames: Map<string, string>; unsure: Map<string, string> } => {
+  ): {
+    renames: Map<string, string>;
+    unsure: Map<string, string>;
+    shared: Map<string, SharedName>;
+  } => {
     const met = [...new Set(types)];
     const renames = new Map<string, string>();
     for (const type of met) {
@@ -338,39 +513,94 @@ export const followNameChanges = (
     for (const name of unsure.keys()) {
       renames.delete(name);
     }
-    return { renames, unsure };
+    const shared = new Map<string, SharedName>();
+    for (const type of met) {
+      for (const [was, { taken, kept }] of sharedNamesOf(
+        before.attributes.get(type.id),
+        type.elements,
+      )) {
+        // A name listed as unsure is reported as that already.
+        if (!unsure.has(was)) {
+          const noted = shared.get(was);
+          shared.set(was, {
+            taken: [...(noted?.taken ?? []), ...taken],
+            kept: (noted?.kept ?? true) && kept,
+          });
+        }
+      }
+    }
+    return { renames, unsure, shared };
   };
 
   const typeOfPlace = (place: Place | undefined): Color | undefined =>
     place?.colorId ? typesById.get(place.colorId) : undefined;
 
+  /**
+   * `code` with `renames` carried into it. `unsure` and `shared` are the
+   * names the code can read that no rename is carried for: code that reads
+   * one is listed as left.
+   */
   const rewrite = (
     code: string,
     renames: CodeRenames,
     itemId: ID,
     part: CodePart,
-    unsure?: ReadonlyMap<string, string>,
+    {
+      unsure,
+      shared = {},
+    }: { unsure?: ReadonlyMap<string, string>; shared?: SharedNames } = {},
   ): string => {
+    const jsx = part === "visualizer";
     for (const [name, now] of unsure ?? []) {
       if (readsAttribute(code, name)) {
         effects.unrewritten.push({
           itemId,
           part,
+          cause: "ambiguous attribute",
           reason: ambiguous(name),
+          resolves: false,
           names: [{ from: name, to: now }],
         });
       }
     }
-    const rewritten = rewriteCodeReferences(code, renames, {
-      jsx: part === "visualizer",
-    });
-    if (!rewritten.read) {
-      const names = namesIn(code, renames);
+    const rewritten = rewriteCodeReferences(code, renames, { jsx });
+    const mayReadShared = codeNameKinds.some(
+      (kind) => (shared[kind]?.size ?? 0) > 0,
+    );
+    // With no rename to carry the code was not read, and a shared name is
+    // looked for in it all the same.
+    if (!rewritten.read || (mayReadShared && !canReadCode(code, { jsx }))) {
+      const names = [
+        ...namesIn(code, renames),
+        ...sharedNamesFound(shared, (_kind, name) => code.includes(name)).names,
+      ];
       // Code that holds none of the names loses nothing by staying as it is.
       if (names.length > 0) {
-        effects.unrewritten.push({ itemId, part, reason: unreadable, names });
+        effects.unrewritten.push({
+          itemId,
+          part,
+          cause: "unreadable",
+          reason: unreadable,
+          resolves: false,
+          names,
+        });
       }
       return code;
+    }
+    const sharedRead = sharedNamesFound(shared, (kind, name) =>
+      readsName(code, kind, name, jsx),
+    );
+    if (sharedRead.names.length > 0) {
+      effects.unrewritten.push({
+        itemId,
+        part,
+        cause: "shared name",
+        reason: sharedName([
+          ...new Set(sharedRead.names.map(({ from }) => from)),
+        ]),
+        resolves: sharedRead.kept,
+        names: sharedRead.names,
+      });
     }
     if (rewritten.count > 0) {
       effects.code += 1;
@@ -378,10 +608,16 @@ export const followNameChanges = (
     return rewritten.code;
   };
 
-  /** What the code of a net reads by a name, with the name each has now. */
+  /**
+   * What the code of a net reads by a name, with the name each has now.
+   * `shared` has the former names it reads that more than one entity had,
+   * and `sharedPorts` the ports that had one, by the endpoint of an arc.
+   */
   const renamesOfNet = (netId: ID | null, net: Net) => {
     const former = before.nets.get(netId);
     const places = renamesOf(former?.places, net.places);
+    const sharedPortNames = new Map<string, SharedName>();
+    const sharedPorts = new Map<string, { was: string; now: string }>();
     const instances = namesThenAndNow(
       former?.componentInstances,
       net.componentInstances,
@@ -396,7 +632,7 @@ export const followNameChanges = (
         before.nets.get(component.id)?.places,
         component.places,
       );
-      for (const port of ports.values()) {
+      for (const [portPlaceId, port] of ports) {
         const was = `${instanceNames.was}${scopeSeparator}${port.was}`;
         const now = `${instanceNames.now}${scopeSeparator}${port.now}`;
         const followed =
@@ -404,17 +640,39 @@ export const followNameChanges = (
           (port.followed || port.was === port.now);
         if (was !== now && followed) {
           places.set(was, now);
+        } else if (!instanceNames.followed || !port.followed) {
+          // The port had a name another port had too, and may have it still.
+          noteSharedName(sharedPortNames, was, now);
+          sharedPorts.set(
+            getArcEndpointKey({
+              kind: "componentPort",
+              componentInstanceId: instance.id,
+              portPlaceId,
+            }),
+            { was, now },
+          );
         }
       }
     }
     return {
       places,
       parameters: renamesOf(former?.parameters, net.parameters),
+      shared: {
+        places: new Map([
+          ...sharedNamesOf(former?.places, net.places),
+          ...changedSharedNames(sharedPortNames),
+        ]),
+        parameters: sharedNamesOf(former?.parameters, net.parameters),
+      },
+      sharedPorts,
     };
   };
 
   for (const [netId, net] of nets) {
-    const { places, parameters } = renamesOfNet(netId, net);
+    const { places, parameters, shared, sharedPorts } = renamesOfNet(
+      netId,
+      net,
+    );
     const placesById = new Map(net.places.map((place) => [place.id, place]));
     const instancesById = new Map(
       (net.componentInstances ?? []).map((instance) => [instance.id, instance]),
@@ -451,53 +709,72 @@ export const followNameChanges = (
      * What the code of a transition reads its places by. A former name that
      * two places of the net shared is followed here where the arcs of the
      * transition reach one of the two alone: its code can mean no other.
+     * `shared` has the names its arcs leave open: one that several of the
+     * places it reaches had, and one of a port whose name was not followed.
+     * Such a name is kept where the transition reaches the one that has it
+     * still.
      */
     const placesReadBy = (
       transition: Transition,
-    ): ReadonlyMap<string, string> => {
-      if (sharedFormerNames.size === 0) {
-        return places;
-      }
+    ): {
+      renames: ReadonlyMap<string, string>;
+      shared: ReadonlyMap<string, SharedName>;
+    } => {
+      const open = new Map<string, SharedName>();
       const reachedByFormerName = new Map<string, Set<ID>>();
-      for (const arc of [...transition.inputArcs, ...transition.outputArcs]) {
-        const endpoint = getArcEndpoint(arc);
-        const names =
-          endpoint.kind === "place"
-            ? sharedFormerNames.get(endpoint.placeId)
-            : undefined;
-        if (endpoint.kind === "place" && names !== undefined) {
-          const reached = reachedByFormerName.get(names.was) ?? new Set<ID>();
-          reached.add(endpoint.placeId);
-          reachedByFormerName.set(names.was, reached);
+      if (sharedFormerNames.size > 0 || sharedPorts.size > 0) {
+        for (const arc of [...transition.inputArcs, ...transition.outputArcs]) {
+          const endpoint = getArcEndpoint(arc);
+          if (endpoint.kind !== "place") {
+            const port = sharedPorts.get(getArcEndpointKey(endpoint));
+            if (port !== undefined) {
+              noteSharedName(open, port.was, port.now);
+            }
+            continue;
+          }
+          const names = sharedFormerNames.get(endpoint.placeId);
+          if (names !== undefined) {
+            const reached = reachedByFormerName.get(names.was) ?? new Set<ID>();
+            reached.add(endpoint.placeId);
+            reachedByFormerName.set(names.was, reached);
+          }
         }
       }
       const settled = new Map(places);
       for (const [was, reached] of reachedByFormerName) {
-        const [only, ...others] = reached;
-        const now =
-          only !== undefined && others.length === 0
-            ? sharedFormerNames.get(only)?.now
-            : undefined;
-        if (now !== undefined && now !== was) {
-          settled.set(was, now);
+        for (const id of reached) {
+          const now = sharedFormerNames.get(id)?.now;
+          if (now === undefined) {
+            continue;
+          }
+          if (reached.size > 1) {
+            noteSharedName(open, was, now);
+          } else if (now !== was) {
+            settled.set(was, now);
+          }
         }
       }
-      return settled;
+      return { renames: settled, shared: changedSharedNames(open) };
     };
 
     for (const place of net.places) {
       if (place.visualizerCode === undefined) {
         continue;
       }
-      const type = typeOfPlace(place);
+      const attributes = attributeRenames(
+        [typeOfPlace(place)].filter((type) => type !== undefined),
+      );
       const visualizerCode = rewrite(
         place.visualizerCode,
-        {
-          parameters,
-          attributes: attributeRenames(type ? [type] : []).renames,
-        },
+        { parameters, attributes: attributes.renames },
         place.id,
         "visualizer",
+        {
+          shared: {
+            parameters: shared.parameters,
+            attributes: attributes.shared,
+          },
+        },
       );
       if (visualizerCode !== place.visualizerCode) {
         place.visualizerCode = visualizerCode;
@@ -510,17 +787,26 @@ export const followNameChanges = (
           .map(typeOfArc)
           .filter((type) => type !== undefined),
       );
+      const placesRead = placesReadBy(transition);
       const renames: CodeRenames = {
-        places: placesReadBy(transition),
+        places: placesRead.renames,
         parameters,
         attributes: attributes.renames,
+      };
+      const left = {
+        unsure: attributes.unsure,
+        shared: {
+          places: placesRead.shared,
+          parameters: shared.parameters,
+          attributes: attributes.shared,
+        },
       };
       const lambdaCode = rewrite(
         transition.lambdaCode,
         renames,
         transition.id,
         "lambda",
-        attributes.unsure,
+        left,
       );
       if (lambdaCode !== transition.lambdaCode) {
         transition.lambdaCode = lambdaCode;
@@ -530,7 +816,7 @@ export const followNameChanges = (
         renames,
         transition.id,
         "kernel",
-        attributes.unsure,
+        left,
       );
       if (transitionKernelCode !== transition.transitionKernelCode) {
         transition.transitionKernelCode = transitionKernelCode;
@@ -541,14 +827,18 @@ export const followNameChanges = (
       const type = equation.colorId
         ? typesById.get(equation.colorId)
         : undefined;
+      const attributes = attributeRenames(type ? [type] : []);
       const code = rewrite(
         equation.code,
-        {
-          parameters,
-          attributes: attributeRenames(type ? [type] : []).renames,
-        },
+        { parameters, attributes: attributes.renames },
         equation.id,
         "code",
+        {
+          shared: {
+            parameters: shared.parameters,
+            attributes: attributes.shared,
+          },
+        },
       );
       if (code !== equation.code) {
         equation.code = code;
@@ -556,7 +846,8 @@ export const followNameChanges = (
     }
   }
 
-  // Metrics and scenarios read the root net.
+  // Metrics and scenarios read the root net, and no arc says which of two
+  // places that shared a name their code means.
   const root = renamesOfNet(null, sdcpn);
   const rootPlacesById = new Map(
     sdcpn.places.map((place) => [place.id, place]),
@@ -564,31 +855,47 @@ export const followNameChanges = (
   const rootAttributes = attributeRenames(
     sdcpn.places.map(typeOfPlace).filter((type) => type !== undefined),
   );
+  const rootRenames: CodeRenames = {
+    places: root.places,
+    parameters: root.parameters,
+    attributes: rootAttributes.renames,
+  };
+  const rootShared: SharedNames = {
+    ...root.shared,
+    attributes: rootAttributes.shared,
+  };
 
   for (const metric of sdcpn.metrics ?? []) {
-    const code = rewrite(
-      metric.code,
-      { ...root, attributes: rootAttributes.renames },
-      metric.id,
-      "code",
-      rootAttributes.unsure,
-    );
+    const code = rewrite(metric.code, rootRenames, metric.id, "code", {
+      unsure: rootAttributes.unsure,
+      shared: rootShared,
+    });
     if (code !== metric.code) {
       metric.code = code;
     }
   }
 
   for (const scenario of sdcpn.scenarios ?? []) {
+    const formerParameters = before.scenarioParameters.get(scenario.id);
     const renames: CodeRenames = {
-      ...root,
+      ...rootRenames,
       scenarioParameters: renamesOf(
-        before.scenarioParameters.get(scenario.id),
+        formerParameters,
         scenario.scenarioParameters,
       ),
-      attributes: rootAttributes.renames,
+    };
+    const left = {
+      unsure: rootAttributes.unsure,
+      shared: {
+        ...rootShared,
+        scenarioParameters: sharedNamesOf(
+          formerParameters,
+          scenario.scenarioParameters,
+        ),
+      },
     };
     const expression = (code: string, part: CodePart): string =>
-      rewrite(code, renames, scenario.id, part, rootAttributes.unsure);
+      rewrite(code, renames, scenario.id, part, left);
 
     for (const [parameterId, value] of Object.entries(
       scenario.parameterOverrides,
@@ -671,3 +978,106 @@ export const followNameChanges = (
 
   return effects;
 };
+
+const { produce: produceUnfrozen } = new Immer({ autoFreeze: false });
+
+/**
+ * An ad-hoc scenario kept outside the document, after the document went from
+ * `previous` to `next`, and what following the names did to its code. The
+ * code it has left is listed under an id no entity of the document has.
+ */
+const followAdHocScenario = (
+  scenario: AdHocScenarioState,
+  previous: SDCPN,
+  next: SDCPN,
+): { scenario: AdHocScenarioState; effects: NameChangeEffects } => {
+  // As much of the root net as an ad-hoc scenario reads, with the scenario
+  // as the one scenario of the net.
+  const net: SDCPN = {
+    // A visualizer is code of the document, which the scenario does not read.
+    places: next.places.map(
+      ({ visualizerCode: _visualizerCode, ...place }) => place,
+    ),
+    transitions: [],
+    types: next.types,
+    differentialEquations: [],
+    parameters: next.parameters,
+    scenarios: [
+      {
+        id: "scenario",
+        name: "Scenario",
+        scenarioParameters: [],
+        parameterOverrides: {},
+        initialState: { type: "adhoc", content: scenario },
+      },
+    ],
+  };
+  const namesBefore = readCodeNames(previous);
+  let effects: NameChangeEffects = { code: 0, unrewritten: [] };
+  const followed = produceUnfrozen(net, (draft) => {
+    effects = followNameChanges(draft as SDCPN, namesBefore);
+  });
+  const state = followed.scenarios?.[0]?.initialState;
+  return {
+    scenario: state?.type === "adhoc" ? state.content : scenario,
+    effects,
+  };
+};
+
+/**
+ * What naming `entity` as `to` would do to the code of `sdcpn`: how many
+ * pieces of code a rename would rewrite, and the code it would leave reading
+ * the name the entity has now. `sdcpn` is left as it is. An entity the
+ * document does not hold, and one that has the name already, changes
+ * nothing.
+ *
+ * `adHocScenario` is a scenario kept outside the document, as the one a run
+ * is set up with is. Its expressions follow a rename too, so they are
+ * counted with the code of the document.
+ */
+export const nameChangeEffects = (
+  sdcpn: SDCPN,
+  entity: CodeNamedEntity,
+  to: string,
+  adHocScenario: AdHocScenarioState | null = null,
+): NameChangeEffects => {
+  let effects: NameChangeEffects = { code: 0, unrewritten: [] };
+  const held = codeNamedEntityIn(sdcpn, entity);
+  if (held === undefined || held.name === to) {
+    return effects;
+  }
+  const namesBefore = readCodeNames(sdcpn);
+  const renamedDocument = produceUnfrozen(sdcpn, (draft) => {
+    const renamed = codeNamedEntityIn(draft as SDCPN, entity);
+    if (renamed !== undefined) {
+      renamed.name = to;
+      effects = followNameChanges(draft as SDCPN, namesBefore);
+    }
+  });
+  if (adHocScenario === null) {
+    return effects;
+  }
+  const inScenario = followAdHocScenario(
+    adHocScenario,
+    sdcpn,
+    renamedDocument,
+  ).effects;
+  return {
+    code: effects.code + inScenario.code,
+    unrewritten: [...effects.unrewritten, ...inScenario.unrewritten],
+  };
+};
+
+/**
+ * An ad-hoc scenario kept outside the document, as the one a run is set up
+ * with is, after the document went from `previous` to `next`. Its
+ * expressions read each renamed place, parameter and token attribute of the
+ * root net by the name it has now, and the shared columns of a place are
+ * keyed by the attribute names of its token type. The scenario itself when
+ * nothing it reads was renamed.
+ */
+export const followNameChangesInAdHocScenario = (
+  scenario: AdHocScenarioState,
+  previous: SDCPN,
+  next: SDCPN,
+): AdHocScenarioState => followAdHocScenario(scenario, previous, next).scenario;

@@ -19,6 +19,7 @@ and [the run](layer:react.simulation), and none of them reads it.
 | `use-read-only-reason.ts`       | `useReadOnlyReason`, `ReadOnlyReason` and `mutationBlockedBy`, for a caller that needs the why. |
 | `use-mutation-refusal.ts`       | `useMutationRefusal`, why the host's rules would refuse a mutation, before it is tried.         |
 | `use-entity-names.ts`           | `useEntityNames`, whether a text can name an entity where it is, and a name nothing has there.  |
+| `use-name-change-effects.ts`    | `useNameChangeEffects`, what a rename to a draft would do to the code that reads the entity.    |
 | `use-read-only-feedback.ts`     | `useReadOnlyFeedback`, the notice of a blocked edit.                                            |
 | `read-only-reason-provider.tsx` | `ReadOnlyReasonProvider`, which `PetrinautCanvasProvider` mounts below the editor state.        |
 
@@ -47,6 +48,15 @@ refusal shows one notice and the mutation answers `false`.
   `useEntityNames` first and shows the reason, and an action that adds an
   entity takes the name it proposes. Held by `use-entity-names.test.tsx`,
   `add-entity-actions.test.tsx` and `nets-list.test.tsx`.
+- **A rename says what it rewrites before it is made.** Code follows a
+  rename in the same edit, and a user who has not seen the code cannot tell
+  how much of it that is. `useNameChangeEffects` runs Core's
+  `nameChangeEffects` on the document the component rendered with, and a
+  Name field shows the answer while the name is typed. It hands over the
+  inline scenario of the run as well, whose expressions follow a rename with
+  the code of the document. It answers null for a
+  draft the entity cannot take, so the note never contradicts the field's
+  own error. Held by `use-name-change-effects.test.tsx`.
 - **The reason holds in the commit that changes the mode.** A layout effect
   of that commit that edits the document is refused. This is why the reason
   has a context of its own, and why its provider reads the mode with

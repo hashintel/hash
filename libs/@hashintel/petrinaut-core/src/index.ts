@@ -73,10 +73,13 @@ export {
   type PetrinautNonSemanticPart,
 } from "./document/hash-petrinaut-document";
 export { getNodeConnections } from "./document/get-connections";
-export type {
-  CodePart,
-  NameChangeEffects,
-  UnrewrittenCode,
+export {
+  followNameChangesInAdHocScenario,
+  nameChangeEffects,
+  type CodeNamedEntity,
+  type CodePart,
+  type NameChangeEffects,
+  type UnrewrittenCode,
 } from "./document/code-names";
 
 // --- Entity schemas: core.schemas ---
@@ -825,7 +828,10 @@ export {
 } from "./layout";
 
 // --- Clipboard: core.clipboard ---
-export { pastePayloadIntoSDCPN } from "./clipboard/paste";
+export {
+  pastePayloadIntoSDCPN,
+  type RenamedPastedItem,
+} from "./clipboard/paste";
 export {
   parseClipboardPayload,
   serializeSelection,
