@@ -20,6 +20,7 @@ import { createFlueClient } from "@flue/sdk";
 import {
   browserToolFacts,
   canonicalContent,
+  draftPetrinautExperimentRequiresNetReadRefusal,
   parsePetrinautUserMessageBody,
   readPetrinautSubmissionContext,
   type SdcpnInitialData,
@@ -106,9 +107,7 @@ export function PetrinautAgent({ id }: AgentProps) {
       ? {
           authorizeDraft: async (draftCallId: string) => {
             if (!latestCanonicalNetReadBefore(await history(), draftCallId))
-              throw new Error(
-                "Experiment draft requires a prior canonical net read.",
-              );
+              throw new Error(draftPetrinautExperimentRequiresNetReadRefusal);
           },
           executeBrowserTool: async ({
             toolName,

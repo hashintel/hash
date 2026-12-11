@@ -1,12 +1,13 @@
 import { type FlueLogger } from "@flue/runtime";
 import { expect, test, vi } from "vitest";
 
-import { brunchTools, type LedgerHistory } from "@hashintel/brunch-agent";
-
 import {
-  createOfferAnswersTool,
+  brunchTools,
+  type LedgerHistory,
   offerAnswersToolDescription,
-} from "./offer-answers.ts";
+} from "@hashintel/brunch-agent";
+
+import { createOfferAnswersTool } from "./offer-answers.ts";
 
 const offer = {
   questions: [
