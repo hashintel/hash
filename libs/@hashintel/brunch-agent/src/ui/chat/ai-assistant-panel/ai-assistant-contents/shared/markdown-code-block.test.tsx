@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
-import { Markdown } from "./markdown";
+import { Markdown, preloadMarkdown } from "./markdown";
 import {
   MarkdownCodeBlock,
   MarkdownCodeHighlightingContext,
@@ -28,6 +28,8 @@ vi.mock("./code-highlighter", async (importOriginal) => {
   };
 });
 
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(preloadMarkdown);
 afterEach(cleanup);
 
 const HighlightingOn = ({ children }: { children: ReactNode }) => (

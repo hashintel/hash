@@ -61,6 +61,7 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
 import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
 import { applyPetrinautAiMutation } from "./ai-assistant-panel/apply-petrinaut-ai-mutation";
 import { createDiagnosticsAwareAiTransport } from "./ai-assistant-panel/create-diagnostics-aware-ai-transport";
@@ -607,6 +608,11 @@ const ConversationAiAssistantPanel = ({
   // through refs when `sendMessages` eventually runs. React Compiler can't
   // prove those reads happen off-render, so we opt out here.
   "use no memo";
+
+  // Replies need Streamdown, which loads on demand; start it with the panel.
+  useEffect(() => {
+    void preloadMarkdown();
+  }, []);
 
   // The plugin `api` replaces the editor contexts the built-in panel read:
   // edits refuse while the editor is read-only, as the built-in guards did.

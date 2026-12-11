@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { Markdown } from "./markdown";
+import { Markdown, preloadMarkdown } from "./markdown";
 
 const loadAttempts = vi.hoisted(() => ({ count: 0 }));
 
@@ -11,6 +11,8 @@ vi.mock("pele/lazy", () => {
   throw new Error("chunk failed to load");
 });
 
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(preloadMarkdown);
 afterEach(cleanup);
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;

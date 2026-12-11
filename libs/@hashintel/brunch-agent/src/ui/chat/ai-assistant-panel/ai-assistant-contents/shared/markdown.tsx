@@ -1,128 +1,36 @@
-import { Streamdown, type StreamdownProps } from "streamdown";
+import { useEffect, useState } from "react";
 
-import { MarkdownCodeBlock } from "./markdown-code-block";
-import { MarkdownStreamingContext } from "./markdown-diagram";
-import {
-  markdownRootStyle,
-  markdownTableWrapperStyle,
-  markdownVisuallyHiddenStyle,
-} from "./markdown-style";
-
-const linkProtocols = new Set(["https:", "http:", "mailto:"]);
+import { loadOnce } from "./load-once";
+import { markdownPlainTextStyle } from "./markdown-style";
 
 /**
- * Keeps a URL only when it parses as an absolute `https:`, `http:` or
- * `mailto:` URL. Relative and protocol-relative URLs are dropped too, so
- * model text cannot point at a host through the page's own origin rules.
+ * Streamdown and everything only it uses load with the first reply (or
+ * earlier, through `preloadMarkdown`), not with the panel. Loading is tried
+ * once: if it fails, every reply on the page stays plain text.
  */
-export const markdownUrlTransform = (url: string): string => {
-  if (!URL.canParse(url)) {
-    return "";
-  }
-  return linkProtocols.has(new URL(url).protocol) ? url : "";
-};
-
-const disallowedElements = ["img"];
+const markdownRenderer = loadOnce({
+  load: () => import("./streamdown-markdown"),
+  failureMessage: "The Markdown renderer failed to load",
+});
 
 /**
- * No rehype plugins: Streamdown's defaults parse raw HTML into elements
- * (`rehype-raw`), then sanitize and harden it. Without them, raw HTML in
- * model text stays literal text, and a dropped link keeps only its text
- * rather than gaining a "[blocked]" label.
+ * Starts loading the Markdown renderer, so a first reply rarely waits.
+ * Settles once it has loaded or turned off; replies drawn after that draw
+ * at once.
  */
-const rehypePlugins: NonNullable<StreamdownProps["rehypePlugins"]> = [];
-
-const MarkdownTable = ({
-  node: _node,
-  ...props
-}: StreamdownComponentProps<"table">) => (
-  <div className={markdownTableWrapperStyle}>
-    <table {...props} />
-  </div>
-);
-
-/**
- * A link whose URL was dropped draws as its text alone: an `<a>` with an
- * empty `href` would still look like a link and point at the current page.
- */
-const MarkdownLink = ({
-  node: _node,
-  href,
-  children,
-  ...props
-}: StreamdownComponentProps<"a">) =>
-  href ? (
-    <a {...props} href={href}>
-      {children}
-    </a>
-  ) : (
-    <>{children}</>
-  );
-
-/**
- * GFM marks the "Footnotes" label above a reply's footnotes `sr-only`, a
- * Tailwind class the hosts don't ship; it is hidden here instead.
- */
-const MarkdownHeading2 = ({
-  node: _node,
-  className,
-  children,
-  ...props
-}: StreamdownComponentProps<"h2">) => (
-  <h2
-    {...props}
-    className={
-      className === "sr-only" ? markdownVisuallyHiddenStyle : className
-    }
-  >
-    {children}
-  </h2>
-);
-
-type StreamdownComponentProps<Tag extends keyof React.JSX.IntrinsicElements> =
-  React.JSX.IntrinsicElements[Tag] & { node?: unknown };
-
-/**
- * Plain elements in place of Streamdown's own, which take their look from
- * Tailwind classes the hosts don't ship; `markdownStyle` styles them
- * instead. A table sits in a wrapper that scrolls sideways when its columns
- * can't fit, so the panel never does. Code blocks stay `pre > code`, with
- * highlighted tokens inside once the highlighter loads.
- */
-const components: NonNullable<StreamdownProps["components"]> = {
-  a: MarkdownLink,
-  blockquote: "blockquote",
-  code: "code",
-  h1: "h1",
-  h2: MarkdownHeading2,
-  h3: "h3",
-  h4: "h4",
-  h5: "h5",
-  h6: "h6",
-  hr: "hr",
-  li: "li",
-  ol: "ol",
-  p: "p",
-  pre: MarkdownCodeBlock,
-  section: "section",
-  strong: "strong",
-  sub: "sub",
-  sup: "sup",
-  table: MarkdownTable,
-  tbody: "tbody",
-  td: "td",
-  th: "th",
-  thead: "thead",
-  tr: "tr",
-  ul: "ul",
+export const preloadMarkdown = async (): Promise<void> => {
+  await markdownRenderer.load();
 };
 
 /**
- * Markdown written by the model. Images are dropped (nothing renders, not
- * even the alt text) because loading one fetches from its host without a
- * click; links keep only `https:`, `http:` and `mailto:` URLs, and a link
- * without one draws as its text; raw HTML renders as its literal text. Only
- * while `isStreaming` does unfinished syntax (a half-written table row, an
+ * Markdown written by the model, drawn by Streamdown once it has loaded and
+ * as plain text (whitespace kept) until then, or for the rest of the page
+ * if it failed to load. Once loaded, a reply draws at once, as when it
+ * mounts again. Images are dropped (nothing renders, not even the alt
+ * text) because loading one fetches from its host without a click; links
+ * keep only `https:`, `http:` and `mailto:` URLs, and a link without one
+ * draws as its text; raw HTML renders as its literal text. Only while
+ * `isStreaming` does unfinished syntax (a half-written table row, an
  * unclosed code fence, an unclosed `**`) draw as what it will become; a
  * settled reply renders exactly the text it ends with. A `mermaid` block
  * draws as a diagram, which shows an error only once the reply has settled.
@@ -133,18 +41,30 @@ export const Markdown = ({
 }: {
   children: string;
   isStreaming?: boolean;
-}) => (
-  <MarkdownStreamingContext value={isStreaming}>
-    <Streamdown
-      className={markdownRootStyle}
-      components={components}
-      disallowedElements={disallowedElements}
-      isAnimating={isStreaming}
-      parseIncompleteMarkdown={isStreaming}
-      rehypePlugins={rehypePlugins}
-      urlTransform={markdownUrlTransform}
-    >
+}) => {
+  const [renderer, setRenderer] = useState(() => markdownRenderer.current());
+
+  useEffect(() => {
+    if (renderer !== undefined) {
+      return;
+    }
+    let mounted = true;
+    void markdownRenderer.load().then((loaded) => {
+      if (mounted) {
+        setRenderer(loaded);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [renderer]);
+
+  if (!renderer) {
+    return <div className={markdownPlainTextStyle}>{children}</div>;
+  }
+  return (
+    <renderer.StreamdownMarkdown isStreaming={isStreaming}>
       {children}
-    </Streamdown>
-  </MarkdownStreamingContext>
-);
+    </renderer.StreamdownMarkdown>
+  );
+};

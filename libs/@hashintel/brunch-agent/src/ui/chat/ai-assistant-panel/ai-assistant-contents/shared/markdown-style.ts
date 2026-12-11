@@ -160,6 +160,11 @@ export const markdownStyle = css({
   },
 });
 
+/** A reply before the Markdown renderer has loaded, or if it failed to. */
+export const markdownPlainTextStyle = css({
+  whiteSpace: "pre-wrap",
+});
+
 /** Streamdown's own root: its first and last blocks sit flush. */
 export const markdownRootStyle = css({
   "& > :first-child": {

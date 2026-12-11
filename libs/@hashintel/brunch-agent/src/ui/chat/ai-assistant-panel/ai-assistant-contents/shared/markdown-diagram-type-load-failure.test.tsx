@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { Markdown } from "./markdown";
+import { Markdown, preloadMarkdown } from "./markdown";
 
 import type * as PeleLazy from "pele/lazy";
 
@@ -20,6 +20,8 @@ vi.mock("pele/lazy", async (importOriginal) => {
   };
 });
 
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(preloadMarkdown);
 afterEach(cleanup);
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;

@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test } from "vitest";
 
 import { TestEditorApi } from "../../testing/create-test-editor-api";
 import { BrunchTranscript } from "./brunch-transcript";
+import { preloadMarkdown } from "./shared/markdown";
 
 import type { PetrinautAiMessage } from "../types";
 import type { ComponentProps } from "react";
 
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(preloadMarkdown);
 afterEach(cleanup);
 
 const transcriptProps = {

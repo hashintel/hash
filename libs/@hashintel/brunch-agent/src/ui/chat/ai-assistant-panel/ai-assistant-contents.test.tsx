@@ -25,6 +25,7 @@ import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import { VoiceSessionContext } from "../voice-session/context";
 import { createVoiceSessionStore } from "../voice-session/store";
 import { AiAssistantContents } from "./ai-assistant-contents";
+import { preloadMarkdown } from "./ai-assistant-contents/shared/markdown";
 
 import type { PetrinautAiMessage } from "./types";
 import type { AddNotificationInput } from "@hashintel/petrinaut/ui/plugin";
@@ -89,6 +90,9 @@ const initialClipboardDescriptor = Object.getOwnPropertyDescriptor(
   navigator,
   "clipboard",
 );
+
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(preloadMarkdown);
 
 // The voice ribbon asks for a 2D context on mount. jsdom has no canvas, and
 // answering with `null` takes the same branch a browser without one would,

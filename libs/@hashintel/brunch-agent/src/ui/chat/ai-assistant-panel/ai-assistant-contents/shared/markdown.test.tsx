@@ -2,11 +2,14 @@
  * @vitest-environment jsdom
  */
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
 
-import { Markdown, markdownUrlTransform } from "./markdown";
+import { Markdown, preloadMarkdown } from "./markdown";
 import { markdownVisuallyHiddenStyle } from "./markdown-style";
+import { markdownUrlTransform } from "./streamdown-markdown";
 
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(preloadMarkdown);
 afterEach(cleanup);
 
 describe("Markdown", () => {

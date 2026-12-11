@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { Markdown } from "./markdown";
+import { Markdown, preloadMarkdown } from "./markdown";
 import { MarkdownCodeHighlightingContext } from "./markdown-code-block";
 
 const loadAttempts = vi.hoisted(() => ({ count: 0 }));
@@ -12,6 +12,8 @@ vi.mock("./code-highlighter", () => {
   throw new Error("chunk failed to load");
 });
 
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(preloadMarkdown);
 afterEach(cleanup);
 
 const settle = () =>
