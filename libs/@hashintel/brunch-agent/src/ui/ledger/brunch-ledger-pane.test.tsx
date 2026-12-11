@@ -1193,6 +1193,84 @@ test("shows the reflections of a mixed selection, then the turns that changed th
   ).toBe(changedWithoutReasoning("Customers wait in a queue."));
 });
 
+/** A reflection naming the Serve transition, then a turn that reweights its arc from Queue, reflecting on Serve again or not. */
+const serveReflectedThenReweighted = (reflectedAgain: boolean) => [
+  ...queueBuilt,
+  ...serveReflected,
+  user("user-reweight", "Each service takes two customers."),
+  assistant(
+    netChange(
+      "reweight-serve",
+      "updateArcWeight",
+      { before: "n2", after: "n3" },
+      emptyNet({
+        places: [queuePlace],
+        transitions: [
+          {
+            ...serveTransition,
+            inputArcs: [
+              { endpoint: { kind: "place", placeId: "queue" }, weight: 2 },
+            ],
+          },
+        ],
+      }),
+    ),
+    ...(reflectedAgain
+      ? [
+          commit(
+            "ledger-serve-again",
+            {},
+            [
+              [
+                "reflection/create",
+                {
+                  text: "Serve takes two customers because the clerk batches them.",
+                  netElements: [{ kind: "transition", id: "serve" }],
+                },
+              ],
+            ],
+            ["r2"],
+          ),
+        ]
+      : []),
+  ),
+];
+
+test("says which turn changed a selected arc again after the reflection naming its transition, without recorded reasoning", () => {
+  render(
+    <BrunchLedgerPane
+      messages={serveReflectedThenReweighted(false)}
+      selection={[serveArcItem]}
+    />,
+  );
+  const basis = selectionBasis();
+  const item = within(basis).getByRole("listitem");
+  expect(item.textContent).toContain(
+    "One Serve transition stands for the single clerk.",
+  );
+  expect(item.textContent).toContain(
+    namedThroughNote({ kind: "transition", name: "Serve" }),
+  );
+  expect(
+    [...basis.querySelectorAll("p")].map(({ textContent }) => textContent),
+  ).toEqual([
+    changedAgainWithoutReasoning("Each service takes two customers."),
+  ]);
+});
+
+test("says nothing of a selected arc's later change when a reflection naming its transition followed it", () => {
+  render(
+    <BrunchLedgerPane
+      messages={serveReflectedThenReweighted(true)}
+      selection={[serveArcItem]}
+    />,
+  );
+  expect(selectionBasis().textContent).toContain(
+    "Serve takes two customers because the clerk batches them.",
+  );
+  expect(selectionBasis().querySelectorAll("p")).toHaveLength(0);
+});
+
 /** A reflection naming the Queue place, then a turn that renames it without one. */
 const queueReflectedThenRenamed = (renamed: boolean) => [
   ...queueBuilt,
