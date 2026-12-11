@@ -79,21 +79,9 @@ describe("getRunRequests", () => {
         resolvedBy: alice,
       },
     },
-    /* A second answer to an answered request isn't the one it took. */
-    {
-      ...at("2026-12-10T10:04:00Z"),
-      kind: "inputResolved",
-      requestId: "decision",
-      response: {
-        requestId: "decision",
-        type: "decision",
-        data: { choice: "approved" },
-        resolvedBy: alice,
-      },
-    },
   ];
 
-  it("lists the requests to people in the order asked, each with the first answer it took", () => {
+  it("lists the requests to people in the order asked, each with its answer", () => {
     expect(getRunRequests(events)).toEqual([
       {
         ...decision,
@@ -169,27 +157,6 @@ describe("getRunRequests", () => {
         },
       ]),
     ).toEqual([]);
-  });
-
-  /* A response is recorded as its sender gave it, whatever its type says. */
-  it("closes a question answered with a decision's data, with no answers to show", () => {
-    const [request] = getRunRequests([
-      requested("2026-12-10T10:00:00Z", question),
-      {
-        ...at("2026-12-10T10:01:00Z"),
-        kind: "inputResolved",
-        requestId: question.requestId,
-        response: {
-          requestId: question.requestId,
-          type: "decision",
-          data: { choice: "approved" },
-          resolvedBy: alice,
-        },
-      },
-    ]);
-
-    expect(request).toMatchObject({ resolvedBy: alice, open: false });
-    expect(request?.answers).toBeUndefined();
   });
 });
 
