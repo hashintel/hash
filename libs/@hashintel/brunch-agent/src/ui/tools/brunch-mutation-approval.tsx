@@ -551,6 +551,7 @@ const ApprovalActions = ({
       await respondToApproval({ optionId });
     } catch (error) {
       setAnswered(undefined);
+      // oxlint-disable-next-line no-console -- reports the refusal as assistant-ui reports a rejected tool result.
       console.error("[ApprovalActions] respondToApproval rejected", error);
     }
   };
