@@ -91,7 +91,7 @@ const chevronSlot = css({
 const groupByStep = (requests: RunRequest[]) => {
   const counts = new Map<string, number>();
 
-  for (const { request } of requests) {
+  for (const request of requests) {
     const { stepId } = parseStepRunId(request.stepId);
 
     counts.set(stepId, (counts.get(stepId) ?? 0) + 1);
@@ -171,8 +171,8 @@ export const RequestsList = ({
 }) => {
   const [showAnswered, setShowAnswered] = useState(false);
 
-  const open = requests.filter((runRequest) => runRequest.open);
-  const answered = requests.filter(({ answer }) => answer);
+  const open = requests.filter((request) => request.open);
+  const answered = requests.filter(({ resolvedAt }) => resolvedAt);
 
   if (open.length === 0 && answered.length === 0) {
     return null;

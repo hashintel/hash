@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toStepRun } from "@local/hash-isomorphic-utils/flows/run-events";
 
 import { FlowRunStatus } from "../../../../../../../graphql/api-types.gen";
-import { canAnswer, getRunRequests } from "./run-requests";
+import { canAnswer, getRequestsOfStep, getRunRequests } from "./run-requests";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { FlowRunEvent } from "@local/hash-isomorphic-utils/flows/run-events";
@@ -52,6 +52,12 @@ const requested = (
   request,
 });
 
+const item = (itemIndex: number): ExternalInputRequestSignal<"decision"> => ({
+  ...decision,
+  requestId: `approve~${itemIndex}`,
+  stepId: `approve~${itemIndex}`,
+});
+
 describe("getRunRequests", () => {
   const events: FlowRunEvent[] = [
     requested("2026-12-10T10:00:00Z", decision),
@@ -90,21 +96,14 @@ describe("getRunRequests", () => {
   it("lists the requests to people in the order asked, each with the first answer it took", () => {
     expect(getRunRequests(events)).toEqual([
       {
-        request: decision,
+        ...decision,
         raisedAt: "2026-12-10T10:00:00Z",
-        answer: {
-          said: { type: "decision", choice: "rejected", comment: "Not yet" },
-          resolvedBy: alice,
-          resolvedAt: "2026-12-10T10:03:00Z",
-        },
+        decision: { choice: "rejected", comment: "Not yet" },
+        resolvedBy: alice,
+        resolvedAt: "2026-12-10T10:03:00Z",
         open: false,
       },
-      {
-        request: question,
-        raisedAt: "2026-12-10T10:02:00Z",
-        answer: null,
-        open: true,
-      },
+      { ...question, raisedAt: "2026-12-10T10:02:00Z", open: true },
     ]);
   });
 
@@ -119,51 +118,62 @@ describe("getRunRequests", () => {
     ];
 
     expect(
-      getRunRequests(finished).map(({ answer, open }) => [!!answer, open]),
+      getRunRequests(finished).map(({ resolvedAt, open }) => [
+        !!resolvedAt,
+        open,
+      ]),
     ).toEqual([
       [true, false],
       [false, false],
     ]);
   });
-});
 
-describe("an answer recorded in a form its request doesn't take", () => {
-  /* A response is recorded as its sender gave it, whatever its type says. */
-  it.each([
-    ["no answers", { type: "human-input", data: {} }],
-    [
-      "answers that aren't a list",
-      { type: "human-input", data: { answers: "Yes" } },
-    ],
-    [
-      "an answer that isn't text",
-      { type: "human-input", data: { answers: ["Yes", 2] } },
-    ],
-    ["no data", { type: "human-input", data: null }],
-    ["a decision", { type: "decision", data: { choice: "approved" } }],
-  ])("closes its question without showing what was said: %s", (_, response) => {
-    const [runRequest] = getRunRequests([
-      requested("2026-12-10T10:00:00Z", question),
+  it("closes a request the run stopped waiting on, with why, and leaves the others of its step open", () => {
+    const requests = getRunRequests([
+      requested("2026-12-10T10:00:00Z", item(0)),
+      requested("2026-12-10T10:00:01Z", item(1)),
       {
-        ...at("2026-12-10T10:01:00Z"),
-        kind: "inputResolved",
-        requestId: question.requestId,
-        response: {
-          requestId: question.requestId,
-          resolvedBy: alice,
-          ...response,
-        },
-      } as FlowRunEvent,
+        ...at("2026-12-10T10:10:00Z"),
+        kind: "inputClosed",
+        requestStepRun: toStepRun("approve~0"),
+        requestId: "approve~0",
+        reason: "expired",
+      },
     ]);
 
-    expect(runRequest).toMatchObject({
-      answer: { said: null, resolvedBy: alice },
-      open: false,
-    });
+    expect(
+      requests.map(({ stepId, open, closed }) => [stepId, open, closed]),
+    ).toEqual([
+      [
+        "approve~0",
+        false,
+        { reason: "expired", closedAt: "2026-12-10T10:10:00Z" },
+      ],
+      ["approve~1", true, undefined],
+    ]);
   });
 
-  it("shows a well-formed answer to the same question", () => {
-    const [runRequest] = getRunRequests([
+  it("leaves out an answer whose request isn't in the events", () => {
+    expect(
+      getRunRequests([
+        {
+          ...at("2026-12-10T10:01:00Z"),
+          kind: "inputResolved",
+          requestId: "unknown",
+          response: {
+            requestId: "unknown",
+            type: "human-input",
+            data: { answers: ["Yes"] },
+            resolvedBy: alice,
+          },
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  /* A response is recorded as its sender gave it, whatever its type says. */
+  it("closes a question answered with a decision's data, with no answers to show", () => {
+    const [request] = getRunRequests([
       requested("2026-12-10T10:00:00Z", question),
       {
         ...at("2026-12-10T10:01:00Z"),
@@ -171,17 +181,33 @@ describe("an answer recorded in a form its request doesn't take", () => {
         requestId: question.requestId,
         response: {
           requestId: question.requestId,
-          type: "human-input",
-          data: { answers: ["The one in Berlin"] },
+          type: "decision",
+          data: { choice: "approved" },
           resolvedBy: alice,
         },
       },
     ]);
 
-    expect(runRequest?.answer?.said).toEqual({
-      type: "human-input",
-      answers: ["The one in Berlin"],
-    });
+    expect(request).toMatchObject({ resolvedBy: alice, open: false });
+    expect(request?.answers).toBeUndefined();
+  });
+});
+
+describe("getRequestsOfStep", () => {
+  it("lists a step's requests by item, whenever each was asked, and leaves out other steps'", () => {
+    const requests = getRunRequests([
+      requested("2026-12-10T10:00:00Z", item(10)),
+      requested("2026-12-10T10:00:01Z", decision),
+      requested("2026-12-10T10:00:02Z", item(2)),
+      requested("2026-12-10T10:00:03Z", item(0)),
+    ]);
+
+    expect(
+      getRequestsOfStep(
+        requests,
+        new Set(["approve~0", "approve~2", "approve~10"]),
+      ).map(({ stepId }) => stepId),
+    ).toEqual(["approve~0", "approve~2", "approve~10"]);
   });
 });
 

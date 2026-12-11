@@ -19,6 +19,7 @@ import { getActionDefinition, getStepDisplay } from "../shared/step-display";
 import { StepIconTile } from "../shared/step-icon-tile";
 import { ValueName } from "../shared/value-name";
 import { indexValueUses } from "../shared/value-uses";
+import { getRequestsOfStep } from "./run-requests";
 import { getPayloadShape, getValueDisplay } from "./shared/run-value-display";
 import { OutputUses } from "./step-run-panel/output-uses";
 import { RunValue } from "./step-run-panel/run-value";
@@ -251,18 +252,16 @@ export const StepRunPanel = ({
     accountIds,
   } = useMemo(() => {
     const stepRunIds = new Set(runs.map(({ stepRun }) => stepRun.stepId));
-    const ofStep = requests.filter(({ request }) =>
-      stepRunIds.has(request.stepId),
-    );
+    const ofStep = getRequestsOfStep(requests, stepRunIds);
 
     return {
       open: ofStep.filter(({ open }) => open),
       closed: ofStep.filter(({ open }) => !open),
       accountIds: [
         ...new Set(
-          ofStep.flatMap(({ request, answer }) => [
-            ...(request.assignees ?? []),
-            ...(answer?.resolvedBy ? [answer.resolvedBy] : []),
+          ofStep.flatMap(({ assignees, resolvedBy }) => [
+            ...(assignees ?? []),
+            ...(resolvedBy ? [resolvedBy] : []),
           ]),
         ),
       ],

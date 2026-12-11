@@ -1,129 +1,63 @@
-import { findRunFinishedEvent } from "@local/hash-isomorphic-utils/flows/run-events";
+import {
+  findRunFinishedEvent,
+  getInputRequests,
+} from "@local/hash-isomorphic-utils/flows/run-events";
+import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 
 import { isAnsweredByPerson } from "../shared/run-state";
 
 import type { PersonRequestType } from "../shared/run-state";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { FlowRunEvent } from "@local/hash-isomorphic-utils/flows/run-events";
-import type { ExternalInputRequestSignal } from "@local/hash-isomorphic-utils/flows/types";
+import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/types";
 
-/** What a person said in answer to a request, in the form its request's type takes. */
-type Said =
-  | { type: "human-input"; answers: string[] }
-  | { type: "decision"; choice: string; comment?: string };
-
-/** A question a run put to a person, and their answer once given. */
-export type RunRequest = {
-  /** Its `stepId` is the id of the step run that asked. */
-  request: ExternalInputRequestSignal<PersonRequestType>;
-  raisedAt: string;
-  answer: {
-    /** `null` if what was recorded isn't in the form the request takes, so it can't be shown. */
-    said: Said | null;
-    resolvedBy: ActorEntityUuid | null;
-    resolvedAt: string;
-  } | null;
-  /** Not answered while its run is still going, so it can still be. */
+/** A question a run put to a person, as its events give it: with its answer once given, or when and why it closed. */
+export type RunRequest = ExternalInputRequest<PersonRequestType> & {
+  /** Neither answered nor closed while its run is still going, so it can still be answered. */
   open: boolean;
 };
 
 /**
- * A recorded response as an answer to the request, if it is one. A response is recorded as its sender gave it, and
- * only a decision's is checked before then, so nothing about its shape is assumed: what's shown from it would
- * otherwise throw for everyone who opens the run.
+ * The run's requests to people, from its events, in the order they were asked. A run that has finished has no open
+ * requests.
  */
-const readSaid = (
-  request: RunRequest["request"],
-  response: unknown,
-): Said | null => {
-  if (typeof response !== "object" || response === null) {
-    return null;
-  }
+export const getRunRequests = (events: FlowRunEvent[]): RunRequest[] => {
+  const finished = !!findRunFinishedEvent(events);
 
-  const { type, data } = response as { type?: unknown; data?: unknown };
-
-  if (type !== request.type || typeof data !== "object" || data === null) {
-    return null;
-  }
-
-  const { answers, choice, comment } = data as {
-    answers?: unknown;
-    choice?: unknown;
-    comment?: unknown;
-  };
-
-  if (request.type === "human-input") {
-    return Array.isArray(answers) &&
-      (answers as unknown[]).every(
-        (answer): answer is string => typeof answer === "string",
-      )
-      ? { type: "human-input", answers }
-      : null;
-  }
-
-  if (typeof choice !== "string") {
-    return null;
-  }
-
-  return typeof comment === "string"
-    ? { type: "decision", choice, comment }
-    : { type: "decision", choice };
+  return (
+    getInputRequests(events)
+      .filter(isAnsweredByPerson)
+      /* An answer whose request isn't in the events has no time it was asked, and nothing of what was asked. */
+      .filter(({ raisedAt }) => raisedAt)
+      .toSorted((left, right) => left.raisedAt.localeCompare(right.raisedAt))
+      .map((request) => ({
+        ...request,
+        open: !finished && !request.resolvedAt && !request.closed,
+      }))
+  );
 };
 
 /**
- * The run's requests to people, from its events, in the order they were asked. A request takes the first answer its
- * events record: the events leave out decisions the workflow refused. A run that has finished has no open requests.
+ * The requests of a step's runs, each item's after those of the items before it: a step that runs per item asks for
+ * its items in no order.
  */
-export const getRunRequests = (events: FlowRunEvent[]): RunRequest[] => {
-  const asked = new Map<string, Pick<RunRequest, "request" | "raisedAt">>();
-  const resolved = new Map<
-    string,
-    Extract<FlowRunEvent, { kind: "inputResolved" }>
-  >();
-
-  for (const event of events) {
-    if (event.kind === "inputRequested") {
-      const { request } = event;
-
-      if (isAnsweredByPerson(request) && !asked.has(request.requestId)) {
-        asked.set(request.requestId, { request, raisedAt: event.occurredAt });
-      }
-    } else if (
-      event.kind === "inputResolved" &&
-      !resolved.has(event.requestId)
-    ) {
-      resolved.set(event.requestId, event);
-    }
-  }
-
-  const finished = !!findRunFinishedEvent(events);
-
-  return [...asked.values()].map((runRequest) => {
-    const event = resolved.get(runRequest.request.requestId);
-    const resolvedBy: unknown = event?.response.resolvedBy;
-
-    return {
-      ...runRequest,
-      answer: event
-        ? {
-            said: readSaid(runRequest.request, event.response),
-            resolvedBy:
-              typeof resolvedBy === "string"
-                ? (resolvedBy as ActorEntityUuid)
-                : null,
-            resolvedAt: event.occurredAt,
-          }
-        : null,
-      open: !event && !finished,
-    };
-  });
-};
+export const getRequestsOfStep = (
+  requests: RunRequest[],
+  stepRunIds: Set<string>,
+): RunRequest[] =>
+  requests
+    .filter(({ stepId }) => stepRunIds.has(stepId))
+    .toSorted(
+      (left, right) =>
+        (parseStepRunId(left.stepId).itemIndex ?? 0) -
+        (parseStepRunId(right.stepId).itemIndex ?? 0),
+    );
 
 /**
  * Whether the account can answer the request, as the API decides: one with assignees takes answers only from them, and
  * one without from anyone who can see the run, except a decision, which then takes none.
  */
 export const canAnswer = (
-  { type, assignees }: RunRequest["request"],
+  { type, assignees }: Pick<RunRequest, "type" | "assignees">,
   accountId: ActorEntityUuid,
 ) => (assignees ? assignees.includes(accountId) : type !== "decision");

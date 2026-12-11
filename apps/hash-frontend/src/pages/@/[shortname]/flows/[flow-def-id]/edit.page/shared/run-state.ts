@@ -56,9 +56,9 @@ export type PersonRequestType = {
 }[RequestType];
 
 /** Whether a person answers the request, so a run waiting on it needs review. */
-export const isAnsweredByPerson = (
-  request: ExternalInputRequestSignal,
-): request is ExternalInputRequestSignal<PersonRequestType> =>
+export const isAnsweredByPerson = <Request extends ExternalInputRequestSignal>(
+  request: Request,
+): request is Extract<Request, { type: PersonRequestType }> =>
   answeredByPerson[request.type];
 
 export const getRunState = ({
