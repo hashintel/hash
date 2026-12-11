@@ -12,6 +12,7 @@ import {
   projectLedger,
   recordedNetChanges,
   recordedNetChangesInputKey,
+  turnIdsOf,
   type LedgerHistory,
   type LedgerHistoryMessage,
   type RecordedNetChange,
@@ -30,6 +31,7 @@ import {
   type CanvasSelectionBasis,
 } from "./brunch-ledger-selection";
 import {
+  changedAgainWithoutReasoning,
   changedWithoutReasoning,
   namedThroughNote,
   reflectionsSwitchLabel,
@@ -70,13 +72,20 @@ const basisStyle = css({
  * reflection names.
  */
 const SelectionBasis = ({
-  basis: { trace, namedThrough, changedIn },
+  basis: { trace, namedThrough, changedIn, changedAgainIn },
 }: {
   basis: CanvasSelectionBasis;
 }) => {
-  const changedLines = changedIn.map((turn) => (
-    <p key={turn.id}>{changedWithoutReasoning(turn.excerpt)}</p>
-  ));
+  const changedLines = [
+    ...changedAgainIn.map((turn) => (
+      <p key={`again-${turn.id}`}>
+        {changedAgainWithoutReasoning(turn.excerpt)}
+      </p>
+    )),
+    ...changedIn.map((turn) => (
+      <p key={turn.id}>{changedWithoutReasoning(turn.excerpt)}</p>
+    )),
+  ];
   if (trace === undefined || trace.reflections.length === 0)
     return (
       <aside className={basisStyle} aria-label="Basis of the selection">
@@ -174,11 +183,18 @@ const readNoPending = () => noPending;
  * nothing it reads.
  */
 const keptRecordedNetChanges = () => {
-  let kept: { key: string; changes: RecordedNetChange[] } | undefined;
-  return (history: LedgerHistory): RecordedNetChange[] => {
+  let kept:
+    | { key: string; changes: RecordedNetChange[]; turns: string[] }
+    | undefined;
+  return (history: LedgerHistory) => {
     const key = recordedNetChangesInputKey(history);
-    if (kept?.key !== key) kept = { key, changes: recordedNetChanges(history) };
-    return kept.changes;
+    if (kept?.key !== key)
+      kept = {
+        key,
+        changes: recordedNetChanges(history),
+        turns: turnIdsOf(history),
+      };
+    return kept;
   };
 };
 
@@ -309,7 +325,7 @@ export const BrunchLedgerPane = ({
       ? latestTurnChanges({ messages }, ledger)
       : undefined;
   const [readRecordedChanges] = useState(keptRecordedNetChanges);
-  const changes = readRecordedChanges({ messages });
+  const { changes, turns } = readRecordedChanges({ messages });
   // A Petrinaut document never changes a net in place, so the open net read
   // now is the same object until the net changes.
   const net = openNet?.get();
@@ -319,9 +335,10 @@ export const BrunchLedgerPane = ({
         ledger,
         selection,
         changes,
+        turns,
         ...(net === undefined ? {} : { net }),
       }),
-    [ledger, selection, changes, net],
+    [ledger, selection, changes, turns, net],
   );
   const projection = ledger && projectLedger(ledger);
   const reflectionCount = {

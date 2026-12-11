@@ -26,6 +26,13 @@ export const reflectionsSwitchLabel = ({
 export const changedWithoutReasoning = (excerpt: string): string =>
   `Brunch changed this in answer to: “${excerpt}”. It recorded no reasoning for it.`;
 
+/**
+ * Beside reflections on selected elements, a turn that changed one of them
+ * again with no reflection naming it from that turn on.
+ */
+export const changedAgainWithoutReasoning = (excerpt: string): string =>
+  `Brunch changed this again in answer to: “${excerpt}”. It recorded no reasoning for that change.`;
+
 /** What Petrinaut calls the elements a selected element can be stored on. */
 const parentKindLabels: Partial<Record<string, string>> = {
   transition: "transition",

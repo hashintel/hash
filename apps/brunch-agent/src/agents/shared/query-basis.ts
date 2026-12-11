@@ -14,6 +14,8 @@ import {
   recordedNetChanges,
   reflectionNamesElement,
   traceLedger,
+  turnIdsOf,
+  unexplainedChangesTo,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
 
@@ -31,11 +33,12 @@ import type {
   BrowserContext,
   LedgerTrace,
   NetStructure,
+  RecordedNetChange,
   RecordedNetElement,
 } from "@hashintel/brunch-agent";
 
 export const queryBasisToolDescription =
-  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the recorded changes to the element: what each did to it (added, updated or removed), its document and Ledger revisions, and the turn it was made in. A basis-recorded disposition means no reflection names the element but you changed it: say what was changed and in answer to which of the USER's words, quoting the opening of that turn, say plainly that no reasoning was recorded for it, and offer none of your own. A basis-absent disposition means no reflection names the element and you did not change it in this conversation: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
+  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the recorded changes to the element: what each did to it (added, updated or removed), its document and Ledger revisions, and the turn it was made in. Under changesWithoutReasoning it lists those changes no reflection explains, made after the reflections it returns: say that the element was changed again in answer to the USER's words, quoting the opening of that turn, and that no reasoning was recorded for that change. A basis-recorded disposition means no reflection names the element but you changed it: say what was changed and in answer to which of the USER's words, quoting the opening of that turn, say plainly that no reasoning was recorded for it, and offer none of your own. A basis-absent disposition means no reflection names the element and you did not change it in this conversation: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
 
 const elementSchema = v.object({
   selector: v.pipe(
@@ -175,9 +178,10 @@ const ledgerRevisionAt = (
 const recordedChangesOf = (
   snapshot: FlueConversationSnapshot,
   target: RecordedNetElement,
+  recorded: readonly RecordedNetChange[] = recordedNetChanges(snapshot),
 ) => {
   const calls = netCalls(snapshot);
-  return recordedNetChanges(snapshot).flatMap((change) => {
+  return recorded.flatMap((change) => {
     if (change.element === undefined || !isSameElement(target, change.element))
       return [];
     const call = calls.find(
@@ -285,10 +289,9 @@ export const queryBasis = (input: {
       basis: undefined,
       changes: [],
     };
-  const changes = recordedChangesOf(input.snapshot, {
-    kind: input.query.kind,
-    id: target.id,
-  });
+  const element = { kind: input.query.kind, id: target.id };
+  const recorded = recordedNetChanges(input.snapshot);
+  const changes = recordedChangesOf(input.snapshot, element, recorded);
   const state = foldCommits(input.snapshot).state;
   const own = traceLedger(state, {
     netElement: (address) =>
@@ -324,6 +327,21 @@ export const queryBasis = (input: {
         ? undefined
         : ("through-parent" as const);
   const { disposition, reason } = undeclaredOutcome(declared, changes);
+  // Reflections explain a change only from its own turn on, as the commit
+  // receipt counts them: a later change none names carries no reasoning.
+  const withoutReasoning =
+    declared === undefined
+      ? []
+      : recordedChangesOf(
+          input.snapshot,
+          element,
+          unexplainedChangesTo({
+            element,
+            changes: recorded,
+            reflections: state.reflections,
+            turns: turnIdsOf(input.snapshot),
+          }),
+        );
   return {
     binding: input.browser.binding,
     disposition,
@@ -343,6 +361,9 @@ export const queryBasis = (input: {
     readToolCallId: latest?.call.toolCallId,
     basis: declared === undefined ? undefined : basisContent(trace),
     changes,
+    ...(withoutReasoning.length === 0
+      ? {}
+      : { changesWithoutReasoning: withoutReasoning }),
   };
 };
 

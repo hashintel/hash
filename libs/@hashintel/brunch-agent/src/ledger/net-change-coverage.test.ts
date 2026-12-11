@@ -7,6 +7,7 @@ import {
   netChangeCoverage,
   turnUnexplainedChanges,
   unexplainedChangesOf,
+  unexplainedChangesTo,
 } from "./net-change-coverage";
 
 import type {
@@ -319,4 +320,46 @@ test("an element changed several times in a turn is listed by where it ended", (
   expect(listedAs("added", "updated")).toEqual(["added"]);
   expect(listedAs("updated", "removed")).toEqual(["removed"]);
   expect(listedAs("updated", "updated")).toEqual(["updated"]);
+});
+
+test("the changes a basis answer reports as carrying no reasoning are the element's changes coverage counts as unexplained", () => {
+  const serve = { kind: "transition", id: "serve", name: "Serve" } as const;
+  const arc = {
+    kind: "arc",
+    id: generatedArcId({
+      transitionId: "serve",
+      arcDirection: "input",
+      placeId: "queue",
+    }),
+  } as const;
+  const changes = [
+    changed(queue, "user-1"),
+    changed(serve, "user-1", { toolCallId: "call-serve-1" }),
+    changed(queue, "user-2", { change: "updated", toolCallId: "call-q-2" }),
+    changed(arc, "user-2", { parent: serve, change: "updated" }),
+    changed(queue, "user-3", { change: "updated", toolCallId: "call-q-3" }),
+    changed(serve, "user-3", { change: "updated", toolCallId: "call-s-3" }),
+    changed(arc, "user-3", { parent: serve, change: "updated" }),
+  ];
+  const reflections = [
+    reflection("user-1", [queue, serve]),
+    { ...reflection("user-3", [serve]), address: "r-user-3-serve" },
+  ];
+  const { unexplained } = netChangeCoverage({ changes, reflections, turns });
+  for (const element of [queue, serve, arc]) {
+    expect(
+      unexplainedChangesTo({ element, changes, reflections, turns }),
+    ).toEqual(
+      unexplained.filter((change) => change.element?.id === element.id),
+    );
+  }
+  expect(
+    unexplainedChangesTo({ element: queue, changes, reflections, turns }).map(
+      ({ toolCallId }) => toolCallId,
+    ),
+  ).toEqual(["call-q-2", "call-q-3"]);
+  // The arc's turn-2 change is named by the turn-3 reflection on its transition.
+  expect(
+    unexplainedChangesTo({ element: arc, changes, reflections, turns }),
+  ).toEqual([]);
 });
