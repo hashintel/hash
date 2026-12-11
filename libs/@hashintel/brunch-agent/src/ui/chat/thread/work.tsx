@@ -41,30 +41,58 @@ const settledSpanOf = (group: GroupPart) =>
     ? undefined
     : group.timing.completedAt - group.timing.startedAt;
 
+/** What a running fold's header says while its reasoning streams. */
+const thinkingLabel = "Thinking…";
+
 /**
- * What a running fold's header says: the running call's title when its host
- * names one, such as "Record in the Ledger", or else the thread's working label.
+ * What a running fold's header says, decided here alone: what is happening
+ * now. "Thinking…" while its reasoning streams; while a call runs, the call's
+ * title when its host names one, such as "Record in the Ledger"; otherwise
+ * the thread's working label.
  */
 const runningWorkLabel = (
-  runningToolName: string | undefined,
+  running: RunningPart | undefined,
   toolStatusLabel: ((toolName: string) => string | undefined) | undefined,
   workingLabel: string,
 ) =>
-  (runningToolName === undefined
-    ? undefined
-    : toolStatusLabel?.(runningToolName)) ?? workingLabel;
+  running?.type === "reasoning"
+    ? thinkingLabel
+    : ((running === undefined
+        ? undefined
+        : toolStatusLabel?.(running.toolName)) ?? workingLabel);
 
-/** The last running tool call among a group's parts. */
-const useRunningToolName = (group: GroupPart) =>
-  useAuiState((state) => {
-    for (const index of [...group.indices].reverse()) {
-      const part = state.message.parts[index];
-      if (part?.type === "tool-call" && part.status.type === "running") {
-        return part.toolName;
-      }
-    }
-    return undefined;
+type RunningPart =
+  | { readonly type: "reasoning" }
+  | { readonly type: "tool-call"; readonly toolName: string };
+
+/** The last running reasoning or tool call among a group's parts. */
+const useRunningPart = (group: GroupPart): RunningPart | undefined => {
+  const lastRunningOf = (
+    parts: readonly { type: string; status: { type: string } }[],
+  ) =>
+    [...group.indices]
+      .reverse()
+      .map((index) => parts[index])
+      .find(
+        (part) =>
+          part?.status.type === "running" &&
+          (part.type === "reasoning" || part.type === "tool-call"),
+      );
+  const type = useAuiState((state) => lastRunningOf(state.message.parts)?.type);
+  const toolName = useAuiState((state) => {
+    const part = lastRunningOf(state.message.parts);
+    return part !== undefined &&
+      "toolName" in part &&
+      typeof part.toolName === "string"
+      ? part.toolName
+      : undefined;
   });
+  return type === "reasoning"
+    ? { type: "reasoning" }
+    : toolName === undefined
+      ? undefined
+      : { type: "tool-call", toolName };
+};
 
 /**
  * Whether a work fold or tool group is open: closed until the person opens it,
@@ -103,13 +131,13 @@ export const WorkFold = ({
   const toolStatusLabel = use(ToolStatusLabelContext);
   const stopped = useAuiState((state) => isStopped(state.message.status));
   const status = workStatusOf(group, stopped);
-  const runningToolName = useRunningToolName(group);
+  const running = useRunningPart(group);
   const observed = useElapsedTime(status === "streaming");
   const duration = observed ?? settledSpanOf(group);
   const disclosure = useFoldDisclosure(awaitsDecision(group));
   const label =
     status === "streaming"
-      ? runningWorkLabel(runningToolName, toolStatusLabel, workingLabel)
+      ? runningWorkLabel(running, toolStatusLabel, workingLabel)
       : status === "approval"
         ? "Approval required"
         : status === "stopped"

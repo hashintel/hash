@@ -578,7 +578,7 @@ describe("AiAssistantContents", () => {
       );
       const { rerender } = render(turn([reasoning]));
       // The fold starts closed while it runs; the person opens it.
-      const activity = screen.getByRole("button", { name: "Working…" });
+      const activity = screen.getByRole("button", { name: "Thinking…" });
       expect(activity.getAttribute("aria-expanded")).toBe("false");
       fireEvent.click(activity);
       await waitFor(() =>
@@ -691,7 +691,7 @@ describe("AiAssistantContents", () => {
     const { rerender } = render(
       <AiAssistantContents {...props} messages={[message]} />,
     );
-    const activity = screen.getByRole("button", { name: "Working…" });
+    const activity = screen.getByRole("button", { name: "Thinking…" });
     fireEvent.click(activity);
     await waitFor(() =>
       expect(activity.getAttribute("aria-expanded")).toBe("false"),
@@ -2161,7 +2161,7 @@ describe("AiAssistantContents", () => {
         ]}
       />,
     );
-    const working = screen.getByRole("button", { name: "Working…" });
+    const working = screen.getByRole("button", { name: "Thinking…" });
     expect(working.querySelector('[data-work-status="pending"]')).toBeNull();
     expect(document.querySelector('[data-work-status="pending"]')).toBeNull();
 
@@ -2217,7 +2217,9 @@ describe("AiAssistantContents", () => {
         status="streaming"
       />,
     );
-    expect(screen.getAllByRole("button", { name: "Working…" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Thinking…" })).toHaveLength(
+      1,
+    );
     expect(within(transcript).queryByRole("status")).toBeNull();
 
     rerender(
@@ -2299,7 +2301,9 @@ describe("AiAssistantContents", () => {
     );
 
     expect(replyTurn().querySelector("[data-work-status]")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Working…" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Thinking…" })).toHaveLength(
+      1,
+    );
     expect(document.querySelector('[data-work-status="pending"]')).toBeNull();
 
     rerender(
@@ -4145,7 +4149,7 @@ describe("AiAssistantContents Markdown and actions", () => {
       await expandWork();
       expect(
         screen
-          .getByRole("button", { name: live ? /Thinking/u : /Thought/u })
+          .getByRole("button", { name: live ? /^Thinking$/u : /Thought/u })
           .getAttribute("aria-expanded"),
       ).toBe(String(live));
     },

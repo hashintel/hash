@@ -41,6 +41,7 @@ import {
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
+import { resolveBrunchToolPresentation } from "../tools/brunch-tool-presentation";
 import { hashPetrinautHostTools } from "../tools/hash-petrinaut-host-tools";
 import { createHashPetrinautSaveTool } from "../tools/hash-petrinaut-save";
 import {
@@ -1258,6 +1259,94 @@ describe("AiAssistantPanel composer submissions", () => {
     });
     expect(screen.getByText("Local stream in progress")).not.toBeNull();
     expect(screen.queryByText("Offered host snapshot")).toBeNull();
+  });
+
+  test("a closed running fold's header follows the work from reasoning to a first call to a second", async () => {
+    let controller: ReadableStreamDefaultController<UIMessageChunk> | undefined;
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages: vi.fn(
+        async () =>
+          new ReadableStream<UIMessageChunk>({
+            start: (stream) => {
+              controller = stream;
+            },
+          }),
+      ),
+    };
+    renderTestPanel({
+      aiAssistant: {
+        conversationId: "header-follows-work",
+        transport,
+        resolveToolPresentation: resolveBrunchToolPresentation,
+      },
+      initialMessage: "Check the Ledger",
+    });
+    await waitFor(() => expect(controller).toBeDefined());
+    const push = (...chunks: UIMessageChunk[]) =>
+      act(async () => {
+        for (const chunk of chunks) controller?.enqueue(chunk);
+      });
+    const serverCall = (
+      toolCallId: string,
+      toolName: string,
+    ): UIMessageChunk[] => [
+      {
+        type: "tool-input-start",
+        toolCallId,
+        toolName,
+        dynamic: true,
+        providerExecuted: true,
+      },
+      {
+        type: "tool-input-available",
+        toolCallId,
+        toolName,
+        input: {},
+        dynamic: true,
+        providerExecuted: true,
+      },
+    ];
+    // The panel publishes the stream's changes at most every 80 ms.
+    const expectHeader = (label: string) =>
+      waitFor(() => {
+        const header = document.querySelector<HTMLElement>(
+          "[data-work-status] > button",
+        );
+        expect(header?.querySelector("[data-label]")?.textContent).toBe(label);
+        expect(header?.getAttribute("aria-expanded")).toBe("false");
+        // The closed fold's header is the one thing shown saying the reply
+        // works; its hidden content keeps the rows.
+        const shown = (text: string) =>
+          screen
+            .queryAllByText(text)
+            .filter((element) => element.closest("[hidden]") === null);
+        expect(shown("Working…")).toHaveLength(0);
+        expect(shown(label)).toHaveLength(1);
+      });
+    await push(
+      { type: "start", messageId: "header-follows-work-reply" },
+      { type: "start-step" },
+      { type: "reasoning-start", id: "thought" },
+      { type: "reasoning-delta", id: "thought", delta: "Which entries?" },
+    );
+    await expectHeader("Thinking…");
+    await push(
+      { type: "reasoning-end", id: "thought" },
+      ...serverCall("read", "ledger_query"),
+    );
+    await expectHeader("Read the Ledger");
+    await push(
+      {
+        type: "tool-output-available",
+        toolCallId: "read",
+        output: { entries: [] },
+        dynamic: true,
+        providerExecuted: true,
+      },
+      ...serverCall("commit", "ledger_commit"),
+    );
+    await expectHeader("Record in the Ledger");
   });
 
   test("a reply's text reads finished from its end, with Copy and one Working…, until its next step's call", async () => {
