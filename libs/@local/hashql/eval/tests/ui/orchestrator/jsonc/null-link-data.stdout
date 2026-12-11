@@ -11,7 +11,7 @@
           "version": "1"
         }
       ],
-      "property_metadata": {
+      "properties": {
         "value": {
           "https://blockprotocol.org/@alice/types/property-type/name/": {
             "metadata": {
@@ -92,7 +92,7 @@
           "version": "1"
         }
       ],
-      "property_metadata": {
+      "properties": {
         "value": {
           "https://blockprotocol.org/@alice/types/property-type/age/": {
             "metadata": {
@@ -183,7 +183,7 @@
           "version": "1"
         }
       ],
-      "property_metadata": {
+      "properties": {
         "value": {
           "https://blockprotocol.org/@alice/types/property-type/name/": {
             "metadata": {
@@ -301,7 +301,7 @@
           "version": "1"
         }
       ],
-      "property_metadata": {
+      "properties": {
         "value": {
           "https://blockprotocol.org/@alice/types/property-type/name/": {
             "metadata": {
