@@ -40,17 +40,20 @@ const stateOfStatus: Record<FlowRunStatus, RunState> = {
 export const isRunGoing = (status: FlowRunStatus) =>
   stateOfStatus[status] === "running";
 
-/** Requests for web pages are answered by the browser plugin; the others ask a person. */
-export type PersonRequestType = Exclude<
-  ExternalInputRequestSignal["type"],
-  "get-urls-html-content"
->;
-
-const answeredByPerson: Record<ExternalInputRequestSignal["type"], boolean> = {
+/** Whether a person answers each type of request: the browser plugin answers those for web pages. */
+const answeredByPerson = {
   "human-input": true,
   decision: true,
   "get-urls-html-content": false,
-};
+} as const satisfies Record<ExternalInputRequestSignal["type"], boolean>;
+
+type RequestType = keyof typeof answeredByPerson;
+
+export type PersonRequestType = {
+  [Type in RequestType]: (typeof answeredByPerson)[Type] extends true
+    ? Type
+    : never;
+}[RequestType];
 
 /** Whether a person answers the request, so a run waiting on it needs review. */
 export const isAnsweredByPerson = (

@@ -12,6 +12,7 @@ const section = css({
   display: "flex",
   flexDirection: "column",
   flexShrink: "0",
+  /* Under half the panel, so a run with many requests still shows its steps. */
   maxHeight: "[45%]",
   overflowY: "auto",
   p: "2",
@@ -28,10 +29,9 @@ const heading = css({
 });
 const answeredHeading = css({ pt: "3" });
 const row = css({
-  display: "grid",
-  gridTemplateColumns: "[16px 1fr]",
-  columnGap: "2",
-  alignItems: "start",
+  display: "flex",
+  alignItems: "flex-start",
+  gap: "2",
   width: "full",
   px: "1",
   py: "1.5",
@@ -42,6 +42,8 @@ const row = css({
   _focusVisible: { bg: "bg.subtle" },
   "&[aria-current=true]": { bg: "bg.subtle" },
 });
+/* Centred on the question's first line. */
+const mark = css({ display: "flex", flexShrink: "0", mt: "0.5" });
 const lines = css({
   display: "flex",
   flexDirection: "column",
@@ -55,7 +57,7 @@ const question = css({
 });
 const subLine = css({ textStyle: "xs", color: "fg.subtle", truncate: true });
 
-/** Where a request waits: its step, and its item for a step that runs once per item. */
+/** Where a request waits: its step, after its item for a step that runs once per item, as a long name is cut short. */
 const getPlace = (
   { request }: RunRequest,
   flowDefinition: FlowDefinition<string>,
@@ -66,7 +68,7 @@ const getPlace = (
 
   return itemIndex === undefined
     ? stepName
-    : `${stepName} › Item ${itemIndex + 1}`;
+    : `Item ${itemIndex + 1} · ${stepName}`;
 };
 
 const RequestRow = ({
@@ -90,7 +92,9 @@ const RequestRow = ({
       aria-current={selected || undefined}
       onClick={onClick}
     >
-      <RunGlyph state={runRequest.open ? "needsReview" : "done"} size={16} />
+      <span className={mark}>
+        <RunGlyph state={runRequest.open ? "needsReview" : "done"} />
+      </span>
       <span className={lines}>
         <span className={question}>{getQuestionText(runRequest)}</span>
         <span className={subLine}>
@@ -151,7 +155,7 @@ export const RequestsList = ({
           <h2 className={cx(heading, open.length > 0 && answeredHeading)}>
             Answered · {answered.length}
           </h2>
-          {answered.toReversed().map(renderRow)}
+          {answered.map(renderRow)}
         </>
       )}
     </section>
