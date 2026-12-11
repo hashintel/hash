@@ -336,6 +336,7 @@ const kratosProxy = guardKratosProxy({
         );
 
         if (typeof expectedAccessControlAllowOriginHeader === "string") {
+          // eslint-disable-next-line no-param-reassign -- `responseInterceptor` copies `proxyRes.headers` onto the response
           proxyRes.headers["access-control-allow-origin"] =
             expectedAccessControlAllowOriginHeader;
         }
