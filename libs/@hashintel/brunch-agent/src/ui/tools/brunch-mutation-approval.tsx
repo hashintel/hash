@@ -83,8 +83,6 @@ export interface BrunchMutationApprovalCoordinator {
   open(): void;
 }
 
-export { approvalOptionsFor } from "./brunch-mutation-approval/approval-policy";
-
 const saveToolName = brunchTools.appSaveNet;
 
 /**
