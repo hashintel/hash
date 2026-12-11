@@ -648,6 +648,13 @@ export type ActionDefinition<
   outputs: OutputDefinition[];
   /** Run when a flow is validated, for each step of the action. */
   check?: ActionStepCheck;
+  /**
+   * For an action whose activity raises a `decision` request, with the step run's id as its id, and returns no
+   * outputs: the run then waits for the answer, and the step finishes with the outputs the answer gives (see
+   * `getDecisionOutputs`), or fails once the request has gone unanswered for `expiresAfterSeconds`. Each of the
+   * request's choices has the name of one of the action's outputs as its value, as the choice made is the output given.
+   */
+  awaitsDecision?: { expiresAfterSeconds: number };
 };
 
 /**
