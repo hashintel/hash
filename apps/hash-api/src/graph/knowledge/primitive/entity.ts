@@ -35,6 +35,7 @@ import {
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 import { simplifyProperties } from "@local/hash-isomorphic-utils/simplify-properties";
+import * as Draft from "@local/hashql/Draft";
 
 import * as GraphQlError from "../../../graphql/error";
 import { linkedTreeFlatten } from "../../../util";
@@ -183,6 +184,39 @@ type GetLatestEntityByIdFunction<
   },
   Promise<HashEntity<Properties>>
 >;
+
+const latestEntityById = Draft.program(
+  {
+    temporalAxes: BigInt, // TODO: struct via `QueryTemporalAxesUnresolved` or smth like that
+    webId: String,
+    entityUuid: String,
+  },
+  ($, { temporalAxes, webId, entityUuid }) => {
+    const { core, graph } = $.modules();
+    const { Uuid } = core.uuid;
+    const { ActorGroupEntityUuid } =
+      graph.modules.types.modules.principal.modules.actor_group.values;
+    const { WebId } =
+      graph.modules.types.modules.principal.modules.actor_group.modules.web
+        .values;
+    const { EntityUuid } =
+      graph.modules.types.modules.knowledge.modules.entity.values;
+
+    return $.query.entities().filter("vertex", (_, vertex) =>
+      $.eq(
+        vertex.metadata.record_id.entity_id.web_id,
+        WebId(ActorGroupEntityUuid(Uuid(webId))),
+      )
+        .and(
+          $.eq(
+            vertex.metadata.record_id.entity_id.entity_uuid,
+            EntityUuid(Uuid(entityUuid)),
+          ),
+        )
+        .and($.isFalse(vertex.metadata.archived)),
+    );
+  },
+);
 
 /**
  * Get the latest edition of an entity by its entityId. See notes on params.
