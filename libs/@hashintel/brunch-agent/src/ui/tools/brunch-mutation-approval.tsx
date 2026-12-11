@@ -30,6 +30,7 @@ import {
   type PetrinautAiInteractiveTool,
   type PetrinautAiInteractiveToolWidgetProps,
 } from "../chat/ai-interactive-tool";
+import { hasPendingApproval } from "../conversation-runtime/to-thread-messages";
 import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
@@ -702,8 +703,8 @@ export const createBrunchMutationApprovalComponents = (
 });
 
 /**
- * Approval tools whose cards draw a call while its part carries an approval,
- * which the chat sets while the coordinator holds the call.
+ * Approval tools whose cards draw a call while its part carries a pending
+ * approval, which the chat sets while the coordinator holds the call.
  */
 export const createBrunchMutationApprovalInteractiveTools = (
   components: BrunchMutationApprovalComponents,
@@ -721,10 +722,10 @@ export const createBrunchMutationApprovalInteractiveTools = (
                 parse: (value) => parseIssuedInput(toolName, value),
               },
               outputParser: passthrough,
-              // A call draws its card only while its part carries the
-              // approval; earlier rows of the same tool, and a call with no
-              // approval on its part, keep their normal presentation.
-              shouldHandle: ({ approval }) => approval !== undefined,
+              // A call draws its card only while its part's approval is
+              // pending; earlier rows of the same tool, and a call with no
+              // approval or an answered one, keep their normal presentation.
+              shouldHandle: hasPendingApproval,
               component,
             }),
           ];
@@ -736,7 +737,7 @@ export const createBrunchMutationApprovalInteractiveTools = (
             toolName: saveToolName,
             inputParser: saveInputParser,
             outputParser: passthrough,
-            shouldHandle: ({ approval }) => approval !== undefined,
+            shouldHandle: hasPendingApproval,
             component: saveComponent,
           }),
         ]),

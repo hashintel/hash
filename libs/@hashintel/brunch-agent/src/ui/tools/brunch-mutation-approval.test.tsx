@@ -707,6 +707,28 @@ describe("Brunch save approval card", () => {
     ).not.toBeUndefined();
   });
 
+  test.each([true, false])(
+    "leaves the ordinary row once the call is answered, with approved %s on its part",
+    (approved) => {
+      const tools = createBrunchMutationApprovalInteractiveTools(
+        createBrunchMutationApprovalComponents(
+          createBrunchMutationApprovalCoordinator(),
+        ),
+      );
+      expect(
+        getInteractiveTool(
+          {
+            toolName: "deleteItemsByIds",
+            toolCallId: "delete-1",
+            input: destructiveInput,
+            approval: { id: "delete-1", approved },
+          },
+          tools,
+        ),
+      ).toBeUndefined();
+    },
+  );
+
   test("draws a call's card from the approval its part carries, whatever calls the coordinator holds", () => {
     const tools = createBrunchMutationApprovalInteractiveTools(
       createBrunchMutationApprovalComponents(
