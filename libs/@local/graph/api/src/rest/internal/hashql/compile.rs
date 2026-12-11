@@ -14,7 +14,7 @@ use hashql_diagnostics::{
 };
 use hashql_eval::{
     context::{CodeExecutionContext, CodeGenerationContext},
-    postgres::{PostgresCompiler, PreparedQueries},
+    postgres::{EntityFields, PostgresCompiler, PreparedQueries},
 };
 use hashql_hir::{error::HirDiagnosticCategory, lower::LoweringResidual};
 use hashql_mir::{
@@ -70,6 +70,7 @@ impl<'heap> Compilation<'heap> {
         scratch: &mut Scratch,
         query: &'request str,
         inputs: &'request str,
+        entity_fields: EntityFields,
     ) -> (
         Status<Self, HashQlDiagnosticCategory, SpanId>,
         RequestSources<'request>,
@@ -81,7 +82,10 @@ impl<'heap> Compilation<'heap> {
             let (sources, parsed) =
                 RequestSources::parse_in(heap, query, inputs, scratch.as_mut_scope());
 
-            (Self::compile_parsed(heap, scratch, parsed), sources)
+            (
+                Self::compile_parsed(heap, scratch, parsed, entity_fields),
+                sources,
+            )
         })
     }
 
@@ -90,6 +94,7 @@ impl<'heap> Compilation<'heap> {
         heap: &'heap Heap,
         scratch: &mut Scratch,
         ParsedRequest { query, inputs }: ParsedRequest<'heap>,
+        entity_fields: EntityFields,
     ) -> Status<Self, HashQlDiagnosticCategory, SpanId> {
         let scope = scratch.as_mut_scope();
 
@@ -247,7 +252,8 @@ impl<'heap> Compilation<'heap> {
             CodeGenerationContext::new_in(&env, &interner, &bodies, &execution, heap, scope);
 
         let queries = scope.scoped(|scope| {
-            let mut postgres = PostgresCompiler::new_in(&mut context, scope);
+            let mut postgres =
+                PostgresCompiler::new_in(&mut context, scope).with_entity_fields(entity_fields);
             postgres.compile()
         });
 
@@ -309,6 +315,7 @@ mod tests {
         span::SpanId,
     };
     use hashql_diagnostics::{Diagnostic, Label, Success, severity::Advisory};
+    use hashql_eval::postgres::EntityFields;
     use hashql_mir::interpret::value::{Int, Value};
     use hashql_syntax_jexpr::error::{JExprDiagnosticCategory, ParserDiagnosticCategory};
 
@@ -335,8 +342,9 @@ mod tests {
                 .primary(Label::new(SpanId::SYNTHETIC, "warning of the parser")),
             );
 
-        let compiled = Compilation::compile_parsed(&heap, &mut scratch, parsed)
-            .expect("the query should compile");
+        let compiled =
+            Compilation::compile_parsed(&heap, &mut scratch, parsed, EntityFields::Stored)
+                .expect("the query should compile");
 
         assert_eq!(compiled.advisories.len(), 1);
     }
@@ -349,6 +357,7 @@ mod tests {
             &mut Scratch::new(),
             r#"["input", "x", "Integer"]"#,
             r##"{"x": {"#literal": 1}}"##,
+            EntityFields::Stored,
         );
         let Success {
             value: compilation, ..

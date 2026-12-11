@@ -26,7 +26,7 @@ use hashql_diagnostics::{IntoStatus as _, StatusExt as _, Success};
 use hashql_eval::{
     error::EvalDiagnosticCategory,
     orchestrator::Orchestrator,
-    postgres::{AuthorizationPatch, PreparedQueryPatch},
+    postgres::{AuthorizationPatch, EntityFields, PreparedQueryPatch},
 };
 use serde_json::value::RawValue;
 use tokio_util::task::LocalPoolHandle;
@@ -98,6 +98,21 @@ pub(crate) struct CompilationOutputOptions {
     /// Whether the value is answered as plain JSON, without the HashQL kind of each value.
     #[serde(default, rename = "Json-Compat")]
     pub json_compat: bool,
+    /// Whether an entity is answered with only the fields that evaluating the query fetched.
+    ///
+    /// By default, an entity is answered with every field.
+    #[serde(default, rename = "Partial-Entities")]
+    pub partial_entities: bool,
+}
+
+impl CompilationOutputOptions {
+    const fn entity_fields(&self) -> EntityFields {
+        if self.partial_entities {
+            EntityFields::Accessed
+        } else {
+            EntityFields::Stored
+        }
+    }
 }
 
 /// Compiles and executes a HashQL query, returning its value or the way it failed.
@@ -105,6 +120,7 @@ pub(crate) struct CompilationOutputOptions {
 async fn query_local_impl<'request, S>(
     ctx: Arc<CompilerState>,
     HashQlRequest { query, inputs }: &'request HashQlRequest,
+    entity_fields: EntityFields,
     ExecutionContext {
         temporal,
         actor_id,
@@ -124,7 +140,13 @@ where
     let mut scratch = ctx.scratches.get();
     let heap = ctx.heaps.get();
 
-    let (compiled, sources) = Compilation::compile(&heap, &mut scratch, query.get(), inputs.get());
+    let (compiled, sources) = Compilation::compile(
+        &heap,
+        &mut scratch,
+        query.get(),
+        inputs.get(),
+        entity_fields,
+    );
     let status = async {
         let Success {
             value: mut compilation,
@@ -187,7 +209,7 @@ async fn query_local<S>(
 where
     S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>,
 {
-    let (status, sources) = query_local_impl(ctx, &request, exec).await;
+    let (status, sources) = query_local_impl(ctx, &request, options.entity_fields(), exec).await;
     status_to_response(status, &sources, &options)
 }
 

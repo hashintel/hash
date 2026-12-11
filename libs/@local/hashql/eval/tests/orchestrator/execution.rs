@@ -9,7 +9,7 @@ use hashql_diagnostics::{Diagnostic, diagnostic::BoxedDiagnostic};
 use hashql_eval::{
     context::{CodeExecutionContext, CodeGenerationContext},
     orchestrator::{AppendEventLog, Event, Orchestrator},
-    postgres::PostgresCompiler,
+    postgres::{EntityFields, PostgresCompiler},
 };
 use hashql_mir::{
     body::Body,
@@ -67,6 +67,7 @@ pub(crate) fn run<'heap>(
     client: &Client,
 
     inputs: &Inputs<'heap, &'heap Heap>,
+    entity_fields: EntityFields,
 
     mut lowered: Lowered<'heap>,
 ) -> Result<(Value<'heap, &'heap Heap>, Vec<Event>), BoxedDiagnostic<'static, SpanId>> {
@@ -75,9 +76,12 @@ pub(crate) fn run<'heap>(
         runtime,
         client,
         inputs,
-        lowered.interner,
-        lowered.entry,
-        &mut lowered.bodies,
+        entity_fields,
+        Program {
+            interner: lowered.interner,
+            entry: lowered.entry,
+            bodies: &mut lowered.bodies,
+        },
     )
 }
 
@@ -101,7 +105,18 @@ pub(crate) fn execute<'heap>(
     entry: DefId,
     bodies: &mut DefIdSlice<Body<'heap>>,
 ) -> Result<(Value<'heap, &'heap Heap>, Vec<Event>), BoxedDiagnostic<'static, SpanId>> {
-    run_impl(pipeline, runtime, client, inputs, interner, entry, bodies)
+    run_impl(
+        pipeline,
+        runtime,
+        client,
+        inputs,
+        EntityFields::Accessed,
+        Program {
+            interner,
+            entry,
+            bodies,
+        },
+    )
 }
 
 struct PostgresClient<'client>(&'client Client);
@@ -111,6 +126,12 @@ impl AsRef<Client> for PostgresClient<'_> {
     }
 }
 
+struct Program<'bodies, 'heap> {
+    interner: hashql_mir::intern::Interner<'heap>,
+    entry: DefId,
+    bodies: &'bodies mut DefIdSlice<Body<'heap>>,
+}
+
 fn run_impl<'heap>(
     pipeline: &mut Pipeline<'heap>,
 
@@ -118,10 +139,13 @@ fn run_impl<'heap>(
     client: &Client,
 
     inputs: &Inputs<'heap, &'heap Heap>,
+    entity_fields: EntityFields,
 
-    interner: hashql_mir::intern::Interner<'heap>,
-    entry: DefId,
-    bodies: &mut DefIdSlice<Body<'heap>>,
+    Program {
+        interner,
+        entry,
+        bodies,
+    }: Program<'_, 'heap>,
 ) -> Result<(Value<'heap, &'heap Heap>, Vec<Event>), BoxedDiagnostic<'static, SpanId>> {
     pipeline.transform(&interner, bodies)?;
     let analysis = pipeline.prepare(&interner, bodies)?;
@@ -135,7 +159,8 @@ fn run_impl<'heap>(
         pipeline.heap,
         pipeline.scratch.as_mut_scope(),
     );
-    let mut postgres = PostgresCompiler::new_in(&mut context, pipeline.scratch.as_mut_scope());
+    let mut postgres = PostgresCompiler::new_in(&mut context, pipeline.scratch.as_mut_scope())
+        .with_entity_fields(entity_fields);
     let queries = postgres.compile();
     pipeline.scratch.reset();
 

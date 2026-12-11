@@ -1918,6 +1918,17 @@
               "type": "boolean"
             },
             "style": "simple"
+          },
+          {
+            "description": "Whether an entity is answered with only the fields that evaluating the query fetched.\n\nBy default, an entity is answered with every field.",
+            "in": "header",
+            "name": "Partial-Entities",
+            "schema": {
+              "default": false,
+              "description": "Whether an entity is answered with only the fields that evaluating the query fetched.\n\nBy default, an entity is answered with every field.",
+              "type": "boolean"
+            },
+            "style": "simple"
           }
         ],
         "requestBody": {
