@@ -1,6 +1,6 @@
 import {
-  findRunFinishedEvent,
   getInputRequests,
+  getOpenInputRequests,
 } from "@local/hash-isomorphic-utils/flows/run-events";
 import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 
@@ -22,7 +22,9 @@ export type RunRequest = ExternalInputRequest<PersonRequestType> & {
  * requests.
  */
 export const getRunRequests = (events: FlowRunEvent[]): RunRequest[] => {
-  const finished = !!findRunFinishedEvent(events);
+  const openRequestIds = new Set(
+    getOpenInputRequests(events).map(({ requestId }) => requestId),
+  );
 
   return (
     getInputRequests(events)
@@ -32,7 +34,7 @@ export const getRunRequests = (events: FlowRunEvent[]): RunRequest[] => {
       .toSorted((left, right) => left.raisedAt.localeCompare(right.raisedAt))
       .map((request) => ({
         ...request,
-        open: !finished && !request.resolvedAt && !request.closed,
+        open: openRequestIds.has(request.requestId),
       }))
   );
 };

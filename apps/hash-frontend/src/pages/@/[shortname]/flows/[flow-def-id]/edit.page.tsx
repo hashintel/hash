@@ -326,7 +326,6 @@ const FlowEditor = ({
     view === "logs"
       ? parseRunParam(router.query.run, flowDefinitionEntityId)
       : null;
-  /* The step the run's link selects. */
   const linkedStepId =
     flowRunEntityId && typeof router.query.step === "string"
       ? router.query.step

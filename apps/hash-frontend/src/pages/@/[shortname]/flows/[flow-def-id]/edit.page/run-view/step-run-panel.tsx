@@ -179,7 +179,6 @@ const OutputRow = ({
   /** What the row's toggle shows, for those who can't see it. */
   label: string;
   name: ReactNode;
-  /** Called as it closes, e.g. to clear a highlight it set. */
   onClose: () => void;
   children: ReactNode;
 }) => {

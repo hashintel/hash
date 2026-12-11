@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { Icon } from "@hashintel/ds-components";
-import { css, cx } from "@hashintel/ds-helpers/css";
+import { Button } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 
 import { findStep, getStepName } from "../shared/find-step";
@@ -45,6 +45,7 @@ const row = css({
   flexShrink: "0",
   width: "full",
   minWidth: "0",
+  height: "12",
   px: "2",
   borderRadius: "md",
   textAlign: "left",
@@ -53,7 +54,6 @@ const row = css({
   _focusVisible: { bg: "bg.subtle" },
   "&[aria-current=true]": { bg: "bg.subtle" },
 });
-const stepRow = css({ height: "12" });
 const lines = css({ flex: "1", minWidth: "0" });
 const nameLine = css({
   display: "flex",
@@ -74,17 +74,13 @@ const kindLine = css({
 /* Beside the name rather than in it, so a long name is cut short before its count. */
 const count = css({ flexShrink: "0", whiteSpace: "pre", color: "fg.muted" });
 const mark = css({ display: "flex", flexShrink: "0" });
+/* A heading that opens, so as quiet as "Needs review" above it. */
 const answeredToggle = css({
-  height: "9",
-  textStyle: "sm",
-  color: "fg.muted",
-});
-/* As wide as a row's tile, so the chevron sits in the tiles' column. */
-const chevronSlot = css({
-  display: "flex",
   flexShrink: "0",
-  justifyContent: "center",
-  width: "8",
+  justifyContent: "flex-start",
+  mt: "1",
+  fontWeight: "normal",
+  color: "fg.muted",
 });
 
 /** The steps that asked, in the order they first did, each with how many of the requests are its own. */
@@ -127,7 +123,7 @@ const StepRow = ({
   return (
     <button
       type="button"
-      className={cx(row, stepRow)}
+      className={row}
       aria-current={selected || undefined}
       onClick={onClick}
     >
@@ -200,20 +196,17 @@ export const RequestsList = ({
         />
       ))}
       {answered.length > 0 && (
-        <button
-          type="button"
-          className={cx(row, answeredToggle)}
+        <Button
+          variant="ghost"
+          size="sm"
+          className={answeredToggle}
+          iconName={showAnswered ? "chevronDown" : "chevronRight"}
+          iconPosition="left"
           aria-expanded={showAnswered}
           onClick={() => setShowAnswered(!showAnswered)}
         >
-          <span className={chevronSlot}>
-            <Icon
-              name={showAnswered ? "chevronDown" : "chevronRight"}
-              size="xs"
-            />
-          </span>
           Answered · {answered.length}
-        </button>
+        </Button>
       )}
       {showAnswered &&
         groupByStep(answered).map(({ stepId, requestCount }) => (
