@@ -7,22 +7,38 @@ import { resetFlow } from "./reset-flow";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { FlowRunRecord } from "@local/hash-isomorphic-utils/flows/run-record";
 
+/** The entity of a run in `webId`, created by `createdById`, naming the workflow `workflow-1`. */
+const flowRunEntity = ({
+  webId,
+  createdById,
+}: {
+  webId: string;
+  createdById: string;
+}) => ({
+  entityId: `${webId}~run`,
+  metadata: {
+    recordId: { entityId: `${webId}~run` },
+    provenance: { createdById },
+  },
+  properties: {
+    "https://hash.ai/@h/types/property-type/workflow-id/": "workflow-1",
+  },
+});
+
 const mocks = vi.hoisted(() => ({
   calls: [] as string[],
   correctFlowRunStatusFromRecord: vi.fn(),
+  getFlowRunEntityById: vi.fn(),
   getFlowRunRecord: vi.fn(),
   saveOpenInputRequests: vi.fn(),
 }));
 
-vi.mock("@local/hash-backend-utils/flows", () => ({
-  getFlowRunEntityById: () =>
-    Promise.resolve({
-      entityId: "web~run",
-      properties: {
-        "https://hash.ai/@h/types/property-type/workflow-id/": "workflow-1",
-      },
-    }),
-}));
+vi.mock(
+  "@local/hash-backend-utils/flows/shared/get-flow-run-entity-by-id",
+  () => ({
+    getFlowRunEntityById: mocks.getFlowRunEntityById,
+  }),
+);
 
 vi.mock("@local/hash-backend-utils/flows/run-record", () => ({
   getFlowRunRecord: mocks.getFlowRunRecord,
@@ -99,6 +115,9 @@ describe("resetFlow", () => {
     });
     mocks.correctFlowRunStatusFromRecord.mockReset();
     mocks.saveOpenInputRequests.mockReset();
+    mocks.getFlowRunEntityById.mockResolvedValue(
+      flowRunEntity({ webId: "web", createdById: "user" }),
+    );
   });
 
   const reset = () =>
@@ -114,6 +133,15 @@ describe("resetFlow", () => {
         dataSources: { graphApi: {}, uploadProvider: {} },
         provenance: {},
         temporal: {
+          /* What `startFlow` recorded of the workflow: the run's web, and the user who started it. */
+          workflow: {
+            getHandle: () => ({
+              describe: () =>
+                Promise.resolve({
+                  memo: { webId: "web", userAccountId: "user" },
+                }),
+            }),
+          },
           workflowService: {
             resetWorkflowExecution: () => {
               mocks.calls.push("reset");
@@ -124,6 +152,16 @@ describe("resetFlow", () => {
       } as never,
       {} as never,
     );
+
+  it("doesn't reset another user's workflow named by an entity they didn't create", async () => {
+    mocks.getFlowRunEntityById.mockResolvedValue(
+      flowRunEntity({ webId: "other-web", createdById: "other-user" }),
+    );
+
+    await expect(reset()).rejects.toThrow("not found");
+
+    expect(mocks.calls).toEqual([]);
+  });
 
   it("saves the input requests open once the run is reset on its entity", async () => {
     await reset();

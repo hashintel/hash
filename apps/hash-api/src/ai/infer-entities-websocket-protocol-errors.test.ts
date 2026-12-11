@@ -12,7 +12,7 @@ import type { AddressInfo, Socket } from "node:net";
 
 // Keep external services out of these tests; the HTTP and ws servers are real.
 vi.mock("@local/hash-backend-utils/flows", () => ({
-  getFlowRunEntityById: vi.fn(),
+  getFlowRunEntityWithWorkflowId: vi.fn(),
   getFlowRuns: vi.fn(),
 }));
 vi.mock("../auth/create-auth-handlers", () => ({

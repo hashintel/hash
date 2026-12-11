@@ -15,6 +15,7 @@ import {
   getRunFinishedEvent,
 } from "./run-events/build-flow-run-events.js";
 import { readFlowRunHistoryEvents } from "./run-events/get-flow-run-history.js";
+import { getFlowRunOrigin } from "./shared/flow-run-origin.js";
 
 import type { FileStorageProvider } from "../file-storage.js";
 import type { RunningFlowRunHistoryCache } from "./run-events/running-flow-run-history-cache.js";
@@ -46,6 +47,8 @@ export type FlowRunHistoryRecord = {
     status: WorkflowExecutionStatusName;
     startTime: string;
     closeTime?: string | null;
+    /** The workflow's memo: what the run's starter wrote of it. */
+    memo?: Record<string, unknown>;
   };
   history: IHistoryEvent[];
 };
@@ -82,6 +85,7 @@ export const getFlowRunRecordFromHistory = (
         (describe.status as FlowRunStatus),
       startedAt: describe.startTime,
       ...(describe.closeTime ? { closedAt: describe.closeTime } : {}),
+      ...getFlowRunOrigin(describe.memo ?? {}),
       ...("dataSources" in workflowParams
         ? { dataSources: workflowParams.dataSources }
         : {}),
@@ -150,6 +154,7 @@ const readFlowRunHistoryRecord = async ({
       status: workflow.status.name,
       startTime: workflow.startTime.toISOString(),
       closeTime: workflow.closeTime?.toISOString(),
+      memo: workflow.memo,
     },
     history,
   };

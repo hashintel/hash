@@ -1,6 +1,7 @@
 import type { FlowRunStatus } from "../graphql/api-types.gen.js";
 import type { FlowRunEvent } from "./run-events.js";
 import type { FlowDataSources } from "./types.js";
+import type { ActorEntityUuid, WebId } from "@blockprotocol/type-system";
 
 /**
  * The version of the run record format, on every line of a record. A change that a reader of the current version
@@ -21,6 +22,12 @@ export type FlowRunRecordHeader = {
   /** When this run started. A run started by a reset starts when it was reset. */
   startedAt: string;
   closedAt?: string;
+  /**
+   * The web the run ran in and the user who started it, from the memo of the run's workflow. They bind the run to
+   * its entity once Temporal has dropped the workflow, so a record without them can't be read through an entity.
+   */
+  webId?: WebId;
+  userAccountId?: ActorEntityUuid;
   /** The data sources the run's AI steps can use, for an AI flow run. */
   dataSources?: FlowDataSources;
 };

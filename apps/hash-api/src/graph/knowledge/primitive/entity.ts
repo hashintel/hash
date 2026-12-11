@@ -40,6 +40,7 @@ import * as GraphQlError from "../../../graphql/error";
 import { linkedTreeFlatten } from "../../../util";
 import { afterCreateEntityHooks } from "./entity/after-create-entity-hooks";
 import { afterUpdateEntityHooks } from "./entity/after-update-entity-hooks";
+import { assertUpdateKeepsFlowRunWorkflow } from "./entity/assert-update-keeps-flow-run-workflow";
 import { beforeCreateEntityHooks } from "./entity/before-create-entity-hooks";
 import { beforeUpdateEntityHooks } from "./entity/before-update-entity-hooks";
 import { createLinkEntity, isEntityLinkEntity } from "./link-entity";
@@ -486,6 +487,8 @@ const prepareEntityUpdate: ImpureGraphFunction<
   true
 > = async (context, authentication, params) => {
   const { entity, entityTypeIds, propertyPatches } = params;
+
+  assertUpdateKeepsFlowRunWorkflow({ entity, entityTypeIds, propertyPatches });
 
   for (const beforeUpdateHook of beforeUpdateEntityHooks) {
     if (entity.metadata.entityTypeIds.includes(beforeUpdateHook.entityTypeId)) {

@@ -69,6 +69,7 @@ const createTemporalClient = (fixture: FlowRunHistoryRecord | "notFound") => {
           closeTime: fixture.describe.closeTime
             ? new Date(fixture.describe.closeTime)
             : undefined,
+          memo: fixture.describe.memo,
           historyLength: Number(fixture.history.at(-1)?.eventId ?? 0),
         }),
   );
@@ -742,6 +743,11 @@ describe("recordEndedFlowRun", () => {
         ],
       }).toStrictEqual(recordAfterClose);
       expect(events.at(-1)?.position).toBe(`${lastHistoryEventId + 1}.0`);
+      /* The header binds the run to its entity once Temporal drops the workflow, so it must survive the memo. */
+      expect(header).toMatchObject({
+        webId: fixture.describe.memo!.webId,
+        userAccountId: fixture.describe.memo!.userAccountId,
+      });
     },
   );
 
