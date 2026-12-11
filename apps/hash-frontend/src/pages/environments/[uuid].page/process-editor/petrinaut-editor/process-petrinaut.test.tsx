@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
+
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { createContext, use, useEffect, useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -7,11 +11,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ErrorTrackerContext } from "@hashintel/petrinaut";
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 
+import { hostedPyodideDirectory } from "../../../../../../scripts/hosted-pyodide-directory";
 import { ProcessPetrinaut } from "./process-petrinaut";
 
 import type { EntityId } from "@blockprotocol/type-system";
 import type * as BrunchUi from "@hashintel/brunch-agent/ui";
 import type { ErrorTracker, PetrinautDocHandle } from "@hashintel/petrinaut";
+import type * as BrowserOptimization from "@hashintel/petrinaut-core/browser-optimization";
 
 vi.hoisted(() => {
   window.matchMedia = (media) => ({
@@ -30,6 +36,8 @@ const observed = vi.hoisted(() => ({
   /** The plugins each editor render got. */
   petrinautPlugins: [] as unknown[][],
   petrinautMounts: 0,
+  /** The optimization each editor render got from its context. */
+  optimizations: [] as unknown[],
   brunchInputs: [] as Parameters<typeof BrunchUi.useBrunchAssistant>[0][],
 }));
 
@@ -40,32 +48,37 @@ const brunchHostContext = await vi.hoisted(async () => {
   return createHostContext<BrunchUi.BrunchAssistantHost | null>(null);
 });
 
-vi.mock("@hashintel/petrinaut", () => ({
-  ErrorTrackerContext: createContext<ErrorTracker>({
-    captureException: () => {},
-  }),
-  Petrinaut: ({
-    handle: editorHandle,
-    plugins,
-  }: {
-    handle: PetrinautDocHandle;
-    plugins: unknown[];
-  }) => {
-    observed.petrinautPlugins.push(plugins);
-    useEffect(() => {
-      observed.petrinautMounts += 1;
-    }, []);
-    // Brunch is the only assistant, so the editor shows it, mounting its
-    // content, which marks it as shown, while its plugin is listed.
-    const show = use(brunchHostContext)?.show;
-    const brunchListed = plugins.includes(brunchPluginMarker);
-    useLayoutEffect(
-      () => (brunchListed ? show?.(editorHandle.id) : undefined),
-      [brunchListed, show, editorHandle.id],
-    );
-    return null;
-  },
-}));
+vi.mock("@hashintel/petrinaut", async () => {
+  const { PetrinautOptimizationContext } =
+    await import("@hashintel/petrinaut/react");
+  return {
+    ErrorTrackerContext: createContext<ErrorTracker>({
+      captureException: () => {},
+    }),
+    Petrinaut: ({
+      handle: editorHandle,
+      plugins,
+    }: {
+      handle: PetrinautDocHandle;
+      plugins: unknown[];
+    }) => {
+      observed.petrinautPlugins.push(plugins);
+      observed.optimizations.push(use(PetrinautOptimizationContext));
+      useEffect(() => {
+        observed.petrinautMounts += 1;
+      }, []);
+      // Brunch is the only assistant, so the editor shows it, mounting its
+      // content, which marks it as shown, while its plugin is listed.
+      const show = use(brunchHostContext)?.show;
+      const brunchListed = plugins.includes(brunchPluginMarker);
+      useLayoutEffect(
+        () => (brunchListed ? show?.(editorHandle.id) : undefined),
+        [brunchListed, show, editorHandle.id],
+      );
+      return null;
+    },
+  };
+});
 
 vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
   createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
@@ -82,6 +95,25 @@ vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
 }));
 
 const hashGraphReadTools = vi.hoisted((): unknown[] => []);
+
+/** The options the page created its in-browser optimizer with. */
+const optimizationOptions = vi.hoisted((): unknown[] => []);
+
+vi.mock(
+  "@hashintel/petrinaut-core/browser-optimization",
+  async (importOriginal) => {
+    const original = await importOriginal<typeof BrowserOptimization>();
+    return {
+      ...original,
+      createBrowserOptimization: (
+        options: Parameters<typeof original.createBrowserOptimization>[0],
+      ) => {
+        optimizationOptions.push(options);
+        return original.createBrowserOptimization(options);
+      },
+    };
+  },
+);
 
 vi.mock("./process-petrinaut/brunch-hash-graph-reads", () => ({
   useBrunchHashGraphReadTools: () => hashGraphReadTools,
@@ -140,6 +172,7 @@ const fetchMock = vi.fn<typeof fetch>(() => identityResponse());
 beforeEach(() => {
   observed.petrinautPlugins.length = 0;
   observed.petrinautMounts = 0;
+  observed.optimizations.length = 0;
   observed.brunchInputs.length = 0;
   captureException.mockClear();
   fetchMock.mockClear();
@@ -339,4 +372,43 @@ test("a null conversationPointer disables Brunch without unmounting the editor",
   );
 
   expect(observed.petrinautMounts).toBe(1);
+});
+
+test("the editor gets the in-browser optimizer, the same one on every render", async () => {
+  const { rerender } = renderEditor({ savedEntityId, readonly: false });
+  await settleIdentity();
+  rerender({ savedEntityId, readonly: true });
+
+  const [first, ...rest] = observed.optimizations;
+  expect(first).toMatchObject({ kind: "connected" });
+  for (const optimization of rest) {
+    expect(optimization).toBe(first);
+  }
+});
+
+test("the optimizer loads Pyodide from the directory the staging script fills, on this origin", async () => {
+  // The staging script's inputs, read where it reads them.
+  const packageRoot = path.resolve(import.meta.dirname, "../../../../../..");
+  const require = createRequire(path.join(packageRoot, "package.json"));
+  const readJson = async (file: string): Promise<unknown> =>
+    JSON.parse(await readFile(file, "utf8"));
+  const [runtimeLock, npmPackage] = (await Promise.all([
+    readJson(
+      path.resolve(
+        packageRoot,
+        "../../libs/@local/petrinaut-optimizer-core/python/runtime-lock.json",
+      ),
+    ),
+    readJson(require.resolve("pyodide/package.json")),
+  ])) as [{ packages: Record<string, string> }, { version: string }];
+  const directory = hostedPyodideDirectory({
+    pyodideVersion: npmPackage.version,
+    packages: runtimeLock.packages,
+  });
+
+  expect(optimizationOptions).toEqual([
+    {
+      pyodide: { indexURL: `${window.location.origin}/pyodide/${directory}/` },
+    },
+  ]);
 });
