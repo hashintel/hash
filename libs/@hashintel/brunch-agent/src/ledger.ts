@@ -33,6 +33,7 @@ export {
   reflectionNamesElement,
   turnUnexplainedChanges,
   unexplainedChangesSchema,
+  unexplainedChangesTo,
   type NetChangeCoverage,
   type UnexplainedChanges,
 } from "./ledger/net-change-coverage";

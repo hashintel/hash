@@ -28,6 +28,7 @@ import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
 import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
 import { BrunchLedgerPane } from "./brunch-ledger-pane";
 import {
+  changedAgainWithoutReasoning,
   changedWithoutReasoning,
   namedThroughNote,
   reasoningAboutTheNetHeading,
@@ -1190,4 +1191,68 @@ test("shows the reflections of a mixed selection, then the turns that changed th
   expect(
     [...basis.querySelectorAll("li, blockquote, p")].at(-1)?.textContent,
   ).toBe(changedWithoutReasoning("Customers wait in a queue."));
+});
+
+/** A reflection naming the Queue place, then a turn that renames it without one. */
+const queueReflectedThenRenamed = (renamed: boolean) => [
+  ...queueBuilt,
+  user("user-why-queue", "Why one queue?"),
+  assistant(
+    commit(
+      "ledger-queue",
+      {},
+      [
+        [
+          "reflection/create",
+          {
+            text: "One Queue place holds every waiting customer.",
+            netElements: [{ kind: "place", id: "queue" }],
+          },
+        ],
+      ],
+      ["r1"],
+    ),
+  ),
+  ...(renamed
+    ? [
+        user("user-rename", "Call it the waiting line."),
+        assistant(
+          netChange(
+            "rename-queue",
+            "updatePlace",
+            { before: "n2", after: "n3" },
+            emptyNet({
+              places: [{ ...queuePlace, name: "Waiting line" }],
+              transitions: [serveTransition],
+            }),
+          ),
+        ),
+      ]
+    : []),
+];
+
+test("says which turn changed a selected element again after the reflections it shows, without recorded reasoning", () => {
+  render(
+    <BrunchLedgerPane
+      messages={queueReflectedThenRenamed(true)}
+      selection={[queueItem]}
+    />,
+  );
+  const basis = selectionBasis();
+  expect(within(basis).getByRole("listitem").textContent).toBe(
+    "One Queue place holds every waiting customer.",
+  );
+  expect(
+    [...basis.querySelectorAll("p")].map(({ textContent }) => textContent),
+  ).toEqual([changedAgainWithoutReasoning("Call it the waiting line.")]);
+});
+
+test("says nothing of later changes when none followed the reflections it shows", () => {
+  render(
+    <BrunchLedgerPane
+      messages={queueReflectedThenRenamed(false)}
+      selection={[queueItem]}
+    />,
+  );
+  expect(selectionBasis().querySelectorAll("p")).toHaveLength(0);
 });

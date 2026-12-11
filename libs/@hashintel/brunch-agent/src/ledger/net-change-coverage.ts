@@ -74,6 +74,30 @@ export const netChangeCoverage = (input: {
   return { named, unexplained };
 };
 
+/**
+ * The changes to one element that no reflection names by coverage's rule:
+ * what a basis answer showing earlier reflections for it reports as carrying
+ * no recorded reasoning.
+ */
+export const unexplainedChangesTo = (input: {
+  readonly element: RecordedNetElement;
+  readonly changes: readonly RecordedNetChange[];
+  readonly reflections: readonly ReflectionRecord[];
+  /** Turn IDs in conversation order. */
+  readonly turns: readonly string[];
+}): RecordedElementChange[] =>
+  netChangeCoverage({
+    changes: input.changes.filter(
+      (change) =>
+        change.element !== undefined &&
+        isSameElement(change.element, input.element),
+    ),
+    reflections: input.reflections,
+    turns: input.turns,
+  }).unexplained.filter(
+    (change): change is RecordedElementChange => change.element !== undefined,
+  );
+
 const unexplainedElementSchema = v.object({
   kind: v.picklist(netElementKinds),
   id: v.string(),

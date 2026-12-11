@@ -5,6 +5,7 @@ import {
   reflectionNamesElement,
   storedNetElementId,
   traceLedger,
+  unexplainedChangesTo,
   type LedgerState,
   type LedgerTrace,
   type NetElementAddress,
@@ -58,6 +59,11 @@ export type CanvasSelectionBasis = {
    * nor any parent of, each once.
    */
   readonly changedIn: readonly Turn[];
+  /**
+   * The turns of later changes to selected elements reflections name that no
+   * reflection explains by the commit receipt's rule, each once.
+   */
+  readonly changedAgainIn: readonly Turn[];
 };
 
 /**
@@ -71,6 +77,8 @@ export const canvasSelectionBasis = (input: {
   readonly ledger: LedgerState | undefined;
   readonly selection: readonly SelectionItem[];
   readonly changes: readonly RecordedNetChange[];
+  /** Turn IDs in conversation order. */
+  readonly turns: readonly string[];
   /** The open net, to find what a selected element is stored on. */
   readonly net?: unknown;
 }): CanvasSelectionBasis | undefined => {
@@ -135,7 +143,25 @@ export const canvasSelectionBasis = (input: {
     if (turn !== undefined && !changedIn.has(turn.id))
       changedIn.set(turn.id, turn);
   }
-  return { trace, namedThrough, changedIn: [...changedIn.values()] };
+  const changedAgainIn = new Map<string, Turn>();
+  for (const item of input.selection) {
+    if (uncovered.includes(item)) continue;
+    const unexplained = unexplainedChangesTo({
+      element: { kind: item.type, id: item.id },
+      changes: input.changes,
+      reflections,
+      turns: input.turns,
+    });
+    for (const { turn } of unexplained)
+      if (turn !== undefined && !changedAgainIn.has(turn.id))
+        changedAgainIn.set(turn.id, turn);
+  }
+  return {
+    trace,
+    namedThrough,
+    changedIn: [...changedIn.values()],
+    changedAgainIn: [...changedAgainIn.values()],
+  };
 };
 
 /** Every record address a trace reached, for marking them in the document. */
