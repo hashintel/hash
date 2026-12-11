@@ -29,6 +29,7 @@ import {
   createBrunchMutationApprovalCoordinator,
   createBrunchMutationApprovalWidget,
 } from "./brunch-mutation-approval";
+import { approvalOptionsFor } from "./brunch-mutation-approval/approval-policy";
 import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
@@ -341,10 +342,7 @@ test("a HASH remove waits on the destructive-edit card, which offers Always allo
     admit: createBrunchMutationAdmission(coordinator, () => undefined),
   });
   await vi.waitFor(() => expect(coordinator.hasPending("call")).toBe(true));
-  const Card = createBrunchMutationApprovalWidget(
-    coordinator,
-    "petrinaut_remove_place",
-  );
+  const Card = createBrunchMutationApprovalWidget("petrinaut_remove_place");
   const net = createPetrinaut({
     document: createJsonDocHandle({ initial: structuredClone(servedNet) }),
   }).definition;
@@ -358,11 +356,10 @@ test("a HASH remove waits on the destructive-edit card, which offers Always allo
       respondToApproval={vi.fn()}
       approval={{
         id: "call",
-        options: [
-          { id: "allow-once", kind: "allow-once" },
-          { id: "allow-always", kind: "allow-always" },
-          { id: "reject-once", kind: "reject-once" },
-        ],
+        options: approvalOptionsFor("petrinaut_remove_place").map((kind) => ({
+          id: kind,
+          kind,
+        })),
       }}
       toolCallId="call"
     />,

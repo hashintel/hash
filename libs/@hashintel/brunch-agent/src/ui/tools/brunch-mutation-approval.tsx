@@ -576,10 +576,7 @@ const ApprovalActions = ({
   );
 };
 
-export const createBrunchMutationApprovalWidget = (
-  _coordinator: BrunchMutationApprovalCoordinator,
-  toolName: string,
-) => {
+export const createBrunchMutationApprovalWidget = (toolName: string) => {
   const Widget = ({
     args,
     approval,
@@ -629,7 +626,6 @@ export const createBrunchMutationApprovalWidget = (
  * says the save makes its first version.
  */
 export const createBrunchSaveApprovalWidget = (
-  _coordinator: BrunchMutationApprovalCoordinator,
   readSaveState: ReadBrunchDocumentSaveState,
 ) => {
   const Widget = ({ args, approval, respondToApproval }: WidgetProps) => {
@@ -682,16 +678,15 @@ export type BrunchMutationApprovalComponents = Readonly<
 
 /**
  * One approval widget per tool with calls to approve, and the save card when
- * the host can save. Create once per coordinator and reuse across snapshots,
- * so a waiting approval re-renders instead of remounting.
+ * the host can save. Create once and reuse across snapshots, so a waiting
+ * approval re-renders instead of remounting.
  */
 export const createBrunchMutationApprovalComponents = (
-  coordinator: BrunchMutationApprovalCoordinator,
   hostSave?: BrunchHostSave,
 ): BrunchMutationApprovalComponents => ({
   ...(Object.fromEntries(
     approvalToolNames.map((toolName) => {
-      const Widget = createBrunchMutationApprovalWidget(coordinator, toolName);
+      const Widget = createBrunchMutationApprovalWidget(toolName);
       const component: ApprovalComponent = (props) => (
         <WithBrunchEditorApi>
           {(api) => <Widget {...props} net={api.document.net} />}
@@ -703,10 +698,7 @@ export const createBrunchMutationApprovalComponents = (
   ...(hostSave === undefined
     ? {}
     : {
-        [saveToolName]: createBrunchSaveApprovalWidget(
-          coordinator,
-          hostSave.read,
-        ),
+        [saveToolName]: createBrunchSaveApprovalWidget(hostSave.read),
       }),
 });
 
@@ -752,15 +744,14 @@ export const createBrunchMutationApprovalInteractiveTools = (
   ];
 };
 
-/** The approval tools for `coordinator`, built once for it and `hostSave`. */
+/** The approval tools, built once for `hostSave`. */
 export const useBrunchMutationApprovalTools = (
-  coordinator: BrunchMutationApprovalCoordinator,
   hostSave?: BrunchHostSave,
 ): readonly PetrinautAiInteractiveTool[] =>
   useMemo(
     () =>
       createBrunchMutationApprovalInteractiveTools(
-        createBrunchMutationApprovalComponents(coordinator, hostSave),
+        createBrunchMutationApprovalComponents(hostSave),
       ),
-    [coordinator, hostSave],
+    [hostSave],
   );

@@ -181,7 +181,7 @@ const openPendingApproval = async (plugins: readonly PetrinautPlugin[]) => {
   });
   const aiAssistant: PetrinautAiAssistant = {
     interactiveTools: createBrunchMutationApprovalInteractiveTools(
-      createBrunchMutationApprovalComponents(coordinator),
+      createBrunchMutationApprovalComponents(),
     ),
     toolApprovals: toolApprovalsOf(coordinator),
     inBandBrowserTools: inBandToolsFor([removal]),
@@ -245,7 +245,7 @@ const ApprovingEditor = ({
 }: {
   coordinator: BrunchMutationApprovalCoordinator;
 }) => {
-  const interactiveTools = useBrunchMutationApprovalTools(coordinator);
+  const interactiveTools = useBrunchMutationApprovalTools();
   const aiAssistant = useMemo<PetrinautAiAssistant>(
     () => ({
       interactiveTools,

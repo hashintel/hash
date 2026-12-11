@@ -530,10 +530,7 @@ export const useBrunchAssistant = ({
   }, [mutationApproval]);
   // A registered widget replaces the tool's row, so only calls still waiting
   // for a decision render as approvals.
-  const mutationApprovalTools = useBrunchMutationApprovalTools(
-    mutationApproval.coordinator,
-    hostSave,
-  );
+  const mutationApprovalTools = useBrunchMutationApprovalTools(hostSave);
   // The panel's view of the gate is the coordinator itself: it is built from
   // closures, so its methods are read unbound.
   const toolApprovals = mutationApproval.coordinator;

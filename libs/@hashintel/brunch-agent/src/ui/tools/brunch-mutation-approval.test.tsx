@@ -202,9 +202,7 @@ describe("approval options", () => {
 describe("Brunch destructive edit approval", () => {
   test("covers every destructive canonical tool, the updates that can prune, and no other", () => {
     const toolNames = createBrunchMutationApprovalInteractiveTools(
-      createBrunchMutationApprovalComponents(
-        createBrunchMutationApprovalCoordinator(),
-      ),
+      createBrunchMutationApprovalComponents(),
     ).map(({ toolName }) => toolName);
     expect(toolNames).toContain("deleteItemsByIds");
     expect(toolNames).toContain("removeArc");
@@ -237,10 +235,7 @@ describe("Brunch destructive edit approval", () => {
   test.each(pruningUpdateActions)(
     "says what an %s that prunes takes with it",
     (toolName) => {
-      const ApprovalWidget = createBrunchMutationApprovalWidget(
-        createBrunchMutationApprovalCoordinator(),
-        toolName,
-      );
+      const ApprovalWidget = createBrunchMutationApprovalWidget(toolName);
       render(
         <ApprovalWidget
           args={prunedRows[toolName].input}
@@ -254,10 +249,7 @@ describe("Brunch destructive edit approval", () => {
   );
 
   test("names a removed fusion by the place that leads it", () => {
-    const ApprovalWidget = createBrunchMutationApprovalWidget(
-      createBrunchMutationApprovalCoordinator(),
-      "removeFusion",
-    );
+    const ApprovalWidget = createBrunchMutationApprovalWidget("removeFusion");
     render(
       <ApprovalWidget
         args={{ fusionId: "belt" }}
@@ -287,7 +279,6 @@ describe("Brunch destructive edit approval", () => {
 
   test("names the member a fusion replacement takes out, and the one that joins", () => {
     const ApprovalWidget = createBrunchMutationApprovalWidget(
-      createBrunchMutationApprovalCoordinator(),
       "replaceFusionMember",
     );
     render(
@@ -324,10 +315,8 @@ describe("Brunch destructive edit approval", () => {
         },
       ],
     });
-    const ApprovalWidget = createBrunchMutationApprovalWidget(
-      coordinator,
-      "deleteItemsByIds",
-    );
+    const ApprovalWidget =
+      createBrunchMutationApprovalWidget("deleteItemsByIds");
     const part = awaitingApproval("deleteItemsByIds", "delete-1", coordinator);
     render(<ApprovalWidget args={destructiveInput} net={net} {...part} />);
 
@@ -351,10 +340,8 @@ describe("Brunch destructive edit approval", () => {
   });
 
   test("answers through the call's approval, once, until the approval changes", () => {
-    const ApprovalWidget = createBrunchMutationApprovalWidget(
-      createBrunchMutationApprovalCoordinator(),
-      "deleteItemsByIds",
-    );
+    const ApprovalWidget =
+      createBrunchMutationApprovalWidget("deleteItemsByIds");
     const net = netWith({ places: [], transitions: [] });
     const part = awaitingApproval("deleteItemsByIds", "delete-1");
     const respondToApproval = vi.fn(part.respondToApproval);
@@ -405,10 +392,8 @@ describe("Brunch destructive edit approval", () => {
   ])(
     "lets the options be chosen again, showing nothing new, when answering $how",
     async ({ refuse }) => {
-      const ApprovalWidget = createBrunchMutationApprovalWidget(
-        createBrunchMutationApprovalCoordinator(),
-        "deleteItemsByIds",
-      );
+      const ApprovalWidget =
+        createBrunchMutationApprovalWidget("deleteItemsByIds");
       const respondToApproval =
         vi.fn<(response: ToolApprovalResponse) => Promise<void>>(refuse);
       const { container } = render(
@@ -625,10 +610,8 @@ describe("Brunch destructive edit approval", () => {
 
   test("historical rendering cannot create approval authority", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
-    const ApprovalWidget = createBrunchMutationApprovalWidget(
-      coordinator,
-      "deleteItemsByIds",
-    );
+    const ApprovalWidget =
+      createBrunchMutationApprovalWidget("deleteItemsByIds");
     render(
       <ApprovalWidget
         args={destructiveInput}
@@ -660,7 +643,7 @@ describe("Brunch save approval card", () => {
       lastSavedTime,
       refusal: null,
     }));
-    const SaveCard = createBrunchSaveApprovalWidget(coordinator, readSaveState);
+    const SaveCard = createBrunchSaveApprovalWidget(readSaveState);
     render(
       <SaveCard
         args={{ documentId: "web~net" }}
@@ -700,7 +683,7 @@ describe("Brunch save approval card", () => {
       toolName: brunchTools.appSaveNet,
       signal: new AbortController().signal,
     });
-    const SaveCard = createBrunchSaveApprovalWidget(coordinator, () => ({
+    const SaveCard = createBrunchSaveApprovalWidget(() => ({
       title: "Returns",
       lastSavedTime: null,
       refusal: null,
@@ -738,10 +721,9 @@ describe("Brunch save approval card", () => {
   });
 
   test("is offered only by a host that can save", () => {
-    const coordinator = createBrunchMutationApprovalCoordinator();
     const names = (hostSave?: BrunchHostSave) =>
       createBrunchMutationApprovalInteractiveTools(
-        createBrunchMutationApprovalComponents(coordinator, hostSave),
+        createBrunchMutationApprovalComponents(hostSave),
       ).map(({ toolName }) => toolName);
     expect(names()).not.toContain(brunchTools.appSaveNet);
     expect(
@@ -756,9 +738,7 @@ describe("Brunch save approval card", () => {
 describe("Brunch removal approval card", () => {
   test("draws a waiting call's card only while its part carries the approval, leaving the ordinary row otherwise", () => {
     const tools = createBrunchMutationApprovalInteractiveTools(
-      createBrunchMutationApprovalComponents(
-        createBrunchMutationApprovalCoordinator(),
-      ),
+      createBrunchMutationApprovalComponents(),
     );
     const call = {
       toolName: "deleteItemsByIds",
@@ -781,9 +761,7 @@ describe("Brunch removal approval card", () => {
     "leaves the ordinary row once the call is answered, with approved %s on its part",
     (approved) => {
       const tools = createBrunchMutationApprovalInteractiveTools(
-        createBrunchMutationApprovalComponents(
-          createBrunchMutationApprovalCoordinator(),
-        ),
+        createBrunchMutationApprovalComponents(),
       );
       expect(
         getInteractiveTool(
@@ -801,9 +779,7 @@ describe("Brunch removal approval card", () => {
 
   test("draws a call's card from the approval its part carries, whatever calls the coordinator holds", () => {
     const tools = createBrunchMutationApprovalInteractiveTools(
-      createBrunchMutationApprovalComponents(
-        createBrunchMutationApprovalCoordinator(),
-      ),
+      createBrunchMutationApprovalComponents(),
     );
     expect(
       getInteractiveTool(
