@@ -1,7 +1,7 @@
 import { countBy } from "lodash";
 import { useMemo } from "react";
 
-import { Combobox, Form, LoadingSpinner } from "@hashintel/ds-components";
+import { Combobox, Form } from "@hashintel/ds-components";
 import { typedActionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { payloadKindSchemas } from "@local/hash-isomorphic-utils/flows/payload-schemas";
 
@@ -53,15 +53,8 @@ export const PeopleField = ({
       ? peopleSchema.safeParse(source.payload.value).data
       : undefined;
 
-  if (!users && loading) {
-    return (
-      <Form.Field layout="inline" label="People">
-        <LoadingSpinner size="sm" />
-      </Form.Field>
-    );
-  }
-
-  if (!selected || selected.some((id) => !names.has(id))) {
+  const missingPeople = selected?.some((id) => !names.has(id));
+  if (!selected || (missingPeople && !loading)) {
     return (
       <UnreadableCondition
         label="People"
@@ -74,6 +67,7 @@ export const PeopleField = ({
     );
   }
 
+  const waitingForPeople = loading && (!users || !!missingPeople);
   const hint =
     selected.length === 0
       ? "Asks the user the flow runs as. "
@@ -89,13 +83,15 @@ export const PeopleField = ({
     >
       <Combobox<EntityId>
         multiple
+        loading={waitingForPeople}
+        disabled={waitingForPeople}
         clearInputOnSelect
         renderSelectedItem={(id) => names.get(id)}
         aria-label="People"
-        placeholder="Choose people"
+        placeholder={waitingForPeople ? "Loading people…" : "Choose people"}
         items={items}
         emptyState={users ? "No users found" : "Couldn't load users"}
-        value={selected}
+        value={waitingForPeople ? [] : selected}
         onChange={(ids) =>
           editor.setInputSource(
             stepId,
