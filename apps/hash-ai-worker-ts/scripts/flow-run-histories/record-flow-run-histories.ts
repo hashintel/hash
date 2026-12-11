@@ -198,6 +198,7 @@ const main = async () => {
     aggregateAction: stubAction("aggregateAction"),
     researchEntitiesAction: stubAction("researchEntitiesAction"),
     getScheduledFlightsAction: stubAction("getScheduledFlightsAction"),
+    askAPersonAction: stubAction("askAPersonAction"),
   };
 
   const workerConnection = await NativeConnection.connect({
