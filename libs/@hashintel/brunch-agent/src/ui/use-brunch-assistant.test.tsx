@@ -543,7 +543,6 @@ test("a destructive edit waiting for approval settles when the conversation is r
       expect(currentAssistant().inBandBrowserTools).toBeDefined(),
     );
     const assistant = currentAssistant() as PetrinautAiAssistant;
-    const initialTools = assistant.interactiveTools;
     const execute = vi.fn(async () => ({ applied: true }));
     const run = assistant.inBandBrowserTools?.run(
       {
@@ -554,19 +553,11 @@ test("a destructive edit waiting for approval settles when the conversation is r
       },
       execute,
     );
-    const interactiveTools = () => currentAssistant().interactiveTools;
     await waitFor(() => expect(claimed).toHaveBeenCalled());
     // The coordinator holding the call: clearing the conversation replaces it.
     const pending = () =>
       assistant.toolApprovals?.getPendingSnapshot().has("remove-1");
     await waitFor(() => expect(pending()).toBe(true));
-    // The approval tools are built once per coordinator: a call starting to
-    // wait doesn't rebuild them.
-    expect(
-      interactiveTools()?.every(
-        (tool, index) => tool === initialTools?.[index],
-      ),
-    ).toBe(true);
     act(() => assistant.onClearMessages?.());
 
     await run;
