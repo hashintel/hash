@@ -52,7 +52,7 @@ import { withRequestInputMode } from "../../../shared/request-input-mode";
 import { messageTextOf } from "../../shared/message-text";
 import { useLatest } from "../../shared/use-latest";
 import { useTemporaryEditRefusal } from "../../temporary-editor-compat";
-import { approvalOptionsFor } from "../../tools/brunch-mutation-approval";
+import { approvalOptionsFor } from "../../tools/brunch-mutation-approval/approval-policy";
 import { readUserGuidePage } from "../docs/user-guide";
 import { VoiceSessionContext } from "../voice-session/context";
 import { applyPetrinautAiMutation } from "./apply-petrinaut-ai-mutation";

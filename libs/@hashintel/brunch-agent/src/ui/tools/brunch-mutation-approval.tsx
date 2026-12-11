@@ -33,11 +33,9 @@ import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
 } from "../editor-api-plugin";
+import { offers, policyFor } from "./brunch-mutation-approval/approval-policy";
 
-import type {
-  ApprovalOptionKind,
-  OneTimeApprovalOptionKind,
-} from "../../client/conversation/conversation-view";
+import type { ApprovalOptionKind } from "../../client/conversation/conversation-view";
 import type { InBandBrowserCallAdmission } from "../../client/tools/in-band-browser-call";
 import type { ToolApprovalState } from "../../client/tools/tool-approval-state";
 
@@ -80,6 +78,8 @@ export interface BrunchMutationApprovalCoordinator {
   open(): void;
 }
 
+export { approvalOptionsFor } from "./brunch-mutation-approval/approval-policy";
+
 const saveToolName = brunchTools.appSaveNet;
 
 /**
@@ -116,39 +116,6 @@ export interface BrunchHostSave {
     signal: AbortSignal,
   ) => Promise<HashSaveOutcome>;
 }
-
-type ApprovalPolicy<Kind extends ApprovalOptionKind = ApprovalOptionKind> = {
-  readonly options: readonly Kind[];
-  readonly stoppedReason: string;
-  readonly deniedReason: string;
-};
-
-const destructiveEditPolicy: ApprovalPolicy = {
-  options: ["allow-once", "allow-always", "reject-once"],
-  stoppedReason: "The destructive edit was stopped before approval.",
-  deniedReason: "The user denied this destructive edit.",
-};
-
-/**
- * The person decides each time when work in progress becomes the version
- * others see, so Always allow never covers a save.
- */
-const savePolicy: ApprovalPolicy<OneTimeApprovalOptionKind> = {
-  options: ["allow-once", "reject-once"],
-  stoppedReason: "The save was stopped before approval; nothing was saved.",
-  deniedReason: "The user declined this save; nothing was saved.",
-};
-
-const policyFor = (toolName: string): ApprovalPolicy =>
-  toolName === saveToolName ? savePolicy : destructiveEditPolicy;
-
-const offers = (toolName: string, kind: ApprovalOptionKind) =>
-  policyFor(toolName).options.includes(kind);
-
-/** The answers a call of `toolName` awaiting approval offers, by the same policy the coordinator applies. */
-export const approvalOptionsFor = (
-  toolName: string,
-): readonly ApprovalOptionKind[] => policyFor(toolName).options;
 
 /** One ephemeral approval authority. Create once per mounted conversation. */
 export const createBrunchMutationApprovalCoordinator =
