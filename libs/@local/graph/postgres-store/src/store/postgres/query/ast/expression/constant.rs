@@ -2,6 +2,49 @@ use core::fmt::{self, Write as _};
 
 use crate::store::postgres::query::Transpile;
 
+/// Text of a [`Constant::Text`] literal.
+///
+/// Postgres text cannot hold the NUL character, and a literal has no escape that would put one
+/// into it. A `TextLiteral` therefore contains none.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct TextLiteral(&'static str);
+
+impl TextLiteral {
+    /// Returns `value` as the text of a literal, or `None` if it contains a NUL character.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use hash_graph_postgres_store::store::postgres::query::TextLiteral;
+    ///
+    /// const KIND: TextLiteral = TextLiteral::new("entity").expect("should not contain NUL");
+    ///
+    /// assert_eq!(KIND.as_str(), "entity");
+    /// assert_eq!(TextLiteral::new("enti\0ty"), None);
+    /// ```
+    #[must_use]
+    pub const fn new(value: &'static str) -> Option<Self> {
+        let bytes = value.as_bytes();
+        let mut index = 0;
+
+        while index < bytes.len() {
+            if bytes[index] == 0 {
+                return None;
+            }
+
+            index += 1;
+        }
+
+        Some(Self(value))
+    }
+
+    /// Returns the text as written, without the quotes of the literal.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        self.0
+    }
+}
+
 /// Literal SQL constant rendered inline without parameter binding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Constant {
@@ -17,11 +60,8 @@ pub enum Constant {
     I128(i128),
     /// Static SQL text literal.
     ///
-    /// Accepting only `&'static str` keeps runtime text in [`Expression::Parameter`] bindings.
-    /// Embedded single quotes render doubled.
-    ///
-    /// [`Expression::Parameter`]: super::Expression::Parameter
-    Text(&'static str),
+    /// Accepting only static text keeps runtime text in [`Expression::Parameter`] bindings.
+    Text(TextLiteral),
     /// The JSON `null` literal, distinct from SQL `NULL`.
     ///
     /// Transpiles to `'null'::jsonb`.
@@ -58,7 +98,7 @@ impl Transpile for Constant {
             Self::Text(text) => {
                 fmt.write_char('\'')?;
 
-                for character in text.chars() {
+                for character in text.as_str().chars() {
                     if character == '\'' {
                         fmt.write_str("''")?;
                     } else {
@@ -66,7 +106,7 @@ impl Transpile for Constant {
                     }
                 }
 
-                fmt.write_char('\'')
+                fmt.write_str("'::text") // make sure that the literal is treated as `text` and not `unknown`
             }
             Self::JsonNull => fmt.write_str("'null'::jsonb"),
         }
@@ -75,7 +115,7 @@ impl Transpile for Constant {
 
 #[cfg(test)]
 mod tests {
-    use super::Constant;
+    use super::{Constant, TextLiteral};
     use crate::store::postgres::query::Transpile as _;
 
     #[test]
@@ -91,11 +131,22 @@ mod tests {
 
     #[test]
     fn transpile_text() {
-        assert_eq!(Constant::Text("").transpile_to_string(), "''");
-        assert_eq!(Constant::Text("number").transpile_to_string(), "'number'");
+        let text = |value| {
+            Constant::Text(TextLiteral::new(value).expect("should not contain NUL"))
+                .transpile_to_string()
+        };
+
+        assert_eq!(text(""), "''::text");
+        assert_eq!(text("number"), "'number'::text");
+        assert_eq!(text("o'reilly's"), "'o''reilly''s'::text");
+    }
+
+    #[test]
+    fn text_literal_nul() {
+        assert_eq!(TextLiteral::new("a\0b"), None);
         assert_eq!(
-            Constant::Text("o'reilly's").transpile_to_string(),
-            "'o''reilly''s'"
+            TextLiteral::new("a\\0b").map(TextLiteral::as_str),
+            Some("a\\0b")
         );
     }
 }
