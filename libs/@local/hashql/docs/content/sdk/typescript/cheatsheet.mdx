@@ -672,13 +672,14 @@ import { Program } from "@local/hashql";
 import * as Draft from "@local/hashql/Draft";
 import { Result, pipe } from "effect";
 
-// [!code focus:13]
+// [!code focus:14]
 const { List, Dict } = Program.Prelude.builtin.types;
 // BigInt is a type and 2n a value. A record describes a struct and an
 // array a tuple, but a list or dictionary needs its type constructor.
-// Structural.type returns a Result, which fails for an invalid definition.
+// TypeExpression.Structural.type returns a Result, which fails for an
+// invalid definition.
 const built = pipe(
-  Program.Structural.type({
+  Program.TypeExpression.Structural.type({
     pair: [BigInt, String],
     counts: List(BigInt),
     totals: Dict(String, BigInt),
@@ -741,7 +742,7 @@ With the input `payload` set to `(pair: (2, "two"), counts: [2, 3], totals: {"op
 </div>
 </SideBySide>
 
-`Structural.type` declares no HashQL type name, unlike [`type`][type]. An input schema also accepts the shorthand directly, as in the [task example][read-a-task].
+`TypeExpression.Structural.type` declares no HashQL type name, unlike [`type`][type]. An input schema also accepts the shorthand directly, as in the [task example][read-a-task].
 
 ## Operators [#operators]
 

@@ -58,12 +58,15 @@ export type * as Context from "./Context.js";
  */
 export type Draft<S extends Scope.Scope.Any> = <
   const I extends Body.Inputs,
-  const O extends Structural.Value.Any,
+  const O extends Expression.Structural.Value.Any,
 >(
-  inputs: I & StringKeyed<I>,
+  inputs: Structural.Definition.Checked<I> & StringKeyed<I>,
   draft: Body.Body<S, I, O>,
 ) => Result.Result<
-  Expression.Expression<Structural.Value.Type<O>, Body.Requirements<I>>,
+  Expression.Expression<
+    Expression.Structural.Value.Type<O>,
+    Body.Requirements<I>
+  >,
   ProgramError.Construction
 >;
 
@@ -100,7 +103,10 @@ const inputHandles = <I extends Body.Inputs>(schema: I): Body.Handles<I> => {
 /** Creates a program constructor whose callbacks see `scope` as their prelude and receive the handles of their schema's inputs. */
 const fromScope =
   <S extends Scope.Scope.Any>(scope: S & Namespace.Rebindable<S>): Draft<S> =>
-  <const I extends Body.Inputs, const O extends Structural.Value.Any>(
+  <
+    const I extends Body.Inputs,
+    const O extends Expression.Structural.Value.Any,
+  >(
     inputs: I,
     draft: Body.Body<S, I, O>,
   ) => {

@@ -7,7 +7,7 @@ import * as Expression from "./Expression.js";
 import * as Operators from "./Operators.js";
 import * as ProgramError from "./ProgramError.js";
 import * as Query from "./Query.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
 import type * as Inputs from "./Inputs.js";
@@ -70,7 +70,7 @@ describe("query", () => {
     expect.hasAssertions();
     const flag = Expression.input(
       "flag",
-      Result.getOrThrow(Structural.type(Boolean)),
+      Result.getOrThrow(TypeExpression.Structural.type(Boolean)),
     );
     const filtered = pipe(
       entities(1n),

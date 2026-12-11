@@ -4,11 +4,11 @@ import { describe, expect, test } from "vitest";
 import * as JExpr from "../JExpr/index.js";
 import * as Expression from "./Expression.js";
 import * as Operators from "./Operators.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
 
-const integer = Result.getOrThrow(Structural.type(BigInt));
+const integer = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
 const compile = (expression: Expression.Expression.Any): string =>
   JExpr.compile(Result.getOrThrow(Expression.toJExpr(expression)));
 

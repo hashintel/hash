@@ -13,15 +13,8 @@ import * as Draft from "./index.js";
 
 import type * as Type from "../Type.js";
 
-const {
-  Expression,
-  Module,
-  Namespace,
-  Operators,
-  Prelude,
-  Structural,
-  TypeExpression,
-} = Program;
+const { Expression, Module, Namespace, Operators, Prelude, TypeExpression } =
+  Program;
 
 /** A built program root, or the failure that stopped it. */
 type Built = Result.Result<
@@ -57,7 +50,7 @@ const literal = (value: string | number | boolean): Schema.Json => ({
   "#literal": value,
 });
 
-const integer = Result.getOrThrow(Structural.type(BigInt));
+const integer = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
 
 /** The reason a program failed with, for comparison by structure. */
 const reason = (result: Built): Program.ProgramError.Construction["reason"] => {
@@ -140,7 +133,10 @@ const importedNominal = (shadow: boolean): Built =>
       $.let("Box", 1n);
     }
 
-    return Structural.tuple([imported(2n), Structural.list(imported, [])]);
+    return Expression.Structural.tuple([
+      imported(2n),
+      Expression.Structural.list(imported, []),
+    ]);
   });
 
 describe("program", () => {
@@ -703,7 +699,7 @@ describe("references", () => {
           return inner;
         },
       });
-      return Structural.tuple([conditional, inner]);
+      return Expression.Structural.tuple([conditional, inner]);
     });
     expect(reason(result)).toStrictEqual(stale("inner"));
   });
@@ -794,7 +790,7 @@ describe("references", () => {
     const type = Draft.program({}, ($) => {
       const alias = $.type("T", BigInt);
       $.let("T", 1n);
-      return Structural.list(alias, []);
+      return Expression.Structural.list(alias, []);
     });
     expect(syntax(type)).toStrictEqual(
       call(
@@ -814,7 +810,7 @@ describe("references", () => {
     const result = Draft.program({}, ($) => {
       const first = $.type("T", BigInt);
       $.type("T", String);
-      return Structural.list(first, []);
+      return Expression.Structural.list(first, []);
     });
     expect(reason(result)).toStrictEqual(stale("T"));
   });
@@ -841,7 +837,7 @@ describe("references", () => {
     const result = Draft.program({}, ($) => {
       const Old = $.newtype("Id", BigInt);
       $.newtype("Id", String);
-      return Structural.dict(String, Old, []);
+      return Expression.Structural.dict(String, Old, []);
     });
     expect(reason(result)).toStrictEqual(stale("Id"));
   });
@@ -878,13 +874,18 @@ describe("references", () => {
           return 1n;
         },
       });
-      return Structural.tuple([conditional, Structural.list(escaped, [])]);
+      return Expression.Structural.tuple([
+        conditional,
+        Expression.Structural.list(escaped, []),
+      ]);
     });
     Draft.program({}, ($) => {
       escaped = $.type("Local", BigInt);
       return $.literal(true);
     });
-    const other = Draft.program({}, () => Structural.list(escaped, []));
+    const other = Draft.program({}, () =>
+      Expression.Structural.list(escaped, []),
+    );
     expect(reason(branch)).toStrictEqual(stale("Inner"));
     expect(reason(other)).toStrictEqual(stale("Local"));
   });
@@ -901,7 +902,7 @@ describe("references", () => {
     const type = Draft.program({}, ($) => {
       const { Whole } = $.import(declarations, ["Whole"]);
       $.type("Whole", String);
-      return Structural.list(Whole, []);
+      return Expression.Structural.list(Whole, []);
     });
     expect(reason(type)).toStrictEqual(stale("Whole"));
 
@@ -909,7 +910,7 @@ describe("references", () => {
     const universes = Draft.program({}, ($) => {
       const { Whole } = $.import(declarations, ["Whole"]);
       $.let("Whole", 1n);
-      return Structural.list(Whole, []);
+      return Expression.Structural.list(Whole, []);
     });
     expect(Result.isSuccess(universes)).toBe(true);
   });
@@ -929,7 +930,7 @@ describe("references", () => {
           return 1n;
         },
       });
-      return Structural.tuple([conditional, escaped(1n)]);
+      return Expression.Structural.tuple([conditional, escaped(1n)]);
     });
     expect(reason(result)).toStrictEqual(stale("Whole"));
   });
@@ -1670,9 +1671,9 @@ describe("namespace", () => {
       const { Both } = $.prelude();
       expect(Both.name).toBe(child.values.name);
       expect(Both).toSatisfy(TypeExpression.isConstructor);
-      expect(Both(Result.getOrThrow(Structural.type(BigInt)))).toSatisfy(
-        TypeExpression.isExport,
-      );
+      expect(
+        Both(Result.getOrThrow(TypeExpression.Structural.type(BigInt))),
+      ).toSatisfy(TypeExpression.isExport);
       return Both.name;
     });
     expect(result).toSatisfy(Result.isSuccess);

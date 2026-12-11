@@ -1,7 +1,7 @@
 /**
  * HashQL programs and the builders that construct them.
  *
- * {@link program} wraps a root expression as a program. {@link compile} serializes a program to J-Expr JSON text. {@link Expression} builds the typed expressions. {@link TypeExpression} annotates type syntax with semantic descriptors. A builder that fails stores a {@link ProgramError.Construction} in its expression instead of throwing. {@link Program.Inputs} extracts the input requirements a program's caller must supply.
+ * {@link program} wraps a root expression as a program. {@link compile} serializes a program to J-Expr JSON text. {@link Expression} builds the typed expressions. {@link TypeExpression} annotates type syntax with semantic descriptors. {@link Structural} describes the record and tuple shorthand that expressions and type expressions share. A builder that fails stores a {@link ProgramError.Construction} in its expression instead of throwing. {@link Program.Inputs} extracts the input requirements a program's caller must supply.
  *
  * @stability beta
  * @since 0.1.0
@@ -98,6 +98,6 @@ export * as Expression from "./Expression.js";
 export type * as Inputs from "./Inputs.js";
 export * as Operators from "./Operators.js";
 export * as Query from "./Query.js";
-export * as Structural from "./Structural.js";
+export type * as Structural from "./Structural.js";
 export * as ProgramError from "./ProgramError.js";
 export * as TypeExpression from "./TypeExpression.js";

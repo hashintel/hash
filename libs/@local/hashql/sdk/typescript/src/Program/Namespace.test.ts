@@ -11,7 +11,6 @@ import * as JExpr from "../JExpr/index.js";
 import * as Expression from "./Expression.js";
 import * as Module from "./Module.js";
 import * as Namespace from "./Namespace.js";
-import * as Structural from "./Structural.js";
 import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
@@ -76,9 +75,11 @@ describe("namespace", () => {
     expect(joined).toSatisfy(TypeExpression.isConstructor);
     expect(joined).toSatisfy(Expression.isExpression);
     expect(joined).toSatisfy(Module.isModule);
-    expect(typeSyntax(joined(Result.getOrThrow(Structural.type(BigInt))))).toBe(
-      "::source::Both<::kernel::type::Integer>",
-    );
+    expect(
+      typeSyntax(
+        joined(Result.getOrThrow(TypeExpression.Structural.type(BigInt))),
+      ),
+    ).toBe("::source::Both<::kernel::type::Integer>");
     expect(valueSyntax(joined(1n))).toStrictEqual([
       "::source::Both",
       { "#literal": { _tag: "Integer", value: "1" } },
@@ -106,11 +107,13 @@ describe("namespace", () => {
     );
     const typeOnly = Namespace.combine(child, fromSyntax);
     const valueOnly = Namespace.combine(
-      Result.getOrThrow(Structural.type(BigInt)),
+      Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
       deferred,
     );
     const integer = Result.getOrThrow(
-      TypeExpression.toType(Result.getOrThrow(Structural.type(BigInt))),
+      TypeExpression.toType(
+        Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
+      ),
     );
     expect(typeSyntax(typeOnly(integer))).toBe(
       "::source::List<::kernel::type::Integer>",
@@ -151,9 +154,11 @@ describe("namespace", () => {
     expect.hasAssertions();
     const joined = Namespace.flatten(source).Both;
     const moved = Result.getOrThrow(relocate(joined, path("local")));
-    expect(typeSyntax(moved(Result.getOrThrow(Structural.type(String))))).toBe(
-      "local<::kernel::type::String>",
-    );
+    expect(
+      typeSyntax(
+        moved(Result.getOrThrow(TypeExpression.Structural.type(String))),
+      ),
+    ).toBe("local<::kernel::type::String>");
     expect(valueSyntax(moved(1n))).toStrictEqual([
       "local",
       { "#literal": { _tag: "Integer", value: "1" } },
@@ -166,9 +171,11 @@ describe("namespace", () => {
     const joined = Namespace.flatten(source).Both;
     const moved = Result.getOrThrow(relocate(joined, path("local")));
     const twice = Result.getOrThrow(relocate(moved, path("again")));
-    expect(typeSyntax(twice(Result.getOrThrow(Structural.type(BigInt))))).toBe(
-      "again<::kernel::type::Integer>",
-    );
+    expect(
+      typeSyntax(
+        twice(Result.getOrThrow(TypeExpression.Structural.type(BigInt))),
+      ),
+    ).toBe("again<::kernel::type::Integer>");
     expect(valueSyntax(twice.count)).toBe("again::count");
     expect(valueSyntax(joined.count)).toBe("::child::count");
   });
@@ -197,7 +204,7 @@ describe("namespace", () => {
     const invalid = Expression.number(Infinity);
     const joined = Namespace.combine(
       invalid,
-      Result.getOrThrow(Structural.type(Number)),
+      Result.getOrThrow(TypeExpression.Structural.type(Number)),
     );
     const failure = Result.getOrThrow(Result.flip(Expression.toJExpr(invalid)));
     expect(Result.getOrThrow(Result.flip(Expression.toJExpr(joined)))).toBe(
@@ -210,7 +217,7 @@ describe("namespace", () => {
 
   test("repeated_constructor_adaptation", () => {
     expect.hasAssertions();
-    const constructor = Structural.constructor(
+    const constructor = TypeExpression.Structural.constructor(
       Result.getOrThrow(
         TypeExpression.constructor<List>(path("::source::List"), 1),
       ),
@@ -250,7 +257,7 @@ describe("namespace", () => {
 
   test("projection_collision", () => {
     expect.hasAssertions();
-    const value = Structural.value<
+    const value = Expression.Structural.value<
       Type.Struct<{
         readonly count: Type.PrimitiveString;
         readonly own: Type.PrimitiveBoolean;
@@ -258,7 +265,9 @@ describe("namespace", () => {
     >()({ count: "shadowed", own: true });
     const joined = Namespace.flatten({
       modules: { Both: child },
-      types: { Both: Result.getOrThrow(Structural.type(BigInt)) },
+      types: {
+        Both: Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
+      },
       values: { Both: value },
     }).Both;
     expect(joined.count).toBe(child.values.count);
@@ -290,7 +299,9 @@ describe("namespace", () => {
     expect.hasAssertions();
     const typeOnly = Namespace.flatten({
       modules: {},
-      types: { toString: Result.getOrThrow(Structural.type(BigInt)) },
+      types: {
+        toString: Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
+      },
       values: {},
     });
     expect(typeOnly.toString).toSatisfy(TypeExpression.isExport);
@@ -319,7 +330,9 @@ describe("namespace", () => {
 
   test("nonenumerable_names", () => {
     expect.hasAssertions();
-    const types = { Integer: Result.getOrThrow(Structural.type(BigInt)) };
+    const types = {
+      Integer: Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
+    };
     Object.defineProperty(types, "Integer", { enumerable: false });
     const flat = Namespace.flatten({ modules: {}, types, values: {} });
     expect(Object.keys(flat)).toStrictEqual([]);
@@ -330,7 +343,7 @@ describe("namespace", () => {
     const failed = Expression.number(Number.NaN);
     const joined = Namespace.combine(
       failed,
-      Result.getOrThrow(Structural.type(BigInt)),
+      Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
     );
     expect(relocate(joined, path("local"))).toMatchObject({ _tag: "Failure" });
   });
@@ -369,10 +382,10 @@ describe("namespace", () => {
   test("join_order", () => {
     expect.hasAssertions();
     const module = Namespace.modules(source).Both;
-    const value = Structural.value<
+    const value = Expression.Structural.value<
       Type.Struct<{ readonly count: Type.PrimitiveString }>
     >()({ count: "shadowed" });
-    const type = Result.getOrThrow(Structural.type(BigInt));
+    const type = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
     const joined = Namespace.combine(Namespace.combine(type, value), module);
     expect(typeSyntax(joined)).toBe("::kernel::type::Integer");
     expect(joined.count).toBe(child.values.count);

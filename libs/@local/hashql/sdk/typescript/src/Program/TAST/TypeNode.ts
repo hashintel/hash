@@ -46,10 +46,10 @@ export declare namespace TypeNode {
  * A node waiting for the syntax of its children waits on an array instead of the call stack, so memory rather than the stack limits how deep the type can nest.
  */
 export const compile = (node: TypeNode.Any): JExpr.Type.Type =>
-  fold(
-    node,
-    (node) => node.children,
-    // SAFETY: `fold` passes one syntax per child, in the order of `children`, which is the tuple `TypeNode.Of` gives `toType`.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fold fills the syntax one child at a time, so TypeScript cannot see that its length matches `children`
-    (node, syntax: readonly JExpr.Type.Type[]) => node.toType(syntax as never),
-  );
+  fold(node, {
+    children: (node) => node.children,
+    combine: (node, syntax: readonly JExpr.Type.Type[]) =>
+      // SAFETY: `fold` passes one syntax per child, in the order of `children`, which is the tuple `TypeNode.Of` gives `toType`.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fold fills the syntax one child at a time, so TypeScript cannot see that its length matches `children`
+      node.toType(syntax as never),
+  });
