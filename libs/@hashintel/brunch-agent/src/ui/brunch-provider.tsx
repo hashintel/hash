@@ -11,6 +11,7 @@ import {
 
 import { BrunchAssistantContext } from "./editor-api-plugin";
 import {
+  brunchSessionKeyOf,
   useBrunchAssistant,
   type BrunchAssistant,
 } from "./use-brunch-assistant";
@@ -40,27 +41,6 @@ const noAssistant: BrunchAssistant = {
   openAIVoiceConfig: undefined,
 };
 
-/**
- * What the provider tells sessions apart by: the open document, the actor,
- * the actor header and the endpoint. The session's client also depends on the
- * conversation its hook binds, which the provider can't see, so a change of
- * conversation alone keeps the key and its first commit still has the
- * previous conversation's assistant. The conversation can join the key once
- * its identity can be read during render.
- */
-const sessionKeyOf = (
-  session: Pick<
-    BrunchProviderSession,
-    "openDocument" | "actorKey" | "legacyActorHeader" | "chatEndpoint"
-  >,
-): string =>
-  JSON.stringify([
-    session.openDocument?.documentId ?? null,
-    session.actorKey,
-    session.legacyActorHeader ?? false,
-    session.chatEndpoint,
-  ]);
-
 /** What a session handed the provider, with the session it was run for. */
 interface BrunchPublished extends BrunchAssistant {
   readonly sessionKey: string;
@@ -79,7 +59,7 @@ const BrunchSession = memo(
     onChange: (published: BrunchPublished | null) => void;
   }) => {
     const { assistant, openAIVoiceConfig } = useBrunchAssistant(input);
-    const sessionKey = sessionKeyOf(input);
+    const sessionKey = brunchSessionKeyOf(input);
     useLayoutEffect(() => {
       onChange({ sessionKey, assistant, openAIVoiceConfig });
     }, [sessionKey, assistant, openAIVoiceConfig, onChange]);
@@ -156,9 +136,11 @@ export const BrunchProvider = ({
 
   const [published, setPublished] = useState<BrunchPublished | null>(null);
   // A publication counts only while its key matches the session's: a session
-  // with a new key publishes only in a layout effect after its first commit.
+  // with a new key publishes only in a layout effect after its first commit,
+  // and until then no consumer renders or runs an effect with the previous
+  // session's assistant, which the provider's tests check for each key input.
   const { assistant, openAIVoiceConfig } =
-    session !== null && published?.sessionKey === sessionKeyOf(session)
+    session !== null && published?.sessionKey === brunchSessionKeyOf(session)
       ? published
       : noAssistant;
   const host = useMemo(() => ({ assistant, show }), [assistant, show]);

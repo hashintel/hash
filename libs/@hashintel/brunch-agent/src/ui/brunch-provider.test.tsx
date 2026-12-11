@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { use, useLayoutEffect, type ReactNode } from "react";
+import { use, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -17,6 +17,7 @@ import {
 import { BrunchAssistantContext } from "./editor-api-plugin";
 
 import type { BrunchPanelConversationTracker } from "../client/brunch-panel-transport";
+import type { PetrinautAiAssistant } from "./chat/petrinaut";
 
 const flueClients = vi.hoisted(
   () => [] as { readonly fetch: typeof fetch | undefined }[],
@@ -361,6 +362,149 @@ describe("a new session on the same document and editor", () => {
     for (const { assistant } of afterCommits) {
       expect(assistant).not.toBe(previousAssistant);
     }
+  });
+
+  const otherPointer = (conversationId: string) => ({
+    conversationId,
+    start: () => {},
+    replace: () => {},
+  });
+
+  test.each<{
+    input: string;
+    change: (before: BrunchProviderSession) => BrunchProviderSession;
+  }>([
+    {
+      input: "document",
+      change: (before) => ({
+        ...before,
+        openDocument: {
+          documentId: "net-2",
+          editor: before.openDocument?.editor ?? null,
+        },
+      }),
+    },
+    {
+      input: "actor",
+      change: (before) => ({ ...before, actorKey: "other-owner" }),
+    },
+    {
+      input: "actor header",
+      change: (before) => ({ ...before, legacyActorHeader: true }),
+    },
+    {
+      input: "endpoint",
+      change: (before) => ({
+        ...before,
+        chatEndpoint: "/agents/petrinaut-next",
+      }),
+    },
+    {
+      input: "conversation",
+      change: (before) => ({
+        ...before,
+        conversationPointer: otherPointer("net-1:other"),
+      }),
+    },
+  ])(
+    "a different $input alone: no consumer renders or runs an effect with the previous assistant",
+    async ({ change }) => {
+      const handle = handleFor("net-1");
+      const before = sessionFor("net-1", handle);
+      const after = change(before);
+      const seen: {
+        session: BrunchProviderSession;
+        phase: "render" | "layout" | "passive";
+        assistant: unknown;
+      }[] = [];
+      /** Records what a consumer of the context sees in each phase of each commit. */
+      const PhaseProbe = ({ session }: { session: BrunchProviderSession }) => {
+        const assistant = use(BrunchAssistantContext)?.assistant;
+        seen.push({ session, phase: "render", assistant });
+        useLayoutEffect(() => {
+          seen.push({ session, phase: "layout", assistant });
+        });
+        useEffect(() => {
+          seen.push({ session, phase: "passive", assistant });
+        });
+        return null;
+      };
+      const withProbe = (session: BrunchProviderSession) => (
+        <ErrorTracker>
+          <BrunchProvider session={session}>
+            <BrunchContent handle={handle} />
+            <PhaseProbe session={session} />
+          </BrunchProvider>
+        </ErrorTracker>
+      );
+
+      const view = render(withProbe(before));
+      await waitFor(() => expect(seen.at(-1)?.assistant).toBeTruthy());
+      const previousAssistant = seen.at(-1)?.assistant;
+
+      view.rerender(withProbe(after));
+      await waitFor(() => {
+        const latest = seen.at(-1);
+        expect(latest?.session).toBe(after);
+        expect(latest?.assistant).toBeTruthy();
+        expect(latest?.assistant).not.toBe(previousAssistant);
+      });
+
+      expect(
+        seen
+          .filter(
+            ({ session, assistant }) =>
+              session === after && assistant === previousAssistant,
+          )
+          .map(({ phase }) => phase),
+      ).toEqual([]);
+    },
+  );
+
+  test("a fresh conversation after Clear: no consumer renders or runs an effect with the previous assistant", async () => {
+    const handle = handleFor("net-1");
+    const session = sessionFor("net-1", handle);
+    const seen: {
+      cleared: boolean;
+      assistant: PetrinautAiAssistant | null | undefined;
+    }[] = [];
+    let cleared = false;
+    const PhaseProbe = () => {
+      const assistant = use(BrunchAssistantContext)?.assistant;
+      seen.push({ cleared, assistant });
+      useLayoutEffect(() => {
+        seen.push({ cleared, assistant });
+      });
+      useEffect(() => {
+        seen.push({ cleared, assistant });
+      });
+      return null;
+    };
+    render(
+      <ErrorTracker>
+        <BrunchProvider session={session}>
+          <BrunchContent handle={handle} />
+          <PhaseProbe />
+        </BrunchProvider>
+      </ErrorTracker>,
+    );
+    await waitFor(() => expect(seen.at(-1)?.assistant).toBeTruthy());
+    const previousAssistant = seen.at(-1)?.assistant;
+
+    act(() => {
+      cleared = true;
+      previousAssistant?.onClearMessages?.();
+    });
+    await waitFor(() => {
+      expect(seen.at(-1)?.assistant).toBeTruthy();
+      expect(seen.at(-1)?.assistant).not.toBe(previousAssistant);
+    });
+
+    expect(
+      seen.filter(
+        (entry) => entry.cleared && entry.assistant === previousAssistant,
+      ),
+    ).toEqual([]);
   });
 
   test("a different endpoint gets none of the previous endpoint's assistant or Voice", async () => {
