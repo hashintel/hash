@@ -1,4 +1,5 @@
 import { getToolName, isDataUIPart, isToolUIPart } from "ai";
+import { parsePartialJsonObject } from "assistant-stream/utils";
 
 import { browserToolEnvelopeOf } from "../../client-tools/browser-tool-result";
 
@@ -26,6 +27,7 @@ type MessageStatus = NonNullable<ThreadMessageLike["status"]>;
 type ToolPart = Extract<ConversationMessagePart, { toolCallId: string }>;
 type FilePart = Extract<ConversationMessagePart, { type: "file" }>;
 type DataPart = Extract<ConversationMessagePart, { type: `data-${string}` }>;
+type ReasoningPart = Extract<ConversationMessagePart, { type: "reasoning" }>;
 
 /**
  * Whether a tool-call part waits on the person's answer, as assistant-ui's core
@@ -159,6 +161,34 @@ const resultOf = (output: unknown) => {
     : { result: envelope.output, artifact: envelope.metadata };
 };
 
+/**
+ * A call's arguments, marked complete once the AI SDK says its input is
+ * available, so `useToolArgsStatus` can tell a finished input from one still
+ * being written while the call runs.
+ */
+const argsOf = (part: ToolPart): JsonObject => {
+  const input = (part.input ?? {}) as JsonObject;
+  return part.state === "input-streaming"
+    ? input
+    : (parsePartialJsonObject(JSON.stringify(input)) ?? input);
+};
+
+/** The times Brunch's server stamps on a reasoning part, as assistant-ui's timing. */
+const reasoningTimingOf = (part: ReasoningPart) => {
+  const stamps = part.providerMetadata?.petrinaut;
+  const startedAt = stamps?.startedAt;
+  if (typeof startedAt !== "number") {
+    return {};
+  }
+  const finishedAt = stamps?.finishedAt;
+  return {
+    timing:
+      typeof finishedAt === "number"
+        ? { startedAt, completedAt: finishedAt }
+        : { startedAt },
+  };
+};
+
 const filePartOf = (part: FilePart) => ({
   type: "file" as const,
   data: part.url,
@@ -195,11 +225,17 @@ const toAssistantThreadPart = (
 ): ThreadPart | undefined => {
   switch (part.type) {
     case "text":
+      return {
+        type: part.type,
+        text: part.text,
+        status: textStatusOf(isLast, messageStatus),
+      };
     case "reasoning":
       return {
         type: part.type,
         text: part.text,
         status: textStatusOf(isLast, messageStatus),
+        ...reasoningTimingOf(part),
       };
     case "source-url":
       return {
@@ -229,7 +265,6 @@ const toAssistantThreadPart = (
   if (!isToolUIPart(part)) {
     return undefined;
   }
-  const args = (part.input ?? {}) as JsonObject;
   const approval = approvalOf(message, part, calls[part.toolCallId]);
   return {
     type: "tool-call",
@@ -237,7 +272,7 @@ const toAssistantThreadPart = (
     toolName: getToolName(part),
     // The AI SDK parts carry no raw input text while input streams, so
     // assistant-ui derives `argsText` from `args`.
-    args,
+    args: argsOf(part),
     ...settlementOf(part),
     ...(approval === undefined ? {} : { approval }),
   };

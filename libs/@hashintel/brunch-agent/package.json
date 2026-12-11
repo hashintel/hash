@@ -64,6 +64,7 @@
     "@hashintel/petrinaut-core": "workspace:*",
     "@local/flue-aisdk-transport": "workspace:*",
     "ai": "6.0.286",
+    "assistant-stream": "0.3.59",
     "md-pen": "1.2.0",
     "react-icons": "5.5.0",
     "react-markdown": "10.1.0",

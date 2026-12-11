@@ -1,4 +1,8 @@
 import { fromThreadMessageLike } from "@assistant-ui/react";
+import {
+  getPartialJsonObjectMeta,
+  parsePartialJsonObject,
+} from "assistant-stream/utils";
 import { describe, expect, test } from "vitest";
 
 import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
@@ -42,6 +46,10 @@ const toolPart = {
   state: "input-available",
   input: { title: "Net" },
 } as const satisfies ConversationAssistantMessage["parts"][number];
+
+/** Arguments as the converter gives them once the input is available: marked complete. */
+const completeArgs = (args: Record<string, unknown>) =>
+  parsePartialJsonObject(JSON.stringify(args));
 
 const only = (view: ConversationView) => {
   const [message] = toThreadMessages(view);
@@ -335,6 +343,32 @@ describe("the positional rule", () => {
 });
 
 describe("tool calls", () => {
+  test("marks a call's arguments complete once its input is available, and not while it streams", () => {
+    const stateOf = (part: ConversationAssistantMessage["parts"][number]) => {
+      const [call] = only(
+        viewOf([assistant({ type: "running" }, [part])]),
+      ).content;
+      if (call?.type !== "tool-call" || call.args === undefined) {
+        throw new Error("expected a tool call with arguments");
+      }
+      return getPartialJsonObjectMeta(call.args)?.state;
+    };
+    expect(
+      stateOf({ ...toolPart, state: "input-streaming", input: { title: "N" } }),
+    ).toBeUndefined();
+    expect(stateOf(toolPart)).toBe("complete");
+    expect(
+      stateOf({
+        ...toolPart,
+        state: "output-available",
+        output: { applied: false, reason: "declined" },
+      }),
+    ).toBe("complete");
+    expect(
+      stateOf({ ...toolPart, state: "output-error", errorText: "boom" }),
+    ).toBe("complete");
+  });
+
   test("offers allow-always only where the view does", () => {
     const approvalOf = (
       options: ("allow-once" | "allow-always" | "reject-once")[],
@@ -391,7 +425,7 @@ describe("tool calls", () => {
       type: "tool-call",
       toolCallId: "t1",
       toolName: "setNetTitle",
-      args: { title: "Net" },
+      args: completeArgs({ title: "Net" }),
       result: { applied: false, reason: "declined" },
     });
     expect(content[1]).toMatchObject({ result: "boom", isError: true });
@@ -423,7 +457,7 @@ describe("tool calls", () => {
       type: "tool-call",
       toolCallId: "t1",
       toolName: "setNetTitle",
-      args: { title: "Net" },
+      args: completeArgs({ title: "Net" }),
       result: "no",
       isError: true,
       approval: { id: "ap1", approved: false, reason: "no" },
@@ -454,7 +488,7 @@ describe("tool calls", () => {
       type: "tool-call",
       toolCallId: "t1",
       toolName: "readNet",
-      args: {},
+      args: completeArgs({}),
     };
 
     test.for([
@@ -725,6 +759,44 @@ describe("approvals", () => {
   });
 });
 
+describe("reasoning timing", () => {
+  const reasoningWith = (petrinaut?: Record<string, number>) =>
+    only(
+      viewOf([
+        assistant({ type: "complete" }, [
+          {
+            type: "reasoning",
+            text: "Thinking",
+            state: "done",
+            ...(petrinaut === undefined
+              ? {}
+              : { providerMetadata: { petrinaut } }),
+          },
+        ]),
+      ]),
+    ).content[0];
+
+  test("carries the stamps a reasoning part was recorded with", () => {
+    expect(reasoningWith({ startedAt: 1_000, finishedAt: 4_000 })).toEqual({
+      type: "reasoning",
+      text: "Thinking",
+      status: { type: "complete" },
+      timing: { startedAt: 1_000, completedAt: 4_000 },
+    });
+  });
+
+  test("has only a start while the reasoning has not finished", () => {
+    const part = reasoningWith({ startedAt: 1_000 });
+    expect(part).toMatchObject({ timing: { startedAt: 1_000 } });
+    expect(part).not.toHaveProperty("timing.completedAt");
+  });
+
+  test("has no timing in history recorded without stamps", () => {
+    expect(reasoningWith()).not.toHaveProperty("timing");
+    expect(reasoningWith({ finishedAt: 4_000 })).not.toHaveProperty("timing");
+  });
+});
+
 describe("caching", () => {
   test("reuses a message until it or its calls change", () => {
     const message = assistant({ type: "running" }, [toolPart]);
@@ -817,7 +889,7 @@ describe("a recorded browser result, from reopened history to the thread and the
       type: "tool-call",
       toolCallId: "t1",
       toolName: "getNetCompilationErrors",
-      args: {},
+      args: completeArgs({}),
       result: text,
       artifact: metadata,
     });
