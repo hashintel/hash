@@ -45,7 +45,6 @@ type VaultLoginResult = {
 
 type RenewableToken = {
   clientToken: string;
-  /** When the token's lease ends, in milliseconds since the Unix epoch */
   leaseExpiresAtMs: number;
   renewable: boolean;
 };
