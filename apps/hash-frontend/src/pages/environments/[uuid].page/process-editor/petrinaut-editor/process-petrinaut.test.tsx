@@ -1,17 +1,13 @@
 // @vitest-environment jsdom
 
-import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import path from "node:path";
-
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { createContext, use, useEffect, useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ErrorTrackerContext } from "@hashintel/petrinaut";
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
+import pyodideBundle from "@local/petrinaut-optimizer-core/pyodide-bundle.json";
 
-import { hostedPyodideDirectory } from "../../../../../../scripts/hosted-pyodide-directory";
 import { ProcessPetrinaut } from "./process-petrinaut";
 
 import type { EntityId } from "@blockprotocol/type-system";
@@ -386,29 +382,13 @@ test("the editor gets the in-browser optimizer, the same one on every render", a
   }
 });
 
-test("the optimizer loads Pyodide from the directory the staging script fills, on this origin", async () => {
-  // The staging script's inputs, read where it reads them.
-  const packageRoot = path.resolve(import.meta.dirname, "../../../../../..");
-  const require = createRequire(path.join(packageRoot, "package.json"));
-  const readJson = async (file: string): Promise<unknown> =>
-    JSON.parse(await readFile(file, "utf8"));
-  const [runtimeLock, npmPackage] = (await Promise.all([
-    readJson(
-      path.resolve(
-        packageRoot,
-        "../../libs/@local/petrinaut-optimizer-core/python/runtime-lock.json",
-      ),
-    ),
-    readJson(require.resolve("pyodide/package.json")),
-  ])) as [{ packages: Record<string, string> }, { version: string }];
-  const directory = hostedPyodideDirectory({
-    pyodideVersion: npmPackage.version,
-    packages: runtimeLock.packages,
-  });
-
+test("the optimizer loads Pyodide from the directory the copy step fills, on this origin", () => {
+  // The copy step reads the directory's name from the same file.
   expect(optimizationOptions).toEqual([
     {
-      pyodide: { indexURL: `${window.location.origin}/pyodide/${directory}/` },
+      pyodide: {
+        indexURL: `${window.location.origin}/pyodide/${pyodideBundle.directory}/`,
+      },
     },
   ]);
 });

@@ -27,7 +27,8 @@ const withoutLibraryOnlyPlugins = (plugins: PluginOption[]): PluginOption[] =>
 const config: StorybookConfig = {
   stories: ["../src/**/*.stories.@(ts|tsx)"],
   framework: "@storybook/react-vite",
-  staticDirs: ["../public"],
+  // `build:pyodide` copies the optimizer's Pyodide bundle to `.build/pyodide`.
+  staticDirs: ["../public", { from: "../.build/pyodide", to: "/pyodide" }],
   // No story shows a props table, and docgen parses every module for one.
   typescript: { reactDocgen: false },
   viteFinal: (viteConfig) => ({

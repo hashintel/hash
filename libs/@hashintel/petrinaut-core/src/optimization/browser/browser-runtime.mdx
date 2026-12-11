@@ -16,7 +16,7 @@ its parameter sweep.
 An optimization needs an Optuna study that suggests parameter values and a
 simulator that scores them. The browser has both: Optuna runs under Pyodide,
 and the editor's experiments backend simulates. This layer is the adapter
-between them. `createBrowserOptimization()` returns a
+between them. `createBrowserOptimization({ pyodide: { indexURL } })` returns a
 `PetrinautConnectedOptimization`, a source the
 [optimizations provider](layer:react.optimizations) `connect`s with a channel
 to obtain a `PetrinautConnectedOptimizationCapability`. The capability
@@ -59,8 +59,15 @@ runs.
    Runs execute one at a time: a run created while another runs waits in the
    capability's queue.
 3. **Worker → Optuna.** On first use the worker loads Pyodide from
-   `pyodide.indexURL` (jsDelivr, at the version pinned in
-   `runtime-lock.json`), installs the pinned packages with micropip, writes
+   `pyodide.indexURL`, which the host serves from its own origin: a copy of
+   the optimizer's Pyodide bundle, built by
+   [optimizer-core](layer:optimizer-core) with Pyodide's runtime, the wheels
+   the optimizer needs and a `pyodide-lock.json` that lists them. It loads the
+   packages `runtime-lock.json` names with `pyodide.loadPackage`, which takes
+   each wheel from that lock and, in a browser, checks it against the lock's
+   sha256. `loadPackage` does not throw when a package fails to load, so the
+   worker compares what loaded with what it asked for and fails to start,
+   naming the missing packages. It then writes
    the [optimizer-core](layer:optimizer-core) sources into Pyodide's
    filesystem and imports `pyodide_entry`.
    `create_browser_study(description, parallelism)` builds the study once per
@@ -144,7 +151,7 @@ run, drops every study and terminates the worker.
   suggestion, ask/tell, trial state and the best-so-far. It sees flat
   descriptors and scalar objectives, and it checks its own trial cap
   (`handle.requested` against `MAX_STUDY_TRIALS`).
-- **The worker** owns Pyodide (loading, package installation, marshalling
+- **The worker** owns Pyodide (loading, package loading, marshalling
   proxies to plain objects) and pairs each `evaluate` request with its reply
   by request id. It owns trial numbering: Optuna numbers trials densely in ask
   order and every ask leads to one evaluate call, so the count of evaluate

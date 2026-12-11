@@ -13,6 +13,8 @@ loads, and a `pyodide-lock.json` from which `pyodide.loadPackage` loads them:
 2. pyodide-lock's `UvPipCompile` adds Optuna and colorlog to npm `pyodide`'s lock, resolving
    with uv against the downloaded wheels only.
 
+It lists the bundle's files in `pyodide-bundle-files.json`.
+
 With `--compile`, it regenerates `pyodide-requirements.txt` with `uv pip compile` instead.
 """
 
@@ -30,6 +32,9 @@ package_root = Path(__file__).resolve().parent.parent
 runtime_lock_path = package_root.parent / "python" / "runtime-lock.json"
 requirements_path = package_root / "pyodide-requirements.txt"
 bundle_path = package_root / "pyodide-bundle"
+# The bundle's files, which hosts copy by name: a Turbo cache hit restores the bundle
+# over a directory without removing files a previous build left there.
+bundle_files_path = package_root / "pyodide-bundle-files.json"
 
 # Optuna declares these for its database storage, which the in-memory study never imports.
 excluded_packages = ["alembic", "sqlalchemy"]
@@ -190,6 +195,11 @@ def build_bundle(runtime_lock: dict, npm_root: Path, npm_lock: dict) -> None:
             uv_path=Path(executable("uv")),
             extra_uv_args=["--offline"],
         ).update()
+
+    bundle_files_path.write_text(
+        json.dumps(sorted(file.name for file in bundle_path.iterdir()), indent=2) + "\n",
+        encoding="utf-8",
+    )
 
 
 def main() -> None:

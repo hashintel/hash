@@ -8,7 +8,7 @@
   "scripts": {
     "build": "next build",
     "build:docker": "docker buildx build --tag hash-frontend --file docker/Dockerfile ../../ --load --build-arg FRONTEND_URL=\"$FRONTEND_URL\" --build-arg API_ORIGIN=\"$API_ORIGIN\"",
-    "build:pyodide": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/stage-pyodide.ts",
+    "build:pyodide": "copy-pyodide-bundle public/pyodide",
     "codegen": "rimraf './src/**/*.gen.*'; graphql-codegen --config codegen.config.ts && panda cssgen --outfile ./src/pages/ds-components-styles.gen.css && next typegen",
     "dev": "next dev",
     "fix:eslint": "eslint --fix .",
@@ -129,7 +129,6 @@
     "prosemirror-tables": "1.8.5",
     "prosemirror-transform": "1.12.2",
     "prosemirror-view": "1.42.6",
-    "pyodide": "314.0.6",
     "react": "19.2.6",
     "react-beautiful-dnd": "13.1.1",
     "react-dom": "19.2.6",

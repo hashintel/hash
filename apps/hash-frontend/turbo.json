@@ -13,24 +13,16 @@
         "@hashintel/petrinaut#build"
       ]
     },
-    // Stages Pyodide into `public/pyodide/`. The staged bytes are decided by the
-    // script and its modules, its pinned PyPI wheels, the npm `pyodide` version
-    // (the package's `package.json` and lockfile entry, which Turbo always
-    // hashes) and the optimizer's runtime lock, so those are its inputs (Turbo
-    // also hashes the repository's global dependencies). The staged files are
-    // the outputs, so a cache hit restores them without fetching from jsDelivr
-    // or PyPI, and a cached `build`, whose outputs don't include them, still
-    // finds them in place.
+    // Copies the optimizer's Pyodide bundle into `public/pyodide/`, replacing
+    // what is there. Its hash follows the bundle task's, so a changed bundle
+    // misses this cache too, and a cached `build`, whose outputs don't include
+    // the copy, still finds it in place.
     "build:pyodide": {
-      "inputs": [
-        "scripts/stage-pyodide.ts",
-        "scripts/stage-pyodide/**",
-        "!scripts/stage-pyodide/**/*.test.ts",
-        "scripts/hosted-pyodide-directory.ts",
-        "scripts/pyodide-wheels.json",
-        "package.json",
-        "$TURBO_ROOT$/libs/@local/petrinaut-optimizer-core/python/runtime-lock.json"
+      "dependsOn": [
+        "@local/petrinaut-optimizer-core#build",
+        "@local/petrinaut-optimizer-core#build:pyodide"
       ],
+      "inputs": ["package.json"],
       "outputs": ["public/pyodide/**"]
     },
     "build": {

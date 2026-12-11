@@ -2,7 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": ["codegen", "examples:generate", "^build"],
+      "dependsOn": ["codegen", "examples:generate", "^build", "build:pyodide"],
       "outputs": ["dist/**"],
       // `vite.config.ts` inlines these into the bundle through `define`, so a
       // cached `dist` from one environment must never be restored for another.
@@ -16,11 +16,21 @@
       ],
       "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },
+    // Copies the optimizer's Pyodide bundle into `public/pyodide/`, replacing
+    // what is there; Vite serves it in dev and copies it into `dist/`.
+    "build:pyodide": {
+      "dependsOn": [
+        "@local/petrinaut-optimizer-core#build",
+        "@local/petrinaut-optimizer-core#build:pyodide"
+      ],
+      "inputs": ["package.json"],
+      "outputs": ["public/pyodide/**"]
+    },
     "codegen": {
       "outputs": ["src/routeTree.gen.ts"]
     },
     "dev": {
-      "dependsOn": ["codegen", "examples:generate", "^build"],
+      "dependsOn": ["codegen", "examples:generate", "^build", "build:pyodide"],
       "passThroughEnv": ["PORT", "VITE_PETRINAUT_DEFAULT_ASSISTANT"]
     },
     "examples:generate": {

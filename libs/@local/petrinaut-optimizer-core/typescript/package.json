@@ -4,6 +4,9 @@
   "private": true,
   "description": "Python optimizer sources and runtime configuration for the Petrinaut browser bundle",
   "license": "(MIT OR Apache-2.0)",
+  "bin": {
+    "copy-pyodide-bundle": "./scripts/copy-pyodide-bundle.mjs"
+  },
   "files": [
     "dist"
   ],
@@ -11,6 +14,7 @@
   "exports": {
     "./python/*": "./dist/python/*",
     "./runtime-lock.json": "./dist/runtime-lock.json",
+    "./pyodide-bundle.json": "./dist/pyodide-bundle.json",
     "./pyodide-bundle/*": "./pyodide-bundle/*",
     "./package.json": "./package.json"
   },

@@ -3,8 +3,6 @@
   "compilerOptions": {
     "checkJs": true,
     "target": "ES2021",
-    // The Node-run scripts import `.ts` files under `--experimental-strip-types`.
-    "allowImportingTsExtensions": true,
     "types": ["gapi", "google.accounts", "google.picker"],
     // Implicit returns remain across src, and in the @hashintel/design-system and
     // @hashintel/type-editor sources this program checks (TS7030).

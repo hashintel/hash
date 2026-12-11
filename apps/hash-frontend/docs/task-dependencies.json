@@ -138,7 +138,10 @@
       ]
     },
     "build:pyodide": {
-      "dependsOn": [],
+      "dependsOn": [
+        "@local/petrinaut-optimizer-core#build",
+        "@local/petrinaut-optimizer-core#build:pyodide"
+      ],
       "affectedBy": [
         "petrinaut-optimizer-core"
       ]

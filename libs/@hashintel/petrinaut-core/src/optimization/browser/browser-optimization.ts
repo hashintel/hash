@@ -12,8 +12,8 @@ import {
   resolveTrialScenarioParameterValues,
 } from "../index";
 import {
-  defaultOptimizerPyodideConfig,
   type OptimizerPyodideConfig,
+  optimizerPyodidePackages,
 } from "./pyodide-config";
 import { optimizerPythonSources } from "./python-sources";
 import {
@@ -48,7 +48,14 @@ import type {
 } from "./messages";
 
 export type CreateBrowserOptimizationOptions = {
-  pyodide?: Partial<OptimizerPyodideConfig>;
+  pyodide: {
+    /**
+     * The absolute URL, ending in `/`, of a served copy of the optimizer's
+     * Pyodide bundle: Pyodide and every package the optimizer loads come
+     * from it.
+     */
+    indexURL: string;
+  };
   createWorker?: () => OptimizerWorkerLike;
 };
 
@@ -561,13 +568,16 @@ const connectBrowserOptimization = (options: {
 };
 
 export const createBrowserOptimization = (
-  options: CreateBrowserOptimizationOptions = {},
+  options: CreateBrowserOptimizationOptions,
 ): PetrinautConnectedOptimization => ({
   kind: "connected",
   connect: (channel) =>
     connectBrowserOptimization({
       channel,
-      pyodide: { ...defaultOptimizerPyodideConfig(), ...options.pyodide },
+      pyodide: {
+        indexURL: options.pyodide.indexURL,
+        packages: optimizerPyodidePackages,
+      },
       createWorker: options.createWorker ?? createOptimizerWorker,
     }),
 });

@@ -1,16 +1,14 @@
 /**
- * Runs the real Optuna study under Pyodide in Node. The Pyodide runtime comes
- * from the `pyodide` devDependency; its packages and the PyPI wheels download
- * from the CDN on the first run (Pyodide caches the distribution packages
- * next to the runtime). When `CI` is set and that download fails, the tests
- * skip instead of failing, so an offline CI runner does not turn a network
- * outage into a red build. Every other load failure, a Python syntax or
- * import error included, fails the suite.
+ * Runs the real Optuna study under Pyodide in Node, loading Pyodide's packages
+ * through the runner's own load path from the optimizer's built Pyodide bundle
+ * (`@local/petrinaut-optimizer-core#build:pyodide`, a dependency of this
+ * package's `test:unit`), so nothing downloads. Node reads the bundle's files
+ * without the integrity check a browser applies.
  */
 import { loadPyodide } from "pyodide";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { defaultOptimizerPyodideConfig } from "../pyodide-config";
+import { optimizerPyodidePackages } from "../pyodide-config";
 import { optimizerPythonSources } from "../python-sources";
 import {
   createOptimizerStudyRunner,
@@ -25,22 +23,13 @@ import type {
 } from "../../index";
 import type { OptimizerTrialPayload } from "../messages";
 
-declare const process: {
-  readonly env: Readonly<Record<string, string | undefined>>;
-};
+declare const process: { cwd(): string };
 declare const setTimeout: (handler: () => void, timeout?: number) => unknown;
 
 const loadTimeout = 180_000;
-const runningInCi = (process.env.CI ?? "") !== "";
 
-const downloadFailurePattern =
-  /fetch|network|request failed|ENOTFOUND|ECONN|EAI_AGAIN|timed out|Can't fetch/i;
-
-const isDownloadFailure = (error: unknown): boolean =>
-  error instanceof Error &&
-  (downloadFailurePattern.test(error.message) ||
-    (error.cause instanceof Error &&
-      downloadFailurePattern.test(error.cause.message)));
+/** Vitest runs in this package's directory. */
+const bundleDirectory = `${process.cwd()}/../../@local/petrinaut-optimizer-core/typescript/pyodide-bundle/`;
 
 const description: PetrinautOptimizationDescribeResult = {
   direction: "minimize",
@@ -121,7 +110,6 @@ const recorder = (options?: {
 };
 
 let runner: OptimizerStudyRunner;
-let loadFailure: string | null = null;
 const startedStudies: string[] = [];
 
 /** Starts a study and remembers it, so the suite releases every study it kept. */
@@ -134,38 +122,21 @@ const startStudy = (
 
 beforeAll(async () => {
   runner = createOptimizerStudyRunner({
-    // The runtime itself comes from node_modules; only the packages download.
-    loadPyodide: () => loadPyodide(),
-    config: defaultOptimizerPyodideConfig(),
+    loadPyodide: (options) => loadPyodide(options),
+    config: { indexURL: bundleDirectory, packages: optimizerPyodidePackages },
     pythonSources: optimizerPythonSources,
   });
-  try {
-    await runner.ready;
-  } catch (error) {
-    if (!runningInCi || !isDownloadFailure(error)) {
-      throw error;
-    }
-    loadFailure = error instanceof Error ? error.message : String(error);
-  }
+  await runner.ready;
 }, loadTimeout);
 
 afterAll(async () => {
-  if (loadFailure === null) {
-    await Promise.all(startedStudies.map((runId) => runner.release(runId)));
-  }
+  await Promise.all(startedStudies.map((runId) => runner.release(runId)));
 });
-
-const skipWhenOffline = (skip: (note?: string) => never): void => {
-  if (loadFailure !== null) {
-    skip(`Pyodide packages could not be downloaded in CI: ${loadFailure}`);
-  }
-};
 
 describe("createOptimizerStudyRunner", () => {
   test(
     "drives a seeded TPE study through the host evaluate callback",
-    async ({ skip }) => {
-      skipWhenOffline(skip);
+    async () => {
       const run = recorder({
         evaluate: async (trial, suggestedValues) =>
           trial === 3
@@ -243,8 +214,7 @@ describe("createOptimizerStudyRunner", () => {
 
   test(
     "continues a study on the same sampler history, numbering onwards",
-    async ({ skip }) => {
-      skipWhenOffline(skip);
+    async () => {
       const split = async (runId: string) => {
         const first = recorder();
         await startStudy({
@@ -286,8 +256,7 @@ describe("createOptimizerStudyRunner", () => {
 
   test(
     "stops early once the host reports cancellation and resumes from the trials told",
-    async ({ skip }) => {
-      skipWhenOffline(skip);
+    async () => {
       const run = recorder({ isCancelled: () => run.trialNumbers.length >= 5 });
 
       const stopped = await startStudy({
@@ -331,8 +300,7 @@ describe("createOptimizerStudyRunner", () => {
 
   test(
     "keeps up to the parallelism in flight and tells outcomes as they settle",
-    async ({ skip }) => {
-      skipWhenOffline(skip);
+    async () => {
       let inFlight = 0;
       let mostInFlight = 0;
       const run = recorder({
@@ -376,8 +344,7 @@ describe("createOptimizerStudyRunner", () => {
 
   test(
     "drops a released study, and one whose segment failed",
-    async ({ skip }) => {
-      skipWhenOffline(skip);
+    async () => {
       await startStudy({
         runId: "released",
         description: withTrials(2),
