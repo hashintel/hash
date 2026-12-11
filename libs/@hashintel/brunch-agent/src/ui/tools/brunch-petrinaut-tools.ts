@@ -443,6 +443,15 @@ export const createCanonicalPetrinautHostTools = (
     forgetModelChange: (): void => {
       modelBuiltNet = undefined;
     },
+    /**
+     * Drops the revisions kept for a call once it has settled, so they don't
+     * pile up over a long session. Its recorded result stays.
+     */
+    forgetCall: (toolCallId: string): void => {
+      before.delete(toolCallId);
+      wholeNetBefore.delete(toolCallId);
+      emptyBefore.delete(toolCallId);
+    },
     mapClientToolInput: ({
       input: rawInput,
       toolCallId,

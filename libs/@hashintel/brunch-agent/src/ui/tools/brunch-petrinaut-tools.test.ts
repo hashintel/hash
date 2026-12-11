@@ -366,6 +366,8 @@ describe("whether the model built the net from empty, with nothing else since", 
     });
     const output = tool("addPlace").execute(params(added, toolCallId));
     adapter.clientToolResultMetadataFor(toolCallId, output);
+    // As the page does once the call settles.
+    adapter.forgetCall(toolCallId);
   };
   const moveQueue = (
     { instance }: ReturnType<typeof setup>,
@@ -389,7 +391,12 @@ describe("whether the model built the net from empty, with nothing else since", 
       input: { askUserFirst: false },
     });
     layout();
-    return net.adapter.clientToolResultMetadataFor(toolCallId, output);
+    const metadata = net.adapter.clientToolResultMetadataFor(
+      toolCallId,
+      output,
+    );
+    net.adapter.forgetCall(toolCallId);
+    return metadata;
   };
   const waiting = { ...place, id: "waiting", name: "Waiting" };
   /**

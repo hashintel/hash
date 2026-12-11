@@ -727,6 +727,8 @@ export const useBrunchAssistant = ({
             prepareInput: (call) => {
               canonicalHostTools?.mapClientToolInput(call);
             },
+            forgetCall: (toolCallId) =>
+              canonicalHostTools?.forgetCall(toolCallId),
             admit: createBrunchMutationAdmission({
               approval: mutationApproval.coordinator,
               readDefinition: () => editor?.handle.doc(),
