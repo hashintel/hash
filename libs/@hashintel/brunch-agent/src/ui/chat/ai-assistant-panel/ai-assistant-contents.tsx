@@ -1,9 +1,14 @@
 import {
+  AuiIf,
+  ThreadPrimitive,
+  useAui,
+  useAuiState,
+} from "@assistant-ui/react";
+import {
   type ReactNode,
+  type RefObject,
   useEffect,
-  useEffectEvent,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -12,29 +17,21 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
-import { AiVoiceModeIcon } from "../ai-voice-mode-button";
-import {
-  useVoiceSessionErrorMessage,
-  useVoiceSessionPhase,
-  useVoiceSessionWarningMessage,
-} from "../voice-session/use-voice-session";
-import { AiAssistantIcon } from "./ai-assistant-contents/ai-assistant-icon";
+import { Composer } from "../composer";
+import { PromptChips } from "../prompt-chips";
+import { Thread } from "../thread";
 import { useAnswerDock } from "./ai-assistant-contents/answer-dock";
 import { BrunchResponseStatus } from "./ai-assistant-contents/brunch-response-status";
-import { BrunchTranscript } from "./ai-assistant-contents/brunch-transcript";
+import {
+  BrunchTranscriptHost,
+  BrunchTranscriptPiece,
+} from "./ai-assistant-contents/brunch-transcript";
 import { ChatTabMark } from "./ai-assistant-contents/chat-tab-mark";
-import { AiAssistantComposer } from "./ai-assistant-contents/composer";
 import { ComposerSelection } from "./ai-assistant-contents/composer-selection";
 import { aiFooterMinHeight } from "./ai-assistant-contents/footer-height";
+import { isHiddenTranscriptTool } from "./ai-assistant-contents/get-message-render-items";
 import { HorizontalTabsHeader } from "./ai-assistant-contents/horizontal-tabs-container";
-import {
-  PromptChips,
-  type PromptChip,
-} from "./ai-assistant-contents/prompt-chips";
 import { errorNotification } from "./ai-assistant-contents/shared/error-notification";
-import { VoiceAlerts } from "./ai-assistant-contents/voice-alerts";
-import { LiveVoiceDock } from "./ai-assistant-contents/voice-dock";
-import { VoiceQuestions } from "./ai-assistant-contents/voice-questions";
 import { useAiAssistantEditorApi } from "./editor-api";
 import { getInteractiveTool } from "./interactive-tools/registry";
 
@@ -66,6 +63,8 @@ export type AiAssistantContentsProps = {
   renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
   hiddenToolNames?: ReadonlySet<string>;
   workingLabel?: string;
+  /** Goes up each time this page's person sends; see `ThreadProps`. */
+  sendCount?: number;
   clearMessagesDisabled?: boolean;
   composerControl?: ReactNode;
   composerStatus?: ReactNode;
@@ -74,30 +73,21 @@ export type AiAssistantContentsProps = {
   experimentStates?: Record<string, AiExperimentState>;
   hostExperimentRunning?: boolean;
   onCancelExperiment?: (toolCallId: string) => void;
-  input: string;
-  inputMode?: PetrinautAiInputMode;
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
   isOpen?: boolean;
   messages: PetrinautAiMessage[];
-  /** The turn ended because a tool follow-up came back with nothing. */
-  noReply?: boolean;
   onClearMessages?: () => void;
-  onInputModeChange?: (mode: PetrinautAiInputMode) => void;
-  onInputChange: (value: string) => void;
   onInteractiveToolSubmit?: OnInteractiveToolSubmit;
   onSelectToolTarget?: (target: AiToolTarget) => void;
-  onSendPrompt?: (prompt: string) => void;
   /** Sends the answers to Brunch's questions as the next message. */
   onSendAnswer?: (answer: string) => void;
-  onRetryPrompt?: (prompt: string) => void;
-  onStop: () => void;
-  onSubmit: () => void;
-  promptChips?: PromptChip[];
   status: AiAssistantStatus;
   stopped?: boolean;
-  voiceHandoffPending?: boolean;
-  voiceMode?: ReactNode;
-  voiceModeAvailable?: boolean;
+  /**
+   * Whether typed text would answer a pending tool rather than send a message;
+   * prompt chips send as typed text does, so none is offered while it would.
+   */
+  typedTextAnswersTool?: boolean;
 };
 
 // Everything below the panel's title bar: the shell around it, with its
@@ -115,14 +105,6 @@ const panelContentStyle = cva({
       false: { display: "none" },
     },
   },
-});
-
-const voiceModeStyle = css({
-  position: "relative",
-  zIndex: "[2]",
-  flexShrink: "0",
-  overflow: "visible",
-  pointerEvents: "auto",
 });
 
 const headerButtonStyle = css({
@@ -143,22 +125,6 @@ const messagesStyle = css({
   padding: "3",
   paddingBottom: "4",
   overscrollBehavior: "contain",
-});
-
-const emptyStyle = css({
-  display: "flex",
-  flex: "[1]",
-  flexDirection: "column",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: "2",
-  minHeight: "[240px]",
-  color: "neutral.s90",
-  textAlign: "center",
-  fontSize: "sm",
-  fontWeight: "medium",
-  lineHeight: "[20px]",
-  padding: "[20px]",
 });
 
 const composerWrapStyle = css({
@@ -196,56 +162,85 @@ const reviewFooterStyle = css({
   "&:has(> form > div:empty)": { display: "none" },
 });
 
-const getPartScrollSignature = (
-  part: PetrinautAiMessage["parts"][number],
-): string => {
-  if (part.type === "text" || part.type === "reasoning") {
-    return `${part.type}:${part.state ?? ""}:${part.text.length}`;
-  }
-  if ("data" in part && typeof part.data === "object" && part.data !== null) {
-    const { state, text, fields } = part.data as Record<string, unknown>;
-    const size =
-      typeof text === "string"
-        ? text.length
-        : typeof fields === "object" && fields !== null
-          ? JSON.stringify(fields).length
-          : 0;
-    return `${part.type}:${typeof state === "string" ? state : ""}:${size}`;
-  }
-  return "state" in part ? `${part.type}:${part.state}` : part.type;
+/**
+ * The answer dock and the composer. The only part of the contents that reads
+ * the composer's text, so a keystroke renders this and not the transcript.
+ */
+const DockedComposer = ({
+  messages,
+  dockEnabled,
+  onSendAnswer,
+  control,
+  hint,
+  inputRef,
+  isOpen,
+  textEntry,
+}: {
+  messages: PetrinautAiMessage[];
+  dockEnabled: boolean;
+  onSendAnswer: (answer: string) => void;
+  control?: ReactNode;
+  hint?: string;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  isOpen: boolean;
+  textEntry: boolean;
+}) => {
+  const aui = useAui();
+  const text = useAuiState((state) => state.composer.text);
+  const answerDock = useAnswerDock({
+    messages,
+    enabled: dockEnabled,
+    input: text,
+    inputRef,
+    onInputChange: (value) => aui.composer().setText(value),
+    onSend: onSendAnswer,
+  });
+  return (
+    <>
+      {answerDock?.dock}
+      <Composer
+        control={control}
+        hint={hint}
+        inputRef={inputRef}
+        isOpen={isOpen}
+        textEntry={textEntry}
+        takeover={
+          answerDock && {
+            onSubmit: answerDock.onSubmit,
+            sendable: answerDock.sendable,
+            submitLabel: answerDock.submitLabel,
+          }
+        }
+      />
+    </>
+  );
 };
 
-// The scroll effect only needs to know when *anything* changed — it doesn't
-// need to capture every byte of every part. Look only at the last message:
-// its last part, plus its data parts, because Voice lines and briefs grow in
-// place wherever they sit. This runs on every render during streaming, so
-// concatenating every part's full text would burn meaningful CPU once
-// transcripts get long.
-const getMessagesScrollKey = (messages: PetrinautAiMessage[]): string => {
-  if (messages.length === 0) {
-    return "0";
-  }
-  const trailing = messages[messages.length - 1]!;
-  // Host system notes can trail the turn they annotate while it streams.
-  const last =
-    messages.findLast((message) => message.role !== "system") ?? trailing;
-  const lastPart = last.parts[last.parts.length - 1];
-  const partSignature = lastPart ? getPartScrollSignature(lastPart) : "";
-  const dataSignature = last.parts
-    .filter((part) => part !== lastPart && part.type.startsWith("data-"))
-    .map(getPartScrollSignature)
-    .join(",");
-  return `${messages.length}:${trailing.id}:${last.id}:${last.parts.length}:${partSignature}:${dataSignature}`;
-};
+/**
+ * The pending title of a tool the transcript shows, for the status under a
+ * finished answer; nothing for a tool it hides, so the thread says it is
+ * working instead.
+ */
+const toolStatusLabelOf =
+  (
+    resolveToolPresentation: AiAssistantContentsProps["resolveToolPresentation"],
+    hiddenToolNames: AiAssistantContentsProps["hiddenToolNames"],
+  ) =>
+  (toolName: string) =>
+    isHiddenTranscriptTool(toolName, hiddenToolNames)
+      ? undefined
+      : resolveToolPresentation?.({
+          toolName,
+          state: "pending",
+          input: undefined,
+          output: undefined,
+          error: undefined,
+        })?.title;
 
 export const getTranscriptLabel = (
   primaryLabel: string | undefined,
   inputMode: PetrinautAiInputMode,
 ) => (inputMode === "voice" ? "Voice" : (primaryLabel ?? "AI"));
-
-/** `alerts` with `message` appended, unless it is already there. */
-const withVoiceAlert = (alerts: string[], message: string): string[] =>
-  alerts.includes(message) ? alerts : [...alerts, message];
 
 export const AiAssistantContents = ({
   additionalTab,
@@ -260,36 +255,25 @@ export const AiAssistantContents = ({
   composerStatus,
   composerFocusRequest = 0,
   error,
-  input,
-  inputMode = "text",
   interactiveTools = EMPTY_INTERACTIVE_TOOLS,
   isOpen = true,
   hostAttentionCount = 0,
   hostTabSelected: controlledHostTabSelected,
   hiddenToolNames,
   messages,
-  noReply = false,
   onClearMessages,
-  onInputModeChange,
-  onInputChange,
   onHostTabSelectedChange,
   onInteractiveToolSubmit,
   onSelectToolTarget,
-  onSendPrompt,
   onSendAnswer,
-  onRetryPrompt,
-  onStop,
-  onSubmit,
-  promptChips,
   primaryLabel,
   primaryAttention = false,
   status,
   stopped = false,
-  voiceHandoffPending = false,
-  voiceMode,
-  voiceModeAvailable = false,
+  typedTextAnswersTool = false,
   resolveToolPresentation,
   renderSystemMessage,
+  sendCount,
   workingLabel,
 }: AiAssistantContentsProps) => {
   const panelId = useId();
@@ -299,14 +283,10 @@ export const AiAssistantContents = ({
   const hostTabSelected = controlledHostTabSelected ?? internalHostTabSelected;
   const showingHostTab = additionalTab !== undefined && hostTabSelected;
   const { notifications } = useAiAssistantEditorApi();
-  const voiceSessionPhase = useVoiceSessionPhase();
-  const voiceSessionErrorMessage = useVoiceSessionErrorMessage();
-  const voiceSessionWarningMessage = useVoiceSessionWarningMessage();
-  const isVoiceSessionLive = voiceSessionPhase !== null;
   const isBusy = status === "submitted" || status === "streaming";
   // Brunch's host tab (the Ledger) is for review: composing stays in Chat.
   const reviewingHostTab = showingHostTab;
-  const transcriptLabel = getTranscriptLabel(primaryLabel, inputMode);
+  const transcriptLabel = getTranscriptLabel(primaryLabel, "text");
   const awaitingDecision =
     !stopped &&
     messages.some(
@@ -331,16 +311,11 @@ export const AiAssistantContents = ({
       ? "Experiment running"
       : undefined;
 
-  const voiceDockRef = useRef<HTMLDivElement>(null);
   // The plugin panel owns placement, width and resizing.
   const contentRef = useRef<HTMLDivElement>(null);
 
   const [chipsDismissed, setChipsDismissed] = useState(false);
 
-  const [voiceAlerts, setVoiceAlerts] = useState<string[]>([]);
-  const recordVoiceAlert = useEffectEvent((message: string) => {
-    setVoiceAlerts((previous) => withVoiceAlert(previous, message));
-  });
   const notifiedErrorRef = useRef<Error | undefined>(undefined);
   useEffect(() => {
     if (!error) {
@@ -354,184 +329,29 @@ export const AiAssistantContents = ({
     notifications.add(errorNotification("AI assistant error", error.message));
   }, [notifications, error]);
 
-  // Keep host-reported Voice failures and recovery notices on the session
-  // controls; unrelated Petrinaut notifications are untouched.
-  const notifiedVoiceErrorRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (voiceSessionPhase !== "error") {
-      notifiedVoiceErrorRef.current = null;
-      return;
-    }
-    if (
-      voiceSessionErrorMessage === null ||
-      notifiedVoiceErrorRef.current === voiceSessionErrorMessage
-    ) {
-      return;
-    }
-
-    notifiedVoiceErrorRef.current = voiceSessionErrorMessage;
-    recordVoiceAlert(voiceSessionErrorMessage);
-  }, [voiceSessionErrorMessage, voiceSessionPhase]);
-
-  // Host-designated recoverable issues need the same on-demand details even
-  // while Voice remains connected or listening. Each new warning is recorded
-  // during render, the way state adjusts to a changed value.
-  const [lastWarningMessage, setLastWarningMessage] = useState<string | null>(
-    null,
-  );
-  if (voiceSessionWarningMessage !== lastWarningMessage) {
-    setLastWarningMessage(voiceSessionWarningMessage);
-    if (voiceSessionWarningMessage) {
-      setVoiceAlerts((previous) =>
-        withVoiceAlert(previous, voiceSessionWarningMessage),
-      );
-    }
-  }
-
-  const voiceAlertIndicator =
-    isOpen && voiceAlerts.length > 0 ? (
-      <VoiceAlerts
-        alerts={voiceAlerts}
-        onDismiss={() => setVoiceAlerts([])}
-        docked={isVoiceSessionLive}
-        dockRef={voiceDockRef}
-      />
-    ) : null;
-
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const messagesRef = useRef<HTMLDivElement | null>(null);
-  const messagesScrollKey = getMessagesScrollKey(messages);
 
-  const distanceFromEndRef = useRef(0);
-  const shouldAutoFollowRef = useRef(true);
-  const lastScrollTopRef = useRef(0);
+  const showChips = !chipsDismissed && !reviewingHostTab;
+  const suppressChips =
+    isBusy || experimentRunning || awaitingDecision || typedTextAnswersTool;
 
-  const recordDistanceFromEnd = () => {
-    const node = messagesRef.current;
-    if (node === null) {
-      return;
-    }
-    distanceFromEndRef.current =
-      node.scrollHeight - node.scrollTop - node.clientHeight;
-    // The smooth follow scroll only moves down, and can trail an end that
-    // grows mid-animation; only the reader moving up stops following.
-    if (distanceFromEndRef.current <= 96) {
-      shouldAutoFollowRef.current = true;
-    } else if (node.scrollTop < lastScrollTopRef.current) {
-      shouldAutoFollowRef.current = false;
-    }
-    lastScrollTopRef.current = node.scrollTop;
-  };
-
-  useLayoutEffect(() => {
-    const node = messagesRef.current;
-    if (node === null) {
-      return;
-    }
-    node.scrollTop =
-      node.scrollHeight - node.clientHeight - distanceFromEndRef.current;
-  }, [isVoiceSessionLive]);
-
-  const showChips =
-    !chipsDismissed &&
-    !reviewingHostTab &&
-    onSendPrompt !== undefined &&
-    promptChips !== undefined &&
-    promptChips.length > 0;
-  const suppressChips = isBusy || experimentRunning || awaitingDecision;
-
-  const onRetryMessage = (messageId: string) => {
-    if (isBusy || voiceHandoffPending) return;
-    const index = messages.findIndex((message) => message.id === messageId);
-    const userMessage = messages
-      .slice(0, index)
-      .findLast((message) => message.role === "user");
-    const prompt = userMessage?.parts
-      .flatMap((part) => (part.type === "text" ? [part.text] : []))
-      .join("\n\n");
-    if (prompt) onRetryPrompt?.(prompt);
-  };
-  const answerDock = useAnswerDock({
-    messages,
-    enabled:
-      onSendAnswer !== undefined &&
-      inputMode !== "voice" &&
-      !isBusy &&
-      !stopped &&
-      !voiceHandoffPending &&
-      !reviewingHostTab,
-    input,
-    inputRef,
-    onInputChange,
-    onSend: (text) => onSendAnswer?.(text),
-  });
-  // Stable container for the per-render callbacks so the memoised transcript
-  // messages don't see identity churn from the panel's inline arrow functions
-  // on every render. The ref itself is stable across renders, so memoised
-  // children never re-render due to handler changes — but we refresh
-  // `.current` in an effect so any new closure capture is picked up by the
-  // next event.
-  const handlersRef = useRef({
-    onInteractiveToolSubmit,
-    onSelectToolTarget,
-    onRetryMessage,
-  });
-  useEffect(() => {
-    handlersRef.current = {
-      onInteractiveToolSubmit,
-      onSelectToolTarget,
-      onRetryMessage,
-    };
-  });
   const showHostActions =
-    actionsInputMode === undefined || actionsInputMode === inputMode;
-  const transcriptProps = {
-    experimentStates,
-    handlersRef,
-    hiddenToolNames,
-    interactiveTools,
-    messages,
-    onCancelExperiment,
-    resolveToolPresentation,
-  };
-
+    actionsInputMode === undefined || actionsInputMode === "text";
   useEffect(() => {
     if (isOpen) {
       const target = inputRef.current;
-      if (target && !target.disabled) {
+      if (target) {
         target.focus({ preventScroll: true });
       } else {
-        // TEMPORARY (FE-2046): the panel API has no focus target. This
-        // ancestor lookup preserves disabled-composer focus fallback; revisit
-        // it when agreeing the shell's layout/focus contract.
+        // A review tab draws no text field and the panel API names no focus
+        // target, so focus falls back to the panel.
+        // TODO(FE-2046): focus the target the shell's layout and focus contract names.
         contentRef.current
           ?.closest<HTMLElement>("aside")
           ?.focus({ preventScroll: true });
       }
     }
   }, [composerFocusRequest, isOpen]);
-
-  const hasScrolledOnceRef = useRef(false);
-
-  useEffect(() => {
-    if (!shouldAutoFollowRef.current) {
-      return;
-    }
-    const isFirstScroll = !hasScrolledOnceRef.current;
-    hasScrolledOnceRef.current = true;
-    const scrollToEnd = () => {
-      if (!shouldAutoFollowRef.current) return;
-      // Scroll only the transcript: the panel may be sliding outside the editor.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      messagesRef.current?.scrollTo?.({
-        top: messagesRef.current.scrollHeight,
-        behavior: isFirstScroll ? "instant" : "smooth",
-      });
-    };
-    const frameId = window.requestAnimationFrame(scrollToEnd);
-
-    return () => window.cancelAnimationFrame(frameId);
-  }, [messagesScrollKey, status]);
 
   return (
     <>
@@ -551,7 +371,6 @@ export const AiAssistantContents = ({
                 {headerActions}
               </div>
             )}
-            {!isVoiceSessionLive && voiceAlertIndicator}
             {messages.length > 0 && (
               <Button
                 size="xs"
@@ -560,10 +379,7 @@ export const AiAssistantContents = ({
                 className={headerButtonStyle}
                 aria-label="New conversation"
                 disabled={clearMessagesDisabled}
-                onClick={() => {
-                  setVoiceAlerts([]);
-                  onClearMessages?.();
-                }}
+                onClick={() => onClearMessages?.()}
                 prefix={<Icon name="plus" size="xs" />}
                 tooltip="New conversation"
               />
@@ -578,12 +394,7 @@ export const AiAssistantContents = ({
               {
                 id: aiTabId,
                 title: transcriptLabel,
-                mark:
-                  inputMode === "voice" ? (
-                    <AiVoiceModeIcon size={12} />
-                  ) : (
-                    <ChatTabMark />
-                  ),
+                mark: <ChatTabMark />,
                 attention: { marker: primaryAttention },
               },
               {
@@ -604,92 +415,71 @@ export const AiAssistantContents = ({
           />
         )}
       </AssistantPanelTitle>
-      <div
-        ref={contentRef}
-        className={contentStyle}
-        data-input-mode={inputMode}
-      >
-        <div
-          id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
-          role={additionalTab ? "tabpanel" : undefined}
-          aria-labelledby={additionalTab ? `tab-${aiTabId}` : undefined}
-          hidden={showingHostTab}
-          className={`${messagesStyle} ${panelContentStyle({
-            visible: !showingHostTab,
-          })}`}
-          data-testid="ai-transcript"
-          onScroll={recordDistanceFromEnd}
-          ref={messagesRef}
-        >
-          {messages.length === 0 && (
-            <div className={emptyStyle}>
-              <AiAssistantIcon size={28} />
-              <div>Describe your process, or ask about the current model.</div>
+      <ThreadPrimitive.Root asChild>
+        <div ref={contentRef} className={contentStyle}>
+          <BrunchTranscriptHost
+            messages={messages}
+            interactiveTools={interactiveTools}
+            resolveToolPresentation={resolveToolPresentation}
+            hiddenToolNames={hiddenToolNames}
+            experimentStates={experimentStates}
+            renderSystemMessage={renderSystemMessage}
+            offersExperimentCancel={onCancelExperiment !== undefined}
+            handlers={{
+              onInteractiveToolSubmit,
+              onSelectToolTarget,
+              onCancelExperiment,
+            }}
+          >
+            <Thread
+              id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
+              role={additionalTab ? "tabpanel" : undefined}
+              aria-labelledby={additionalTab ? `tab-${aiTabId}` : undefined}
+              hidden={showingHostTab}
+              className={panelContentStyle({ visible: !showingHostTab })}
+              HostPiece={BrunchTranscriptPiece}
+              toolStatusLabel={toolStatusLabelOf(
+                resolveToolPresentation,
+                hiddenToolNames,
+              )}
+              workingLabel={workingLabel}
+              sendCount={sendCount}
+              onCopyError={() =>
+                notifications.add(
+                  errorNotification("Could not copy the answer"),
+                )
+              }
+            />
+          </BrunchTranscriptHost>
+
+          {additionalTab && (
+            <div
+              id={`tabpanel-${hostTabId}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${hostTabId}`}
+              hidden={!showingHostTab}
+              className={`${messagesStyle} ${panelContentStyle({
+                visible: showingHostTab,
+              })}`}
+            >
+              {additionalTab.content}
             </div>
           )}
-          <BrunchTranscript
-            {...transcriptProps}
-            stopped={stopped}
-            noReply={noReply}
-            busy={isBusy}
-            canRetry={
-              onRetryPrompt !== undefined && !isBusy && !voiceHandoffPending
-            }
-            renderSystemMessage={renderSystemMessage}
-            voice={inputMode === "voice"}
-          />
-        </div>
 
-        {additionalTab && (
+          {showingHostTab && (
+            <BrunchResponseStatus busy={isBusy} workingLabel={workingLabel} />
+          )}
+
+          {composerStatus}
           <div
-            id={`tabpanel-${hostTabId}`}
-            role="tabpanel"
-            aria-labelledby={`tab-${hostTabId}`}
-            hidden={!showingHostTab}
-            className={`${messagesStyle} ${panelContentStyle({
-              visible: showingHostTab,
-            })}`}
+            className={reviewingHostTab ? reviewFooterStyle : composerWrapStyle}
+            data-review={reviewingHostTab || undefined}
           >
-            {additionalTab.content}
-          </div>
-        )}
-
-        {showingHostTab && (
-          <BrunchResponseStatus busy={isBusy} workingLabel={workingLabel} />
-        )}
-
-        {inputMode === "voice" &&
-          !isBusy &&
-          !stopped &&
-          !voiceHandoffPending &&
-          !reviewingHostTab && <VoiceQuestions messages={messages} />}
-
-        {voiceMode && (
-          <div className={voiceModeStyle} data-testid="ai-voice-mode">
-            {voiceMode}
-          </div>
-        )}
-
-        {composerStatus}
-        {isVoiceSessionLive ? (
-          <div ref={voiceDockRef}>
-            <ComposerSelection />
-            <LiveVoiceDock
-              assistantBusy={isBusy}
-              composerControl={composerControl}
-              errorIndicator={voiceAlertIndicator}
-              onStop={onStop}
-            />
-          </div>
-        ) : (
-          <>
-            <div
-              className={
-                reviewingHostTab ? reviewFooterStyle : composerWrapStyle
-              }
-              data-review={reviewingHostTab || undefined}
-            >
-              {showChips && (
+            {showChips && (
+              <AuiIf
+                condition={(state) => state.suggestions.suggestions.length > 0}
+              >
+                {/* Suppressed chips keep their space, hidden and out of reach. */}
                 <div
                   className={css({
                     display: "block",
@@ -701,36 +491,31 @@ export const AiAssistantContents = ({
                   inert={suppressChips}
                 >
                   <PromptChips
-                    chips={promptChips}
-                    disabled={isBusy}
+                    disabled={suppressChips}
                     onDismiss={() => setChipsDismissed(true)}
-                    onSelect={(prompt) => onSendPrompt(prompt)}
                   />
                 </div>
-              )}
-              {!reviewingHostTab && <ComposerSelection />}
-              {answerDock?.dock}
-              <AiAssistantComposer
-                busy={isBusy}
-                control={composerControl}
-                disabled={voiceHandoffPending}
-                hint={composerHint}
-                input={input}
-                inputRef={inputRef}
-                isOpen={isOpen}
-                onInputChange={onInputChange}
-                onInputModeChange={onInputModeChange}
-                onStop={onStop}
-                onSubmit={answerDock?.onSubmit ?? onSubmit}
-                sendable={answerDock?.sendable}
-                submitLabel={answerDock?.submitLabel}
-                textEntry={!reviewingHostTab}
-                voiceModeAvailable={voiceModeAvailable}
-              />
-            </div>
-          </>
-        )}
-      </div>
+              </AuiIf>
+            )}
+            {!reviewingHostTab && <ComposerSelection />}
+            <DockedComposer
+              messages={messages}
+              dockEnabled={
+                onSendAnswer !== undefined &&
+                !isBusy &&
+                !stopped &&
+                !reviewingHostTab
+              }
+              onSendAnswer={(text) => onSendAnswer?.(text)}
+              control={composerControl}
+              hint={composerHint}
+              inputRef={inputRef}
+              isOpen={isOpen}
+              textEntry={!reviewingHostTab}
+            />
+          </div>
+        </div>
+      </ThreadPrimitive.Root>
     </>
   );
 };

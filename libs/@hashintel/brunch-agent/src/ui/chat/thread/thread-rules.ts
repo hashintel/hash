@@ -1,0 +1,89 @@
+import type { MessageStatus, ThreadMessage } from "@assistant-ui/react";
+
+type Content = ThreadMessage["content"];
+
+/** Still being written: running, or waiting on a decision. */
+export const isActive = (status: MessageStatus | undefined) =>
+  status?.type === "running" || status?.type === "requires-action";
+
+export const isStopped = (status: MessageStatus | undefined) =>
+  status?.type === "incomplete" && status.reason === "cancelled";
+
+/**
+ * The runtime's own stand-in for a reply that hasn't started, added while it
+ * runs and the last message isn't an assistant's.
+ */
+export const isPlaceholder = (message: ThreadMessage) =>
+  message.metadata.isOptimistic === true;
+
+/**
+ * A reply after the last user message ended stopped or failed: that turn is
+ * over, even while the run stays open.
+ */
+export const replyEndedSinceLastSend = (messages: readonly ThreadMessage[]) =>
+  messages
+    .slice(messages.findLastIndex((message) => message.role === "user") + 1)
+    .some(
+      (message) =>
+        message.role === "assistant" && message.status.type === "incomplete",
+    );
+
+const hasAnswer = (message: ThreadMessage) =>
+  message.role === "assistant" &&
+  message.content.some(
+    (part) => part.type === "text" && part.text.trim().length > 0,
+  );
+
+/**
+ * The message has written text and none of it is still being written. A text
+ * part is finished once a later part, or the next step, follows it.
+ */
+export const answerFinished = (content: Content) =>
+  content.some((part) => part.type === "text" && part.text.trim().length > 0) &&
+  !content.some(
+    (part) => part.type === "text" && part.status?.type === "running",
+  );
+
+/**
+ * What still runs after a finished answer, while the turn goes on: the last
+ * tool call after the answer's last text that has no result yet, or general
+ * work between steps. Nothing while the text streams, while a call waits on a
+ * decision (its approval asks), or once the turn has ended.
+ */
+export const tailStatusOf = (
+  content: Content,
+  status: MessageStatus | undefined,
+): { toolName: string } | "working" | undefined => {
+  if (status?.type !== "running" || !answerFinished(content)) return undefined;
+  const lastTextIndex = content.findLastIndex((part) => part.type === "text");
+  const runningTool = content
+    .slice(lastTextIndex + 1)
+    .findLast((part) => part.type === "tool-call" && part.result === undefined);
+  return runningTool?.type === "tool-call"
+    ? { toolName: runningTool.toolName }
+    : "working";
+};
+
+/** What the thread's answer actions read from a message list. */
+export type ThreadAnswers = {
+  /** The last assistant message with a written answer. */
+  readonly latestAnswerId: string | undefined;
+};
+
+const answersByMessages = new WeakMap<
+  readonly ThreadMessage[],
+  ThreadAnswers
+>();
+
+/**
+ * Worked out once per message list, so every answer's actions read it for
+ * the cost of one pass.
+ */
+export const answersOf = (messages: readonly ThreadMessage[]) => {
+  const cached = answersByMessages.get(messages);
+  if (cached !== undefined) return cached;
+  const latestAnswerId = messages.findLast(hasAnswer)?.id;
+  const answers: ThreadAnswers = { latestAnswerId };
+  answersByMessages.set(messages, answers);
+  return answers;
+};

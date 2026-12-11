@@ -1,10 +1,8 @@
-import type {
-  PetrinautAiMessage,
-  PetrinautAiMessageMetadata,
-} from "../../ui/chat/ai-assistant-panel/types";
+import type { PetrinautAiMessage } from "../../ui/chat/ai-assistant-panel/types";
 import type {
   MessageStatus,
   ThreadAssistantMessage,
+  ThreadSystemMessage,
   ThreadUserMessage,
   ThreadUserMessagePart,
   ToolApprovalOptionKind,
@@ -49,13 +47,15 @@ export type ConversationMessageStatus =
 
 /** An assistant message's `status` alone says whether it was stopped or failed. */
 export type ConversationMessageMetadata = Omit<
-  PetrinautAiMessageMetadata,
+  NonNullable<PetrinautAiMessage["metadata"]>,
   "stopped" | "failed"
 >;
 
-type ConversationMessageBase = {
-  /** For this page's own send, the page's id for the life of the source. */
-  readonly id: string;
+/**
+ * The AI SDK message's `id` and `metadata`. For this page's own send, `id` is
+ * the page's id for the life of the source.
+ */
+type ConversationMessageBase = Readonly<Pick<PetrinautAiMessage, "id">> & {
   readonly metadata?: ConversationMessageMetadata;
 };
 
@@ -76,9 +76,19 @@ export type ConversationAssistantMessage = ConversationMessageBase & {
   readonly status: ConversationMessageStatus;
 };
 
+/**
+ * A note the host adds to the transcript, as the AI SDK's `UIMessage` with
+ * `role: "system"`: no status and no send state.
+ */
+export type ConversationSystemMessage = ConversationMessageBase & {
+  readonly role: ThreadSystemMessage["role"];
+  readonly parts: readonly ConversationMessagePart[];
+};
+
 export type ConversationMessage =
   | ConversationUserMessage
-  | ConversationAssistantMessage;
+  | ConversationAssistantMessage
+  | ConversationSystemMessage;
 
 /** The answers Brunch offers: assistant-ui's kinds without a standing refusal. */
 export type ApprovalOptionKind = Exclude<

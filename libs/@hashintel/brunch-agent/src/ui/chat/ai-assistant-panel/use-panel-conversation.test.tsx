@@ -1,14 +1,28 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
+import { ConversationRuntimeProvider } from "../../conversation-runtime";
+import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
+import { Thread } from "../thread";
 import { usePanelConversation } from "./use-panel-conversation";
 
+import type { ConversationMessage } from "../../../client/conversation/conversation-view";
 import type { PetrinautAiAssistant } from "../petrinaut";
 import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
 import type { UIMessageChunk } from "ai";
@@ -21,6 +35,7 @@ vi.mock("../../temporary-editor-compat", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 /** A stream that starts a reply, then fails once the reply is read. */
@@ -773,6 +788,14 @@ describe("usePanelConversation's retry", () => {
     const { result } = renderConversation({
       transport: { reconnectToStream: async () => null, sendMessages },
     });
+    // Stands in for the composer, which holds the draft under the provider.
+    let draft = "";
+    result.current.composerHandleRef.current = {
+      getText: () => draft,
+      setText: (text) => {
+        draft = text;
+      },
+    };
 
     act(() => {
       result.current.source.actions.send({ text: "Keep me" });
@@ -789,9 +812,7 @@ describe("usePanelConversation's retry", () => {
       .messages.find((message) => message.role === "user");
     if (kept === undefined) throw new Error("The failed send kept no message.");
 
-    act(() => {
-      result.current.panel.onInputChange("A new draft");
-    });
+    draft = "A new draft";
     sendMessages.mockImplementation(async () => replyStream("Got it."));
     act(() => {
       result.current.source.actions.retrySend(kept.id);
@@ -813,7 +834,7 @@ describe("usePanelConversation's retry", () => {
         status: { type: "complete" },
       }),
     );
-    expect(result.current.panel.input).toBe("A new draft");
+    expect(draft).toBe("A new draft");
   });
 
   test("retrySend sends nothing for a message that is not unconfirmed", async () => {
@@ -864,5 +885,979 @@ describe("usePanelConversation's staleness", () => {
     expect(result.current.source.getView().outOfDate).toBe(true);
     rerender({ aiAssistant: { transport, messagesOutOfDate: false } });
     expect(result.current.source.getView().outOfDate).toBe(false);
+  });
+});
+
+describe("the thread over usePanelConversation", () => {
+  const history: PetrinautAiMessage[] = [
+    { id: "u0", role: "user", parts: [{ type: "text", text: "Hi" }] },
+    { id: "a0", role: "assistant", parts: [{ type: "text", text: "Hello" }] },
+  ];
+
+  /** History from another page, which opens the window when it arrives. */
+  const followed: PetrinautAiMessage[] = [
+    ...history,
+    {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "From elsewhere" }],
+    },
+  ];
+
+  const visibleHeight = 200;
+
+  /** Lets the viewport's pending scroll and its content observers run. */
+  const settle = () =>
+    act(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        }),
+    );
+
+  /** Lets the AI SDK's 80 ms hold on new messages pass. */
+  const pastTheWindow = () =>
+    act(
+      () =>
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 120);
+        }),
+    );
+
+  /**
+   * The real hook under the real thread, with history mounted, followed
+   * history arrived and the reader scrolled up from the end. By default the
+   * host admits each send at once and hasn't started its reply, so admission
+   * lands inside the 80 ms window that holds back the new user message.
+   */
+  const mountScrolledUp = async (
+    aiAssistant: Partial<PetrinautAiAssistant> = {},
+  ) => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        public disconnect() {}
+        public observe() {}
+        public unobserve() {}
+      },
+    );
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start" });
+          },
+        }),
+    );
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages,
+    };
+    const followMessages = { canReplace: () => true };
+    const api = createTestEditorApi();
+    const latest: { panel?: ReturnType<typeof usePanelConversation>["panel"] } =
+      {};
+    const Panel = ({ messages }: { messages: PetrinautAiMessage[] }) => {
+      const conversation = usePanelConversation({
+        aiAssistant: { transport, followMessages, ...aiAssistant, messages },
+        api,
+        isOpen: true,
+      });
+      useEffect(() => {
+        latest.panel = conversation.panel;
+      });
+      return (
+        <ConversationRuntimeProvider source={conversation.source}>
+          <Thread sendCount={conversation.panel.sendCount} />
+        </ConversationRuntimeProvider>
+      );
+    };
+    const { rerender } = render(<Panel messages={history} />);
+    await settle();
+
+    // A scrolling geometry for jsdom's viewport, as the thread's own tests
+    // give it.
+    const viewport = screen.getByTestId("ai-transcript");
+    let height = 1000;
+    Object.defineProperty(viewport, "scrollHeight", {
+      configurable: true,
+      get: () => height,
+    });
+    Object.defineProperty(viewport, "clientHeight", {
+      configurable: true,
+      value: visibleHeight,
+    });
+    viewport.scrollTo = ((options?: ScrollToOptions) => {
+      viewport.scrollTop = Math.min(options?.top ?? 0, height - visibleHeight);
+    }) as typeof viewport.scrollTo;
+    const readerScrollsTo = (scrollTop: number) =>
+      act(() => {
+        viewport.scrollTop = scrollTop;
+        fireEvent.scroll(viewport);
+      });
+    const panel = () => {
+      if (latest.panel === undefined) throw new Error("The panel never drew.");
+      return latest.panel;
+    };
+    const follow = (messages: PetrinautAiMessage[]) => {
+      height += 120;
+      act(() => {
+        rerender(<Panel messages={messages} />);
+      });
+    };
+
+    readerScrollsTo(height - visibleHeight);
+    readerScrollsTo(100);
+    expect(
+      screen.queryByRole("button", { name: "Scroll to latest" }),
+    ).not.toBeNull();
+    // Followed history arrives and leaves the reader where they are.
+    follow(followed);
+    await settle();
+    expect(viewport.scrollTop).toBe(100);
+
+    return {
+      sendMessages,
+      panel,
+      follow,
+      readerScrollsTo,
+      scrollTop: () => viewport.scrollTop,
+      bottom: () => height - visibleHeight,
+    };
+  };
+
+  test("a send from outside the composer, admitted at once, takes the reader to the end", async () => {
+    const thread = await mountScrolledUp();
+    // A send from outside the composer, as a prompt chip makes.
+    act(() => {
+      thread.panel().submitUserText("Next");
+    });
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getAllByText("Next").length).toBeGreaterThan(0),
+    );
+    await settle();
+    expect(thread.scrollTop()).toBe(thread.bottom());
+  });
+
+  test("the same send takes the reader to the end when the host's display leaves its message out", async () => {
+    const thread = await mountScrolledUp({
+      mapMessagesForDisplay: (messages) =>
+        messages.filter(
+          (message) =>
+            !(
+              message.role === "user" &&
+              message.parts.some(
+                (part) => part.type === "text" && part.text === "Next",
+              )
+            ),
+        ),
+    });
+    act(() => {
+      thread.panel().submitUserText("Next");
+    });
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(1));
+    await pastTheWindow();
+    await settle();
+    expect(screen.queryByText("Next")).toBeNull();
+    expect(thread.scrollTop()).toBe(thread.bottom());
+  });
+
+  test("followed history holding a message sent before a Clear leaves a reader scrolled up where they are", async () => {
+    const thread = await mountScrolledUp();
+    act(() => {
+      thread.panel().submitUserText("Next");
+    });
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(1), {
+      interval: 1,
+    });
+    // Cleared inside the window, before any view showed the message.
+    act(() => {
+      thread.panel().onClearMessages();
+    });
+    const sent = thread.sendMessages.mock.calls[0]?.[0].messages.at(-1);
+    if (sent === undefined) throw new Error("The send carried no message.");
+
+    thread.follow([...history]);
+    await pastTheWindow();
+    await settle();
+    thread.readerScrollsTo(thread.bottom());
+    thread.readerScrollsTo(100);
+    thread.follow([...history, sent]);
+    await pastTheWindow();
+    await settle();
+    expect(screen.getAllByText("Next").length).toBeGreaterThan(0);
+    expect(thread.scrollTop()).toBe(100);
+  });
+
+  test("an automatic follow-up leaves a reader scrolled up where they are", async () => {
+    const execute = vi.fn(() => ({ done: true as const }));
+    const thread = await mountScrolledUp({
+      documentHandle: createJsonDocHandle({
+        id: "automatic-follow-up",
+        initial: {
+          places: [],
+          transitions: [],
+          types: [],
+          parameters: [],
+          differentialEquations: [],
+          components: [],
+          componentInstances: [],
+        },
+      }),
+      automaticTools: [
+        {
+          toolName: "hostAutomatic",
+          inputParser: { parse: (raw: unknown) => raw as { value: number } },
+          outputParser: { parse: (raw: unknown) => raw as { done: true } },
+          execute,
+        },
+      ],
+    });
+    let callTheTool = () => {};
+    thread.sendMessages.mockImplementationOnce(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start" });
+            callTheTool = () => {
+              for (const chunk of [
+                { type: "start-step" },
+                {
+                  type: "tool-input-available",
+                  dynamic: true,
+                  toolCallId: "automatic-1",
+                  toolName: "hostAutomatic",
+                  input: { value: 1 },
+                },
+                { type: "finish-step" },
+                { type: "finish" },
+              ] satisfies UIMessageChunk[]) {
+                controller.enqueue(chunk);
+              }
+              controller.close();
+            };
+          },
+        }),
+    );
+    thread.sendMessages.mockImplementationOnce(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            for (const chunk of [
+              { type: "start-step" },
+              { type: "text-start", id: "after" },
+              { type: "text-delta", id: "after", delta: "Followed up" },
+            ] satisfies UIMessageChunk[]) {
+              controller.enqueue(chunk);
+            }
+          },
+        }),
+    );
+    act(() => {
+      thread.panel().submitUserText("Go");
+    });
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(thread.scrollTop(), "the send itself goes to the end").toBe(
+      thread.bottom(),
+    );
+
+    thread.readerScrollsTo(100);
+    act(() => {
+      callTheTool();
+    });
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(thread.sendMessages).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getAllByText("Followed up").length).toBeGreaterThan(0),
+    );
+    await settle();
+    expect(thread.scrollTop()).toBe(100);
+    expect(thread.panel().sendCount, "the follow-up is no send").toBe(1);
+  });
+});
+
+describe("usePanelConversation's response while a send is out", () => {
+  const history: PetrinautAiMessage[] = [
+    { id: "u0", role: "user", parts: [{ type: "text", text: "Hi" }] },
+    { id: "a0", role: "assistant", parts: [{ type: "text", text: "Hello" }] },
+  ];
+
+  /** A stream that writes `chunks` and stays open, as a reply still running. */
+  const openStream = (chunks: UIMessageChunk[]) =>
+    new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+      },
+    });
+
+  const streamingText = (text: string): UIMessageChunk[] => [
+    { type: "start" },
+    { type: "start-step" },
+    { type: "text-start", id: "reply" },
+    { type: "text-delta", id: "reply", delta: text },
+  ];
+
+  const textOf = (message: ConversationMessage | undefined) =>
+    message?.parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
+
+  test("a send admitted at once leaves the previous answer complete in every published view", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      openStream([{ type: "start" }]),
+    );
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages,
+    };
+    const followMessages = { canReplace: () => true };
+    const { result, rerender } = renderConversation({
+      transport,
+      followMessages,
+      messages: history,
+    });
+    const published: ReturnType<typeof result.current.source.getView>[] = [];
+    result.current.source.subscribe(() => {
+      published.push(result.current.source.getView());
+    });
+
+    // Followed history arrives, so the AI SDK holds the next message back,
+    // and the send follows inside that window.
+    act(() => {
+      rerender({
+        aiAssistant: {
+          transport,
+          followMessages,
+          messages: [
+            ...history,
+            {
+              id: "u1",
+              role: "user",
+              parts: [{ type: "text", text: "From elsewhere" }],
+            },
+          ],
+        },
+      });
+    });
+    act(() => {
+      result.current.panel.submitUserText("Next");
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Next"]),
+    );
+    expect(
+      published.flatMap((view) =>
+        view.messages.flatMap((message) =>
+          message.id === "a0" && message.role === "assistant"
+            ? [message.status.type]
+            : [],
+        ),
+      ),
+      "the previous answer never runs while the send isn't in the messages",
+    ).not.toContain("running");
+  });
+
+  const leavesOutNext = (messages: PetrinautAiMessage[]) =>
+    messages.filter(
+      (message) =>
+        !(
+          message.role === "user" &&
+          message.parts.some(
+            (part) => part.type === "text" && part.text === "Next",
+          )
+        ),
+    );
+
+  test.each([
+    ["when the host's display leaves the sent message out", leavesOutNext],
+    ["when the display shows every message", undefined],
+  ])(
+    "the previous answer stays complete until the reply's first chunk, and the reply runs from it, %s",
+    async (_display, mapMessagesForDisplay) => {
+      let writeReply = (_chunks: UIMessageChunk[]) => {};
+      const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+        async () =>
+          new ReadableStream<UIMessageChunk>({
+            start(controller) {
+              writeReply = (chunks) => {
+                for (const chunk of chunks) controller.enqueue(chunk);
+              };
+            },
+          }),
+      );
+      const { result } = renderConversation({
+        transport: { reconnectToStream: async () => null, sendMessages },
+        messages: history,
+        ...(mapMessagesForDisplay === undefined
+          ? {}
+          : { mapMessagesForDisplay }),
+      });
+      const published: ReturnType<typeof result.current.source.getView>[] = [];
+      result.current.source.subscribe(() => {
+        published.push(result.current.source.getView());
+      });
+      const previousAnswerStatuses = () =>
+        published.flatMap((view) =>
+          view.messages.flatMap((message) =>
+            message.id === "a0" && message.role === "assistant"
+              ? [message.status.type]
+              : [],
+          ),
+        );
+
+      act(() => {
+        result.current.panel.submitUserText("Next");
+      });
+      await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+      // Past the AI SDK's 80 ms hold, so the conversation's own messages hold
+      // the send while its reply hasn't begun.
+      await act(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(resolve, 120);
+          }),
+      );
+      expect(result.current.panel.status).toBe("submitted");
+      expect(previousAnswerStatuses()).not.toContain("running");
+      expect(
+        result.current.source
+          .getView()
+          .messages.find((message) => message.id === "a0"),
+      ).toMatchObject({ status: { type: "complete" } });
+
+      act(() => {
+        writeReply([{ type: "start", messageId: "a1" }]);
+      });
+      await waitFor(() =>
+        expect(lastMessageOf(result)).toMatchObject({
+          id: "a1",
+          role: "assistant",
+          status: { type: "running" },
+        }),
+      );
+      expect(previousAnswerStatuses()).not.toContain("running");
+      expect(
+        result.current.source
+          .getView()
+          .messages.find((message) => message.id === "a0"),
+      ).toMatchObject({ status: { type: "complete" } });
+    },
+  );
+
+  test("the reply runs while it streams when the host's display leaves the sent message out", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      openStream(streamingText("Fresh reply")),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      messages: history,
+      mapMessagesForDisplay: (messages) =>
+        messages.filter(
+          (message) =>
+            !(
+              message.role === "user" &&
+              message.parts.some(
+                (part) => part.type === "text" && part.text === "Next",
+              )
+            ),
+        ),
+    });
+
+    act(() => {
+      result.current.panel.submitUserText("Next");
+    });
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Fresh reply"]),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      role: "assistant",
+      status: { type: "running" },
+    });
+  });
+
+  test("a typed answer to a pending tool keeps the reply it continues running", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Unused"),
+    );
+    sendMessages.mockImplementationOnce(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            for (const chunk of [
+              { type: "start" },
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                dynamic: true,
+                toolCallId: "question-1",
+                toolName: "answerQuestion",
+                input: { question: "Which environment?" },
+              },
+              { type: "finish-step" },
+              { type: "finish" },
+            ] satisfies UIMessageChunk[]) {
+              controller.enqueue(chunk);
+            }
+            controller.close();
+          },
+        }),
+    );
+    sendMessages.mockImplementationOnce(async () =>
+      openStream([
+        { type: "start-step" },
+        { type: "text-start", id: "after" },
+        { type: "text-delta", id: "after", delta: "Production it is" },
+      ]),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      interactiveTools: [
+        definePetrinautAiInteractiveTool({
+          toolName: "answerQuestion",
+          inputParser: {
+            parse: (raw: unknown) => raw as { question: string },
+          },
+          outputParser: { parse: (raw: unknown) => raw as { answer: string } },
+          fromComposerText: ({ text }) => ({ answer: text }),
+          component: () => null,
+        }),
+      ],
+    });
+
+    act(() => {
+      result.current.panel.submitUserText("Ask me");
+    });
+    await waitFor(() => expect(result.current.panel.status).toBe("ready"));
+    const reply = lastMessageOf(result);
+    act(() => {
+      result.current.panel.submitUserText("Production");
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Production it is"]),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      id: reply?.id,
+      status: { type: "running" },
+    });
+    expect(
+      result.current.panel.sendCount,
+      "the message and the typed answer are each a send",
+    ).toBe(2);
+  });
+
+  test("retrySend's reply runs while it streams", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(() =>
+      Promise.reject(new Error("The network was down.")),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      messages: history,
+    });
+    act(() => {
+      result.current.panel.submitUserText("Keep me");
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({ sendState: "unconfirmed" }),
+    );
+    const kept = lastMessageOf(result);
+    if (kept === undefined) throw new Error("The failed send kept no message.");
+
+    sendMessages.mockImplementation(async () =>
+      openStream(streamingText("Got it")),
+    );
+    act(() => {
+      result.current.source.actions.retrySend(kept.id);
+    });
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Got it"]),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      role: "assistant",
+      status: { type: "running" },
+    });
+    expect(
+      result.current.panel.sendCount,
+      "the failed send and its retry are each a send",
+    ).toBe(2);
+  });
+
+  test("a carded answer to a pending tool keeps the reply it continues running", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>();
+    sendMessages.mockImplementationOnce(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            for (const chunk of [
+              { type: "start" },
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                dynamic: true,
+                toolCallId: "question-1",
+                toolName: "answerQuestion",
+                input: { question: "Which environment?" },
+              },
+              { type: "finish-step" },
+              { type: "finish" },
+            ] satisfies UIMessageChunk[]) {
+              controller.enqueue(chunk);
+            }
+            controller.close();
+          },
+        }),
+    );
+    sendMessages.mockImplementationOnce(async () =>
+      openStream([
+        { type: "start-step" },
+        { type: "text-start", id: "after" },
+        { type: "text-delta", id: "after", delta: "Production it is" },
+      ]),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      interactiveTools: [
+        definePetrinautAiInteractiveTool({
+          toolName: "answerQuestion",
+          inputParser: {
+            parse: (raw: unknown) => raw as { question: string },
+          },
+          outputParser: { parse: (raw: unknown) => raw as { answer: string } },
+          component: () => null,
+        }),
+      ],
+    });
+    act(() => {
+      result.current.panel.submitUserText("Ask me");
+    });
+    await waitFor(() => expect(result.current.panel.status).toBe("ready"));
+    const reply = lastMessageOf(result);
+    act(() => {
+      void result.current.panel.onInteractiveToolSubmit({
+        toolCallId: "question-1",
+        toolName: "answerQuestion",
+        output: { answer: "Production" },
+      });
+    });
+    await waitFor(() =>
+      expect(textOf(lastMessageOf(result))).toEqual(["Production it is"]),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      id: reply?.id,
+      status: { type: "running" },
+    });
+    expect(
+      result.current.panel.sendCount,
+      "the message and the carded answer are each a send",
+    ).toBe(2);
+    act(() => {
+      result.current.panel.onClearMessages();
+    });
+    expect(result.current.panel.sendCount, "Clear is no send").toBe(2);
+  });
+});
+
+describe("usePanelConversation's endings while a run settles", () => {
+  type Recorded = {
+    readonly view: ReturnType<
+      ReturnType<
+        typeof renderConversation
+      >["result"]["current"]["source"]["getView"]
+    >;
+    readonly awaitingReplyToSend: boolean;
+  };
+
+  /**
+   * Published views that show this turn's reply ended while the send still
+   * counts as awaiting its reply: the thread would draw its working row
+   * under that ending. Each test here has one turn, so any ended reply is
+   * this turn's.
+   */
+  const endedWhileAwaitingReply = (records: readonly Recorded[]) =>
+    records.filter(
+      ({ view, awaitingReplyToSend }) =>
+        view.isRunning &&
+        awaitingReplyToSend &&
+        view.messages.some(
+          (message) =>
+            message.role === "assistant" &&
+            message.status.type === "incomplete",
+        ),
+    );
+
+  /** A reply that has started streaming text, and the means to end it. */
+  const streamingReply = () => {
+    let controls: ReadableStreamDefaultController<UIMessageChunk> | undefined;
+    const stream = new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        controls = controller;
+        for (const chunk of [
+          { type: "start" },
+          { type: "start-step" },
+          { type: "text-start", id: "reply" },
+          { type: "text-delta", id: "reply", delta: "Working" },
+        ] satisfies UIMessageChunk[]) {
+          controller.enqueue(chunk);
+        }
+      },
+    });
+    const write = (chunks: UIMessageChunk[]) => {
+      for (const chunk of chunks) controls?.enqueue(chunk);
+    };
+    return {
+      stream,
+      markStopped: () => {
+        write([
+          { type: "message-metadata", messageMetadata: { stopped: true } },
+        ]);
+      },
+      markFailed: () => {
+        write([
+          { type: "message-metadata", messageMetadata: { failed: true } },
+        ]);
+      },
+      end: () => {
+        write([{ type: "finish" }]);
+        controls?.close();
+      },
+      finish: () => {
+        write([
+          { type: "text-end", id: "reply" },
+          { type: "finish-step" },
+          { type: "finish" },
+        ]);
+        controls?.close();
+      },
+    };
+  };
+
+  /** Each published view, with whether the send awaited its reply then. */
+  const recorded = (
+    aiAssistant: PetrinautAiAssistant,
+  ): ReturnType<typeof renderConversation> & { records: Recorded[] } => {
+    const rendered = renderConversation(aiAssistant);
+    const records: Recorded[] = [];
+    rendered.result.current.source.subscribe(() => {
+      records.push({
+        view: rendered.result.current.source.getView(),
+        awaitingReplyToSend: rendered.result.current.panel.awaitingReplyToSend,
+      });
+    });
+    return { ...rendered, records };
+  };
+
+  const settled = async (
+    result: ReturnType<typeof renderConversation>["result"],
+  ) =>
+    waitFor(() =>
+      expect(result.current.source.getView().isRunning).toBe(false),
+    );
+
+  test("a Stop the host accepts while a reply streams", async () => {
+    const reply = streamingReply();
+    const { result, records } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => reply.stream,
+      },
+      requestStop: async () => "stop-requested",
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("assistant"));
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    await settled(result);
+    expect(lastMessageOf(result)).toMatchObject({
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
+  });
+
+  test("a Stop the host ends on the record while the reply streams", async () => {
+    const reply = streamingReply();
+    const { result, records } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => reply.stream,
+      },
+      requestStop: async () => "already-settled",
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("assistant"));
+    await act(async () => {
+      result.current.source.actions.stop();
+      await Promise.resolve();
+    });
+    // The record marks the reply stopped before its stream ends.
+    act(() => {
+      reply.markStopped();
+    });
+    await act(
+      () =>
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 120);
+        }),
+    );
+    act(() => {
+      reply.end();
+    });
+    await settled(result);
+    expect(lastMessageOf(result)).toMatchObject({
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(
+      records.some(({ view }) => {
+        const last = view.messages.at(-1);
+        return (
+          view.isRunning &&
+          view.stopPending &&
+          last?.role === "assistant" &&
+          last.status.type === "incomplete"
+        );
+      }),
+      "the record's ending shows while the run settles, under its pending Stop",
+    ).toBe(true);
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
+  });
+
+  test.each([
+    ["stopped", "cancelled", "markStopped"],
+    ["failed", "error", "markFailed"],
+  ] as const)(
+    "the host ends the reply %s on its own while the stream stays open",
+    async (_ending, reason, markEnded) => {
+      const reply = streamingReply();
+      const { result, records } = recorded({
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => reply.stream,
+        },
+      });
+      act(() => {
+        result.current.source.actions.send({ text: "Go" });
+      });
+      await waitFor(() =>
+        expect(lastMessageOf(result)?.role).toBe("assistant"),
+      );
+      expect(
+        result.current.panel.awaitingReplyToSend,
+        "the reply has begun",
+      ).toBe(false);
+      act(() => {
+        reply[markEnded]();
+      });
+      await waitFor(() =>
+        expect(lastMessageOf(result)).toMatchObject({
+          status: { type: "incomplete", reason },
+        }),
+      );
+      // The stream stays open past the AI SDK's 80 ms hold.
+      await act(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(resolve, 120);
+          }),
+      );
+      expect(result.current.source.getView()).toMatchObject({
+        isRunning: true,
+        stopPending: false,
+      });
+      expect(result.current.panel.awaitingReplyToSend).toBe(false);
+      act(() => {
+        reply.end();
+      });
+      await settled(result);
+      expect(
+        records.some(({ view, awaitingReplyToSend }) => {
+          const last = view.messages.at(-1);
+          return (
+            view.isRunning &&
+            !view.stopPending &&
+            !awaitingReplyToSend &&
+            last?.role === "assistant" &&
+            last.status.type === "incomplete"
+          );
+        }),
+        "the host's ending shows while the run stays open, with no Stop and no send awaiting",
+      ).toBe(true);
+      expect(endedWhileAwaitingReply(records)).toEqual([]);
+    },
+  );
+
+  test("a Stop before any reply", async () => {
+    const { result, records } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => new ReadableStream<UIMessageChunk>(),
+      },
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("user"));
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    await settled(result);
+    expect(lastMessageOf(result)).toMatchObject({
+      role: "assistant",
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
+  });
+
+  test("a refused Stop, after which the reply finishes", async () => {
+    const reply = streamingReply();
+    const { result, records } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => reply.stream,
+      },
+      requestStop: () => Promise.reject(new Error("Durable stop failed")),
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("assistant"));
+    await act(async () => {
+      result.current.source.actions.stop();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        "Durable stop failed",
+      ),
+    );
+    act(() => {
+      reply.finish();
+    });
+    await settled(result);
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
+  });
+
+  test("a failure that ends a reply", async () => {
+    const { result, records } = recorded({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () => failingStream("The stream was lost."),
+      },
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "Go" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+    await settled(result);
+    expect(endedWhileAwaitingReply(records)).toEqual([]);
   });
 });

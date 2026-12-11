@@ -96,6 +96,12 @@ import type { OnInteractiveToolSubmit } from "./ai-assistant-contents";
 import type { AiAssistantEditorApi } from "./editor-api";
 import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
 
+/** The composer's text, reached from above `ConversationRuntimeProvider`. */
+export type ComposerHandle = {
+  readonly getText: () => string;
+  readonly setText: (text: string) => void;
+};
+
 type PetrinautAiToolCall = Parameters<
   ChatOnToolCallCallback<PetrinautAiMessage>
 >[0]["toolCall"];
@@ -278,6 +284,20 @@ const hasRunnableAutomaticToolCalls = (
         isRunnableStaticToolPart(part) ||
         isRunnableAutomaticDynamicToolPart(part, automaticTools),
     )
+  );
+};
+
+/** Whether an assistant message follows the message `messageId` names. */
+const replyFollows = (
+  messages: readonly PetrinautAiMessage[],
+  messageId: string,
+) => {
+  const sentIndex = messages.findIndex((message) => message.id === messageId);
+  return (
+    sentIndex !== -1 &&
+    messages
+      .slice(sentIndex + 1)
+      .some((message) => message.role === "assistant")
   );
 };
 
@@ -581,6 +601,40 @@ export const addMappedToolOutput = async ({
   }
 };
 
+/**
+ * The pending interactive tool calls that typed text answers instead of
+ * sending as a message: calls awaiting input, on replies that did not fail,
+ * delivered here, whose tool maps composer text.
+ */
+export const toolCallsTakingTypedText = ({
+  messages,
+  interactiveTools,
+  deliveredHere,
+}: {
+  messages: readonly PetrinautAiMessage[];
+  interactiveTools: PetrinautAiAssistant["interactiveTools"];
+  deliveredHere: (toolCallId: string) => boolean;
+}) =>
+  messages.flatMap((message) =>
+    // A failed response's unanswered calls will not get a result.
+    message.metadata?.failed
+      ? []
+      : message.parts.flatMap((part) => {
+          if (
+            part.type !== "dynamic-tool" ||
+            part.state !== "input-available" ||
+            !deliveredHere(part.toolCallId)
+          ) {
+            return [];
+          }
+          const mapText = getInteractiveTool(
+            part,
+            interactiveTools,
+          )?.fromComposerText;
+          return mapText ? [{ part, mapText }] : [];
+        }),
+  );
+
 interface UsePanelConversationParams {
   aiAssistant: PetrinautAiAssistant;
   /** The Brunch plugin's `api`: the chat's only way into the editor. */
@@ -653,7 +707,22 @@ export const usePanelConversation = ({
     [errorTrackerRef],
   );
 
-  const [input, setInput] = useState("");
+  // assistant-ui's composer holds the draft. The bridge, above its provider,
+  // reads and writes it through this handle, which a component under the
+  // provider fills for the provider's whole life.
+  const composerHandleRef = useRef<ComposerHandle | null>(null);
+  const setInput = useCallback(
+    (value: string | ((current: string) => string)) => {
+      // Unbound only before the provider's first commit or after it unmounts,
+      // when there is no draft to write.
+      const handle = composerHandleRef.current;
+      if (handle === null) return;
+      handle.setText(
+        typeof value === "function" ? value(handle.getText()) : value,
+      );
+    },
+    [],
+  );
   const [voiceActive, setVoiceActiveState] = useState(false);
   const voiceActiveRef = useRef(false);
   const [voiceHandoffPending, setVoiceHandoffPending] = useState(false);
@@ -717,6 +786,14 @@ export const usePanelConversation = ({
     unadmittedUserMessageIdRef.current = messageId;
     setSendingUserMessageId(messageId);
   }, []);
+  // Goes up once each time this page's person begins a send, so the thread
+  // can take them to the end of the transcript.
+  const [sendCount, setSendCount] = useState(0);
+  const countSend = useCallback(() => setSendCount((count) => count + 1), []);
+  // This page's latest send, until the conversation's own messages hold a
+  // reply after it, its run ends, a turn begins without a send, the
+  // conversation is cleared or another is shown.
+  const [awaitedSendId, setAwaitedSendId] = useState<string | null>(null);
   // A user message kept after its send failed without proof it never
   // arrived: the conversation view offers it for sending again.
   const [unconfirmedUserMessageId, setUnconfirmedUserMessageId] = useState<
@@ -1429,6 +1506,8 @@ export const usePanelConversation = ({
         // The follow-up begins a request, which can come after an error, so
         // that error's failure stops being the latest.
         setFailedReplyId(null);
+        // The follow-up's turn isn't a send's, so no earlier send awaits it.
+        setAwaitedSendId(null);
         // Left pending until the follow-up's own status change lands, so hosts
         // never observe the `ready` between this check and that request.
         continuedToolStepRef.current = {
@@ -1760,6 +1839,7 @@ export const usePanelConversation = ({
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
     setUnconfirmedUserMessageId(null);
+    setAwaitedSendId(null);
     continuedToolStepRef.current = null;
   }, [conversationId, setStopRequested]);
   const status: PetrinautAiComposerStatus =
@@ -1965,10 +2045,18 @@ export const usePanelConversation = ({
     toolHostIdentityRef,
   ]);
 
+  // The same authority `onInteractiveToolSubmit` checks, for widgets that act
+  // on a call before submitting it.
+  const deliveredHere = (toolCallId: string): boolean =>
+    aiAssistant.followMessages === undefined ||
+    locallyStreamedToolCallsRef.current.get(
+      `${toolHostIdentityRef.current}:${toolCallId}`,
+    ) === submissionGenerationRef.current;
+
   const composerSubmissionStateRef = useLatest({
     addToolOutput,
+    deliveredHere,
     interactiveTools: aiAssistant.interactiveTools,
-    followMessages: aiAssistant.followMessages,
     messages,
     sendMessage,
     setMessages,
@@ -2017,8 +2105,8 @@ export const usePanelConversation = ({
 
       const {
         addToolOutput: submitToolOutput,
+        deliveredHere: isDeliveredHere,
         interactiveTools,
-        followMessages,
         messages: currentMessages,
         sendMessage: submitMessage,
         setMessages: updateMessages,
@@ -2030,42 +2118,20 @@ export const usePanelConversation = ({
         throw submissionError;
       }
 
-      const mappedToolCalls: {
-        input: unknown;
-        mapText: (params: { input: unknown; text: string }) => unknown;
-        toolCallId: string;
-        toolName: string;
-      }[] = [];
-      for (const message of target === "auto" && !ledgerComments
-        ? currentMessages
-        : []) {
-        // A failed response's unanswered calls will not get a result.
-        if (message.metadata?.failed) continue;
-        for (const part of message.parts) {
-          if (
-            part.type !== "dynamic-tool" ||
-            part.state !== "input-available" ||
-            (followMessages !== undefined &&
-              locallyStreamedToolCallsRef.current.get(
-                `${toolHostIdentityRef.current}:${part.toolCallId}`,
-              ) !== submissionGenerationRef.current)
-          ) {
-            continue;
-          }
-
-          const definition = getInteractiveTool(part, interactiveTools);
-          if (!definition?.fromComposerText) {
-            continue;
-          }
-
-          mappedToolCalls.push({
-            input: part.input,
-            mapText: definition.fromComposerText,
-            toolCallId: part.toolCallId,
-            toolName: part.toolName,
-          });
-        }
-      }
+      const mappedToolCalls = (
+        target === "auto" && !ledgerComments
+          ? toolCallsTakingTypedText({
+              messages: currentMessages,
+              interactiveTools,
+              deliveredHere: isDeliveredHere,
+            })
+          : []
+      ).map(({ part, mapText }) => ({
+        input: part.input,
+        mapText,
+        toolCallId: part.toolCallId,
+        toolName: part.toolName,
+      }));
 
       if (mappedToolCalls.length > 1) {
         const submissionError = new Error(
@@ -2114,7 +2180,9 @@ export const usePanelConversation = ({
         setStopRequested(false);
         submissionGenerationRef.current += 1;
         setFailedReplyId(null);
+        setAwaitedSendId(null);
         composerToolSubmissionsRef.current.add(mappedToolCall.toolCallId);
+        countSend();
         try {
           await addMappedToolOutput({
             addToolOutput: submitToolOutput,
@@ -2174,6 +2242,8 @@ export const usePanelConversation = ({
       submissionGenerationRef.current += 1;
       setFailedReplyId(null);
       setUnadmittedUserMessageId(messageId);
+      setAwaitedSendId(messageId);
+      countSend();
       setUnconfirmedUserMessageId(null);
       await submitMessage(
         {
@@ -2197,7 +2267,9 @@ export const usePanelConversation = ({
     },
     [
       composerSubmissionStateRef,
+      countSend,
       reportOperationalFailure,
+      setInput,
       setStopRequested,
       setUnadmittedUserMessageId,
     ],
@@ -2424,7 +2496,7 @@ export const usePanelConversation = ({
           setComposerFocusRequest((request) => request + 1);
         });
     },
-    [selectInteractionMode, setVoiceActive, submitText],
+    [selectInteractionMode, setInput, setVoiceActive, submitText],
   );
 
   useEffect(() => {
@@ -2468,6 +2540,7 @@ export const usePanelConversation = ({
     isAiAssistantOpen,
     onInitialMessageConsumed,
     selectInteractionMode,
+    setInput,
     setStopRequested,
     submitUserText,
   ]);
@@ -2505,14 +2578,6 @@ export const usePanelConversation = ({
     submitVoiceInput,
   });
 
-  // The same authority `onInteractiveToolSubmit` checks, for widgets that act
-  // on a call before submitting it.
-  const deliveredHere = (toolCallId: string): boolean =>
-    aiAssistant.followMessages === undefined ||
-    locallyStreamedToolCallsRef.current.get(
-      `${toolHostIdentityRef.current}:${toolCallId}`,
-    ) === submissionGenerationRef.current;
-
   const onClearMessages = () => {
     abortAndClear(automaticToolAbortsRef.current);
     for (const controller of experimentControllersRef.current.values())
@@ -2537,6 +2602,7 @@ export const usePanelConversation = ({
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
     setUnconfirmedUserMessageId(null);
+    setAwaitedSendId(null);
     continuedToolStepRef.current = null;
     setContinuationPending(false);
     setMessages([]);
@@ -2569,6 +2635,8 @@ export const usePanelConversation = ({
       ) {
         throw new Error(`Unknown AI tool: ${toolName}`);
       }
+      countSend();
+      setAwaitedSendId(null);
 
       // Retain suppression through stream settlement: addToolOutput skips
       // its own continuation while streaming, but AI SDK checks again when
@@ -2589,6 +2657,8 @@ export const usePanelConversation = ({
       );
     }
 
+    countSend();
+    setAwaitedSendId(null);
     const petrinautOutput = output as AiToolOutput;
 
     // applyAutoLayout is the only interactive command today. The widget
@@ -2635,6 +2705,19 @@ export const usePanelConversation = ({
     });
   };
 
+  const isRunning = isBusy(status);
+  // Read from the conversation's own messages, not the host's display of
+  // them, which may leave the sent message or its reply out.
+  const awaitingReplyToSend =
+    awaitedSendId !== null && !replyFollows(messages, awaitedSendId);
+  const wasRunningRef = useRef(isRunning);
+  useEffect(() => {
+    const turnEnded = wasRunningRef.current && !isRunning;
+    wasRunningRef.current = isRunning;
+    if (awaitedSendId !== null && (turnEnded || !awaitingReplyToSend)) {
+      setAwaitedSendId(null);
+    }
+  }, [isRunning, awaitingReplyToSend, awaitedSendId]);
   const displayMessages =
     aiAssistant.mapMessagesForDisplay?.(messages) ?? messages;
   const toolApprovals = aiAssistant.toolApprovals;
@@ -2657,16 +2740,26 @@ export const usePanelConversation = ({
   const latestError = streamError ?? error;
   // The one error the view's notice and the panel both show, minus a dismissed one.
   const shownError = latestError === dismissedNotice ? undefined : latestError;
+  // Typed text with target "auto" would answer a pending tool, as `submitText`
+  // decides.
+  const typedTextAnswersTool =
+    // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering, as the view below does.
+    toolCallsTakingTypedText({
+      messages,
+      interactiveTools: aiAssistant.interactiveTools,
+      deliveredHere,
+    }).length > 0;
   // Rebuilt on every render from the controller's whole state, then kept
   // identical by comparison below rather than memoised on a dependency list.
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
   const candidateView = conversationViewOf({
     messages: displayMessages,
-    isRunning: isBusy(status),
+    isRunning,
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
     noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
     failedMessageId: lastTurnFailed ? failedReplyId : null,
     sendingMessageId: sendingUserMessageId,
+    awaitingReplyToSend,
     unconfirmedMessageId: unconfirmedUserMessageId,
     stopPending,
     calls: {
@@ -2690,7 +2783,11 @@ export const usePanelConversation = ({
   const bridgeHandlersRef = useLatest<BridgeHandlers>({
     isRunning: () => isBusy(composerSubmissionStateRef.current.status),
     refuseBusySend: () => setStreamError(busySubmissionRefusal()),
-    submitTypedText: (text) => submitUserText(text),
+    // The composer cleared its text when it sent, so the bridge doesn't clear
+    // it again once the send is accepted: were accepting asynchronous, a
+    // second clear would wipe text typed in between. A failed send still
+    // restores the text.
+    submitTypedText: (text) => submitUserText(text, "auto", true),
     stop: () => {
       void stopComposer();
     },
@@ -2736,7 +2833,9 @@ export const usePanelConversation = ({
 
   return {
     source: sourceStore.source,
+    composerHandleRef,
     panel: {
+      awaitingReplyToSend,
       composerControl,
       composerFocusRequest,
       composerStatus,
@@ -2747,19 +2846,19 @@ export const usePanelConversation = ({
       error: shownError,
       experimentStates,
       hostExperimentRunning: hostExperimentReport?.running ?? false,
-      input,
       inputMode: interactionMode,
       messages,
       noReply,
       onCancelExperiment: cancelExperiment,
       onClearMessages,
-      onInputChange: setInput,
       onInputModeChange: selectInteractionMode,
       onInteractiveToolSubmit,
+      sendCount,
       status,
       stopped,
       submitUserText,
       toolCallDeliveries,
+      typedTextAnswersTool,
       voiceActive,
       voiceHandoffPending,
       voiceMode,

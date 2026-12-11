@@ -1,0 +1,145 @@
+/**
+ * Brunch's chat transcript on assistant-ui's primitives. It reads the thread
+ * from assistant-ui's state alone, under `ConversationRuntimeProvider`, and
+ * places what it doesn't draw from the runtime (the Activity fold, cards,
+ * what earlier Voice turns left, a host's system notes) as pieces a host
+ * draws.
+ */
+
+import { AuiIf, ThreadPrimitive, useThreadViewport } from "@assistant-ui/react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+
+import { Button, Icon } from "@hashintel/ds-components";
+import { cx } from "@hashintel/ds-helpers/css";
+
+import { AiAssistantIcon } from "./thread/ai-assistant-icon";
+import {
+  emptyStyle,
+  scrollToLatestStyle,
+  viewportFooterStyle,
+  viewportStyle,
+} from "./thread/styles";
+import { renderThreadMessage } from "./thread/thread-messages";
+import {
+  ThreadSettingsContext,
+  ToolStatusLabelContext,
+  type ThreadCallbacks,
+  type ThreadProps,
+} from "./thread/thread-settings";
+
+export { markdownStyle } from "./thread/markdown-style";
+export { answerStyle } from "./thread/styles";
+export { ThreadSystemNote } from "./thread/thread-messages";
+export type {
+  ThreadPiecePlace,
+  ThreadPieceProps,
+  ThreadProps,
+} from "./thread/thread-settings";
+export {
+  WorkIcon,
+  workFoldStyle,
+  workTriggerStyle,
+} from "./thread/work-status";
+
+const EmptyThread = () => (
+  <div className={emptyStyle}>
+    <AiAssistantIcon size={28} />
+    <div>Describe your process, or ask about the current model.</div>
+  </div>
+);
+
+/**
+ * The way back down, over the bottom of the visible transcript while the
+ * reader has scrolled up from the end. Its footer stays in place at the end,
+ * so the button coming and going never moves the transcript.
+ */
+const ScrollToLatest = () => {
+  const atBottom = useThreadViewport((state) => state.isAtBottom);
+  return (
+    <ThreadPrimitive.ViewportFooter className={viewportFooterStyle}>
+      {!atBottom && (
+        <div className={scrollToLatestStyle}>
+          <ThreadPrimitive.ScrollToBottom asChild>
+            <Button
+              size="xs"
+              variant="subtle"
+              tone="neutral"
+              shape="round"
+              aria-label="Scroll to latest"
+              tooltip="Scroll to latest"
+              prefix={<Icon name="chevronDown" size="xs" />}
+            />
+          </ThreadPrimitive.ScrollToBottom>
+        </div>
+      )}
+    </ThreadPrimitive.ViewportFooter>
+  );
+};
+
+/**
+ * Takes the reader to the end when this page's person sends, as `sendCount`
+ * says; assistant-ui's following keeps them there as the message and its
+ * reply arrive. A run alone doesn't move them.
+ */
+const FollowOwnSends = ({
+  sendCount,
+}: Required<Pick<ThreadProps, "sendCount">>) => {
+  const scrollToBottom = useThreadViewport((state) => state.scrollToBottom);
+  const followedCount = useRef(sendCount);
+  useEffect(() => {
+    if (followedCount.current === sendCount) return;
+    followedCount.current = sendCount;
+    scrollToBottom();
+  }, [scrollToBottom, sendCount]);
+  return null;
+};
+
+/**
+ * The transcript: the thread's messages in the runtime's order, "Working…" in
+ * a reply that runs with no part yet (the runtime's stand-in for one included),
+ * a status under an answer whose text is finished while its turn still runs,
+ * and a way back to the end. Its viewport
+ * follows new content unless the reader scrolls up, goes to the end when this
+ * page's person sends, and opens a conversation at its end. The host puts
+ * `ThreadPrimitive.Root` around it and its composer.
+ */
+export const Thread = ({
+  HostPiece,
+  onCopyError,
+  toolStatusLabel,
+  workingLabel = "Working…",
+  sendCount = 0,
+  className,
+  ...viewportProps
+}: ThreadProps) => {
+  const callbacks = useRef<ThreadCallbacks>({ onCopyError });
+  useLayoutEffect(() => {
+    callbacks.current = { onCopyError };
+  });
+  const settings = useMemo(
+    () => ({ HostPiece, workingLabel, callbacks }),
+    [HostPiece, workingLabel],
+  );
+
+  return (
+    <ThreadSettingsContext value={settings}>
+      <ToolStatusLabelContext value={toolStatusLabel}>
+        <ThreadPrimitive.Viewport
+          {...viewportProps}
+          className={cx(viewportStyle, className)}
+          data-testid="ai-transcript"
+          scrollToBottomOnRunStart={false}
+        >
+          <FollowOwnSends sendCount={sendCount} />
+          <AuiIf condition={(state) => state.thread.isEmpty}>
+            <EmptyThread />
+          </AuiIf>
+          <ThreadPrimitive.Messages>
+            {renderThreadMessage}
+          </ThreadPrimitive.Messages>
+          <ScrollToLatest />
+        </ThreadPrimitive.Viewport>
+      </ToolStatusLabelContext>
+    </ThreadSettingsContext>
+  );
+};

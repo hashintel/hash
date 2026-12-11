@@ -7,11 +7,13 @@ import type {
   ConversationCall,
   ConversationMessage,
   ConversationMessagePart,
+  ConversationSystemMessage,
   ConversationUserMessagePart,
   ConversationView,
 } from "../../client/conversation/conversation-view";
 import type {
   ThreadMessageLike,
+  ThreadSystemMessage,
   ThreadUserMessagePart,
 } from "@assistant-ui/react";
 
@@ -262,6 +264,19 @@ const toAssistantThreadParts = (
   return content;
 };
 
+const systemContentOf = (
+  message: ConversationSystemMessage,
+): ThreadSystemMessage["content"] => [
+  {
+    type: "text",
+    // A line apart, not a paragraph as `messageTextOf` joins: the thread draws
+    // a note's text pre-line, one line per part.
+    text: message.parts
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n"),
+  },
+];
+
 const toThreadMessage = (
   message: ConversationMessage,
   calls: ConversationView["calls"],
@@ -275,6 +290,14 @@ const toThreadMessage = (
       id: message.id,
       role: message.role,
       content: message.parts.map(toUserThreadPart),
+      metadata: { custom },
+    };
+  }
+  if (message.role === "system") {
+    return {
+      id: message.id,
+      role: message.role,
+      content: systemContentOf(message),
       metadata: { custom },
     };
   }
