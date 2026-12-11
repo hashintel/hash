@@ -16,9 +16,15 @@ export type StatusLine = {
   state: StepState;
   word: string;
   facts: string[];
-  /** Only when there's a reason: retries, waiting on a person, or a timeout. */
+  /** Only when there's a reason: who it waits for or who answered it, retries, or a timeout. */
   notes: string[];
 };
+
+/** The people a step waits for an answer from, by name, and since when. No `people` if no one in particular was asked. */
+export type Waiting = { people: string[]; since: string };
+
+/** Who answered the one decision a step asked for, by name if they're known, and when. */
+export type Answered = { by: string | null; at: string };
 
 export const getItemTotal = (items: ItemCounts) =>
   Object.values(items).reduce((sum, count) => sum + count, 0);
@@ -65,7 +71,8 @@ export const getStatusLine = ({
   runs,
   perItem,
   running,
-  askedAt,
+  waiting,
+  answered,
   now,
 }: {
   mark: StepRunMark;
@@ -74,8 +81,8 @@ export const getStatusLine = ({
   perItem: boolean;
   /** Still running, so timed up to now, though its runs so far may all have closed. */
   running: boolean;
-  /** When it asked a person the questions it's waiting on them to answer, if it is. */
-  askedAt: string | null;
+  waiting: Waiting | null;
+  answered: Answered | null;
   now: Date;
 }): StatusLine => {
   const state = getShownState(mark.state, live);
@@ -91,11 +98,12 @@ export const getStatusLine = ({
 
   const facts = count ? [count] : [];
 
-  if (askedAt && state === "needsReview") {
-    facts.push(`Asked ${formatRunTime(new Date(askedAt), now)}`);
-  } else if (start && duration) {
+  /* A step waiting for a person is timed from when it asked, which its first note says. */
+  const timed = !(waiting && state === "needsReview");
+
+  if (timed && start && duration) {
     facts.push(duration, formatRunTime(start, now));
-  } else {
+  } else if (timed) {
     /* Scheduled but not started, or skipped. */
     const [first] = runs;
 
@@ -105,6 +113,18 @@ export const getStatusLine = ({
   }
 
   const notes: string[] = [];
+
+  if (waiting) {
+    notes.push(
+      `Waiting for ${waiting.people.join(", ") || "an answer"} since ${formatRunTime(new Date(waiting.since), now)}`,
+    );
+  }
+
+  if (answered) {
+    notes.push(
+      `${answered.by ? `Answered by ${answered.by}` : "Answered"} · ${formatRunTime(new Date(answered.at), now)}`,
+    );
+  }
 
   if (perItem) {
     /* A for-each step's runs are its steps', so an item can have several. */
@@ -123,10 +143,6 @@ export const getStatusLine = ({
     if (attempts > 1) {
       notes.push(`${attempts} attempts`);
     }
-  }
-
-  if (askedAt) {
-    notes.push("Waiting on a person to answer");
   }
 
   if (
