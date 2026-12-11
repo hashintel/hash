@@ -139,11 +139,12 @@ const isWriting = (message: ConversationAssistantMessage) => {
 };
 
 /**
- * A message requires action while a call in it has a pending approval, and
- * the conversation's latest reply, which no user message follows, while a
- * call in it awaits the person's answer in the host. A running message still
- * writing text or reasoning stays running until it stops, since assistant-ui
- * reads every text part of a message that requires action as complete.
+ * A message requires action while a call the thread shows in it has a pending
+ * approval, and the conversation's latest reply, which no user message
+ * follows, while a call in it awaits the person's answer in the host. A
+ * running message still writing text or reasoning stays running until it
+ * stops, since assistant-ui reads every text part of a message that requires
+ * action as complete.
  */
 const messageStatusOf = (
   message: ConversationAssistantMessage,
@@ -155,6 +156,7 @@ const messageStatusOf = (
   const hasPending = message.parts.some(
     (part) =>
       isToolUIPart(part) &&
+      !isHidden(part, options) &&
       hasPendingApproval({
         approval: approvalOf(message, part, calls[part.toolCallId]),
       }),

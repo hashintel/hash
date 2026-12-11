@@ -157,6 +157,20 @@ describe("message statuses", () => {
     ]);
   });
 
+  test("a hidden call awaiting consent leaves its message running, as the thread shows no such call", () => {
+    const [message] = toThreadMessages(
+      viewOf([assistant({ type: "running" }, [toolPart])], {
+        t1: {
+          status: "awaiting-consent",
+          approval: { options: ["allow-once", "reject-once"] },
+        },
+      }),
+      { hiddenToolNames: new Set(["setNetTitle"]) },
+    );
+    expect(message?.status).toEqual({ type: "running" });
+    expect(message?.content).toEqual([]);
+  });
+
   test("a running message whose call is running is running", () => {
     expect(
       only(
