@@ -16,6 +16,7 @@ import {
   brunchLiveToolStream,
   createBrunchFlueClient,
   type BrunchConnection,
+  type BrunchFetch,
 } from "../client/brunch-flue-client";
 import {
   BrunchPanelConversationTracker,
@@ -58,6 +59,7 @@ import { showLedgerComments } from "./ledger/brunch-ledger-comment-messages";
 import { BrunchLedgerCommentsBar } from "./ledger/brunch-ledger-comments-bar";
 import { foldBrunchLedgerHistory } from "./ledger/brunch-ledger-history";
 import { BrunchLedgerTab } from "./ledger/brunch-ledger-tab";
+import { useLatest } from "./shared/use-latest";
 import {
   createBrunchDraftExperimentInteractiveTool,
   resolveDraftAuthorityFromHistory,
@@ -110,9 +112,56 @@ export type {
 const subscribeToNothing = () => () => {};
 const readNothing = () => undefined;
 
+/**
+ * Whether the history the panel shows is out of date: the observation keeps
+ * its last record while it reconnects or after it fails.
+ */
+export const messagesOutOfDateOf = (
+  history: Pick<ReturnType<typeof useFlueChatHistory>, "messages" | "phase">,
+): boolean =>
+  history.messages !== undefined &&
+  (history.phase === "connecting" || history.phase === "error");
+
 const createConversationTrackerFor = (
   _conversationId: string | null,
 ): BrunchPanelConversationTracker => new BrunchPanelConversationTracker();
+
+/**
+ * Which session a set of `useBrunchAssistant` props describes. The session's
+ * client is rebuilt on its binding (the open document and the conversation
+ * the host's pointer stores for it), the actor, the actor header and the
+ * endpoint, so the key covers each of them; it leaves out `selected`, which
+ * `BrunchProvider` decides, the editor's handle, which a version load replaces
+ * on the same document, and `fetch`, which the session reads through a stable
+ * delegate. A conversation the hook picks itself (a fresh one after Clear, or
+ * this browser's stored one when the host passes no pointer) is not a prop and
+ * is not in the key.
+ */
+export const brunchSessionKeyOf = (
+  session: Pick<
+    Parameters<typeof useBrunchAssistant>[0],
+    | "openDocument"
+    | "conversationPointer"
+    | "actorKey"
+    | "legacyActorHeader"
+    | "chatEndpoint"
+  >,
+): string => {
+  const pointer = session.conversationPointer;
+  return JSON.stringify([
+    session.openDocument?.documentId ?? null,
+    pointer === undefined
+      ? ["browser"]
+      : pointer.conversationId === undefined
+        ? ["reading"]
+        : pointer.conversationId === null
+          ? ["first"]
+          : ["stored", pointer.conversationId],
+    session.actorKey,
+    session.legacyActorHeader ?? false,
+    session.chatEndpoint,
+  ]);
+};
 
 const useProcessAgentSession = (
   input: BrunchConnection & {
@@ -143,6 +192,8 @@ const useProcessAgentSession = (
     input.actorKey,
     input.legacyActorHeader,
     input.chatEndpoint,
+    // A delegate whose identity never changes: it reads the latest `fetch`
+    // the host passed, so a new one rebuilds nothing.
     input.fetch,
   ]);
 };
@@ -223,8 +274,9 @@ export interface BrunchAssistant {
 /**
  * Brunch as the editor's assistant: binds the open document to its Flue
  * conversation and assembles the chat, the Ledger tab, Brunch's browser tools
- * and Voice. Pass a stable connection `fetch` (module-level or memoized): a
- * new identity recreates the conversation's client and tracker.
+ * and Voice. The connection `fetch` may change identity on any render: Brunch
+ * makes each request with the latest one, and keeps the conversation's client,
+ * tracker and turn in progress.
  */
 export const useBrunchAssistant = ({
   actorKey,
@@ -411,6 +463,9 @@ export const useBrunchAssistant = ({
     mutationApproval.coordinator,
     hostSave,
   );
+  // The panel's view of the gate is the coordinator itself: it is built from
+  // closures, so its methods are read unbound.
+  const toolApprovals = mutationApproval.coordinator;
   const hostSaveTool = useMemo(
     () =>
       hostSave === undefined
@@ -418,13 +473,33 @@ export const useBrunchAssistant = ({
         : createHashPetrinautSaveTool(hostSave),
     [hostSave],
   );
+  // The session is keyed on its owner, endpoint, binding and editor, not on the
+  // identity of `fetch`: a host's requests go through this delegate, which
+  // reads the latest `fetch` it passed. A host that passes none leaves each
+  // request to its client's default.
+  const latestHostFetch = useLatest(hostFetch);
+  // Async, so a missing `fetch` reaches callers as a rejection, as `fetch`'s
+  // own failures do; the browser-call lease attaches only `.catch`.
+  const hostFetchDelegate = useCallback<BrunchFetch>(
+    async (...args) => {
+      if (latestHostFetch.current === undefined) {
+        throw new Error(
+          "The Brunch session requires a host `fetch` for this request, and its host passes none",
+        );
+      }
+      return latestHostFetch.current(...args);
+    },
+    [latestHostFetch],
+  );
+  const connectionFetch =
+    hostFetch === undefined ? undefined : hostFetchDelegate;
   const processAgentSession = useProcessAgentSession({
     binding: processAgentBinding,
     brunchSelected: selected,
     actorKey,
     legacyActorHeader,
     chatEndpoint,
-    fetch: hostFetch,
+    fetch: connectionFetch,
   });
   const { conversationTracker, flueClientPromise } = processAgentSession;
   // Failures the host contains — a stopped batch operation, an unrecordable
@@ -637,7 +712,7 @@ export const useBrunchAssistant = ({
               ? {}
               : {
                   liveToolStream: brunchLiveToolStream(
-                    { actorKey, legacyActorHeader, fetch: hostFetch },
+                    { actorKey, legacyActorHeader, fetch: connectionFetch },
                     conversationId,
                   ),
                 }),
@@ -703,7 +778,7 @@ export const useBrunchAssistant = ({
       latestTurnId,
       actorKey,
       legacyActorHeader,
-      hostFetch,
+      connectionFetch,
       readWords,
       reportBrunchFailure,
       versionLoad,
@@ -717,7 +792,7 @@ export const useBrunchAssistant = ({
             client: flueClientPromise,
             actorKey,
             legacyActorHeader,
-            fetch: hostFetch,
+            fetch: connectionFetch,
             binding: constructionBrowser.binding,
             metadataFor: (toolCallId, output) =>
               canonicalHostTools?.clientToolResultMetadataFor(
@@ -743,7 +818,7 @@ export const useBrunchAssistant = ({
       mutationApproval,
       actorKey,
       legacyActorHeader,
-      hostFetch,
+      connectionFetch,
       hostSave,
       editor,
     ],
@@ -898,6 +973,11 @@ export const useBrunchAssistant = ({
         ...(inBandBrowserTools ? mutationApprovalTools : []),
         ...(draftInteractiveTool ? [draftInteractiveTool] : []),
       ],
+      ...(inBandBrowserTools ? { toolApprovals } : {}),
+      messagesOutOfDate: messagesOutOfDateOf({
+        messages: flueHistory.messages,
+        phase: flueHistory.phase,
+      }),
       transport: brunchChatTransport,
       requestStop: () =>
         requestFlueStop(flueClientPromise, conversationTracker),
@@ -955,6 +1035,7 @@ export const useBrunchAssistant = ({
     mutationApprovalTools,
     setInterviewBudgetLevel,
     starterChips,
+    toolApprovals,
     versionLoad,
     wordsActive,
   ]);

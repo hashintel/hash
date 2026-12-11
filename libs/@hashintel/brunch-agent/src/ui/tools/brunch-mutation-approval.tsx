@@ -33,11 +33,11 @@ import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
 } from "../editor-api-plugin";
+import { offers, policyFor } from "./brunch-mutation-approval/approval-policy";
 
+import type { ApprovalOptionKind } from "../../client/conversation/conversation-view";
 import type { InBandBrowserCallAdmission } from "../../client/tools/in-band-browser-call";
 import type { ToolApprovalState } from "../../client/tools/tool-approval-state";
-
-type BrunchMutationApprovalChoice = "allow" | "always-allow" | "deny";
 
 type BrunchMutationApprovalDecision =
   | { readonly decision: "allow" }
@@ -55,13 +55,22 @@ export interface BrunchMutationApprovalCoordinator {
     readonly toolName: string;
     readonly signal: AbortSignal;
   }): Promise<BrunchMutationApprovalDecision>;
-  resolve(toolCallId: string, choice: BrunchMutationApprovalChoice): boolean;
+  /**
+   * Answers a waiting call. Returns `false`, changing nothing, for a call that
+   * isn't waiting or an answer its tool doesn't offer.
+   */
+  resolve(toolCallId: string, kind: ApprovalOptionKind): boolean;
   hasPending(toolCallId: string): boolean;
   /**
    * A refused call keeps its streamed input-available state until the refusal
    * output round-trips, so its part alone cannot tell it from an executing call.
    */
   approvalState(toolCallId: string): ToolApprovalState | null;
+  /**
+   * Whether the person answered the call with Deny. A call stopped or closed
+   * before anyone answered is refused in `approvalState` but not here.
+   */
+  refusedByPerson(toolCallId: string): boolean;
   /**
    * The calls waiting for a decision. A new set whenever a call enters or
    * leaves the approval gate, so rendering from it re-renders on every change.
@@ -111,38 +120,12 @@ export interface BrunchHostSave {
   ) => Promise<HashSaveOutcome>;
 }
 
-type ApprovalPolicy = {
-  readonly canAlwaysAllow: boolean;
-  readonly stoppedReason: string;
-  readonly deniedReason: string;
-};
-
-const destructiveEditPolicy: ApprovalPolicy = {
-  canAlwaysAllow: true,
-  stoppedReason: "The destructive edit was stopped before approval.",
-  deniedReason: "The user denied this destructive edit.",
-};
-
-/**
- * The person decides each time when work in progress becomes the version
- * others see, so Always allow never covers a save.
- */
-const savePolicy: ApprovalPolicy = {
-  canAlwaysAllow: false,
-  stoppedReason: "The save was stopped before approval; nothing was saved.",
-  deniedReason: "The user declined this save; nothing was saved.",
-};
-
-const policyFor = (toolName: string): ApprovalPolicy =>
-  toolName === saveToolName ? savePolicy : destructiveEditPolicy;
-
-const canAlwaysAllow = (toolName: string) => policyFor(toolName).canAlwaysAllow;
-
 /** One ephemeral approval authority. Create once per mounted conversation. */
 export const createBrunchMutationApprovalCoordinator =
   (): BrunchMutationApprovalCoordinator => {
     const pending = new Map<string, PendingApproval>();
     const refused = new Set<string>();
+    const deniedByPerson = new Set<string>();
     const listeners = new Set<() => void>();
     let alwaysAllow = false;
     let closed = false;
@@ -175,7 +158,7 @@ export const createBrunchMutationApprovalCoordinator =
           refused.add(toolCallId);
           return Promise.resolve(stopped);
         }
-        if (alwaysAllow && canAlwaysAllow(toolName))
+        if (alwaysAllow && offers(toolName, "allow-always"))
           return Promise.resolve({ decision: "allow" });
         return new Promise((resolve) => {
           const onAbort = () => {
@@ -191,13 +174,15 @@ export const createBrunchMutationApprovalCoordinator =
           notify();
         });
       },
-      resolve: (toolCallId, choice) => {
+      resolve: (toolCallId, kind) => {
         const approval = pending.get(toolCallId);
-        if (!approval || closed) return false;
-        if (choice === "always-allow") alwaysAllow = true;
+        if (!approval || closed || !offers(approval.toolName, kind))
+          return false;
+        if (kind === "allow-always") alwaysAllow = true;
+        if (kind === "reject-once") deniedByPerson.add(toolCallId);
         return settle(
           toolCallId,
-          choice === "deny"
+          kind === "reject-once"
             ? {
                 decision: "deny",
                 reason: policyFor(approval.toolName).deniedReason,
@@ -212,6 +197,7 @@ export const createBrunchMutationApprovalCoordinator =
           : refused.has(toolCallId)
             ? "refused"
             : null,
+      refusedByPerson: (toolCallId) => deniedByPerson.has(toolCallId),
       getPendingSnapshot: () => pendingSnapshot,
       subscribe: (listener) => {
         listeners.add(listener);
@@ -547,16 +533,16 @@ const ApprovalActions = ({
       size="xs"
       tone="brand"
       type="button"
-      onClick={() => coordinator.resolve(toolCallId, "allow")}
+      onClick={() => coordinator.resolve(toolCallId, "allow-once")}
     >
       Allow
     </Button>
-    {canAlwaysAllow(toolName) && (
+    {offers(toolName, "allow-always") && (
       <Button
         size="xs"
         variant="subtle"
         type="button"
-        onClick={() => coordinator.resolve(toolCallId, "always-allow")}
+        onClick={() => coordinator.resolve(toolCallId, "allow-always")}
       >
         Always allow
       </Button>
@@ -566,7 +552,7 @@ const ApprovalActions = ({
       variant="ghost"
       type="button"
       className={css({ marginLeft: "auto" })}
-      onClick={() => coordinator.resolve(toolCallId, "deny")}
+      onClick={() => coordinator.resolve(toolCallId, "reject-once")}
     >
       Deny
     </Button>

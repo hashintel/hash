@@ -1,0 +1,868 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
+
+import { createTestEditorApi } from "../testing/create-test-editor-api";
+import { usePanelConversation } from "./use-panel-conversation";
+
+import type { PetrinautAiAssistant } from "../petrinaut";
+import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
+import type { UIMessageChunk } from "ai";
+
+// The early edit check reads the editor's read-only state through a hook that
+// needs the editor's providers; these tests have none and never edit.
+vi.mock("../../temporary-editor-compat", () => ({
+  useTemporaryEditRefusal: () => () => null,
+}));
+
+afterEach(() => {
+  cleanup();
+});
+
+/** A stream that starts a reply, then fails once the reply is read. */
+const failingStream = (message: string) =>
+  new ReadableStream<UIMessageChunk>({
+    start(controller) {
+      for (const chunk of [
+        { type: "start" },
+        { type: "start-step" },
+        { type: "text-start", id: "partial" },
+        { type: "text-delta", id: "partial", delta: "Partly" },
+      ] satisfies UIMessageChunk[]) {
+        controller.enqueue(chunk);
+      }
+    },
+    pull(controller) {
+      controller.error(new Error(message));
+    },
+  });
+
+/** A stream that answers with one complete text reply. */
+const replyStream = (text: string) =>
+  new ReadableStream<UIMessageChunk>({
+    start(controller) {
+      for (const chunk of [
+        { type: "start" },
+        { type: "start-step" },
+        { type: "text-start", id: "reply" },
+        { type: "text-delta", id: "reply", delta: text },
+        { type: "text-end", id: "reply" },
+        { type: "finish-step" },
+        { type: "finish" },
+      ] satisfies UIMessageChunk[]) {
+        controller.enqueue(chunk);
+      }
+      controller.close();
+    },
+  });
+
+const renderConversation = (aiAssistant: PetrinautAiAssistant) =>
+  renderHook(
+    (props: { aiAssistant: PetrinautAiAssistant }) =>
+      usePanelConversation({
+        aiAssistant: props.aiAssistant,
+        api: createTestEditorApi(),
+        isOpen: true,
+      }),
+    { initialProps: { aiAssistant } },
+  );
+
+const lastMessageOf = (
+  result: ReturnType<typeof renderConversation>["result"],
+) => result.current.source.getView().messages.at(-1);
+
+describe("usePanelConversation's notice", () => {
+  test("a dismissed stream failure stays dismissed in the view and the panel, across Clear, until another send fails", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      failingStream("The stream was lost."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Hello" });
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        "The stream was lost.",
+      ),
+    );
+
+    act(() => {
+      result.current.source.actions.dismissNotice();
+    });
+    expect(result.current.source.getView().notice).toBeUndefined();
+    expect(
+      result.current.panel.error,
+      "the panel draws no error the view's notice dismissed",
+    ).toBeUndefined();
+    expect(
+      lastMessageOf(result),
+      "the dismissal hides only the notice, not the failed reply's ending",
+    ).toMatchObject({
+      role: "assistant",
+      status: { type: "incomplete", reason: "error" },
+    });
+
+    act(() => {
+      result.current.panel.onClearMessages();
+    });
+    expect(
+      result.current.source.getView().notice,
+      "Clear brings no dismissed notice back while `useChat` keeps its error",
+    ).toBeUndefined();
+    expect(result.current.panel.error).toBeUndefined();
+
+    sendMessages.mockImplementation(async () =>
+      failingStream("The stream was lost again."),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "Again" });
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        "The stream was lost again.",
+      ),
+    );
+    expect(result.current.panel.error?.message).toBe(
+      "The stream was lost again.",
+    );
+  });
+});
+
+describe("usePanelConversation's failed turn", () => {
+  /** Sends one turn the host answers in full, then returns the reply's view. */
+  const completeOneTurn = async (
+    result: ReturnType<typeof renderConversation>["result"],
+  ) => {
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "complete" },
+      }),
+    );
+    const reply = lastMessageOf(result);
+    if (reply === undefined) throw new Error("The first turn left no reply.");
+    return reply;
+  };
+
+  test("a refused send leaves the earlier reply complete and shows the notice", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+    const reply = await completeOneTurn(result);
+
+    const refusal = new FlueChatAdmissionError({
+      kind: "rejected",
+      status: 403,
+    });
+    sendMessages.mockImplementation(() => Promise.reject(refusal));
+    act(() => {
+      result.current.source.actions.send({ text: "Refused" });
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        refusal.message,
+      ),
+    );
+
+    const { messages } = result.current.source.getView();
+    expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+    expect(messages.at(-1)).toMatchObject({
+      id: reply.id,
+      status: { type: "complete" },
+    });
+  });
+
+  test("a failure in the middle of a reply marks that reply failed", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+    const earlier = await completeOneTurn(result);
+
+    sendMessages.mockImplementation(async () =>
+      failingStream("The stream was lost."),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "Second" });
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        "The stream was lost.",
+      ),
+    );
+
+    const assistants = result.current.source
+      .getView()
+      .messages.filter(({ role }) => role === "assistant");
+    expect(assistants).toHaveLength(2);
+    expect(assistants[0]).toMatchObject({
+      id: earlier.id,
+      status: { type: "complete" },
+    });
+    expect(assistants[1]).toMatchObject({
+      status: { type: "incomplete", reason: "error" },
+    });
+  });
+
+  test("a failure before any reply marks no earlier reply", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+    const reply = await completeOneTurn(result);
+
+    // The host may have taken this one, so the panel keeps its message.
+    sendMessages.mockImplementation(() =>
+      Promise.reject(new FlueChatAdmissionError({ kind: "ambiguous" })),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "Maybe" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "user",
+        sendState: "unconfirmed",
+      }),
+    );
+
+    expect(result.current.source.getView().notice).toBeDefined();
+    expect(
+      result.current.source
+        .getView()
+        .messages.find((message) => message.id === reply.id),
+    ).toMatchObject({ status: { type: "complete" } });
+  });
+});
+
+describe("usePanelConversation's failed turn under followed history", () => {
+  const followedText = (id: string, role: "user" | "assistant") =>
+    ({
+      id,
+      role,
+      parts: [{ type: "text", text: id }],
+    }) satisfies PetrinautAiMessage;
+
+  const renderFollowing = () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages,
+    };
+    const followMessages = { canReplace: () => true };
+    const view = renderConversation({
+      transport,
+      followMessages,
+      messages: [],
+    });
+    const follow = (messages: PetrinautAiMessage[]) =>
+      view.rerender({
+        aiAssistant: { transport, followMessages, messages },
+      });
+    return { ...view, sendMessages, follow };
+  };
+
+  const statusOf = (
+    result: ReturnType<typeof renderConversation>["result"],
+    messageId: string,
+  ) =>
+    result.current.source
+      .getView()
+      .messages.find((message) => message.id === messageId);
+
+  test("a snapshot ending in the earlier reply does not give it a failure that ended no reply", async () => {
+    const { result, sendMessages, follow } = renderFollowing();
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "complete" },
+      }),
+    );
+    const completedTurn = [...result.current.panel.messages];
+    const reply = completedTurn.at(-1);
+    if (reply === undefined) throw new Error("The first turn left no reply.");
+
+    sendMessages.mockImplementation(() =>
+      Promise.reject(new FlueChatAdmissionError({ kind: "ambiguous" })),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "Maybe" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "user",
+        sendState: "unconfirmed",
+      }),
+    );
+
+    follow(completedTurn);
+    await waitFor(() => expect(lastMessageOf(result)?.id).toBe(reply.id));
+    expect(result.current.source.getView().notice).toBeDefined();
+    expect(statusOf(result, reply.id)).toMatchObject({
+      status: { type: "complete" },
+    });
+  });
+
+  test("a snapshot ending in a later reply leaves the failure on the reply that failed", async () => {
+    const { result, sendMessages, follow } = renderFollowing();
+    sendMessages.mockImplementation(async () =>
+      failingStream("The stream was lost."),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+    const failedTurn = [...result.current.panel.messages];
+    const failed = failedTurn.at(-1);
+    if (failed === undefined) throw new Error("The failed turn left no reply.");
+
+    follow([
+      ...failedTurn,
+      followedText("elsewhere-user", "user"),
+      followedText("elsewhere-reply", "assistant"),
+    ]);
+    await waitFor(() =>
+      expect(lastMessageOf(result)?.id).toBe("elsewhere-reply"),
+    );
+    expect(statusOf(result, "elsewhere-reply")).toMatchObject({
+      status: { type: "complete" },
+    });
+    expect(statusOf(result, failed.id)).toMatchObject({
+      status: { type: "incomplete", reason: "error" },
+    });
+  });
+});
+
+describe("usePanelConversation's refused Stop", () => {
+  const stopFailure = new Error("Durable stop failed");
+
+  /** A reply the test finishes when it chooses. */
+  const openReply = () => {
+    let finish = () => {};
+    const stream = new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        for (const chunk of [
+          { type: "start" },
+          { type: "start-step" },
+          { type: "text-start", id: "reply" },
+          { type: "text-delta", id: "reply", delta: "Working" },
+        ] satisfies UIMessageChunk[]) {
+          controller.enqueue(chunk);
+        }
+        finish = () => {
+          for (const chunk of [
+            { type: "text-end", id: "reply" },
+            { type: "finish-step" },
+            { type: "finish" },
+          ] satisfies UIMessageChunk[]) {
+            controller.enqueue(chunk);
+          }
+          controller.close();
+        };
+      },
+    });
+    return { stream, finish: () => finish() };
+  };
+
+  test("a Stop refused after its reply finished leaves that reply and a later one complete", async () => {
+    const reply = openReply();
+    let refuseStop = (_error: Error) => {};
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages: async () => reply.stream,
+    };
+    const followMessages = { canReplace: () => true };
+    const requestStop = () =>
+      new Promise<never>((_resolve, reject) => {
+        refuseStop = reject;
+      });
+    const { result, rerender } = renderConversation({
+      transport,
+      followMessages,
+      messages: [],
+      requestStop,
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Start" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "running" },
+      }),
+    );
+    const stopped = lastMessageOf(result);
+    if (stopped === undefined) throw new Error("The reply never started.");
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    act(() => {
+      reply.finish();
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        id: stopped.id,
+        status: { type: "complete" },
+      }),
+    );
+
+    rerender({
+      aiAssistant: {
+        transport,
+        followMessages,
+        requestStop,
+        messages: [
+          ...result.current.panel.messages,
+          {
+            id: "elsewhere-user",
+            role: "user",
+            parts: [{ type: "text", text: "Elsewhere" }],
+          },
+          {
+            id: "elsewhere-reply",
+            role: "assistant",
+            parts: [{ type: "text", text: "Elsewhere" }],
+          },
+        ],
+      },
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)?.id).toBe("elsewhere-reply"),
+    );
+    await act(async () => {
+      refuseStop(stopFailure);
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        stopFailure.message,
+      ),
+    );
+    const { messages } = result.current.source.getView();
+    expect(messages.find(({ id }) => id === "elsewhere-reply")).toMatchObject({
+      status: { type: "complete" },
+    });
+    expect(messages.find(({ id }) => id === stopped.id)).toMatchObject({
+      status: { type: "complete" },
+    });
+  });
+
+  test("a Stop refused before the reply's first part marks no reply", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Fine."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      requestStop: () => Promise.reject(stopFailure),
+    });
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "complete" },
+      }),
+    );
+    const earlier = lastMessageOf(result);
+    if (earlier === undefined) throw new Error("The first turn left no reply.");
+
+    sendMessages.mockImplementation(
+      async () => new ReadableStream<UIMessageChunk>(),
+    );
+    act(() => {
+      result.current.source.actions.send({ text: "Second" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("user"));
+    await act(async () => {
+      result.current.source.actions.stop();
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        stopFailure.message,
+      ),
+    );
+    expect(
+      result.current.source
+        .getView()
+        .messages.filter(
+          (message) =>
+            message.role === "assistant" && message.status.type !== "complete",
+        ),
+    ).toEqual([]);
+    expect(
+      result.current.source
+        .getView()
+        .messages.find(({ id }) => id === earlier.id),
+    ).toMatchObject({ status: { type: "complete" } });
+  });
+
+  test("a Stop refused after its reply failed leaves that reply failed", async () => {
+    let refuseStop = (_error: Error) => {};
+    let loseStream = () => {};
+    const { result } = renderConversation({
+      transport: {
+        reconnectToStream: async () => null,
+        sendMessages: async () =>
+          new ReadableStream<UIMessageChunk>({
+            start(controller) {
+              for (const chunk of [
+                { type: "start" },
+                { type: "start-step" },
+                { type: "text-start", id: "partial" },
+                { type: "text-delta", id: "partial", delta: "Partly" },
+              ] satisfies UIMessageChunk[]) {
+                controller.enqueue(chunk);
+              }
+              loseStream = () =>
+                controller.error(new Error("The stream was lost."));
+            },
+          }),
+      },
+      requestStop: () =>
+        new Promise<never>((_resolve, reject) => {
+          refuseStop = reject;
+        }),
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Start" });
+    });
+    await waitFor(() => expect(lastMessageOf(result)?.role).toBe("assistant"));
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    act(() => {
+      loseStream();
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+    const failed = lastMessageOf(result);
+
+    await act(async () => {
+      refuseStop(stopFailure);
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        stopFailure.message,
+      ),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      id: failed?.id,
+      status: { type: "incomplete", reason: "error" },
+    });
+  });
+
+  test("a failure in one turn marks nothing in the next, even when a Stop is refused there", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      failingStream("The stream was lost."),
+    );
+    let refuseStop = (_error: Error) => {};
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      requestStop: () =>
+        new Promise<never>((_resolve, reject) => {
+          refuseStop = reject;
+        }),
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "First" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+
+    const reply = openReply();
+    sendMessages.mockImplementation(async () => reply.stream);
+    act(() => {
+      result.current.source.actions.send({ text: "Second" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "running" },
+      }),
+    );
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    act(() => {
+      reply.finish();
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        status: { type: "complete" },
+      }),
+    );
+
+    await act(async () => {
+      refuseStop(stopFailure);
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        stopFailure.message,
+      ),
+    );
+    expect(
+      result.current.source
+        .getView()
+        .messages.filter(
+          (message) =>
+            message.role === "assistant" &&
+            message.status.type === "incomplete",
+        ),
+    ).toEqual([]);
+  });
+});
+
+describe("usePanelConversation's layout consent after a failure", () => {
+  test("the answer's follow-up clears the earlier failure, so a refused Stop leaves the continued reply complete", async () => {
+    const stopFailure = new Error("Durable stop failed");
+    let finishFollowUp = () => {};
+    let refuseStop = (_error: Error) => {};
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            for (const chunk of [
+              { type: "start" },
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                toolCallId: "layout",
+                toolName: "applyAutoLayout",
+                input: { askUserFirst: true },
+              },
+              { type: "finish-step" },
+            ] satisfies UIMessageChunk[]) {
+              controller.enqueue(chunk);
+            }
+          },
+          pull(controller) {
+            controller.error(new Error("The stream was lost."));
+          },
+        }),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      requestStop: () =>
+        new Promise<never>((_resolve, reject) => {
+          refuseStop = reject;
+        }),
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Lay it out" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "incomplete", reason: "error" },
+      }),
+    );
+    const reply = lastMessageOf(result);
+
+    sendMessages.mockImplementation(
+      async () =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start-step" });
+            finishFollowUp = () => {
+              for (const chunk of [
+                { type: "text-start", id: "after" },
+                { type: "text-delta", id: "after", delta: "Left as is." },
+                { type: "text-end", id: "after" },
+                { type: "finish-step" },
+                { type: "finish" },
+              ] satisfies UIMessageChunk[]) {
+                controller.enqueue(chunk);
+              }
+              controller.close();
+            };
+          },
+        }),
+    );
+    act(() => {
+      void result.current.panel.onInteractiveToolSubmit({
+        toolCallId: "layout",
+        toolName: "applyAutoLayout",
+        output: { applied: false },
+      });
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        id: reply?.id,
+        status: { type: "running" },
+      }),
+    );
+    act(() => {
+      result.current.source.actions.stop();
+    });
+    act(() => {
+      finishFollowUp();
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        status: { type: "complete" },
+      }),
+    );
+
+    await act(async () => {
+      refuseStop(stopFailure);
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(result.current.source.getView().notice?.message).toBe(
+        stopFailure.message,
+      ),
+    );
+    expect(lastMessageOf(result)).toMatchObject({
+      id: reply?.id,
+      status: { type: "complete" },
+    });
+  });
+});
+
+describe("usePanelConversation's retry", () => {
+  test("retrySend resends the kept message under its id and keeps the draft", async () => {
+    // A send the host never accepted may not have reached the record, so the
+    // panel keeps its message to retry.
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(() =>
+      Promise.reject(new Error("The network was down.")),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Keep me" });
+    });
+    await waitFor(() =>
+      expect(
+        result.current.source
+          .getView()
+          .messages.find((message) => message.role === "user"),
+      ).toMatchObject({ sendState: "unconfirmed" }),
+    );
+    const kept = result.current.source
+      .getView()
+      .messages.find((message) => message.role === "user");
+    if (kept === undefined) throw new Error("The failed send kept no message.");
+
+    act(() => {
+      result.current.panel.onInputChange("A new draft");
+    });
+    sendMessages.mockImplementation(async () => replyStream("Got it."));
+    act(() => {
+      result.current.source.actions.retrySend(kept.id);
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
+
+    const resent = sendMessages.mock.calls[1]?.[0].messages as
+      | PetrinautAiMessage[]
+      | undefined;
+    const resentUsers = resent?.filter((message) => message.role === "user");
+    expect(resentUsers).toHaveLength(1);
+    expect(resentUsers?.[0]).toMatchObject({
+      id: kept.id,
+      parts: [{ type: "text", text: "Keep me" }],
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "complete" },
+      }),
+    );
+    expect(result.current.panel.input).toBe("A new draft");
+  });
+
+  test("retrySend sends nothing for a message that is not unconfirmed", async () => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Got it."),
+    );
+    const { result } = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+    });
+
+    act(() => {
+      result.current.source.actions.send({ text: "Delivered" });
+    });
+    await waitFor(() =>
+      expect(lastMessageOf(result)).toMatchObject({
+        role: "assistant",
+        status: { type: "complete" },
+      }),
+    );
+    const delivered = result.current.source
+      .getView()
+      .messages.find((message) => message.role === "user");
+    if (delivered === undefined) throw new Error("The send kept no message.");
+    expect(delivered).not.toHaveProperty("sendState");
+
+    act(() => {
+      result.current.source.actions.retrySend(delivered.id);
+    });
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+    expect(sendMessages).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("usePanelConversation's staleness", () => {
+  test("outOfDate follows the host's messagesOutOfDate", () => {
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages: async () => replyStream("Unused"),
+    };
+    const { result, rerender } = renderConversation({
+      transport,
+      messagesOutOfDate: true,
+    });
+    expect(result.current.source.getView().outOfDate).toBe(true);
+    rerender({ aiAssistant: { transport, messagesOutOfDate: false } });
+    expect(result.current.source.getView().outOfDate).toBe(false);
+  });
+});

@@ -377,6 +377,46 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(firstSend).toHaveBeenCalledOnce();
   });
 
+  test("a tool's Result shows a browser result's own output, without its envelope or metadata", async () => {
+    renderTestPanel({
+      aiAssistant: {
+        messages: [
+          {
+            id: "assistant-metadata",
+            role: "assistant",
+            metadata: { stopped: true },
+            parts: [
+              {
+                type: "dynamic-tool",
+                toolName: "readNet",
+                toolCallId: "read-1",
+                state: "output-available",
+                input: {},
+                output: {
+                  brunchBrowserResult: true,
+                  output: { title: "Read the net", places: 3 },
+                  metadata: { marker: "hidden-marker" },
+                },
+              },
+            ],
+          },
+        ],
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => new ReadableStream<UIMessageChunk>(),
+        },
+      },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Stopped after 1 tool" }),
+    );
+    const row = await screen.findByRole("button", { name: /Read the net/u });
+    fireEvent.click(row);
+    await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("true"));
+    expect(screen.getByText(/"places": 3/u)).not.toBeNull();
+    expect(screen.queryByText(/hidden-marker|brunchBrowserResult/u)).toBeNull();
+  });
+
   test("host display projection never changes canonical composer history", async () => {
     const canonical: PetrinautAiMessage = {
       id: "voice-brief",

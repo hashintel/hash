@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { createContext, use, useEffect, useLayoutEffect } from "react";
+import { createContext, use, useEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { PetrinautEditor } from "./petrinaut-editor";
@@ -40,8 +40,8 @@ const observed = vi.hoisted(() => ({
   petrinautHandles: [] as PetrinautDocHandle[],
   /** The top bar (Save, version picker) each editor render saw. */
   topBars: [] as unknown[],
-  brunchInputs: [] as Parameters<typeof BrunchUi.useBrunchAssistant>[0][],
-  /** Failures to report from inside the editor and from Brunch's hook. */
+  brunchInputs: [] as BrunchUi.BrunchProviderSession[],
+  /** Failures to report from inside the editor and from Brunch's session. */
   petrinautFailure: null as null | { error: Error; source: string },
   brunchFailure: null as null | { error: Error; source: string },
   /** The HASH graph reads the page gives Brunch. */
@@ -56,39 +56,21 @@ const observed = vi.hoisted(() => ({
 const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 
 const brunchPluginMarker = vi.hoisted(() => ({ id: "brunch" }));
-const brunchHostContext = await vi.hoisted(async () => {
-  const { createContext: createHostContext } = await import("react");
-  return createHostContext<BrunchUi.BrunchAssistantHost | null>(null);
-});
 
 vi.mock("@sentry/nextjs", () => sentry);
 
 vi.mock("@hashintel/petrinaut", async () => {
-  const core = await vi.importActual<typeof PetrinautCore>(
-    "@hashintel/petrinaut-core",
-  );
-  const { TopBarContext } = await import("./petrinaut-editor/top-bar-context");
+  const [core, { TopBarContext }] = await Promise.all([
+    vi.importActual<typeof PetrinautCore>("@hashintel/petrinaut-core"),
+    import("./petrinaut-editor/top-bar-context"),
+  ]);
   const errorTrackerContext = createContext<ErrorTracker>({
     captureException: () => {},
   });
-  const Petrinaut = ({
-    handle,
-    plugins,
-  }: {
-    handle: PetrinautDocHandle;
-    plugins: unknown[];
-  }) => {
+  const Petrinaut = ({ handle }: { handle: PetrinautDocHandle }) => {
     const { captureException } = use(errorTrackerContext);
     observed.petrinautHandles.push(handle);
     observed.topBars.push(use(TopBarContext));
-    // Brunch is the only assistant, so the editor shows it, mounting its
-    // content, which marks it as shown, while its plugin is listed.
-    const show = use(brunchHostContext)?.show;
-    const brunchListed = plugins.includes(brunchPluginMarker);
-    useLayoutEffect(
-      () => (brunchListed ? show?.(handle.id) : undefined),
-      [brunchListed, show, handle.id],
-    );
     const failure = observed.petrinautFailure;
     useEffect(() => {
       if (failure) {
@@ -111,32 +93,31 @@ vi.mock("@hashintel/petrinaut", async () => {
 });
 
 vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => {
-  const { ErrorTrackerContext } = await import("@hashintel/petrinaut");
+  const [{ ErrorTrackerContext }, { brunchProviderStandIn }, original] =
+    await Promise.all([
+      import("@hashintel/petrinaut"),
+      import("./petrinaut-editor/process-petrinaut/brunch-provider-stand-in"),
+      importOriginal<typeof BrunchUi>(),
+    ]);
+  // A session's failures go to the tracker read where its hook is called.
+  const useSession = (session: BrunchUi.BrunchProviderSession) => {
+    observed.brunchInputs.push(session);
+    const { captureException } = use(ErrorTrackerContext);
+    const failure = observed.brunchFailure;
+    useEffect(() => {
+      if (failure) {
+        captureException(failure.error, {
+          source: failure.source,
+          tags: { phase: "absent" },
+        });
+      }
+    }, [captureException, failure]);
+  };
   return {
-    createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
-      .createHashPetrinautSaveTool,
-    BrunchAssistantContext: brunchHostContext,
+    createHashPetrinautSaveTool: original.createHashPetrinautSaveTool,
+    BrunchProvider: brunchProviderStandIn({ useSession }),
     brunchPlugin: brunchPluginMarker,
     hashPetrinautHostTools: [{ toolName: "petrinaut_create_place" }],
-    // Mirrors the hook's contract: its runner's `documentHandle` is the
-    // open document's editor handle, and its failures go to the tracker the
-    // hook reads where it is called.
-    useBrunchAssistant: (
-      input: Parameters<typeof BrunchUi.useBrunchAssistant>[0],
-    ) => {
-      observed.brunchInputs.push(input);
-      const { captureException } = use(ErrorTrackerContext);
-      const failure = observed.brunchFailure;
-      useEffect(() => {
-        if (failure) {
-          captureException(failure.error, {
-            source: failure.source,
-            tags: { phase: "absent" },
-          });
-        }
-      }, [captureException, failure]);
-      return { assistant: null, openAIVoiceConfig: null };
-    },
   };
 });
 
@@ -293,15 +274,19 @@ const lastEditorHandle = () => lastBrunchInput()?.openDocument?.editor?.handle;
 const lastHandle = () => observed.petrinautHandles.at(-1);
 const lastTopBar = () => observed.topBars.at(-1) as TopBarState | undefined;
 
+/** Waits for Brunch's session to be given the handle the editor shows. */
+const brunchSessionOnShownHandle = () =>
+  waitFor(() => {
+    expect(lastHandle()).toBeDefined();
+    expect(lastEditorHandle()).toBe(lastHandle());
+  });
+
 test("Brunch's runner gets the handle the editor shows, a new one on every load, and the same one across other updates", async () => {
   const firstLoad = savedLoad();
   const { rerender } = renderEditor({ load: firstLoad });
 
-  await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));
-  const shownFrom = observed.brunchInputs.length - 1;
+  await brunchSessionOnShownHandle();
   const firstHandle = lastHandle();
-  expect(firstHandle).toBeDefined();
-  expect(lastEditorHandle()).toBe(firstHandle);
   expect(lastBrunchInput()).toMatchObject({
     actorKey: "hash:alice-account",
     chatEndpoint: "https://brunch.test/agents/hash",
@@ -341,11 +326,6 @@ test("Brunch's runner gets the handle the editor shows, a new one on every load,
   expect(lastEditorHandle()).toBe(secondHandle);
   // The credentialed fetch keeps its identity, so the conversation's client survives.
   expect(lastBrunchInput()?.fetch).toBe(brunchFetch);
-  // The new handle's Brunch content marks Brunch as the old one unmarks it,
-  // so Brunch stays shown, and connected, across the load.
-  expect(
-    observed.brunchInputs.slice(shownFrom).map(({ selected }) => selected),
-  ).not.toContain(false);
   expect(identityRequests).toHaveLength(1);
 });
 
@@ -633,7 +613,7 @@ const renderBrunchEditor = async (
   initial: EditorProps = { load: savedLoad() },
 ) => {
   const rendered = renderEditor(initial);
-  await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));
+  await brunchSessionOnShownHandle();
   return rendered;
 };
 
@@ -889,7 +869,7 @@ test("an agent save abandoned by a load doesn't keep the new load's agent save f
   await expect(abandoned.settled).resolves.toMatchObject({
     status: "unconfirmed",
   });
-  await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));
+  await brunchSessionOnShownHandle();
   editNet("edited again");
 
   onSave.mockResolvedValueOnce({
