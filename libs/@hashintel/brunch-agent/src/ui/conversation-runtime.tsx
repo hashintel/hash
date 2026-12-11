@@ -1,0 +1,200 @@
+import {
+  AssistantRuntimeProvider,
+  useAssistantDataUI,
+  useAssistantToolUI,
+  useAuiState,
+  useExternalStoreRuntime,
+  type AppendMessage,
+  type RespondToToolApprovalOptions,
+  type ThreadMessageLike,
+} from "@assistant-ui/react";
+import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+
+import {
+  hasPendingApproval,
+  toThreadMessages,
+} from "./conversation-runtime/to-thread-messages";
+
+import type {
+  ApprovalOptionKind,
+  ConversationActions,
+  ConversationSource,
+  ConversationView,
+} from "../client/conversation/conversation-view";
+import type { ConversationBlock } from "./conversation-runtime/conversation-block";
+
+export type ConversationExtras = Pick<
+  ConversationView,
+  "calls" | "stopPending" | "outOfDate" | "notice"
+> &
+  Pick<ConversationActions, "retrySend" | "dismissNotice">;
+
+const approvedByKind: Record<ApprovalOptionKind, boolean> = {
+  "allow-once": true,
+  "allow-always": true,
+  "reject-once": false,
+};
+
+/** An approval without options is a plain decision: allow once or refuse once. */
+const plainDecision = [
+  { id: "allow-once", kind: "allow-once" },
+  { id: "reject-once", kind: "reject-once" },
+] as const;
+
+const isApprovalOptionKind = (kind: string): kind is ApprovalOptionKind =>
+  Object.hasOwn(approvedByKind, kind);
+
+/** The tool call whose converted part carries the approval with this id. */
+const toolCallWithApproval = (view: ConversationView, approvalId: string) => {
+  for (const message of toThreadMessages(view)) {
+    if (typeof message.content === "string") {
+      continue;
+    }
+    for (const part of message.content) {
+      if (
+        part.type === "tool-call" &&
+        part.toolCallId !== undefined &&
+        part.approval?.id === approvalId
+      ) {
+        return { toolCallId: part.toolCallId, approval: part.approval };
+      }
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Translates an answer the runtime accepted into the source's terms. It reads
+ * the converted part, with the converter's own rule for a pending approval:
+ * assistant-ui checks the part only for an answer given through the part, and
+ * the source may have a newer view than the part the answer was given on.
+ */
+const toApprovalResponse = (
+  view: ConversationView,
+  { approvalId, approved, optionId }: RespondToToolApprovalOptions,
+) => {
+  const answeredWith =
+    optionId === undefined
+      ? `no option and approved: ${approved}`
+      : `option "${optionId}" and approved: ${approved}`;
+  const call = toolCallWithApproval(view, approvalId);
+  if (call === undefined || !hasPendingApproval(call)) {
+    throw new Error(
+      `Tool call "${approvalId}" was answered with ${answeredWith}, but ${
+        call === undefined
+          ? "no tool call carries that approval"
+          : "its approval is not pending"
+      }`,
+    );
+  }
+  const options = call.approval.options ?? plainDecision;
+  const offered = options.map((option) => option.id);
+  const answered = optionId ?? (approved ? "allow-once" : "reject-once");
+  const kind = options.find((option) => option.id === answered)?.kind;
+  // assistant-ui's core takes `approved` over the option's kind when both are
+  // given and never checks a bare `approved` against the options, so both
+  // checks are made here.
+  if (kind === undefined || !isApprovalOptionKind(kind)) {
+    throw new Error(
+      `Tool call "${approvalId}" was answered with ${answeredWith}, ${
+        optionId === undefined ? `which stands for "${answered}", ` : ""
+      }but it offers only ${JSON.stringify(offered)}`,
+    );
+  }
+  if (approvedByKind[kind] !== approved) {
+    throw new Error(
+      `Tool call "${approvalId}" was answered with ${answeredWith}, but that option decides approved: ${approvedByKind[kind]}; it offers ${JSON.stringify(offered)}`,
+    );
+  }
+  return { toolCallId: call.toolCallId, kind };
+};
+
+const textOf = (message: AppendMessage) =>
+  message.content
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n");
+
+const ToolBlock = ({
+  block,
+}: {
+  block: Extract<ConversationBlock, { kind: "tool" }>;
+}) => {
+  useAssistantToolUI({ toolName: block.toolName, render: block.render });
+  return null;
+};
+
+const DataBlock = ({
+  block,
+}: {
+  block: Extract<ConversationBlock, { kind: "data" }>;
+}) => {
+  useAssistantDataUI({ name: block.name, render: block.render });
+  return null;
+};
+
+const noBlocks: readonly ConversationBlock[] = [];
+
+/**
+ * Stable across renders: assistant-ui drops its conversion cache whenever
+ * `convertMessage` changes identity.
+ */
+const keepMessage = (message: ThreadMessageLike) => message;
+
+export const ConversationRuntimeProvider = ({
+  source,
+  blocks = noBlocks,
+  children,
+}: {
+  source: ConversationSource;
+  blocks?: readonly ConversationBlock[];
+  children?: ReactNode;
+}) => {
+  const view = useSyncExternalStore(source.subscribe, source.getView);
+  const { actions } = source;
+  const { calls, stopPending, outOfDate, notice } = view;
+  const { retrySend, dismissNotice } = actions;
+  const extras = useMemo(
+    (): ConversationExtras => ({
+      calls,
+      stopPending,
+      outOfDate,
+      notice,
+      retrySend,
+      dismissNotice,
+    }),
+    [calls, stopPending, outOfDate, notice, retrySend, dismissNotice],
+  );
+  const messages = useMemo(() => toThreadMessages(view), [view]);
+  const runtime = useExternalStoreRuntime({
+    messages,
+    convertMessage: keepMessage,
+    isRunning: view.isRunning,
+    isSendDisabled: view.isRunning,
+    onNew: async (message) => actions.send({ text: textOf(message) }),
+    onCancel: view.mayStop ? async () => actions.stop() : undefined,
+    // Read at the answer, not from this render: assistant-ui installs the
+    // handler in an effect, so it can run after the source has a newer view.
+    onRespondToToolApproval: (response) =>
+      actions.respondToApproval(toApprovalResponse(source.getView(), response)),
+    extras,
+  });
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      {blocks.map((block) =>
+        block.kind === "tool" ? (
+          <ToolBlock key={`tool:${block.toolName}`} block={block} />
+        ) : (
+          <DataBlock key={`data:${block.name}`} block={block} />
+        ),
+      )}
+      {children}
+    </AssistantRuntimeProvider>
+  );
+};
+
+/** Reads Brunch's extras from inside `ConversationRuntimeProvider`. */
+export const useConversationExtras = <Selected,>(
+  selector: (extras: ConversationExtras) => Selected,
+): Selected =>
+  // The provider is the only writer of the thread's extras.
+  useAuiState((state) => selector(state.thread.extras as ConversationExtras));
