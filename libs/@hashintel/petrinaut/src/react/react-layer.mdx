@@ -34,8 +34,9 @@ order it nests.
    source.
 
 `NotificationsKeeper` sits between the first two parts, above the key. It
-holds the notices added with `outlivesNetSwitch`, so a notice about the net
-that opens is still shown once the switch has remounted the notifications.
+holds the notices, so one added with `outlivesNetSwitch`, about the net that
+opens, is still shown once the switch has remounted the notifications. The
+switch clears every other notice, and the switch after it clears that one.
 
 Each part reads the parts above it. The simulation reads the document and
 the location, the editor state reads the location and the settings, and the

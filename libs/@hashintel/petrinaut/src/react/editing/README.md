@@ -52,7 +52,9 @@ refusal shows one notice and the mutation answers `false`.
   rename in the same edit, and a user who has not seen the code cannot tell
   how much of it that is. `useNameChangeEffects` runs Core's
   `nameChangeEffects` on the document the component rendered with, and a
-  Name field shows the answer while the name is typed. It answers null for a
+  Name field shows the answer while the name is typed. It hands over the
+  inline scenario of the run as well, whose expressions follow a rename with
+  the code of the document. It answers null for a
   draft the entity cannot take, so the note never contradicts the field's
   own error. Held by `use-name-change-effects.test.tsx`.
 - **The reason holds in the commit that changes the mode.** A layout effect
