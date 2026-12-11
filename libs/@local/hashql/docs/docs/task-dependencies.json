@@ -10,7 +10,8 @@
         "codegen"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "hash-graph-api"
       ]
     },
     "build:reference": {
@@ -26,7 +27,8 @@
         "@local/hashql#build"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "hash-graph-api"
       ]
     },
     "codegen:dev": {
@@ -43,7 +45,8 @@
         "PORT"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "hash-graph-api"
       ]
     },
     "dev:reference": {
@@ -62,7 +65,8 @@
       ],
       "cache": false,
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "hash-graph-api"
       ]
     },
     "lint:oxlint": {
@@ -72,7 +76,8 @@
         "codegen"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "hash-graph-api"
       ]
     },
     "lint:tsc": {
@@ -80,7 +85,8 @@
         "build"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "hash-graph-api"
       ]
     },
     "test:integration": {

@@ -22,6 +22,7 @@
   "scripts": {
     "bench:unit": "tsdown benches/parser.bench.ts --no-config --out-dir dist/bench --no-dts --no-clean --deps.never-bundle vitest && vitest bench --run --experimental.viteModuleRunner=false --experimental.nodeLoader=false dist/bench",
     "build": "tsc --project tsconfig.build.json",
+    "codegen": "openapigen --spec ../../../graph/api/tests/snapshots/openapi/_api.snap.json --name HashqlApi --format httpapi --patch openapi.patch.json > src/internal/hashql-api.gen.ts",
     "fix:oxlint": "oxlint --disable-nested-config -c oxlint.config.ts --fix",
     "lint:oxlint": "oxlint --disable-nested-config -c oxlint.config.ts",
     "lint:tsc": "tsc --noEmit",
@@ -32,6 +33,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/openapi-generator": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@local/oxlint": "workspace:*",

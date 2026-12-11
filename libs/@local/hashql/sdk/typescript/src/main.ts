@@ -5,9 +5,12 @@
  *
  * {@link JExpr} builds and checks syntax trees, then encodes them as J-Expr JSON. {@link Program.TypeExpression} annotates type syntax with trusted semantic descriptors from {@link Type}, retaining construction failures from {@link Program.ProgramError}. The HashQL compiler owns name resolution and type checking. This package constructs programs without executing them.
  *
+ * {@link Client} is the connection to the HashQL endpoint of a Graph API.
+ *
  * @since 0.1.0
  * @module
  */
+export * as Client from "./Client.js";
 export * as JExpr from "./JExpr/index.js";
 export * as Program from "./Program/index.js";
 export type * as Type from "./Type.js";
