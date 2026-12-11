@@ -4,7 +4,9 @@
  * run in flight when the change ships would fail with a nondeterminism error, so the change needs a `patched()` branch.
  * The histories aren't committed, so record them first, on the code that runs in production.
  *
- *   yarn workspace @apps/hash-ai-worker-ts replay-flow-run-histories [<fixture>...]
+ *   yarn workspace @apps/hash-ai-worker-ts replay-flow-run-histories [<history>...]
+ *
+ * It replays every history, or those named: a history in a set (see `--for-replay=<set>`) is `<set>/<case>`.
  *
  * It needs no Temporal server. The workflows are bundled from the libraries' builds, so build
  * `@local/hash-isomorphic-utils` and `@local/hash-backend-utils` first. It isn't part of `test:unit`, because bundling
@@ -25,11 +27,19 @@ import { replayFixturesDirectory } from "./fixtures-directories.js";
 const require = createRequire(import.meta.url);
 
 const main = async () => {
+  /* The histories in the folder, and in each set's folder inside it. */
   const recordedNames = (
     existsSync(replayFixturesDirectory)
-      ? readdirSync(replayFixturesDirectory)
+      ? readdirSync(replayFixturesDirectory, { withFileTypes: true })
       : []
   )
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? readdirSync(path.join(replayFixturesDirectory, entry.name)).map(
+            (fileName) => `${entry.name}/${fileName}`,
+          )
+        : [entry.name],
+    )
     .filter((fileName) => fileName.endsWith(".json"))
     .map((fileName) => fileName.replace(/\.json$/, ""));
 

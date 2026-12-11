@@ -9,8 +9,9 @@ export const eventFixturesDirectory = path.join(
 );
 
 /**
- * Whole histories, which `replay-flow-run-histories.ts` replays against the current workflow code. They aren't
- * committed: at about 1,500 lines each they'd swamp a change, and replaying them is a check made by hand.
+ * Whole histories, which `replay-flow-run-histories.ts` replays against the current workflow code, with a folder inside
+ * for each set recorded on later code. They aren't committed: at about 1,500 lines each they'd swamp a change, and
+ * replaying them is a check made by hand.
  */
 export const replayFixturesDirectory = path.join(
   repositoryRoot,
