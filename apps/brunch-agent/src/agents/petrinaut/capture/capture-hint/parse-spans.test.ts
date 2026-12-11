@@ -1,0 +1,98 @@
+import { describe, expect, test } from "vitest";
+
+import { type MessageSpan, parseSpans } from "./parse-spans.ts";
+
+const reservoir =
+  "Level sat at 3.5 m. I read it as the town going quiet, and inflow runs 15-25 l/s from about 4:10. RheinGate says the pump did not stop. Does it reset on its own?";
+
+const spanHolding = (spans: readonly MessageSpan[], words: string) => {
+  const span = spans.find((each) => each.text.includes(words));
+  if (span === undefined) throw new Error(`No span holds "${words}".`);
+  return span;
+};
+
+describe("parseSpans", () => {
+  const spans = parseSpans(reservoir);
+
+  test("numbers the spans from 1 in message order, without overlap", () => {
+    expect(spans.map(({ n }) => n)).toEqual(
+      spans.map((_span, index) => index + 1),
+    );
+    for (const [earlier, later] of spans
+      .slice(0, -1)
+      .map((span, index) => [span, spans[index + 1]] as const))
+      expect(earlier.end).toBeLessThanOrEqual(later?.start ?? Infinity);
+  });
+
+  test("cuts every quote from the message by its offsets", () => {
+    for (const span of spans)
+      expect(span.text).toBe(reservoir.slice(span.start, span.end));
+  });
+
+  test("joining the spans and the gaps between them gives back the message, and only whitespace falls between", () => {
+    let joined = "";
+    let cursor = 0;
+    for (const span of spans) {
+      const gap = reservoir.slice(cursor, span.start);
+      expect(gap.trim()).toBe("");
+      joined += gap + reservoir.slice(span.start, span.end);
+      cursor = span.end;
+    }
+    expect(reservoir.slice(cursor).trim()).toBe("");
+    expect(joined + reservoir.slice(cursor)).toBe(reservoir);
+  });
+
+  test("a unit abbreviation before a full stop still ends the sentence, and the quantity keeps no full stop", () => {
+    const level = spanHolding(spans, "Level sat");
+    expect(level.text).toBe("Level sat at 3.5 m.");
+    expect(level.marks.quantities).toEqual(["3.5 m"]);
+    expect(spanHolding(spans, "I read it as").start).toBeGreaterThan(level.end);
+  });
+
+  test("marks a range with a unit as one quantity", () => {
+    expect(spanHolding(spans, "inflow").marks.quantities).toEqual([
+      "15-25 l/s",
+    ]);
+  });
+
+  test("marks a hedged time, and the hedge", () => {
+    const inflow = spanHolding(spans, "inflow");
+    expect(inflow.marks.times).toEqual(["about 4:10"]);
+    expect(inflow.marks.hedges).toEqual(["about"]);
+    expect(spanHolding(spans, "I read it as").marks.hedges).toEqual([
+      "I read it as",
+    ]);
+  });
+
+  test("marks reported speech and negation", () => {
+    const report = spanHolding(spans, "RheinGate");
+    expect(report.marks.reported).toEqual(["RheinGate says"]);
+    expect(report.marks.negations).toEqual(["not"]);
+  });
+
+  test("marks a question, and only the question", () => {
+    expect(
+      spans.filter(({ marks }) => marks.question).map(({ text }) => text),
+    ).toEqual(["Does it reset on its own?"]);
+  });
+
+  test("a span with nothing to mark carries empty marks", () => {
+    const [span] = parseSpans("The town goes quiet.");
+    expect(span?.marks).toEqual({
+      quantities: [],
+      times: [],
+      hedges: [],
+      negations: [],
+      reported: [],
+      question: false,
+    });
+  });
+
+  test("every line of a list is its own span", () => {
+    expect(
+      parseSpans("Two pumps\nOne reservoir\n\nA float switch").map(
+        ({ text }) => text,
+      ),
+    ).toEqual(["Two pumps", "One reservoir", "A float switch"]);
+  });
+});

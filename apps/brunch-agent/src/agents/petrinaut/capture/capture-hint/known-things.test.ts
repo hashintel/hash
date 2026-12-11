@@ -1,0 +1,144 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  type KnownThing,
+  matchKnownNames,
+  nameMatchers,
+  readKnownThings,
+} from "./known-things.ts";
+
+import type { FlueConversationSnapshot } from "@flue/sdk";
+
+const entity = (id: string, name: string, kind = "thing"): KnownThing => ({
+  id,
+  name,
+  kind,
+  source: "ledger",
+});
+const element = (id: string, name: string, kind = "place"): KnownThing => ({
+  id,
+  name,
+  kind,
+  source: "net",
+});
+
+const namesIn = (text: string, known: readonly KnownThing[]) =>
+  matchKnownNames(text, nameMatchers(known)).map(({ id }) => id);
+
+describe("matching known names", () => {
+  test("links a whole name that picks out one known thing, ignoring case", () => {
+    expect(
+      namesIn("The pump should stop at 5.4 m.", [
+        entity("e4", "Pump"),
+        entity("e5", "Reservoir"),
+      ]),
+    ).toEqual(["e4"]);
+  });
+
+  test("links nothing when the name is shared by two entities", () => {
+    expect(
+      namesIn("The pump should stop.", [
+        entity("e4", "Pump"),
+        entity("e9", "pump"),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("links nothing for part of a name, or a name inside a longer word", () => {
+    expect(
+      namesIn("The cut-out is set low; the pumps run.", [
+        entity("e6", "Pump cut-out level"),
+        entity("e4", "Pump"),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("a name inside a longer matched name counts once, as the longer one", () => {
+    expect(
+      namesIn("Pump cut-out level is 5.4 m.", [
+        entity("e6", "Pump cut-out level"),
+        entity("e4", "Pump"),
+      ]),
+    ).toEqual(["e6"]);
+  });
+
+  test("when an entity and a net element share a name, shows the entity", () => {
+    expect(
+      namesIn("Reservoir is full.", [
+        element("8c0e", "Reservoir"),
+        entity("e5", "Reservoir"),
+      ]),
+    ).toEqual(["e5"]);
+  });
+
+  test("links a net element no entity shares a name with", () => {
+    expect(
+      namesIn("Refill starts at night.", [
+        element("1a2b", "Refill", "transition"),
+      ]),
+    ).toEqual(["1a2b"]);
+  });
+
+  test("with nothing known, links nothing", () => {
+    expect(namesIn("The pump should stop.", [])).toEqual([]);
+  });
+});
+
+const recordedCommit = (entries: unknown[], ids: string[]) => ({
+  type: "dynamic-tool",
+  toolName: "ledger_commit",
+  toolCallId: "commit-1",
+  state: "output-available",
+  input: { entries, endTurn: true },
+  output: { status: "recorded", commitId: "commit-1", revision: 1, ids },
+});
+
+/** Only the fields the Ledger fold and the net lookup read. */
+const snapshot = (messages: readonly unknown[]) =>
+  ({ messages }) as unknown as FlueConversationSnapshot;
+
+describe("readKnownThings", () => {
+  test("an empty Ledger and no net know nothing", () => {
+    expect(
+      readKnownThings(
+        snapshot([
+          { id: "u1", role: "user", parts: [{ type: "text", text: "Hello." }] },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  test("folds the Ledger's committed entities by id, name and kind", () => {
+    expect(
+      readKnownThings(
+        snapshot([
+          {
+            id: "u1",
+            role: "user",
+            parts: [{ type: "text", text: "A pump." }],
+          },
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              recordedCommit(
+                [
+                  [
+                    "entity/create",
+                    {
+                      name: "Pump",
+                      kind: "resource",
+                      origin: "stated",
+                      status: "confirmed",
+                    },
+                  ],
+                ],
+                ["e1"],
+              ),
+            ],
+          },
+        ]),
+      ),
+    ).toEqual([{ id: "e1", name: "Pump", kind: "resource", source: "ledger" }]);
+  });
+});
