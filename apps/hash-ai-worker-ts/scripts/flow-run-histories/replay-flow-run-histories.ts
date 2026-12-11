@@ -74,7 +74,7 @@ const main = async () => {
   )) {
     if (result.error) {
       failedNames.push(result.workflowId);
-      console.error(`FAIL ${result.workflowId}:`, result.error);
+      console.error("FAIL %s:", result.workflowId, result.error);
     } else {
       console.log(`PASS ${result.workflowId}`);
     }
