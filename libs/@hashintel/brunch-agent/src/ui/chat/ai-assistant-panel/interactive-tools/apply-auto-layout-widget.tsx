@@ -40,10 +40,7 @@ const ApplyAutoLayoutWidget = ({
   addResult,
 }: InteractiveToolWidgetProps<ApplyAutoLayoutInput, AiToolOutput>) => {
   if (result !== undefined) {
-    const verdict =
-      result.applied === true
-        ? result.title
-        : ((result as { reason?: string }).reason ?? "Auto-layout declined.");
+    const verdict = result.applied === true ? result.title : result.reason;
     return (
       <div className={widgetStyle}>
         <span className={summaryStyle}>{verdict}</span>
