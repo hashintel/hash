@@ -1,9 +1,18 @@
 import { createServer, type Server } from "node:http";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
-import { Logger } from "./logger.js";
-import { VaultClient } from "./vault.js";
+import { Logger, safeStringify } from "./logger.js";
+import { createVaultClient, VaultClient } from "./vault.js";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { AddressInfo } from "node:net";
@@ -143,5 +152,180 @@ describe("VaultClient", () => {
 
       expect(requestedUrls).toStrictEqual([]);
     });
+  });
+});
+
+describe("createVaultClient, logging in via IAM", () => {
+  const leaseSeconds = 3_600;
+
+  let server: Server;
+  let refuseLogin = false;
+  let loginRequestBody = "";
+  /** When the lease of each token the stand-in Vault issued ends */
+  const tokenExpiries = new Map<string, number>();
+  /** What the stand-in Vault was asked, in order */
+  const requests: string[] = [];
+  const logged: unknown[][] = [];
+
+  const log = (...args: unknown[]) => {
+    logged.push(args);
+  };
+  const logger = { info: log, warn: log, error: log } as unknown as Logger;
+
+  const createClient = async () => {
+    const client = await createVaultClient({ logger });
+    if (!client) {
+      throw new Error("Expected a Vault client");
+    }
+    return client;
+  };
+
+  const readSecret = (client: VaultClient) =>
+    client.read({
+      path: `users/${ownAccountId}/clay/api-key`,
+      userAccountId: ownAccountId,
+    });
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        const respond = (status: number, body: object) => {
+          response.statusCode = status;
+          response.setHeader("content-type", "application/json");
+          response.end(JSON.stringify(body));
+        };
+
+        if (request.url === "/v1/auth/aws/login") {
+          requests.push("login");
+          loginRequestBody = Buffer.concat(chunks).toString();
+
+          if (refuseLogin) {
+            respond(400, { errors: ["login refused"] });
+            return;
+          }
+
+          const clientToken = `issued-token-${tokenExpiries.size + 1}`;
+          tokenExpiries.set(clientToken, Date.now() + leaseSeconds * 1_000);
+          respond(200, {
+            auth: {
+              client_token: clientToken,
+              lease_duration: leaseSeconds,
+              renewable: true,
+            },
+          });
+          return;
+        }
+
+        const token = request.headers["x-vault-token"];
+        if (
+          typeof token !== "string" ||
+          (tokenExpiries.get(token) ?? 0) <= Date.now()
+        ) {
+          requests.push(`refused ${String(token)}`);
+          respond(403, { errors: ["permission denied"] });
+          return;
+        }
+
+        if (request.url === "/v1/auth/token/renew-self") {
+          requests.push(`renew ${token}`);
+          tokenExpiries.set(token, Date.now() + leaseSeconds * 1_000);
+          respond(200, {
+            auth: { lease_duration: leaseSeconds, renewable: true },
+          });
+          return;
+        }
+
+        requests.push(`read ${token}`);
+        respond(200, { data: { data: {}, metadata: {} } });
+      });
+    });
+
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+  });
+
+  afterAll(() => {
+    server.close();
+  });
+
+  beforeEach(() => {
+    const { port } = server.address() as AddressInfo;
+
+    vi.stubEnv("HASH_VAULT_HOST", "http://127.0.0.1");
+    vi.stubEnv("HASH_VAULT_PORT", port.toString());
+    vi.stubEnv("HASH_VAULT_MOUNT_PATH", "secret");
+    vi.stubEnv("HASH_VAULT_ROOT_TOKEN", "");
+    vi.stubEnv("AWS_REGION", "us-east-1");
+    vi.stubEnv("AWS_ACCESS_KEY_ID", "test-access-key-id");
+    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "test-secret-access-key");
+    // The AWS SDK ignores credentials in the environment when a profile is set
+    vi.stubEnv("AWS_PROFILE", "");
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    refuseLogin = false;
+    tokenExpiries.clear();
+    requests.length = 0;
+    logged.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("renews its token before the lease ends, and can use it after the first lease", async () => {
+    const client = await createClient();
+    await readSecret(client);
+
+    vi.setSystemTime(Date.now() + (leaseSeconds - 30) * 1_000);
+    await readSecret(client);
+
+    // The first lease has now ended, so the stand-in refuses the token unless it was renewed
+    vi.setSystemTime(Date.now() + 60_000);
+    await readSecret(client);
+
+    expect(requests).toStrictEqual([
+      "login",
+      "read issued-token-1",
+      "renew issued-token-1",
+      "read issued-token-1",
+      "read issued-token-1",
+    ]);
+  });
+
+  it("logs in again when Vault refuses to renew its token, without logging the token", async () => {
+    const client = await createClient();
+
+    vi.setSystemTime(Date.now() + (leaseSeconds + 1) * 1_000);
+    await readSecret(client);
+
+    expect(requests).toStrictEqual([
+      "login",
+      "refused issued-token-1",
+      "login",
+      "read issued-token-2",
+    ]);
+
+    const logs = safeStringify(logged);
+    expect(logs).not.toContain("issued-token-1");
+    expect(logs).toContain("permission denied");
+  });
+
+  it("does not log the signed AWS request when the login fails", async () => {
+    refuseLogin = true;
+
+    await expect(createVaultClient({ logger })).resolves.toBeUndefined();
+
+    const { iam_request_headers: signedHeaders } = JSON.parse(
+      loginRequestBody,
+    ) as { iam_request_headers: string };
+
+    const logs = safeStringify(logged);
+    expect(logs).not.toContain(signedHeaders);
+    expect(logs).toContain("login refused");
   });
 });

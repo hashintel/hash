@@ -43,6 +43,35 @@ type VaultLoginResult = {
   renewable: boolean;
 };
 
+type RenewableToken = {
+  clientToken: string;
+  /** When the token's lease ends, in milliseconds since the Unix epoch */
+  leaseExpiresAtMs: number;
+  renewable: boolean;
+};
+
+/**
+ * What is safe to log of a failed request to Vault.
+ *
+ * An `AxiosError` carries the request's headers and body, and both `JSON.stringify` and the logger's own
+ * expansion of errors include them. For a renewal that is the Vault token, and for a login the signed AWS request.
+ */
+const describeVaultRequestError = (error: unknown) => {
+  if (!(error instanceof AxiosError)) {
+    return `(Non-AxiosError): ${stringifyError(error)}`;
+  }
+
+  const responseBody: unknown = error.response?.data;
+  const vaultErrors =
+    typeof responseBody === "object" &&
+    responseBody !== null &&
+    "errors" in responseBody
+      ? JSON.stringify(responseBody.errors)
+      : "none";
+
+  return `(AxiosError): ${error.message} (code: ${error.code ?? "none"}, status: ${error.response?.status ?? "none"}, Vault errors: ${vaultErrors})`;
+};
+
 /**
  * Construct a signed AWS GetCallerIdentity request and send it to Vault.
  *
@@ -53,7 +82,7 @@ type VaultLoginResult = {
 const loginToVaultViaIam = async (opts: {
   logger: Logger;
   vaultAddr: string;
-}): Promise<VaultLoginResult> => {
+}): Promise<RenewableToken> => {
   const unsigned = new HttpRequest({
     protocol: "https:",
     hostname: "sts.amazonaws.com",
@@ -105,6 +134,8 @@ const loginToVaultViaIam = async (opts: {
     iam_request_headers: toBase64(JSON.stringify(signed.headers)),
   };
 
+  const requestedAt = Date.now();
+
   try {
     const response = await axios.post<{ auth: VaultLoginResult }>(
       `${opts.vaultAddr}/v1/auth/aws/login`,
@@ -112,16 +143,17 @@ const loginToVaultViaIam = async (opts: {
       { timeout: 5000 },
     );
 
-    return response.data.auth;
-  } catch (error) {
-    let errorMessage = "IAM auth failed on request to Vault: ";
-    if (error instanceof AxiosError) {
-      errorMessage += `(AxiosError): ${JSON.stringify(error)}`;
-    } else {
-      errorMessage += `(Non-AxiosError): ${stringifyError(error)}`;
-    }
+    const { client_token, lease_duration, renewable } = response.data.auth;
 
-    opts.logger.error(errorMessage);
+    return {
+      clientToken: client_token,
+      leaseExpiresAtMs: requestedAt + lease_duration * 1_000,
+      renewable,
+    };
+  } catch (error) {
+    opts.logger.error(
+      `IAM auth failed on request to Vault: ${describeVaultRequestError(error)}`,
+    );
 
     throw new Error("Failed to login to Vault via IAM");
   }
@@ -146,14 +178,9 @@ const renewToken = async (
 
     return data.auth;
   } catch (error) {
-    let errorMessage = "Failed to renew Vault token: ";
-    if (error instanceof AxiosError) {
-      errorMessage += `(AxiosError): ${JSON.stringify(error)}`;
-    } else {
-      errorMessage += `(Non-AxiosError): ${stringifyError(error)}`;
-    }
-
-    logger.error(errorMessage);
+    logger.error(
+      `Failed to renew Vault token: ${describeVaultRequestError(error)}`,
+    );
 
     throw new Error("Failed to renew Vault token");
   }
@@ -238,12 +265,6 @@ const assertOwnUserSecretPath = (
   }
 };
 
-type RenewableToken = {
-  clientToken: string;
-  leaseDurationMs: number;
-  renewable: boolean;
-};
-
 export class VaultClient {
   readonly #vaultAddr: string;
   readonly #logger: Logger;
@@ -326,7 +347,7 @@ export class VaultClient {
 
     const now = Date.now();
 
-    if (now < this.#token.leaseDurationMs - 60_000) {
+    if (now < this.#token.leaseExpiresAtMs - 60_000) {
       /**
        * The token is still valid for another minute, so we don't need to do anything.
        */
@@ -351,7 +372,7 @@ export class VaultClient {
             this.#logger,
           );
 
-          this.#token.leaseDurationMs =
+          this.#token.leaseExpiresAtMs =
             now + renewedToken.lease_duration * 1_000;
 
           this.#token.renewable = renewedToken.renewable;
@@ -361,16 +382,10 @@ export class VaultClient {
         }
       }
 
-      const login = await loginToVaultViaIam({
+      this.#token = await loginToVaultViaIam({
         vaultAddr: this.#vaultAddr,
         logger: this.#logger,
       });
-
-      this.#token = {
-        clientToken: login.client_token,
-        leaseDurationMs: now + login.lease_duration * 1_000,
-        renewable: login.renewable,
-      };
     })().finally(() => {
       this.#tokenRefreshPromise = null;
     });
@@ -456,7 +471,7 @@ export const createVaultClient = async ({ logger }: { logger: Logger }) => {
     logger.info("No Vault root token provided, attempting IAM auth");
 
     try {
-      const login = await loginToVaultViaIam({
+      const token = await loginToVaultViaIam({
         vaultAddr: `${process.env.HASH_VAULT_HOST}:${process.env.HASH_VAULT_PORT}`,
         logger,
       });
@@ -465,7 +480,7 @@ export const createVaultClient = async ({ logger }: { logger: Logger }) => {
 
       return new VaultClient({
         endpoint: `${process.env.HASH_VAULT_HOST}:${process.env.HASH_VAULT_PORT}`,
-        token: login.client_token,
+        token,
         logger,
         secretMountPath,
       });
