@@ -1,19 +1,21 @@
 /**
  * A settled experiment run summarised for the model, as one Markdown string:
  * how each metric's mean moved, a table of the first three metrics over
- * time, and for an optimisation the points it tried.
- *
- * The bin statistics repeat Petrinaut's (`meanFromBins`, `percentileFromBins`
- * in the metric timeline), so the model reads the numbers the chart draws.
+ * time, and for an optimisation the points it tried. Its statistics are
+ * Petrinaut's own, so the model reads the numbers the chart draws.
  */
 import {
-  type DistributionBin,
   framesByMetric,
   type MetricFrame,
   type ParameterAxis,
   roundTo,
   type RunSource,
 } from "./experiment-run-source";
+import {
+  axisValueAt,
+  meanFromBins,
+  percentileFromBins,
+} from "./petrinaut-run-statistics";
 
 import type { PetrinautExperimentRequest } from "@hashintel/petrinaut-core";
 
@@ -56,31 +58,6 @@ const swingOverNoise = 4;
 
 const format = (value: number | null): string =>
   value === null ? "–" : String(roundTo(value, significantDigits));
-
-const sampleCount = (bins: readonly DistributionBin[]): number =>
-  bins.reduce((sum, [, frequency]) => sum + frequency, 0);
-
-const meanFromBins = (bins: readonly DistributionBin[]): number | null => {
-  const count = sampleCount(bins);
-  return count === 0
-    ? null
-    : bins.reduce((sum, [value, frequency]) => sum + value * frequency, 0) /
-        count;
-};
-
-/** The lowest bin whose cumulative count reaches `fraction` of the samples. */
-const percentileFromBins = (
-  bins: readonly DistributionBin[],
-  fraction: number,
-): number | null => {
-  const target = fraction * sampleCount(bins);
-  let cumulative = 0;
-  for (const [value, frequency] of bins) {
-    cumulative += frequency;
-    if (cumulative >= target && cumulative > 0) return value;
-  }
-  return null;
-};
 
 const frameMean = (frame: MetricFrame): number | null =>
   frame.outputType === "scalar" ? frame.value : meanFromBins(frame.bins);
@@ -287,13 +264,6 @@ const metricTable = (
     "| --- | --- | --- | --- | --- |",
     ...rows,
   ];
-};
-
-/** An axis position as the parameter's value, as Petrinaut's `axisValueAt` reads it. */
-const axisValueAt = (axis: ParameterAxis, position: number): number => {
-  const clamped = Math.min(Math.max(position, 0), axis.stepCount);
-  const raw = axis.min + ((axis.max - axis.min) * clamped) / axis.stepCount;
-  return axis.integer ? Math.round(raw) : raw;
 };
 
 type Optimisation = Extract<
