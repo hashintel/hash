@@ -54,8 +54,8 @@ import {
 
 import { hashPetrinautPrimaryOperation } from "../../hash/petrinaut-tools";
 import { browserToolFacts } from "../../petrinaut/browser-executed-tools";
+import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
 import { withRequestInputMode } from "../../shared/request-input-mode";
-import { runCheckedExperiment } from "../run-checked-experiment";
 import { useTemporaryEditRefusal } from "../temporary-editor-compat";
 import {
   AiAssistantContents,

@@ -11,15 +11,16 @@ import {
 } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
 
+import { InProcessCheckWorker } from "../../ui/testing/in-process-check-worker";
 import {
   experimentCodeCheckerStartTimeLimitMs,
   experimentCodeCheckTimeLimitMs,
   runCheckedExperiment,
 } from "./run-checked-experiment";
 import { createCheckWorker } from "./run-checked-experiment/create-check-worker";
-import { InProcessCheckWorker } from "./testing/in-process-check-worker";
 
 import type { CheckWorker } from "./run-checked-experiment/check-worker-protocol";
+import type { PluginExperiments } from "@hashintel/petrinaut/ui/plugin";
 
 const sir = sirModel.petriNetDefinition;
 
@@ -51,7 +52,7 @@ const documentOf = (net: SDCPN) => ({
 });
 
 test("runs a request that compiles, unchanged", async () => {
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const signal = new AbortController().signal;
   await expect(
     runCheckedExperiment(
@@ -64,7 +65,7 @@ test("runs a request that compiles, unchanged", async () => {
 });
 
 test("starts nothing for a request that doesn't compile, and fails as a run does", async () => {
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const result = await runCheckedExperiment(
     {
       document: documentOf({
@@ -105,8 +106,8 @@ const standInWorker = (): StandInWorker => {
   const worker: StandInWorker = {
     onmessage: null,
     onerror: null,
-    postMessage: vi.fn(),
-    terminate: vi.fn(),
+    postMessage: vi.fn<CheckWorker["postMessage"]>(),
+    terminate: vi.fn<CheckWorker["terminate"]>(),
     ready: () => worker.onmessage?.({ data: { kind: "ready" } }),
   };
   return worker;
@@ -138,7 +139,7 @@ afterEach(() => {
 test("stops a check that outlasts the time limit, and starts nothing", async () => {
   vi.useFakeTimers();
   const worker = neverAnswering();
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
     sirRequest,
@@ -163,7 +164,7 @@ test("stops a check that outlasts the time limit, and starts nothing", async () 
 
 test("stops a check when the call aborts, and resolves as a cancelled run", async () => {
   const worker = neverAnswering();
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const controller = new AbortController();
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
@@ -187,7 +188,7 @@ test("stops a check when the call aborts, and resolves as a cancelled run", asyn
 
 test("starts no worker for a call already aborted", async () => {
   vi.mocked(createCheckWorker).mockClear();
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const controller = new AbortController();
   controller.abort();
   const result = await runCheckedExperiment(
@@ -203,7 +204,7 @@ test("starts no worker for a call already aborted", async () => {
 test("checks again after a stopped check", async () => {
   const stopped = neverAnswering();
   const controller = new AbortController();
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const first = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
     sirRequest,
@@ -224,7 +225,7 @@ test("checks again after a stopped check", async () => {
 
 test("gives two checks at once each their own answer, in a worker each", async () => {
   vi.mocked(createCheckWorker).mockClear();
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const broken = documentOf({
     ...sir,
     metrics: (sir.metrics ?? []).map((metric) => ({
@@ -252,7 +253,7 @@ test("fails without starting when the check's worker can't start", async () => {
   vi.mocked(createCheckWorker).mockRejectedValueOnce(
     new Error("Worker is not defined"),
   );
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const result = await runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
     sirRequest,
@@ -278,7 +279,7 @@ test("terminates a worker that answered", async () => {
 
 test("fails without starting when the check's worker script doesn't load", async () => {
   const worker = neverAnswering();
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
     sirRequest,
@@ -298,7 +299,7 @@ test("stops a check whose worker doesn't load within its own limit, and blames n
   vi.useFakeTimers();
   const worker = standInWorker();
   vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
     sirRequest,
@@ -323,7 +324,7 @@ test("times the check from the worker's ready, not from its start", async () => 
   vi.useFakeTimers();
   const worker = standInWorker();
   vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
     sirRequest,
@@ -344,7 +345,7 @@ test("times the check from the worker's ready, not from its start", async () => 
 
 test("terminates a worker that loads after the call aborted", async () => {
   const { worker, load } = loadingLater();
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const controller = new AbortController();
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
@@ -362,7 +363,7 @@ test("terminates a worker that loads after the call aborted", async () => {
 test("terminates a worker that loads after the load's limit passed", async () => {
   vi.useFakeTimers();
   const { worker, load } = loadingLater();
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
     sirRequest,
@@ -381,14 +382,17 @@ test("starts nothing when the net changes while its code is checked", async () =
   const document = documentOf(sir);
   // The same net, as a new object: what any edit gives.
   const edited: SDCPN = { ...document.net.get() };
-  const net = { ...document.net, get: vi.fn(() => document.net.get()) };
+  const net = {
+    ...document.net,
+    get: vi.fn<() => SDCPN>(() => document.net.get()),
+  };
   const post = worker.postMessage.bind(worker);
   // The edit lands once the check has read the net and is under way.
   vi.spyOn(worker, "postMessage").mockImplementation((request) => {
     post(request);
     net.get.mockReturnValue(edited);
   });
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const result = await runCheckedExperiment(
     { document: { ...document, net }, experiments: { run } },
     sirRequest,
@@ -412,14 +416,14 @@ test("starts nothing when the net's imports change while its code is checked", a
   const document = documentOf(sir);
   const imports = {
     ...document.imports,
-    get: vi.fn(() => document.imports.get()),
+    get: vi.fn<() => ImportStates>(() => document.imports.get()),
   };
   const post = worker.postMessage.bind(worker);
   vi.spyOn(worker, "postMessage").mockImplementation((request) => {
     post(request);
     imports.get.mockReturnValue(new Map());
   });
-  const run = vi.fn(async () => completed);
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const result = await runCheckedExperiment(
     { document: { ...document, imports }, experiments: { run } },
     sirRequest,

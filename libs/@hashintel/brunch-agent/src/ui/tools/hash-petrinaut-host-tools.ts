@@ -12,13 +12,13 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { netDetailSchema } from "../../hash/petrinaut-tools";
+import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
 import {
   applyPetrinautAiCommand,
   executePetrinautAiMutation,
   executeSetNetTitle,
 } from "../chat/ai-assistant-panel";
 import { readUserGuidePage } from "../chat/docs/user-guide";
-import { runCheckedExperiment } from "../run-checked-experiment";
 import { netReadOutput } from "./brunch-petrinaut-tools";
 
 import type {
