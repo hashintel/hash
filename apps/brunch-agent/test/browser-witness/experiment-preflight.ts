@@ -184,12 +184,10 @@ try {
   );
 
   // The checks ran in the website's bundled worker: its chunk was fetched
-  // from the build, and each check started a worker from it.
+  // from the build, and the "did not compile" error above comes only from
+  // that worker. Petrinaut's own workers are blobs too, so their count
+  // proves nothing here.
   assert(chunkRequests.length > 0, "The page never loaded the check's chunk");
-  assert(
-    workers.filter((url) => url.startsWith("blob:")).length >= 2,
-    "Each check should start its inlined worker",
-  );
   assert.deepEqual(fixture.errors, []);
   assert.deepEqual(fixture.blocked, []);
 
