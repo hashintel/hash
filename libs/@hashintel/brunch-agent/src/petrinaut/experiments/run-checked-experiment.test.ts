@@ -44,6 +44,24 @@ const completed: PetrinautExperimentResult = {
   metrics: [],
 };
 
+const cancelled: PetrinautExperimentResult = {
+  status: "cancelled",
+  experimentId: null,
+  name: "Outbreak",
+  message: "Experiment cancelled",
+  runsCompleted: 0,
+  metrics: [],
+};
+
+/**
+ * A run that, as Petrinaut's does, resolves as cancelled when its signal has
+ * aborted, before it creates anything.
+ */
+const petrinautRun = () =>
+  vi.fn<PluginExperiments["run"]>(async (_request, options) =>
+    options?.signal?.aborted ? cancelled : completed,
+  );
+
 /** The plugin's document over `net`, every id canonical as the editor holds it. */
 const documentOf = (net: SDCPN) => ({
   net: createReadableStore(canonicalizePetrinautIds(structuredClone(net))),
@@ -162,9 +180,9 @@ test("stops a check that outlasts the time limit, and starts nothing", async () 
   expect(result.message).toMatch(/took longer than 10 seconds/);
 });
 
-test("stops a check when the call aborts, and resolves as a cancelled run", async () => {
+test("stops a check when the call aborts, and leaves the cancelled result to the run", async () => {
   const worker = neverAnswering();
-  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
+  const run = petrinautRun();
   const controller = new AbortController();
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
@@ -174,21 +192,16 @@ test("stops a check when the call aborts, and resolves as a cancelled run", asyn
   await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledOnce());
   controller.abort();
 
-  await expect(pending).resolves.toEqual({
-    status: "cancelled",
-    experimentId: null,
-    name: "Outbreak",
-    message: "Experiment cancelled",
-    runsCompleted: 0,
-    metrics: [],
-  });
+  await expect(pending).resolves.toBe(cancelled);
   expect(worker.terminate).toHaveBeenCalledOnce();
-  expect(run).not.toHaveBeenCalled();
+  expect(run).toHaveBeenCalledExactlyOnceWith(sirRequest, {
+    signal: controller.signal,
+  });
 });
 
 test("starts no worker for a call already aborted", async () => {
   vi.mocked(createCheckWorker).mockClear();
-  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
+  const run = petrinautRun();
   const controller = new AbortController();
   controller.abort();
   const result = await runCheckedExperiment(
@@ -196,15 +209,17 @@ test("starts no worker for a call already aborted", async () => {
     sirRequest,
     { signal: controller.signal },
   );
-  expect(result.status).toBe("cancelled");
+  expect(result).toBe(cancelled);
   expect(createCheckWorker).not.toHaveBeenCalled();
-  expect(run).not.toHaveBeenCalled();
+  expect(run).toHaveBeenCalledExactlyOnceWith(sirRequest, {
+    signal: controller.signal,
+  });
 });
 
 test("checks again after a stopped check", async () => {
   const stopped = neverAnswering();
   const controller = new AbortController();
-  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
+  const run = petrinautRun();
   const first = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
     sirRequest,
@@ -212,7 +227,7 @@ test("checks again after a stopped check", async () => {
   );
   await vi.waitFor(() => expect(stopped.postMessage).toHaveBeenCalledOnce());
   controller.abort();
-  await first;
+  await expect(first).resolves.toBe(cancelled);
 
   await expect(
     runCheckedExperiment(
@@ -220,7 +235,7 @@ test("checks again after a stopped check", async () => {
       sirRequest,
     ),
   ).resolves.toBe(completed);
-  expect(run).toHaveBeenCalledOnce();
+  expect(run).toHaveBeenLastCalledWith(sirRequest, undefined);
 });
 
 test("gives two checks at once each their own answer, in a worker each", async () => {
@@ -345,7 +360,7 @@ test("times the check from the worker's ready, not from its start", async () => 
 
 test("terminates a worker that loads after the call aborted", async () => {
   const { worker, load } = loadingLater();
-  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
+  const run = petrinautRun();
   const controller = new AbortController();
   const pending = runCheckedExperiment(
     { document: documentOf(sir), experiments: { run } },
@@ -353,11 +368,10 @@ test("terminates a worker that loads after the call aborted", async () => {
     { signal: controller.signal },
   );
   controller.abort();
-  await expect(pending).resolves.toMatchObject({ status: "cancelled" });
+  await expect(pending).resolves.toBe(cancelled);
   load();
   await vi.waitFor(() => expect(worker.terminate).toHaveBeenCalledOnce());
   expect(worker.postMessage).not.toHaveBeenCalled();
-  expect(run).not.toHaveBeenCalled();
 });
 
 test("terminates a worker that loads after the load's limit passed", async () => {

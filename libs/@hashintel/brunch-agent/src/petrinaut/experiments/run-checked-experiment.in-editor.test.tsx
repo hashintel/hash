@@ -184,3 +184,23 @@ test("a checked run of a request that compiles creates its experiment", async ()
   await waitFor(() => expect(run).toHaveBeenCalledWith(sirRequest, undefined));
   await waitFor(() => expect(api.experiments.records.get()).toHaveLength(1));
 }, 30_000);
+
+test("a checked run aborted before it starts resolves as Petrinaut's cancelled run and creates nothing", async () => {
+  const api = await mountEditor(sir);
+  const controller = new AbortController();
+  controller.abort();
+
+  const result = await runCheckedExperiment(api, sirRequest, {
+    signal: controller.signal,
+  });
+
+  expect(result).toEqual({
+    status: "cancelled",
+    experimentId: null,
+    name: "Outbreak",
+    message: "Experiment cancelled",
+    runsCompleted: 0,
+    metrics: [],
+  });
+  expect(api.experiments.records.get()).toHaveLength(0);
+}, 30_000);

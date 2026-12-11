@@ -28,6 +28,19 @@ export const experimentCodeErrorMessage = (
     ),
   ].join("\n");
 
+/** The failed result of a run the check kept from starting. */
+const didNotStart = (
+  request: PetrinautExperimentRequest,
+  message: string,
+): PetrinautExperimentResult => ({
+  status: "error",
+  experimentId: null,
+  name: request.name,
+  message,
+  runsCompleted: 0,
+  metrics: [],
+});
+
 /**
  * How long the check may take once its worker has loaded. A request's own
  * code compiles in well under a second; one that takes longer than this is
@@ -50,11 +63,13 @@ export const experimentCodeCheckerStartTimeLimitMs = 30_000;
  * The check runs in a worker, which loads on first use: it brings Petrinaut's
  * TypeScript lowering, and with it the TypeScript compiler, which stays out
  * of the main bundle and off the page's main thread. A worker that takes
- * longer than `experimentCodeCheckerStartTimeLimitMs` to load, a check that
- * then takes longer than `experimentCodeCheckTimeLimitMs`, or one that
- * `options.signal` aborts, is stopped, and nothing starts. Nor does anything
- * start when the net or its imports changed while the check ran: the run
- * would compile code the check never saw.
+ * longer than `experimentCodeCheckerStartTimeLimitMs` to load, or a check
+ * that then takes longer than `experimentCodeCheckTimeLimitMs`, is stopped,
+ * and nothing starts. Nor does anything start when the net or its imports
+ * changed while the check ran: the run would compile code the check never
+ * saw. A check that `options.signal` aborts is stopped and hands the call to
+ * Petrinaut's run, which returns its cancelled result before creating
+ * anything.
  */
 export const runCheckedExperiment = async (
   {
@@ -80,12 +95,6 @@ export const runCheckedExperiment = async (
     timeLimitMs: experimentCodeCheckTimeLimitMs,
     signal: options?.signal,
   });
-  const unstarted = {
-    experimentId: null,
-    name: request.name,
-    runsCompleted: 0,
-    metrics: [],
-  };
   switch (outcome.kind) {
     case "checked":
       // The run reads the net when it starts, so it would compile an edit
@@ -94,43 +103,34 @@ export const runCheckedExperiment = async (
         document.net.get() !== outcome.request.net ||
         document.imports.get() !== outcome.request.imports
       )
-        return {
-          ...unstarted,
-          status: "error",
-          message:
-            "The experiment did not start because the net changed while its code was being checked. Ask for the experiment again to check and run it on the net as it is now.",
-        };
+        return didNotStart(
+          request,
+          "The experiment did not start because the net changed while its code was being checked. Ask for the experiment again to check and run it on the net as it is now.",
+        );
       return outcome.check.ok
         ? experiments.run(request, options)
-        : {
-            ...unstarted,
-            status: "error",
-            message: experimentCodeErrorMessage(outcome.check.errors),
-          };
+        : didNotStart(
+            request,
+            experimentCodeErrorMessage(outcome.check.errors),
+          );
     case "aborted":
-      // What a run whose signal aborted before it began resolves with.
-      return {
-        ...unstarted,
-        status: "cancelled",
-        message: "Experiment cancelled",
-      };
+      // A run whose signal has aborted resolves as cancelled before it
+      // creates anything, so Petrinaut gives the cancelled result itself.
+      return experiments.run(request, options);
     case "startTimedOut":
-      return {
-        ...unstarted,
-        status: "error",
-        message: `The experiment did not start because the checker for its code could not start within ${experimentCodeCheckerStartTimeLimitMs / 1000} seconds. This says nothing about the code: try again.`,
-      };
+      return didNotStart(
+        request,
+        `The experiment did not start because the checker for its code could not start within ${experimentCodeCheckerStartTimeLimitMs / 1000} seconds. This says nothing about the code: try again.`,
+      );
     case "timedOut":
-      return {
-        ...unstarted,
-        status: "error",
-        message: `The experiment did not start because checking its code took longer than ${experimentCodeCheckTimeLimitMs / 1000} seconds. Its scenario or metric code is likely too large or repeats itself, for example by concatenating token arrays with themselves: simplify it and try again.`,
-      };
+      return didNotStart(
+        request,
+        `The experiment did not start because checking its code took longer than ${experimentCodeCheckTimeLimitMs / 1000} seconds. Its scenario or metric code is likely too large or repeats itself, for example by concatenating token arrays with themselves: simplify it and try again.`,
+      );
     case "failed":
-      return {
-        ...unstarted,
-        status: "error",
-        message: `The experiment did not start because its code could not be checked: ${outcome.message}`,
-      };
+      return didNotStart(
+        request,
+        `The experiment did not start because its code could not be checked: ${outcome.message}`,
+      );
   }
 };
