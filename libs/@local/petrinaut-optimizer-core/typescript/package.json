@@ -11,9 +11,15 @@
   "exports": {
     "./python/*": "./dist/python/*",
     "./runtime-lock.json": "./dist/runtime-lock.json",
+    "./pyodide-bundle/*": "./pyodide-bundle/*",
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "build:pyodide": "uv run --locked --script scripts/build-pyodide-bundle.py",
+    "lock:pyodide": "uv run --locked --script scripts/build-pyodide-bundle.py --compile"
+  },
+  "devDependencies": {
+    "pyodide": "314.0.6"
   }
 }
