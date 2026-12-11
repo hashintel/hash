@@ -707,11 +707,6 @@ impl<A: Allocator> Default for PartialLinkData<'_, A> {
 /// Partial representation of `EntityMetadata`.
 ///
 /// Schema field `confidence` is `Option<Confidence>`, all others are required.
-/// The `property_metadata` field corresponds to the `properties` field in the
-/// schema type ([`EntityPath::PropertyMetadata`]), renamed here to avoid
-/// confusion with the entity's top-level `properties`.
-///
-/// [`EntityPath::PropertyMetadata`]: hashql_mir::pass::execution::traversal::EntityPath::PropertyMetadata
 pub(crate) struct PartialMetadata<'heap, A: Allocator> {
     pub record_id: Required<PartialRecordId<'heap, A>>,
     pub temporal_versioning: Required<PartialTemporalVersioning<'heap, A>>,
