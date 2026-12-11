@@ -25,6 +25,7 @@ import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import { VoiceSessionContext } from "../voice-session/context";
 import { createVoiceSessionStore } from "../voice-session/store";
 import { AiAssistantContents } from "./ai-assistant-contents";
+import { preloadMarkdown } from "./ai-assistant-contents/shared/markdown";
 
 import type { PetrinautAiMessage } from "./types";
 import type { AddNotificationInput } from "@hashintel/petrinaut/ui/plugin";
@@ -54,14 +55,14 @@ const renderMarkdown = vi.hoisted(() => vi.fn());
 let voiceModeMounts = 0;
 let voiceModeUnmounts = 0;
 
-vi.mock("react-markdown", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react-markdown")>();
+vi.mock("streamdown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("streamdown")>();
 
   return {
     ...actual,
-    default: (props: Parameters<typeof actual.default>[0]) => {
+    Streamdown: (props: Parameters<typeof actual.Streamdown>[0]) => {
       renderMarkdown();
-      return createElement(actual.default, props);
+      return createElement(actual.Streamdown, props);
     },
   };
 });
@@ -89,6 +90,9 @@ const initialClipboardDescriptor = Object.getOwnPropertyDescriptor(
   navigator,
   "clipboard",
 );
+
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(preloadMarkdown);
 
 // The voice ribbon asks for a 2D context on mount. jsdom has no canvas, and
 // answering with `null` takes the same branch a browser without one would,

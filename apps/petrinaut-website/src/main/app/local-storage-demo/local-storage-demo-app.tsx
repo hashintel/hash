@@ -244,6 +244,7 @@ export const LocalStorageDemoApp = ({
       setLevel: setInterviewBudgetLevel,
     },
     words: { enabled: wordsPreferenceReady && wordsEnabled },
+    highlightCode: true,
   });
 
   if (repository.status.state === "ready" && currentDocument === null) {

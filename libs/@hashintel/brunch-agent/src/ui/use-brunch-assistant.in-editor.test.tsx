@@ -62,6 +62,15 @@ vi.mock("@flue/sdk", async (importOriginal) => ({
   },
 }));
 
+const highlighterLoads = vi.hoisted(() => ({ count: 0 }));
+vi.mock(
+  "./chat/ai-assistant-panel/ai-assistant-contents/shared/code-highlighter",
+  async (importOriginal) => {
+    highlighterLoads.count += 1;
+    return importOriginal();
+  },
+);
+
 const HookPanel = ({ handle }: { handle: PetrinautDocHandle }) => {
   const openDocument = useMemo(
     () => ({
@@ -130,6 +139,68 @@ test("the shared Brunch hook and editor panel offer no demo starters by default"
   await screen.findByRole("textbox", { name: "Message AI assistant" });
   expect(panel.querySelector("[data-prompt-chips]")).toBeNull();
   expect(panel.textContent).not.toMatch(/Supply chain|Epidemic|Surprise me/u);
+});
+
+test("the shared Brunch hook and editor panel draw code plain and never load the highlighter by default", async () => {
+  vi.stubGlobal("Worker", InProcessLspWorker);
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ available: false })),
+  );
+  const conversation = {
+    conversationId: brunchEvaluationConversationIdFrom(
+      ordinaryConstructionConversationIdFrom("document"),
+    ),
+    settlements: [],
+    messages: [
+      {
+        id: "assistant-code",
+        display: "visible",
+        role: "assistant",
+        purpose: "assistant",
+        parts: [{ type: "text", text: "```ts\nconst a = 1;\n```" }],
+      },
+    ],
+  } as unknown as FlueConversationState;
+  fixture.client = {
+    history: async () => conversation,
+    observe: () => ({
+      close: vi.fn(),
+      getSnapshot: () => ({ phase: "live", conversation, offset: "1" }),
+      refresh: vi.fn(),
+      subscribe: () => () => undefined,
+    }),
+  } as unknown as FlueClient;
+  const handle = createJsonDocHandle({
+    id: "document",
+    initial: {
+      places: [],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+    },
+  });
+  render(<HookPanel handle={handle} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Show AI assistant" }),
+  );
+  const panel = await screen.findByRole("complementary", {
+    name: "AI assistant",
+  });
+  const code = await waitFor(() => {
+    const element = panel.querySelector('[data-answer="brunch"] pre > code');
+    expect(element).not.toBeNull();
+    return element!;
+  });
+  // Give a highlighter load the chance to start and land.
+  await new Promise((resolve) => {
+    setTimeout(resolve, 100);
+  });
+
+  expect(code.textContent).toBe("const a = 1;\n");
+  expect(code.querySelector("span")).toBeNull();
+  expect(highlighterLoads.count).toBe(0);
 });
 
 const definition: SDCPN = {

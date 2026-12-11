@@ -61,6 +61,8 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
+import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
 import { applyPetrinautAiMutation } from "./ai-assistant-panel/apply-petrinaut-ai-mutation";
 import { createDiagnosticsAwareAiTransport } from "./ai-assistant-panel/create-diagnostics-aware-ai-transport";
 import { createReasoningTimingAwareAiTransport } from "./ai-assistant-panel/create-reasoning-timing-aware-ai-transport";
@@ -635,6 +637,14 @@ const ConversationAiAssistantPanel = ({
   // The panel owns open state. Voice runs inside the open panel; the plugin
   // panel has no compact dock (FE-2046).
   const { isOpen: isAiAssistantOpen } = useAssistantPanel();
+
+  // Replies need Streamdown, which loads on demand: start it when the panel
+  // first opens, not while the editor keeps it closed. It loads once a page.
+  useEffect(() => {
+    if (isAiAssistantOpen) {
+      void preloadMarkdown();
+    }
+  }, [isAiAssistantOpen]);
   const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
     api.editor.reveal(target);
   // TEMPORARY (FE-2048): the built-in panel's early read-only guard, read
@@ -2731,7 +2741,11 @@ const ConversationAiAssistantPanel = ({
     <LocalToolCallAuthorityContext
       value={{ deliveredHere, deliveries: toolCallDeliveries }}
     >
-      {contents}
+      <MarkdownCodeHighlightingContext
+        value={aiAssistant.highlightCode ?? false}
+      >
+        {contents}
+      </MarkdownCodeHighlightingContext>
     </LocalToolCallAuthorityContext>
   );
 };
