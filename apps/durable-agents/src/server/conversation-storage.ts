@@ -14,9 +14,13 @@ export type OwnedStorage = Storage & {
   isOwner(): Promise<boolean>;
 };
 
-/** Open a conversation's storage, taking ownership of it. */
+/**
+ * Open a conversation's storage, taking ownership of it; with `readOnly`,
+ * without taking it, for a read-only Harness, never owning (`isOwner` false).
+ */
 export type OpenConversationStorage = (
   conversationId: string,
+  options?: { readonly readOnly?: boolean },
 ) => Promise<OwnedStorage>;
 
 /** Whether a conversation's storage exists, creating nothing. */
@@ -35,8 +39,12 @@ export const conversationSchema = (conversationId: string): string =>
 /** Each conversation in its own schema, every one opened on the process's shared `pool`. */
 export const postgresConversationStorage =
   (pool: Pool): OpenConversationStorage =>
-  (conversationId) =>
-    openPostgresStorage({ pool, schema: conversationSchema(conversationId) });
+  (conversationId, { readOnly } = {}) =>
+    openPostgresStorage({
+      pool,
+      schema: conversationSchema(conversationId),
+      readOnly,
+    });
 
 /** Whether a conversation's schema exists: one catalog read, without creating it. */
 export const postgresConversationExists =

@@ -7,9 +7,14 @@
  * ownership back) when it does not, since routing sent the request here.
  *
  * Only an acquisition that asks to create one creates a conversation; any
- * other finds an unknown ID absent without creating its storage. A creation
- * given a document binding binds the conversation to it in the commit that
- * creates its root, so no crash leaves it unbound and `afterBind` sees it bound.
+ * other finds an unknown ID absent without creating its storage. An
+ * acquisition given an admission checks the request against what the
+ * conversation records before anything acts on it: on a conversation not yet
+ * open here, against a read-only Harness, so a refused request takes no
+ * ownership, counts no restart, and recovers or resumes nothing. A creation
+ * given a document binding binds the conversation to it, and writes what its
+ * seed's `record` writes, in the commit that creates its root, so no crash
+ * leaves it unbound or unrecorded and `afterBind` sees it bound.
  *
  * Opening a conversation, before its scheduling starts: its host binding is
  * bound to the new Harness, its agent gets the request-slot gate and the turn
@@ -21,6 +26,7 @@ import {
   AgentDoc,
   type AgentState,
   type Conversation,
+  type ConversationId,
   type Extension,
   Harness,
   type HarnessOptions,
@@ -30,6 +36,7 @@ import {
   type Report,
   ROOT_CONVERSATION_ID,
   type SubmissionId,
+  type Tx,
 } from "@earendil-works/pi-durable";
 
 import { createHostBinding, type HostBinding } from "../../agent/host-binding";
@@ -114,6 +121,8 @@ export type ConversationLimits = {
 export type ConversationSeed = {
   /** The editor binding its browser calls are issued to (`BrowserBindingDoc`); unbound when absent. */
   readonly binding?: BrowserContext["binding"];
+  /** Writes what else the host records of a new conversation, such as who owns it, beside the binding. */
+  readonly record?: (tx: Tx, conversationId: ConversationId) => Promise<void>;
 };
 
 /** A conversation as this process serves it. */
@@ -126,6 +135,38 @@ export type OpenConversation = {
   /** The host binding the registry's extensions were built over, bound to `harness`. */
   readonly host: HostBinding;
 };
+
+/** What an admission reads a conversation's records through. */
+export type ConversationScope = Pick<OpenConversation, "harness" | "root">;
+
+/**
+ * Checks a request against what a conversation records, such as who owns
+ * it; a refusal refuses the acquisition. It may only read.
+ */
+export type ConversationAdmission<Refusal> = (
+  conversation: ConversationScope,
+) => Promise<Refusal | undefined>;
+
+export type AcquireOptions<Refusal> = {
+  readonly admit?: ConversationAdmission<Refusal>;
+  /**
+   * Runs once the request is admitted (at once without `admit`), before an
+   * open this acquisition makes recovers or resumes anything; not for a
+   * conversation that does not exist or that `admit` refuses.
+   */
+  readonly onAdmitted?: () => void;
+  /**
+   * Runs only if this acquisition opens an owner, before it wakes or resumes
+   * that owner's unfinished work, with the input it is about to resume.
+   */
+  readonly onRecoveringInput?: (input: SubmissionId | undefined) => void;
+};
+
+/** What an acquisition finds: the conversation, its admission's refusal, or nothing for an unknown ID. */
+export type Acquired<Refusal> =
+  | OpenConversation
+  | undefined
+  | ([Refusal] extends [never] ? never : { readonly refused: Refusal });
 
 type Opened = OpenConversation & {
   readonly storage: OwnedStorage;
@@ -227,14 +268,50 @@ export const createConversationRegistry = (
   const evictions = new Set<Promise<void>>();
   let closed = false;
 
+  /**
+   * `admit`'s answer for a stored conversation, read through a read-only
+   * Harness, which takes no ownership and recovers nothing; `absent` when
+   * the storage holds no conversation.
+   */
+  const admitStored = async <Refusal>(
+    conversationId: string,
+    admit: ConversationAdmission<Refusal>,
+  ): Promise<{ readonly refused: Refusal } | "absent" | "admitted"> => {
+    const harness = await Harness.open(
+      await options.openStorage(conversationId, { readOnly: true }),
+      {
+        models: options.models,
+        registry: options.createRegistry(createHostBinding()),
+        now: options.now,
+        readOnly: true,
+      },
+      context,
+    );
+    try {
+      const root = await harness.conversation(ROOT_CONVERSATION_ID, context);
+      if (root === undefined) return "absent";
+      const refused = await admit({ harness, root });
+      return refused === undefined ? "admitted" : { refused };
+    } finally {
+      await harness.close(context);
+    }
+  };
+
   /** Opens the conversation; with `seed`, creating it from the seed when it does not exist. */
-  const open = async (
+  const open = async <Refusal>(
     conversationId: string,
     seed: ConversationSeed | undefined,
-    onRecoveringInput?: (input: SubmissionId | undefined) => void,
-  ): Promise<Opened | undefined> => {
-    if (seed === undefined && !(await options.storageExists(conversationId)))
-      return undefined;
+    { admit, onAdmitted, onRecoveringInput }: AcquireOptions<Refusal>,
+  ): Promise<Opened | { readonly refused: Refusal } | undefined> => {
+    const exists = await options.storageExists(conversationId);
+    if (seed === undefined && !exists) return undefined;
+    let admitted = false;
+    if (exists && admit !== undefined) {
+      const admission = await admitStored(conversationId, admit);
+      if (admission === "absent" && seed === undefined) return undefined;
+      if (typeof admission === "object") return admission;
+      admitted = admission === "admitted";
+    }
     const storage = await options.openStorage(conversationId);
     const gate = limits.requestSlots.gate();
     const host = createHostBinding();
@@ -254,7 +331,6 @@ export const createConversationRegistry = (
     // Open schedules nothing, so no tool, hook or section runs before this.
     host.bind(harness);
     try {
-      const binding = seed?.binding;
       const root =
         seed === undefined
           ? await harness.conversation(ROOT_CONVERSATION_ID, context)
@@ -263,17 +339,23 @@ export const createConversationRegistry = (
                 ...withGate(options.agent, gate.extension),
                 maxTurns: limits.maxTurns,
               },
-              ...(binding === undefined
-                ? {}
-                : {
-                    init: (tx, rootId) =>
-                      bindBrowserDocument(tx, rootId, binding),
-                  }),
+              init: async (tx, rootId) => {
+                if (seed.binding !== undefined)
+                  await bindBrowserDocument(tx, rootId, seed.binding);
+                await seed.record?.(tx, rootId);
+              },
             });
       if (root === undefined) {
         await harness.close(context);
         return undefined;
       }
+      // A conversation this open created is admitted now that it exists, before anything else runs.
+      const refused = admitted ? undefined : await admit?.({ harness, root });
+      if (refused !== undefined) {
+        await harness.close(context);
+        return { refused };
+      }
+      onAdmitted?.();
       await enforceAgent(
         harness,
         root,
@@ -320,11 +402,11 @@ export const createConversationRegistry = (
     }
   };
 
-  const acquireNow = async (
+  const acquireNow = async <Refusal>(
     conversationId: string,
     seed: ConversationSeed | undefined,
-    onRecoveringInput?: (input: SubmissionId | undefined) => void,
-  ): Promise<Opened | undefined> => {
+    acquisition: AcquireOptions<Refusal>,
+  ): Promise<Opened | { readonly refused: Refusal } | undefined> => {
     if (closed) throw new Error("The conversation registry is closed.");
     const current = opened.get(conversationId);
     if (
@@ -332,6 +414,9 @@ export const createConversationRegistry = (
       !current.closing &&
       (await current.storage.isOwner())
     ) {
+      const refused = await acquisition.admit?.(current);
+      if (refused !== undefined) return { refused };
+      acquisition.onAdmitted?.();
       return current;
     }
     if (current !== undefined) {
@@ -341,8 +426,9 @@ export const createConversationRegistry = (
       evictions.add(eviction);
       void eviction.finally(() => evictions.delete(eviction));
     }
-    const next = await open(conversationId, seed, onRecoveringInput);
-    if (next !== undefined) opened.set(conversationId, next);
+    const next = await open(conversationId, seed, acquisition);
+    if (next !== undefined && !("refused" in next))
+      opened.set(conversationId, next);
     return next;
   };
 
@@ -365,30 +451,33 @@ export const createConversationRegistry = (
   /**
    * The conversation's open Harness, owning its storage at the time of the
    * check; `undefined` for a conversation that does not exist, whose storage
-   * this does not create. `onRecoveringInput` runs only if this acquisition
-   * opens an owner, before it wakes or resumes that owner's unfinished work.
+   * this does not create; `{ refused }` when `admit` refuses the request,
+   * before anything is opened for it.
    */
-  const acquire = (
+  const acquire = <Refusal = never>(
     conversationId: string,
-    onRecoveringInput?: (input: SubmissionId | undefined) => void,
-  ): Promise<OpenConversation | undefined> =>
+    acquisition: AcquireOptions<Refusal> = {},
+  ): Promise<Acquired<Refusal>> =>
     serialized(conversationId, () =>
-      acquireNow(conversationId, undefined, onRecoveringInput),
-    );
+      acquireNow(conversationId, undefined, acquisition),
+    ) as Promise<Acquired<Refusal>>;
 
   /**
    * As `acquire`, creating the conversation, its storage and root from
-   * `seed`, when it does not exist. An existing conversation ignores `seed`.
+   * `seed`, when it does not exist. An existing conversation ignores `seed`;
+   * a new one is admitted on its new Harness, once its creating commit wrote
+   * what `seed` records.
    */
-  const create = (
+  const create = <Refusal = never>(
     conversationId: string,
     seed: ConversationSeed = {},
-  ): Promise<OpenConversation> =>
+    acquisition: AcquireOptions<Refusal> = {},
+  ): Promise<Exclude<Acquired<Refusal>, undefined>> =>
     serialized(conversationId, async () => {
-      const conversation = await acquireNow(conversationId, seed);
+      const conversation = await acquireNow(conversationId, seed, acquisition);
       if (conversation === undefined)
         throw new Error(`Conversation ${conversationId} was not created.`);
-      return conversation;
+      return conversation as Exclude<Acquired<Refusal>, undefined>;
     });
 
   /** The conversation as already open here, if it still owns its storage; never opens or reopens. */

@@ -774,7 +774,8 @@ test.each([
         async (...args) => {
           try {
             const conversation = await acquire(...args);
-            await conversation?.root.waitForIdle(context);
+            if (conversation !== undefined && "root" in conversation)
+              await conversation.root.waitForIdle(context);
             settled.resolve();
             await release.promise;
             return conversation;

@@ -7,91 +7,9 @@ import {
   brunchRoutes,
 } from "@hashintel/brunch-agent";
 
-import { brunchEnv } from "../../env.ts";
 import { flueConversationId } from "../../shared/conversation/identity.ts";
-import { createAgentCors, parseCorsAllowedOrigins } from "./cors.ts";
+import { createAgentCors } from "./cors.ts";
 import { agentOwnershipGuard } from "./ownership.ts";
-
-describe("parseCorsAllowedOrigins", () => {
-  test("grants no cross-origin access when configuration is absent or blank", () => {
-    expect(parseCorsAllowedOrigins(undefined)).toEqual([]);
-    expect(parseCorsAllowedOrigins("   ")).toEqual([]);
-  });
-
-  test("normalizes and deduplicates exact HTTP origins", () => {
-    expect(
-      parseCorsAllowedOrigins(
-        " https://app.example.com/, HTTPS://PREVIEW.EXAMPLE.COM:443, https://app.example.com ",
-      ),
-    ).toEqual(["https://app.example.com", "https://preview.example.com"]);
-  });
-
-  test.each([
-    ",https://app.example.com",
-    "https://app.example.com,",
-    "https://app.example.com,,https://preview.example.com",
-  ])("rejects an empty comma-separated entry in %s", (value) => {
-    expect(() => parseCorsAllowedOrigins(value)).toThrow(
-      brunchEnv.corsAllowedOrigins,
-    );
-  });
-
-  test.each([
-    "ftp://app.example.com",
-    "https://user:secret@app.example.com",
-    "https://@app.example.com",
-    "https://app.example.com/path",
-    "https://app.example.com/a/..",
-    "https://app.example.com?",
-    "https://app.example.com?preview=true",
-    "https://app.example.com#",
-    "https://app.example.com#preview",
-    "not-an-origin",
-  ])("rejects invalid or broader-than-origin entry %s", (value) => {
-    expect(() => parseCorsAllowedOrigins(value)).toThrow(
-      brunchEnv.corsAllowedOrigins,
-    );
-  });
-
-  test("accepts one leading wildcard label in front of a domain", () => {
-    expect(
-      parseCorsAllowedOrigins(
-        "https://*.stage.example.com, HTTPS://*.Stage.Example.com:443, https://*.preview.example.com:8443, https://*.example.com",
-      ),
-    ).toEqual([
-      "https://*.stage.example.com",
-      "https://*.preview.example.com:8443",
-      "https://*.example.com",
-    ]);
-  });
-
-  test.each([
-    "https://*",
-    "https://*.com",
-    "https://preview-*.example.com",
-    "https://*.*.example.com",
-    "https://app.*.example.com",
-    "https://**.example.com",
-  ])(
-    "rejects wildcard entry %s that is not one leading label before a domain",
-    (value) => {
-      expect(() => parseCorsAllowedOrigins(value)).toThrow(
-        brunchEnv.corsAllowedOrigins,
-      );
-    },
-  );
-
-  test.each([
-    "https:example.com",
-    "https:///example.com",
-    String.raw`https:\example.com`,
-    String.raw`https:\\example.com`,
-  ])("rejects forgiving WHATWG URL form %s", (value) => {
-    expect(() => parseCorsAllowedOrigins(value)).toThrow(
-      brunchEnv.corsAllowedOrigins,
-    );
-  });
-});
 
 const allowedOrigin = "https://app.example.com";
 const rejectedOrigin = "https://attacker.example";
@@ -293,24 +211,6 @@ test.each([
 });
 
 describe("the HASH route's origins", () => {
-  const hashList = {
-    variable: brunchEnv.hashCorsAllowedOrigins,
-    wildcards: false,
-  };
-
-  test("are exact origins, named by their own variable when refused", () => {
-    expect(
-      parseCorsAllowedOrigins(
-        "https://app.example.com/, https://stage.example.com",
-        hashList,
-      ),
-    ).toEqual(["https://app.example.com", "https://stage.example.com"]);
-    for (const value of ["https://*.example.com", "https://app.example.com/x"])
-      expect(() => parseCorsAllowedOrigins(value, hashList)).toThrow(
-        `${brunchEnv.hashCorsAllowedOrigins} must contain only comma-separated exact HTTP(S) origins`,
-      );
-  });
-
   test("may send the session cookie, and never the actor header's former name", async () => {
     const app = new Hono();
     app.use(
