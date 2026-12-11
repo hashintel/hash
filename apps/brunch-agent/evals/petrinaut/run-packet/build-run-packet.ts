@@ -220,6 +220,8 @@ export interface PacketExchange {
   readonly commitCheck: { readonly stepsAfter: number } | null;
   /** How many capture hints were appended after the person's messages in the exchange. */
   readonly captureHints: number;
+  /** How many of those carried Jev's pointers, by the hint's own record. */
+  readonly captureHintsWithJev: number;
   readonly usage: Usage;
 }
 
@@ -286,6 +288,8 @@ export interface RunPacket {
     readonly commitChecks: number;
     /** Exchanges that carried at least one capture hint. */
     readonly captureHints: number;
+    /** Exchanges that carried at least one capture hint with Jev's pointers. */
+    readonly captureHintsWithJev: number;
     readonly longToolCalls: number;
     /** Null without a server-log chronology. */
     readonly modelRequests: {
@@ -498,6 +502,7 @@ const buildExchange = (
   const timeline: TimelineEntry[] = [];
   let stepsBeforeCommitCheck: number | null = null;
   let captureHints = 0;
+  let captureHintsWithJev = 0;
 
   for (const event of events) {
     const { payload } = event;
@@ -596,8 +601,11 @@ const buildExchange = (
       case "signal":
         if (stringField(payload, "signalType") === commitCheckSignalType)
           stepsBeforeCommitCheck ??= steps.length;
-        if (stringField(payload, "signalType") === captureHintSignalType)
+        if (stringField(payload, "signalType") === captureHintSignalType) {
           captureHints++;
+          if (stringField(payload.attributes, "mode") === "jev")
+            captureHintsWithJev++;
+        }
         break;
       case "submission_settled":
         settledAt ??= event.at;
@@ -815,6 +823,7 @@ const buildExchange = (
         ? null
         : { stepsAfter: steps.length - stepsBeforeCommitCheck },
     captureHints,
+    captureHintsWithJev,
     usage: packetSteps.reduce(
       (total, step) => addUsage(total, step.usage),
       zeroUsage,
@@ -958,6 +967,9 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       ),
       commitChecks: total((exchange) => (exchange.commitCheck ? 1 : 0)),
       captureHints: total((exchange) => (exchange.captureHints > 0 ? 1 : 0)),
+      captureHintsWithJev: total((exchange) =>
+        exchange.captureHintsWithJev > 0 ? 1 : 0,
+      ),
       longToolCalls: total((exchange) => exchange.longToolCalls.length),
       modelRequests: hasChronology
         ? {

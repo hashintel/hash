@@ -318,6 +318,47 @@ test("counts the capture hints in each exchange, and the exchanges that had one"
   expect(buildRunPacket(input).summary.captureHints).toBe(0);
 });
 
+test("counts the capture hints that carried Jev's pointers, by the hint's record", () => {
+  const hint = (mode: string, at: number, submissionId: string) =>
+    event(
+      "signal",
+      at,
+      {
+        signalType: captureHintSignalType,
+        tagName: captureHintSignalType,
+        attributes: { mode, "jev-ms": "240" },
+      },
+      submissionId,
+    );
+  const packet = buildRunPacket({
+    ...input,
+    events: input.events.flatMap((streamEvent) =>
+      streamEvent.type === "assistant_message_started" &&
+      streamEvent.payload.turnId === "turn-2"
+        ? [hint("jev", 1_000, "sub-1"), streamEvent]
+        : streamEvent.type === "assistant_message_started" &&
+            streamEvent.payload.turnId === "turn-3"
+          ? [hint("parse", 30_100, "sub-2"), streamEvent]
+          : [streamEvent],
+    ),
+  });
+
+  expect(
+    packet.exchanges.map(({ captureHints, captureHintsWithJev }) => [
+      captureHints,
+      captureHintsWithJev,
+    ]),
+  ).toEqual([
+    [1, 1],
+    [1, 0],
+  ]);
+  expect(packet.summary.captureHints).toBe(2);
+  expect(packet.summary.captureHintsWithJev).toBe(1);
+  expect(renderRunPacket(packet)).toContain(
+    "- Capture hints: 2 of 2 exchanges, 1 with Jev's pointers",
+  );
+});
+
 test("an approval wait is kept out of Brunch's active time", () => {
   const packet = buildRunPacket(input);
   const second = packet.exchanges[1];
