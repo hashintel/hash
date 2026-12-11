@@ -43,7 +43,6 @@ import {
   ToolCallRowSettingsContext,
 } from "./ai-assistant-contents/tool-call-row";
 import { useAiAssistantEditorApi } from "./editor-api";
-import { awaitsPerson } from "./interactive-tools/registry";
 import { InteractiveToolsContext } from "./interactive-tools/toolkit";
 
 import type { PetrinautAiInputMode } from "../ai-assistant-composer-control";
@@ -305,22 +304,13 @@ export const AiAssistantContents = ({
   // Brunch's host tab (the Ledger) is for review: composing stays in Chat.
   const reviewingHostTab = showingHostTab;
   const transcriptLabel = getTranscriptLabel(primaryLabel, "text");
-  // Only the latest reply, which no user message follows, can wait on the
-  // person; a failed response's unanswered calls will not get a result.
-  const latestReply = latestReplyOf(messages);
-  const awaitingDecision =
-    !stopped &&
-    latestReply.some(
-      (message) =>
-        message.role === "assistant" &&
-        message.metadata?.failed !== true &&
-        message.parts.some(
-          (part) =>
-            part.type === "dynamic-tool" &&
-            part.state === "input-available" &&
-            awaitsPerson(part, interactiveTools),
-        ),
-    );
+  // The runtime says a message requires action while a call in it waits on
+  // the person: a pending approval, or a decision the host takes in the chat.
+  const awaitingDecision = useAuiState((state) =>
+    latestReplyOf(state.thread.messages).some(
+      (message) => message.status?.type === "requires-action",
+    ),
+  );
   const experimentRunning =
     hostExperimentRunning ||
     Object.values(experimentStates ?? {}).some(
