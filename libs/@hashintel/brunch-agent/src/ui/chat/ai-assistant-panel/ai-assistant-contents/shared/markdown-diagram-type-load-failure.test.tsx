@@ -13,7 +13,7 @@ vi.mock("pele/lazy", async (importOriginal) => {
   const actual = await importOriginal<typeof PeleLazy>();
   return {
     ...actual,
-    renderAsync: () => {
+    load: () => {
       drawAttempts.count += 1;
       return Promise.reject(new Error("chunk failed to load"));
     },

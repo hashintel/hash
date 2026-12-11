@@ -41,6 +41,18 @@ type DiagramOutcome = { code: string } & (
 );
 
 /**
+ * The diagram type a source names, found as Pele's `renderAsync` finds it:
+ * `null` when Pele can't tell, and `render` then reports why.
+ */
+const diagramTypeOf = (loaded: Pele, code: string) => {
+  try {
+    return loaded.detectType(code);
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Draws at once when Pele has loaded and the source's diagram type with it,
  * so a diagram mounted again (as when its reply settles) never shows the
  * placeholder. A source of a loaded type that Pele rejects gets its message
@@ -55,28 +67,48 @@ const drawLoaded = (code: string): DiagramOutcome | undefined => {
   if (loaded === undefined) {
     return undefined;
   }
+  const type = diagramTypeOf(loaded, code);
+  if (type === null || !loaded.registered(type)) {
+    return undefined;
+  }
   try {
     return { code, svg: loaded.render(code, renderOptions).svg };
   } catch (error) {
-    return error instanceof loaded.PeleError &&
-      error.code !== "unsupported-diagram"
+    return error instanceof loaded.PeleError
       ? { code, error: error.message }
       : undefined;
   }
 };
 
 /**
- * Loads Pele and the source's diagram type, then draws. A `PeleError` is the
- * diagram's own fault; any other failure is Pele's, and turns it off.
+ * Loads Pele and the source's diagram type, then draws, unless the source
+ * was `superseded` while either loaded: a streamed diagram changes faster
+ * than they load, and only its latest source is worth drawing. A
+ * `PeleError` is the diagram's own fault; any other failure is Pele's, and
+ * turns it off.
  */
-const drawDiagram = async (code: string): Promise<DiagramOutcome> => {
+const drawDiagram = async (
+  code: string,
+  superseded: () => boolean,
+): Promise<DiagramOutcome | undefined> => {
   const loaded = await pele.load();
   if (loaded === null) {
     return { code, off: true };
   }
+  if (superseded()) {
+    return undefined;
+  }
   try {
-    const { svg } = await loaded.renderAsync(code, renderOptions);
-    return { code, svg };
+    await loaded.load(diagramTypeOf(loaded, code));
+  } catch (error) {
+    pele.turnOff(error);
+    return { code, off: true };
+  }
+  if (superseded()) {
+    return undefined;
+  }
+  try {
+    return { code, svg: loaded.render(code, renderOptions).svg };
   } catch (error) {
     if (error instanceof loaded.PeleError) {
       return { code, error: error.message };
@@ -121,8 +153,8 @@ export const MarkdownDiagram = ({ code }: { code: string }) => {
     }
     let current = true;
     const draw = async () => {
-      const next = await drawDiagram(code);
-      if (current) {
+      const next = await drawDiagram(code, () => !current);
+      if (next && current) {
         setDrawing((previous) => withOutcome(previous, next));
       }
     };
