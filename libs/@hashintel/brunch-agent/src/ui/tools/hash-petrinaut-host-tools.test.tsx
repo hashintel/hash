@@ -40,7 +40,7 @@ import { experimentProgress } from "./experiment-progress";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 import { documentRevisionOf } from "./shared/document-revision";
 
-import type { ExperimentRecord } from "../experiment-run-source";
+import type { ExperimentRecord } from "../../petrinaut/experiments/experiment-run-source";
 import type { FlueClient } from "@flue/sdk";
 import type {
   BrowserCallResultBody,
