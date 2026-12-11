@@ -33,7 +33,7 @@ import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
 
 const noticeStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   marginBottom: "3",
 });
 
@@ -300,7 +300,7 @@ export const BrunchLedgerPane = ({
           >
             <Toggle
               aria-labelledby={`${id}-reflections`}
-              size="sm"
+              size="xs"
               value={showReflections}
               onChange={setShowReflections}
             />

@@ -105,9 +105,29 @@
   src: url("/fonts/JetBrainsMono-Variable.woff2") format("woff2");
 }
 
+/*
+ * Inter under a second name, for the design system. Its weights are tuned for HASH Sans, so each face here takes a
+ * range of them: 400 and 450 render as Regular, 500 as Medium, and 700 as SemiBold.
+ */
+@font-face {
+  font-family: "Inter for Salt";
+  font-weight: 100 470;
+  src: url("/fonts/inter-regular.ttf") format("trueType");
+}
+@font-face {
+  font-family: "Inter for Salt";
+  font-weight: 471 599;
+  src: url("/fonts/inter-medium.ttf") format("trueType");
+}
+@font-face {
+  font-family: "Inter for Salt";
+  font-weight: 600 900;
+  src: url("/fonts/inter-semibold.ttf") format("trueType");
+}
+
 /* The design system and Petrinaut use the system fonts unless these name others. */
 :root {
-  --salt-font-body: "Inter";
+  --salt-font-body: "Inter for Salt";
   --salt-font-mono: "JetBrains Mono";
 }
 

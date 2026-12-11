@@ -16,9 +16,6 @@ const composerActionGlyphStyle = css({
 
 const composerActionButtonStyle = css({
   flexShrink: 0,
-  width: "[30px]",
-  height: "[30px]",
-  minWidth: "[30px]",
   borderRadius: "[calc({radii.lg} - {spacing.1})]",
 });
 
@@ -51,7 +48,7 @@ const composerTextareaStyle = css({
   minHeight: "[30px]",
   maxHeight: `[${composerMaxHeight}px]`,
   paddingX: "2",
-  paddingY: "[5px]",
+  paddingY: "[6px]",
   border: "none",
   outline: "none",
   resize: "none",
@@ -59,9 +56,8 @@ const composerTextareaStyle = css({
   backgroundColor: "[transparent]",
   color: "neutral.fg.body",
   fontFamily: "[inherit]",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[1.4]",
   // Animates the height changes driven by the auto-grow effect, so adding a
   // line (Shift+Enter) or wrapping expands the box smoothly.
   transition: "[height 120ms ease]",
@@ -201,7 +197,7 @@ export const AiAssistantComposer = ({
               <Icon name={action.glyph} size="sm" />
             </span>
           }
-          size="sm"
+          size="md"
           tone={action.tone}
           tooltip={action.label}
           type={action.type}

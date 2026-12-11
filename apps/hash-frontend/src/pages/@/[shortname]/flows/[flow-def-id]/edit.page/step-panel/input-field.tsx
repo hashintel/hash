@@ -221,7 +221,7 @@ export const SourceMenu = ({
   const value =
     brokenReason !== undefined && pickedLabel !== undefined ? (
       <Tooltip position="top" content={brokenReason}>
-        <Chip size="md" color="red">
+        <Chip size="sm" color="red">
           {pickedLabel}
         </Chip>
       </Tooltip>

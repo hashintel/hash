@@ -57,7 +57,7 @@ const field = css({
   maxW: "full",
 });
 const control = css({
-  h: "8",
+  h: "[26px]",
   minW: "28",
   px: "2",
   borderWidth: "1px",
@@ -65,7 +65,7 @@ const control = css({
   borderRadius: "sm",
   bg: "bg.surface",
   color: "fg.heading",
-  textStyle: "xs",
+  textStyle: "sm",
 });
 const toolbarSelect = css({ minW: "28" });
 const laneDisplaySelect = css({ minW: "0", w: "32" });

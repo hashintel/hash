@@ -87,9 +87,7 @@ const content = css({
 });
 const titles = css({ display: "flex", flexDirection: "column", gap: "0.5" });
 const title = css({
-  /* The design's page title, between the 2xl and 3xl text styles. */
-  fontSize: "[28px]",
-  lineHeight: "[32px]",
+  textStyle: "2xl",
   fontWeight: "semibold",
   color: "fg.heading",
 });

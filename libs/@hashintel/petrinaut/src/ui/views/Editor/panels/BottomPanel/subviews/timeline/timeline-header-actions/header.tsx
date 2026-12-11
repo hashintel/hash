@@ -26,7 +26,7 @@ const CHART_TYPE_OPTIONS = [
 ];
 
 const metricPickerLabelStyle = css({
-  textStyle: "xxs",
+  textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
@@ -155,7 +155,7 @@ export const TimelineViewPicker: React.FC = () => {
     <>
       <span className={metricPickerLabelStyle}>Metric</span>
       <Select
-        size="xs"
+        size="sm"
         required
         width="fitContent"
         value={viewToSelectValue(timelineView)}

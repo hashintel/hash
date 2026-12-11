@@ -175,6 +175,7 @@ export const SupplyChainFilterBar = ({
         propertyLabel={label}
         operators={definition.operators(options)}
         value={filter.value}
+        size="xs"
         disabled={skipped}
         autoFocus={filter.filterKey === autoFocusKey}
         onChange={(operatorKey, committed) =>
@@ -212,13 +213,16 @@ export const SupplyChainFilterBar = ({
     <>
       {addMenuItems.length > 0 && (
         <Menu
-          trigger={<FilterGroup.AddFilter renderAs="plus" />}
+          trigger={<FilterGroup.AddFilter renderAs="plus" size="xs" />}
           items={addMenuItems}
         />
       )}
       {/* A lone chip's own remove button already covers clearing. */}
       {filters.length > 1 && (
-        <FilterGroup.ClearFilters onClick={() => onFiltersChange([])} />
+        <FilterGroup.ClearFilters
+          size="xs"
+          onClick={() => onFiltersChange([])}
+        />
       )}
     </>
   );

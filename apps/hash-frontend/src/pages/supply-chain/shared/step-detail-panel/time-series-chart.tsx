@@ -35,7 +35,6 @@ const chartTitle = css({
   textStyle: "base",
   fontWeight: "medium",
   color: "fg.max",
-  lineHeight: "[20px]",
 });
 const headerRow = css({
   display: "flex",
@@ -156,7 +155,7 @@ export const TimeSeriesChart = ({
 
           <YAxis
             tick={{
-              fontSize: 12,
+              fontSize: chartTheme.text.label,
               fill: chartTheme.axis.tick,
               letterSpacing: 0.12,
             }}
@@ -170,7 +169,7 @@ export const TimeSeriesChart = ({
             wrapperStyle={{ pointerEvents: "none", zIndex: 9999 }}
             contentStyle={TOOLTIP_CONTENT_STYLE}
             labelStyle={TOOLTIP_LABEL_STYLE}
-            itemStyle={{ ...TOOLTIP_ITEM_STYLE, fontSize: 12 }}
+            itemStyle={{ ...TOOLTIP_ITEM_STYLE, fontSize: 14 }}
             labelFormatter={(_label, payload) => {
               const count = (
                 payload as unknown as { payload?: { n?: number } }[]

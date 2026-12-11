@@ -44,6 +44,7 @@ import {
   applyProcurementBasisToStep,
 } from "./range-filter";
 import { useRegistry } from "./registry-context";
+import { SegmentedControl } from "./segmented-control";
 import { SlideOver, SlideOverClose } from "./slide-over";
 import { deriveStatusActionState, type StatusEntry } from "./status";
 import { StatusBody } from "./status-body";
@@ -126,11 +127,9 @@ const titleRow = css({
   mt: "2",
 });
 const titleStyles = css({
-  fontFamily: "body",
   textStyle: "2xl",
   fontWeight: "medium",
   color: "fg.heading",
-  lineHeight: "[30px]",
 });
 const titleActions = css({
   display: "inline-flex",
@@ -262,40 +261,12 @@ const chartCellLeft = css({
 });
 const chartCell = css({ flex: "1" });
 
-const segGroup = css({
-  display: "flex",
-  alignItems: "center",
-  borderRadius: "md",
-  borderWidth: "1px",
-  borderStyle: "solid",
-  borderColor: "bd.subtle",
-  bg: "bg.surface",
-  p: "0.5",
-  gap: "0.5",
-});
-const segButton = css({
-  px: "3",
-  py: "1",
-  textStyle: "xs",
-  fontWeight: "medium",
-  borderRadius: "[5px]",
-  transition: "colors",
-  whiteSpace: "nowrap",
-  cursor: "pointer",
-  borderWidth: "1px",
-  borderStyle: "solid",
-});
-const segButtonActive = css({
-  bg: "bgSolid.min",
-  borderColor: "bd.subtle",
-  color: "fg.heading",
-  boxShadow: "sm",
-});
-const segButtonInactive = css({
-  borderColor: "[transparent]",
-  color: "fg.subtle",
-  _hover: { color: "fg.muted" },
-});
+const dimensionLabels: Record<Dimension, string> = {
+  timing: "Timing",
+  yield: "Receipt ratio",
+  consumption: "Consumption",
+  supplier: "Supplier",
+};
 
 function filenameToken(value: string): string {
   return value
@@ -941,48 +912,25 @@ export const StepDetailPanel = ({
           </div>
           <div className={headerActions}>
             {availableDimensions.length > 1 && (
-              <div className={segGroup}>
-                {availableDimensions.map((day) => (
-                  <button
-                    key={day}
-                    type="button"
-                    onClick={() => {
-                      setDimension(day);
-                      setSelectedComponent(null);
-                    }}
-                    className={cx(
-                      segButton,
-                      dimension === day ? segButtonActive : segButtonInactive,
-                    )}
-                  >
-                    {day === "timing"
-                      ? "Timing"
-                      : day === "yield"
-                        ? "Receipt ratio"
-                        : day === "consumption"
-                          ? "Consumption"
-                          : "Supplier"}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                size="sm"
+                value={dimension}
+                onChange={(nextDimension) => {
+                  setDimension(nextDimension);
+                  setSelectedComponent(null);
+                }}
+                options={availableDimensions.map((availableDimension) => ({
+                  value: availableDimension,
+                  label: dimensionLabels[availableDimension],
+                }))}
+              />
             )}
-            <div className={segGroup}>
-              {TIME_RANGE_OPTIONS.map((row) => (
-                <button
-                  key={row.value}
-                  type="button"
-                  onClick={() => setTimeRange(row.value)}
-                  className={cx(
-                    segButton,
-                    timeRange === row.value
-                      ? segButtonActive
-                      : segButtonInactive,
-                  )}
-                >
-                  {row.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              size="sm"
+              value={timeRange}
+              onChange={setTimeRange}
+              options={TIME_RANGE_OPTIONS}
+            />
             {step && (
               <DocsIconButton
                 label="About this step"

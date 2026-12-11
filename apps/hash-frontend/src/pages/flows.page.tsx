@@ -40,9 +40,7 @@ const titles = css({
   flex: "1",
 });
 const title = css({
-  /* The design system's page title, between its 2xl and 3xl text styles. */
-  fontSize: "[28px]",
-  lineHeight: "[32px]",
+  textStyle: "2xl",
   fontWeight: "semibold",
   color: "fg.heading",
 });
@@ -51,7 +49,7 @@ const actions = css({
   display: "flex",
   alignItems: "center",
   gap: "2",
-  mt: "1",
+  mt: "[3px]",
 });
 const searchInput = css({ width: "[240px]" });
 const loading = css({ display: "flex", justifyContent: "center", py: "24" });

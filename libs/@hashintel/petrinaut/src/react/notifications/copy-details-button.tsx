@@ -85,7 +85,7 @@ export const CopyDetailsButton = ({ detail }: { detail: string }) => {
           () => showFeedback("failed"),
         );
       }}
-      size="xs"
+      size="sm"
       tooltip={label}
       variant="ghost"
     />

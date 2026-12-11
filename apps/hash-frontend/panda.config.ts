@@ -84,7 +84,6 @@ export default defineConfig({
     "./src/pages/flows/**/*.{ts,tsx}",
     "./src/pages/@/*/flows/**/*.{ts,tsx}",
     "./src/pages/shared/filter-bar/filter-chip-pill-chrome.ts",
-    "./src/pages/shared/sort-menu-chrome.ts",
   ],
 
   exclude: [],

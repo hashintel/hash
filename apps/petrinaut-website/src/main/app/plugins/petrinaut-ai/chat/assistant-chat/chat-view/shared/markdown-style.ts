@@ -16,17 +16,16 @@ export const markdownStyle = css({
     marginTop: "3",
     marginBottom: "1",
     fontWeight: "semibold",
-    lineHeight: "[1.25]",
     color: "neutral.s110",
   },
   "& h1": {
-    fontSize: "[15px]",
+    textStyle: "base",
   },
   "& h2, & h3": {
-    fontSize: "sm",
+    textStyle: "sm",
   },
   "& h4, & h5, & h6": {
-    fontSize: "xs",
+    textStyle: "xs",
   },
   "& ul, & ol": {
     marginY: "2",

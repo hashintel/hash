@@ -24,8 +24,8 @@ const panelStyle: CSSProperties = {
 };
 
 const headingStyle: CSSProperties = {
-  fontSize: 20,
-  lineHeight: "28px",
+  fontSize: 21,
+  lineHeight: "26px",
   margin: "0 0 8px",
 };
 
@@ -39,7 +39,7 @@ const bodyStyle: CSSProperties = {
 const linkStyle: CSSProperties = {
   color: "#2563eb",
   fontSize: 14,
-  fontWeight: 600,
+  fontWeight: 700,
 };
 
 const defaultHomeLink = (style: CSSProperties) => (

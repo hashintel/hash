@@ -33,7 +33,7 @@ const triggerStyles = css({
   display: "inline-flex",
   alignItems: "center",
   gap: "1",
-  height: "7",
+  height: "6",
   maxW: "[260px]",
   paddingX: "2",
   textStyle: "xs",
@@ -50,7 +50,7 @@ const triggerStyles = css({
 
 const inputStyles = css({
   flex: "1",
-  height: "7",
+  height: "6",
   paddingX: "2",
   textStyle: "xs",
   color: "fg.body",
@@ -78,7 +78,6 @@ const inputLgStyles = css({
   textStyle: "2xl",
   fontWeight: "medium",
   color: "fg.heading",
-  lineHeight: "[30px]",
   bg: "[transparent]",
   outline: "none",
   minW: "0",

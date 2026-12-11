@@ -148,7 +148,7 @@ const ConfigAccordionSection = ({
             sx={{
               fontSize: 14,
               fontWeight: 500,
-              lineHeight: "20px",
+              lineHeight: "18px",
               color: "#000",
             }}
           >

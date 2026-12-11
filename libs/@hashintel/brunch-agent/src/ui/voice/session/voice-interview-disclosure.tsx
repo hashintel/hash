@@ -26,13 +26,10 @@ const disclosureCopyStyle = css({
 });
 const disclosureConsentStyle = css({
   width: "full",
-  fontSize: "[13px]",
   color: "neutral.s115",
 });
 const consentActionStyle = css({
-  height: "[28px]",
   paddingX: "2.5",
-  fontSize: "[13px]",
 });
 const disclosureActionsStyle = css({
   display: "flex",
@@ -93,7 +90,7 @@ export const VoiceInterviewDisclosure = ({
       <p
         className={css({
           color: "neutral.s90",
-          fontSize: "[13px]",
+          textStyle: "sm",
           marginBottom: "3",
         })}
       >
@@ -105,7 +102,7 @@ export const VoiceInterviewDisclosure = ({
         className={disclosureConsentStyle}
         label="I understand how voice data is handled."
         onChange={onConsentChange}
-        size="xs"
+        size="sm"
         tone="neutral"
         value={consented}
       />
@@ -122,7 +119,7 @@ export const VoiceInterviewDisclosure = ({
           className={consentActionStyle}
           disabled={!consented || startDisabled}
           onClick={onStart}
-          size="xs"
+          size="sm"
           tone="neutral"
           type="button"
         >
@@ -134,7 +131,7 @@ export const VoiceInterviewDisclosure = ({
             className={consentActionStyle}
             loading={checkingMicrophone}
             onClick={onCheckMicrophone}
-            size="xs"
+            size="sm"
             type="button"
             variant="subtle"
           >
@@ -145,7 +142,7 @@ export const VoiceInterviewDisclosure = ({
           <Button
             className={`${consentActionStyle} ${css({ marginLeft: "auto" })}`}
             onClick={onExit}
-            size="xs"
+            size="sm"
             type="button"
             variant="ghost"
           >
@@ -200,7 +197,7 @@ export const VoiceInterviewRetry = ({
             : "Try again, or continue in chat."}
         </p>
       </div>
-      <details className={css({ marginTop: "2", fontSize: "xs" })}>
+      <details className={css({ marginTop: "2", textStyle: "xs" })}>
         <summary className={css({ cursor: "pointer", color: "neutral.s90" })}>
           Technical details
         </summary>
@@ -215,7 +212,7 @@ export const VoiceInterviewRetry = ({
           className={consentActionStyle}
           disabled={retryDisabled}
           onClick={onRetry}
-          size="xs"
+          size="sm"
           tone="neutral"
           type="button"
         >
@@ -224,7 +221,7 @@ export const VoiceInterviewRetry = ({
         <Button
           className={consentActionStyle}
           onClick={onExit}
-          size="xs"
+          size="sm"
           type="button"
           variant="ghost"
         >

@@ -41,13 +41,11 @@ const bodyStyle = css({
   flexDirection: "column",
   gap: "2.5",
   paddingBottom: "1",
-  fontSize: "sm",
 });
 
 const hintStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
-  lineHeight: "[16px]",
+  textStyle: "xs",
 });
 
 const rowStyle = css({
@@ -60,12 +58,12 @@ const rowStyle = css({
 const linkStyle = css({
   flex: "1",
   minWidth: "0",
-  height: "[28px]",
+  height: "[26px]",
   borderWidth: "thin",
   borderColor: "neutral.s20",
   borderRadius: "md",
   paddingX: "2",
-  fontSize: "xs",
+  textStyle: "sm",
   color: "neutral.s100",
   textOverflow: "ellipsis",
   background: "neutral.s00",
@@ -75,7 +73,7 @@ const linkStyle = css({
 
 const alertStyle = css({
   color: "red.s100",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 /** The share glyph: a tray with an arrow leaving it. */
@@ -175,13 +173,8 @@ const SharePanel = ({ captured }: { captured: CapturedSnapshot }) => {
                     : "Copy link"
               }
               disabled={url === null || copyState === "copying"}
-              prefix={
-                <Icon
-                  name={copyState === "copied" ? "check" : "copy"}
-                  size="xs"
-                />
-              }
-              size="xs"
+              prefix={<Icon name={copyState === "copied" ? "check" : "copy"} />}
+              size="sm"
               onClick={() => {
                 void copy();
               }}
@@ -202,8 +195,8 @@ const SharePanel = ({ captured }: { captured: CapturedSnapshot }) => {
             />
             <Button
               aria-label="Download file"
-              prefix={<Icon name="download" size="xs" />}
-              size="xs"
+              prefix={<Icon name="download" />}
+              size="sm"
               variant="ghost"
               onClick={() => downloadSnapshot(captured.snapshot)}
             >
@@ -243,7 +236,7 @@ export const ShareSnapshotButton = ({
         pressed={captured !== null}
         aria-label="Share"
         prefix={<ShareIcon />}
-        size="sm"
+        size="md"
         tooltip="Share"
         variant="ghost"
         onClick={() =>

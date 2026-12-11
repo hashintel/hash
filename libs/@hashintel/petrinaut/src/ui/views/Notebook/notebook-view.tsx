@@ -337,7 +337,7 @@ const NotebookViewContent = ({
         {toolbarStart}
         <TextInput
           className={searchInputStyle}
-          size="sm"
+          size="xs"
           value={searchQuery}
           onChange={(value) => setSearchQuery(value)}
           placeholder={`Search definitions… ("/" to focus)`}

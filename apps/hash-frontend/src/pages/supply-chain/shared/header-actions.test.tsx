@@ -7,9 +7,34 @@ import { AnalysisSettingsPanel } from "./header-actions";
 import { MeasureContext } from "./measure-context";
 import { TimeRangeContext } from "./time-range-context";
 
+import type { ReactNode } from "react";
+
 vi.mock("@hashintel/ds-components", () => ({
+  Checkbox: ({
+    disabled,
+    label,
+    onChange,
+    value,
+  }: {
+    disabled?: boolean;
+    label: ReactNode;
+    onChange: (value: boolean) => void;
+    value: boolean;
+  }) => (
+    <label>
+      <input
+        type="checkbox"
+        checked={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
+  ),
   Icon: () => null,
   NumberInput: () => <input readOnly />,
+  SegmentedControl: () => null,
+  Select: () => null,
 }));
 
 describe("AnalysisSettingsPanel", () => {

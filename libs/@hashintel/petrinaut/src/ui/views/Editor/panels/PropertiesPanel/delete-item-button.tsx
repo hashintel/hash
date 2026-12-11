@@ -10,8 +10,8 @@ import { UI_MESSAGES } from "../../shared/ui-messages";
 export const DeleteItemButton: React.FC<{
   label: string;
   onDelete: () => void;
-  size?: "xs" | "sm";
-}> = ({ label, onDelete, size = "sm" }) => {
+  size?: "sm" | "md";
+}> = ({ label, onDelete, size = "md" }) => {
   const isReadOnly = useIsReadOnly();
 
   return (

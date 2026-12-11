@@ -44,7 +44,7 @@ const triggerStyle = css({
   borderRadius: "md",
   backgroundColor: "[transparent]",
   color: "neutral.s120",
-  textStyle: "xs",
+  textStyle: "sm",
   cursor: "pointer",
   transition: "[background-color 0.12s ease, box-shadow 0.12s ease]",
   _hover: { backgroundColor: "neutral.s25" },
@@ -143,7 +143,7 @@ export const RunSettingsPicker: React.FC<{ locked: boolean }> = ({
     <div className={capsuleStyle} data-run-settings="">
       <div className={modeStyle}>
         <SegmentedControl
-          size="xs"
+          size="sm"
           aria-label="Simulation mode"
           value={mode}
           items={MODE_ITEMS}

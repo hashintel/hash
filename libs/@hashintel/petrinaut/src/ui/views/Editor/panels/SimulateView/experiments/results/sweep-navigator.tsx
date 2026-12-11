@@ -193,7 +193,7 @@ export const SweepNavigator = ({
             >
               <Slider
                 aria-label={label}
-                size="xs"
+                size="sm"
                 tone="brand"
                 min={0}
                 max={axis.stepCount}

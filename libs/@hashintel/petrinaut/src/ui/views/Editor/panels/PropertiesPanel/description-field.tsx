@@ -64,7 +64,7 @@ const DescriptionTextArea: React.FC<DescriptionTextAreaProps> = ({
         <TextArea
           inputRef={textAreaRef}
           className={textAreaStyle}
-          size="sm"
+          size="md"
           rows={1}
           value={field.value}
           onChange={field.setValue}
@@ -92,7 +92,7 @@ export const DescriptionField: React.FC<DescriptionTextAreaProps> = ({
   return (
     <Form.Field
       label="Description"
-      size="sm"
+      size="md"
       disabled={disabled && !isReadOnly}
     >
       <DescriptionTextArea {...textAreaProps} disabled={disabled} />

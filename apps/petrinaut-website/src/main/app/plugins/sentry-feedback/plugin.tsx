@@ -44,7 +44,7 @@ export const sentryFeedbackPlugin = definePetrinautPlugin({
 })({
   buttons: {
     giveFeedback: {
-      icon: <MdBugReport size={14} />,
+      icon: <MdBugReport size={16} />,
       className: feedbackButtonStyle,
       ref: attachFeedback,
       onClick: alertIfFeedbackUnavailable,

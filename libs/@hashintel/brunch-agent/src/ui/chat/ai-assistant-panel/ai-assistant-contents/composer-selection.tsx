@@ -16,7 +16,7 @@ const selectionStyle = css({
   minWidth: "[0]",
   paddingLeft: "2",
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const labelStyle = css({

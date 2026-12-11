@@ -1,5 +1,5 @@
 import { Select } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cva } from "@hashintel/ds-helpers/css";
 
 const colorSwatchStyle = css({
   width: "4",
@@ -11,10 +11,18 @@ const colorSwatchStyle = css({
   flexShrink: 0,
 });
 
-const colorCodeStyle = css({
-  textStyle: "xs",
-  fontFamily: "mono",
+// One step under the text of the select it sits in.
+const colorCodeStyle = cva({
+  base: { fontFamily: "mono" },
+  variants: {
+    size: {
+      sm: { textStyle: "xs" },
+      md: { textStyle: "sm" },
+    },
+  },
 });
+
+type ColorSelectSize = "sm" | "md";
 
 const itemContainerStyle = css({
   display: "flex",
@@ -37,10 +45,16 @@ const colorPool = [
   { value: "#84cc16", text: "Lime" },
 ];
 
-const ColorItem = ({ value }: { value: string }) => (
+const ColorItem = ({
+  value,
+  size,
+}: {
+  value: string;
+  size: ColorSelectSize;
+}) => (
   <div className={itemContainerStyle}>
     <div className={colorSwatchStyle} style={{ backgroundColor: value }} />
-    <span className={colorCodeStyle}>{value}</span>
+    <span className={colorCodeStyle({ size })}>{value}</span>
   </div>
 );
 
@@ -61,8 +75,8 @@ export const ColorSelect: React.FC<ColorSelectProps> = ({
     onChange={onChange}
     items={colorPool}
     disabled={disabled}
-    size="sm"
-    renderItem={(itemValue) => <ColorItem value={itemValue} />}
+    size="md"
+    renderItem={(itemValue) => <ColorItem value={itemValue} size="md" />}
   />
 );
 
@@ -94,7 +108,7 @@ export const OptionalColorSelect: React.FC<OptionalColorSelectProps> = ({
       itemValue === noColor ? (
         <span>{noColorLabel}</span>
       ) : (
-        <ColorItem value={itemValue} />
+        <ColorItem value={itemValue} size="sm" />
       )
     }
   />

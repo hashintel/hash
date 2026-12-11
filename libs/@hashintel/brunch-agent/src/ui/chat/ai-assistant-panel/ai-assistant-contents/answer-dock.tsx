@@ -37,9 +37,9 @@ const headerStyle = css({
   alignItems: "center",
   justifyContent: "space-between",
   gap: "2",
-  minHeight: "[28px]",
+  minHeight: "[26px]",
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
 });
 
