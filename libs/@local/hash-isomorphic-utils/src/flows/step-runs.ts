@@ -238,7 +238,7 @@ export const getStepRunsFromEvents = (
 
   if (!workflowStoppedEarly) {
     for (const inputRequest of getInputRequests(runEvents)) {
-      if (inputRequest.resolvedAt) {
+      if (inputRequest.resolvedAt || inputRequest.closed) {
         continue;
       }
 
