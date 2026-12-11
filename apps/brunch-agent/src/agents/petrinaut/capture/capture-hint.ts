@@ -16,6 +16,7 @@ import {
   nameMatchers,
   readKnown,
 } from "./capture-hint/known-things.ts";
+import { readNetBlock, renderNetBlock } from "./capture-hint/net-block.ts";
 import { parseSpans } from "./capture-hint/parse-spans.ts";
 import { readPrecedingTurn } from "./capture-hint/preceding-turn.ts";
 import { renderHint } from "./capture-hint/render-hint.ts";
@@ -41,7 +42,7 @@ export interface CaptureHintTimings {
   readonly parseMs: number;
   /** Reading the conversation's history. */
   readonly historyMs: number;
-  /** Folding the Ledger and the net into what is known. */
+  /** Folding the Ledger and the net into what is known, and comparing them. */
   readonly foldMs: number;
   readonly totalMs: number;
 }
@@ -80,8 +81,9 @@ const roundMs = (ms: number): number => Math.round(ms * 100) / 100;
 
 /**
  * The hint for the person's words: the message split into numbered clauses,
- * each with its marks and the known things it names. With `askJev`, Jev's
- * pointers are added; when Jev gives none, for any reason, the hint is the
+ * each with its marks and the known things it names, then what the net
+ * holds and what it may not carry yet. With `askJev`, Jev's pointers are
+ * added; when Jev gives none, for any reason, the hint is the
  * parse-only one and its attributes say why. Words with no letter or digit
  * in them get no hint.
  */
@@ -106,12 +108,13 @@ export const buildCaptureHint = async ({
   const read = performance.now();
   const { things: known, openClaims } = readKnown(history);
   const matchers = nameMatchers(known);
+  const netBlock = renderNetBlock(readNetBlock({ history, spans }));
   const folded = performance.now();
   const hintSpans = spans.map((span) => ({
     ...span,
     names: matchKnownNames(span.text, matchers),
   }));
-  let body = renderHint(hintSpans);
+  let body = `${renderHint(hintSpans)}\n${netBlock}`;
   let attributes: Record<string, string> | undefined;
   if (askJev) {
     const asked = performance.now();
@@ -127,7 +130,7 @@ export const buildCaptureHint = async ({
         },
         signal,
       });
-      body = renderHint(hintSpans, result.pointers);
+      body = `${renderHint(hintSpans, result.pointers)}\n${netBlock}`;
       attributes = jevAttributes({ result });
     } catch (error) {
       signal.throwIfAborted();
