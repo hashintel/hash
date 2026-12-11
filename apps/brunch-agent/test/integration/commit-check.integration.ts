@@ -1,8 +1,8 @@
 /**
  * The end-of-turn commit check through the real built Flue mount with a local
- * scripted model; no provider calls. Spawned by `commit-check.test.ts`, once
- * with `BRUNCH_COMMIT_CHECK` set to `true` and once with it off, since the
- * built application reads the switch when it loads.
+ * scripted model; no provider calls. Spawned by `commit-check.test.ts` once
+ * for each setting of `BRUNCH_COMMIT_CHECK`, since the built application reads
+ * the switch when it loads. The check is on unless the variable is `false`.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -39,7 +39,7 @@ import { commitCheckSignalType } from "../../src/agents/petrinaut/commit-check.t
 import { flueConversationId } from "../../src/shared/conversation/identity.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
 
-const checkOn = process.env.BRUNCH_COMMIT_CHECK === "true";
+const checkOn = process.env.BRUNCH_COMMIT_CHECK !== "false";
 
 const directory = mkdtempSync(join(tmpdir(), "brunch-commit-check-"));
 process.env.NODE_ENV = "test";

@@ -48,7 +48,7 @@ import { useGuidance } from "./guidance.ts";
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
 
-const commitCheckEnabled = process.env[brunchEnv.commitCheck] === "true";
+const commitCheckEnabled = process.env[brunchEnv.commitCheck] !== "false";
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
