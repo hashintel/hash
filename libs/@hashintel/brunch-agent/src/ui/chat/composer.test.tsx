@@ -10,6 +10,14 @@ import { createRef } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { ConversationRuntimeProvider } from "../conversation-runtime";
+import {
+  composerField,
+  focusComposerAtEnd,
+  pressInComposer,
+  readComposerText,
+  replaceComposerText,
+  typeInComposer,
+} from "../testing/composer-field";
 import { Composer, type ComposerProps } from "./composer";
 
 import type {
@@ -65,103 +73,110 @@ const renderComposer = (
   const fixed = settableSource(view);
   const result = render(
     <ConversationRuntimeProvider source={fixed.source}>
-      <Composer inputRef={createRef()} isOpen textEntry {...props} />
+      <Composer inputRef={createRef()} textEntry {...props} />
     </ConversationRuntimeProvider>,
   );
   return { ...fixed, ...result };
 };
 
-const textField = () =>
-  screen.getByRole<HTMLTextAreaElement>("textbox", {
-    name: "Message AI assistant",
-  });
+const textField = () => composerField();
 const sendButton = () =>
   screen.getByRole<HTMLButtonElement>("button", { name: "Send message" });
 const stopButton = () =>
   screen.queryByRole<HTMLButtonElement>("button", {
     name: "Stop AI response",
   });
-const type = (value: string) =>
-  fireEvent.change(textField(), { target: { value } });
-const pressEnter = (shiftKey = false) =>
-  fireEvent.keyDown(textField(), { key: "Enter", shiftKey });
+/** Replaces the field's text, as a person selecting all and typing. */
+const type = (value: string) => replaceComposerText(textField(), value);
+/** True when Enter's default action was prevented. */
+const pressEnter = (init: KeyboardEventInit = {}) =>
+  pressInComposer(textField(), "Enter", init);
 
 describe("Composer", () => {
-  test("Send is disabled while the text is empty or whitespace", () => {
+  test("Send is disabled while the text is empty or whitespace", async () => {
     renderComposer();
     expect(sendButton().disabled).toBe(true);
-    type("   \n ");
+    await type("   \n ");
     expect(sendButton().disabled).toBe(true);
-    type(" Model arrivals ");
+    await type(" Model arrivals ");
     expect(sendButton().disabled).toBe(false);
   });
 
-  test("Send sends the text through the runtime once, and clears it", () => {
+  test("Send sends the text through the runtime once, and clears it", async () => {
     const { source } = renderComposer();
-    type("Model arrivals");
-    fireEvent.click(sendButton());
+    await type("Model arrivals");
+    await act(async () => {
+      fireEvent.click(sendButton());
+    });
     expect(source.actions.send).toHaveBeenCalledExactlyOnceWith({
       text: "Model arrivals",
     });
-    expect(textField().value).toBe("");
+    expect(await readComposerText()).toBe("");
   });
 
-  test("Enter sends, and Shift+Enter doesn't", () => {
+  test("Enter sends, and Shift+Enter doesn't", async () => {
     const { source } = renderComposer();
-    type("First line");
-    pressEnter(true);
+    await type("First line");
+    await pressEnter({ shiftKey: true });
     expect(source.actions.send).not.toHaveBeenCalled();
-    pressEnter();
+    await typeInComposer(textField(), "Second line");
+    await pressEnter();
     expect(source.actions.send).toHaveBeenCalledExactlyOnceWith({
-      text: "First line",
+      text: "First line\nSecond line",
     });
   });
 
-  test("Enter with no text sends nothing", () => {
+  test("Enter with no text sends nothing", async () => {
     const { source } = renderComposer();
-    pressEnter();
-    type("   ");
-    pressEnter();
+    await focusComposerAtEnd(textField());
+    await pressEnter();
+    await type("   ");
+    await pressEnter();
     expect(source.actions.send).not.toHaveBeenCalled();
   });
 
-  test("nothing is sent while a reply runs, and Stop takes Send's place", () => {
+  test("nothing is sent while a reply runs, and Stop takes Send's place", async () => {
     const { source } = renderComposer(viewOf({ isRunning: true }));
-    type("Next question");
-    pressEnter();
+    await type("Next question");
+    await pressEnter();
     expect(source.actions.send).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
     expect(stopButton()).not.toBeNull();
   });
 
-  test("Enter adds no line while a reply runs, and Shift+Enter still does", () => {
+  test("Enter adds no line while a reply runs, and Shift+Enter still does", async () => {
     renderComposer(viewOf({ isRunning: true }));
-    type("Next question");
-    // `fireEvent` returns false when the default action was prevented.
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    await type("Next question");
+    expect(await pressEnter()).toBe(true);
+    expect(await readComposerText()).toBe("Next question");
+    await pressEnter({ shiftKey: true });
+    expect(await readComposerText()).toBe("Next question\n");
+    // An IME confirmation's Enter arrives inside a composition.
+    act(() => {
+      fireEvent.compositionStart(textField());
+    });
     expect(
-      fireEvent.keyDown(textField(), { key: "Enter", shiftKey: true }),
-    ).toBe(true);
-    expect(
-      fireEvent.keyDown(textField(), { key: "Enter", isComposing: true }),
+      await pressEnter({ isComposing: true, keyCode: 229 }),
       "An IME confirmation keeps its default.",
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  test("Enter's default is prevented when idle, with text or without", () => {
+  test("Enter's default is prevented when idle, with text or without", async () => {
     renderComposer();
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
-    type("   ");
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
-    type("Model arrivals");
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    await focusComposerAtEnd(textField());
+    expect(await pressEnter()).toBe(true);
+    await type("   ");
+    expect(await pressEnter()).toBe(true);
+    await type("Model arrivals");
+    expect(await pressEnter()).toBe(true);
   });
 
-  test("Enter's default is prevented while a takeover is in charge", () => {
+  test("Enter's default is prevented while a takeover is in charge", async () => {
     renderComposer(viewOf(), {
       takeover: { onSubmit: vi.fn(), sendable: false },
     });
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    await focusComposerAtEnd(textField());
+    expect(await pressEnter()).toBe(true);
   });
 
   test("Stop is drawn only while the view allows it", () => {
@@ -316,25 +331,25 @@ describe("Composer", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  test("a host control's submit doesn't send the text", () => {
+  test("a host control's submit doesn't send the text", async () => {
     const { source } = renderComposer(viewOf(), {
       // oxlint-disable-next-line react/button-has-type -- The missing type is the case under test.
       control: <button aria-label="Host control">Host</button>,
     });
-    type("Unsent draft");
+    await type("Unsent draft");
     fireEvent.click(screen.getByRole("button", { name: "Host control" }));
     expect(source.actions.send).not.toHaveBeenCalled();
-    expect(textField().value).toBe("Unsent draft");
+    expect(await readComposerText()).toBe("Unsent draft");
   });
 
-  test("a takeover's Send acts instead of sending the text", () => {
+  test("a takeover's Send acts instead of sending the text", async () => {
     const onSubmit = vi.fn();
     const { source } = renderComposer(viewOf(), {
       takeover: { onSubmit, sendable: true, submitLabel: "Send answers" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Send answers" }));
-    type("An answer");
-    pressEnter();
+    await type("An answer");
+    await pressEnter();
     expect(onSubmit).toHaveBeenCalledTimes(2);
     expect(source.actions.send).not.toHaveBeenCalled();
   });
