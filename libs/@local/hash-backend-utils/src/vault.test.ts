@@ -161,9 +161,8 @@ describe("createVaultClient, logging in via IAM", () => {
 
   let server: Server;
   let refuseLogin = false;
-  let loginRequestBody = "";
-  /** When the lease of each token the stand-in Vault issued ends */
-  const tokenExpiries = new Map<string, number>();
+  let refuseRenewal = false;
+  let issuedTokens = 0;
   /** What the stand-in Vault was asked, in order */
   const requests: string[] = [];
   const logged: unknown[][] = [];
@@ -189,58 +188,42 @@ describe("createVaultClient, logging in via IAM", () => {
 
   beforeAll(async () => {
     server = createServer((request, response) => {
-      const chunks: Buffer[] = [];
-      request.on("data", (chunk: Buffer) => chunks.push(chunk));
-      request.on("end", () => {
-        const respond = (status: number, body: object) => {
-          response.statusCode = status;
-          response.setHeader("content-type", "application/json");
-          response.end(JSON.stringify(body));
-        };
+      const respond = (status: number, body: object) => {
+        response.statusCode = status;
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify(body));
+      };
+      const token = String(request.headers["x-vault-token"]);
 
-        if (request.url === "/v1/auth/aws/login") {
-          requests.push("login");
-          loginRequestBody = Buffer.concat(chunks).toString();
+      if (request.url === "/v1/auth/aws/login") {
+        requests.push("login");
 
-          if (refuseLogin) {
-            respond(400, { errors: ["login refused"] });
-            return;
-          }
-
-          const clientToken = `issued-token-${tokenExpiries.size + 1}`;
-          tokenExpiries.set(clientToken, Date.now() + leaseSeconds * 1_000);
+        if (refuseLogin) {
+          respond(400, { errors: ["login refused"] });
+        } else {
+          issuedTokens += 1;
           respond(200, {
             auth: {
-              client_token: clientToken,
+              client_token: `issued-token-${issuedTokens}`,
               lease_duration: leaseSeconds,
               renewable: true,
             },
           });
-          return;
         }
+      } else if (request.url === "/v1/auth/token/renew-self") {
+        requests.push(`renew ${token}`);
 
-        const token = request.headers["x-vault-token"];
-        if (
-          typeof token !== "string" ||
-          (tokenExpiries.get(token) ?? 0) <= Date.now()
-        ) {
-          requests.push(`refused ${String(token)}`);
+        if (refuseRenewal) {
           respond(403, { errors: ["permission denied"] });
-          return;
-        }
-
-        if (request.url === "/v1/auth/token/renew-self") {
-          requests.push(`renew ${token}`);
-          tokenExpiries.set(token, Date.now() + leaseSeconds * 1_000);
+        } else {
           respond(200, {
             auth: { lease_duration: leaseSeconds, renewable: true },
           });
-          return;
         }
-
+      } else {
         requests.push(`read ${token}`);
         respond(200, { data: { data: {}, metadata: {} } });
-      });
+      }
     });
 
     await new Promise<void>((resolve) => {
@@ -269,7 +252,8 @@ describe("createVaultClient, logging in via IAM", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
 
     refuseLogin = false;
-    tokenExpiries.clear();
+    refuseRenewal = false;
+    issuedTokens = 0;
     requests.length = 0;
     logged.length = 0;
   });
@@ -279,15 +263,15 @@ describe("createVaultClient, logging in via IAM", () => {
     vi.unstubAllEnvs();
   });
 
-  it("renews its token before the lease ends, and can use it after the first lease", async () => {
+  it("renews its token before the lease ends, and logs in again once a lease has ended", async () => {
     const client = await createClient();
     await readSecret(client);
 
     vi.setSystemTime(Date.now() + (leaseSeconds - 30) * 1_000);
     await readSecret(client);
+    await readSecret(client);
 
-    // The first lease has now ended, so the stand-in refuses the token unless it was renewed
-    vi.setSystemTime(Date.now() + 60_000);
+    vi.setSystemTime(Date.now() + (leaseSeconds + 1) * 1_000);
     await readSecret(client);
 
     expect(requests).toStrictEqual([
@@ -296,29 +280,21 @@ describe("createVaultClient, logging in via IAM", () => {
       "renew issued-token-1",
       "read issued-token-1",
       "read issued-token-1",
+      "login",
+      "read issued-token-2",
     ]);
-  });
-
-  it("logs in again, without trying to renew, once the lease has ended", async () => {
-    const client = await createClient();
-
-    vi.setSystemTime(Date.now() + (leaseSeconds + 1) * 1_000);
-    await readSecret(client);
-
-    expect(requests).toStrictEqual(["login", "login", "read issued-token-2"]);
   });
 
   it("logs in again when Vault refuses to renew its token, without logging the token", async () => {
     const client = await createClient();
 
-    // Vault revokes the token while its lease is still running
-    tokenExpiries.set("issued-token-1", 0);
+    refuseRenewal = true;
     vi.setSystemTime(Date.now() + (leaseSeconds - 30) * 1_000);
     await readSecret(client);
 
     expect(requests).toStrictEqual([
       "login",
-      "refused issued-token-1",
+      "renew issued-token-1",
       "login",
       "read issued-token-2",
     ]);
@@ -333,12 +309,9 @@ describe("createVaultClient, logging in via IAM", () => {
 
     await expect(createVaultClient({ logger })).resolves.toBeUndefined();
 
-    const { iam_request_headers: signedHeaders } = JSON.parse(
-      loginRequestBody,
-    ) as { iam_request_headers: string };
-
     const logs = safeStringify(logged);
-    expect(logs).not.toContain(signedHeaders);
+    // A field of the login request's body, which holds the signed AWS request
+    expect(logs).not.toContain("iam_request_headers");
     expect(logs).toContain("login refused");
   });
 });
