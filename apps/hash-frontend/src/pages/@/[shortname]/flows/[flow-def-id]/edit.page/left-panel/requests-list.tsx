@@ -1,9 +1,13 @@
+import { useState } from "react";
+
+import { Icon } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 
-import { getAnswerText, getQuestionText } from "../run-view/run-requests";
 import { findStep, getStepName } from "../shared/find-step";
 import { RunGlyph } from "../shared/run-marks";
+import { getStepDisplay } from "../shared/step-display";
+import { StepIconTile } from "../shared/step-icon-tile";
 
 import type { RunRequest } from "../run-view/run-requests";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
@@ -21,20 +25,26 @@ const section = css({
   borderBottomColor: "bd.subtle",
 });
 const heading = css({
+  display: "flex",
+  flexShrink: "0",
+  alignItems: "center",
+  height: "8",
   m: "0",
-  pl: "1",
-  pb: "1",
+  mb: "2",
+  px: "2",
   textStyle: "xs",
-  color: "fg.subtle",
+  lineHeight: "[16px]",
+  fontWeight: "normal",
+  color: "fg.muted",
 });
-const answeredHeading = css({ pt: "3" });
 const row = css({
   display: "flex",
-  alignItems: "flex-start",
-  gap: "2",
+  alignItems: "center",
+  gap: "3",
+  flexShrink: "0",
   width: "full",
-  px: "1",
-  py: "1.5",
+  minWidth: "0",
+  px: "2",
   borderRadius: "md",
   textAlign: "left",
   cursor: "pointer",
@@ -42,72 +52,107 @@ const row = css({
   _focusVisible: { bg: "bg.subtle" },
   "&[aria-current=true]": { bg: "bg.subtle" },
 });
-/* Centred on the question's first line. */
-const mark = css({ display: "flex", flexShrink: "0", mt: "0.5" });
-const lines = css({
+const stepRow = css({ height: "12" });
+const lines = css({ flex: "1", minWidth: "0" });
+const nameLine = css({
   display: "flex",
-  flexDirection: "column",
-  gap: "0.5",
-  minWidth: "0",
-});
-const question = css({
   textStyle: "sm",
+  lineHeight: "[18px]",
   color: "fg.heading",
-  lineClamp: "2",
 });
-const subLine = css({ textStyle: "xs", color: "fg.subtle", truncate: true });
+const name = css({ minWidth: "0", truncate: true });
+const kindLine = css({
+  display: "block",
+  textStyle: "xs",
+  lineHeight: "[16px]",
+  color: "fg.muted",
+  truncate: true,
+});
+/* Beside the name rather than in it, so a long name is cut short before its count. */
+const count = css({ flexShrink: "0", whiteSpace: "pre", color: "fg.muted" });
+const mark = css({ display: "flex", flexShrink: "0" });
+const answeredToggle = css({
+  height: "[36px]",
+  textStyle: "sm",
+  color: "fg.muted",
+});
+/* As wide as a row's tile, so the chevron sits in the tiles' column. */
+const chevronSlot = css({
+  display: "flex",
+  flexShrink: "0",
+  justifyContent: "center",
+  width: "8",
+});
 
-/** Where a request waits: its step, after its item for a step that runs once per item, as a long name is cut short. */
-const getPlace = (
-  { request }: RunRequest,
-  flowDefinition: FlowDefinition<string>,
-) => {
-  const { stepId, itemIndex } = parseStepRunId(request.stepId);
-  const found = findStep(flowDefinition.steps, stepId);
-  const stepName = found ? getStepName(found.step) : stepId;
+/** The steps that asked, in the order they first did, each with how many of the requests are its own. */
+const groupByStep = (requests: RunRequest[]) => {
+  const counts = new Map<string, number>();
 
-  return itemIndex === undefined
-    ? stepName
-    : `Item ${itemIndex + 1} · ${stepName}`;
+  for (const { request } of requests) {
+    const { stepId } = parseStepRunId(request.stepId);
+
+    counts.set(stepId, (counts.get(stepId) ?? 0) + 1);
+  }
+
+  return [...counts].map(([stepId, requestCount]) => ({
+    stepId,
+    requestCount,
+  }));
 };
 
-const RequestRow = ({
-  runRequest,
+/** A step that asked: its tile, its name over its action's, and whether its requests are open or answered. */
+const StepRow = ({
+  stepId,
+  requestCount,
   flowDefinition,
+  answered,
   selected,
   onClick,
 }: {
-  runRequest: RunRequest;
+  stepId: string;
+  /** How many of the requests listed with it are this step's: one per item, for a step that runs per item. */
+  requestCount: number;
   flowDefinition: FlowDefinition<string>;
+  answered: boolean;
   selected: boolean;
   onClick: () => void;
 }) => {
-  const answer = getAnswerText(runRequest);
-  const place = getPlace(runRequest, flowDefinition);
+  const step = findStep(flowDefinition.steps, stepId)?.step;
+  const display = step && getStepDisplay(step);
+  const stepName = step ? getStepName(step) : stepId;
 
   return (
     <button
       type="button"
-      className={row}
+      className={cx(row, stepRow)}
       aria-current={selected || undefined}
       onClick={onClick}
     >
-      <span className={mark}>
-        <RunGlyph state={runRequest.open ? "needsReview" : "done"} />
-      </span>
+      <StepIconTile
+        icon={display?.icon ?? "lightning"}
+        tone={display?.tone ?? "neutral"}
+        size="list"
+      />
       <span className={lines}>
-        <span className={question}>{getQuestionText(runRequest)}</span>
-        <span className={subLine}>
-          {answer === null ? place : `${answer} · ${place}`}
+        <span className={nameLine}>
+          <span className={name}>{stepName}</span>
+          {requestCount > 1 && <span className={count}> · {requestCount}</span>}
         </span>
+        {display && display.title !== stepName && (
+          <span className={kindLine}>{display.title}</span>
+        )}
+      </span>
+      <span className={mark}>
+        <RunGlyph state={answered ? "done" : "needsReview"} />
       </span>
     </button>
   );
 };
 
 /**
- * The run's requests to people, above its steps: the open ones with their count, then the answered ones with what was
- * said. Selecting one selects the step that asked, whose panel answers it.
+ * The run's requests to people, above its steps: the steps with open ones under their count, then "Answered", which
+ * opens the steps whose requests were answered. Selecting a step selects it in the run, where its panel shows its
+ * requests.
  */
 export const RequestsList = ({
   requests,
@@ -121,6 +166,8 @@ export const RequestsList = ({
   /** Takes the id of the step that asked. */
   onRequestClick: (stepId: string) => void;
 }) => {
+  const [showAnswered, setShowAnswered] = useState(false);
+
   const open = requests.filter((runRequest) => runRequest.open);
   const answered = requests.filter(({ answer }) => answer);
 
@@ -128,36 +175,55 @@ export const RequestsList = ({
     return null;
   }
 
-  const renderRow = (runRequest: RunRequest) => {
-    const { stepId } = parseStepRunId(runRequest.request.stepId);
-
-    return (
-      <RequestRow
-        key={runRequest.request.requestId}
-        runRequest={runRequest}
-        flowDefinition={flowDefinition}
-        selected={selectedStepIds.length === 1 && selectedStepIds[0] === stepId}
-        onClick={() => onRequestClick(stepId)}
-      />
-    );
-  };
+  const openSteps = groupByStep(open);
+  const [selectedStepId] = selectedStepIds.length === 1 ? selectedStepIds : [];
+  /* A step with requests both open and answered is marked where it still waits. */
+  const waiting = new Set(openSteps.map(({ stepId }) => stepId));
 
   return (
     <section className={section} aria-label="Requests">
       {open.length > 0 && (
-        <>
-          <h2 className={heading}>Needs review · {open.length}</h2>
-          {open.map(renderRow)}
-        </>
+        <h2 className={heading}>Needs review · {open.length}</h2>
       )}
+      {openSteps.map(({ stepId, requestCount }) => (
+        <StepRow
+          key={stepId}
+          stepId={stepId}
+          requestCount={requestCount}
+          flowDefinition={flowDefinition}
+          answered={false}
+          selected={selectedStepId === stepId}
+          onClick={() => onRequestClick(stepId)}
+        />
+      ))}
       {answered.length > 0 && (
-        <>
-          <h2 className={cx(heading, open.length > 0 && answeredHeading)}>
-            Answered · {answered.length}
-          </h2>
-          {answered.map(renderRow)}
-        </>
+        <button
+          type="button"
+          className={cx(row, answeredToggle)}
+          aria-expanded={showAnswered}
+          onClick={() => setShowAnswered(!showAnswered)}
+        >
+          <span className={chevronSlot}>
+            <Icon
+              name={showAnswered ? "chevronDown" : "chevronRight"}
+              size="xs"
+            />
+          </span>
+          Answered · {answered.length}
+        </button>
       )}
+      {showAnswered &&
+        groupByStep(answered).map(({ stepId, requestCount }) => (
+          <StepRow
+            key={stepId}
+            stepId={stepId}
+            requestCount={requestCount}
+            flowDefinition={flowDefinition}
+            answered
+            selected={selectedStepId === stepId && !waiting.has(stepId)}
+            onClick={() => onRequestClick(stepId)}
+          />
+        ))}
     </section>
   );
 };
