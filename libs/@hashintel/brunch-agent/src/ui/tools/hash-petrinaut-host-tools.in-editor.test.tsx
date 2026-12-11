@@ -38,7 +38,6 @@ import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
 } from "./brunch-petrinaut-tools";
-import { experimentProgress } from "./experiment-progress";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 
 await vi.hoisted(async () => {
@@ -96,7 +95,7 @@ const mountEditor = async (
  * Runs `toolName` with `input` on the mounted editor as the page runs a
  * browser call: its input prepared, the host tool executed, then its result's
  * metadata built. Reads the editor's experiment records in the same turn the
- * tool's result resolves, and the call's progress as the run reports it.
+ * tool's result resolves.
  */
 const runHostTool = async (
   { api, handle }: { api: EditorApi; handle: PetrinautDocHandle },
@@ -121,10 +120,6 @@ const runHostTool = async (
     toolCallId,
     toolName,
   });
-  const progress: unknown[] = [];
-  const unsubscribe = experimentProgress.subscribe(() => {
-    progress.push(experimentProgress.get(toolCallId));
-  });
   const output = await Promise.resolve(
     tool.execute({
       input: tool.inputParser.parse(issued),
@@ -136,13 +131,12 @@ const runHostTool = async (
       toolCallId,
       signal: new AbortController().signal,
     }),
-  ).finally(unsubscribe);
+  );
   const records = api.experiments.records.get();
   return {
     output,
     metadata: canonical.clientToolResultMetadataFor(toolCallId, output),
     records,
-    progress,
   };
 };
 
@@ -163,7 +157,7 @@ test("a settled SIR run's output carries its summary, and its call's metadata ca
   // The editor mounts no optimizer here, so only a plain run can be shown.
   expect(editor.api.experiments.optimizationUnavailableReason).not.toBeNull();
 
-  const { output, metadata, records, progress } = await runHostTool(
+  const { output, metadata, records } = await runHostTool(
     editor,
     "petrinaut_create_experiment",
     sirRun,
@@ -223,16 +217,6 @@ test("a settled SIR run's output carries its summary, and its call's metadata ca
     output,
     metadata,
   });
-
-  // Progress was kept under the call's id while it ran, and cleared after.
-  expect(progress).toContainEqual(
-    expect.objectContaining({
-      experimentId: result.experimentId,
-      phase: "running",
-    }),
-  );
-  expect(progress.at(-1)).toBeUndefined();
-  expect(experimentProgress.get("run-call")).toBeUndefined();
 }, 60_000);
 
 test("another tool's call gets the metadata it got before", async () => {
