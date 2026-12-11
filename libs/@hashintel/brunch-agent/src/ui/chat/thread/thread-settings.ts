@@ -1,6 +1,9 @@
 import { createContext, type ComponentType, type RefObject } from "react";
 
-import type { ThreadPrimitive } from "@assistant-ui/react";
+import type {
+  ThreadPrimitive,
+  ToolCallMessagePartComponent,
+} from "@assistant-ui/react";
 
 /** Where in a message the thread places a host-drawn piece, in the order it draws them. */
 export type ThreadPiecePlace =
@@ -8,9 +11,9 @@ export type ThreadPiecePlace =
   | "system-note"
   /** Under the user's bubble. */
   | "after-user-text"
-  /** Before an assistant message's written answer. */
+  /** Before an assistant message's parts. */
   | "before-answer"
-  /** After the written answer, before how the turn ended. */
+  /** After the message's parts, before how the turn ended. */
   | "after-answer";
 
 /**
@@ -35,11 +38,16 @@ export type ThreadProps = Omit<
    * component: the thread draws nothing in those places without it.
    */
   readonly HostPiece?: ComponentType<ThreadPieceProps>;
+  /**
+   * Draws a tool call that has no UI of its own in the runtime's toolkit, as
+   * assistant-ui's tool fallback does. Without it such a call draws nothing.
+   */
+  readonly ToolFallback?: ToolCallMessagePartComponent;
   /** "Copy answer" failed. */
   readonly onCopyError?: (error: unknown) => void;
   /**
-   * Names a tool call still running after an answer's text is finished, for
-   * the status under the answer. Undefined falls back to `workingLabel`.
+   * Names a running tool call, for the header of the work fold it runs in.
+   * Undefined falls back to `workingLabel`.
    */
   readonly toolStatusLabel?: (toolName: string) => string | undefined;
   /** What the thread says while it works and names nothing more specific. Defaults to "Working…". */
@@ -55,19 +63,21 @@ export type ThreadProps = Omit<
 export type ThreadCallbacks = Pick<ThreadProps, "onCopyError">;
 
 /**
- * Names a running tool call for the status under an answer. A context of its
- * own, so a new one renders only those statuses.
+ * Names a running tool call for its work fold's header. A context of its own,
+ * so a new one renders only those headers.
  */
 export const ToolStatusLabelContext =
   createContext<ThreadProps["toolStatusLabel"]>(undefined);
 
 export type ThreadSettings = {
   readonly HostPiece: ThreadProps["HostPiece"];
+  readonly ToolFallback: ThreadProps["ToolFallback"];
   readonly callbacks: RefObject<ThreadCallbacks>;
 } & Required<Pick<ThreadProps, "workingLabel">>;
 
 export const ThreadSettingsContext = createContext<ThreadSettings>({
   HostPiece: undefined,
+  ToolFallback: undefined,
   workingLabel: "Working…",
   callbacks: { current: {} },
 });

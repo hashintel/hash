@@ -27,7 +27,7 @@ export const interactiveTools: Record<
 };
 
 export const getInteractiveTool = (
-  { toolName, toolCallId, input }: InteractiveToolCall,
+  { toolName, toolCallId, input, approval }: InteractiveToolCall,
   hostTools: readonly PetrinautAiInteractiveTool[] = [],
 ): InteractiveToolDefinition<unknown, unknown> | undefined => {
   const builtInDescriptor = interactiveTools[toolName];
@@ -70,7 +70,7 @@ export const getInteractiveTool = (
   if (!descriptor) {
     return undefined;
   }
-  return descriptor.shouldHandle(input, { toolCallId })
+  return descriptor.shouldHandle(input, { toolCallId, approval })
     ? descriptor
     : undefined;
 };

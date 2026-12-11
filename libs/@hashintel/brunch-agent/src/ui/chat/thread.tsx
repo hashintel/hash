@@ -1,9 +1,10 @@
 /**
  * Brunch's chat transcript on assistant-ui's primitives. It reads the thread
- * from assistant-ui's state alone, under `ConversationRuntimeProvider`, and
- * places what it doesn't draw from the runtime (the Activity fold, cards,
- * what earlier Voice turns left, a host's system notes) as pieces a host
- * draws.
+ * from assistant-ui's state alone, under `ConversationRuntimeProvider`: a
+ * reply's reasoning and tool calls in work folds, its text between them, and
+ * a tool's own UI from the runtime's toolkit. It places what the runtime
+ * doesn't hold (what earlier Voice turns left, a host's system notes) as
+ * pieces a host draws.
  */
 
 import { AuiIf, ThreadPrimitive, useThreadViewport } from "@assistant-ui/react";
@@ -27,6 +28,7 @@ import {
   type ThreadProps,
 } from "./thread/thread-settings";
 
+export { collapsibleContentStyle } from "./thread/collapsible-content-style";
 export { markdownStyle } from "./thread/markdown-style";
 export { answerStyle } from "./thread/styles";
 export { ThreadSystemNote } from "./thread/thread-messages";
@@ -35,11 +37,7 @@ export type {
   ThreadPieceProps,
   ThreadProps,
 } from "./thread/thread-settings";
-export {
-  WorkIcon,
-  workFoldStyle,
-  workTriggerStyle,
-} from "./thread/work-status";
+export { useElapsedTime } from "./thread/use-elapsed-time";
 
 const EmptyThread = () => (
   <div className={emptyStyle}>
@@ -95,16 +93,16 @@ const FollowOwnSends = ({
 };
 
 /**
- * The transcript: the thread's messages in the runtime's order, "Working…" in
- * a reply that runs with no part yet (the runtime's stand-in for one included),
- * a status under an answer whose text is finished while its turn still runs,
- * and a way back to the end. Its viewport
+ * The transcript: the thread's messages in the runtime's order, one "Working…"
+ * while a reply runs with nothing visible running (the runtime's stand-in for
+ * a reply included), and a way back to the end. Its viewport
  * follows new content unless the reader scrolls up, goes to the end when this
  * page's person sends, and opens a conversation at its end. The host puts
  * `ThreadPrimitive.Root` around it and its composer.
  */
 export const Thread = ({
   HostPiece,
+  ToolFallback,
   onCopyError,
   toolStatusLabel,
   workingLabel = "Working…",
@@ -117,8 +115,8 @@ export const Thread = ({
     callbacks.current = { onCopyError };
   });
   const settings = useMemo(
-    () => ({ HostPiece, workingLabel, callbacks }),
-    [HostPiece, workingLabel],
+    () => ({ HostPiece, ToolFallback, workingLabel, callbacks }),
+    [HostPiece, ToolFallback, workingLabel],
   );
 
   return (

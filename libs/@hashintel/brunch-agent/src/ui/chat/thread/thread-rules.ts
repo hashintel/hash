@@ -44,26 +44,6 @@ export const answerFinished = (content: Content) =>
     (part) => part.type === "text" && part.status?.type === "running",
   );
 
-/**
- * What still runs after a finished answer, while the turn goes on: the last
- * tool call after the answer's last text that has no result yet, or general
- * work between steps. Nothing while the text streams, while a call waits on a
- * decision (its approval asks), or once the turn has ended.
- */
-export const tailStatusOf = (
-  content: Content,
-  status: MessageStatus | undefined,
-): { toolName: string } | "working" | undefined => {
-  if (status?.type !== "running" || !answerFinished(content)) return undefined;
-  const lastTextIndex = content.findLastIndex((part) => part.type === "text");
-  const runningTool = content
-    .slice(lastTextIndex + 1)
-    .findLast((part) => part.type === "tool-call" && part.result === undefined);
-  return runningTool?.type === "tool-call"
-    ? { toolName: runningTool.toolName }
-    : "working";
-};
-
 /** What the thread's answer actions read from a message list. */
 export type ThreadAnswers = {
   /** The last assistant message with a written answer. */

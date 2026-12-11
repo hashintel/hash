@@ -1,0 +1,374 @@
+import { Collapsible } from "@ark-ui/react/collapsible";
+import { useAuiState, type MessagePrimitive } from "@assistant-ui/react";
+import { use, useEffect, useState, type ReactNode } from "react";
+
+import { Icon, LoadingSpinner } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
+
+import { ModelMarkdown } from "../ai-assistant-panel/ai-assistant-contents/shared/model-markdown";
+import { collapsibleContentStyle } from "./collapsible-content-style";
+import { markdownStyle } from "./markdown-style";
+import { isStopped } from "./thread-rules";
+import {
+  ThreadSettingsContext,
+  ToolStatusLabelContext,
+} from "./thread-settings";
+import { useElapsedTime } from "./use-elapsed-time";
+import { WorkIcon, workFoldStyle, workTriggerStyle } from "./work-status";
+
+type GroupPart = MessagePrimitive.GroupedParts.GroupPart;
+
+/** What a work fold's header says about its group. */
+type WorkStatus = "streaming" | "settled" | "approval" | "stopped";
+
+const awaitsDecision = (group: GroupPart) => group.counts.requiresAction > 0;
+
+const workStatusOf = (group: GroupPart, stopped: boolean): WorkStatus =>
+  group.status.type === "running"
+    ? "streaming"
+    : awaitsDecision(group)
+      ? "approval"
+      : stopped
+        ? "stopped"
+        : "settled";
+
+const seconds = (milliseconds: number) =>
+  Math.max(0, Math.floor(milliseconds / 1_000));
+
+/** The span of a group's timed parts, once every one of them has finished. */
+const settledSpanOf = (group: GroupPart) =>
+  group.timing?.completedAt === undefined
+    ? undefined
+    : group.timing.completedAt - group.timing.startedAt;
+
+/**
+ * What a running fold's header says: the running call's title when its host
+ * names one, such as "Record in the Ledger", or else the thread's working label.
+ */
+const runningWorkLabel = (
+  runningToolName: string | undefined,
+  toolStatusLabel: ((toolName: string) => string | undefined) | undefined,
+  workingLabel: string,
+) =>
+  (runningToolName === undefined
+    ? undefined
+    : toolStatusLabel?.(runningToolName)) ?? workingLabel;
+
+/** The last running tool call among a group's parts. */
+const useRunningToolName = (group: GroupPart) =>
+  useAuiState((state) => {
+    for (const index of [...group.indices].reverse()) {
+      const part = state.message.parts[index];
+      if (part?.type === "tool-call" && part.status.type === "running") {
+        return part.toolName;
+      }
+    }
+    return undefined;
+  });
+
+const workDetailsStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "2",
+  margin: "[4px 0 2px 5px]",
+  paddingLeft: "3",
+  borderLeft: "[2px solid {colors.neutral.a30}]",
+});
+
+/**
+ * A run of a reply's reasoning and tool calls behind one header. It opens
+ * while it works or a call in it awaits the person's decision, and otherwise
+ * keeps the person's choice as the reply moves on.
+ */
+export const WorkFold = ({
+  group,
+  children,
+}: {
+  group: GroupPart;
+  children: ReactNode;
+}) => {
+  const { workingLabel } = use(ThreadSettingsContext);
+  const toolStatusLabel = use(ToolStatusLabelContext);
+  const stopped = useAuiState((state) => isStopped(state.message.status));
+  const status = workStatusOf(group, stopped);
+  const runningToolName = useRunningToolName(group);
+  const observed = useElapsedTime(status === "streaming");
+  const duration = observed ?? settledSpanOf(group);
+  const [disclosure, setDisclosure] = useState({
+    status,
+    open: status !== "settled",
+  });
+  // A new decision to make opens the fold, whatever the person chose before.
+  if (disclosure.status !== status) {
+    setDisclosure({
+      status,
+      open: status === "approval" ? true : disclosure.open,
+    });
+  }
+  const open = status === "approval" || disclosure.open;
+  const label =
+    status === "streaming"
+      ? runningWorkLabel(runningToolName, toolStatusLabel, workingLabel)
+      : status === "approval"
+        ? "Approval required"
+        : status === "stopped"
+          ? "Stopped"
+          : duration === undefined
+            ? "Activity"
+            : `Activity · ${seconds(duration)}s`;
+  return (
+    <Collapsible.Root
+      className={workFoldStyle}
+      open={open}
+      onOpenChange={(details) => setDisclosure({ status, open: details.open })}
+      data-work-status={status}
+    >
+      <Collapsible.Trigger
+        className={workTriggerStyle}
+        data-working={status === "streaming"}
+      >
+        <WorkIcon working={status === "streaming"} />
+        <span data-label>{label}</span>
+        <Icon name="chevronUp" size="xs" data-chevron />
+      </Collapsible.Trigger>
+      <Collapsible.Content className={collapsibleContentStyle}>
+        <div data-work-details className={workDetailsStyle}>
+          {children}
+        </div>
+      </Collapsible.Content>
+    </Collapsible.Root>
+  );
+};
+
+const groupTriggerStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  alignSelf: "flex-start",
+  gap: "1",
+  padding: "[2px 6px 2px 2px]",
+  border: "none",
+  borderRadius: "md",
+  backgroundColor: "[transparent]",
+  color: "neutral.s80",
+  fontSize: "xs",
+  fontWeight: "medium",
+  cursor: "pointer",
+  _hover: { color: "neutral.s90", backgroundColor: "neutral.a20" },
+  _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
+  "& svg[data-chevron]": { transition: "[transform 150ms ease-out]" },
+  "&[data-state=closed] svg[data-chevron]": { transform: "[rotate(90deg)]" },
+  "&[data-state=open] svg[data-chevron]": { transform: "[rotate(180deg)]" },
+});
+
+const toolGroupContentStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "1",
+  margin: "[2px 0 4px 7px]",
+  paddingLeft: "2.5",
+  borderLeft: "[2px solid {colors.neutral.a30}]",
+});
+
+/** Consecutive tool calls behind a count, open while one awaits a decision. */
+export const ToolGroup = ({
+  group,
+  children,
+}: {
+  group: GroupPart;
+  children: ReactNode;
+}) => {
+  const active = group.status.type === "running";
+  const stopped = useAuiState((state) => isStopped(state.message.status));
+  const replyActive = useAuiState(
+    (state) =>
+      state.message.status?.type === "running" ||
+      state.message.status?.type === "requires-action",
+  );
+  const [chosen, setChosen] = useState(replyActive);
+  const open = awaitsDecision(group) || chosen;
+  const count = group.indices.length;
+  return (
+    <Collapsible.Root
+      open={open}
+      onOpenChange={(details) => setChosen(details.open)}
+    >
+      <Collapsible.Trigger className={groupTriggerStyle}>
+        {active ? (
+          <LoadingSpinner size="xs" aria-hidden="true" />
+        ) : (
+          <Icon name="lightning" size="xs" />
+        )}
+        {active
+          ? "Running tools"
+          : `${stopped ? "Stopped after" : "Used"} ${count} ${count === 1 ? "tool" : "tools"}`}
+        <Icon name="chevronUp" size="xs" data-chevron />
+      </Collapsible.Trigger>
+      <Collapsible.Content className={collapsibleContentStyle}>
+        <div className={toolGroupContentStyle}>{children}</div>
+      </Collapsible.Content>
+    </Collapsible.Root>
+  );
+};
+
+const reasoningTriggerStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  alignSelf: "flex-start",
+  gap: "1",
+  maxWidth: "full",
+  padding: "[2px 6px 2px 2px]",
+  border: "none",
+  borderRadius: "md",
+  backgroundColor: "[transparent]",
+  color: "neutral.s80",
+  fontSize: "xs",
+  fontWeight: "medium",
+  textAlign: "left",
+  cursor: "pointer",
+  _hover: { color: "neutral.s90", backgroundColor: "neutral.a20" },
+  _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
+  "& svg[data-chevron]": { transition: "[transform 150ms ease-out]" },
+  "&[data-state=closed] svg[data-chevron]": { transform: "[rotate(90deg)]" },
+  "&[data-state=open] svg[data-chevron]": { transform: "[rotate(180deg)]" },
+});
+
+const reasoningElapsedStyle = css({
+  flexShrink: "[0]",
+  whiteSpace: "nowrap",
+  fontVariantNumeric: "tabular-nums",
+  fontWeight: "normal",
+});
+
+const reasoningTextStyle = css({
+  position: "relative",
+  display: "flex",
+  flexDirection: "column",
+  gap: "2",
+  overflow: "hidden",
+  color: "neutral.s90",
+  fontSize: "sm",
+  fontWeight: "medium",
+  lineHeight: "[1.5]",
+  borderLeft: "[2px solid {colors.neutral.a30}]",
+  marginLeft: "2",
+  paddingLeft: "3",
+});
+
+const formatDuration = (milliseconds: number) => {
+  const total = seconds(milliseconds);
+  const minutes = Math.floor(total / 60);
+  return minutes > 0
+    ? `${minutes}m ${(total % 60).toString().padStart(2, "0")}s`
+    : `${total}s`;
+};
+
+/**
+ * How long a reasoning group has run, from the times its parts carry: counting
+ * while it streams, fixed once it ends. History without times has none.
+ */
+const useReasoningDuration = (group: GroupPart, streaming: boolean) => {
+  const startedAt = group.timing?.startedAt;
+  const completedAt = group.timing?.completedAt;
+  const ticking =
+    streaming && startedAt !== undefined && completedAt === undefined;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ticking) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const interval = window.setInterval(tick, 1_000);
+    return () => window.clearInterval(interval);
+  }, [ticking]);
+  return startedAt === undefined
+    ? undefined
+    : formatDuration((completedAt ?? now) - startedAt);
+};
+
+/**
+ * Consecutive reasoning parts behind one trigger. It opens while it streams
+ * and closes when it ends, unless the person has opened or closed it by hand.
+ */
+export const ReasoningGroup = ({
+  group,
+  children,
+}: {
+  group: GroupPart;
+  children: ReactNode;
+}) => {
+  const streaming = group.status.type === "running";
+  const duration = useReasoningDuration(group, streaming);
+  const [chosen, setChosen] = useState<boolean>();
+  const open = chosen ?? streaming;
+  return (
+    <Collapsible.Root
+      className={css({ display: "flex", flexDirection: "column", gap: "1" })}
+      open={open}
+      onOpenChange={(details) => setChosen(details.open)}
+      data-reasoning
+    >
+      <Collapsible.Trigger className={reasoningTriggerStyle}>
+        <Icon name="lightbulbOn" size="xs" />
+        <span>
+          {streaming
+            ? "Thinking"
+            : duration === undefined
+              ? "Thought"
+              : `Thought for ${duration}`}
+        </span>
+        {streaming && duration !== undefined && (
+          <span
+            className={reasoningElapsedStyle}
+            aria-label={`Reasoning time ${duration}`}
+          >
+            {duration}
+          </span>
+        )}
+        <Icon name="chevronUp" data-chevron size="xs" />
+      </Collapsible.Trigger>
+      <Collapsible.Content className={collapsibleContentStyle}>
+        <div className={reasoningTextStyle} aria-busy={streaming || undefined}>
+          {children}
+        </div>
+      </Collapsible.Content>
+    </Collapsible.Root>
+  );
+};
+
+/**
+ * A summary block may open with its heading, as `**Heading**` or `# Heading`
+ * on a line of its own. While it streams, the heading counts only once its
+ * line has ended, so it doesn't flicker as it arrives.
+ */
+const reasoningHeadingPattern =
+  /^\s*(?:\*\*([^*\n]+?)\*\*|#+\s+([^\n]+))\s*(?:\n|$)/u;
+
+export const extractReasoningHeading = (
+  text: string,
+  streaming: boolean,
+): { heading?: string; body: string } => {
+  const match = text.match(reasoningHeadingPattern);
+  if (!match || (streaming && !match[0].includes("\n"))) {
+    return { body: text };
+  }
+  const heading = (match[1] ?? match[2])?.trim();
+  return heading
+    ? { heading, body: text.slice(match[0].length).trimStart() }
+    : { body: text };
+};
+
+/** One reasoning part's text, under its group's trigger. */
+export const ReasoningText = () => {
+  const text = useAuiState((state) =>
+    state.part.type === "reasoning" ? state.part.text.trim() : "",
+  );
+  const streaming = useAuiState(
+    (state) => state.part.status.type === "running",
+  );
+  const { heading, body } = extractReasoningHeading(text, streaming);
+  return (
+    <div className={markdownStyle}>
+      {heading && <strong>{heading}</strong>}
+      <ModelMarkdown>{body}</ModelMarkdown>
+    </div>
+  );
+};

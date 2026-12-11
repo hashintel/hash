@@ -1,3 +1,4 @@
+import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import type { ComponentType } from "react";
 
 /**
@@ -7,35 +8,34 @@ export type PetrinautAiInteractiveToolParser<Value> = {
   parse: (value: unknown) => Value;
 };
 
-type InteractiveToolWidgetCommonProps<Input, Output> = {
+/**
+ * Props supplied to a host's inline interactive-tool component: assistant-ui's
+ * tool-call part props, with the input and output its parsers validated. The
+ * call awaits the person until it has a `result`; `addResult` answers it, and
+ * the chat ignores repeated answers to one call. A call that waits on an
+ * approval carries it, answered with `respondToApproval`.
+ */
+export type PetrinautAiInteractiveToolWidgetProps<Input, Output> = Pick<
+  ToolCallMessagePartProps<Record<string, unknown>, Output>,
+  | "result"
+  | "status"
+  | "addResult"
+  | "toolCallId"
+  | "approval"
+  | "respondToApproval"
+> & {
   /** Validated input supplied by the AI tool call. */
-  input: Input;
-  /** Submit one output for this tool call. Repeated calls are ignored. */
-  submit: (output: Output) => void;
-  /**
-   * Submit and await host acceptance. Rejects when this rendered call has no
-   * local completion authority. Repeated calls are ignored.
-   */
-  submitAndWait?: (output: Output) => Promise<void>;
-  /** Stable AI SDK identifier for this tool call. */
-  toolCallId: string;
+  readonly args: Input;
 };
 
 /**
- * Props supplied to a host's inline interactive-tool component.
+ * What a tool's `shouldHandle` reads of a call: its id, and the approval its
+ * part carries while the call waits on one.
  */
-export type PetrinautAiInteractiveToolWidgetProps<Input, Output> =
-  InteractiveToolWidgetCommonProps<Input, Output> &
-    (
-      | {
-          state: "awaiting";
-          submittedOutput?: never;
-        }
-      | {
-          state: "submitted";
-          submittedOutput: Output;
-        }
-    );
+export type InteractiveToolCallFacts = Pick<
+  ToolCallMessagePartProps,
+  "toolCallId" | "approval"
+>;
 
 /**
  * Definition of a host-owned dynamic AI tool rendered inline in Petrinaut's
@@ -44,7 +44,10 @@ export type PetrinautAiInteractiveToolWidgetProps<Input, Output> =
 export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
   /** Must match the dynamic tool name emitted by the host's AI transport. */
   toolName: string;
-  /** Produced cards stay below the answer rather than inside the work fold. */
+  /**
+   * A card stands on its own in the reply, outside any work fold; a work tool
+   * draws in its call's place inside the fold.
+   */
   placement?: "work" | "card";
   /** Runtime contract for the tool-call input. */
   inputParser: PetrinautAiInteractiveToolParser<Input>;
@@ -59,7 +62,7 @@ export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
    * (`inBandBrowserTools`). Any other registered tool is completed solely by
    * its widget, so a declined call fails rather than waiting for a result.
    */
-  shouldHandle?: (call: { toolCallId: string }) => boolean;
+  shouldHandle?: (call: InteractiveToolCallFacts) => boolean;
   /**
    * Optionally map text submitted through the assistant composer to this
    * tool's output. Petrinaut validates both the pending input and mapped
@@ -77,7 +80,7 @@ type ErasedInteractiveToolDefinition = {
   placement?: "work" | "card";
   parseInput: (value: unknown) => unknown;
   parseOutput: (value: unknown) => unknown;
-  shouldHandle?: (call: { toolCallId: string }) => boolean;
+  shouldHandle?: (call: InteractiveToolCallFacts) => boolean;
   fromComposerText?: (params: { input: unknown; text: string }) => unknown;
   component: ComponentType<
     PetrinautAiInteractiveToolWidgetProps<unknown, unknown>

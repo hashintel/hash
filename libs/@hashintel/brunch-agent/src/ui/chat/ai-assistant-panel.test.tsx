@@ -10,7 +10,7 @@ import {
   within,
   waitFor,
 } from "@testing-library/react";
-import { StrictMode, use, useEffect, useState } from "react";
+import { StrictMode, use, useEffect } from "react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
@@ -1387,7 +1387,7 @@ describe("AiAssistantPanel composer submissions", () => {
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
       outputParser: { parse: (raw: unknown) => raw as { answer: string } },
       fromComposerText: mapText,
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
     let control: PetrinautAiComposerControlContext | undefined;
     renderTestPanel({
@@ -1435,33 +1435,18 @@ describe("AiAssistantPanel composer submissions", () => {
   test("following refuses external interactive widget completion on arrival and reload", async () => {
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>();
     const ExternalQuestion = ({
-      submitAndWait,
+      addResult,
     }: PetrinautAiInteractiveToolWidgetProps<
       { question: string },
       { answer: string }
-    >) => {
-      const [completion, setCompletion] = useState("pending");
-      return (
-        <>
-          <button
-            type="button"
-            onClick={() => {
-              if (!submitAndWait) {
-                setCompletion("unavailable");
-                return;
-              }
-              void submitAndWait({ answer: "Must not submit" }).then(
-                () => setCompletion("authorized"),
-                () => setCompletion("rejected"),
-              );
-            }}
-          >
-            Complete external question
-          </button>
-          <span>{completion}</span>
-        </>
-      );
-    };
+    >) => (
+      <button
+        type="button"
+        onClick={() => addResult({ answer: "Must not submit" })}
+      >
+        Complete external question
+      </button>
+    );
     const hostTool = definePetrinautAiInteractiveTool({
       toolName: "answerQuestion",
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
@@ -1499,7 +1484,6 @@ describe("AiAssistantPanel composer submissions", () => {
         screen.getByRole("button", { name: "Complete external question" }),
       );
     });
-    expect(screen.getByText("rejected")).not.toBeNull();
     expect(sendMessages).not.toHaveBeenCalled();
     mounted.unmount();
     renderTestPanel({ aiAssistant: config });
@@ -1509,7 +1493,6 @@ describe("AiAssistantPanel composer submissions", () => {
         screen.getByRole("button", { name: "Complete external question" }),
       );
     });
-    expect(screen.getByText("rejected")).not.toBeNull();
     expect(sendMessages).not.toHaveBeenCalled();
   });
 
@@ -1580,12 +1563,12 @@ describe("AiAssistantPanel composer submissions", () => {
         inputParser: { parse: (raw: unknown) => raw as { question: string } },
         outputParser: { parse: (raw: unknown) => raw as { answer: string } },
         fromComposerText: mapText,
-        component: ({ input, submit }) => (
+        component: ({ args, addResult }) => (
           <button
             type="button"
-            onClick={() => submit({ answer: "Local answer" })}
+            onClick={() => addResult({ answer: "Local answer" })}
           >
-            {input.question}
+            {args.question}
           </button>
         ),
       });
@@ -4138,9 +4121,9 @@ describe("AiAssistantPanel composer submissions", () => {
       toolName: "confirmRelease",
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
       outputParser: { parse: (raw: unknown) => raw as { approved: boolean } },
-      component: ({ input, submit }) => (
-        <button type="button" onClick={() => submit({ approved: true })}>
-          {input.question}
+      component: ({ args, addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: true })}>
+          {args.question}
         </button>
       ),
     });
@@ -4288,9 +4271,9 @@ describe("AiAssistantPanel composer submissions", () => {
       toolName: "confirmRelease",
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
       outputParser: { parse: (raw: unknown) => raw as { approved: boolean } },
-      component: ({ input, submit }) => (
-        <button type="button" onClick={() => submit({ approved: true })}>
-          {input.question}
+      component: ({ args, addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: true })}>
+          {args.question}
         </button>
       ),
     });
@@ -4523,14 +4506,14 @@ describe("AiAssistantPanel composer submissions", () => {
       outputParser: {
         parse: (raw: unknown) => raw as { confirmed: boolean },
       },
-      component: ({ input, submit }) => (
+      component: ({ args, addResult }) => (
         <button
           type="button"
           onClick={() => {
-            submit({ confirmed: true });
+            addResult({ confirmed: true });
           }}
         >
-          {input.question}
+          {args.question}
         </button>
       ),
     });
@@ -4956,7 +4939,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
     const aiAssistant: PetrinautAiAssistant = {
       interactiveTools: [hostTool],
@@ -5046,7 +5029,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -5542,7 +5525,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -5607,7 +5590,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -5994,7 +5977,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -6081,7 +6064,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -6150,7 +6133,7 @@ describe("AiAssistantPanel composer submissions", () => {
       outputParser: {
         parse: (raw: unknown) => raw as { approved: boolean },
       },
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -6273,7 +6256,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -6351,15 +6334,15 @@ describe("AiAssistantPanel host interactive tools", () => {
       outputParser: {
         parse: (raw: unknown) => raw as { approved: boolean },
       },
-      component: ({ input, submit, toolCallId }) => (
+      component: ({ args, addResult, toolCallId }) => (
         <button
           type="button"
           onClick={() => {
-            submit({ approved: true });
-            submit({ approved: true });
+            addResult({ approved: true });
+            addResult({ approved: true });
           }}
         >
-          {`${toolCallId}: ${input.question}`}
+          {`${toolCallId}: ${args.question}`}
         </button>
       ),
     });

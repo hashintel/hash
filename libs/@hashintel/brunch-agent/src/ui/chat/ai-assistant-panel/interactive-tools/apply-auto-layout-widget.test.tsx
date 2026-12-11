@@ -10,7 +10,7 @@ import type { ComponentProps } from "react";
 
 const Widget = applyAutoLayoutInteractiveTool.Widget;
 type ApplyAutoLayoutOutput = Parameters<
-  ComponentProps<typeof Widget>["submit"]
+  ComponentProps<typeof Widget>["addResult"]
 >[0];
 
 afterEach(cleanup);
@@ -21,9 +21,11 @@ describe("ApplyAutoLayoutWidget", () => {
 
     render(
       <Widget
-        input={{ askUserFirst: true }}
-        submit={submit}
-        state="awaiting"
+        args={{ askUserFirst: true }}
+        addResult={submit}
+        status={{ type: "requires-action", reason: "interrupt" }}
+        respondToApproval={vi.fn()}
+        result={undefined}
         toolCallId="apply-auto-layout-1"
       />,
     );
@@ -42,9 +44,11 @@ describe("ApplyAutoLayoutWidget", () => {
 
     render(
       <Widget
-        input={{ askUserFirst: true }}
-        submit={submit}
-        state="awaiting"
+        args={{ askUserFirst: true }}
+        addResult={submit}
+        status={{ type: "requires-action", reason: "interrupt" }}
+        respondToApproval={vi.fn()}
+        result={undefined}
         toolCallId="apply-auto-layout-2"
       />,
     );
@@ -61,10 +65,11 @@ describe("ApplyAutoLayoutWidget", () => {
   test("renders a static summary once submitted", () => {
     render(
       <Widget
-        input={{ askUserFirst: true }}
-        submit={() => {}}
-        state="submitted"
-        submittedOutput={{ applied: true, title: "Auto-laid out 3 nodes" }}
+        args={{ askUserFirst: true }}
+        addResult={() => {}}
+        status={{ type: "complete" }}
+        respondToApproval={vi.fn()}
+        result={{ applied: true, title: "Auto-laid out 3 nodes" }}
         toolCallId="apply-auto-layout-3"
       />,
     );

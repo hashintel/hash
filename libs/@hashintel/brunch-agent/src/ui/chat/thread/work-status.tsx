@@ -67,21 +67,11 @@ export const WorkIcon = ({ working }: { working: boolean }) => (
 );
 
 /**
- * Stands where a reply's work will appear until its first part arrives, or
- * (`tail`) under a finished answer while the turn still runs.
+ * Says a reply is working while nothing it shows runs: before its first part,
+ * and under its answer while the turn runs on.
  */
-export const ThreadWorkingRow = ({
-  label,
-  tail = false,
-}: {
-  label: string;
-  tail?: boolean;
-}) => (
-  <div
-    className={workFoldStyle}
-    data-work-status={tail ? undefined : "pending"}
-    data-answer-tail={tail || undefined}
-  >
+export const ThreadWorkingRow = ({ label }: { label: string }) => (
+  <div className={workFoldStyle} data-work-status="pending">
     <span className={workTriggerStyle} data-working data-pending role="status">
       <WorkIcon working />
       <span data-label>{label}</span>

@@ -46,8 +46,8 @@ const voiceAdapter = createBrunchFlueAdapter({
   clientToolNames: new Set([voiceAnswerToolName]),
 });
 const voiceAnswerTool = definePetrinautAiInteractiveTool({
-  component: ({ submittedOutput, toolCallId }) => (
-    <span>{`${toolCallId}: ${submittedOutput?.answer}`}</span>
+  component: ({ result, toolCallId }) => (
+    <span>{`${toolCallId}: ${result?.answer}`}</span>
   ),
   inputParser: {
     parse: (raw: unknown) => raw as { question: string },

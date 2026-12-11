@@ -33,8 +33,10 @@ import {
   type BrunchMutationApprovalCoordinator,
 } from "./brunch-mutation-approval";
 
-import type { PetrinautAiMessage } from "../chat/ai-assistant-panel";
-import type { PetrinautAiAssistant } from "../chat/petrinaut";
+import type {
+  PetrinautAiAssistant,
+  PetrinautAiToolApprovals,
+} from "../chat/petrinaut";
 import type { UIMessageChunk } from "ai";
 
 await vi.hoisted(async () => {
@@ -56,24 +58,81 @@ afterEach(() => {
 
 // Brunch's calls arrive as dynamic tools, which the editor leaves to the host:
 // a static `tool-deleteItemsByIds` part is one the editor runs itself.
-const pendingRemoval: PetrinautAiMessage = {
-  id: "assistant-1",
-  role: "assistant",
-  parts: [
-    {
-      type: "dynamic-tool",
-      toolName: "deleteItemsByIds",
-      toolCallId: "delete-1",
-      state: "input-available",
-      input: { items: [{ type: "place", id: "queue" }] },
-    },
-  ],
+type IssuedCall = {
+  readonly toolCallId: string;
+  readonly toolName: string;
+  readonly input: unknown;
 };
 
-// A turn that stays open, as a real one does while the user decides. If the
-// call ever settled without them, a stream that closed at once would let the
-// editor's chat send again in a loop that starves the test's timers.
-const openStream = () => Promise.resolve(new ReadableStream<UIMessageChunk>());
+/**
+ * A reply that issues `calls` in one step and stays open, as a real one does
+ * while the user decides. If a call ever settled without them, a stream that
+ * closed at once would let the editor's chat send again in a loop that
+ * starves the test's timers.
+ */
+const liveTurn = (calls: readonly IssuedCall[]) => ({
+  reconnectToStream: () => Promise.resolve(null),
+  sendMessages: () =>
+    Promise.resolve(
+      new ReadableStream<UIMessageChunk>({
+        start: (controller) => {
+          controller.enqueue({ type: "start" });
+          controller.enqueue({ type: "start-step" });
+          for (const call of calls) {
+            controller.enqueue({
+              type: "tool-input-available",
+              dynamic: true,
+              ...call,
+            });
+          }
+        },
+      }),
+    ),
+});
+
+/**
+ * The calls as the editor's own in-band tools, which run in the browser and
+ * wait at admission for the user's answer; these never finish running.
+ */
+const inBandToolsFor = (
+  calls: readonly IssuedCall[],
+): NonNullable<PetrinautAiAssistant["inBandBrowserTools"]> => ({
+  has: (toolName) => calls.some((call) => call.toolName === toolName),
+  run: () => new Promise<never>(() => {}),
+});
+
+/** Opens the editor's assistant and sends a message from its composer. */
+const sendFromComposer = async (text: string) => {
+  await act(async () =>
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Show AI assistant" }),
+    ),
+  );
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Message AI assistant" }),
+    { target: { value: text } },
+  );
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Send message" })),
+  );
+};
+
+const removal: IssuedCall = {
+  toolName: "deleteItemsByIds",
+  toolCallId: "delete-1",
+  input: { items: [{ type: "place", id: "queue" }] },
+};
+
+/** The approval gate as the assistant hands it to the chat. */
+const toolApprovalsOf = (
+  coordinator: BrunchMutationApprovalCoordinator,
+): PetrinautAiToolApprovals => ({
+  subscribe: coordinator.subscribe,
+  getPendingSnapshot: coordinator.getPendingSnapshot,
+  approvalState: (toolCallId) => coordinator.approvalState(toolCallId),
+  resolve: (toolCallId, kind) => coordinator.resolve(toolCallId, kind),
+  refusedByPerson: (toolCallId) => coordinator.refusedByPerson(toolCallId),
+});
 
 const ChatWithoutBrunchPlugin = definePetrinautPlugin({
   id: "test.chat-without-brunch",
@@ -105,9 +164,9 @@ const chatWithoutBrunchPlugin = ChatWithoutBrunchPlugin(
 );
 
 /**
- * Opens the real editor's assistant on one destructive call waiting for
- * approval, with `plugins` installed and Brunch's assistant bridged to them
- * as the demo shell bridges it.
+ * Opens the real editor's assistant on a reply whose one destructive call
+ * waits for approval, with `plugins` installed and Brunch's assistant bridged
+ * to them as the demo shell bridges it.
  */
 const openPendingApproval = async (plugins: readonly PetrinautPlugin[]) => {
   // Kept until the environment is disposed: the language server starts lazily.
@@ -125,11 +184,9 @@ const openPendingApproval = async (plugins: readonly PetrinautPlugin[]) => {
       createBrunchMutationApprovalComponents(coordinator),
       coordinator.getPendingSnapshot(),
     ),
-    messages: [pendingRemoval],
-    transport: {
-      reconnectToStream: () => Promise.resolve(null),
-      sendMessages: openStream,
-    },
+    toolApprovals: toolApprovalsOf(coordinator),
+    inBandBrowserTools: inBandToolsFor([removal]),
+    transport: liveTurn([removal]),
   };
   const captureException = vi.fn();
   render(
@@ -144,14 +201,11 @@ const openPendingApproval = async (plugins: readonly PetrinautPlugin[]) => {
       </BrunchAssistantContext>
     </ErrorTrackerContext>,
   );
-  const showAssistant = await screen.findByRole("button", {
-    name: "Show AI assistant",
-  });
-  await act(async () => fireEvent.click(showAssistant));
+  await sendFromComposer("Remove the queue");
   return { captureException };
 };
 
-test("with the Brunch plugin, a waiting removal shows its approval", async () => {
+test("with the Brunch plugin, a removal waiting in a running reply shows its approval", async () => {
   const { captureException } = await openPendingApproval([brunchPlugin]);
 
   expect(await screen.findByRole("button", { name: "Allow" })).not.toBeNull();
@@ -179,17 +233,13 @@ test("without the Brunch plugin, the approval says why it can't show and reports
 
 // Two removals in one step, as Brunch sends them: the second asks for approval
 // only after the first was allowed, while the stream is quiet.
-const twoRemovals: PetrinautAiMessage = {
-  id: "assistant-2",
-  role: "assistant",
-  parts: ["remove-1", "remove-2"].map((toolCallId, index) => ({
-    type: "dynamic-tool" as const,
+const twoRemovals: readonly IssuedCall[] = ["remove-1", "remove-2"].map(
+  (toolCallId, index) => ({
     toolName: "removePlace",
     toolCallId,
-    state: "input-available" as const,
     input: { placeId: `place-${index + 1}` },
-  })),
-};
+  }),
+);
 
 const ApprovingEditor = ({
   coordinator,
@@ -200,13 +250,11 @@ const ApprovingEditor = ({
   const aiAssistant = useMemo<PetrinautAiAssistant>(
     () => ({
       interactiveTools,
-      messages: [twoRemovals],
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages: openStream,
-      },
+      toolApprovals: toolApprovalsOf(coordinator),
+      inBandBrowserTools: inBandToolsFor(twoRemovals),
+      transport: liveTurn(twoRemovals),
     }),
-    [interactiveTools],
+    [interactiveTools, coordinator],
   );
   const handle = useMemo(
     () => createJsonDocHandle({ initial: { places: [], transitions: [] } }),
@@ -219,7 +267,7 @@ const ApprovingEditor = ({
   );
 };
 
-test("a removal that starts waiting after an earlier one was allowed still shows its approval", async () => {
+test("a removal that starts waiting in a running reply after an earlier one was allowed still shows its approval", async () => {
   vi.stubGlobal("ResizeObserver", NoopResizeObserver);
   vi.stubGlobal("Worker", InProcessLspWorker);
   const coordinator = createBrunchMutationApprovalCoordinator();
@@ -229,11 +277,7 @@ test("a removal that starts waiting after an earlier one was allowed still shows
       <ApprovingEditor coordinator={coordinator} />
     </ErrorTrackerContext>,
   );
-  await act(async () =>
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show AI assistant" }),
-    ),
-  );
+  await sendFromComposer("Remove both places");
   const request = (toolCallId: string) =>
     coordinator.request({
       toolCallId,

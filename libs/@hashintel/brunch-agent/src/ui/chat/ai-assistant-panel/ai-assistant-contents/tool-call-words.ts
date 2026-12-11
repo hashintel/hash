@@ -15,18 +15,14 @@ import {
   isHashPetrinautToolName,
 } from "../../../../hash/petrinaut-tools";
 import { userGuidePageUrl } from "../../docs/user-guide-url";
-import { getInteractiveTool } from "../interactive-tools/registry";
 import {
   type AiToolTarget,
   type AiToolSummary,
   type AiToolSummaryContext,
   summarizePetrinautAiToolCall,
 } from "../tool-summaries";
-import { BrunchToolList } from "./tool-list/brunch-tool-list";
 
-import type { PetrinautAiInteractiveTool } from "../../ai-interactive-tool";
 import type { PetrinautAiToolPresentationResolver } from "../../petrinaut";
-import type { InteractiveToolDefinition } from "../interactive-tools/types";
 import type { PetrinautAiMessage } from "../types";
 import type { SimulateViewMode } from "@hashintel/petrinaut/react";
 
@@ -47,12 +43,6 @@ export type ToolRenderItem = {
   stateLabel: string;
   /** Server-reported error message for tools whose state is `output-error`. */
   errorText?: string;
-  /** Set when the tool requires an inline widget for human input. */
-  interactive?: {
-    definition: InteractiveToolDefinition<unknown, unknown>;
-    input: unknown;
-    submittedOutput?: unknown;
-  };
 };
 
 type DefaultToolStateLabels = {
@@ -88,18 +78,10 @@ export type OnInteractiveToolSubmit = (params: {
   output: unknown;
 }) => void | PromiseLike<void>;
 
-export const isToolPart = (
-  part: PetrinautAiMessage["parts"][number],
-): part is RenderableToolPart =>
-  part.type === "dynamic-tool" || part.type.startsWith("tool-");
-
 export const getToolName = (part: RenderableToolPart) =>
   part.type === "dynamic-tool" && typeof part.toolName === "string"
     ? part.toolName
     : part.type.replace(/^tool-/, "");
-
-const hasInteractiveToolInput = (state: string): boolean =>
-  state === "input-available" || state === "output-available";
 
 const simulateViewModes = {
   scenarios: true,
@@ -110,7 +92,7 @@ const simulateViewModes = {
 const isSimulateViewMode = (value: unknown): value is SimulateViewMode =>
   typeof value === "string" && Object.hasOwn(simulateViewModes, value);
 
-const getAiToolTarget = (value: unknown): AiToolTarget | undefined => {
+export const getAiToolTarget = (value: unknown): AiToolTarget | undefined => {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
@@ -381,18 +363,24 @@ const getToolTone = ({
   return "success";
 };
 
+/**
+ * A row's words for a call. `responseFailed` says its reply failed, so a call
+ * without a result will never get one.
+ */
 export const toToolRenderItem = (
-  message: PetrinautAiMessage,
   part: RenderableToolPart,
-  interactiveTools: readonly PetrinautAiInteractiveTool[] = [],
-  resolveToolPresentation?: PetrinautAiToolPresentationResolver,
+  {
+    responseFailed = false,
+    resolveToolPresentation,
+  }: {
+    responseFailed?: boolean;
+    resolveToolPresentation?: PetrinautAiToolPresentationResolver;
+  } = {},
 ): ToolRenderItem => {
   const state = part.state ?? "input-available";
   const toolName = getToolName(part);
-  // Neither an `error` chunk nor a failed settlement changes a tool part, so
-  // only the message's durable failure says an unanswered call has ended.
   const noResult =
-    message.metadata?.failed === true &&
+    responseFailed &&
     (state === "input-streaming" || state === "input-available");
   const defaultSummary: AiToolSummary =
     state === "input-streaming"
@@ -437,24 +425,7 @@ export const toToolRenderItem = (
       }
     : defaultSummary;
 
-  const id =
-    typeof part.toolCallId === "string"
-      ? part.toolCallId
-      : `${message.id}-${part.type}`;
-  const interactiveDefinition =
-    hasInteractiveToolInput(state) && !noResult
-      ? getInteractiveTool(
-          { toolName, toolCallId: id, input: part.input },
-          interactiveTools,
-        )
-      : undefined;
-  const interactive = interactiveDefinition
-    ? {
-        definition: interactiveDefinition,
-        input: part.input,
-        submittedOutput: state === "output-available" ? part.output : undefined,
-      }
-    : undefined;
+  const id = part.toolCallId ?? toolName;
 
   return {
     id,
@@ -487,35 +458,5 @@ export const toToolRenderItem = (
               ? defaultPetrinautAiToolStateLabels.outputError
               : defaultPetrinautAiToolStateLabels.outputAvailable,
     errorText,
-    interactive,
   };
 };
-
-export const AiAssistantToolList = ({
-  onInteractiveToolSubmit,
-  onSelectToolTarget,
-  tools,
-  active = false,
-  stopped = false,
-  producedCard = false,
-  preserveOpen = false,
-}: {
-  onInteractiveToolSubmit?: OnInteractiveToolSubmit;
-  onSelectToolTarget?: (target: AiToolTarget) => void;
-  tools: ToolRenderItem[];
-  stopped?: boolean;
-  /** The options below shape the fold around the tools. */
-  active?: boolean;
-  producedCard?: boolean;
-  preserveOpen?: boolean;
-}) => (
-  <BrunchToolList
-    tools={tools}
-    active={active}
-    stopped={stopped}
-    producedCard={producedCard}
-    preserveOpen={preserveOpen}
-    onInteractiveToolSubmit={onInteractiveToolSubmit}
-    onSelectToolTarget={onSelectToolTarget}
-  />
-);

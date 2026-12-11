@@ -83,6 +83,16 @@ const hostPieces = [
   "AfterAnswerPiece",
   "SystemNotePiece",
 ];
+/** A reply's answers, and the work folds, groups, reasoning and calls between them. */
+const replyParts = [
+  "AnswerFrame",
+  "WorkFold",
+  "ToolGroup",
+  "ReasoningGroup",
+  "ReasoningText",
+  "ToolCallRow",
+  "InteractiveToolCall",
+];
 const markdown = ["ModelMarkdown"];
 /** A finished answer's actions, which show whether it is the latest and whether Retry is offered, and its Copy and Retry. */
 const answerActions = ["AnswerActions", "CopyAnswer", "RetryAnswer"];
@@ -250,6 +260,7 @@ const finishedRenders = () => {
     for (const component of [
       ...threadRows,
       ...hostPieces,
+      ...replyParts,
       ...markdown,
       ...answerActions,
     ]) {
@@ -270,6 +281,7 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     [
       ...threadRows,
       ...hostPieces,
+      ...replyParts,
       ...markdown,
       ...answerActions,
       shell,
@@ -293,6 +305,9 @@ test("typing and a streamed reply leave finished messages untouched but for thei
   for (const [component, messageId] of [
     ["AssistantMessage", "answer-5"],
     ["BeforeAnswerPiece", "answer-5"],
+    ["AnswerFrame", "answer-5"],
+    ["WorkFold", "answer-5"],
+    ["ToolCallRow", "answer-5"],
     ["ModelMarkdown", "answer-5"],
     ["AnswerActions", "answer-5"],
     ["UserMessage", "ledger-comments"],
@@ -383,7 +398,7 @@ test("typing and a streamed reply leave finished messages untouched but for thei
 });
 
 test("a change of the tools the transcript hides draws finished messages again", async () => {
-  renders.watch(hostPieces, finishedIds);
+  renders.watch([...hostPieces, ...replyParts], finishedIds);
   const assistant: PetrinautAiAssistant = {
     conversationId: "finished-messages",
     messages: finishedMessages(),
@@ -412,6 +427,6 @@ test("a change of the tools the transcript hides draws finished messages again",
   expect(finishedRenders()).toEqual({});
 
   panel.rerenderPanel({ ...assistant, automaticTools: [] });
-  expect(renders.rendersOf("BeforeAnswerPiece", "answer-5")).toBeGreaterThan(0);
+  expect(renders.rendersOf("WorkFold", "answer-5")).toBeGreaterThan(0);
   expect((await activityOfAnswer5()).getByText("Used 2 tools")).not.toBeNull();
 });

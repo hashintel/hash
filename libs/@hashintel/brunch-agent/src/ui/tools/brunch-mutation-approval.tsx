@@ -1,4 +1,9 @@
-import { useMemo, useSyncExternalStore, type ComponentType } from "react";
+import {
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+} from "react";
 
 import { brunchTools } from "@hashintel/brunch-agent";
 import { Button } from "@hashintel/ds-components";
@@ -525,53 +530,56 @@ const actionsStyle = css({ display: "flex", gap: "2", flexWrap: "wrap" });
 
 type WidgetProps = PetrinautAiInteractiveToolWidgetProps<unknown, unknown>;
 
+const optionLabels: Record<string, string> = {
+  "allow-once": "Allow",
+  "allow-always": "Always allow",
+  "reject-once": "Deny",
+};
+
+/**
+ * The options the call's approval offers, answered through the runtime. Once
+ * one is chosen none can be chosen again until the approval changes.
+ */
 const ApprovalActions = ({
-  coordinator,
-  toolCallId,
-  toolName,
-}: {
-  readonly coordinator: BrunchMutationApprovalCoordinator;
-  readonly toolCallId: string;
-  readonly toolName: string;
-}) => (
-  <div className={actionsStyle}>
-    <Button
-      size="xs"
-      tone="brand"
-      type="button"
-      onClick={() => coordinator.resolve(toolCallId, "allow-once")}
-    >
-      Allow
-    </Button>
-    {offers(toolName, "allow-always") && (
-      <Button
-        size="xs"
-        variant="subtle"
-        type="button"
-        onClick={() => coordinator.resolve(toolCallId, "allow-always")}
-      >
-        Always allow
-      </Button>
-    )}
-    <Button
-      size="xs"
-      variant="ghost"
-      type="button"
-      className={css({ marginLeft: "auto" })}
-      onClick={() => coordinator.resolve(toolCallId, "reject-once")}
-    >
-      Deny
-    </Button>
-  </div>
-);
+  approval,
+  respondToApproval,
+}: Pick<WidgetProps, "approval" | "respondToApproval">) => {
+  const [answered, setAnswered] = useState<WidgetProps["approval"]>();
+  if (approval?.options === undefined) return null;
+  const chosen = answered === approval;
+  return (
+    <div className={actionsStyle}>
+      {approval.options.map((option, index) => (
+        <Button
+          key={option.id}
+          size="xs"
+          type="button"
+          disabled={chosen}
+          {...(option.kind.startsWith("reject")
+            ? { variant: "ghost", className: css({ marginLeft: "auto" }) }
+            : index === 0
+              ? { tone: "brand" }
+              : { variant: "subtle" })}
+          onClick={() => {
+            setAnswered(approval);
+            void respondToApproval({ optionId: option.id });
+          }}
+        >
+          {optionLabels[option.kind] ?? option.label ?? option.id}
+        </Button>
+      ))}
+    </div>
+  );
+};
 
 export const createBrunchMutationApprovalWidget = (
-  coordinator: BrunchMutationApprovalCoordinator,
+  _coordinator: BrunchMutationApprovalCoordinator,
   toolName: string,
 ) => {
   const Widget = ({
-    input,
-    toolCallId,
+    args,
+    approval,
+    respondToApproval,
     net,
   }: WidgetProps & {
     /** The open net, which names the items being removed. */
@@ -591,7 +599,7 @@ export const createBrunchMutationApprovalWidget = (
             fontSize: "sm",
           })}
         >
-          {removalDescriptions(toolName, input, nameOf).map((description) => (
+          {removalDescriptions(toolName, args, nameOf).map((description) => (
             <li key={description}>{description}</li>
           ))}
         </ul>
@@ -601,9 +609,8 @@ export const createBrunchMutationApprovalWidget = (
           leave or reload.
         </p>
         <ApprovalActions
-          coordinator={coordinator}
-          toolCallId={toolCallId}
-          toolName={toolName}
+          approval={approval}
+          respondToApproval={respondToApproval}
         />
       </section>
     );
@@ -618,12 +625,12 @@ export const createBrunchMutationApprovalWidget = (
  * says the save makes its first version.
  */
 export const createBrunchSaveApprovalWidget = (
-  coordinator: BrunchMutationApprovalCoordinator,
+  _coordinator: BrunchMutationApprovalCoordinator,
   readSaveState: ReadBrunchDocumentSaveState,
 ) => {
-  const Widget = ({ input, toolCallId }: WidgetProps) => {
+  const Widget = ({ args, approval, respondToApproval }: WidgetProps) => {
     const { title, lastSavedTime } = readSaveState(
-      saveInputParser.parse(input).documentId,
+      saveInputParser.parse(args).documentId,
     );
     const creates = lastSavedTime === null;
     return (
@@ -651,9 +658,8 @@ export const createBrunchSaveApprovalWidget = (
           </p>
         )}
         <ApprovalActions
-          coordinator={coordinator}
-          toolCallId={toolCallId}
-          toolName={saveToolName}
+          approval={approval}
+          respondToApproval={respondToApproval}
         />
       </section>
     );
@@ -725,8 +731,11 @@ export const createBrunchMutationApprovalInteractiveTools = (
                 parse: (value) => parseIssuedInput(toolName, value),
               },
               outputParser: passthrough,
-              // Earlier rows of the same tool keep their normal presentation.
-              shouldHandle: ({ toolCallId }) => pending.has(toolCallId),
+              // A call draws its card only while its part carries the
+              // approval; earlier rows of the same tool, and a call with no
+              // approval on its part, keep their normal presentation.
+              shouldHandle: ({ toolCallId, approval }) =>
+                approval !== undefined && pending.has(toolCallId),
               component,
             }),
           ];
@@ -738,7 +747,8 @@ export const createBrunchMutationApprovalInteractiveTools = (
             toolName: saveToolName,
             inputParser: saveInputParser,
             outputParser: passthrough,
-            shouldHandle: ({ toolCallId }) => pending.has(toolCallId),
+            shouldHandle: ({ toolCallId, approval }) =>
+              approval !== undefined && pending.has(toolCallId),
             component: saveComponent,
           }),
         ]),

@@ -20,22 +20,21 @@ import {
   BrunchTranscriptPiece,
 } from "./brunch-transcript";
 
+import type { WorkFold } from "../../thread/work";
 import type { PetrinautAiMessage } from "../types";
-import type { BrunchWorkFold } from "./brunch-transcript/brunch-work-fold";
 
-/** Renders of the Activity fold, by its status. */
+/** Renders of a reply's work fold, by the reply's message id. */
 const foldRenders = vi.hoisted(() => new Map<string, number>());
 
-vi.mock("./brunch-transcript/brunch-work-fold", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("./brunch-transcript/brunch-work-fold")
-    >();
+vi.mock("../../thread/work", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../thread/work")>();
+  const { useAuiState } = await import("@assistant-ui/react");
   return {
     ...actual,
-    BrunchWorkFold: (props: ComponentProps<typeof BrunchWorkFold>) => {
-      foldRenders.set(props.status, (foldRenders.get(props.status) ?? 0) + 1);
-      return <actual.BrunchWorkFold {...props} />;
+    WorkFold: (props: ComponentProps<typeof WorkFold>) => {
+      const messageId = useAuiState((state) => state.message.id);
+      foldRenders.set(messageId, (foldRenders.get(messageId) ?? 0) + 1);
+      return <actual.WorkFold {...props} />;
     },
   };
 });
@@ -56,10 +55,6 @@ afterEach(() => {
   cleanup();
   foldRenders.clear();
 });
-
-const noInteractiveTools = [] as const;
-const noHiddenTools: ReadonlySet<string> = new Set();
-const noHandlers = {};
 
 const inputsOf = (
   messages: readonly PetrinautAiMessage[],
@@ -116,10 +111,7 @@ const Harness = ({
     <ConversationRuntimeProvider source={store.source}>
       <BrunchTranscriptHost
         messages={messages}
-        interactiveTools={noInteractiveTools}
-        hiddenToolNames={noHiddenTools}
         renderSystemMessage={renderSystemMessage}
-        handlers={noHandlers}
       >
         <Thread HostPiece={BrunchTranscriptPiece} />
       </BrunchTranscriptHost>
@@ -153,13 +145,13 @@ const streaming = (text: string): PetrinautAiMessage => ({
   ],
 });
 
-test("a finished message's host-drawn fold doesn't render while a later reply streams", () => {
+test("a finished message's work fold doesn't render while a later reply streams", () => {
   const { rerender } = render(
     <Harness messages={[...finished, streaming("Four")]} isRunning />,
   );
   expect(screen.getByText("Three rooms.")).not.toBeNull();
-  const settledBefore = foldRenders.get("settled") ?? 0;
-  const streamingBefore = foldRenders.get("streaming") ?? 0;
+  const settledBefore = foldRenders.get("a1") ?? 0;
+  const streamingBefore = foldRenders.get("a2") ?? 0;
   expect(settledBefore).toBeGreaterThan(0);
 
   for (const text of [
@@ -173,9 +165,9 @@ test("a finished message's host-drawn fold doesn't render while a later reply st
   }
 
   expect(screen.getByText("Four nurses and two")).not.toBeNull();
-  expect((foldRenders.get("settled") ?? 0) - settledBefore).toBe(0);
+  expect((foldRenders.get("a1") ?? 0) - settledBefore).toBe(0);
   expect(
-    foldRenders.get("streaming") ?? 0,
+    foldRenders.get("a2") ?? 0,
     "The streaming reply's fold rendered, so the count above is live.",
   ).toBeGreaterThan(streamingBefore);
 });

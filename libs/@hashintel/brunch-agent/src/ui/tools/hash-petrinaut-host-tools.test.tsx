@@ -350,11 +350,20 @@ test("a HASH remove waits on the destructive-edit card, which offers Always allo
   }).definition;
   render(
     <Card
-      input={input}
+      args={input}
       net={net}
-      state="awaiting"
-      submit={vi.fn()}
-      submitAndWait={vi.fn()}
+      result={undefined}
+      status={{ type: "requires-action", reason: "tool-calls" }}
+      addResult={vi.fn()}
+      respondToApproval={vi.fn()}
+      approval={{
+        id: "call",
+        options: [
+          { id: "allow-once", kind: "allow-once" },
+          { id: "allow-always", kind: "allow-always" },
+          { id: "reject-once", kind: "reject-once" },
+        ],
+      }}
       toolCallId="call"
     />,
   );

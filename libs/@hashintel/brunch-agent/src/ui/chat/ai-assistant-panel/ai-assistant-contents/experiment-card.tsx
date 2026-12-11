@@ -1,3 +1,11 @@
+import {
+  useToolArgsStatus,
+  type ToolCallMessagePartProps,
+  type Toolkit,
+} from "@assistant-ui/react";
+import { createContext, use } from "react";
+
+import { createExperimentToolName } from "@hashintel/petrinaut-core";
 import { useStoreSelector } from "@hashintel/petrinaut/ui/plugin";
 
 import { browserToolOutput } from "../../../../client-tools/browser-tool-result";
@@ -64,4 +72,57 @@ export const ExperimentCard = ({
       }
     />
   );
+};
+
+/** What the panel hands each experiment card: the runs it follows and what the person can do. */
+export type ExperimentCards = {
+  readonly states?: Record<string, AiExperimentState>;
+  /** Offered while this panel owns a running request. */
+  readonly onCancel?: (toolCallId: string) => void;
+  readonly onSelectToolTarget?: (target: AiToolTarget) => void;
+};
+
+export const ExperimentCardsContext = createContext<ExperimentCards>({});
+
+/** A `createExperiment` call, read from assistant-ui's part as the card reads it. */
+const ExperimentToolCall = ({
+  toolCallId,
+  args,
+  result,
+  isError,
+}: ToolCallMessagePartProps<Record<string, unknown>, unknown>) => {
+  const { states, onCancel, onSelectToolTarget } = use(ExperimentCardsContext);
+  const { argsStatus } = useToolArgsStatus();
+  const part = (
+    isError === true
+      ? { state: "output-error", input: args, errorText: String(result) }
+      : result !== undefined
+        ? { state: "output-available", input: args, output: result }
+        : argsStatus === "complete"
+          ? { state: "input-available", input: args }
+          : { state: "input-streaming", input: args }
+  ) as Omit<ExperimentToolPart, "type" | "toolCallId">;
+  return (
+    <ExperimentCard
+      part={
+        {
+          ...part,
+          type: "tool-createExperiment",
+          toolCallId,
+        } as ExperimentToolPart
+      }
+      state={states?.[toolCallId]}
+      onCancel={onCancel}
+      onSelectToolTarget={onSelectToolTarget}
+    />
+  );
+};
+
+/** The experiment card, a toolkit entry standing on its own in the reply. */
+export const experimentCardEntries: Toolkit = {
+  [createExperimentToolName]: {
+    type: "backend",
+    display: "standalone",
+    render: ExperimentToolCall,
+  },
 };

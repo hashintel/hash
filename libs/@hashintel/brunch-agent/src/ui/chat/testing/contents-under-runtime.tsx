@@ -14,7 +14,9 @@ import {
 import {
   AiAssistantContents,
   type AiAssistantContentsProps,
+  type OnInteractiveToolSubmit,
 } from "../ai-assistant-panel/ai-assistant-contents";
+import { useBrunchThreadRuntime } from "../ai-assistant-panel/brunch-thread-runtime";
 import {
   conversationViewOf,
   createConversationSourceStore,
@@ -36,6 +38,10 @@ export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
     onStop?: () => void;
     /** The turn ended because a tool follow-up came back with nothing. */
     noReply?: boolean;
+    /** Tools whose calls the transcript leaves out, as the panel's hidden automatic tools. */
+    hiddenToolNames?: ReadonlySet<string>;
+    /** An interactive tool's answer reached the panel's submit. */
+    onInteractiveToolSubmit?: OnInteractiveToolSubmit;
   };
 
 /** Writes the initial draft into the composer once, and never reads it back. */
@@ -47,6 +53,10 @@ const SeedDraft = ({ text }: { text: string | undefined }) => {
   }, [aui, initial]);
   return null;
 };
+
+const noInteractiveTools: NonNullable<
+  AiAssistantContentsProps["interactiveTools"]
+> = [];
 
 const noBrowserCalls: BridgeViewInputs["calls"] = {
   isBrowserTool: () => false,
@@ -86,6 +96,8 @@ export const AiAssistantContentsUnderRuntime = ({
   input,
   onSubmit,
   onStop,
+  hiddenToolNames,
+  onInteractiveToolSubmit,
   ...props
 }: ContentsUnderRuntimeProps) => {
   // The source takes its view while this renders, as the panel's bridge does.
@@ -124,11 +136,17 @@ export const AiAssistantContentsUnderRuntime = ({
   );
   store.update(conversationViewOf(inputs));
   useLayoutEffect(() => store.publish());
+  const threadRuntime = useBrunchThreadRuntime({
+    interactiveTools: props.interactiveTools ?? noInteractiveTools,
+    hiddenToolNames,
+    onInteractiveToolSubmit,
+  });
   return (
     <ConversationRuntimeProvider
       source={store.source}
       resendPrompt={resendPrompt}
       suggestions={suggestions}
+      {...threadRuntime}
     >
       <SeedDraft text={input} />
       <AiAssistantContents

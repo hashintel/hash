@@ -25,6 +25,7 @@ import { promptToResend } from "./conversation-runtime/prompt-to-resend";
 import {
   hasPendingApproval,
   toThreadMessages,
+  type ToThreadMessagesOptions,
 } from "./conversation-runtime/to-thread-messages";
 import { messageTextOf } from "./shared/message-text";
 
@@ -178,7 +179,7 @@ export type ConversationRuntimeProviderProps = {
   /** Takes a result a tool UI adds with `addResult`. */
   readonly onAddToolResult?: ExternalStoreAdapter["onAddToolResult"];
   readonly children?: ReactNode;
-};
+} & ToThreadMessagesOptions;
 
 export const ConversationRuntimeProvider = ({
   source,
@@ -187,6 +188,8 @@ export const ConversationRuntimeProvider = ({
   suggestions,
   toolkit,
   onAddToolResult,
+  hiddenToolNames,
+  awaitsPerson,
   children,
 }: ConversationRuntimeProviderProps) => {
   const view = useSyncExternalStore(source.subscribe, source.getView);
@@ -207,7 +210,10 @@ export const ConversationRuntimeProvider = ({
     }),
     [calls, stopPending, outOfDate, notice, retrySend, dismissNotice],
   );
-  const messages = useMemo(() => toThreadMessages(view), [view]);
+  const messages = useMemo(
+    () => toThreadMessages(view, { hiddenToolNames, awaitsPerson }),
+    [view, hiddenToolNames, awaitsPerson],
+  );
   const runtime = useExternalStoreRuntime({
     messages,
     convertMessage: keepMessage,

@@ -36,16 +36,14 @@ const summaryStyle = css({
 });
 
 const ApplyAutoLayoutWidget = ({
-  state,
-  submit,
-  submittedOutput,
+  result,
+  addResult,
 }: InteractiveToolWidgetProps<ApplyAutoLayoutInput, AiToolOutput>) => {
-  if (state === "submitted") {
+  if (result !== undefined) {
     const verdict =
-      submittedOutput.applied === true
-        ? submittedOutput.title
-        : ((submittedOutput as { reason?: string }).reason ??
-          "Auto-layout declined.");
+      result.applied === true
+        ? result.title
+        : ((result as { reason?: string }).reason ?? "Auto-layout declined.");
     return (
       <div className={widgetStyle}>
         <span className={summaryStyle}>{verdict}</span>
@@ -65,7 +63,7 @@ const ApplyAutoLayoutWidget = ({
           variant="solid"
           tone="brand"
           onClick={() =>
-            submit({
+            addResult({
               applied: true,
               title: "Auto-layout requested",
             })
@@ -78,7 +76,7 @@ const ApplyAutoLayoutWidget = ({
           variant="subtle"
           tone="neutral"
           onClick={() =>
-            submit({ applied: false, reason: "User declined auto-layout." })
+            addResult({ applied: false, reason: "User declined auto-layout." })
           }
         >
           Deny

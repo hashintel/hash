@@ -29,6 +29,35 @@ type FilePart = Extract<ConversationMessagePart, { type: "file" }>;
 type DataPart = Extract<ConversationMessagePart, { type: `data-${string}` }>;
 type ReasoningPart = Extract<ConversationMessagePart, { type: "reasoning" }>;
 
+/** How the host's chat reads some calls, which the conversation can't say. */
+export type ToThreadMessagesOptions = {
+  /** Tools whose calls the chat leaves out: nothing draws or counts them. */
+  readonly hiddenToolNames?: ReadonlySet<string>;
+  /**
+   * Whether a call with its input complete and no result waits on the person
+   * answering it in the host, as a card's decision does.
+   */
+  readonly awaitsPerson?: (call: {
+    readonly toolName: string;
+    readonly toolCallId: string;
+    readonly input: unknown;
+  }) => boolean;
+};
+
+const noOptions: ToThreadMessagesOptions = {};
+
+const isHidden = (part: ToolPart, options: ToThreadMessagesOptions) =>
+  options.hiddenToolNames?.has(getToolName(part)) === true;
+
+const awaitsPersonIn = (part: ToolPart, options: ToThreadMessagesOptions) =>
+  part.state === "input-available" &&
+  !isHidden(part, options) &&
+  options.awaitsPerson?.({
+    toolName: getToolName(part),
+    toolCallId: part.toolCallId,
+    input: part.input,
+  }) === true;
+
 /**
  * Whether a tool-call part waits on the person's answer, as assistant-ui's core
  * reads it: an approval with no decision and no resolution. The core accepts
@@ -98,29 +127,39 @@ const approvalOf = (
     : { id: part.toolCallId, approved: call.approved };
 };
 
+/**
+ * A message that hasn't ended requires action while a call in it awaits an
+ * approval from here or the person's answer in the host.
+ */
 const messageStatusOf = (
   message: ConversationAssistantMessage,
   calls: ConversationView["calls"],
+  options: ToThreadMessagesOptions,
 ): MessageStatus => {
-  if (
-    message.parts.some(
-      (part) =>
-        isToolUIPart(part) &&
-        hasPendingApproval({
-          approval: approvalOf(message, part, calls[part.toolCallId]),
-        }),
-    )
-  ) {
-    return { type: "requires-action", reason: "tool-calls" };
-  }
   const { status } = message;
+  const hasPending = message.parts.some(
+    (part) =>
+      isToolUIPart(part) &&
+      hasPendingApproval({
+        approval: approvalOf(message, part, calls[part.toolCallId]),
+      }),
+  );
+  const awaitsPerson = message.parts.some(
+    (part) => isToolUIPart(part) && awaitsPersonIn(part, options),
+  );
   switch (status.type) {
     case "running":
-      return { type: "running" };
+      return hasPending || awaitsPerson
+        ? { type: "requires-action", reason: "tool-calls" }
+        : { type: "running" };
     case "complete":
-      return { type: "complete", reason: "stop" };
+      return hasPending || awaitsPerson
+        ? { type: "requires-action", reason: "tool-calls" }
+        : { type: "complete", reason: "stop" };
     case "incomplete":
-      return { type: "incomplete", reason: status.reason };
+      return hasPending
+        ? { type: "requires-action", reason: "tool-calls" }
+        : { type: "incomplete", reason: status.reason };
   }
 };
 
@@ -222,6 +261,7 @@ const toAssistantThreadPart = (
   isLast: boolean,
   messageStatus: MessageStatus,
   calls: ConversationView["calls"],
+  options: ToThreadMessagesOptions,
 ): ThreadPart | undefined => {
   switch (part.type) {
     case "text":
@@ -231,6 +271,9 @@ const toAssistantThreadPart = (
         status: textStatusOf(isLast, messageStatus),
       };
     case "reasoning":
+      // Reasoning with nothing to read yet draws nothing; while it streams the
+      // thread's indicator says the reply is working.
+      if (part.text.trim() === "") return undefined;
       return {
         type: part.type,
         text: part.text,
@@ -262,7 +305,7 @@ const toAssistantThreadPart = (
   if (isDataUIPart(part)) {
     return dataPartOf(part);
   }
-  if (!isToolUIPart(part)) {
+  if (!isToolUIPart(part) || isHidden(part, options)) {
     return undefined;
   }
   const approval = approvalOf(message, part, calls[part.toolCallId]);
@@ -282,6 +325,7 @@ const toAssistantThreadParts = (
   message: ConversationAssistantMessage,
   status: MessageStatus,
   calls: ConversationView["calls"],
+  options: ToThreadMessagesOptions,
 ) => {
   const content: ThreadPart[] = [];
   message.parts.forEach((part, index) => {
@@ -291,6 +335,7 @@ const toAssistantThreadParts = (
       index === message.parts.length - 1,
       status,
       calls,
+      options,
     );
     if (threadPart !== undefined) {
       content.push(threadPart);
@@ -315,6 +360,7 @@ const systemContentOf = (
 const toThreadMessage = (
   message: ConversationMessage,
   calls: ConversationView["calls"],
+  options: ToThreadMessagesOptions,
 ): ThreadMessageLike => {
   const custom: Record<string, unknown> = { ...message.metadata };
   if (message.role === "user") {
@@ -336,14 +382,14 @@ const toThreadMessage = (
       metadata: { custom },
     };
   }
-  const status = messageStatusOf(message, calls);
+  const status = messageStatusOf(message, calls, options);
   if (message.status.type === "complete" && message.status.noReply) {
     custom.noReply = true;
   }
   return {
     id: message.id,
     role: message.role,
-    content: toAssistantThreadParts(message, status, calls),
+    content: toAssistantThreadParts(message, status, calls, options),
     status,
     metadata: { custom },
   };
@@ -361,6 +407,7 @@ const cache = new WeakMap<
   ConversationMessage,
   {
     calls: readonly (ConversationCall | undefined)[];
+    options: ToThreadMessagesOptions;
     result: ThreadMessageLike;
   }
 >();
@@ -368,20 +415,26 @@ const cache = new WeakMap<
 /**
  * Brunch's view as assistant-ui's messages, every status set here, since the
  * runtime otherwise guesses one from `isRunning`. A message is converted again
- * only when it or one of its calls' entries changes.
+ * only when it, one of its calls' entries or an option changes; keep each
+ * option's identity stable.
  */
-export const toThreadMessages = (view: ConversationView): ThreadMessageLike[] =>
+export const toThreadMessages = (
+  view: ConversationView,
+  options: ToThreadMessagesOptions = noOptions,
+): ThreadMessageLike[] =>
   view.messages.map((message) => {
     const callsOfMessage = callsOf(message, view.calls);
     const cached = cache.get(message);
     if (
       cached !== undefined &&
+      cached.options.hiddenToolNames === options.hiddenToolNames &&
+      cached.options.awaitsPerson === options.awaitsPerson &&
       cached.calls.length === callsOfMessage.length &&
       cached.calls.every((call, index) => call === callsOfMessage[index])
     ) {
       return cached.result;
     }
-    const result = toThreadMessage(message, view.calls);
-    cache.set(message, { calls: callsOfMessage, result });
+    const result = toThreadMessage(message, view.calls, options);
+    cache.set(message, { calls: callsOfMessage, options, result });
     return result;
   });

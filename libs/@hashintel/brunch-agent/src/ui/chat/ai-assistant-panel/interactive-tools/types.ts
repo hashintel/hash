@@ -1,4 +1,7 @@
-import type { PetrinautAiInteractiveToolWidgetProps } from "../../ai-interactive-tool";
+import type {
+  InteractiveToolCallFacts,
+  PetrinautAiInteractiveToolWidgetProps,
+} from "../../ai-interactive-tool";
 import type { ComponentType } from "react";
 
 /**
@@ -10,9 +13,8 @@ export type InteractiveToolWidgetProps<Input, Output> =
   PetrinautAiInteractiveToolWidgetProps<Input, Output>;
 
 /** A tool call as the interactive-tool registry sees it. */
-export type InteractiveToolCall = {
+export type InteractiveToolCall = InteractiveToolCallFacts & {
   toolName: string;
-  toolCallId: string;
   input: unknown;
 };
 
@@ -32,7 +34,7 @@ export type InteractiveToolDefinition<Input = unknown, Output = unknown> = {
    * input shape (e.g. `applyAutoLayout` is interactive only when
    * `askUserFirst: true`).
    */
-  shouldHandle: (input: unknown, call: { toolCallId: string }) => boolean;
+  shouldHandle: (input: unknown, call: InteractiveToolCallFacts) => boolean;
   /** Parse the raw input into the widget's typed input. */
   parseInput: (raw: unknown) => Input;
   /** Parse the widget's output before submitting it to the AI SDK. */

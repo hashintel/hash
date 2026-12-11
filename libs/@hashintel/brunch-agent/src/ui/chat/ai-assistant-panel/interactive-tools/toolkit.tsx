@@ -1,0 +1,159 @@
+import {
+  useToolArgsStatus,
+  type AddToolResultOptions,
+  type ToolCallMessagePartProps,
+  type ToolDefinition,
+  type Toolkit,
+} from "@assistant-ui/react";
+import { createContext, use, useMemo, useRef } from "react";
+
+import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-tool";
+import { ToolCallRow } from "../ai-assistant-contents/tool-call-row";
+import { getInteractiveTool, interactiveTools } from "./registry";
+
+import type { PetrinautAiInteractiveTool } from "../../ai-interactive-tool";
+import type { OnInteractiveToolSubmit } from "../ai-assistant-contents/tool-call-words";
+
+const noHostTools: readonly PetrinautAiInteractiveTool[] = [];
+
+/** The host's interactive tools, read by their calls' toolkit entries as they draw. */
+export const InteractiveToolsContext =
+  createContext<readonly PetrinautAiInteractiveTool[]>(noHostTools);
+
+/**
+ * A call of an interactive tool: its host's component while the call is one
+ * the tool handles and the person can still answer, else the ordinary row.
+ */
+const InteractiveToolCall = (
+  part: ToolCallMessagePartProps<Record<string, unknown>, unknown>,
+) => {
+  const hostTools = use(InteractiveToolsContext);
+  const { argsStatus } = useToolArgsStatus();
+  const { toolName, toolCallId, args, result, status, isError } = part;
+  const unanswerable =
+    isError === true || (result === undefined && status.type === "incomplete");
+  const definition =
+    argsStatus === "complete" && !unanswerable
+      ? getInteractiveTool(
+          { toolName, toolCallId, input: args, approval: part.approval },
+          hostTools,
+        )
+      : undefined;
+  if (definition === undefined) {
+    return <ToolCallRow {...part} />;
+  }
+  const { Widget } = definition;
+  return (
+    <div data-tool-call-id={toolCallId}>
+      <Widget
+        args={definition.parseInput(args)}
+        result={
+          result === undefined ? undefined : definition.parseOutput(result)
+        }
+        status={status}
+        addResult={part.addResult}
+        toolCallId={toolCallId}
+        approval={part.approval}
+        respondToApproval={part.respondToApproval}
+      />
+    </div>
+  );
+};
+
+/**
+ * An interactive tool as a toolkit entry. It only draws its calls: Brunch's
+ * server and the host run the tool, so the entry describes nothing to a model.
+ * A card stands on its own in the reply; a work tool draws in its call's
+ * place inside the work fold.
+ */
+export const toolkitEntryOf = ({
+  placement,
+}: {
+  placement?: "work" | "card";
+}): ToolDefinition => ({
+  type: "backend",
+  render: InteractiveToolCall,
+  ...(placement === "card" ? { display: "standalone" as const } : {}),
+});
+
+/**
+ * The toolkit for the host's interactive tools and the chat's own. Its
+ * identity follows the tools' names and placements, since a new toolkit
+ * registers every entry again; the entries read the current definitions as
+ * they draw.
+ */
+export const useInteractiveToolkit = (
+  hostTools: readonly PetrinautAiInteractiveTool[],
+  entries: Toolkit = {},
+): Toolkit => {
+  const placements = [
+    ...Object.values(interactiveTools).map(({ toolName, placement }) => ({
+      toolName,
+      placement,
+    })),
+    ...hostTools.map((tool) => {
+      const { toolName, placement } =
+        getPetrinautAiInteractiveToolDefinition(tool);
+      return { toolName, placement };
+    }),
+  ];
+  const key = JSON.stringify(placements);
+  return useMemo(
+    () => ({
+      ...Object.fromEntries(
+        (JSON.parse(key) as typeof placements).map(
+          ({ toolName, placement }) => [
+            toolName,
+            toolkitEntryOf({ placement }),
+          ],
+        ),
+      ),
+      ...entries,
+    }),
+    [key, entries],
+  );
+};
+
+/** The output parser of the interactive tool with this name, if there is one. */
+const parseOutputOf = (
+  toolName: string,
+  hostTools: readonly PetrinautAiInteractiveTool[],
+) => {
+  const builtIn = interactiveTools[toolName];
+  if (builtIn !== undefined) return builtIn.parseOutput;
+  const hostTool = hostTools.find((tool) => tool.toolName === toolName);
+  return hostTool === undefined
+    ? undefined
+    : getPetrinautAiInteractiveToolDefinition(hostTool).parseOutput;
+};
+
+/**
+ * Takes a result a tool's component adds and submits it once, validated by
+ * the tool's output parser: an answer to a call already answered, or one
+ * still being submitted, is ignored. A call is one call id in one message,
+ * since a later turn may issue its own call under an id used before. A
+ * submission the host rejects can be made again.
+ */
+export const useInteractiveToolResults = (
+  hostTools: readonly PetrinautAiInteractiveTool[],
+  submit: OnInteractiveToolSubmit | undefined,
+) => {
+  const answered = useRef(new Set<string>());
+  return async ({
+    messageId,
+    toolCallId,
+    toolName,
+    result,
+  }: AddToolResultOptions) => {
+    const call = JSON.stringify([messageId, toolCallId]);
+    if (submit === undefined || answered.current.has(call)) return;
+    const output = parseOutputOf(toolName, hostTools)?.(result) ?? result;
+    answered.current.add(call);
+    try {
+      await submit({ toolCallId, toolName, output });
+    } catch (error) {
+      answered.current.delete(call);
+      throw error;
+    }
+  };
+};

@@ -8,8 +8,10 @@ import {
   ThreadPrimitive,
   useAui,
   useAuiState,
+  type AssistantState,
+  type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
-import { use, useEffect } from "react";
+import { use, useEffect, type ReactNode } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -35,18 +37,10 @@ import {
   isPlaceholder,
   isStopped,
   replyEndedSinceLastSend,
-  tailStatusOf,
 } from "./thread-rules";
-import {
-  ThreadSettingsContext,
-  ToolStatusLabelContext,
-} from "./thread-settings";
+import { ThreadSettingsContext } from "./thread-settings";
+import { ReasoningGroup, ReasoningText, ToolGroup, WorkFold } from "./work";
 import { ThreadWorkingRow } from "./work-status";
-
-import type {
-  AssistantState,
-  ThreadAssistantMessagePart,
-} from "@assistant-ui/react";
 
 /**
  * A system note: the thread's own plain note with its text, or the host's
@@ -144,87 +138,88 @@ const AnswerText = () => {
   );
 };
 
-/**
- * A reply's parts, inside the answer's frame once the reply has text. Its
- * calls and reasoning draw nothing here, so all its text shares one frame.
- */
-const ReplyAnswer = ({
+/** One run of a reply's text, framed as an answer where it was written. */
+const AnswerFrame = ({
+  group,
   children,
-}: Pick<MessagePrimitive.GroupedParts.RenderInfo, "children">) => {
-  const hasText = useAuiState((state) =>
-    state.message.parts.some((part) => part.type === "text"),
-  );
+}: {
+  group: MessagePrimitive.GroupedParts.GroupPart;
+  children: ReactNode;
+}) => {
   const active = useAuiState((state) => isActive(state.message.status));
-  const streaming = useAuiState((state) =>
-    state.message.parts.some(
-      (part) => part.type === "text" && part.status.type === "running",
-    ),
-  );
-  return hasText ? (
+  return (
     <div
       className={answerStyle}
       data-answer="brunch"
       data-active={active || undefined}
-      data-streaming={streaming || undefined}
+      data-streaming={group.status.type === "running" || undefined}
     >
       {children}
     </div>
-  ) : (
-    children
   );
 };
 
-/** Stands where a reply's first part will appear, while it runs with none. */
+/**
+ * Says the reply is working while it runs with no visible part running: before
+ * its first part, between steps, and under an answer while a hidden tool runs.
+ * A running fold says so itself in its header.
+ */
 const ReplyIndicator = () => {
   const { workingLabel } = use(ThreadSettingsContext);
-  return <ThreadWorkingRow label={workingLabel} />;
+  const idle = useAuiState((state) =>
+    state.message.parts.every((part) => part.status.type !== "running"),
+  );
+  return idle ? <ThreadWorkingRow label={workingLabel} /> : null;
 };
 
-const inReply = ["group-reply"] as const;
+const ToolCall = (part: ToolCallMessagePartProps) => {
+  const { ToolFallback } = use(ThreadSettingsContext);
+  return ToolFallback === undefined ? null : <ToolFallback {...part} />;
+};
 
-/** Every kind of part a reply holds goes in its one group. */
+/**
+ * A reply's reasoning and tool calls gather into work folds, each holding its
+ * reasoning and its calls; its text sits between them where it was written. A
+ * standalone tool, such as a card, stands outside any group.
+ */
 const replyGroups = groupPartByType({
-  text: inReply,
-  reasoning: inReply,
-  "tool-call": inReply,
-  source: inReply,
-  file: inReply,
-  image: inReply,
-  data: inReply,
-  "generative-ui": inReply,
-} satisfies Record<ThreadAssistantMessagePart["type"], typeof inReply>);
+  reasoning: ["group-work", "group-reasoning"],
+  "tool-call": ["group-work", "group-tool"],
+  "standalone-tool-call": [],
+  text: ["group-answer"],
+});
+
+type ReplyGroupKey =
+  | "group-work"
+  | "group-reasoning"
+  | "group-tool"
+  | "group-answer";
 
 const renderReplyPart = ({
   part,
   children,
-}: MessagePrimitive.GroupedParts.RenderInfo<(typeof inReply)[number]>) => {
+}: MessagePrimitive.GroupedParts.RenderInfo<ReplyGroupKey>) => {
   switch (part.type) {
-    case "group-reply":
-      return <ReplyAnswer>{children}</ReplyAnswer>;
+    case "group-work":
+      return <WorkFold group={part}>{children}</WorkFold>;
+    case "group-reasoning":
+      return <ReasoningGroup group={part}>{children}</ReasoningGroup>;
+    case "group-tool":
+      return <ToolGroup group={part}>{children}</ToolGroup>;
+    case "group-answer":
+      return <AnswerFrame group={part}>{children}</AnswerFrame>;
     case "text":
       return <AnswerText />;
+    case "reasoning":
+      return <ReasoningText />;
+    case "tool-call":
+      return part.toolUI ?? <ToolCall {...part} />;
     case "indicator":
       return <ReplyIndicator />;
     default:
-      // The host's pieces draw a reply's reasoning, calls and data; an empty
-      // fragment keeps a component the runtime has for one from drawing it again.
-      return <></>;
+      // Its registered UI, when the runtime has one; otherwise nothing.
+      return null;
   }
-};
-
-/** Under an answer whose text is finished while its turn runs on: what still runs. */
-const AnswerTailStatus = () => {
-  const { workingLabel } = use(ThreadSettingsContext);
-  const toolStatusLabel = use(ToolStatusLabelContext);
-  const label = useAuiState((state) => {
-    const tail = tailStatusOf(state.message.content, state.message.status);
-    if (tail === undefined) return undefined;
-    return (
-      (tail === "working" ? undefined : toolStatusLabel?.(tail.toolName)) ??
-      workingLabel
-    );
-  });
-  return label === undefined ? null : <ThreadWorkingRow label={label} tail />;
 };
 
 /**
@@ -337,7 +332,7 @@ const AssistantMessage = () => {
         data-voice-origin={voice || undefined}
       >
         {hostPiece("before-answer")}
-        <MessagePrimitive.GroupedParts groupBy={replyGroups} indicator="empty">
+        <MessagePrimitive.GroupedParts groupBy={replyGroups} indicator="always">
           {renderReplyPart}
         </MessagePrimitive.GroupedParts>
         {hostPiece("after-answer")}
@@ -350,7 +345,6 @@ const AssistantMessage = () => {
             <ErrorPrimitive.Message>Response failed</ErrorPrimitive.Message>
           </ErrorPrimitive.Root>
         </MessagePrimitive.Error>
-        <AnswerTailStatus />
         <AuiIf condition={(state) => answerFinished(state.message.content)}>
           <AnswerActions />
         </AuiIf>

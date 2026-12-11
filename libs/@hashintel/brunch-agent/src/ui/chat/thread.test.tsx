@@ -666,7 +666,7 @@ describe("Thread", () => {
     ).toBe("after-user-text");
   });
 
-  test("draws a reply's text, calls and later text in one answer, in part order", () => {
+  test("draws each run of a reply's text as an answer of its own, with its work between them", () => {
     const { container } = mount(
       viewOf([
         user("u1", "Go"),
@@ -686,12 +686,18 @@ describe("Thread", () => {
       ]),
       { HostPiece: NamedPiece },
     );
-    const answers = container.querySelectorAll('[data-answer="brunch"]');
-    expect(answers).toHaveLength(1);
-    expect(answers[0]?.textContent).toBe("Reading the net.Two exits.");
+    // In document order: each answer, and the work fold between them.
+    const drawn = container.querySelectorAll(
+      '[data-answer="brunch"], [data-work-status]',
+    );
+    expect(
+      [...drawn].map((element) =>
+        element.hasAttribute("data-answer") ? element.textContent : "work",
+      ),
+    ).toEqual(["Reading the net.", "work", "Two exits."]);
   });
 
-  test("leaves a reply's calls and data parts to the host even when the runtime has their components", () => {
+  test("draws a reply's calls and data parts through the components the runtime has for them", () => {
     const ToolBlock = () => <div data-registered="tool">registered tool</div>;
     const DataBlock = () => <div data-registered="data">registered data</div>;
     const { source } = settableSource(
@@ -725,7 +731,10 @@ describe("Thread", () => {
         <Thread />
       </ConversationRuntimeProvider>,
     );
-    expect(container.querySelector("[data-registered]")).toBeNull();
+    expect(
+      container.querySelector("[data-work-details] [data-registered=tool]"),
+    ).not.toBeNull();
+    expect(container.querySelector("[data-registered=data]")).not.toBeNull();
     expect(container.querySelector('[data-answer="brunch"]')?.textContent).toBe(
       "Two exits.",
     );
@@ -741,7 +750,7 @@ describe("Thread", () => {
     ).toBe("before-answer active");
   });
 
-  test("draws nothing in the host's places without a host piece", () => {
+  test("draws a reply's reasoning in its work fold, and nothing in the host's places, without a host piece", () => {
     const { container } = mount(
       viewOf([
         user("u1", "Go"),
@@ -755,7 +764,10 @@ describe("Thread", () => {
       container.querySelector('[data-role="assistant"]'),
       "assistant message",
     );
-    expect(reply.textContent).not.toContain("Thinking it over");
+    expect(reply.querySelector("[data-piece]")).toBeNull();
+    expect(reply.querySelector("[data-work-details]")?.textContent).toContain(
+      "Thinking it over",
+    );
     expect(reply.querySelector('[data-answer="brunch"]')).not.toBeNull();
   });
 
@@ -981,10 +993,21 @@ describe("Thread", () => {
     } as const satisfies ConversationMessage["parts"][number];
     const toolStatusLabel = (toolName: string) =>
       toolName === "ledger_commit" ? "Record in the Ledger" : undefined;
-    const tailStatus = () =>
-      screen
-        .getByTestId("ai-transcript")
-        .querySelector("[data-answer-tail] [role=status]");
+    /**
+     * The one element that says the reply is working: a running work fold's
+     * header, or the indicator under the answer.
+     */
+    const tailStatus = () => {
+      const transcript = screen.getByTestId("ai-transcript");
+      const statuses = [
+        ...transcript.querySelectorAll(
+          '[data-work-status="streaming"] [data-label]',
+        ),
+        ...transcript.querySelectorAll("[role=status]"),
+      ];
+      expect(statuses.length).toBeLessThanOrEqual(1);
+      return statuses[0] ?? null;
+    };
     const onTail = (parts: ConversationMessage["parts"]) =>
       viewOf([user("u1", "Go"), assistant("a1", running, parts)], true);
 
@@ -1108,10 +1131,10 @@ describe("Thread", () => {
       expect(screen.queryByRole("button", { name: "Copy answer" })).toBeNull();
       expect(tailStatus()).toBeNull();
       expect(
-        container
-          .querySelector('[data-answer="brunch"]')
-          ?.hasAttribute("data-streaming"),
-      ).toBe(true);
+        [...container.querySelectorAll('[data-answer="brunch"]')].map(
+          (answer) => answer.hasAttribute("data-streaming"),
+        ),
+      ).toEqual([false, true]);
       setView(
         onTail([
           answerPart,
@@ -1156,7 +1179,10 @@ describe("Thread", () => {
       observe();
       expect(entrance).toEqual(["true", "true", "true"]);
       expect(bubble()).toBe(first);
-      expect(bubble()?.hasAttribute("data-streaming")).toBe(true);
+      // The later text is an answer of its own, after the call between them.
+      const later = container.querySelectorAll('[data-answer="brunch"]')[1];
+      expect(later?.getAttribute("data-active")).toBe("true");
+      expect(later?.hasAttribute("data-streaming")).toBe(true);
       setView(
         viewOf([
           user("u1", "Go"),

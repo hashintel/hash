@@ -7,8 +7,10 @@ import {
 import {
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -28,18 +30,25 @@ import {
 } from "./ai-assistant-contents/brunch-transcript";
 import { ChatTabMark } from "./ai-assistant-contents/chat-tab-mark";
 import { ComposerSelection } from "./ai-assistant-contents/composer-selection";
+import {
+  ExperimentCardsContext,
+  type AiExperimentState,
+} from "./ai-assistant-contents/experiment-card";
 import { aiFooterMinHeight } from "./ai-assistant-contents/footer-height";
-import { isHiddenTranscriptTool } from "./ai-assistant-contents/get-message-render-items";
 import { HorizontalTabsHeader } from "./ai-assistant-contents/horizontal-tabs-container";
 import { errorNotification } from "./ai-assistant-contents/shared/error-notification";
+import {
+  ToolCallRow,
+  ToolCallRowSettingsContext,
+} from "./ai-assistant-contents/tool-call-row";
 import { useAiAssistantEditorApi } from "./editor-api";
 import { getInteractiveTool } from "./interactive-tools/registry";
+import { InteractiveToolsContext } from "./interactive-tools/toolkit";
 
 import type { PetrinautAiInputMode } from "../ai-assistant-composer-control";
 import type { PetrinautAiInteractiveTool } from "../ai-interactive-tool";
 import type { PetrinautAiAssistant } from "../petrinaut";
-import type { AiExperimentState } from "./ai-assistant-contents/experiment-card";
-import type { OnInteractiveToolSubmit } from "./ai-assistant-contents/tool-list";
+import type { OnInteractiveToolSubmit } from "./ai-assistant-contents/tool-call-words";
 import type { AiToolTarget } from "./tool-summaries";
 import type { PetrinautAiMessage } from "./types";
 
@@ -61,7 +70,6 @@ export type AiAssistantContentsProps = {
   primaryLabel?: string;
   resolveToolPresentation?: PetrinautAiAssistant["resolveToolPresentation"];
   renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
-  hiddenToolNames?: ReadonlySet<string>;
   workingLabel?: string;
   /** Goes up each time this page's person sends; see `ThreadProps`. */
   sendCount?: number;
@@ -77,7 +85,6 @@ export type AiAssistantContentsProps = {
   isOpen?: boolean;
   messages: PetrinautAiMessage[];
   onClearMessages?: () => void;
-  onInteractiveToolSubmit?: OnInteractiveToolSubmit;
   onSelectToolTarget?: (target: AiToolTarget) => void;
   /** Sends the answers to Brunch's questions as the next message. */
   onSendAnswer?: (answer: string) => void;
@@ -217,25 +224,21 @@ const DockedComposer = ({
 };
 
 /**
- * The pending title of a tool the transcript shows, for the status under a
- * finished answer; nothing for a tool it hides, so the thread says it is
- * working instead.
+ * The pending title of a running tool, for the header of the work fold it
+ * runs in. The thread holds no call of a tool the chat hides.
  */
 const toolStatusLabelOf =
   (
     resolveToolPresentation: AiAssistantContentsProps["resolveToolPresentation"],
-    hiddenToolNames: AiAssistantContentsProps["hiddenToolNames"],
   ) =>
   (toolName: string) =>
-    isHiddenTranscriptTool(toolName, hiddenToolNames)
-      ? undefined
-      : resolveToolPresentation?.({
-          toolName,
-          state: "pending",
-          input: undefined,
-          output: undefined,
-          error: undefined,
-        })?.title;
+    resolveToolPresentation?.({
+      toolName,
+      state: "pending",
+      input: undefined,
+      output: undefined,
+      error: undefined,
+    })?.title;
 
 export const getTranscriptLabel = (
   primaryLabel: string | undefined,
@@ -259,11 +262,9 @@ export const AiAssistantContents = ({
   isOpen = true,
   hostAttentionCount = 0,
   hostTabSelected: controlledHostTabSelected,
-  hiddenToolNames,
   messages,
   onClearMessages,
   onHostTabSelectedChange,
-  onInteractiveToolSubmit,
   onSelectToolTarget,
   onSendAnswer,
   primaryLabel,
@@ -276,6 +277,22 @@ export const AiAssistantContents = ({
   sendCount,
   workingLabel,
 }: AiAssistantContentsProps) => {
+  // A row or card calls the host's handler only when the person acts, so it
+  // reads the latest one then, and a new handler draws no finished row again.
+  const actions = useRef({ onSelectToolTarget, onCancelExperiment });
+  useLayoutEffect(() => {
+    actions.current = { onSelectToolTarget, onCancelExperiment };
+  });
+  const selectToolTarget = useCallback(
+    (target: AiToolTarget) => actions.current.onSelectToolTarget?.(target),
+    [],
+  );
+  const cancelExperiment = useCallback(
+    (toolCallId: string) => actions.current.onCancelExperiment?.(toolCallId),
+    [],
+  );
+  const selectsToolTarget = onSelectToolTarget !== undefined;
+  const cancelsExperiment = onCancelExperiment !== undefined;
   const panelId = useId();
   const aiTabId = `${panelId}-ai`;
   const hostTabId = `${panelId}-host`;
@@ -419,37 +436,48 @@ export const AiAssistantContents = ({
         <div ref={contentRef} className={contentStyle}>
           <BrunchTranscriptHost
             messages={messages}
-            interactiveTools={interactiveTools}
-            resolveToolPresentation={resolveToolPresentation}
-            hiddenToolNames={hiddenToolNames}
-            experimentStates={experimentStates}
             renderSystemMessage={renderSystemMessage}
-            offersExperimentCancel={onCancelExperiment !== undefined}
-            handlers={{
-              onInteractiveToolSubmit,
-              onSelectToolTarget,
-              onCancelExperiment,
-            }}
           >
-            <Thread
-              id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
-              role={additionalTab ? "tabpanel" : undefined}
-              aria-labelledby={additionalTab ? `tab-${aiTabId}` : undefined}
-              hidden={showingHostTab}
-              className={panelContentStyle({ visible: !showingHostTab })}
-              HostPiece={BrunchTranscriptPiece}
-              toolStatusLabel={toolStatusLabelOf(
-                resolveToolPresentation,
-                hiddenToolNames,
-              )}
-              workingLabel={workingLabel}
-              sendCount={sendCount}
-              onCopyError={() =>
-                notifications.add(
-                  errorNotification("Could not copy the answer"),
-                )
-              }
-            />
+            <InteractiveToolsContext value={interactiveTools}>
+              <ToolCallRowSettingsContext
+                value={{
+                  resolveToolPresentation,
+                  onSelectToolTarget: selectsToolTarget
+                    ? selectToolTarget
+                    : undefined,
+                }}
+              >
+                <ExperimentCardsContext
+                  value={{
+                    states: experimentStates,
+                    onCancel: cancelsExperiment ? cancelExperiment : undefined,
+                    onSelectToolTarget: selectsToolTarget
+                      ? selectToolTarget
+                      : undefined,
+                  }}
+                >
+                  <Thread
+                    id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
+                    role={additionalTab ? "tabpanel" : undefined}
+                    aria-labelledby={
+                      additionalTab ? `tab-${aiTabId}` : undefined
+                    }
+                    hidden={showingHostTab}
+                    className={panelContentStyle({ visible: !showingHostTab })}
+                    HostPiece={BrunchTranscriptPiece}
+                    ToolFallback={ToolCallRow}
+                    toolStatusLabel={toolStatusLabelOf(resolveToolPresentation)}
+                    workingLabel={workingLabel}
+                    sendCount={sendCount}
+                    onCopyError={() =>
+                      notifications.add(
+                        errorNotification("Could not copy the answer"),
+                      )
+                    }
+                  />
+                </ExperimentCardsContext>
+              </ToolCallRowSettingsContext>
+            </InteractiveToolsContext>
           </BrunchTranscriptHost>
 
           {additionalTab && (

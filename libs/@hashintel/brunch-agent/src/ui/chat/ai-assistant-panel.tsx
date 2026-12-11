@@ -29,6 +29,7 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { useBrunchThreadRuntime } from "./ai-assistant-panel/brunch-thread-runtime";
 import {
   AiAssistantEditorApiContext,
   type AiAssistantEditorApi,
@@ -41,6 +42,7 @@ import { LocalToolCallAuthorityContext } from "./local-tool-call-authority";
 import { suggestionOf } from "./prompt-chips";
 import { VoiceSessionProvider } from "./voice-session/provider";
 
+import type { PetrinautAiInteractiveTool } from "./ai-interactive-tool";
 import type { PetrinautAiAssistant } from "./petrinaut";
 
 export type {
@@ -60,6 +62,8 @@ export {
   getVoiceToolCallIds,
   safelyAddToolOutput,
 } from "./ai-assistant-panel/use-panel-conversation";
+
+const noInteractiveTools: readonly PetrinautAiInteractiveTool[] = [];
 
 interface AiAssistantPanelProps {
   aiAssistant: PetrinautAiAssistant;
@@ -225,8 +229,8 @@ const ConversationAiAssistantPanel = ({
     [promptChips],
   );
 
-  // The transcript draws a finished message again when this set changes, so
-  // it changes only with the tools: not on a keystroke or a streamed chunk.
+  // The thread converts a finished message again when this set changes, so it
+  // changes only with the tools: not on a keystroke or a streamed chunk.
   const { automaticTools } = aiAssistant;
   const hiddenAutomaticToolNames = useMemo(
     () =>
@@ -237,6 +241,11 @@ const ConversationAiAssistantPanel = ({
       ),
     [automaticTools],
   );
+  const threadRuntime = useBrunchThreadRuntime({
+    interactiveTools: aiAssistant.interactiveTools ?? noInteractiveTools,
+    hiddenToolNames: hiddenAutomaticToolNames,
+    onInteractiveToolSubmit: panel.onInteractiveToolSubmit,
+  });
 
   // The composer's Send and Stop, a prompt chip and Retry go through the
   // conversation runtime; every other send goes to the controller directly.
@@ -261,11 +270,9 @@ const ConversationAiAssistantPanel = ({
       isOpen={isAiAssistantOpen}
       hostAttentionCount={hostAttentionCount}
       hostTabSelected={hostTabSelected}
-      hiddenToolNames={hiddenAutomaticToolNames}
       messages={panel.displayMessages}
       renderSystemMessage={aiAssistant.renderSystemMessage}
       onClearMessages={panel.onClearMessages}
-      onInteractiveToolSubmit={panel.onInteractiveToolSubmit}
       onHostTabSelectedChange={setHostTabSelected}
       onSelectToolTarget={revealInEditor}
       onSendAnswer={(answer) => {
@@ -294,6 +301,7 @@ const ConversationAiAssistantPanel = ({
           panel.submitUserText(text, "message", true);
         }}
         suggestions={suggestions}
+        {...threadRuntime}
       >
         <ComposerHandleBinder ref={composerHandleRef} />
         {contents}

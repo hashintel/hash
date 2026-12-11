@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { answerFinished, answersOf, tailStatusOf } from "./thread-rules";
+import { answerFinished, answersOf } from "./thread-rules";
 
 import type {
   MessageStatus,
@@ -50,37 +50,30 @@ const stopped: MessageStatus = { type: "incomplete", reason: "cancelled" };
 const failed: MessageStatus = { type: "incomplete", reason: "error" };
 const settled: MessageStatus = { type: "complete", reason: "stop" };
 
-/**
- * Each case: the message's status and parts, then the status under the
- * answer and whether "Copy answer" shows.
- */
+/** Each case: the message's status and parts, then whether "Copy answer" shows. */
 const cases: readonly [
   name: string,
   status: MessageStatus,
   content: Content,
-  tail: ReturnType<typeof tailStatusOf>,
   copy: boolean,
 ][] = [
-  ["text still streaming", running, [text("running")], undefined, false],
+  ["text still streaming", running, [text("running")], false],
   [
     "text finished and nothing running yet (a step boundary)",
     running,
     [text("complete")],
-    "working",
     true,
   ],
   [
     "text finished and the Ledger commit writing its input",
     running,
     [text("complete"), tool("ledger_commit")],
-    { toolName: "ledger_commit" },
     true,
   ],
   [
     "text finished and another tool running",
     running,
     [text("complete"), tool("read_net")],
-    { toolName: "read_net" },
     true,
   ],
   [
@@ -88,7 +81,6 @@ const cases: readonly [
     "text finished, then a tool the transcript hides with no result",
     running,
     [text("complete"), tool("offer_answers")],
-    { toolName: "offer_answers" },
     true,
   ],
   [
@@ -99,7 +91,6 @@ const cases: readonly [
       tool("offer_answers", undefined, "t1"),
       tool("ledger_commit", undefined, "t2"),
     ],
-    { toolName: "ledger_commit" },
     true,
   ],
   [
@@ -110,58 +101,45 @@ const cases: readonly [
       tool("ledger_commit", undefined, "t1"),
       tool("read_net", { ok: true }, "t2"),
     ],
-    { toolName: "ledger_commit" },
     true,
   ],
   [
     "text finished and its tool settled, the next step not begun",
     running,
     [text("complete"), tool("read_net", { ok: true })],
-    "working",
     true,
   ],
   [
     "a tool before the text doesn't count",
     running,
     [tool("read_net"), text("complete")],
-    "working",
     true,
   ],
   [
     "a later text part streaming after a tool",
     running,
     [text("complete"), tool("read_net", { ok: true }), text("running")],
-    undefined,
     false,
   ],
-  [
-    "a reply with no text",
-    running,
-    [reasoning, tool("read_net")],
-    undefined,
-    false,
-  ],
+  ["a reply with no text", running, [reasoning, tool("read_net")], false],
   [
     "a call awaiting consent after the text",
     awaitingConsent,
     [text("complete"), tool("save_net")],
-    undefined,
     true,
   ],
-  ["stopped", stopped, [text("complete")], undefined, true],
-  ["failed", failed, [text("complete")], undefined, true],
+  ["stopped", stopped, [text("complete")], true],
+  ["failed", failed, [text("complete")], true],
   [
     "settled",
     settled,
     [text("complete"), tool("ledger_commit", { ok: true })],
-    undefined,
     true,
   ],
 ];
 
-describe("the status under a finished answer while the turn runs", () => {
-  test.each(cases)("%s", (_name, status, content, tail, copy) => {
-    expect(tailStatusOf(content, status)).toEqual(tail);
+describe("Copy under a finished answer while the turn runs", () => {
+  test.each(cases)("%s", (_name, _status, content, copy) => {
     expect(answerFinished(content)).toBe(copy);
   });
 
@@ -170,7 +148,6 @@ describe("the status under a finished answer while the turn runs", () => {
       { type: "text", text: "  ", status: { type: "complete" } },
     ];
     expect(answerFinished(blank)).toBe(false);
-    expect(tailStatusOf(blank, running)).toBeUndefined();
   });
 });
 

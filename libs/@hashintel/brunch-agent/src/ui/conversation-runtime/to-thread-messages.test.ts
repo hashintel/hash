@@ -759,6 +759,122 @@ describe("approvals", () => {
   });
 });
 
+describe("calls the host hides", () => {
+  const hidden = new Set(["layout_net"]);
+  const message = assistant({ type: "running" }, [
+    { type: "text", text: "Laid out.", state: "done" },
+    {
+      type: "dynamic-tool",
+      toolName: "layout_net",
+      toolCallId: "h1",
+      state: "input-available",
+      input: {},
+    },
+    { ...toolPart, toolCallId: "t2" },
+  ]);
+
+  test("are left out of the thread, so nothing draws or counts them", () => {
+    const [converted] = toThreadMessages(viewOf([message]), {
+      hiddenToolNames: hidden,
+    });
+    const parts = Array.isArray(converted?.content) ? converted.content : [];
+    expect(
+      parts.map((part) =>
+        part.type === "tool-call" ? part.toolCallId : part.type,
+      ),
+    ).toEqual(["text", "t2"]);
+  });
+
+  test("are converted again when the hidden set changes", () => {
+    const view = viewOf([message]);
+    const [first] = toThreadMessages(view, { hiddenToolNames: hidden });
+    expect(toThreadMessages(view, { hiddenToolNames: hidden })[0]).toBe(first);
+    const [shown] = toThreadMessages(view);
+    expect(shown?.content).toHaveLength(3);
+  });
+});
+
+describe("a call awaiting the person's answer in the host", () => {
+  const decision = {
+    type: "dynamic-tool",
+    toolName: "decide",
+    toolCallId: "d1",
+    state: "input-available",
+    input: { question: "Apply?" },
+  } as const satisfies ConversationAssistantMessage["parts"][number];
+  const awaitsPerson = ({ toolName }: { toolName: string }) =>
+    toolName === "decide";
+
+  test.each([
+    ["running", { type: "running" }],
+    ["finished", { type: "complete" }],
+  ] as const)(
+    "makes a %s message require action until it has a result",
+    (_name, status) => {
+      expect(
+        toThreadMessages(viewOf([assistant(status, [decision])]), {
+          awaitsPerson,
+        })[0]?.status,
+      ).toEqual({ type: "requires-action", reason: "tool-calls" });
+      expect(
+        toThreadMessages(
+          viewOf([
+            assistant(status, [
+              { ...decision, state: "output-available", output: {} },
+            ]),
+          ]),
+          { awaitsPerson },
+        )[0]?.status?.type,
+      ).not.toBe("requires-action");
+    },
+  );
+
+  test("leaves a stopped or failed message as it ended", () => {
+    for (const reason of ["cancelled", "error"] as const) {
+      expect(
+        toThreadMessages(
+          viewOf([assistant({ type: "incomplete", reason }, [decision])]),
+          { awaitsPerson },
+        )[0]?.status,
+      ).toEqual({ type: "incomplete", reason });
+    }
+  });
+
+  test("waits for the call's complete input", () => {
+    expect(
+      toThreadMessages(
+        viewOf([
+          assistant({ type: "running" }, [
+            { ...decision, state: "input-streaming" },
+          ]),
+        ]),
+        { awaitsPerson },
+      )[0]?.status,
+    ).toEqual({ type: "running" });
+  });
+});
+
+describe("reasoning with no text yet", () => {
+  test.each([
+    ["streaming", { type: "running" }],
+    ["done", { type: "complete" }],
+  ] as const)(
+    "is left out while %s, so the thread's indicator says the reply works",
+    (state, status) => {
+      expect(
+        only(
+          viewOf([
+            assistant(status, [
+              { type: "text", text: "Looking.", state: "done" },
+              { type: "reasoning", text: "", state },
+            ]),
+          ]),
+        ).content.map((part) => part.type),
+      ).toEqual(["text"]);
+    },
+  );
+});
+
 describe("reasoning timing", () => {
   const reasoningWith = (petrinaut?: Record<string, number>) =>
     only(

@@ -5,15 +5,7 @@ import {
   hashProcessEditorId,
 } from "../../../../hash/petrinaut-tools";
 import { resolveBrunchToolPresentation } from "../../../tools/brunch-tool-presentation";
-import { toToolRenderItem, type RenderableToolPart } from "./tool-list";
-
-import type { PetrinautAiMessage } from "../types";
-
-const message: PetrinautAiMessage = {
-  id: "turn",
-  role: "assistant",
-  parts: [],
-};
+import { toToolRenderItem, type RenderableToolPart } from "./tool-call-words";
 
 const row = (
   toolName: string,
@@ -22,7 +14,6 @@ const row = (
   output?: unknown,
 ) =>
   toToolRenderItem(
-    message,
     {
       type: "dynamic-tool",
       toolName,
@@ -31,8 +22,7 @@ const row = (
       input,
       output,
     } as RenderableToolPart,
-    [],
-    resolveBrunchToolPresentation,
+    { resolveToolPresentation: resolveBrunchToolPresentation },
   );
 
 const place = {

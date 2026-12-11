@@ -60,6 +60,16 @@ vi.mock("react-markdown", async (importOriginal) => {
 });
 
 const noop = () => {};
+/**
+ * The tool rows and reasoning inside a reply's work folds, apart from the
+ * header, which names a running call too.
+ */
+const inWork = () => {
+  const details = document.querySelector<HTMLElement>("[data-work-details]");
+  if (details === null) throw new Error("Expected a work fold");
+  return within(details);
+};
+
 const expandWork = async () => {
   for (const fold of screen.queryAllByRole("button", {
     name: /^Activity/u,
@@ -563,9 +573,7 @@ describe("AiAssistantContents", () => {
       const { rerender } = render(turn([reasoning, tool]));
       const activity = screen.getByRole("button", { name: "Working…" });
       const tools = screen.getByRole("button", { name: "Running tools" });
-      const thought = screen.getByRole("button", { name: "Thinking" });
       if (!open) {
-        fireEvent.click(thought);
         fireEvent.click(tools);
         fireEvent.click(activity);
       }
@@ -605,7 +613,7 @@ describe("AiAssistantContents", () => {
           );
         });
         await waitFor(() => {
-          for (const disclosure of [activity, tools, thought]) {
+          for (const disclosure of [activity, tools]) {
             expect(disclosure.isConnected).toBe(true);
             expect(disclosure.getAttribute("aria-expanded")).toBe(String(open));
           }
@@ -1486,8 +1494,8 @@ describe("AiAssistantContents", () => {
       outputParser: {
         parse: (raw: unknown) => raw as { answer: string },
       },
-      component: ({ submittedOutput, toolCallId }) => (
-        <span>{`${toolCallId}: ${submittedOutput?.answer}`}</span>
+      component: ({ result, toolCallId }) => (
+        <span>{`${toolCallId}: ${result?.answer}`}</span>
       ),
     });
     const messages = [
@@ -1849,15 +1857,15 @@ describe("AiAssistantContents", () => {
         },
       },
       outputParser: { parse: parseOutput },
-      component: ({ input, state, submit, submittedOutput, toolCallId }) => (
+      component: ({ args, result, addResult, toolCallId }) => (
         <div>
-          <span>{`${toolCallId}:${input.question}:${state}`}</span>
-          {state === "awaiting" ? (
-            <button type="button" onClick={() => submit({ approved: true })}>
+          <span>{`${toolCallId}:${args.question}:${result === undefined ? "awaiting" : "submitted"}`}</span>
+          {result === undefined ? (
+            <button type="button" onClick={() => addResult({ approved: true })}>
               Approve
             </button>
           ) : (
-            <span>{submittedOutput.approved ? "Approved" : "Declined"}</span>
+            <span>{result.approved ? "Approved" : "Declined"}</span>
           )}
         </div>
       ),
@@ -1951,7 +1959,7 @@ describe("AiAssistantContents", () => {
       toolName: "confirmRelease",
       inputParser: { parse: parseInput },
       outputParser: { parse: (raw: unknown) => raw },
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
     const createMessages = (
       state: "input-streaming" | "input-available",
@@ -2012,8 +2020,8 @@ describe("AiAssistantContents", () => {
       toolName: "confirmRelease",
       inputParser: { parse: () => ({ question: "Ship this change?" }) },
       outputParser: { parse: () => ({ approved: true }) },
-      component: ({ submit }) => (
-        <button type="button" onClick={() => submit({ approved: true })}>
+      component: ({ addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: true })}>
           Approve
         </button>
       ),
@@ -2533,7 +2541,7 @@ describe("AiAssistantContents", () => {
     expect(screen.getByText("Created")).not.toBeNull();
     expect(
       screen
-        .getByRole("button", { name: "Activity" })
+        .getByRole("button", { name: "Activity · 4s" })
         .getAttribute("aria-expanded"),
     ).toBe("false");
     await expandWork();
@@ -2875,7 +2883,7 @@ describe("AiAssistantContents", () => {
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
       outputParser: { parse: (raw: unknown) => raw as { answer: string } },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
     const onSubmit = vi.fn();
     render(
@@ -3002,7 +3010,7 @@ describe("AiAssistantContents", () => {
     window.requestAnimationFrame = originalRequestAnimationFrame;
   });
 
-  test("renders a streaming ellipsis for empty streaming reasoning", async () => {
+  test("says a reply is working through the thread's indicator while its reasoning has no text", () => {
     const messages: PetrinautAiMessage[] = [
       {
         id: "assistant-1",
@@ -3027,21 +3035,12 @@ describe("AiAssistantContents", () => {
       />,
     );
 
-    expect(screen.getByTestId("reasoning-loading")).not.toBeNull();
     expect(
-      screen
-        .getByRole("button", { name: /^Thinking/u })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: /^Thinking/u }));
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole("button", { name: /^Thinking/u })
-          .getAttribute("aria-expanded"),
-      ).toBe("false"),
-    );
-    expect(screen.queryByText("Thinking...")).toBeNull();
+      within(screen.getByTestId("ai-transcript")).getByRole("status")
+        .textContent,
+    ).toBe("Working…");
+    expect(screen.queryByRole("button", { name: /^Thinking/u })).toBeNull();
+    expect(document.querySelector("[data-work-details]")).toBeNull();
   });
 
   test("hides completed reasoning when no text was received", () => {
@@ -3321,7 +3320,7 @@ describe("AiAssistantContents", () => {
 
     expect(screen.queryByText("Rendered layout_petrinaut_net")).toBeNull();
     expect(
-      screen.getByText("Rendered read_petrinaut_diagnostics"),
+      inWork().getByText("Rendered read_petrinaut_diagnostics"),
     ).not.toBeNull();
     expect(messages[0]?.parts[0]).toBe(hiddenPart);
   });
@@ -3863,8 +3862,8 @@ describe("AiAssistantContents tool rows", () => {
     );
 
     await revealTools();
-    const preparingOne = screen.getByText("Preparing one").closest("button");
-    const runningTwo = screen.getByText("Running two").closest("button");
+    const preparingOne = inWork().getByText("Preparing one").closest("button");
+    const runningTwo = inWork().getByText("Running two").closest("button");
     expect(preparingOne?.getAttribute("aria-busy")).toBe("true");
     expect(runningTwo?.getAttribute("aria-busy")).toBe("true");
     expect(screen.queryByText(/operations/u)).toBeNull();
@@ -3970,7 +3969,7 @@ describe("AiAssistantContents tool rows", () => {
       },
     ]);
     await revealTools();
-    const pendingRow = screen.getByRole("button", {
+    const pendingRow = inWork().getByRole("button", {
       name: /Updating ledger/u,
     });
     expect(pendingRow.getAttribute("data-tone")).toBe("pending");
@@ -4264,9 +4263,9 @@ describe("interactive ending", () => {
       placement,
       inputParser: { parse: (value: unknown) => value },
       outputParser: { parse: (value: unknown) => value },
-      component: ({ state, submit }) =>
-        state === "awaiting" ? (
-          <button type="button" onClick={() => submit({ approved: true })}>
+      component: ({ result, addResult }) =>
+        result === undefined ? (
+          <button type="button" onClick={() => addResult({ approved: true })}>
             Answer decision
           </button>
         ) : (
@@ -4656,10 +4655,14 @@ describe("interactive ending", () => {
         messages={tailOf(toolName)}
       />
     );
+    // The running work fold's header, or the indicator when nothing it
+    // shows runs: one says the reply is working.
     const tailStatus = () =>
       screen
         .getByTestId("ai-transcript")
-        .querySelector("[data-answer-tail] [role=status]")?.textContent;
+        .querySelector(
+          '[data-work-status="streaming"] [data-label], [role=status]',
+        )?.textContent;
     const view = render(contents("ledger_commit"));
     expect(tailStatus()).toBe("Record in the Ledger");
     expect(screen.getByRole("button", { name: "Copy answer" })).not.toBeNull();
@@ -4703,10 +4706,14 @@ describe("interactive ending", () => {
         messages={messages}
       />
     );
+    // The running work fold's header, or the indicator when nothing it
+    // shows runs: one says the reply is working.
     const tailStatus = () =>
       screen
         .getByTestId("ai-transcript")
-        .querySelector("[data-answer-tail] [role=status]")?.textContent;
+        .querySelector(
+          '[data-work-status="streaming"] [data-label], [role=status]',
+        )?.textContent;
     const view = render(
       contents({ resolveToolPresentation: resolveBrunchToolPresentation }),
     );

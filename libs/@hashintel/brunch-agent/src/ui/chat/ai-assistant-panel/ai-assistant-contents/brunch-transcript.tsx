@@ -1,7 +1,6 @@
 /**
  * The pieces of Brunch's transcript the thread doesn't draw from the
- * runtime: the Activity fold (reasoning, tool rows and approvals), cards, what
- * earlier Voice turns left, and the host's system notes. The thread places
+ * runtime: what earlier Voice turns left, and the host's system notes. The thread places
  * them by message id; they read the panel's own messages through a host
  * store, which keeps each message's entry while that message is unchanged, so
  * a finished message's pieces don't render when another message streams.
@@ -22,45 +21,21 @@ import {
   ThreadSystemNote,
   type ThreadPieceProps,
 } from "../../thread";
-import { BrunchWorkFold } from "./brunch-transcript/brunch-work-fold";
 import { VoiceInputProvenance } from "./brunch-transcript/voice-input-provenance";
-import { ExperimentCard } from "./experiment-card";
 import {
   getMessageRenderItems,
   type MessageRenderItems,
 } from "./get-message-render-items";
-import { AiAssistantReasoning } from "./reasoning";
 import { StreamingWords } from "./streaming-words";
-import { AiAssistantToolList } from "./tool-list";
 
-import type { PetrinautAiInteractiveTool } from "../../ai-interactive-tool";
-import type {
-  PetrinautAiAssistant,
-  PetrinautAiToolPresentationResolver,
-} from "../../petrinaut";
-import type { AiToolTarget } from "../tool-summaries";
+import type { PetrinautAiAssistant } from "../../petrinaut";
 import type { PetrinautAiMessage } from "../types";
-import type { AiExperimentState } from "./experiment-card";
-import type { OnInteractiveToolSubmit } from "./tool-list";
-
-/** What the pieces call when the person acts, read only then. */
-export type TranscriptHandlers = {
-  readonly onInteractiveToolSubmit?: OnInteractiveToolSubmit;
-  readonly onSelectToolTarget?: (target: AiToolTarget) => void;
-  readonly onCancelExperiment?: (toolCallId: string) => void;
-};
 
 /** What the host hands the pieces on each render. */
 export type TranscriptHostInputs = {
   /** The display messages the thread's messages came from, by the same ids. */
   readonly messages: readonly PetrinautAiMessage[];
-  readonly interactiveTools: readonly PetrinautAiInteractiveTool[];
-  readonly resolveToolPresentation?: PetrinautAiToolPresentationResolver;
-  readonly hiddenToolNames?: ReadonlySet<string>;
-  readonly experimentStates?: Record<string, AiExperimentState>;
   readonly renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
-  /** An experiment card offers Cancel. */
-  readonly offersExperimentCancel?: boolean;
 };
 
 type HostMessage = {
@@ -68,35 +43,20 @@ type HostMessage = {
   readonly items: MessageRenderItems;
 };
 
-type CachedHostMessage = HostMessage & {
-  readonly interactiveTools: TranscriptHostInputs["interactiveTools"];
-  readonly resolveToolPresentation: TranscriptHostInputs["resolveToolPresentation"];
-  readonly hiddenToolNames: TranscriptHostInputs["hiddenToolNames"];
-};
-
-const emptyInputs: TranscriptHostInputs = {
-  messages: [],
-  interactiveTools: [],
-};
+const emptyInputs: TranscriptHostInputs = { messages: [] };
 
 /**
  * The host's side of the transcript. `update` takes the inputs while the host
  * renders; `publish`, after commit, tells the pieces. `getMessage` returns the
- * same entry while the source message and the tool configuration keep their
- * identity.
+ * same entry while the source message keeps its identity.
  */
 const createTranscriptHost = () => {
   const listeners = new Set<() => void>();
-  const entries = new WeakMap<PetrinautAiMessage, CachedHostMessage>();
+  const entries = new WeakMap<PetrinautAiMessage, HostMessage>();
   let inputs = emptyInputs;
   let published = inputs;
   let messagesById = new Map<string, PetrinautAiMessage>();
-  const handlers = { current: {} as TranscriptHandlers };
   return {
-    handlers,
-    setHandlers: (next: TranscriptHandlers) => {
-      handlers.current = next;
-    },
     update: (next: TranscriptHostInputs) => {
       if (next.messages !== inputs.messages) {
         messagesById = new Map(
@@ -119,35 +79,15 @@ const createTranscriptHost = () => {
     getMessage: (messageId: string): HostMessage | undefined => {
       const message = messagesById.get(messageId);
       if (message === undefined) return undefined;
-      const { interactiveTools, resolveToolPresentation, hiddenToolNames } =
-        inputs;
       const cached = entries.get(message);
-      if (
-        cached !== undefined &&
-        cached.interactiveTools === interactiveTools &&
-        cached.resolveToolPresentation === resolveToolPresentation &&
-        cached.hiddenToolNames === hiddenToolNames
-      ) {
-        return cached;
-      }
-      const entry: CachedHostMessage = {
+      if (cached !== undefined) return cached;
+      const entry: HostMessage = {
         message,
-        items: getMessageRenderItems(
-          message,
-          interactiveTools,
-          resolveToolPresentation,
-          hiddenToolNames,
-        ),
-        interactiveTools,
-        resolveToolPresentation,
-        hiddenToolNames,
+        items: getMessageRenderItems(message),
       };
       entries.set(message, entry);
       return entry;
     },
-    getExperimentState: (toolCallId: string) =>
-      inputs.experimentStates?.[toolCallId],
-    offersExperimentCancel: () => inputs.offersExperimentCancel === true,
     getRenderSystemMessage: () => inputs.renderSystemMessage,
   };
 };
@@ -172,15 +112,13 @@ const useHostMessage = (messageId: string) => {
 };
 
 /**
- * Gives the pieces below it the panel's messages and tool configuration. The
- * store takes them while this renders, before the pieces below it do.
+ * Gives the pieces below it the panel's messages. The store takes them while
+ * this renders, before the pieces below it do.
  */
 export const BrunchTranscriptHost = ({
-  handlers,
   children,
   ...inputs
 }: TranscriptHostInputs & {
-  handlers: TranscriptHandlers;
   children: ReactNode;
 }) => {
   // The store takes its inputs during render, which the compiler would hold
@@ -189,40 +127,9 @@ export const BrunchTranscriptHost = ({
   const [host] = useState(createTranscriptHost);
   host.update(inputs);
   useLayoutEffect(() => {
-    host.setHandlers(handlers);
     host.publish();
   });
   return <TranscriptHostContext value={host}>{children}</TranscriptHostContext>;
-};
-
-const ExperimentCardPiece = ({
-  part,
-}: {
-  part: Parameters<typeof ExperimentCard>[0]["part"];
-}) => {
-  const host = useTranscriptHost();
-  const state = useSyncExternalStore(host.subscribe, () =>
-    host.getExperimentState(part.toolCallId),
-  );
-  const cancellable = useSyncExternalStore(
-    host.subscribe,
-    host.offersExperimentCancel,
-  );
-  return (
-    <ExperimentCard
-      part={part}
-      state={state}
-      onCancel={
-        cancellable
-          ? (toolCallId) =>
-              host.handlers.current.onCancelExperiment?.(toolCallId)
-          : undefined
-      }
-      onSelectToolTarget={(target) =>
-        host.handlers.current.onSelectToolTarget?.(target)
-      }
-    />
-  );
 };
 
 const SystemNotePiece = ({ messageId }: { messageId: string }) => {
@@ -249,28 +156,10 @@ const UserPiece = ({ messageId }: { messageId: string }) => {
   return brief ? <VoiceInputProvenance brief={brief} /> : null;
 };
 
-const BeforeAnswerPiece = ({
-  messageId,
-  active,
-  stopped,
-}: Omit<ThreadPieceProps, "place">) => {
-  const host = useTranscriptHost();
+const BeforeAnswerPiece = ({ messageId }: { messageId: string }) => {
   const entry = useHostMessage(messageId);
   if (entry === undefined) return null;
-  const { work, brief, voiceAgentReply } = entry.items;
-  const awaitingApproval = work.tools.some(
-    (tool) => tool.interactive && tool.state === "input-available",
-  );
-  const workStatus = stopped
-    ? "stopped"
-    : awaitingApproval
-      ? "approval"
-      : active
-        ? "streaming"
-        : "settled";
-  // The thread's own indicator says a reply with nothing in it is working, so
-  // the fold draws only when the reply has reasoning or calls to hold.
-  const showWork = work.reasoning.length > 0 || work.tools.length > 0;
+  const { brief, voiceAgentReply } = entry.items;
   return (
     <>
       {brief && <VoiceInputProvenance brief={brief} />}
@@ -286,58 +175,16 @@ const BeforeAnswerPiece = ({
           />
         </div>
       )}
-      {showWork && (
-        <BrunchWorkFold status={workStatus} preserveOpen>
-          {work.reasoning.map((item) => (
-            <AiAssistantReasoning
-              key={item.key}
-              isStreaming={active && item.part.state === "streaming"}
-              expandWhileStreaming
-              part={item.part}
-            />
-          ))}
-          <AiAssistantToolList
-            tools={work.tools}
-            active={active}
-            stopped={stopped}
-            preserveOpen
-            onInteractiveToolSubmit={(params) =>
-              host.handlers.current.onInteractiveToolSubmit?.(params)
-            }
-            onSelectToolTarget={(target) =>
-              host.handlers.current.onSelectToolTarget?.(target)
-            }
-          />
-        </BrunchWorkFold>
-      )}
     </>
   );
 };
 
 const AfterAnswerPiece = ({ messageId }: { messageId: string }) => {
-  const host = useTranscriptHost();
   const entry = useHostMessage(messageId);
   if (entry === undefined) return null;
-  const { cards, voiceAgentWrapUp } = entry.items;
+  const { voiceAgentWrapUp } = entry.items;
   return (
     <>
-      {cards.map((item) =>
-        item.type === "experiment" ? (
-          <ExperimentCardPiece key={item.key} part={item.part} />
-        ) : (
-          <AiAssistantToolList
-            key={item.key}
-            tools={[item.tool]}
-            producedCard
-            onInteractiveToolSubmit={(params) =>
-              host.handlers.current.onInteractiveToolSubmit?.(params)
-            }
-            onSelectToolTarget={(target) =>
-              host.handlers.current.onSelectToolTarget?.(target)
-            }
-          />
-        ),
-      )}
       {voiceAgentWrapUp && (
         <div
           className={answerStyle}
@@ -356,20 +203,14 @@ const AfterAnswerPiece = ({ messageId }: { messageId: string }) => {
 
 /** The thread's `HostPiece`: Brunch's component for each place. */
 export const BrunchTranscriptPiece = memo(
-  ({ messageId, place, active, stopped }: ThreadPieceProps) => {
+  ({ messageId, place }: ThreadPieceProps) => {
     switch (place) {
       case "system-note":
         return <SystemNotePiece messageId={messageId} />;
       case "after-user-text":
         return <UserPiece messageId={messageId} />;
       case "before-answer":
-        return (
-          <BeforeAnswerPiece
-            messageId={messageId}
-            active={active}
-            stopped={stopped}
-          />
-        );
+        return <BeforeAnswerPiece messageId={messageId} />;
       case "after-answer":
         return <AfterAnswerPiece messageId={messageId} />;
     }
