@@ -7,7 +7,6 @@ import {
   type Harness,
   LiveDoc,
   MemoryStorage,
-  type TaskId,
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import { expect, test, vi } from "vitest";
@@ -64,8 +63,8 @@ const attachCases = [
 
 /**
  * An earlier turn of the conversation whose `setNetTitle` call the browser
- * answered without ringing the doorbell (a crash between the outcome commit
- * and the ring), then aborted before its task collected the outcome.
+ * answered without its signal (the outcome committed, the parked tool not yet
+ * woken to collect it), then aborted before the tool collected the outcome.
  */
 const runDiscardingTurn = async (harness: Harness, root: Conversation) => {
   await harness.commit(
@@ -85,7 +84,7 @@ const runDiscardingTurn = async (harness: Harness, root: Conversation) => {
       discardedCallId
     ];
   await vi.waitFor(async () => {
-    expect(typeof (await record())?.doorbell).toBe("number");
+    expect(await parkedTool(harness)).toBeDefined();
   });
   await claimBrowserCall(harness, root.id, discardedCallId, context, Date.now);
   await harness.commit(async (tx) => {
@@ -102,6 +101,13 @@ const runDiscardingTurn = async (harness: Harness, root: Conversation) => {
 
 const discardedCallId = "discarded-call";
 const seededBinding = "binding-1";
+
+/** `harness`'s parked browser tool: a `pi.tool` task that sleeps. */
+const parkedTool = async (harness: Harness) =>
+  (await harness.inspect(context)).tasks.find(
+    ({ record, state }) =>
+      record.kind === "pi.tool" && state.kind === "sleeping",
+  );
 
 /**
  * A conversation from the production registry on MemoryStorage whose turn is
@@ -174,7 +180,7 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
     },
     {
       maxTurns: 100,
-      crashLoopRestarts: 5,
+      restartLimit: 5,
       requestSlots: createRequestSlots(1),
     },
     context,
@@ -227,18 +233,14 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
             status,
             issuedAt: Date.now(),
             expiresAt: Date.now() + expiresInMs,
-            task: 0,
-            doorbell: null,
+            // A delivered call names its tool task: here one that has ended.
+            task: status === "settled" || status === "failure-settled" ? -1 : 0,
             capability: status === "claimed" ? "capability" : null,
             claimed: status !== "pending",
             leaseUntil: leaseInMs === undefined ? null : Date.now() + leaseInMs,
             output: null,
             metadata: null,
             binding: seededBinding,
-            // A delivered call names its tool task: here one that has ended.
-            ...(status === "settled" || status === "failure-settled"
-              ? { ownerAtOutcome: { task: -1 as TaskId, restarts: 0 } }
-              : {}),
             ...(started === undefined ? {} : { started, claimant: "tab-1" }),
           };
         }, context),
@@ -451,7 +453,7 @@ test("an unwatched turn after one aborted with an answered call is still aborted
 test("a sweep between a call's collection and its tool result does not abort the turn", async () => {
   const toolReturned = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  // The waiting tool, paused after its call was collected and before Pi commits its result.
+  // The waiting tool, paused after its call was collected and before Pi Durable commits its result; its park passes through.
   const gated = defineExtension({
     name: "test.gated-browser-tool",
     tools: [
@@ -459,13 +461,13 @@ test("a sweep between a call's collection and its tool result does not abort the
         ...setNetTitleTool,
         execute: async (args, api, toolContext) => {
           const result = await setNetTitleTool.execute(args, api, toolContext);
+          if (result.kind !== undefined) return result;
           toolReturned.resolve();
           await release.promise;
           return result;
         },
       }),
     ],
-    tasks: browserCallExtension.tasks,
   });
   const callId = "gated-call";
   const { models, model } = scriptedModel([
@@ -493,7 +495,7 @@ test("a sweep between a call's collection and its tool result does not abort the
     },
     {
       maxTurns: 100,
-      crashLoopRestarts: 5,
+      restartLimit: 5,
       requestSlots: createRequestSlots(1),
     },
     context,
@@ -518,7 +520,7 @@ test("a sweep between a call's collection and its tool result does not abort the
         callId
       ];
     await vi.waitFor(async () => {
-      expect(typeof (await record())?.doorbell).toBe("number");
+      expect(await parkedTool(harness)).toBeDefined();
     });
     const claimed = await claimBrowserCall(
       harness,

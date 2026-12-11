@@ -87,7 +87,7 @@ export type HashAgent = {
  * order: the prompt and the skill catalogue lead the sections, `net_view`
  * follows them and `version_load` comes last. Each model request is the
  * stored effective context plus these sections: no hook rewrites a request or
- * refuses a call. The pruning hook writes the read-back pruning after each
+ * refuses a call. The pruning task writes the read-back pruning after each
  * tool round; the `net_view` section restores the model's last view in the
  * baseline Pi writes after a compaction; `version_load` states the user's
  * last version load.
@@ -102,7 +102,7 @@ const selectedExtensions = (host: HostBinding): readonly Extension[] => [
   createLedgerExtension(host),
   createHashBrowserToolsExtension(host),
   createHashSaveExtension(host),
-  readBackPruningExtension(host),
+  readBackPruningExtension,
   queryBasisExtension(host, { name: brunchTools.ledgerQueryBasis }),
   netViewSectionExtension(host),
   versionLoadSectionExtension,

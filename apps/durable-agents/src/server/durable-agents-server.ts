@@ -16,8 +16,10 @@
  *   when the conversation is idle, else the running input's stream from the
  *   committed view on. A reconnect that reopens an owner can follow work it
  *   recovered even if it settled during open; 404 for an unknown conversation.
- *   If the last run ended in a crash loop, reconnect replays that failed input
- *   under the same message ID, until a newer run starts.
+ *   If the last run ended because crashes kept cutting it off (Pi Durable's
+ *   `restart_limit` or `interrupted`), reconnect replays that failed input,
+ *   ending in an `error` chunk, under the same message ID, until a newer run
+ *   starts.
  * - `POST /chat/:id/abort` stops the conversation; AI SDK's `stop()` only
  *   drops the client's fetch, so a client calls it itself. It answers 204
  *   once the stop is stored (its work marked aborted, queued inputs
@@ -47,7 +49,11 @@ import {
   BACKGROUND_CONTEXT,
   type Context,
 } from "@earendil-works/chord/context";
-import { LiveDoc, type SubmissionId } from "@earendil-works/pi-durable";
+import {
+  DEFAULT_RESTART_LIMIT,
+  LiveDoc,
+  type SubmissionId,
+} from "@earendil-works/pi-durable";
 import {
   createUIMessageStreamResponse,
   type TextUIPart,
@@ -65,16 +71,16 @@ import {
   type ConversationRegistryOptions,
   type ConversationScope,
   type ConversationSeed,
-  type CrashLoopingTask,
   createConversationRegistry,
   type OpenConversation,
 } from "./durable-agents-server/conversation-registry";
 import { historyHandler } from "./durable-agents-server/history";
 import { queuedInputRecorder } from "./durable-agents-server/queued-input";
 import { createRequestSlots } from "./durable-agents-server/request-slots";
+import { endedByCrashes } from "./durable-agents-server/shared/crash-ending";
 import {
   followSubmission,
-  replayCrashLoop,
+  replayCrashEnding,
 } from "./durable-agents-server/submission-stream";
 import {
   brunchUserInput,
@@ -87,7 +93,6 @@ import type { InputRequest } from "./durable-agents-server/shared/input-entry";
 export type {
   ConversationScope,
   ConversationSeed,
-  CrashLoopingTask,
   OpenConversation,
 } from "./durable-agents-server/conversation-registry";
 export type { RequestSlotsState } from "./durable-agents-server/request-slots";
@@ -111,8 +116,12 @@ export type DurableAgentsServerLimits = {
   readonly maxConcurrentRequests: number;
   /** How long a running turn may go with no client stream and no claimed browser call before it is aborted. */
   readonly abandonedTurnMs: number;
-  /** Restarts in a row after which a task's conversation work is aborted on open; `Infinity` never. */
-  readonly crashLoopRestarts: number;
+  /**
+   * Restarts in a row after which Pi Durable ends a task a crash keeps
+   * cutting off (`settings.restartLimit`). Finite: a task a crash keeps
+   * cutting off must end.
+   */
+  readonly restartLimit: number;
 };
 
 export const defaultServerLimits: DurableAgentsServerLimits = {
@@ -120,7 +129,7 @@ export const defaultServerLimits: DurableAgentsServerLimits = {
   maxTurns: 100,
   maxConcurrentRequests: 16,
   abandonedTurnMs: 10 * 60_000,
-  crashLoopRestarts: 5,
+  restartLimit: DEFAULT_RESTART_LIMIT,
 };
 
 export type DurableAgentsServerOptions = ConversationRegistryOptions & {
@@ -164,14 +173,6 @@ export type DurableAgentsServerOptions = ConversationRegistryOptions & {
   ) => Promise<ChatRefusal | undefined>;
   /** Any of the limits, over `defaultServerLimits`. */
   readonly limits?: Partial<DurableAgentsServerLimits>;
-  /**
-   * Told once per crash-loop abort this process performs, as soon as the
-   * guard has aborted, even when the rest of that open fails.
-   */
-  readonly onCrashLoop?: (
-    conversationId: string,
-    tasks: readonly CrashLoopingTask[],
-  ) => void;
   /**
    * Whether a request's error means the server is unavailable for now, such
    * as a storage connection that did not come in time: answered 503 with
@@ -299,11 +300,9 @@ export const createDurableAgentsServer = (
     options,
     {
       maxTurns: limits.maxTurns,
-      crashLoopRestarts: limits.crashLoopRestarts,
+      restartLimit: limits.restartLimit,
       requestSlots,
       onOpen: (conversationId) => turns.opened(conversationId),
-      onCrashLoop: (conversationId, { tasks }) =>
-        options.onCrashLoop?.(conversationId, tasks),
     },
     context,
   );
@@ -437,7 +436,7 @@ export const createDurableAgentsServer = (
           return existing.type === "input" ? existing.id : undefined;
         const recordQueued = await queuedInputRecorder(tx, root.id);
         const request: InputRequest = { requestId: input.requestId };
-        const submitted = await root.submit(tx, {
+        const submitted = await root.admit(tx, {
           type: "input",
           content: input.content,
           // The entry keeps its request ID, which history names its message by.
@@ -470,7 +469,11 @@ export const createDurableAgentsServer = (
     }
   });
 
-  /** Follow the input the running run answers, from the committed view; 204 when idle. */
+  /**
+   * Follow the input the running run answers, from the committed view; 204
+   * when idle. When the newest run crashes ended (`endedByCrashes`) and no
+   * run followed it, replay its first input's response and the error it ended in.
+   */
   app.get("/chat/:id/stream", async (ctx) => {
     const conversationId = ctx.req.param("id");
     // An admitted reconnect invalidates an abandonment check before starting its own reads.
@@ -497,7 +500,9 @@ export const createDurableAgentsServer = (
           ? await harness.snapshot(LiveDoc, root.id, context)
           : undefined;
       const failure =
-        live?.run === undefined && live?.runFailure?.reason === "aborted"
+        live?.run === undefined &&
+        live?.runFailure !== undefined &&
+        endedByCrashes(live.runFailure.reason)
           ? live.runFailure
           : undefined;
       const followed =
@@ -506,7 +511,7 @@ export const createDurableAgentsServer = (
       const submission = await harness.submission(followed, context);
       if (submission === undefined) return ctx.body(null, 204);
       if (failure !== undefined) {
-        const stream = await replayCrashLoop(
+        const stream = await replayCrashEnding(
           root,
           submission,
           failure.taskId,

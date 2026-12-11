@@ -157,7 +157,7 @@ describe("the host binding", () => {
         },
         {
           maxTurns: 8,
-          crashLoopRestarts: Infinity,
+          restartLimit: Infinity,
           requestSlots: createRequestSlots(1),
         },
         context,

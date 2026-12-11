@@ -553,14 +553,14 @@ describe("browser-call router: early claims and committed records", () => {
     const { harness, root, submission, answerRead } = await openConversation({
       issued: false,
     });
-    // The router's reads of the record wait on `polled` once the claim is waiting.
+    // The router's watch of the record waits on `polled` once the claim is waiting.
     const polled = Promise.withResolvers<void>();
     let waiting = false;
     const waited = Promise.withResolvers<void>();
     const gated = new Proxy(harness, {
       get: (target, key): unknown => {
         const value: unknown = Reflect.get(target, key, target);
-        if (key !== "snapshot" || typeof value !== "function")
+        if (key !== "watchDoc" || typeof value !== "function")
           return typeof value === "function" ? value.bind(target) : value;
         return async (...args: unknown[]): Promise<unknown> => {
           if (!waiting) {
@@ -626,6 +626,42 @@ describe("browser-call router: early claims and committed records", () => {
     const waited = Date.now() - started;
     expect(waited).toBeGreaterThanOrEqual(150);
     expect(waited).toBeLessThan(2_000);
+    await abandon(harness, submission);
+  });
+
+  test("a waiting claim answers 404 and ends its watch of the calls document when its request aborts", async () => {
+    const { harness, submission, app } = await openConversation({
+      issueWaitMs: 3_000,
+    });
+    const watchDoc = vi.spyOn(harness, "watchDoc");
+    const watches = () =>
+      watchDoc.mock.results.map(
+        ({ value }) =>
+          value as Promise<{ readonly closed: Promise<unknown> } | undefined>,
+      );
+    const unknownCall = `${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}/${routeConversationId}/${brunchRoutes.browserCalls}/call-unknown`;
+    const abort = new AbortController();
+    const claim = app.request(
+      new Request(`http://localhost${unknownCall}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimant: "tab-a", binding }),
+        signal: abort.signal,
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(watches()).toHaveLength(1);
+    });
+    const started = Date.now();
+    abort.abort();
+    expect((await claim).status).toBe(404);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    // A watch ends once stopped: its `closed` settles.
+    const [watch] = watches();
+    expect(await watch).toBeDefined();
+    await (
+      await watch
+    )?.closed;
     await abandon(harness, submission);
   });
 
@@ -716,6 +752,31 @@ describe("browser-call router: early claims and committed records", () => {
       expect((await views())[toolCallId]).toMatchObject({
         status: "claimed",
         expiresAt: issued.expiresAt,
+        admittable: false,
+      });
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test("a call whose tool task ended before it could collect an outcome is listed not admittable", async () => {
+    const { harness, root, app } = await openConversation();
+    const browser = browserOf(app);
+    try {
+      await claimOf(await browser.claim("tab-a"));
+      // The call's owner ends without its `cancel`, as at Pi Durable's
+      // restart limit: here the read's tool task, which has completed.
+      await harness.commit(async (tx) => {
+        const { calls } = await tx.doc(BrowserCallsDoc, root.id);
+        calls[toolCallId]!.task = calls[readCallId]!.task;
+      }, context);
+      const { calls } = (await (
+        await app.request(
+          `${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}/${routeConversationId}/${brunchRoutes.browserCalls}`,
+        )
+      ).json()) as { calls: Record<string, BrowserCallView> };
+      expect(calls[toolCallId]).toMatchObject({
+        status: "claimed",
         admittable: false,
       });
     } finally {

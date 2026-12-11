@@ -140,6 +140,7 @@ const setup = () => {
             hookContext,
           );
           return {
+            kind: "summary",
             summary:
               view?.revision === null || view === undefined
                 ? "We are modelling a laundry."

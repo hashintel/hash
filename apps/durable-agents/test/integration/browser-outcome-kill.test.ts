@@ -6,8 +6,8 @@
  * Server 1, a child process running the production wiring on the compose
  * Postgres, issues a `petrinaut_create_place` call. The test, as the browser,
  * claims and starts it and posts its outcome over HTTP; server 1 commits it,
- * reports `before-wake` and parks before ringing the call's doorbell, and is
- * SIGKILLed there. Server 2 reopens the conversation through a client
+ * which signals the parked tool, reports `before-wake` before the woken tool
+ * runs, and is SIGKILLed there. Server 2 reopens the conversation through a client
  * reconnect, the only reopen path at this layer, and the turn completes with
  * that outcome, applied once, with no second browser request.
  */
@@ -242,7 +242,7 @@ describe.each(["result", "failure"] as const)(
         const callId = issued.toolCallId;
         const proof = await claimAndStart(first, callId);
 
-        // Server 1 commits the outcome, then parks before ringing the doorbell.
+        // Server 1 commits the outcome, which signals the parked tool, then stops before the woken tool runs.
         const answered = first
           .post(
             first.callUrl(callId, outcome === "failure" ? "/fail" : "/result"),
@@ -254,6 +254,7 @@ describe.each(["result", "failure"] as const)(
             },
           )
           .catch(() => undefined);
+        // The scheduler may already have reserved the woken run (`running`); either way it committed nothing.
         expect(
           await within(
             first.server.next("before-wake"),
@@ -262,7 +263,7 @@ describe.each(["result", "failure"] as const)(
           ),
         ).toEqual({
           status: outcome === "failure" ? "failed" : "finished",
-          task: "sleeping",
+          task: expect.stringMatching(/^(?:sleeping|running)$/) as unknown,
           marked: false,
         });
         first.server.kill("SIGKILL");
