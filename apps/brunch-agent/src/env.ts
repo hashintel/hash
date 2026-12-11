@@ -19,6 +19,14 @@ export const brunchEnv = {
    * Unset or empty, every request on that route is refused.
    */
   apiOrigin: "API_ORIGIN",
+  /**
+   * `parse` has the Petrinaut agent append a hint after each of the person's
+   * messages before Brunch reads it: the message split into numbered
+   * clauses, each with its quantities, times, hedges, negation, reported
+   * speech and questions, and the Ledger entities and net elements it names
+   * in full. Anything else leaves the hint off.
+   */
+  captureHint: "BRUNCH_CAPTURE_HINT",
   chatDbPath: "BRUNCH_CHAT_DB_PATH",
   chatModel: "BRUNCH_CHAT_MODEL",
   chatPort: "BRUNCH_CHAT_PORT",

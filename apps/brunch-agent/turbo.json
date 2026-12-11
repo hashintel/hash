@@ -12,6 +12,7 @@
       "passThroughEnv": [
         "ANTHROPIC_API_KEY",
         "API_ORIGIN",
+        "BRUNCH_CAPTURE_HINT",
         "BRUNCH_CHAT_DB_PATH",
         "BRUNCH_CHAT_MODEL",
         "BRUNCH_CHAT_PORT",

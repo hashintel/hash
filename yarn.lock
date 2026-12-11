@@ -416,6 +416,8 @@ __metadata:
     vite: "catalog:"
     vitest: "catalog:"
     wait-on: "npm:9.0.1"
+    wink-eng-lite-web-model: "npm:1.8.1"
+    wink-nlp: "npm:2.4.0"
   languageName: unknown
   linkType: soft
 
@@ -41229,6 +41231,20 @@ __metadata:
   version: 2.0.1
   resolution: "wildcard@npm:2.0.1"
   checksum: 10c0/08f70cd97dd9a20aea280847a1fe8148e17cae7d231640e41eb26d2388697cbe65b67fd9e68715251c39b080c5ae4f76d71a9a69fa101d897273efdfb1b58bf7
+  languageName: node
+  linkType: hard
+
+"wink-eng-lite-web-model@npm:1.8.1":
+  version: 1.8.1
+  resolution: "wink-eng-lite-web-model@npm:1.8.1"
+  checksum: 10c0/122434b2cb0546ad2470319c2cca9d273ec0330d474c23fc69654c45f35e223122dfb529c20cbbf0c2d027774cb995eda40cfdc9cf209d6ca8902425b887a829
+  languageName: node
+  linkType: hard
+
+"wink-nlp@npm:2.4.0":
+  version: 2.4.0
+  resolution: "wink-nlp@npm:2.4.0"
+  checksum: 10c0/041d9575588bb69fcb3c49e1a423053dc0c701c6370020b5848da05c98863785d1bfe02183e21cf3d1f5e5651803c0ba20d172c96a7192857b298815dbcbf990
   languageName: node
   linkType: hard
 
