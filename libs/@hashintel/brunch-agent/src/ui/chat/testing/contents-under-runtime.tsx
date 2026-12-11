@@ -39,7 +39,7 @@ export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
     /** The turn ended because a tool follow-up came back with nothing. */
     noReply?: boolean;
     /** Tools whose calls the transcript leaves out, as the panel's hidden automatic tools. */
-    hiddenToolNames?: ReadonlySet<string>;
+    hiddenToolNames?: ConversationRuntimeProviderProps["hiddenToolNames"];
     /** An interactive tool's answer reached the panel's submit. */
     onInteractiveToolSubmit?: OnInteractiveToolSubmit;
   };

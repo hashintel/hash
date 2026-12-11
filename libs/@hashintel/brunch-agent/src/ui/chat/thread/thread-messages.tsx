@@ -189,11 +189,7 @@ const replyGroups = groupPartByType({
   text: ["group-answer"],
 });
 
-type ReplyGroupKey =
-  | "group-work"
-  | "group-reasoning"
-  | "group-tool"
-  | "group-answer";
+type ReplyGroupKey = ReturnType<typeof replyGroups>[number];
 
 const renderReplyPart = ({
   part,

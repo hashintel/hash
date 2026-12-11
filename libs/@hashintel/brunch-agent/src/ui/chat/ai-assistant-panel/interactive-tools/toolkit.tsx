@@ -11,7 +11,10 @@ import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-to
 import { ToolCallRow } from "../ai-assistant-contents/tool-call-row";
 import { getInteractiveTool, interactiveTools } from "./registry";
 
-import type { PetrinautAiInteractiveTool } from "../../ai-interactive-tool";
+import type {
+  PetrinautAiInteractiveTool,
+  PetrinautAiInteractiveToolDefinition,
+} from "../../ai-interactive-tool";
 import type { OnInteractiveToolSubmit } from "../ai-assistant-contents/tool-call-words";
 
 const noHostTools: readonly PetrinautAiInteractiveTool[] = [];
@@ -76,9 +79,10 @@ const InteractiveToolCall = (
  */
 export const toolkitEntryOf = ({
   placement,
-}: {
-  placement?: "work" | "card";
-}): ToolDefinition => ({
+}: Pick<
+  PetrinautAiInteractiveToolDefinition<unknown, unknown>,
+  "placement"
+>): ToolDefinition => ({
   type: "backend",
   render: InteractiveToolCall,
   ...(placement === "card" ? { display: "standalone" as const } : {}),
