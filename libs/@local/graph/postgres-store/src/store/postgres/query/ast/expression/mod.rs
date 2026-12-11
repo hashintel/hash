@@ -34,10 +34,10 @@ pub enum EqualityOperator {
     NotEqual,
 }
 
-/// Collation named by an [`Expression::Collate`] clause.
+/// SQL collation for an [`Expression::Collate`] clause.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Collation {
-    /// The `"C"` collation, which compares text by code point in every database locale.
+    /// The `"C"` collation, comparing text by code point regardless of database locale.
     #[expect(clippy::min_ident_chars, reason = "`C` is the name of the collation")]
     C,
 }

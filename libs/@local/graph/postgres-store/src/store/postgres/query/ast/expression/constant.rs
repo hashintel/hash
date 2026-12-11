@@ -2,15 +2,15 @@ use core::fmt::{self, Write as _};
 
 use crate::store::postgres::query::Transpile;
 
-/// Text of a [`Constant::Text`] literal.
+/// Static text for a [`Constant::Text`] literal, guaranteed to contain no NUL (`\0`) byte.
 ///
-/// Postgres text cannot hold the NUL character, and a literal has no escape that would put one
-/// into it. A `TextLiteral` therefore contains none.
+/// Postgres `text` values cannot contain NUL bytes. [`TextLiteral::new`] rejects inputs containing
+/// one.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct TextLiteral(&'static str);
 
 impl TextLiteral {
-    /// Returns `value` as the text of a literal, or `None` if it contains a NUL character.
+    /// Creates a [`TextLiteral`] from `value`, returning `None` if it contains a NUL byte.
     ///
     /// # Example
     ///
@@ -38,7 +38,7 @@ impl TextLiteral {
         Some(Self(value))
     }
 
-    /// Returns the text as written, without the quotes of the literal.
+    /// Returns the unquoted literal text.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         self.0
@@ -59,8 +59,6 @@ pub enum Constant {
     /// Signed 128-bit integer literal.
     I128(i128),
     /// Static SQL text literal.
-    ///
-    /// Accepting only static text keeps runtime text in [`Expression::Parameter`] bindings.
     Text(TextLiteral),
     /// The JSON `null` literal, distinct from SQL `NULL`.
     ///
