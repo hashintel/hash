@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   getListedActionGroups,
+  getStepOutputNames,
   isUpcomingAction,
   recommendedActions,
   searchListedActions,
 } from "./step-display";
+import { actionStep } from "./step-fixtures";
 
 const labelsOf = (actions: { label: string }[]) =>
   actions.map(({ label }) => label);
@@ -38,7 +40,18 @@ describe("getListedActionGroups", () => {
           .flatMap(({ actions }) => actions)
           .filter(isUpcomingAction),
       ),
-    ).toEqual(["Ask a person", "Send email"]);
+    ).toEqual(["Send email"]);
+  });
+
+  it("offers only the review data as values, but keeps If's values on both paths", () => {
+    expect(
+      getStepOutputNames(
+        actionStep("review", { actionDefinitionId: "askAPerson" }),
+      ),
+    ).toEqual(["comment", "reviewer"]);
+    expect(
+      getStepOutputNames(actionStep("check", { actionDefinitionId: "if" })),
+    ).toEqual(["true", "false"]);
   });
 
   it("leaves For each out inside a for-each step, also from a search", () => {

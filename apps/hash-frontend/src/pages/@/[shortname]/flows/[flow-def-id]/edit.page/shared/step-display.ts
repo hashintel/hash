@@ -1,6 +1,8 @@
 import { typedKeys } from "@local/advanced-types/typed-entries";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
+import { getActionPaths } from "./step-paths";
+
 import type { TriggerKind } from "./flow-triggers";
 import type { IconName } from "@hashintel/ds-components";
 import type {
@@ -16,6 +18,24 @@ export const getActionDefinition = (actionDefinitionId: string) =>
       Record<string, ActionDefinition<FlowActionDefinitionId>>
     >
   )[actionDefinitionId];
+
+/** A decision's paths only route the run. If's paths also carry the value it tested. */
+export const getStepOutputNames = (step: StepDefinition<string>) => {
+  if (step.kind === "for-each") {
+    return step.collect ? [step.collect.as] : [];
+  }
+
+  const action = getActionDefinition(step.actionDefinitionId);
+  const names = action?.outputs.map(({ name }) => name) ?? [];
+  if (!action?.awaitsDecision) {
+    return names;
+  }
+
+  const paths = getActionPaths(step.actionDefinitionId);
+  return names.filter(
+    (name) => !paths.some(({ outputName }) => name === outputName),
+  );
+};
 
 export const stepNoun = { singular: "step", plural: "steps" } as const;
 
@@ -101,12 +121,12 @@ const forEachListing = {
 } as const satisfies ForEachListing;
 
 /**
- * In the order each group lists them. Ask a person (FE-1987) and Send email (FE-1832) can be added once they have a
- * definition. Wait (FE-2012) and the definitions kept from before the editor aren't listed.
+ * In the order each group lists them. Send email (FE-1832) can be added once it has a definition.
+ * Wait (FE-2012) and the definitions kept from before the editor aren't listed.
  */
 const listedActions: ListedAction[] = [
   {
-    upcomingId: "askPerson",
+    actionDefinitionId: "askAPerson",
     label: "Ask a person",
     description: "Ask someone to approve or reject",
     groupId: "people",
