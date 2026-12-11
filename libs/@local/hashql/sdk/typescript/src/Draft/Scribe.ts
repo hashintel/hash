@@ -7,10 +7,19 @@
  * @module
  */
 // oxlint-disable import/max-dependencies -- the collector composes every construction module
-import { Array, Cause, Data, Option, Pipeable, Result, pipe } from "effect";
+import {
+  Array,
+  Cause,
+  Data,
+  Option,
+  Pipeable,
+  Result,
+  Struct,
+  pipe,
+} from "effect";
 
+import * as $Expression from "../internal/expression.js";
 import * as Referential from "../internal/referential.js";
-import * as StructuralSyntax from "../internal/structural.js";
 import * as AST from "../Program/AST/index.js";
 import * as Expression from "../Program/Expression.js";
 import * as Import from "../Program/Import/index.js";
@@ -18,7 +27,6 @@ import * as Namespace from "../Program/Namespace.js";
 import * as Operators from "../Program/Operators.js";
 import * as ProgramError from "../Program/ProgramError.js";
 import * as Query from "../Program/Query.js";
-import * as Structural from "../Program/Structural.js";
 import * as TAST from "../Program/TAST/index.js";
 import * as TypeExpression from "../Program/TypeExpression.js";
 import { nominalValue } from "./nominal.js";
@@ -26,12 +34,22 @@ import { nominalValue } from "./nominal.js";
 import type * as Inputs from "../Program/Inputs.js";
 import type * as Module from "../Program/Module.js";
 import type * as Scope from "../Program/Scope.js";
+import type * as Structural from "../Program/Structural.js";
 import type * as Type from "../Type.js";
 import type * as Body from "./Body.js";
 import type * as Context from "./Context.js";
 import type { NominalBinding } from "./nominal.js";
 
 type Wrap = (child: AST.Node.Any) => AST.Node.Any;
+
+/** Lowers a definition to the type node a binding stores. */
+const typeNode = (
+  definition: Structural.Definition,
+): Result.Result<TAST.TypeNode.Any, ProgramError.Construction> =>
+  pipe(
+    TypeExpression.Structural.type(definition),
+    Result.flatMap(Struct.get(TAST.Node)),
+  );
 
 const nominal = <N extends string, T extends Type.Any>(
   nominalBinding: Result.Result<NominalBinding, ProgramError.Construction>,
@@ -91,10 +109,10 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
   readonly literal = Expression.literal;
   readonly integer = Expression.integer;
   readonly number = Expression.number;
-  readonly struct = Structural.struct;
-  readonly tuple = Structural.tuple;
-  readonly list = Structural.list;
-  readonly dict = Structural.dict;
+  readonly struct = Expression.Structural.struct;
+  readonly tuple = Expression.Structural.tuple;
+  readonly list = Expression.Structural.list;
+  readonly dict = Expression.Structural.dict;
   readonly assume = Expression.assume;
   readonly as = Expression.as;
   readonly input = Expression.input;
@@ -171,15 +189,15 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
     );
   }
 
-  let<const E extends Structural.Value.Any>(
+  let<const E extends Expression.Structural.Value.Any>(
     name: string,
     value: E,
   ): Expression.Expression<
-    Structural.Value.Type<E>,
-    Structural.Value.Requirements<E>
+    Expression.Structural.Value.Type<E>,
+    Expression.Structural.Value.Requirements<E>
   >;
   let<
-    const E extends Structural.Value.Any,
+    const E extends Expression.Structural.Value.Any,
     const D extends Structural.Definition,
   >(
     name: string,
@@ -187,21 +205,18 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
     type: D,
   ): Expression.Expression<
     Structural.Definition.Type<D>,
-    Structural.Value.Requirements<E>
+    Expression.Structural.Value.Requirements<E>
   >;
   let(
     name: string,
-    value: Structural.Value.Any,
+    value: Expression.Structural.Value.Any,
     type?: Structural.Definition,
   ): Expression.Expression.Any {
     const declaration = pipe(
       {
         name: AST.decodeName(name),
-        node: StructuralSyntax.valueNode(value),
-        type: Result.transposeMapOption(
-          Option.fromUndefinedOr(type),
-          StructuralSyntax.typeNode,
-        ),
+        node: $Expression.valueNode(value),
+        type: Result.transposeMapOption(Option.fromUndefinedOr(type), typeNode),
       },
       Result.all,
       Result.map(({ name, node, type }) => ({
@@ -236,7 +251,7 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
     const binding = pipe(
       {
         name: AST.decodeName(name),
-        type: StructuralSyntax.typeNode(definition),
+        type: typeNode(definition),
       },
       Result.all,
       Result.map(({ name, type }) => AST.make(this.#next("type", name), type)),
@@ -262,12 +277,12 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
 
   newtype<const N extends string, const D extends Structural.Definition>(
     name: string extends N ? never : N,
-    definition: D,
+    definition: Structural.Definition.Checked<D>,
   ): Context.Nominal<N, Structural.Definition.Type<D>> {
     const binding = pipe(
       {
         name: AST.decodeName(name),
-        type: StructuralSyntax.typeNode(definition),
+        type: typeNode(definition),
       },
       Result.all,
       Result.map(({ name, type }): NominalBinding => ({
@@ -290,8 +305,8 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
 
   if<
     const C extends Expression.Value<Type.PrimitiveBoolean>,
-    const T extends Structural.Value.Any,
-    const E extends Structural.Value.Any,
+    const T extends Expression.Structural.Value.Any,
+    const E extends Expression.Structural.Value.Any,
   >(
     condition: C,
     branches: {
@@ -301,7 +316,7 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
   ): Context.Conditional<C, T, E>;
   if<
     const C extends Expression.Value<Type.PrimitiveBoolean>,
-    const T extends Structural.Value.Any,
+    const T extends Expression.Structural.Value.Any,
   >(
     condition: C,
     branches: { readonly then: ($: Context.Context<S>) => T },
@@ -309,8 +324,10 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
   if(
     condition: Expression.Value<Type.PrimitiveBoolean>,
     branches: {
-      readonly then: ($: Context.Context<S>) => Structural.Value.Any;
-      readonly else?: ($: Context.Context<S>) => Structural.Value.Any;
+      readonly then: ($: Context.Context<S>) => Expression.Structural.Value.Any;
+      readonly else?: (
+        $: Context.Context<S>,
+      ) => Expression.Structural.Value.Any;
     },
   ): Expression.Expression.Any {
     const consequent = this.build(branches.then);
@@ -374,14 +391,14 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
   }
 
   build(
-    body: ($: Context.Context<S>) => Structural.Value.Any,
+    body: ($: Context.Context<S>) => Expression.Structural.Value.Any,
   ): Result.Result<AST.Node.Any, ProgramError.Construction> {
     const stackSize = this.#wrappers.length;
 
     try {
       const value = body(this);
 
-      if (!Structural.isValue(value)) {
+      if (!Expression.Structural.isValue(value)) {
         return Result.fail(ProgramError.Construction.invalidBodyResult());
       }
 
@@ -390,7 +407,7 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
       return pipe(
         {
           wrappers: Result.all(wrappers),
-          node: StructuralSyntax.valueNode(value),
+          node: $Expression.valueNode(value),
         },
         Result.all,
         Result.map(({ wrappers, node }) => {
@@ -423,12 +440,15 @@ class ContextImpl<S extends Scope.Scope.Any> implements Context.Context<S> {
 export const evaluate = <
   S extends Scope.Scope.Any,
   I extends Body.Inputs,
-  O extends Structural.Value.Any,
+  O extends Expression.Structural.Value.Any,
 >(
   scope: S & Namespace.Rebindable<S>,
   body: Body.WithoutInputs<S, I, O>,
 ): Result.Result<
-  Expression.Expression<Structural.Value.Type<O>, Body.Requirements<I>>,
+  Expression.Expression<
+    Expression.Structural.Value.Type<O>,
+    Body.Requirements<I>
+  >,
   ProgramError.Construction
 > =>
   pipe(
@@ -442,6 +462,9 @@ export const evaluate = <
     ),
     Result.flatMap(AST.resolveReferences),
     Result.map(
-      Expression.fromNode<Structural.Value.Type<O>, Body.Requirements<I>>,
+      Expression.fromNode<
+        Expression.Structural.Value.Type<O>,
+        Body.Requirements<I>
+      >,
     ),
   );

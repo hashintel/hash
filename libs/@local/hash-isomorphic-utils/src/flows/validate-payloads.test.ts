@@ -290,6 +290,32 @@ describe("validateActionOutputs", () => {
     );
   });
 
+  it("rejects an output of a kind other than the one the step gives its type parameter", () => {
+    expect(
+      validateActionOutputs({
+        actionDefinitionId: "readEntity",
+        inputs: [],
+        typeArguments: { T: "Number" },
+        outputs: [
+          { outputName: "value", payload: { kind: "Number", value: 3 } },
+        ],
+      }),
+    ).toBeUndefined();
+
+    expect(
+      validateActionOutputs({
+        actionDefinitionId: "readEntity",
+        inputs: [],
+        typeArguments: { T: "Number" },
+        outputs: [
+          { outputName: "value", payload: { kind: "Text", value: "3" } },
+        ],
+      }),
+    ).toBe(
+      `Action readEntity returned output "value" of kind Text, but it must have the kind of type parameter "T" (Number)`,
+    );
+  });
+
   it("rejects an invalid value, with the path to it", () => {
     const outputs = [
       {

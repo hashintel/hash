@@ -1,0 +1,15 @@
+Expr#4294967040@16
+  ExprKind (Struct)
+    StructExpr#4294967040@15
+      StructEntry#4294967040@4 (key: name)
+        Expr#4294967040@3
+          ExprKind (Literal)
+            LiteralExpr#4294967040@2
+              Primitive (String)
+                String (Alice)
+      StructEntry#4294967040@9 (key: age)
+        Expr#4294967040@8
+          ExprKind (Literal)
+            LiteralExpr#4294967040@7
+              Primitive (Integer)
+                Integer (30)

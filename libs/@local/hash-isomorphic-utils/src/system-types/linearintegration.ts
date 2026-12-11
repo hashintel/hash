@@ -228,6 +228,11 @@ import type {
   UserSecretOutgoingLinksByLinkEntityTypeId,
   UserSecretProperties,
   UserSecretPropertiesWithMetadata,
+  UsesUserSecret,
+  UsesUserSecretOutgoingLinkAndTarget,
+  UsesUserSecretOutgoingLinksByLinkEntityTypeId,
+  UsesUserSecretProperties,
+  UsesUserSecretPropertiesWithMetadata,
   ValueDataType,
   ValueDataTypeWithMetadata,
   VaultPathPropertyValue,
@@ -463,6 +468,11 @@ export type {
   UserSecretOutgoingLinksByLinkEntityTypeId,
   UserSecretProperties,
   UserSecretPropertiesWithMetadata,
+  UsesUserSecret,
+  UsesUserSecretOutgoingLinkAndTarget,
+  UsesUserSecretOutgoingLinksByLinkEntityTypeId,
+  UsesUserSecretProperties,
+  UsesUserSecretPropertiesWithMetadata,
   ValueDataType,
   ValueDataTypeWithMetadata,
   VaultPathPropertyValue,
@@ -561,28 +571,4 @@ export type SyncLinearDataWithPropertiesWithMetadata =
         metadata?: ArrayMetadata;
       };
     };
-  };
-
-/**
- * The user secret something uses.
- */
-export type UsesUserSecret = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/uses-user-secret/v/1"];
-  properties: UsesUserSecretProperties;
-  propertiesWithMetadata: UsesUserSecretPropertiesWithMetadata;
-};
-
-export type UsesUserSecretOutgoingLinkAndTarget = never;
-
-export type UsesUserSecretOutgoingLinksByLinkEntityTypeId = {};
-
-/**
- * The user secret something uses.
- */
-export type UsesUserSecretProperties = LinkProperties & {};
-
-export type UsesUserSecretPropertiesWithMetadata =
-  LinkPropertiesWithMetadata & {
-    metadata?: ObjectMetadata;
-    value: {};
   };

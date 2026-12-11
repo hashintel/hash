@@ -15,7 +15,11 @@ import type {
   StoredItemRef,
   StoredObjectRef,
 } from "./types.js";
-import type { EntityId, VersionedUrl } from "@blockprotocol/type-system";
+import type {
+  BaseUrl,
+  EntityId,
+  VersionedUrl,
+} from "@blockprotocol/type-system";
 
 const entityId =
   "d4e16033-c281-4cde-aa35-9085bf2e7579~0f5f3bd1-3a28-4b9f-9e3a-5b4a6b1c2d3e" as EntityId;
@@ -41,6 +45,7 @@ const validValues: { [Kind in PayloadKind]: PayloadKindValues[Kind] } = {
     subject: { kind: "field", path: ["score"], payloadKind: "Number" },
   },
   Boolean: false,
+  Category: { name: "Organisation", description: "A company or a school" },
   Date: "2026-02-28",
   DateTime: "2026-10-16T16:00:00+02:00",
   Duration: { amount: 2, unit: "hours" },
@@ -49,6 +54,10 @@ const validValues: { [Kind in PayloadKind]: PayloadKindValues[Kind] } = {
     filter: { all: [] },
     includeDrafts: false,
     limit: 10,
+  },
+  EntityProperty: {
+    kind: "entityProperty",
+    propertyTypeBaseUrl: nameProperty as BaseUrl,
   },
   FailedEntityProposal: {
     proposedEntity,
@@ -128,11 +137,18 @@ describe("payloadKindSchemas", () => {
     ["ActorType", "robot", ""],
     ["Aggregation", { operation: "median" }, "operation"],
     ["Boolean", "true", ""],
+    ["Category", { description: "Unnamed" }, "name"],
     ["Date", "2026-02-30", ""],
     ["DateTime", "2026-10-16T14:00:00", ""],
     ["Duration", { amount: 1, unit: "months" }, "unit"],
     ["Duration", { amount: Number.POSITIVE_INFINITY, unit: "days" }, "amount"],
     ["EntityId", "not-an-entity-id", ""],
+    [
+      "EntityProperty",
+      { kind: "entityProperty", propertyTypeBaseUrl: `${nameProperty}v/1` },
+      "propertyTypeBaseUrl",
+    ],
+    ["EntityProperty", { kind: "entityType" }, "kind"],
     ["EntityQuery", { filter: { all: [] }, limit: -1 }, "limit"],
     ["EntityQuery", { limit: 1 }, "filter"],
     [

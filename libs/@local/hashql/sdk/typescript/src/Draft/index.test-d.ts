@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { Function, Option, Result } from "effect";
+import { Function, Result } from "effect";
 // oxlint-disable unicorn/no-thenable -- then names a HashQL branch or a declared export
 import { describe, expectTypeOf, test } from "vitest";
 
@@ -14,21 +14,15 @@ import * as Draft from "./index.js";
 import type * as Type from "../Type.js";
 import type * as Context from "./Context.js";
 
-const {
-  Expression,
-  Module,
-  Namespace,
-  Operators,
-  Prelude,
-  Structural,
-  TypeExpression,
-} = Program;
+const { Expression, Module, Namespace, Operators, Prelude, TypeExpression } =
+  Program;
 
-const integer = Result.getOrThrow(Structural.type(BigInt));
-const string = Result.getOrThrow(Structural.type(String));
+const integer = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
+const string = Result.getOrThrow(TypeExpression.Structural.type(String));
 const outside = Expression.input("outside", integer);
 /** An array whose length TypeScript does not know, which no shorthand site accepts. */
 const labels: readonly string[] = ["a"];
+const definitions: readonly StringConstructor[] = [String];
 
 /** A struct with one integer field, `foo`. */
 type Box = Type.Struct<{ readonly foo: Type.PrimitiveInteger }>;
@@ -314,6 +308,12 @@ describe("program", () => {
       });
       // @ts-expect-error a then-only branch cannot return an array of unknown length
       $.if(true, { then: () => ({ labels }) });
+      // @ts-expect-error an annotation of unknown length names no tuple type
+      $.let("labels", ["a"], definitions);
+      // @ts-expect-error a type alias cannot hold a definition of unknown length
+      $.type("Labels", { labels: definitions });
+      // @ts-expect-error a nominal type cannot wrap a definition of unknown length
+      $.newtype("Labels", definitions);
       return $.let("pair", [1n, "x"]);
     });
     expectTypeOf(Result.getOrThrow(result)).toEqualTypeOf<
@@ -326,6 +326,8 @@ describe("program", () => {
     Draft.program({}, () => labels);
     // @ts-expect-error the root cannot hold an array of unknown length
     Draft.program({}, () => ({ labels }));
+    // @ts-expect-error a schema entry cannot be a definition of unknown length
+    Draft.program({ labels: definitions }, ($) => $.literal(true));
   });
 
   test("nominal_identity", () => {
@@ -394,7 +396,11 @@ describe("program", () => {
 
   test("prelude_capabilities", () => {
     Draft.program({}, ($) => {
-      const { Uuid, EntityUuid, eq, add, List, Integer } = $.prelude();
+      const { "==": eq, "+": add, List, Integer, None } = $.prelude();
+      const { Uuid } = $.modules().core.uuid;
+      // The child module `types` of `::graph` has the name of a module's own type table.
+      const { EntityUuid } =
+        $.modules().graph.modules.types.modules.knowledge.modules.entity.values;
       const comparison = $.let("comparison", EntityUuid(Uuid("uuid")));
       const list = List(Integer);
       expectTypeOf(list).toEqualTypeOf<
@@ -405,14 +411,17 @@ describe("program", () => {
       // @ts-expect-error List has one type argument
       List(Integer, Integer);
       // @ts-expect-error module keys remain precise
-      expectTypeOf($.modules().uuid.UnknownExport);
+      expectTypeOf($.modules().core.uuid.UnknownExport);
       // @ts-expect-error nominal constructor requires a Uuid
       EntityUuid("uuid");
+      None();
+      // @ts-expect-error the constructor of a type that holds `Null` takes no argument
+      None(null);
       return eq(comparison, comparison);
     });
     Draft.withPrelude({}).program({}, ($) => {
       // @ts-expect-error custom prelude replaces builtins
-      expectTypeOf($.prelude().Uuid);
+      expectTypeOf($.prelude().Integer);
       return $.literal(true);
     });
   });
@@ -437,7 +446,7 @@ describe("construction", () => {
         Draft.Body.Requirements<typeof schema>
       >,
       { limit }: Draft.Body.Handles<typeof schema>,
-    ): Next => $.let("next", $.prelude().add(limit, 1n));
+    ): Next => $.let("next", $.prelude()["+"](limit, 1n));
 
     expectTypeOf(
       Draft.program(schema, ($, inputs) => next($, inputs)),
@@ -450,10 +459,12 @@ describe("construction", () => {
 
   test("structural_constructors", () => {
     Draft.program({ count: BigInt }, ($, { count }) => {
-      expectTypeOf($.struct).toEqualTypeOf<typeof Structural.struct>();
-      expectTypeOf($.tuple).toEqualTypeOf<typeof Structural.tuple>();
-      expectTypeOf($.list).toEqualTypeOf<typeof Structural.list>();
-      expectTypeOf($.dict).toEqualTypeOf<typeof Structural.dict>();
+      expectTypeOf($.struct).toEqualTypeOf<
+        typeof Expression.Structural.struct
+      >();
+      expectTypeOf($.tuple).toEqualTypeOf<typeof Expression.Structural.tuple>();
+      expectTypeOf($.list).toEqualTypeOf<typeof Expression.Structural.list>();
+      expectTypeOf($.dict).toEqualTypeOf<typeof Expression.Structural.dict>();
       const point = $.struct({ count });
       expectTypeOf(point).toEqualTypeOf<
         Program.Expression.Expression<
@@ -643,11 +654,8 @@ const graph = Result.getOrThrow(
   }),
 );
 const graphProgram = Draft.withPrelude(graph).program;
-const axes = TypeExpression.fromType<Program.Query.QueryTemporalAxes>(
-  Option.getOrThrow(
-    JExpr.Type.reference("::graph::temporal::QueryTemporalAxes"),
-  ),
-);
+const axes = Namespace.modules(Prelude.builtin).graph.temporal
+  .QueryTemporalAxes;
 const outsideAxis = Expression.input("outsideAxis", axes);
 
 /** An unrestricted helper's query keeps the predicate's requirements, which a program's `$` would reject. */
@@ -659,7 +667,10 @@ const unrestrictedQuery = <S extends Program.Scope.Scope.Any>(
   >,
 ): Context.Query<S, Vertex, { readonly flag: Type.PrimitiveBoolean }> => {
   const query = $.query(entities).filter("vertex", () =>
-    Expression.input("flag", Result.getOrThrow(Structural.type(Boolean))),
+    Expression.input(
+      "flag",
+      Result.getOrThrow(TypeExpression.Structural.type(Boolean)),
+    ),
   );
   expectTypeOf(query).toEqualTypeOf<
     Context.Query<S, Vertex, { readonly flag: Type.PrimitiveBoolean }>
@@ -722,7 +733,7 @@ describe("query", () => {
   test("schema_checks", () => {
     const flag = Expression.input(
       "flag",
-      Result.getOrThrow(Structural.type(Boolean)),
+      Result.getOrThrow(TypeExpression.Structural.type(Boolean)),
     );
     const erased: Program.Expression.Value<Type.PrimitiveBoolean> = flag;
     graphProgram({}, ($) => {
@@ -789,7 +800,10 @@ describe("query", () => {
       $.query.entities(1n);
       // @ts-expect-error The axes' inputs must fit the schema.
       $.query.entities(outsideAxis);
-      return $.query.entities(axis).collect();
+      return $.query
+        .entities(axis)
+        .filter("entity", ($, entity) => $.isFalse(entity.metadata.archived))
+        .collect();
     });
     expectTypeOf(result).toEqualTypeOf<
       Result.Result<
@@ -806,7 +820,7 @@ describe("query", () => {
 
 describe("requirements", () => {
   test("structural_alternatives", () => {
-    const structural = Structural.value<Box>()(chooseBox());
+    const structural = Expression.Structural.value<Box>()(chooseBox());
     // @ts-expect-error a closed annotation cannot discard the required host alternative
     const closed: Program.Expression.Expression<Box, Program.Inputs.Empty> =
       structural;
@@ -817,9 +831,9 @@ describe("requirements", () => {
       readonly outside: Type.PrimitiveInteger;
     }>();
     const tuple =
-      Structural.value<Type.Tuple<readonly [Type.PrimitiveInteger]>>()(
-        chooseTuple(),
-      );
+      Expression.Structural.value<
+        Type.Tuple<readonly [Type.PrimitiveInteger]>
+      >()(chooseTuple());
     // @ts-expect-error tuple alternatives also keep every requirement
     const closedTuple: Program.Expression.Expression<
       Program.Expression.Value.Type<typeof tuple>,
@@ -853,8 +867,8 @@ describe("requirements", () => {
       else: 1n,
     });
     const assumed = Expression.assume<Type.PrimitiveInteger>()(erased);
-    const structural = Structural.value<Box>()({ foo: erasedValue });
-    const call = Prelude.builtin.values.add(erasedValue, 1n);
+    const structural = Expression.Structural.value<Box>()({ foo: erasedValue });
+    const call = Prelude.builtin.values["+"](erasedValue, 1n);
     const defaulted = Expression.input("defaulted", integer, erasedValue);
     const erasedReceiver: Program.Expression.Expression<
       Type.PrimitiveInteger,
@@ -862,18 +876,18 @@ describe("requirements", () => {
     > = outside;
     const receiverCall = Operators.eq(erasedReceiver, outside);
     const erasedCallee: Program.Expression.Expression<
-      Program.Expression.Value.Type<typeof Prelude.builtin.values.add>,
+      Program.Expression.Value.Type<(typeof Prelude.builtin.values)["+"]>,
       never
-    > = Prelude.builtin.values.add;
+    > = Prelude.builtin.values["+"];
     const calleeCall = erasedCallee(outside, 1n);
     const mixedAny = Expression.ifElse(true, { then: erased, else: 1n });
     const chooseErasedTuple = ():
       | readonly [typeof erasedValue]
       | readonly [bigint] => [erasedValue];
     const erasedTuple =
-      Structural.value<Type.Tuple<readonly [Type.PrimitiveInteger]>>()(
-        chooseErasedTuple(),
-      );
+      Expression.Structural.value<
+        Type.Tuple<readonly [Type.PrimitiveInteger]>
+      >()(chooseErasedTuple());
     // @ts-expect-error an outer tuple alternative must not discard internal erasure
     const closedTuple: Program.Expression.Expression<
       Program.Expression.Value.Type<typeof erasedTuple>,
@@ -967,21 +981,23 @@ describe("requirements", () => {
   });
 
   test("structural_erasure", () => {
-    const wide: Program.Structural.Value.Any = outside;
-    const wideRecord: Readonly<Record<string, Program.Structural.Value.Any>> = {
+    const wide: Program.Expression.Structural.Value.Any = outside;
+    const wideRecord: Readonly<
+      Record<string, Program.Expression.Structural.Value.Any>
+    > = {
       outside,
     };
     expectTypeOf<
-      Program.Structural.Value.Requirements<Program.Structural.Value.Any>
+      Program.Expression.Structural.Value.Requirements<Program.Expression.Structural.Value.Any>
     >().toEqualTypeOf<Program.Inputs.Erased>();
     expectTypeOf<
-      Program.Structural.Value.Requirements<{
-        readonly field: Program.Structural.Value.Any;
+      Program.Expression.Structural.Value.Requirements<{
+        readonly field: Program.Expression.Structural.Value.Any;
       }>
     >().toEqualTypeOf<Program.Inputs.Erased>();
     expectTypeOf<
-      Program.Structural.Value.Requirements<
-        readonly [Program.Structural.Value.Any, bigint]
+      Program.Expression.Structural.Value.Requirements<
+        readonly [Program.Expression.Structural.Value.Any, bigint]
       >
     >().toEqualTypeOf<Program.Inputs.Erased>();
     Draft.program({ outside: integer }, ($) => {

@@ -1,18 +1,9 @@
-use core::alloc::Allocator;
-
-use hashql_core::span::{SpanId, SpanTable};
-use hashql_diagnostics::{
-    Diagnostic, Label, Patch, Suggestions, diagnostic::Message, severity::Critical,
-};
-use winnow::error::ContextError;
+use hashql_core::span::SpanId;
+use hashql_diagnostics::{Diagnostic, Label, diagnostic::Message, severity::Critical};
 
 use super::{
     GrammarKind, ValueKind,
     object::{ObjectDiagnostic, ObjectDiagnosticCategory},
-};
-use crate::{
-    embedded::error::{ParseErrorSource, convert_parse_error_in},
-    span::Span,
 };
 
 const MAX_EXTRA_LABELS: usize = 2;
@@ -20,56 +11,15 @@ const STRUCT_KEY_IDENTIFIER_NOTE: &str = "struct field keys must be valid HashQL
 const DICT_ENTRY_FORMAT_NOTE: &str =
     "in array-of-pairs format, each `#dict` entry must be a two-element array `[key, value]`";
 
-pub(crate) fn struct_key_expected_identifier_in<A: Allocator>(
-    spans: &mut SpanTable<Span>,
-    key_span: SpanId,
-    raw_quoted: &str,
-    decoded: &str,
-    parse_error: (usize, ContextError),
-    alloc: A,
-) -> ObjectDiagnostic {
-    if decoded.is_empty() {
-        let mut diagnostic = Diagnostic::new(
-            ObjectDiagnosticCategory::StructKeyExpectedIdentifier,
-            Critical::ERROR,
-        )
-        .primary(Label::new(key_span, "struct field key cannot be empty"));
-        diagnostic.add_message(Message::help(
-            "provide a valid HashQL identifier for the struct field name",
-        ));
-        diagnostic.add_message(Message::note(STRUCT_KEY_IDENTIFIER_NOTE));
-        return diagnostic;
-    }
-
-    let parts = convert_parse_error_in(
-        spans,
-        key_span,
-        ParseErrorSource {
-            raw_quoted,
-            decoded,
-            kind_name: "struct field identifier",
-            start_offset: 0,
-        },
-        parse_error,
-        alloc,
-    );
-
+pub(crate) fn struct_key_empty_identifier(key_span: SpanId) -> ObjectDiagnostic {
     let mut diagnostic = Diagnostic::new(
         ObjectDiagnosticCategory::StructKeyExpectedIdentifier,
         Critical::ERROR,
     )
-    .primary(Label::new(parts.span, parts.label));
-
-    if let Some(delim) = parts.closing_delimiter {
-        let suggestion = Suggestions::patch(Patch::new(parts.span, delim.to_string()));
-        diagnostic.add_message(
-            Message::help(format!("add the missing `{delim}`")).with_suggestions(suggestion),
-        );
-    } else {
-        diagnostic.add_message(Message::help(
-            "use a valid HashQL identifier starting with a letter, `_`, or symbol",
-        ));
-    }
+    .primary(Label::new(key_span, "struct field key cannot be empty"));
+    diagnostic.add_message(Message::help(
+        "provide a valid HashQL identifier for the struct field name",
+    ));
     diagnostic.add_message(Message::note(STRUCT_KEY_IDENTIFIER_NOTE));
     diagnostic
 }
@@ -199,7 +149,7 @@ pub(crate) fn dict_entry_too_few_items(
             "empty dictionary entry; expected `[key, value]`",
             "add a key and value expression: `[key, value]`",
         ),
-        (0, GrammarKind::Value) => (
+        (0, GrammarKind::Value | GrammarKind::Inputs) => (
             "empty dictionary entry; expected `[key, value]`",
             "add a key and value: `[key, value]`",
         ),
@@ -207,7 +157,7 @@ pub(crate) fn dict_entry_too_few_items(
             "dictionary entry is missing a value; expected `[key, value]`",
             "add a value expression after the key: `[key, value]`",
         ),
-        (_, GrammarKind::Value) => (
+        (_, GrammarKind::Value | GrammarKind::Inputs) => (
             "dictionary entry is missing a value; expected `[key, value]`",
             "add a value after the key: `[key, value]`",
         ),

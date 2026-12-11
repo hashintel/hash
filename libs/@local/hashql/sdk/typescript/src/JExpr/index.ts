@@ -7,7 +7,7 @@
  *
  * Builders such as {@link literal}, {@link struct} and {@link call} assemble syntax without validating it, and nothing in this module executes a query. {@link make} checks a finished tree against {@link Schema} and throws on failure. {@link makeEffect} keeps the issue in an Effect, and {@link makeOption} returns `None`. The schema checks structure, identifier-named fields and labels, and numeric spelling. It does not parse string expressions or `#type` annotations, resolve names or check types. The HashQL compiler does that when it receives the program.
  *
- * Builders that take a type, such as {@link input} and {@link typed}, accept the tagged syntax built by {@link Type}. {@link Ident} and {@link Path} decode and print single identifiers and paths. Each constructor also has a namespace, such as {@link Literal} or {@link Call}, holding its schema, value type and checked `make` functions.
+ * Builders that take a type, such as {@link input} and {@link typed}, accept the tagged syntax built by {@link Type}. {@link Ident} and {@link Path} decode and print single identifiers and paths. {@link Value} checks values, the subset HashQL accepts for a program's inputs, and {@link Inputs} checks the document that keys them by input name. Each constructor also has a namespace, such as {@link Literal} or {@link Call}, holding its schema, value type and checked `make` functions.
  *
  * @example <caption>Bind a value, check the tree and serialize it.</caption>
  * ```ts
@@ -40,12 +40,14 @@ export * as Call from "./Call.js";
 export * as Dict from "./Dict.js";
 export * as Float from "./Float.js";
 export * as Identifier from "./Identifier.js";
+export * as Inputs from "./Inputs.js";
 export * as Integer from "./Integer.js";
 export * as LabeledArgument from "./LabeledArgument.js";
 export * as List from "./List.js";
 export * as Literal from "./Literal.js";
 export * as Struct from "./Struct.js";
 export * as Tuple from "./Tuple.js";
+export * as Value from "./Value.js";
 export * as Ident from "./Ident.js";
 export type * as ParserError from "./ParserError.js";
 export * as Path from "./Path.js";
@@ -77,13 +79,23 @@ export declare namespace Expression {
   export type Encoded = Defs.ExpressionEncoded;
 }
 
+/**
+ * A J-Expr grammar, which decides what a data constructor holds.
+ *
+ * `"expr"` holds expressions and accepts annotation text in `#type`. `"value"` holds values and rejects `#type`, as HashQL's value grammar does. Each data constructor module takes one, as in {@link @local/hashql#JExpr.Struct.make | `Struct.make("value")`}.
+ *
+ * @category Schemas
+ * @since 0.1.0
+ */
+export type Grammar = Defs.Grammar;
+
 /** Constructor input accepted by {@link Schema} before validation. */
 type MakeIn = (typeof Schema)["~type.make.in"];
 
 /**
  * Checks an expression tree against {@link Schema} and returns the checked tree.
  *
- * The result is a new tree without keys outside the matched constructor. Numeric literal objects may omit `_tag`, which the result supplies. `options.disableChecks` skips the identifier, label and numeric-spelling checks but still requires the tree's structure. `options.parseOptions` passes Effect parse options, such as `onExcessProperty: "error"` to reject unknown keys. Use {@link makeOption} when only validity matters, or {@link makeEffect} to inspect a {@link SchemaIssue.Issue} with the failing node's location.
+ * A key outside the matched constructor fails, as it does in HashQL's parser. Numeric literal objects may omit `_tag`, which the result supplies. `options.disableChecks` skips the identifier, label and numeric-spelling checks but still requires the tree's structure. `options.parseOptions` passes Effect parse options, such as `onExcessProperty: "ignore"` to drop unknown keys instead. Use {@link makeOption} when only validity matters, or {@link makeEffect} to inspect a {@link SchemaIssue.Issue} with the failing node's location.
  *
  * @throws `Error` If validation fails. The error carries a {@link SchemaIssue.Issue} in its `cause`.
  *
@@ -145,11 +157,11 @@ export { let, type Imports, use, type, newtype } from "./Binding.js";
  * @since 0.1.0
  */
 export type Annotatable =
-  | Defs.StructType
-  | Defs.TupleType
-  | Defs.DictType
-  | Defs.ListType
-  | Defs.LiteralType;
+  | Defs.StructType<Expression, Defs.IdentifierType>
+  | Defs.TupleType<Expression, Defs.IdentifierType>
+  | Defs.DictType<Expression, Defs.IdentifierType>
+  | Defs.ListType<Expression, Defs.IdentifierType>
+  | Defs.LiteralType<Defs.IdentifierType>;
 
 /**
  * Creates an integer literal from a value's exact decimal digits.
@@ -159,7 +171,9 @@ export type Annotatable =
  * @category Literals
  * @since 0.1.0
  */
-export const integer = (value: number | bigint): Defs.LiteralType => {
+export const integer = (
+  value: number | bigint,
+): Defs.LiteralType<Defs.IdentifierType> => {
   if (typeof value === "number" && Number.isInteger(value)) {
     return { "#literal": { _tag: "Integer", value: BigInt(value).toString() } };
   }
@@ -175,7 +189,7 @@ export const integer = (value: number | bigint): Defs.LiteralType => {
  * @category Literals
  * @since 0.1.0
  */
-export const float = (value: number): Defs.LiteralType => {
+export const float = (value: number): Defs.LiteralType<Defs.IdentifierType> => {
   if (Object.is(value, -0)) {
     return { "#literal": { _tag: "Float", value: "-0.0" } };
   }
@@ -199,7 +213,7 @@ export const float = (value: number): Defs.LiteralType => {
  */
 export const literal = (
   value: string | number | bigint | boolean | null,
-): Defs.LiteralType => {
+): Defs.LiteralType<Defs.IdentifierType> => {
   if (typeof value === "bigint") {
     return integer(value);
   }
@@ -223,7 +237,9 @@ export const literal = (
  * @category Data
  * @since 0.1.0
  */
-export const list = (...items: readonly Expression[]): Defs.ListType => ({
+export const list = (
+  ...items: readonly Expression[]
+): Defs.ListType<Expression, Defs.IdentifierType> => ({
   "#list": items,
 });
 
@@ -233,7 +249,9 @@ export const list = (...items: readonly Expression[]): Defs.ListType => ({
  * @category Data
  * @since 0.1.0
  */
-export const tuple = (...items: readonly Expression[]): Defs.TupleType => ({
+export const tuple = (
+  ...items: readonly Expression[]
+): Defs.TupleType<Expression, Defs.IdentifierType> => ({
   "#tuple": items,
 });
 
@@ -247,7 +265,7 @@ export const tuple = (...items: readonly Expression[]): Defs.TupleType => ({
  */
 export const struct = (
   fields: Record.ReadonlyRecord<string, Expression>,
-): Defs.StructType => ({ "#struct": fields });
+): Defs.StructType<Expression, Defs.IdentifierType> => ({ "#struct": fields });
 
 /**
  * Creates a dictionary from string keys or key expressions.
@@ -261,7 +279,7 @@ export const dict = (
   entries:
     | Record.ReadonlyRecord<string, Expression>
     | readonly (readonly [Expression, Expression])[],
-): Defs.DictType => ({ "#dict": entries });
+): Defs.DictType<Expression, Defs.IdentifierType> => ({ "#dict": entries });
 
 /**
  * Sets a data constructor's type annotation.
@@ -276,7 +294,7 @@ export const dict = (
  *
  * const number = Option.getOrThrow(JExpr.Type.reference("::kernel::type::Number"));
  * const annotated = pipe(JExpr.literal(3.14), JExpr.typed(number));
- * assert.equal(JExpr.compile(annotated), '{"#literal":3.14,"#type":"::kernel::type::Number"}');
+ * assert.equal(JExpr.compile(annotated), '{"#literal":3.14,"#type":"::`kernel`::`type`::`Number`"}');
  * ```
  *
  * @category Data
@@ -379,7 +397,7 @@ export { asType as as };
  *
  * const integer = Option.getOrThrow(JExpr.Type.reference("::kernel::type::Integer"));
  * const pageSize = JExpr.input("page_size", integer, JExpr.integer(10));
- * assert.equal(JExpr.compile(pageSize), '["::kernel::special_form::input","page_size","::kernel::type::Integer",{"#literal":10}]');
+ * assert.equal(JExpr.compile(pageSize), '["::kernel::special_form::input","page_size","::`kernel`::`type`::`Integer`",{"#literal":10}]');
  * ```
  *
  * @category Expressions

@@ -12,6 +12,7 @@
 use core::{
     cmp, fmt,
     fmt::Debug,
+    iter::Sum,
     ops::{Add, AddAssign, Bound},
 };
 
@@ -341,6 +342,14 @@ impl InformationRange {
     }
 }
 
+impl Sum for InformationRange {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        // `empty()` is the identity of `+`, `zero()` would turn an exclusive upper bound into an
+        // inclusive one
+        iter.fold(Self::empty(), Add::add)
+    }
+}
+
 range!(
     /// A range of possible cardinality (element count) values.
     ///
@@ -414,7 +423,7 @@ pub(crate) trait SaturatingMul<R> {
 
 #[cfg(test)]
 mod tests {
-    use core::ops::Bound;
+    use core::{iter, ops::Bound};
 
     use super::{Cardinality, InformationRange, SaturatingMul as _};
     use crate::pass::analysis::{
@@ -538,6 +547,25 @@ mod tests {
 
         let expected = InformationRange::new(InformationUnit::new(5), Bound::Unbounded);
         assert_eq!(sum, expected);
+    }
+
+    #[test]
+    fn sum_exclusive_bound() {
+        let range = InformationRange::new(
+            InformationUnit::new(1),
+            Bound::Excluded(InformationUnit::new(5)),
+        );
+
+        assert_eq!(iter::once(range).sum::<InformationRange>(), range);
+        assert_eq!(
+            [range, InformationRange::one()]
+                .into_iter()
+                .sum::<InformationRange>(),
+            InformationRange::new(
+                InformationUnit::new(2),
+                Bound::Included(InformationUnit::new(5)),
+            )
+        );
     }
 
     #[test]

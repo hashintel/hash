@@ -1,0 +1,78 @@
+[
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "origin": {
+              "type": {
+                "step_ids": [
+                  "collect",
+                  "infer"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]
+---
+query executed: body 7, block bb0
+row received
+filter started: body 6
+island entered: body 6, island 0, target postgres
+continuation flushed: body 6, island 0
+island entered: body 6, island 1, target interpreter
+filter rejected: body 6
+row rejected
+row received
+filter started: body 6
+island entered: body 6, island 0, target postgres
+continuation flushed: body 6, island 0
+island entered: body 6, island 1, target interpreter
+filter rejected: body 6
+row rejected
+row received
+filter started: body 6
+island entered: body 6, island 0, target postgres
+continuation flushed: body 6, island 0
+island entered: body 6, island 1, target interpreter
+filter accepted: body 6
+row accepted
+row received
+filter started: body 6
+island entered: body 6, island 0, target postgres
+continuation flushed: body 6, island 0
+island entered: body 6, island 1, target interpreter
+filter rejected: body 6
+row rejected
+row received
+filter started: body 6
+island entered: body 6, island 0, target postgres
+continuation flushed: body 6, island 0
+island entered: body 6, island 1, target interpreter
+filter rejected: body 6
+row rejected
+row received
+filter started: body 6
+island entered: body 6, island 0, target postgres
+continuation flushed: body 6, island 0
+island entered: body 6, island 1, target interpreter
+filter rejected: body 6
+row rejected
+row received
+filter started: body 6
+island entered: body 6, island 0, target postgres
+continuation flushed: body 6, island 0
+island entered: body 6, island 1, target interpreter
+filter rejected: body 6
+row rejected
+row received
+filter started: body 6
+island entered: body 6, island 0, target postgres
+continuation flushed: body 6, island 0
+island entered: body 6, island 1, target interpreter
+filter rejected: body 6
+row rejected

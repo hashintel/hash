@@ -37,6 +37,8 @@ const actionGroups = {
   people: { label: "People", icon: "user", tone: "yellow" },
   messages: { label: "Messages", icon: "at", tone: "blue" },
   documents: { label: "Documents", icon: "download", tone: "orange" },
+  /* Shares Documents' hue until Design picks one. */
+  research: { label: "Research", icon: "microscope", tone: "orange" },
   entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
   lists: { label: "Lists", icon: "list", tone: "purple" },
@@ -99,8 +101,8 @@ const forEachListing = {
 } as const satisfies ForEachListing;
 
 /**
- * In the order each group lists them. Ask a person (FE-1987) and Send email (FE-1832) can be added once they have a
- * definition. Wait (FE-2012) and the definitions kept from before the editor aren't listed.
+ * In the order each group lists them. Ask a person (FE-1987) can be added once it has a definition. Wait (FE-2012) and
+ * the definitions kept from before the editor aren't listed.
  */
 const listedActions: ListedAction[] = [
   {
@@ -111,9 +113,9 @@ const listedActions: ListedAction[] = [
     icon: "user",
   },
   {
-    upcomingId: "sendEmail",
+    actionDefinitionId: "sendEmail",
     label: "Send email",
-    description: "Send an email to people",
+    description: "Send a plain-text email to one address",
     groupId: "messages",
     icon: "at",
   },
@@ -133,11 +135,32 @@ const listedActions: ListedAction[] = [
     icon: "download",
   },
   {
+    actionDefinitionId: "enrichCompany",
+    label: "Enrich company",
+    description: "Look a company up by its domain or LinkedIn URL",
+    groupId: "research",
+    icon: "microscope",
+  },
+  {
+    actionDefinitionId: "enrichPerson",
+    label: "Enrich person",
+    description: "Look a person up by their email or LinkedIn URL",
+    groupId: "research",
+    icon: "user",
+  },
+  {
     actionDefinitionId: "queryEntities",
     label: "Find entities",
     description: "Search one or more entity types, with conditions",
     groupId: "entities",
     icon: "search",
+  },
+  {
+    actionDefinitionId: "readEntity",
+    label: "Read entity",
+    description: "Get the value of one property of an entity",
+    groupId: "entities",
+    icon: "fileLines",
   },
   {
     actionDefinitionId: "createEntity",
@@ -195,6 +218,14 @@ const listedActions: ListedAction[] = [
     description: "Send a value to Yes or No by a condition",
     groupId: "flowControl",
     icon: "diagramSubtask",
+  },
+  {
+    actionDefinitionId: "classify",
+    label: "Classify",
+    description: "Sort text or entities into categories you choose",
+    groupId: "flowControl",
+    icon: "sparkles",
+    tone: "pink",
   },
   forEachListing,
 ];

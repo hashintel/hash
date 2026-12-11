@@ -1,7 +1,7 @@
-Expr#4294967040@23
+Expr#4294967040@21
   ExprKind (Underscore)
 
 ------------------------
 
-┌─ StringToNumber:0<>
+┌─ StringToNumber'0<>
 └→ Dict<String, Number>

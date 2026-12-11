@@ -44,7 +44,7 @@ export const Schema: typeof Defs.Type = Defs.Type;
 /**
  * Tagged HashQL type syntax, as accepted by {@link JExpr.input}, {@link JExpr.as}, {@link JExpr.typed} and the other builders that take a type.
  *
- * The `_tag` discriminant selects the form. {@link Reference} names a type by path with optional generics. {@link Struct} lists named members and {@link @local/hashql#JExpr.Type.Tuple | `Tuple`} positional ones. {@link Union} and {@link Intersection} combine member types. `Infer` is the `_` placeholder for a type the compiler infers. Paths and member names hold decoded identifier objects. Nothing validates an object written directly until {@link make} checks its names, and the HashQL compiler resolves those names and checks the type.
+ * The `_tag` discriminant selects the form. {@link Reference} names a type by path with optional generics. {@link Struct} lists named members and {@link @local/hashql#JExpr.Type.Tuple | `Tuple`} positional ones. {@link Union} and {@link Intersection} combine member types. `Infer` is the `_` placeholder for a type the compiler infers, `Never` is `!`, the type no value has, and `Unknown` is `?`, the type every value has. Paths and member names hold decoded identifier objects. Nothing validates an object written directly until {@link make} checks its names, and the HashQL compiler resolves those names and checks the type.
  *
  * @category Models
  * @since 0.1.0
@@ -55,7 +55,7 @@ export declare namespace Type {
   /**
    * The schema-encoded form of a {@link Type}, which writes each path and member name as source text.
    *
-   * A reference's path becomes text such as `"::core::List<Integer>"`, and a struct member name becomes text such as <code>"\`+\`"</code>. Path arguments use type syntax, which omits single-member union and intersection wrappers. Other type nodes keep their tagged objects. {@link Schema} encodes and decodes this form, and neither form is J-Expr. Use {@link compile} or {@link toExpression} for J-Expr.
+   * A reference's path becomes text such as <code>"::\`core\`::\`List\`\<\`Integer\`\>"</code>, and a struct member name becomes text such as <code>"\`+\`"</code>. Path arguments use type syntax, which omits single-member union and intersection wrappers. Other type nodes keep their tagged objects. {@link Schema} encodes and decodes this form, and neither form is J-Expr. Use {@link compile} or {@link toExpression} for J-Expr.
    */
   export type Encoded = Defs.TypeEncoded;
 }
@@ -77,13 +77,13 @@ type MakeIn = (typeof Schema)["~type.make.in"];
  *
  * const integer = JExpr.Type.make({
  *   _tag: "Reference",
- *   path: { rooted: false, segments: [{ name: { _tag: "Lexical", value: "Integer" }, arguments: [] }] },
+ *   path: { rooted: false, segments: [{ name: { value: "Integer" }, arguments: [] }] },
  * });
- * JExpr.Type.compile(integer); // => "Integer"
+ * JExpr.Type.compile(integer); // => "`Integer`"
  *
  * const invalid = {
  *   _tag: "Reference",
- *   path: { rooted: false, segments: [{ name: { _tag: "Lexical", value: "" }, arguments: [] }] },
+ *   path: { rooted: false, segments: [{ name: { value: "" }, arguments: [] }] },
  * } as const;
  * Option.isNone(JExpr.Type.makeOption(invalid)); // => true
  *
@@ -142,8 +142,8 @@ export const makeOption: (
  *
  * const integer = Option.getOrThrow(JExpr.Type.reference("Integer"));
  * const string = Option.getOrThrow(JExpr.Type.reference("String"));
- * JExpr.Type.compile(JExpr.Type.union(integer, string)); // => "Integer | String"
- * JExpr.Type.compile(JExpr.Type.union(integer)); // => "Integer"
+ * JExpr.Type.compile(JExpr.Type.union(integer, string)); // => "`Integer` | `String`"
+ * JExpr.Type.compile(JExpr.Type.union(integer)); // => "`Integer`"
  * ```
  *
  * @category Constructors
@@ -165,7 +165,7 @@ export const union = (
  *
  * const named = Option.getOrThrow(JExpr.Type.reference("Named"));
  * const aged = Option.getOrThrow(JExpr.Type.reference("Aged"));
- * JExpr.Type.compile(JExpr.Type.intersection(named, aged)); // => "Named & Aged"
+ * JExpr.Type.compile(JExpr.Type.intersection(named, aged)); // => "`Named` & `Aged`"
  * ```
  *
  * @category Constructors
@@ -181,7 +181,7 @@ const asReadonlyUnsafe = <T>(input: T): Readonly<T> => input;
 /**
  * Creates a type with named fields.
  *
- * Returns `None` if any field name is not a valid identifier according to {@link Ident.decodeResult}. Symbol names accept bare (`+`) or backticked (<code>\`+\`</code>) spelling. Spelling one {@link Ident.name | name} two ways, such as `+` and <code>\`+\`</code>, also returns `None`. Fields follow the record's own enumerable string-key order. An empty record produces an empty struct, which {@link compile} renders as `(:)`.
+ * A key is the name of its field. Returns `None` if a key is not a name, as {@link Ident.make} checks it, or if two keys have one {@link Ident.name | name}, as canonically equivalent Unicode spellings do. Fields follow the record's own enumerable string-key order. An empty record produces an empty struct, which {@link compile} renders as `(:)`.
  *
  * @example <caption>Build a struct type and reject an invalid field name.</caption>
  * ```ts
@@ -191,7 +191,7 @@ const asReadonlyUnsafe = <T>(input: T): Readonly<T> => input;
  * const string = Option.getOrThrow(JExpr.Type.reference("String"));
  * const integer = Option.getOrThrow(JExpr.Type.reference("Integer"));
  * const person = Option.getOrThrow(JExpr.Type.struct({ name: string, age: integer }));
- * JExpr.Type.compile(person); // => "(name: String, age: Integer)"
+ * JExpr.Type.compile(person); // => "(`name`: `String`, `age`: `Integer`)"
  * Option.isNone(JExpr.Type.struct({ "": string })); // => true
  * JExpr.Type.compile(Option.getOrThrow(JExpr.Type.struct({}))); // => "(:)"
  * ```
@@ -207,7 +207,7 @@ export const struct = (
     Array.map(
       compose(
         Tuple.evolve([
-          compose(Ident.decodeResult, Result.getSuccess),
+          (value: string) => Ident.makeOption({ value }),
           Option.some<Type>,
         ]),
         Option.all,
@@ -238,8 +238,8 @@ export const struct = (
  *
  * const integer = Option.getOrThrow(JExpr.Type.reference("Integer"));
  * JExpr.Type.compile(JExpr.Type.tuple()); // => "()"
- * JExpr.Type.compile(JExpr.Type.tuple(integer)); // => "(Integer,)"
- * JExpr.Type.compile(JExpr.Type.tuple(integer, integer)); // => "(Integer, Integer)"
+ * JExpr.Type.compile(JExpr.Type.tuple(integer)); // => "(`Integer`,)"
+ * JExpr.Type.compile(JExpr.Type.tuple(integer, integer)); // => "(`Integer`, `Integer`)"
  * ```
  *
  * @category Constructors
@@ -257,6 +257,22 @@ export const tuple = (...members: readonly Type[]): Defs.TupleType => ({
  * @since 0.1.0
  */
 export const infer = (): Defs.InferType => ({ _tag: "Infer" });
+
+/**
+ * Creates `!`, the type no value has.
+ *
+ * @category Constructors
+ * @since 0.1.0
+ */
+export const never = (): Defs.NeverType => ({ _tag: "Never" });
+
+/**
+ * Creates `?`, the type every value has.
+ *
+ * @category Constructors
+ * @since 0.1.0
+ */
+export const unknown = (): Defs.UnknownType => ({ _tag: "Unknown" });
 
 /** Converts builder generics into the argument fields of a path segment, which the enclosing path validates. */
 const segmentArgument = (
@@ -304,15 +320,15 @@ const segmentArgument = (
  *
  * const integer = Option.getOrThrow(JExpr.Type.reference("Integer"));
  * const list = Option.getOrThrow(JExpr.Type.reference("List", integer));
- * JExpr.Type.compile(list); // => "List<Integer>"
+ * JExpr.Type.compile(list); // => "`List`<`Integer`>"
  *
  * const bounded = Option.getOrThrow(
  *   JExpr.Type.reference("List", Option.getOrThrow(JExpr.Type.Generic.bound("T", integer))),
  * );
- * JExpr.Type.compile(bounded); // => "List<T: Integer>"
+ * JExpr.Type.compile(bounded); // => "`List`<`T`: `Integer`>"
  *
  * const rooted = Option.getOrThrow(JExpr.Type.reference("::core::math::+", integer));
- * JExpr.Type.compile(rooted); // => "::core::math::`+`<Integer>"
+ * JExpr.Type.compile(rooted); // => "::`core`::`math`::`+`<`Integer`>"
  * Option.isNone(JExpr.Type.reference("")); // => true
  * ```
  *
@@ -369,8 +385,8 @@ const intersectionMembers = (type: Type): NonEmptyReadonlyArray<Type> => {
  * const string = Option.getOrThrow(JExpr.Type.reference("String"));
  * const boolean = Option.getOrThrow(JExpr.Type.reference("Boolean"));
  * const value = pipe(integer, JExpr.Type.or(string), JExpr.Type.or(boolean));
- * JExpr.Type.compile(value); // => "Integer | String | Boolean"
- * JExpr.Type.compile(JExpr.Type.or(integer, string)); // => "Integer | String"
+ * JExpr.Type.compile(value); // => "`Integer` | `String` | `Boolean`"
+ * JExpr.Type.compile(JExpr.Type.or(integer, string)); // => "`Integer` | `String`"
  * ```
  *
  * @category Combinators
@@ -399,8 +415,8 @@ export const or: {
  * const aged = Option.getOrThrow(JExpr.Type.reference("Aged"));
  * const located = Option.getOrThrow(JExpr.Type.reference("Located"));
  * const person = pipe(named, JExpr.Type.and(aged), JExpr.Type.and(located));
- * JExpr.Type.compile(person); // => "Named & Aged & Located"
- * JExpr.Type.compile(JExpr.Type.and(named, aged)); // => "Named & Aged"
+ * JExpr.Type.compile(person); // => "`Named` & `Aged` & `Located`"
+ * JExpr.Type.compile(JExpr.Type.and(named, aged)); // => "`Named` & `Aged`"
  * ```
  *
  * @category Combinators
@@ -417,7 +433,7 @@ export const and: {
 /**
  * Compiles a type into J-Expr type syntax.
  *
- * Parentheses preserve operator precedence and nested union/intersection membership. The printer omits redundant groups. HashQL gives union higher precedence than intersection. A single-member union or intersection compiles as its member. Empty structs use `(:)`, empty tuples use `()`, and single-member tuples retain a trailing comma.
+ * A union or intersection that is a member of another compiles in parentheses, as in `(A | B) & C`, because HashQL does not mix `|` and `&` at one level and an ungrouped member of the same operator would read back flattened. The printer adds no other groups. A single-member union or intersection compiles as its member. Empty structs use `(:)`, empty tuples use `()`, and single-member tuples retain a trailing comma.
  *
  * @example <caption>Compile a nested type.</caption>
  * ```ts
@@ -429,7 +445,7 @@ export const and: {
  * const list = Option.getOrThrow(
  *   JExpr.Type.reference("List", JExpr.Type.union(integer, string)),
  * );
- * JExpr.Type.compile(list); // => "List<Integer | String>"
+ * JExpr.Type.compile(list); // => "`List`<`Integer` | `String`>"
  * ```
  *
  * @category Compiling

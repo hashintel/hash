@@ -1,6 +1,6 @@
 use core::{alloc::Allocator, ops::Bound};
 
-use hashql_core::symbol::sym;
+use hashql_core::symbol::{P, sym};
 
 use super::temporal::{TemporalAxesInterval, TemporalInterval, Timestamp};
 use crate::interpret::{RuntimeError, TypeName, value::Value};
@@ -14,7 +14,7 @@ fn extract_timestamp<'heap, E, A: Allocator>(
             actual: value.type_name().into(),
         });
     };
-    debug_assert_eq!(opaque.name(), sym::path::Timestamp);
+    debug_assert_eq!(opaque.name(), sym::path::graph::temporal::Timestamp);
 
     let &Value::Integer(timestamp) = opaque.value() else {
         return Err(RuntimeError::UnexpectedValueType {
@@ -37,9 +37,11 @@ fn extract_bound<'heap, E, A: Allocator>(
     };
 
     let make_bound = match bound.name().as_constant() {
-        Some(sym::path::UnboundedTemporalBound::CONST) => return Ok(Bound::Unbounded),
-        Some(sym::path::InclusiveTemporalBound::CONST) => Bound::Included,
-        Some(sym::path::ExclusiveTemporalBound::CONST) => Bound::Excluded,
+        Some(P![::graph::temporal::UnboundedTemporalBound]) => {
+            return Ok(Bound::Unbounded);
+        }
+        Some(P![::graph::temporal::InclusiveTemporalBound]) => Bound::Included,
+        Some(P![::graph::temporal::ExclusiveTemporalBound]) => Bound::Excluded,
         _ => {
             return Err(RuntimeError::InvalidConstructor { name: bound.name() });
         }
@@ -58,7 +60,7 @@ fn extract_interval<'heap, E, A: Allocator>(
             actual: value.type_name().into(),
         });
     };
-    debug_assert_eq!(opaque.name(), sym::path::Interval);
+    debug_assert_eq!(opaque.name(), sym::path::graph::temporal::Interval);
 
     let value = opaque.value();
 
@@ -85,8 +87,8 @@ pub(crate) fn extract_axis<'heap, E, A: Allocator>(
     // `PinnedTransactionTimeTemporalAxes` or `PinnedDecisionTimeTemporalAxes`.
     let (pinned, variable) = match opaque.name().as_constant() {
         Some(
-            sym::path::PinnedTransactionTimeTemporalAxes::CONST
-            | sym::path::PinnedDecisionTimeTemporalAxes::CONST,
+            P![::graph::temporal::PinnedTransactionTimeTemporalAxes]
+            | P![::graph::temporal::PinnedDecisionTimeTemporalAxes],
         ) => {
             let value = opaque.value();
 
@@ -119,11 +121,11 @@ pub(crate) fn extract_axis<'heap, E, A: Allocator>(
     let interval = extract_interval(variable.value())?;
 
     match pinned.name().as_constant() {
-        Some(sym::path::TransactionTime::CONST) => Ok(TemporalAxesInterval {
+        Some(P![::graph::temporal::TransactionTime]) => Ok(TemporalAxesInterval {
             transaction_time: TemporalInterval::point(timestamp),
             decision_time: TemporalInterval::interval(interval),
         }),
-        Some(sym::path::DecisionTime::CONST) => Ok(TemporalAxesInterval {
+        Some(P![::graph::temporal::DecisionTime]) => Ok(TemporalAxesInterval {
             transaction_time: TemporalInterval::interval(interval),
             decision_time: TemporalInterval::point(timestamp),
         }),

@@ -256,10 +256,21 @@ During development, the dummy email transporter writes emails to a local folder.
 - `DUMMY_EMAIL_TRANSPORTER_FILE_PATH`: Default is `var/api/dummy-email-transporter/email-dumps.yml`
 - `SYSTEM_EMAIL_SENDER_NAME`: the display name for the email sender (required if transport is `aws` or `smtp`)
 - `SYSTEM_EMAIL_ADDRESS`: the email address for the email sender (required if transport is `aws` or `smtp`)
+- `HASH_FLOW_EMAIL_SENDER`: the address the AI worker sends flow emails from (required on the worker if transporter is `aws` or `smtp`)
 - `SMTP_SERVER_HOST`: the host for a SMTP server (required if transporter is `smtp`)
 - `SMTP_SERVER_PORT`: the port for a SMTP server (required if transporter is `smtp`)
 - `SMTP_SERVER_USERNAME`: auth username for SMTP server (optional if API is automatically authenticated)
 - `SMTP_SERVER_PASSWORD`: password for SMTP server (optional if API is automatically authenticated)
+
+The AI worker reads `HASH_EMAIL_TRANSPORTER`, `HASH_FLOW_EMAIL_SENDER` and the `SMTP_SERVER_*` variables for the Send email flow action, and none of the `SYSTEM_EMAIL_*` ones. Without a transporter, or without a sender for `aws` or `smtp`, a Send email step fails. With `dummy`, which the worker only uses in development and tests, it writes emails to `var/ai-worker/dummy-email-transporter/email-dumps.yml`. Unless `ENVIRONMENT` is `production`, the worker only sends to `@hash.ai` addresses.
+
+For flow emails, SMTP uses implicit TLS on port 465 and requires STARTTLS on other ports. To use a plaintext server on a loopback address in development, set `SMTP_ALLOW_INSECURE_LOCAL=true` on the worker.
+
+The worker reserves capacity in shared Redis before each flow email. In any rolling hour it allows 60 send attempts per actor, 200 per web and 10 per recipient across the instance. Failed sends consume their reservation. Retries within the same activity attempt share it. A reset that sends again needs a new reservation. Configure the worker with `HASH_REDIS_HOST` and `HASH_REDIS_PORT`, and set `HASH_REDIS_ENCRYPTED_TRANSIT=true` when Redis requires TLS. If Redis is unavailable, the step reports the error to Sentry. Unless `ENVIRONMENT` is `production`, where anyone can receive, it then sends without a reservation; in production it fails before sending.
+
+#### Enrichment
+
+The integration worker's **Enrich company** and **Enrich person** flow steps look companies and people up with [Clay](https://www.clay.com). Each lookup that finds a record uses Clay credits, from the account of the user the flow runs as: users with the `clayIntegration` feature flag connect Clay with their own API key and the workspace routine ID (`function:t_...`) of each step they use, under Settings > Integrations. The connection is kept in Vault, so the API and the integration worker both need the `HASH_VAULT_*` variables.
 
 #### Postgres
 

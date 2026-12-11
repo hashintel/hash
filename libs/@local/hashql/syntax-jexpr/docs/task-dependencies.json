@@ -4,7 +4,9 @@
     "hash-doc-mermaid",
     "hashql-ast",
     "hashql-core",
-    "hashql-diagnostics"
+    "hashql-diagnostics",
+    "hashql-syntax-basin",
+    "hashql-syntax-core"
   ],
   "tasks": {
     "build:codspeed": {

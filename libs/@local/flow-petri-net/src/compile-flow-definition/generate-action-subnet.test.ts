@@ -52,8 +52,8 @@ const expectBuildsInPetrinaut = (subnet: Component) =>
 
 describe("generateActionSubnet", () => {
   /*
-   * An action with derived kinds gets a subnet per combination of the kinds connected to its kind sources: each is
-   * given the first kind it accepts.
+   * An action with derived kinds or type parameters gets a subnet per combination of the kinds connected to its kind
+   * sources and given to its type parameters: each is given the first kind it allows.
    */
   const firstResolvedKinds = (
     actionDefinition: ActionDefinition<FlowActionDefinitionId>,
@@ -65,8 +65,8 @@ describe("generateActionSubnet", () => {
       ),
     );
 
-    return Object.fromEntries(
-      actionDefinition.inputs.flatMap((input) => {
+    return Object.fromEntries([
+      ...actionDefinition.inputs.flatMap((input) => {
         const [firstKind] =
           "oneOfPayloadKinds" in input ? input.oneOfPayloadKinds : [];
 
@@ -74,7 +74,11 @@ describe("generateActionSubnet", () => {
           ? [[input.name, firstKind] as const]
           : [];
       }),
-    );
+      ...Object.entries(actionDefinition.typeParameters ?? {}).flatMap(
+        ([typeParameter, [firstKind]]) =>
+          firstKind ? [[typeParameter, firstKind] as const] : [],
+      ),
+    ]);
   };
 
   for (const actionDefinition of Object.values(actionDefinitions)) {

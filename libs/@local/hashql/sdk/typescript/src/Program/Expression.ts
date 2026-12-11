@@ -16,11 +16,10 @@ import { Function, Pipeable, Result, Struct, pipe } from "effect";
 
 import * as internal from "../internal/expression.js";
 import { Relocate } from "../internal/relocation.js";
-import * as StructuralSyntax from "../internal/structural.js";
 import * as JExpr from "../JExpr/index.js";
 import * as AST from "./AST/index.js";
-import * as Structural from "./Structural.js";
 import * as TAST from "./TAST/index.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type { Binding, TypeId } from "../internal/expression.js";
 import type { Bound, Relocatable } from "../internal/relocation.js";
@@ -28,6 +27,7 @@ import type * as Type from "../Type.js";
 import type { Accessors, Callable, Conditional } from "./ExpressionType.js";
 import type * as Input from "./Inputs.js";
 import type * as ProgramError from "./ProgramError.js";
+import type * as $Structural from "./Structural.js";
 import type { Types } from "effect";
 import type { ReadonlyRecord } from "effect/Record";
 
@@ -173,6 +173,80 @@ export declare namespace Expression {
       readonly [TypeId]: Variance<T, I>;
       readonly [Relocate]: Relocatable<Adapted<T, I, C>>[typeof Relocate];
     }
+  }
+}
+
+/**
+ * Expression grammar for {@link @local/hashql#Program.Structural.Grammar | structural shorthand}.
+ *
+ * Leaves are {@link Value | expression handles and host primitives}. A {@link @local/hashql#Value.List | `Value.List`} stands for a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} for a dictionary, and neither emits `#type`. Constructions return an {@link Expression} that combines input requirements from every nested expression, and trailing annotations on `struct` and `tuple` emit `#type`.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export interface Grammar extends $Structural.Grammar {
+  readonly Leaf: Value<Extract<this["Target"], Type.Any>>;
+  readonly Any: Value.Any;
+  readonly Type: this["Host"] extends Value.Any
+    ? Value.Type<this["Host"]>
+    : never;
+  readonly Inputs: Value.Inputs<this["Host"]>;
+  readonly Handle: Expression<
+    Extract<this["Target"], Type.Any>,
+    $Structural.Value.Requirements<Grammar, this["Host"]>
+  >;
+  readonly Annotation: readonly [] | readonly [type: $Structural.Definition];
+  readonly Match: "Subsumption";
+  readonly Collections: true;
+}
+
+/**
+ * Structural shorthand bound to the expression {@link Grammar}.
+ *
+ * Implements {@link @local/hashql#Program.Structural.Collections | `Structural.Collections`} over expressions and host primitives. Construction failures stay stored in the returned {@link Expression} until {@link toJExpr} reads them. Collection definitions and trailing annotations emit `#type`.
+ *
+ * @example <caption>Infer a record's fields and project one of them.</caption>
+ * ```ts
+ * import assert from "node:assert/strict";
+ * import { JExpr, Program } from "@local/hashql";
+ * import { Result } from "effect";
+ *
+ * const { Expression } = Program;
+ * const account = Expression.Structural.struct({ name: "Ada", active: true });
+ * assert.equal(
+ *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(account.active))),
+ *   '["::kernel::special_form::access",{"#struct":{"`name`":{"#literal":"Ada"},"`active`":{"#literal":true}}},"`active`"]',
+ * );
+ * ```
+ *
+ * @category Constructors
+ * @since 0.1.0
+ */
+export const Structural: $Structural.Collections<Grammar> = internal.structural;
+
+export declare namespace Structural {
+  /** Expression shorthand accepted for descriptor `T`. See {@link @local/hashql#Program.Structural.Value | `Structural.Value`}. */
+  export type Value<T extends Type.Any> = $Structural.Value<Grammar, T>;
+
+  export namespace Value {
+    /** Expressions and host primitives, nested recursively in tuples and field records. */
+    export type Any = $Structural.Value.Any<Grammar>;
+
+    /** HashQL descriptor inferred from expression shorthand `V`. See {@link @local/hashql#Program.Structural.Value.Type | `Structural.Value.Type`}. */
+    export type Type<V> = $Structural.Value.Type<Grammar, V>;
+
+    /** Constrains expression shorthand `V` to match `T` without dropping fields. See {@link @local/hashql#Program.Structural.Value.Exact | `Structural.Value.Exact`}. */
+    export type Exact<T extends Type.Any, V> = $Structural.Value.Exact<
+      Grammar,
+      T,
+      V
+    >;
+
+    /** Constrains expression shorthand `V` to fixed-length arrays. See {@link @local/hashql#Program.Structural.Value.FixedLength | `Structural.Value.FixedLength`}. */
+    export type FixedLength<V> = $Structural.Value.FixedLength<Grammar, V>;
+
+    /** Combined input requirements of expression shorthand `V`. See {@link @local/hashql#Program.Structural.Value.Requirements | `Structural.Value.Requirements`}. */
+    export type Requirements<V> = $Structural.Value.Requirements<Grammar, V>;
   }
 }
 
@@ -375,7 +449,7 @@ export const assume =
 /**
  * Asserts that an expression has the type `type`, which emits the `as` special form.
  *
- * The expression can be structural shorthand, such as a record of values. `type` can be a definition, as {@link Structural."type"} takes it. The result has the asserted type and keeps the expression's input requirements. The HashQL compiler checks the assertion rather than the SDK, and accepts one that keeps the expression's type or widens it to a supertype, never one that narrows it. Unlike {@link assume}, which changes only the SDK's type, `as` puts the assertion into the program. Call it as `as(expression, type)`, or as `as(type)` inside a `pipe`.
+ * The expression can be structural shorthand, such as a record of values. `type` can be a definition, as {@link TypeExpression.Structural} takes it. The result has the asserted type and keeps the expression's input requirements. The HashQL compiler checks the assertion rather than the SDK, and accepts one that keeps the expression's type or widens it to a supertype, never one that narrows it. Unlike {@link assume}, which changes only the SDK's type, `as` puts the assertion into the program. Call it as `as(expression, type)`, or as `as(type)` inside a `pipe`.
  *
  * A construction failure already stored in `expression` or `type` passes through.
  *
@@ -388,48 +462,50 @@ export const assume =
  * const { Expression } = Program;
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(Expression.as(2n, Number)))),
- *   '["::kernel::special_form::as",{"#literal":2},"::kernel::type::Number"]',
+ *   '["::kernel::special_form::as",{"#literal":2},"::`kernel`::`type`::`Number`"]',
  * );
  * ```
  *
  * @category Combinators
  * @since 0.1.0
  */
-export const as: (<const T extends Structural.Definition>(
-  type: T,
+export const as: (<const T extends $Structural.Definition>(
+  type: $Structural.Definition.Checked<T>,
 ) => <const E extends Structural.Value.Any>(
   expression: E & Structural.Value.FixedLength<E>,
 ) => Expression<
-  Structural.Definition.Type<T>,
+  $Structural.Definition.Type<T>,
   Structural.Value.Requirements<E>
 >) &
   (<
     const E extends Structural.Value.Any,
-    const T extends Structural.Definition,
+    const T extends $Structural.Definition,
   >(
     expression: E & Structural.Value.FixedLength<E>,
-    type: T,
+    type: $Structural.Definition.Checked<T>,
   ) => Expression<
-    Structural.Definition.Type<T>,
+    $Structural.Definition.Type<T>,
     Structural.Value.Requirements<E>
   >) = Function.dual(
   2,
-  <E extends Structural.Value.Any, T extends Structural.Definition>(
+  <E extends Structural.Value.Any, T extends $Structural.Definition>(
     expression: E,
     type: T,
   ): Expression<
-    Structural.Definition.Type<T>,
+    $Structural.Definition.Type<T>,
     Structural.Value.Requirements<E>
   > =>
     pipe(
       {
-        value: StructuralSyntax.valueNode(expression),
-        type: Structural.type(type).pipe(Result.flatMap(Struct.get(TAST.Node))),
+        value: internal.valueNode(expression),
+        type: TypeExpression.Structural.type<$Structural.Definition>(type).pipe(
+          Result.flatMap(Struct.get(TAST.Node)),
+        ),
       },
       Result.all,
       Result.map(({ value, type }) => new AST.As(value, type)),
       fromResult<
-        Structural.Definition.Type<T>,
+        $Structural.Definition.Type<T>,
         Structural.Value.Requirements<E>
       >,
     ),
@@ -474,12 +550,14 @@ export const number = (
 /** A default that may be `undefined`. */
 type InputArguments = readonly [defaultValue: Structural.Value.Any | undefined];
 
-/** Checks each defined alternative without rejecting an explicitly absent default. */
-type ExactDefault<T extends Type.Any, V> = V extends undefined
+/** Checks every defined alternative at once without rejecting an explicitly absent default. Checked one at a time, an alternative with an extra field would pass as the alternative without it. */
+type ExactDefault<T extends Type.Any, V> = [Exclude<V, undefined>] extends [
+  never,
+]
   ? V
-  : V extends Structural.Value.Any
-    ? Structural.Value.Exact<T, V>
-    : never;
+  : [Structural.Value.Exact<T, Exclude<V, undefined>>] extends [never]
+    ? never
+    : V;
 
 type ExactDefaults<T extends Type.Any, D extends InputArguments> = {
   readonly [K in keyof D]: ExactDefault<T, D[K]>;
@@ -507,7 +585,7 @@ type DefaultedInputs<
  * The default is an expression or structural shorthand, and it must match `type` exactly, including nested fields and tuple positions. Use constructed expressions for list, dictionary and nominal defaults.
  *
  * @param name - The input name emitted into the program.
- * @param type - The input's HashQL type, as a type expression or structural shorthand that {@link Structural."type"} takes, which also constrains the default.
+ * @param type - The input's HashQL type, as a type expression or a definition that {@link TypeExpression.Structural} takes, which also constrains the default.
  * @param defaultValue - The value used when the input is absent at query execution.
  * @returns A symbolic reference. Use {@link toJExpr} to extract the syntax or its construction failure.
  *
@@ -521,7 +599,7 @@ type DefaultedInputs<
  * const pageSize = Expression.input("pageSize", BigInt, 10n);
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(pageSize))),
- *   '["::kernel::special_form::input","pageSize","::kernel::type::Integer",{"#literal":10}]',
+ *   '["::kernel::special_form::input","`pageSize`","::`kernel`::`type`::`Integer`",{"#literal":10}]',
  * );
  * ```
  *
@@ -531,45 +609,46 @@ type DefaultedInputs<
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- constructs an input from its name and type
 export function input<
   const Name extends string,
-  const T extends Structural.Definition,
+  const T extends $Structural.Definition,
 >(
   name: Name,
-  type: T,
+  type: $Structural.Definition.Checked<T>,
   defaultValue?: undefined,
 ): Expression<
-  Structural.Definition.Type<T>,
-  ReadonlyRecord<Name, Structural.Definition.Type<T>>
+  $Structural.Definition.Type<T>,
+  ReadonlyRecord<Name, $Structural.Definition.Type<T>>
 >;
 export function input<
   const Name extends string,
-  const T extends Structural.Definition,
+  const T extends $Structural.Definition,
   const Defaults extends InputArguments,
 >(
   name: Name,
-  type: T,
+  type: $Structural.Definition.Checked<T>,
   ...defaults: Defaults &
-    ExactDefaults<NoInfer<Structural.Definition.Type<T>>, Defaults>
+    ExactDefaults<NoInfer<$Structural.Definition.Type<T>>, Defaults>
 ): Expression<
-  Structural.Definition.Type<T>,
-  DefaultedInputs<Name, Structural.Definition.Type<T>, Defaults>
+  $Structural.Definition.Type<T>,
+  DefaultedInputs<Name, $Structural.Definition.Type<T>, Defaults>
 >;
-export function input<T extends Structural.Definition>(
+export function input<T extends $Structural.Definition>(
   name: string,
   type: T,
   defaultValue?: Structural.Value.Any,
-): Expression<Structural.Definition.Type<T>, never> {
+): Expression<$Structural.Definition.Type<T>, never> {
   return Result.gen(function* () {
     const ident = yield* AST.decodeInputName(name);
-    const typeExpr = yield* Structural.type(type);
+    const typeExpr =
+      yield* TypeExpression.Structural.type<$Structural.Definition>(type);
     const node = yield* typeExpr[TAST.Node];
 
     if (defaultValue === undefined) {
       return new AST.Input(ident, node, undefined);
     }
 
-    const value = yield* StructuralSyntax.valueNode(defaultValue);
+    const value = yield* internal.valueNode(defaultValue);
     return new AST.Input(ident, node, value);
-  }).pipe(fromResult<Structural.Definition.Type<T>, never>);
+  }).pipe(fromResult<$Structural.Definition.Type<T>, never>);
 }
 
 /**

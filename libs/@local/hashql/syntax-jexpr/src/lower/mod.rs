@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use core::{alloc::Allocator, ops::ControlFlow};
 
 use hashql_ast::node::{
@@ -11,32 +12,62 @@ use hashql_ast::node::{
     value::Value,
 };
 use hashql_core::{
-    heap::{self, Heap},
+    collections::fast_hash_map_in,
+    heap::{self, Heap, SymbolAllocator as _},
     span::{SpanAncestors, SpanId, SpanTable},
+    symbol::{Ident, Symbol},
 };
 use hashql_diagnostics::{DiagnosticIssues, Severity, Status};
+use hashql_syntax_basin::{BasinDiagnosticCategory, ParseCache, SpanMapper};
+use hashql_syntax_core::stack::ensure_sufficient_stack;
 use text_size::{TextRange, TextSize};
 
 use crate::{
-    ParserOptions,
+    ParserOptions, Span,
     cst::{self, Node, Token as _},
-    embedded::{
-        EmbeddedString, parse_expr_from_string_in, parse_ident_labelled_argument_from_string_in,
-        parse_type_from_string_in,
-    },
-    error::{GrammarKind, JExprDiagnosticCategory, array},
-    parser::Document,
-    span::Span,
-    stack::ensure_sufficient_stack,
+    error::{GrammarKind, JExprDiagnosticCategory, array, object},
+    lexer::RawOffsets,
+    parser::{Document, JExpr},
     syntax_kind::SyntaxKind,
 };
 
 mod constructor;
 
+/// Maximum decoded string length in bytes eligible for [`ParseCache`] green-tree interning.
+const BASIN_CACHE_MAX_BYTES: usize = 128;
+
+struct EmbeddedSpanMapper<'spans, A: Allocator> {
+    spans: &'spans mut SpanTable<Span>,
+    parent: SpanId,
+    offsets: RawOffsets<A>,
+    start_offset: usize,
+}
+
+impl<A: Allocator> SpanMapper for EmbeddedSpanMapper<'_, A> {
+    fn map_range(&mut self, range: TextRange) -> SpanId {
+        let start = TextSize::from(
+            self.offsets
+                .raw(self.start_offset + usize::from(range.start())),
+        );
+        let end = TextSize::from(
+            self.offsets
+                .raw(self.start_offset + usize::from(range.end())),
+        );
+        self.spans.insert(
+            Span::new(TextRange::new(start, end)),
+            SpanAncestors::union(&[self.parent]),
+        )
+    }
+
+    fn map_source(&mut self, _source_range: TextRange) -> SpanId {
+        self.parent
+    }
+}
+
 fn precedes<'tree, T, U>(first: Option<T>, second: Option<U>) -> bool
 where
-    T: Node<'tree>,
-    U: Node<'tree>,
+    T: Node<'tree, JExpr>,
+    U: Node<'tree, JExpr>,
 {
     match (first, second) {
         (Some(first), Some(second)) => first.offset() < second.offset(),
@@ -44,7 +75,7 @@ where
     }
 }
 
-pub(crate) trait LowerItem<'tree>: Node<'tree> {
+pub(crate) trait LowerItem<'tree>: Node<'tree, JExpr> {
     fn lower<'heap, A: Allocator>(self, lowerer: &mut Lowerer<'heap, '_, A>)
     -> Option<Expr<'heap>>;
 }
@@ -71,12 +102,13 @@ pub(crate) struct Lowerer<'heap, 'spans, A: Allocator> {
     heap: &'heap Heap,
     spans: &'spans mut SpanTable<Span>,
     options: ParserOptions,
+    basin_cache: ParseCache,
     diagnostics: DiagnosticIssues<JExprDiagnosticCategory, SpanId, Severity>,
     alloc: A,
 }
 
 impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
-    const fn new_in(
+    fn new_in(
         heap: &'heap Heap,
         spans: &'spans mut SpanTable<Span>,
         options: ParserOptions,
@@ -86,6 +118,7 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
             heap,
             spans,
             options,
+            basin_cache: ParseCache::new(),
             diagnostics: DiagnosticIssues::new(),
             alloc,
         }
@@ -99,6 +132,50 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         self.spans.insert(Span::new(range), SpanAncestors::EMPTY)
     }
 
+    fn push_basin_failure(
+        &mut self,
+        failure: hashql_diagnostics::Failure<BasinDiagnosticCategory, SpanId>,
+    ) {
+        for diagnostic in failure.into_issues() {
+            self.diagnostics
+                .push(diagnostic.map_category(JExprDiagnosticCategory::Basin));
+        }
+    }
+
+    pub(crate) fn parse_embedded_ident(
+        &mut self,
+        parent: SpanId,
+        raw_quoted: &str,
+        decoded: &str,
+        slice: &str,
+        start_offset: usize,
+    ) -> Option<Ident<'heap>> {
+        let status = {
+            let offsets = RawOffsets::from_decoded_in(raw_quoted, decoded, &self.alloc);
+            let mapper = EmbeddedSpanMapper {
+                spans: &mut *self.spans,
+                parent,
+                offsets,
+                start_offset,
+            };
+            let mut parser =
+                hashql_syntax_basin::Parser::with_mapper(self.heap, mapper, self.options);
+            if slice.len() <= BASIN_CACHE_MAX_BYTES {
+                parser.parse_ident_with_cache_in(slice, &mut self.basin_cache, &self.alloc)
+            } else {
+                parser.parse_ident_in(slice, &self.alloc)
+            }
+        };
+
+        match status {
+            Ok(success) => Some(success.value),
+            Err(failure) => {
+                self.push_basin_failure(failure);
+                None
+            }
+        }
+    }
+
     fn lower_type_field(
         &mut self,
         field: cst::TypeField<'_>,
@@ -109,27 +186,28 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
             return None;
         };
 
-        let key_range = field.key().map(cst::Token::text_range);
         let parent = self.insert_range(token.text_range());
-        match parse_type_from_string_in(
-            self.heap,
-            self.spans,
-            self.options,
-            key_range,
-            &EmbeddedString {
+        let status = {
+            let offsets = RawOffsets::from_decoded_in(token.text(), &decoded, &self.alloc);
+            let mapper = EmbeddedSpanMapper {
+                spans: &mut *self.spans,
                 parent,
-                raw_quoted: token.text(),
-                decoded,
-            },
-            &self.alloc,
-        ) {
-            Ok(r#type) => Some(Box::new_in(r#type, self.heap)),
-            Err(diagnostic) => {
-                self.diagnostics.push(
-                    diagnostic
-                        .map_category(JExprDiagnosticCategory::string)
-                        .generalize(),
-                );
+                offsets,
+                start_offset: 0,
+            };
+            let mut parser =
+                hashql_syntax_basin::Parser::with_mapper(self.heap, mapper, self.options);
+            if decoded.len() <= BASIN_CACHE_MAX_BYTES {
+                parser.parse_type_with_cache_in(&decoded, &mut self.basin_cache, &self.alloc)
+            } else {
+                parser.parse_type_in(&decoded, &self.alloc)
+            }
+        };
+
+        match status {
+            Ok(success) => Some(Box::new_in(success.value, self.heap)),
+            Err(failure) => {
+                self.push_basin_failure(failure);
                 None
             }
         }
@@ -169,7 +247,7 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         lower_primary: impl FnOnce(&mut Self, Field) -> Option<Output>,
     ) -> Option<(Output, Option<heap::Box<'heap, Type<'heap>>>)>
     where
-        Field: Node<'tree>,
+        Field: Node<'tree, JExpr>,
     {
         let (primary, r#type) = if precedes(type_field, primary_field) {
             let r#type = self.lower_optional_type(type_field);
@@ -192,25 +270,27 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         };
 
         let parent = self.insert_range(token.text_range());
-        match parse_expr_from_string_in(
-            self.heap,
-            self.spans,
-            self.options,
-            &EmbeddedString {
+        let status = {
+            let offsets = RawOffsets::from_decoded_in(token.text(), &decoded, &self.alloc);
+            let mapper = EmbeddedSpanMapper {
+                spans: &mut *self.spans,
                 parent,
-                raw_quoted: token.text(),
-                decoded,
-            },
-            &self.alloc,
-        ) {
-            Ok(expr) => Some(expr),
-            Err(diagnostic) => {
-                self.diagnostics.push(
-                    diagnostic
-                        .map_category(JExprDiagnosticCategory::string)
-                        .generalize(),
-                );
+                offsets,
+                start_offset: 0,
+            };
+            let mut parser =
+                hashql_syntax_basin::Parser::with_mapper(self.heap, mapper, self.options);
+            if decoded.len() <= BASIN_CACHE_MAX_BYTES {
+                parser.parse_expr_with_cache_in(&decoded, &mut self.basin_cache, &self.alloc)
+            } else {
+                parser.parse_expr_in(&decoded, &self.alloc)
+            }
+        };
 
+        match status {
+            Ok(success) => Some(success.value),
+            Err(failure) => {
+                self.push_basin_failure(failure);
                 None
             }
         }
@@ -226,37 +306,17 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         };
 
         let token_span = self.insert_range(token.text_range());
-        let string = EmbeddedString {
-            parent: token_span,
-            raw_quoted: token.text(),
-            decoded,
-        };
+        let name = decoded.strip_prefix(':')?;
+        if name.is_empty() {
+            self.diagnostics.push(
+                array::labeled_argument_empty_identifier(token_span)
+                    .map_category(JExprDiagnosticCategory::array)
+                    .generalize(),
+            );
+            return None;
+        }
 
-        let key = match parse_ident_labelled_argument_from_string_in(
-            self.heap,
-            self.spans,
-            self.options,
-            &string,
-            &self.alloc,
-        ) {
-            Ok(ident) => ident,
-            Err(error) => {
-                let error = (error.offset(), error.into_inner());
-                let diagnostic = array::labeled_argument_invalid_identifier_in(
-                    self.spans,
-                    token_span,
-                    token.text(),
-                    &string.decoded,
-                    error,
-                    &self.alloc,
-                )
-                .map_category(JExprDiagnosticCategory::array)
-                .generalize();
-
-                self.diagnostics.push(diagnostic);
-                return None;
-            }
-        };
+        let key = self.parse_embedded_ident(token_span, token.text(), &decoded, name, 1)?;
 
         let mut segments = Vec::with_capacity_in(1, self.heap);
         segments.push(PathSegment {
@@ -295,42 +355,22 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
             let Ok(decoded) = token.decode() else {
                 return None;
             };
-            if !decoded.starts_with(':') {
+            let Some(name) = decoded.strip_prefix(':') else {
                 // Parser already reported `LabeledArgumentMissingPrefix`.
                 return None;
-            }
-            let key_span = self.insert_range(token.text_range());
-            let string = EmbeddedString {
-                parent: key_span,
-                raw_quoted: token.text(),
-                decoded,
             };
 
-            match parse_ident_labelled_argument_from_string_in(
-                self.heap,
-                self.spans,
-                self.options,
-                &string,
-                &self.alloc,
-            ) {
-                Ok(ident) => Some(ident),
-                Err(error) => {
-                    let error = (error.offset(), error.into_inner());
-                    let diagnostic = array::labeled_argument_invalid_identifier_in(
-                        self.spans,
-                        key_span,
-                        token.text(),
-                        &string.decoded,
-                        error,
-                        &self.alloc,
-                    )
-                    .map_category(JExprDiagnosticCategory::array)
-                    .generalize();
-
-                    self.diagnostics.push(diagnostic);
-                    None
-                }
+            let key_span = self.insert_range(token.text_range());
+            if name.is_empty() {
+                self.diagnostics.push(
+                    array::labeled_argument_empty_identifier(key_span)
+                        .map_category(JExprDiagnosticCategory::array)
+                        .generalize(),
+                );
+                return None;
             }
+
+            self.parse_embedded_ident(key_span, token.text(), &decoded, name, 1)
         });
 
         let value = entry.value().and_then(|expr| self.lower_expr(expr));
@@ -435,6 +475,55 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         })
     }
 
+    fn lower_inputs<S: Allocator>(
+        &mut self,
+        node: cst::Inputs<'_, cst::Value<'_>>,
+        seen_alloc: S,
+    ) -> Option<BTreeMap<Symbol<'heap>, Value<'heap>>> {
+        let mut inputs = BTreeMap::new();
+        let mut seen = fast_hash_map_in::<Symbol<'heap>, TextRange, _>(seen_alloc);
+        let mut ok = true;
+
+        for entry in node.entries() {
+            let key = entry.key().and_then(|token| {
+                let Ok(decoded) = token.decode() else {
+                    return None;
+                };
+
+                let symbol = self.heap.alloc_symbol(&decoded);
+                let key_range = token.text_range();
+                if let Some(&first_range) = seen.get(&symbol) {
+                    let first_span = self.insert_range(first_range);
+                    let duplicate_span = self.insert_range(key_range);
+                    self.diagnostics.push(
+                        object::duplicate_key(first_span, duplicate_span, &decoded)
+                            .map_category(JExprDiagnosticCategory::object)
+                            .generalize(),
+                    );
+
+                    return None;
+                }
+
+                seen.insert(symbol, key_range);
+                Some(symbol)
+            });
+
+            let value = entry
+                .value()
+                .and_then(|item| self.lower_value(item))
+                .map(Value::new_unchecked);
+
+            match (key, value) {
+                (Some(name), Some(value)) => {
+                    inputs.insert(name, value);
+                }
+                _ => ok = false,
+            }
+        }
+
+        ok.then_some(inputs)
+    }
+
     fn sort_diagnostics(&mut self) {
         // Orders accumulated diagnostics by primary span start offset so multi-phase errors appear
         // in source order.
@@ -501,5 +590,32 @@ pub(crate) fn lower_value_in<'heap, A: Allocator>(
     lowerer.diagnostics.into_status_with(|| {
         let expr = value.expect("valid CST with no critical diagnostics must lower to a value");
         Value::new_unchecked(expr)
+    })
+}
+
+pub(crate) fn lower_inputs_in<'heap, A: Allocator>(
+    heap: &'heap Heap,
+    spans: &mut SpanTable<Span>,
+    options: ParserOptions,
+    parse: &Document<cst::InputsRoot, A>,
+    alloc: A,
+) -> Status<BTreeMap<Symbol<'heap>, Value<'heap>>, JExprDiagnosticCategory, SpanId> {
+    let mut lowerer = Lowerer::new_in(heap, spans, options, &alloc);
+
+    for error in parse.errors() {
+        let diagnostic = error
+            .to_diagnostic_in(lowerer.heap, lowerer.spans, GrammarKind::Inputs)
+            .generalize();
+        lowerer.diagnostics.push(diagnostic);
+    }
+
+    let root = parse.tree();
+    let inputs = root
+        .item()
+        .and_then(|item| lowerer.lower_inputs(item, &alloc));
+
+    lowerer.sort_diagnostics();
+    lowerer.diagnostics.into_status_with(|| {
+        inputs.expect("valid CST with no critical diagnostics must lower to an inputs map")
     })
 }

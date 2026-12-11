@@ -7,8 +7,9 @@ use hashql_ast::{
     node::{expr::ExprKind, r#type::TypeKind},
 };
 use hashql_core::{
-    heap::Heap,
+    heap::{Heap, SymbolAllocator as _},
     span::{SpanId, SpanTable},
+    symbol::Symbol,
 };
 use hashql_diagnostics::{
     Diagnostic, Failure, Success,
@@ -17,24 +18,26 @@ use hashql_diagnostics::{
     severity::SeverityKind,
     source::{Source, SourceId, Sources},
 };
+use hashql_syntax_basin::BasinDiagnosticCategory;
 use proptest::{prop_assert, prop_assert_eq, property_test};
 
 use crate::{
-    JExprDiagnosticCategory, Parser, ParserOptions,
+    JExprDiagnosticCategory, Parser, ParserOptions, Span,
     cst::{self, Node, Token as _, TreeRoot},
     error::{
         ArrayDiagnosticCategory, GrammarKind, LexerDiagnosticCategory, ObjectDiagnosticCategory,
-        ParserDiagnosticCategory, StringDiagnosticCategory,
+        ParserDiagnosticCategory,
     },
     lower,
-    parser::{self, Document, Grammar, expr::ExprGrammar, value::ValueGrammar},
-    span::Span,
+    parser::{
+        self, Document, Grammar, expr::ExprGrammar, inputs::InputsGrammar, value::ValueGrammar,
+    },
     syntax_kind::{SyntaxKind, T},
     syntax_kind_set::SyntaxKindSet,
 };
 
 fn parse_expr_cst(source: &str) -> Document<cst::ExprRoot, Global> {
-    parser::Parser::<ExprGrammar, Global>::parse_cst_in(source, ParserOptions::default(), Global)
+    parser::parse_cst_in::<ExprGrammar, Global>(source, ParserOptions::default(), Global)
 }
 
 fn render_diagnostic<C, K>(
@@ -261,15 +264,9 @@ fn multi_diagnostic_recovery_across_phases() {
             JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Lexer(
                 LexerDiagnosticCategory::InvalidNumber
             )),
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Object(
-                ObjectDiagnosticCategory::StructKeyExpectedIdentifier
-            )),
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::String(
-                StringDiagnosticCategory::InvalidType
-            )),
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::String(
-                StringDiagnosticCategory::InvalidExpression
-            )),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::UnexpectedToken),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::EmptyInput),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::ExpectedEof),
         ]
     );
 }
@@ -282,15 +279,11 @@ fn multi_diagnostic_source_order_embedded_before_outer() {
     assert_eq!(
         categories,
         vec![
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::String(
-                StringDiagnosticCategory::InvalidExpression
-            )),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::ExpectedEof),
             JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Lexer(
                 LexerDiagnosticCategory::InvalidNumber
             )),
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Object(
-                ObjectDiagnosticCategory::StructKeyExpectedIdentifier
-            )),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::UnexpectedToken),
         ]
     );
 }
@@ -844,30 +837,34 @@ fn unclosed_nesting_past_limit() {
     );
 }
 
+#[derive(Copy, Clone)]
+enum EmbeddedKind {
+    Type,
+    Expr,
+}
+
 /// Strings whose embedded type or expression nests in itself, as the open and close of one level
 /// and the innermost text.
-const EMBEDDED_NESTING_SHAPES: &[(&str, &str, &str, StringDiagnosticCategory)] = &[
-    ("(a: ", "Int", ")", StringDiagnosticCategory::InvalidType),
-    ("(", "Int", ",)", StringDiagnosticCategory::InvalidType),
-    ("List<", "Int", ">", StringDiagnosticCategory::InvalidType),
-    ("a[", "a", "]", StringDiagnosticCategory::InvalidExpression),
+const EMBEDDED_NESTING_SHAPES: &[(&str, &str, &str, EmbeddedKind)] = &[
+    ("(a: ", "Int", ")", EmbeddedKind::Type),
+    ("(", "Int", ",)", EmbeddedKind::Type),
+    ("List<", "Int", ">", EmbeddedKind::Type),
+    ("a[", "a", "]", EmbeddedKind::Expr),
 ];
 
-fn embedded_source(category: StringDiagnosticCategory, body: &str) -> String {
-    match category {
-        StringDiagnosticCategory::InvalidType => {
-            format!(r##"{{"#literal": 1, "#type": "{body}"}}"##)
-        }
-        StringDiagnosticCategory::InvalidExpression => format!(r#""{body}""#),
+fn embedded_source(kind: EmbeddedKind, body: &str) -> String {
+    match kind {
+        EmbeddedKind::Type => format!(r##"{{"#literal": 1, "#type": "{body}"}}"##),
+        EmbeddedKind::Expr => format!(r#""{body}""#),
     }
 }
 
 #[test]
 fn embedded_nesting_at_limit() {
-    for &(open, leaf, close, category) in EMBEDDED_NESTING_SHAPES {
+    for &(open, leaf, close, kind) in EMBEDDED_NESTING_SHAPES {
         // The innermost type or expression is a level of its own.
         let body = nest(open, leaf, close, default_nesting_limit() - 1);
-        let source = embedded_source(category, &body);
+        let source = embedded_source(kind, &body);
 
         let heap = Heap::new();
         let mut spans = SpanTable::new(SourceId::new_unchecked(0));
@@ -890,14 +887,14 @@ fn embedded_nesting_at_limit() {
 #[test]
 fn embedded_nesting_past_limit() {
     for depth in [default_nesting_limit(), 10_000] {
-        for &(open, leaf, close, category) in EMBEDDED_NESTING_SHAPES {
+        for &(open, leaf, close, kind) in EMBEDDED_NESTING_SHAPES {
             let body = nest(open, leaf, close, depth);
-            let source = embedded_source(category, &body);
+            let source = embedded_source(kind, &body);
 
             assert_eq!(
                 parse_err_categories(&source),
-                [JExprDiagnosticCategory::Parser(
-                    ParserDiagnosticCategory::String(category)
+                [JExprDiagnosticCategory::Basin(
+                    BasinDiagnosticCategory::NestingLimit
                 )],
                 "`{open}` nested {depth} deep"
             );
@@ -907,8 +904,8 @@ fn embedded_nesting_past_limit() {
         let source = format!(r#""a{}""#, ".b".repeat(depth));
         assert_eq!(
             parse_err_categories(&source),
-            [JExprDiagnosticCategory::Parser(
-                ParserDiagnosticCategory::String(StringDiagnosticCategory::InvalidExpression)
+            [JExprDiagnosticCategory::Basin(
+                BasinDiagnosticCategory::NestingLimit
             )]
         );
     }
@@ -945,22 +942,21 @@ fn nesting_custom_limit() {
     // The innermost type or expression is a level of its own.
     let embedded = EMBEDDED_NESTING_SHAPES
         .iter()
-        .map(|&(open, leaf, close, category)| {
-            let source = |depth| embedded_source(category, &nest(open, leaf, close, depth));
-            (source(limit - 1), source(limit), category)
+        .map(|&(open, leaf, close, kind)| {
+            let source = |depth| embedded_source(kind, &nest(open, leaf, close, depth));
+            (source(limit - 1), source(limit))
         })
         .chain([(
             format!(r#""a{}""#, ".b".repeat(limit - 1)),
             format!(r#""a{}""#, ".b".repeat(limit)),
-            StringDiagnosticCategory::InvalidExpression,
         )]);
 
-    for (at_limit, past_limit, category) in embedded {
+    for (at_limit, past_limit) in embedded {
         assert_eq!(parse(&at_limit), Ok(()), "`{at_limit}` is at the limit");
         assert_eq!(
             parse(&past_limit),
-            Err(JExprDiagnosticCategory::Parser(
-                ParserDiagnosticCategory::String(category)
+            Err(JExprDiagnosticCategory::Basin(
+                BasinDiagnosticCategory::NestingLimit
             )),
             "`{past_limit}` is past the limit"
         );
@@ -974,8 +970,8 @@ fn nesting_custom_limit() {
 #[test]
 fn embedded_nesting_index_subtree_depth() {
     const OPTIONS: ParserOptions = ParserOptions { nesting_limit: 3 };
-    let invalid_expr = Err(JExprDiagnosticCategory::Parser(
-        ParserDiagnosticCategory::String(StringDiagnosticCategory::InvalidExpression),
+    let invalid_expr = Err(JExprDiagnosticCategory::Basin(
+        BasinDiagnosticCategory::NestingLimit,
     ));
 
     let parse = |source: &str, options: ParserOptions| {
@@ -1083,7 +1079,7 @@ fn value_grammar_type_annotation() {
         Struct(cst::Struct<'tree, Self>),
     }
 
-    impl<'tree> Node<'tree> for ValueNode<'tree> {
+    impl<'tree> Node<'tree, parser::JExpr> for ValueNode<'tree> {
         const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
             cst::Literal::SYNTAX_KINDS,
             cst::Struct::<Self>::SYNTAX_KINDS,
@@ -1111,8 +1107,12 @@ fn value_grammar_type_annotation() {
 
     struct ValueRoot(!);
 
-    impl TreeRoot for ValueRoot {
+    impl TreeRoot<parser::JExpr> for ValueRoot {
         type Item<'tree> = ValueNode<'tree>;
+
+        fn extract(root: cst::SyntaxNodeData<'_>) -> Option<Self::Item<'_>> {
+            root.child_node()
+        }
     }
 
     struct CustomValueGrammar;
@@ -1124,21 +1124,21 @@ fn value_grammar_type_annotation() {
         const ITEM_FIRST: SyntaxKindSet = SyntaxKindSet::from_kind(T!['{']);
         const KIND: GrammarKind = GrammarKind::Value;
 
-        fn parse_item<A>(parser: &mut parser::Parser<'_, Self, A>)
+        fn parse_item<A>(parser: &mut parser::Parser<'_, '_, A>)
         where
             A: Allocator + Clone,
         {
             if let Some(open) = parser.peek()
                 && open.kind() == T!['{']
             {
-                parser::object::parse_object(open);
+                parser::object::parse_object::<Self, _>(open);
             } else {
-                parser::recovery::recover_unexpected_item(parser);
+                parser::recovery::recover_unexpected_item::<Self, _>(parser);
             }
         }
     }
 
-    let ok = parser::Parser::<CustomValueGrammar, Global>::parse_cst_in(
+    let ok = parser::parse_cst_in::<CustomValueGrammar, Global>(
         r##"{"#struct": {"x": {"#literal": 7}}}"##,
         ParserOptions::default(),
         Global,
@@ -1146,7 +1146,7 @@ fn value_grammar_type_annotation() {
     assert!(ok.is_valid(), "errors: {:?}", ok.errors());
     assert!(matches!(ok.tree().item(), Some(ValueNode::Struct(_))));
 
-    let rejected = parser::Parser::<CustomValueGrammar, Global>::parse_cst_in(
+    let rejected = parser::parse_cst_in::<CustomValueGrammar, Global>(
         r##"{"#struct": {}, "#type": "Point"}"##,
         ParserOptions::default(),
         Global,
@@ -1202,7 +1202,10 @@ fn parse_value_constructors() {
         .absolute(root.entries[0].value.span)
         .expect("value span should exist")
         .range();
-    assert_eq!(pointers.resolve(num_span).as_deref(), Some("/#struct/num"));
+    assert_eq!(
+        pointers.resolve(num_span).as_ref().map(AsRef::as_ref),
+        Some("/#struct/num")
+    );
 }
 
 #[test]
@@ -1253,16 +1256,193 @@ fn parse_value_rejects_non_values() {
     }
 }
 
+#[test]
+fn parse_inputs_object() {
+    let heap = Heap::new();
+    let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+    let mut parser = Parser::new(&heap, &mut spans, ParserOptions::default());
+
+    let empty = parser
+        .parse_inputs_in("{}", Global)
+        .expect("empty inputs object should parse")
+        .value;
+    assert!(empty.is_empty());
+
+    let source = r##"{
+        "limit": {"#literal": 10},
+        "a/b": {"#struct": {"x": {"#literal": true}}},
+        "caf\u00e9": {"#list": [{"#literal": "hi"}]}
+    }"##;
+    let (status, pointers) = parser.parse_inputs_with_pointers_in(source, Global);
+    let mut inputs = status.expect("valid inputs object should parse").value;
+
+    let keys: Vec<&str> = inputs.keys().map(Symbol::as_str).collect();
+    assert_eq!(keys, ["a/b", "caf\u{e9}", "limit"]);
+
+    let limit_expr = inputs
+        .remove(&heap.alloc_symbol("limit"))
+        .expect("limit key should exist");
+    let limit_range = spans
+        .absolute(limit_expr.into_expr().span)
+        .expect("limit span should exist")
+        .range();
+    assert_eq!(
+        pointers.resolve(limit_range).as_ref().map(AsRef::as_ref),
+        Some("/limit")
+    );
+}
+
+#[test]
+fn parse_inputs_duplicate_keys() {
+    let cases = [
+        r##"{"a": {"#literal": 1}, "a": {"#literal": 2}}"##,
+        r##"{"a": {"#literal": 1}, "\u0061": {"#literal": 2}}"##,
+    ];
+
+    for source in cases {
+        let heap = Heap::new();
+        let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+        let failure = Parser::new(&heap, &mut spans, ParserOptions::default())
+            .parse_inputs_in(source, Global)
+            .expect_err(&format!("duplicate keys must fail for `{source}`"));
+
+        assert_eq!(
+            failure.primary.category,
+            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Object(
+                ObjectDiagnosticCategory::DuplicateKey
+            ))
+        );
+        assert!(failure.secondary.is_empty());
+    }
+
+    // Duplicate key whose value is also invalid reports both diagnostics in source order.
+    let source = r##"{"a": {"#literal": 1}, "a": 42}"##;
+    let heap = Heap::new();
+    let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+    let failure = Parser::new(&heap, &mut spans, ParserOptions::default())
+        .parse_inputs_in(source, Global)
+        .expect_err("duplicate key with invalid value must fail");
+
+    assert_eq!(
+        failure.primary.category,
+        JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Object(
+            ObjectDiagnosticCategory::DuplicateKey
+        ))
+    );
+    assert_eq!(failure.secondary.len(), 1);
+    assert_eq!(
+        failure
+            .secondary
+            .iter()
+            .next()
+            .map(|diagnostic| diagnostic.category),
+        Some(JExprDiagnosticCategory::Parser(
+            ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedToken)
+        ))
+    );
+}
+
+#[test]
+fn parse_inputs_rejects_invalid() {
+    let cases = [
+        (
+            "",
+            ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedEof),
+        ),
+        (
+            "42",
+            ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedToken),
+        ),
+        (
+            r#""ident""#,
+            ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedToken),
+        ),
+        (
+            "[]",
+            ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedToken),
+        ),
+        (
+            "}",
+            ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedToken),
+        ),
+        ("{} {}", ParserDiagnosticCategory::ExpectedEof),
+        (
+            r#"{"a": 42}"#,
+            ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedToken),
+        ),
+        (
+            r#"{"a": [1, 2]}"#,
+            ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedToken),
+        ),
+        (
+            r##"{"a": {"#literal": 1, "#type": "Int"}}"##,
+            ParserDiagnosticCategory::Object(ObjectDiagnosticCategory::UnknownKey),
+        ),
+        (
+            r#"{"a": {}}"#,
+            ParserDiagnosticCategory::Object(ObjectDiagnosticCategory::Empty),
+        ),
+    ];
+
+    for (source, expected) in cases {
+        let heap = Heap::new();
+        let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+        let failure = Parser::new(&heap, &mut spans, ParserOptions::default())
+            .parse_inputs_in(source, Global)
+            .expect_err(&format!("expected failure for `{source}`"));
+        assert_eq!(
+            failure.primary.category,
+            JExprDiagnosticCategory::Parser(expected),
+            "unexpected category for `{source}`"
+        );
+    }
+}
+
+#[test]
+fn parse_inputs_nesting_limit() {
+    let heap = Heap::new();
+    let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+    let options = ParserOptions { nesting_limit: 1 };
+
+    let empty = Parser::new(&heap, &mut spans, options)
+        .parse_inputs_in("{}", Global)
+        .expect("empty inputs object at nesting limit 1 should parse");
+    assert!(empty.value.is_empty());
+
+    let failure = Parser::new(&heap, &mut spans, options)
+        .parse_inputs_in(r##"{"a": {"#literal": 1}}"##, Global)
+        .expect_err("entry value past limit must fail");
+    assert_eq!(
+        failure.primary.category,
+        JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::NestingLimit)
+    );
+}
+
+#[property_test]
+fn lossless_inputs_generated_tokens(
+    #[strategy = r#"(\{|\}|\[|\]|:|,|"(#literal|#struct|#tuple|#list|#dict|#type|a|b|\\z|)"|42|3\.14|true|false|null|/\*.*\*/|//[^\n]*\n|[ \t\n]){0,40}"#]
+    input: String,
+) {
+    let parse =
+        parser::parse_cst_in::<InputsGrammar, Global>(&input, ParserOptions::default(), Global);
+    prop_assert_eq!(parse.green().to_string(), input.as_str());
+
+    let heap = Heap::new();
+    let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+    let status =
+        lower::lower_inputs_in(&heap, &mut spans, ParserOptions::default(), &parse, Global);
+    if !parse.is_valid() {
+        prop_assert!(status.is_err());
+    }
+}
+
 #[property_test]
 fn lossless_value_generated_tokens(
     #[strategy = r#"(\{|\}|\[|\]|:|,|"(#literal|#struct|#tuple|#list|#dict|#type|:a|foo|\\z|)"|42|3\.14|42\.|true|false|null|/\*.*\*/|//[^\n]*\n|[ \t\n]){0,40}"#]
     input: String,
 ) {
-    let parse = parser::Parser::<ValueGrammar, Global>::parse_cst_in(
-        &input,
-        ParserOptions::default(),
-        Global,
-    );
+    let parse =
+        parser::parse_cst_in::<ValueGrammar, Global>(&input, ParserOptions::default(), Global);
     prop_assert_eq!(parse.green().to_string(), input.as_str());
 
     let heap = Heap::new();

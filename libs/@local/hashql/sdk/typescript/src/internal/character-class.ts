@@ -1,7 +1,7 @@
 /**
  * Character membership and constructive generation from one Unicode pattern.
  *
- * {@link xidStart} and {@link xidContinue} use the JavaScript runtime's Unicode tables. HashQL's Rust parser uses the tables of the `unicode-ident` crate. A character from a Unicode version that only one of them knows passes one parser and fails the other. Construction caches ASCII membership from the same pattern used for Unicode matching. Their first arbitrary derivation enumerates scalar values to obtain explicit ranges supported by Effect. Later derivations reuse the result. Parsing does not enumerate Unicode.
+ * {@link xidStart} and {@link xidContinue} use the JavaScript runtime's Unicode tables. HashQL's Rust parser uses the Rust toolchain's `char::is_xid_start` and `char::is_xid_continue` tables. A character from a Unicode version that only one of them knows passes one parser and fails the other. Construction caches ASCII membership from the same pattern used for Unicode matching. Their first arbitrary derivation enumerates scalar values to obtain explicit ranges supported by Effect. Later derivations reuse the result. Parsing does not enumerate Unicode.
  *
  * @internal
  */

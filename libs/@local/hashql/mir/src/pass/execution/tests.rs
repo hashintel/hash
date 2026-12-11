@@ -31,7 +31,11 @@ use crate::{
 };
 
 /// Looks up a type from the stdlib module registry by path segments.
-fn lookup_stdlib_type<'heap>(heap: &'heap Heap, env: &Environment<'heap>, path: &[&str]) -> TypeId {
+pub(super) fn lookup_stdlib_type<'heap>(
+    heap: &'heap Heap,
+    env: &Environment<'heap>,
+    path: &[&str],
+) -> TypeId {
     let registry = ModuleRegistry::new(env);
     let item = registry
         .lookup(path.iter().map(|s| heap.alloc_symbol(s)), Universe::Type)
@@ -232,7 +236,7 @@ fn closure_forces_interpreter() {
     let callee_id = DefId::new(42);
 
     let mut body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              env_int: Int, env_fn: [fn(Int) -> Int], capture: (Int, [fn(Int) -> Int]), func: [fn(Int) -> Int], result: Int;
         @proj env_0 = env.0: Int, env_1 = env.1: [fn(Int) -> Int];
 
@@ -278,7 +282,7 @@ fn projection_and_apply_splits() {
     let callee_id = DefId::new(42);
 
     let mut body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              archived: Bool, env_int: Int, capture: (Int), func: [fn(Bool) -> Int], result: Int;
         @proj metadata = vertex.metadata: ?, archived_proj = metadata.archived: Bool,
               env_0 = env.0: Int;
@@ -325,7 +329,7 @@ fn mixed_postgres_embedding_interpreter() {
     let callee_id = DefId::new(42);
 
     let mut body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              archived: Bool, vectors: ?,
              env_int: Int, capture: (Int), func: [fn(Bool) -> Int], result: Int;
         @proj metadata = vertex.metadata: ?, archived_proj = metadata.archived: Bool,

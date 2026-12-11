@@ -1,6 +1,6 @@
 ════ MIR ═══════════════════════════════════════════════════════════════════════
 
-fn f:0(%0: (), %1: Integer, %2: Integer, %3: Integer) -> Integer {
+fn f'0(%0: (), %1: Integer, %2: Integer, %3: Integer) -> Integer {
     let %4: Boolean
     let %5: Integer
     let %6: Boolean
@@ -51,7 +51,7 @@ fn f:0(%0: (), %1: Integer, %2: Integer, %3: Integer) -> Integer {
 
     bb1(): {
         %2 = ()
-        %1 = closure((f:0 as FnPtr), %2)
+        %1 = closure((f'0 as FnPtr), %2)
         %3 = apply %1.0 %1.1 1 2 3
 
         goto -> bb3(%3)

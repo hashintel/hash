@@ -47,7 +47,12 @@ impl<'heap> StandardLibraryModule<'heap> for Body {
             ) -> context.ty.apply([(graph_returns.arguments[0].id, T)], graph_returns.id)
         );
 
-        func(&mut def, sym::path::graph_body_filter, [sym::filter], decl);
+        func(
+            &mut def,
+            sym::path::graph::body::filter,
+            [sym::filter],
+            decl,
+        );
 
         def
     }

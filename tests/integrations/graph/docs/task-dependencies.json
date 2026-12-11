@@ -51,6 +51,8 @@
         "hashql-hir",
         "hashql-macros",
         "hashql-mir",
+        "hashql-syntax-basin",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr"
       ]
     }

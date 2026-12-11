@@ -66,14 +66,18 @@ impl<'heap> StandardLibraryModule<'heap> for Type {
         // Struct/Tuple are purposefully excluded, as they are
         // fundamental types and do not have any meaningful value constructors.
         // Union and Intersections are also excluded, as they have explicit constructors
-        Self::intrinsic(&mut def, sym::path::List, sym::List);
-        Self::intrinsic(&mut def, sym::path::Dict, sym::Dict);
+        Self::intrinsic(&mut def, sym::path::kernel::r#type::List, sym::List);
+        Self::intrinsic(&mut def, sym::path::kernel::r#type::Dict, sym::Dict);
 
         // Union and Intersection are both type intrinsics with an alias, they are only used during
         // special form desurgaring.
-        let index = Self::intrinsic(&mut def, sym::path::Union, sym::Union);
+        let index = Self::intrinsic(&mut def, sym::path::kernel::r#type::Union, sym::Union);
         def.alias(index, sym::symbol::pipe);
-        let index = Self::intrinsic(&mut def, sym::path::Intersection, sym::Intersection);
+        let index = Self::intrinsic(
+            &mut def,
+            sym::path::kernel::r#type::Intersection,
+            sym::Intersection,
+        );
         def.alias(index, sym::symbol::ampersand);
 
         def

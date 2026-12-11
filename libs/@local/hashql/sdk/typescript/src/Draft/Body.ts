@@ -121,12 +121,12 @@ export type Check<S, I> = [I] extends [never]
       unknown
     : never;
 
-/** Checks the inputs the value `E` requires against the schema record `I`, as {@link Check} does. Every array in `E` also needs a statically known length, as {@link Structural.Value.FixedLength} requires. */
-type Accept<I, E extends Structural.Value.Any> = Check<
+/** Checks the inputs the value `E` requires against the schema record `I`, as {@link Check} does. Every array in `E` also needs a statically known length, as {@link Expression.Structural.Value.FixedLength} requires. */
+type Accept<I, E extends Expression.Structural.Value.Any> = Check<
   I,
-  Structural.Value.Requirements<E>
+  Expression.Structural.Value.Requirements<E>
 > &
-  Structural.Value.FixedLength<E>;
+  Expression.Structural.Value.FixedLength<E>;
 
 /**
  * A graph query in a program callback, whose predicates must fit the program's schema `I`. Otherwise it is {@link Construction.Query | `Context.Query`}.
@@ -190,23 +190,23 @@ export interface Context<S extends Scope.Scope.Any, I> extends Omit<
    * A `type` annotates the binding, and the reference takes the annotation's type, as {@link @local/hashql/Draft#Context.Context.let | `Context.Context.let`} describes.
    */
   readonly let: {
-    <const E extends Structural.Value.Any>(
+    <const E extends Expression.Structural.Value.Any>(
       name: string,
       value: E & Accept<I, E>,
     ): Expression.Expression<
-      Structural.Value.Type<E>,
-      Structural.Value.Requirements<E>
+      Expression.Structural.Value.Type<E>,
+      Expression.Structural.Value.Requirements<E>
     >;
     <
-      const E extends Structural.Value.Any,
+      const E extends Expression.Structural.Value.Any,
       const D extends Structural.Definition,
     >(
       name: string,
       value: E & Accept<I, E>,
-      type: D,
+      type: Structural.Definition.Checked<D>,
     ): Expression.Expression<
       Structural.Definition.Type<D>,
-      Structural.Value.Requirements<E>
+      Expression.Structural.Value.Requirements<E>
     >;
   };
 
@@ -238,7 +238,7 @@ export interface Context<S extends Scope.Scope.Any, I> extends Omit<
    * assert.deepEqual(visited, ["then", "else"]);
    * assert.equal(
    *   Result.getOrThrow(Result.flatMap(choice, (root) => Program.compile(Program.program(root)))),
-   *   '["::kernel::special_form::if",{"#literal":false},["::kernel::special_form::let","inside",{"#literal":1},"inside"],{"#literal":2}]',
+   *   '["::kernel::special_form::if",{"#literal":false},["::kernel::special_form::let","`inside`",{"#literal":1},"`inside`"],{"#literal":2}]',
    * );
    * ```
    *
@@ -252,15 +252,15 @@ export interface Context<S extends Scope.Scope.Any, I> extends Omit<
    * const maybe = program({ flag: Boolean }, ($, { flag }) => $.if(flag, { then: () => 1n }));
    * assert.equal(
    *   Result.getOrThrow(Result.flatMap(maybe, (root) => Program.compile(Program.program(root)))),
-   *   '["::kernel::special_form::if",["::kernel::special_form::input","flag","::kernel::type::Boolean"],{"#literal":1}]',
+   *   '["::kernel::special_form::if",["::kernel::special_form::input","`flag`","::`kernel`::`type`::`Boolean`"],{"#literal":1}]',
    * );
    * ```
    */
   readonly if: {
     <
       const C extends Expression.Value<Type.PrimitiveBoolean>,
-      const T extends Structural.Value.Any,
-      const E extends Structural.Value.Any,
+      const T extends Expression.Structural.Value.Any,
+      const E extends Expression.Structural.Value.Any,
     >(
       condition: C & Accept<I, C>,
       branches: {
@@ -269,18 +269,21 @@ export interface Context<S extends Scope.Scope.Any, I> extends Omit<
       },
     ): Expression.Expression<
       Expression.Conditional<
-        Structural.Value.Type<T>,
-        Structural.Value.Type<E>
+        Expression.Structural.Value.Type<T>,
+        Expression.Structural.Value.Type<E>
       >,
       I
     >;
     <
       const C extends Expression.Value<Type.PrimitiveBoolean>,
-      const T extends Structural.Value.Any,
+      const T extends Expression.Structural.Value.Any,
     >(
       condition: C & Accept<I, C>,
       branches: { readonly then: ($: Context<S, I>) => T & Accept<I, T> },
-    ): Expression.Expression<Construction.Option<Structural.Value.Type<T>>, I>;
+    ): Expression.Expression<
+      Construction.Option<Expression.Structural.Value.Type<T>>,
+      I
+    >;
   };
 
   /** Starts a graph query from a graph expression, or from every entity with `$.query.entities(axis)`, whose input requirements fit the schema. */
@@ -298,13 +301,13 @@ export interface Context<S extends Scope.Scope.Any, I> extends Omit<
 export type Body<
   S extends Scope.Scope.Any,
   I extends Inputs,
-  O extends Structural.Value.Any,
+  O extends Expression.Structural.Value.Any,
 > = (
   $: Context<S, Requirements<I>>,
   inputs: Handles<I>,
 ) => O &
-  Check<NoInfer<Requirements<I>>, Structural.Value.Requirements<O>> &
-  Structural.Value.FixedLength<O>;
+  Check<NoInfer<Requirements<I>>, Expression.Structural.Value.Requirements<O>> &
+  Expression.Structural.Value.FixedLength<O>;
 
 /**
  * A {@link Body} with its input handles already supplied.
@@ -315,5 +318,5 @@ export type Body<
 export type WithoutInputs<
   S extends Scope.Scope.Any,
   I extends Inputs,
-  O extends Structural.Value.Any,
+  O extends Expression.Structural.Value.Any,
 > = ($: Context<S, Requirements<I>>) => ReturnType<Body<S, I, O>>;

@@ -1,0 +1,135 @@
+[
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "actor_type": {
+              "user": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "actor_type": {
+              "user": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "actor_type": {
+              "user": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "actor_type": {
+              "user": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "actor_type": {
+              "user": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "actor_type": {
+              "user": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "actor_type": {
+              "user": null
+            }
+          }
+        }
+      }
+    }
+  }
+]
+---
+query executed: body 6, block bb0
+row received
+filter started: body 5
+island entered: body 5, island 0, target interpreter
+filter accepted: body 5
+row accepted
+row received
+filter started: body 5
+island entered: body 5, island 0, target interpreter
+filter accepted: body 5
+row accepted
+row received
+filter started: body 5
+island entered: body 5, island 0, target interpreter
+filter rejected: body 5
+row rejected
+row received
+filter started: body 5
+island entered: body 5, island 0, target interpreter
+filter accepted: body 5
+row accepted
+row received
+filter started: body 5
+island entered: body 5, island 0, target interpreter
+filter accepted: body 5
+row accepted
+row received
+filter started: body 5
+island entered: body 5, island 0, target interpreter
+filter accepted: body 5
+row accepted
+row received
+filter started: body 5
+island entered: body 5, island 0, target interpreter
+filter accepted: body 5
+row accepted
+row received
+filter started: body 5
+island entered: body 5, island 0, target interpreter
+filter accepted: body 5
+row accepted

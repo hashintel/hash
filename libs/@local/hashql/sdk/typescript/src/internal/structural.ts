@@ -1,9 +1,9 @@
 /**
- * Syntax conversion shared by structural constructors.
+ * Shared runtime walk and vocabulary builder for structural shorthand grammars.
  *
- * The public signatures retain semantic descriptors and input requirements. These operations lower their statically checked values to AST nodes while retaining construction failures.
+ * Each grammar provides an {@link Instance} (or {@link Collection} when it supports lists and dictionaries), and {@link bind} turns it into a {@link Structural.Vocabulary}. This module imports no grammar implementation so each grammar can bind its vocabulary at load time without circular imports.
  *
- * @module
+ * @internal
  */
 import {
   Array,
@@ -12,199 +12,82 @@ import {
   Predicate,
   Record,
   Result,
-  Struct,
-  Tuple,
-  flow,
+  SchemaIssue,
   pipe,
 } from "effect";
+import { dual } from "effect/Function";
 
 import * as JExpr from "../JExpr/index.js";
-import * as AST from "../Program/AST/index.js";
 import * as ProgramError from "../Program/ProgramError.js";
-import * as TAST from "../Program/TAST/index.js";
-import * as TypeExpression from "../Program/TypeExpression.js";
-import * as Expression from "./expression.js";
-import { Relocate } from "./relocation.js";
+import * as Value from "../Value.js";
+import { fold } from "./fold.js";
 
 import type * as Structural from "../Program/Structural.js";
-import type * as Type from "../Type.js";
+import type * as TAST from "../Program/TAST/index.js";
 
-const kernelType = (
-  name: "Integer" | "Number" | "String" | "Boolean",
-): TAST.Reference =>
-  new TAST.Reference(
-    Result.getOrThrow(JExpr.Path.decodeResult(`::kernel::type::${name}`)),
-    [],
-  );
-
-const primitives = {
-  integer: kernelType("Integer"),
-  number: kernelType("Number"),
-  string: kernelType("String"),
-  boolean: kernelType("Boolean"),
-};
-
-const collectionPaths = Record.map(
-  { List: "::kernel::type::List", Dict: "::kernel::type::Dict" },
-  (path) => pipe(path, JExpr.Path.decodeResult, Result.getOrThrow),
-);
+type Lowered<Node> = Result.Result<Node, ProgramError.Construction>;
 
 /**
- * Checks that no two fields share a name.
+ * Grammar-specific hooks used by {@link lower} and {@link bind}.
  *
- * Fields compare by {@link JExpr.Ident.name}, so `+` and <code>\`+\`</code>, or the precomposed `"\u00E9"` and the combining `"e\u0301"`, are one field. Comparing names reports the later spelling before the struct reaches syntax.
+ * `isLeaf` runs before plain-object checks so handles represented as plain objects are not mistaken for struct records. Any value that is neither an array nor a plain record is also a leaf.
  */
-const distinct = <
-  F extends { readonly key: string; readonly name: JExpr.Ident.Ident },
->(
-  fields: readonly F[],
-): Result.Result<readonly F[], ProgramError.Construction> => {
-  const seen = MutableHashSet.empty<JExpr.Ident.Name>();
-  for (const { key, name } of fields) {
-    const interned = JExpr.Ident.name(name);
-    if (MutableHashSet.has(seen, interned)) {
-      return Result.fail(ProgramError.Construction.duplicateStructField(key));
-    }
+export interface Instance<Node> {
+  /** Recognizes the grammar's own handles before checking for records or tuples. */
+  // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+  readonly isLeaf: (value: unknown) => boolean;
 
-    MutableHashSet.add(seen, interned);
-  }
+  /** Leaf predicate used by `isValue`. */
+  // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+  readonly accepts: (value: unknown) => boolean;
 
-  return Result.succeed(fields);
-};
+  /** Lowers a leaf value to a node, or returns an existing handle failure. */
+  // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+  readonly leaf: (value: unknown) => Lowered<Node>;
 
-/**
- * Tests the type marker first, because a type expression is a plain object and a type constructor is a function.
- *
- * The marker is a string key, so a parsed JSON record can carry it. Only a handle the SDK built also carries the relocation symbol. A marker record without that symbol takes the record branch, and its marker key fails there as a field name.
- */
-export const typeNode = (
-  definition: Structural.Definition,
-): Result.Result<TAST.TypeNode.Any, ProgramError.Construction> => {
-  if (
-    TypeExpression.isExport(definition) &&
-    Predicate.hasProperty(definition, Relocate)
-  ) {
-    if (Predicate.hasProperty(definition, TAST.Node)) {
-      return definition[TAST.Node];
-    }
+  /** Decodes a record key into a struct field identifier. */
+  readonly name: (key: string) => Lowered<JExpr.Ident.Ident>;
 
-    return Result.fail(
-      ProgramError.Construction.unspecializedTypeConstructor(),
-    );
-  }
+  readonly struct: (
+    fields: readonly (readonly [JExpr.Ident.Ident, Node])[],
+    type: TAST.TypeNode.Any | undefined,
+  ) => Node;
 
-  if (Predicate.isFunction(definition)) {
-    switch (definition) {
-      case BigInt: {
-        return Result.succeed(primitives.integer);
-      }
-      case Number: {
-        return Result.succeed(primitives.number);
-      }
-      case String: {
-        return Result.succeed(primitives.string);
-      }
-      case Boolean: {
-        return Result.succeed(primitives.boolean);
-      }
-      default: {
-        return Result.fail(
-          ProgramError.Construction.unsupportedTypeConstructor(definition.name),
-        );
-      }
-    }
-  }
+  readonly tuple: (
+    members: readonly Node[],
+    type: TAST.TypeNode.Any | undefined,
+  ) => Node;
 
-  if (Array.isArray<Structural.Definition>(definition)) {
-    return pipe(
-      definition,
-      Array.map(typeNode),
-      Result.all,
-      Result.map((members) => new TAST.Tuple(members)),
-    );
-  }
+  /** Lowers a type definition for trailing annotations. Omit for grammars without annotations. */
+  readonly definition?: (
+    definition: Structural.Definition,
+  ) => Lowered<TAST.TypeNode.Any>;
 
-  return pipe(
-    definition,
-    Record.toEntries,
-    Array.map(([key, member]) =>
-      Result.all({
-        key: Result.succeed(key),
-        name: pipe(
-          key,
-          JExpr.Ident.decodeResult,
-          Result.mapError((cause) =>
-            ProgramError.Construction.invalidBindingName(key, cause),
-          ),
-        ),
-        type: typeNode(member),
-      }),
-    ),
-    Result.all,
-    Result.flatMap(distinct),
-    Result.map(
-      (fields) =>
-        new TAST.Struct(Array.map(fields, ({ name, type }) => [name, type])),
-    ),
-  );
-};
+  /** Builds the node of a {@link Value.List} and of a {@link Value.Dict}, neither of which carries a type definition. Omit for grammars in which neither is a value. */
+  readonly host?: {
+    readonly list: (members: readonly Node[]) => Node;
+    readonly dict: (entries: readonly (readonly [Node, Node])[]) => Node;
+  };
 
-/** Lowers an optional annotation, or nothing when the caller passes no `type`. */
-export const annotation = (
-  type: Structural.Definition | undefined,
-): Result.Result<TAST.TypeNode.Any | undefined, ProgramError.Construction> =>
-  pipe(
-    Result.transposeMapOption(Option.fromUndefinedOr(type), typeNode),
-    Result.map(Option.getOrUndefined),
-  );
+  /** Wraps a lowered node or failure in the grammar's handle type. */
+  // oxlint-disable-next-line typescript/no-restricted-types -- each grammar returns its own handle type; `bind` restores the typed signature
+  readonly handle: (node: Lowered<Node>) => unknown;
+}
 
-/** Lowers a tuple's members, with the type that annotates it when there is one. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- lowers the members and the annotation of one tuple
-export const tupleNode = (
-  members: readonly Structural.Value.Any[],
-  type?: TAST.TypeNode.Any,
-): Result.Result<AST.Node.Any, ProgramError.Construction> =>
-  pipe(
-    members,
-    // oxlint-disable-next-line eslint/no-use-before-define -- a tuple's members and a value's tuple are mutually recursive
-    Array.map(valueNode),
-    Result.all,
-    Result.map((nodes) => new AST.Tuple(nodes, type)),
-  );
+/** An {@link Instance} for grammars that support lists, dictionaries and type definitions. */
+export interface Collection<Node> extends Instance<Node> {
+  readonly definition: (
+    definition: Structural.Definition,
+  ) => Lowered<TAST.TypeNode.Any>;
 
-/** Lowers a struct's fields, with the type that annotates it when there is one. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- lowers the fields and the annotation of one struct
-export const structNode = (
-  fields: Record.ReadonlyRecord<string, Structural.Value.Any>,
-  type?: TAST.TypeNode.Any,
-): Result.Result<AST.Node.Any, ProgramError.Construction> =>
-  pipe(
-    fields,
-    Record.toEntries,
-    Array.map(([key, member]) =>
-      Result.all({
-        key: Result.succeed(key),
-        name: pipe(
-          key,
-          JExpr.Ident.decodeResult,
-          Result.mapError((cause) =>
-            ProgramError.Construction.invalidExpression(cause),
-          ),
-        ),
-        // oxlint-disable-next-line eslint/no-use-before-define -- a struct's fields and a value's struct are mutually recursive
-        node: valueNode(member),
-      }),
-    ),
-    Result.all,
-    Result.flatMap(distinct),
-    Result.map(
-      (fields) =>
-        new AST.Struct(
-          Array.map(fields, ({ name, node }) => [name, node]),
-          type,
-        ),
-    ),
-  );
+  readonly list: (members: readonly Node[], element: TAST.TypeNode.Any) => Node;
+
+  readonly dict: (
+    entries: readonly (readonly [Node, Node])[],
+    key: TAST.TypeNode.Any,
+    value: TAST.TypeNode.Any,
+  ) => Node;
+}
 
 /**
  * Accepts arrays and objects whose prototype is `Object.prototype` or `null`.
@@ -227,102 +110,327 @@ export const isTupleOrRecord = (value: unknown): value is object => {
   );
 };
 
-/** Tests for an expression first, because a predicate is a plain object that carries the expression markers rather than fields. Any other value that is not a tuple or a record lowers as an expression. */
-export const valueNode = (
-  value: Structural.Value.Any,
-): Result.Result<AST.Node.Any, ProgramError.Construction> => {
-  if (Expression.isExpression(value) || !isTupleOrRecord(value)) {
-    return Expression.toNode(value);
+interface Named {
+  readonly key: string;
+  readonly name: JExpr.Ident.Ident;
+}
+
+/**
+ * Checks that no two fields share a name.
+ *
+ * Fields compare by {@link JExpr.Ident.name}, so the precomposed `"\u00E9"` and the combining `"e\u0301"` are one field. Comparing names reports the later spelling through `onDuplicate` before the fields reach syntax.
+ */
+export const distinct: {
+  (
+    onDuplicate: (key: string) => ProgramError.Construction,
+  ): <F extends Named>(
+    fields: readonly F[],
+  ) => Result.Result<readonly F[], ProgramError.Construction>;
+  <F extends Named>(
+    fields: readonly F[],
+    onDuplicate: (key: string) => ProgramError.Construction,
+  ): Result.Result<readonly F[], ProgramError.Construction>;
+} = dual(
+  2,
+  <F extends Named>(
+    fields: readonly F[],
+    onDuplicate: (key: string) => ProgramError.Construction,
+  ): Result.Result<readonly F[], ProgramError.Construction> => {
+    const seen = MutableHashSet.empty<JExpr.Ident.Name>();
+    for (const { key, name } of fields) {
+      const interned = JExpr.Ident.name(name);
+      if (MutableHashSet.has(seen, interned)) {
+        return Result.fail(onDuplicate(key));
+      }
+
+      MutableHashSet.add(seen, interned);
+    }
+
+    return Result.succeed(fields);
+  },
+);
+
+// Every key, then every value, so `dict` pairs them back up by position.
+const keysThenValues = <K, V>({ entries }: Value.Dict<K, V>): (K | V)[] => [
+  ...Array.map(entries, ([key]) => key),
+  ...Array.map(entries, ([, value]) => value),
+];
+
+// Plain objects can also be SDK handles, so check `isLeaf` before reading own values. An array's members are its positions up to `length`, so a named property attached to it is not one of them.
+const members = <Node>(
+  instance: Instance<Node>,
+  // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+  value: unknown,
+  // oxlint-disable-next-line typescript/no-restricted-types -- child values stay untyped until lowered
+): Option.Option<readonly unknown[]> => {
+  if (instance.isLeaf(value)) {
+    return Option.none();
   }
 
-  if (Array.isArray<Structural.Value.Any>(value)) {
-    return tupleNode(value);
+  if (instance.host !== undefined && Value.isList(value)) {
+    return Option.some(value.members);
   }
 
-  return structNode(value);
+  if (instance.host !== undefined && Value.isDict(value)) {
+    return Option.some(keysThenValues(value));
+  }
+
+  if (!isTupleOrRecord(value)) {
+    return Option.none();
+  }
+
+  if (Array.isArray(value)) {
+    return Option.some(value);
+  }
+
+  return Option.some(Object.values(value));
 };
 
-/** Checks every element without hiding extra fields in a structural value. */
-export type ExactValues<
-  T extends Type.Any,
-  V extends readonly Structural.Value.Any[],
-> = {
-  readonly [K in keyof V]: Structural.Value.Exact<T, V[K]>;
-};
-
-/** Converts checked members to nodes without reinterpreting their descriptors. */
-export const memberNodes = (
-  members: readonly Structural.Value.Any[],
-): Result.Result<readonly AST.Node.Any[], ProgramError.Construction> =>
-  Result.all(Array.map(members, valueNode));
-
-/** Applies a fixed kernel collection type to successfully normalized arguments. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- constructs a collection type from its name and arguments
-export const collectionType = (
-  name: "List" | "Dict",
-  definitions: readonly Structural.Definition[],
-): Result.Result<TAST.TypeNode.Any, ProgramError.Construction> =>
+const struct = <Node>(
+  instance: Instance<Node>,
+  entries: readonly (readonly [key: string, node: Lowered<Node>])[],
+  type?: TAST.TypeNode.Any,
+): Lowered<Node> =>
   pipe(
-    definitions,
-    Array.map(typeNode),
+    entries,
+    Array.map(([key, node]) =>
+      Result.all({ key: Result.succeed(key), name: instance.name(key), node }),
+    ),
     Result.all,
-    Result.map(
-      (arguments_) => new TAST.Reference(collectionPaths[name], arguments_),
+    Result.flatMap(
+      distinct((key) => ProgramError.Construction.duplicateStructField(key)),
+    ),
+    Result.map((fields) =>
+      instance.struct(
+        Array.map(fields, ({ name, node }) => [name, node]),
+        type,
+      ),
     ),
   );
 
-/** String-key records or explicit key/value pairs accepted by a dictionary. */
-export type DictionaryValues =
-  | readonly (readonly [Structural.Value.Any, Structural.Value.Any])[]
-  | Record.ReadonlyRecord<string, Structural.Value.Any>;
+const tuple = <Node>(
+  instance: Instance<Node>,
+  nodes: readonly Lowered<Node>[],
+  type?: TAST.TypeNode.Any,
+): Lowered<Node> =>
+  Result.map(Result.all(nodes), (members) => instance.tuple(members, type));
 
-/** Keeps key and value checks separate for each entry. */
-type ExactEntry<
-  K extends Type.Any,
-  V extends Type.Any,
-  E,
-> = E extends readonly [
-  infer Key extends Structural.Value.Any,
-  infer Member extends Structural.Value.Any,
-]
-  ? readonly [Structural.Value.Exact<K, Key>, Structural.Value.Exact<V, Member>]
-  : never;
+// oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+const cyclic = (value: unknown): Lowered<never> =>
+  Result.fail(
+    ProgramError.Construction.invalidExpression(
+      new SchemaIssue.InvalidValue(
+        { message: "Expected a host value that does not contain itself" },
+        value,
+      ),
+    ),
+  );
 
-/** Preserves exact structural descriptors for both dictionary keys and values. */
-export type ExactEntries<
-  K extends Type.Any,
-  V extends Type.Any,
-  E,
-> = E extends readonly (readonly [Structural.Value.Any, Structural.Value.Any])[]
-  ? { readonly [P in keyof E]: ExactEntry<K, V, E[P]> }
-  : E extends Record.ReadonlyRecord<string, Structural.Value.Any>
-    ? Structural.Value.Exact<K, string> extends never
-      ? never
-      : { readonly [P in keyof E]: Structural.Value.Exact<V, E[P]> }
-    : never;
+/**
+ * Returns an iterative lowering function for a grammar's host shorthand.
+ *
+ * Uses an explicit stack so nested values do not overflow the call stack. A tuple or record that contains itself fails to lower.
+ */
+export const lower =
+  <Node>(instance: Instance<Node>) =>
+  // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+  (value: unknown): Lowered<Node> =>
+    fold(value, {
+      children: (value) =>
+        Option.getOrElse(members(instance, value), Array.empty),
+      // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
+      combine: (value: unknown, nodes: readonly Lowered<Node>[]) => {
+        if (instance.isLeaf(value)) {
+          return instance.leaf(value);
+        }
 
-interface ValueNodeMapping extends Struct.Lambda {
-  readonly "~lambda.out": ReturnType<typeof valueNode>;
-}
+        if (instance.host !== undefined && Value.isList(value)) {
+          return Result.map(Result.all(nodes), instance.host.list);
+        }
 
-const valueNodeLambda = Struct.lambda<typeof valueNode & ValueNodeMapping>(
-  valueNode,
-);
+        if (instance.host !== undefined && Value.isDict(value)) {
+          return pipe(
+            Result.all(nodes),
+            Result.map(Array.splitAt(value.size)),
+            Result.map(([keys, values]) => Array.zip(keys, values)),
+            Result.map(instance.host.dict),
+          );
+        }
 
-/** Normalizes record keys as literals and preserves explicit expression keys. */
-export const dictionaryEntries = (
-  entries: DictionaryValues,
-): Result.Result<
-  readonly (readonly [AST.Node.Any, AST.Node.Any])[],
-  ProgramError.Construction
-> => {
-  if (!Array.isArray<DictionaryValues>(entries)) {
-    return dictionaryEntries(Record.toEntries(entries));
+        if (!isTupleOrRecord(value)) {
+          return instance.leaf(value);
+        }
+
+        if (Array.isArray(value)) {
+          return tuple(instance, nodes);
+        }
+
+        return struct(instance, Array.zip(Object.keys(value), nodes));
+      },
+      cyclic,
+    });
+
+const guard =
+  <Node>(
+    instance: Instance<Node>,
+    // oxlint-disable-next-line typescript/no-restricted-types -- type guard accepts unknown
+  ): ((value: unknown) => boolean) =>
+  // oxlint-disable-next-line typescript/no-restricted-types -- type guard accepts unknown
+  (value: unknown): boolean =>
+    fold(value, {
+      children: (value) =>
+        Option.getOrElse(members(instance, value), Array.empty),
+      // oxlint-disable-next-line typescript/no-restricted-types -- type guard accepts unknown
+      combine: (value: unknown, results: readonly boolean[]) =>
+        Option.match(members(instance, value), {
+          onNone: () => instance.accepts(value),
+          onSome: () => results.every(Boolean),
+        }),
+      cyclic: () => false,
+    });
+
+const annotation = <Node>(
+  { definition }: Instance<Node>,
+  [type]: readonly (Structural.Definition | undefined)[],
+): Lowered<TAST.TypeNode.Any | undefined> =>
+  pipe(
+    Option.all([
+      Option.fromUndefinedOr(definition),
+      Option.fromUndefinedOr(type),
+    ]),
+    Result.transposeMapOption(([lowerDefinition, definition]) =>
+      lowerDefinition(definition),
+    ),
+    Result.map(Option.getOrUndefined),
+  );
+
+type Entries =
+  // oxlint-disable-next-line typescript/no-restricted-types -- erased dictionary pairs
+  | readonly (readonly [unknown, unknown])[]
+  // oxlint-disable-next-line typescript/no-restricted-types -- erased dictionary record
+  | Record.ReadonlyRecord<string, unknown>;
+
+// Record keys become string literals when lowered.
+// oxlint-disable-next-line typescript/no-restricted-types -- erased dictionary pairs
+const pairs = (entries: Entries): readonly (readonly [unknown, unknown])[] => {
+  if (Array.isArray<Entries>(entries)) {
+    return entries;
   }
 
-  return pipe(
-    entries,
-    Array.map(flow(Tuple.map(valueNodeLambda), Result.all)),
-    Result.all,
-  );
+  return Record.toEntries(entries);
 };
+
+interface Erased {
+  // oxlint-disable-next-line typescript/no-restricted-types -- erased host input
+  readonly isValue: (value: unknown) => boolean;
+  // oxlint-disable-next-line typescript/no-restricted-types -- erased host input and handle
+  readonly value: () => (input: unknown) => unknown;
+  readonly struct: (
+    // oxlint-disable-next-line typescript/no-restricted-types -- erased host input
+    fields: Record.ReadonlyRecord<string, unknown>,
+    ...type: readonly (Structural.Definition | undefined)[]
+    // oxlint-disable-next-line typescript/no-restricted-types -- erased handle
+  ) => unknown;
+  readonly tuple: (
+    // oxlint-disable-next-line typescript/no-restricted-types -- erased host input
+    members: readonly unknown[],
+    ...type: readonly (Structural.Definition | undefined)[]
+    // oxlint-disable-next-line typescript/no-restricted-types -- erased handle
+  ) => unknown;
+  readonly list?: (
+    definition: Structural.Definition,
+    // oxlint-disable-next-line typescript/no-restricted-types -- erased host input
+    members: readonly unknown[],
+    // oxlint-disable-next-line typescript/no-restricted-types -- erased handle
+  ) => unknown;
+  readonly dict?: (
+    key: Structural.Definition,
+    definition: Structural.Definition,
+    entries: Entries,
+    // oxlint-disable-next-line typescript/no-restricted-types -- erased handle
+  ) => unknown;
+}
+
+const erased = <Node>(instance: Instance<Node> | Collection<Node>): Erased => {
+  const lowered = lower(instance);
+
+  const vocabulary: Erased = {
+    isValue: guard(instance),
+    value: () => (input) => instance.handle(lowered(input)),
+    struct: (fields, ...type) =>
+      pipe(
+        annotation(instance, type),
+        Result.flatMap((type) =>
+          struct(
+            instance,
+            Array.map(Record.toEntries(fields), ([key, value]) => [
+              key,
+              lowered(value),
+            ]),
+            type,
+          ),
+        ),
+        instance.handle,
+      ),
+    tuple: (members, ...type) =>
+      pipe(
+        annotation(instance, type),
+        Result.flatMap((type) =>
+          tuple(instance, Array.map(members, lowered), type),
+        ),
+        instance.handle,
+      ),
+  };
+
+  if (!("list" in instance)) {
+    return vocabulary;
+  }
+
+  return {
+    ...vocabulary,
+    list: (definition, members) =>
+      pipe(
+        {
+          element: instance.definition(definition),
+          members: Result.all(Array.map(members, lowered)),
+        },
+        Result.all,
+        Result.map(({ element, members }) => instance.list(members, element)),
+        instance.handle,
+      ),
+    dict: (key, definition, entries) =>
+      pipe(
+        {
+          key: instance.definition(key),
+          value: instance.definition(definition),
+          entries: pipe(
+            pairs(entries),
+            Array.map(([key, value]) =>
+              Result.all([lowered(key), lowered(value)]),
+            ),
+            Result.all,
+          ),
+        },
+        Result.all,
+        Result.map(({ key, value, entries }) =>
+          instance.dict(entries, key, value),
+        ),
+        instance.handle,
+      ),
+  };
+};
+
+/** Binds a grammar instance to its {@link Structural.Vocabulary} (or {@link Structural.Collections}). */
+export function bind<G extends Structural.Grammar, Node>(
+  instance: Collection<Node>,
+): Structural.Collections<G>;
+export function bind<G extends Structural.Grammar, Node>(
+  instance: Instance<Node>,
+): Structural.Vocabulary<G>;
+export function bind<G extends Structural.Grammar, Node>(
+  instance: Instance<Node> | Collection<Node>,
+): Structural.Vocabulary<G> | Structural.Collections<G> {
+  // SAFETY: `erased` constructs every operation using `instance` and includes `list` and `dict` whenever `instance` is a `Collection`.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TypeScript cannot check erased runtime operations against the generic HKT signatures
+  return erased(instance) as Structural.Collections<G>;
+}

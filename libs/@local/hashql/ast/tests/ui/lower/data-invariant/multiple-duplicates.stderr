@@ -1,0 +1,32 @@
+error[data-invariant::duplicate-struct-field]: Duplicate struct field
+  ╭▸ 
+5 │     "a": { "#literal": 1 },
+  │      ─ `a` was first defined here
+  ‡
+9 │     "a": { "#literal": 4 },
+  │      ━ duplicate field `a`
+  │
+  ├ help: remove the duplicate field or use a different name
+  ╰ note: struct values require unique field names
+
+error[data-invariant::duplicate-struct-field]: Duplicate struct field
+   ╭▸ 
+ 6 │     "b": { "#literal": 2 },
+   │      ─ `b` was first defined here
+   ‡
+11 │     "b": { "#literal": 5 }
+   │      ━ duplicate field `b`
+   │
+   ├ help: remove the duplicate field or use a different name
+   ╰ note: struct values require unique field names
+
+error[data-invariant::duplicate-struct-field]: Duplicate struct field
+  ╭▸ 
+5 │     "a": { "#literal": 1 },
+  │      ─ `a` was first defined here
+6 │     "b": { "#literal": 2 },
+7 │     "a": { "#literal": 3 },
+  │      ━ duplicate field `a`
+  │
+  ├ help: remove the duplicate field or use a different name
+  ╰ note: struct values require unique field names

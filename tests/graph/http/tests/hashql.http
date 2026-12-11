@@ -1,4 +1,6 @@
 # This file either runs with JetBrains' http requests or using httpYac (https://httpyac.github.io).
+#
+# Requires a running Kratos (public API on 4433, admin API on 4434) next to the Graph.
 
 ### Seed default policies
 GET http://127.0.0.1:4000/policies/seed
@@ -38,8 +40,64 @@ X-Authenticated-User-Actor-Id: {{system_machine_id}}
   client.global.set("user_id", response.body.userId);
 %}
 
+### Create a Kratos identity provisioned for the account
+POST http://127.0.0.1:4434/admin/identities
+Content-Type: application/json
+
+{
+  "schema_id": "default",
+  "traits": {
+    "emails": ["hashql-{{$uuid}}@example.com"]
+  },
+  "metadata_public": {
+    "graph_actor_id": "{{user_id}}"
+  },
+  "credentials": {
+    "password": {
+      "config": {
+        "password": "hashql-test-pw!"
+      }
+    }
+  }
+}
+
+> {%
+  client.test("status", function() {
+    client.assert(response.status === 201, "Response status is not 201");
+  });
+  client.global.set("session_email", response.body.traits.emails[0]);
+%}
+
+### Create a login flow
+GET http://127.0.0.1:4433/self-service/login/api
+Content-Type: application/json
+
+> {%
+  client.test("status", function() {
+    client.assert(response.status === 200, "Response status is not 200");
+  });
+  client.global.set("login_flow_id", response.body.id);
+%}
+
+### Log in to obtain a session token
+POST http://127.0.0.1:4433/self-service/login?flow={{login_flow_id}}
+Content-Type: application/json
+
+{
+  "method": "password",
+  "identifier": "{{session_email}}",
+  "password": "hashql-test-pw!"
+}
+
+> {%
+  client.test("status", function() {
+    client.assert(response.status === 200, "Response status is not 200");
+  });
+  client.global.set("session_token", response.body.session_token);
+%}
+
 ### HashQL without credentials is rejected
-POST http://127.0.0.1:4000/hashql
+POST http://127.0.0.1:4000/_api/hashql
 Content-Type: application/json
 Authorization: <omit>
 
@@ -51,55 +109,11 @@ Authorization: <omit>
   });
 %}
 
-### HashQL: unknown actor is rejected by authentication
-POST http://127.0.0.1:4000/hashql
-Content-Type: application/json
-X-Authenticated-User-Actor-Id: ffffffff-ffff-ffff-ffff-ffffffffffff
-
-{
-  "query": ["let", "axes",
-    ["::graph::temporal::PinnedTransactionTimeTemporalAxes",
-      {"#struct": {
-        "pinned": ["::graph::temporal::TransactionTime",
-          ["::graph::temporal::Timestamp", {"#literal": 4102444800000}]
-        ],
-        "variable": ["::graph::temporal::DecisionTime",
-          ["::graph::temporal::Interval", {"#struct": {
-            "start": ["::graph::temporal::UnboundedTemporalBound"],
-            "end": ["::graph::temporal::ExclusiveTemporalBound",
-              ["::graph::temporal::Timestamp", {"#literal": 4102444800000}]
-            ]
-          }}]
-        ]
-      }}
-    ],
-    ["::graph::tail::collect",
-      ["::graph::body::filter",
-        ["::graph::head::entities", "axes"],
-        ["fn", {"#tuple": []}, {"#struct": {"vertex": "_"}}, "_",
-          {"#literal": false}
-        ]
-      ]
-    ]
-  ],
-  "inputs": []
-}
-
-> {%
-  client.test("status", function() {
-    client.assert(response.status === 401, "Expected 401 for unknown actor");
-  });
-  client.test("has authentication problem", function() {
-    client.assert(response.body.title === "Unauthorized", "Expected authentication problem");
-    client.assert(response.body.detail === "credentials are not accepted",
-      "Expected authentication detail without actor information");
-  });
-%}
-
 ### HashQL: filter-false returns empty list
-POST http://127.0.0.1:4000/hashql
+POST http://127.0.0.1:4000/_api/hashql
 Content-Type: application/json
-X-Authenticated-User-Actor-Id: {{user_id}}
+Authorization: <omit>
+X-Session-Token: {{session_token}}
 
 {
   "query": ["let", "axes",
@@ -127,7 +141,7 @@ X-Authenticated-User-Actor-Id: {{user_id}}
       ]
     ]
   ],
-  "inputs": []
+  "inputs": {}
 }
 
 > {%
@@ -143,49 +157,78 @@ X-Authenticated-User-Actor-Id: {{user_id}}
 %}
 
 ### HashQL: parse error returns 400 with diagnostics
-POST http://127.0.0.1:4000/hashql
+POST http://127.0.0.1:4000/_api/hashql
 Content-Type: application/json
-X-Authenticated-User-Actor-Id: {{user_id}}
+Authorization: <omit>
+X-Session-Token: {{session_token}}
 
 {
   "query": {"not": "a valid query"},
-  "inputs": []
+  "inputs": {}
 }
 
 > {%
   client.test("status", function() {
     client.assert(response.status === 400, "Expected 400 for invalid query");
   });
+  client.test("problem details", function() {
+    var contentType = response.headers.valueOf("content-type");
+    client.assert(contentType.includes("application/problem+json"), "Expected problem details, got: " + contentType);
+  });
   client.test("has diagnostic", function() {
-    client.assert(response.body.primary !== undefined, "Expected primary diagnostic");
-    client.assert(response.body.primary.category !== undefined, "Expected diagnostic category");
+    client.assert(Array.isArray(response.body.diagnostics), "Expected diagnostics");
+    client.assert(response.body.diagnostics[0].category !== undefined, "Expected diagnostic category");
   });
 %}
 
-### HashQL: missing inputs field returns 400
-POST http://127.0.0.1:4000/hashql
+### HashQL: an input takes its value from the request
+POST http://127.0.0.1:4000/_api/hashql
 Content-Type: application/json
-X-Authenticated-User-Actor-Id: {{user_id}}
+Authorization: <omit>
+X-Session-Token: {{session_token}}
+Json-Compat: true
 
 {
-  "query": {"#literal": 1}
+  "query": ["input", "limit", "Integer"],
+  "inputs": {"limit": {"#literal": 3}}
 }
 
 > {%
   client.test("status", function() {
-    client.assert(response.status === 400, "Expected 400 for missing inputs field");
+    client.assert(response.status === 200, "Response status is not 200");
   });
-  client.test("error message mentions inputs", function() {
-    client.assert(response.body.message !== undefined, "Expected error message");
-    client.assert(response.body.contents[0].metadata.deserializationError.includes("inputs"),
-      "Expected error to mention missing 'inputs' field");
+  client.test("value", function() {
+    client.assert(response.body.value === 3, "Expected the value of the input, got: " + JSON.stringify(response.body.value));
+  });
+%}
+
+### HashQL: a value of another type than its input returns 400 with diagnostics
+POST http://127.0.0.1:4000/_api/hashql
+Content-Type: application/json
+Authorization: <omit>
+X-Session-Token: {{session_token}}
+
+{
+  "query": ["input", "limit", "Integer"],
+  "inputs": {"limit": {"#literal": "three"}}
+}
+
+> {%
+  client.test("status", function() {
+    client.assert(response.status === 400, "Expected 400 for a mistyped value");
+  });
+  client.test("span names the input", function() {
+    var span = response.body.diagnostics[0].labels.labels[0].span;
+    client.assert(span.location === "inputs", "Expected the span to name inputs, got: " + span.location);
+    client.assert(span.pointer === "/limit/#literal", "Expected the span pointer to point to /limit/#literal, got: " + span.pointer);
   });
 %}
 
 ### HashQL: json-compat wraps result in envelope with advisories
-POST http://127.0.0.1:4000/hashql
+POST http://127.0.0.1:4000/_api/hashql
 Content-Type: application/json
-X-Authenticated-User-Actor-Id: {{user_id}}
+Authorization: <omit>
+X-Session-Token: {{session_token}}
 Json-Compat: true
 
 {
@@ -214,7 +257,7 @@ Json-Compat: true
       ]
     ]
   ],
-  "inputs": []
+  "inputs": {}
 }
 
 > {%
@@ -229,15 +272,305 @@ Json-Compat: true
   });
 %}
 
-### HashQL: interactive header returns HTML on error
-POST http://127.0.0.1:4000/hashql
+### Create the other account
+POST http://127.0.0.1:4000/actors/user
+Content-Type: application/json
+X-Authenticated-User-Actor-Id: {{system_machine_id}}
+
+{
+  "shortname": "bob",
+  "registrationComplete": true
+}
+
+> {%
+  client.test("Create the other account", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+    client.assert(response.body.userId !== client.global.get("user_id"), "Expected distinct users");
+    client.global.set("other_user_id", response.body.userId);
+  });
+%}
+
+### Load the Value data type
+POST http://127.0.0.1:4000/data-types/load
+Content-Type: application/json
+X-Authenticated-User-Actor-Id: {{system_machine_id}}
+
+{
+  "schema": {
+    "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/data-type",
+    "kind": "dataType",
+    "$id": "https://blockprotocol.org/@blockprotocol/types/data-type/value/v/1",
+    "title": "Value",
+    "description": "A piece of data that can be used to convey information about an attribute, quality or state of something.",
+    "anyOf": [
+      {"type": "null"},
+      {"type": "boolean"},
+      {"type": "number"},
+      {"type": "string"},
+      {"type": "array"},
+      {"type": "object"}
+    ]
+  },
+  "provenance": {"actorType": "machine", "origin": {"type": "api"}},
+  "conversions": {}
+}
+
+> {%
+  client.test("Load the Value data type", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+  });
+%}
+
+### Load the Text data type
+POST http://127.0.0.1:4000/data-types/load
+Content-Type: application/json
+X-Authenticated-User-Actor-Id: {{system_machine_id}}
+
+{
+  "schema": {
+    "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/data-type",
+    "kind": "dataType",
+    "$id": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
+    "allOf": [{"$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/value/v/1"}],
+    "title": "Text",
+    "description": "An ordered sequence of characters",
+    "type": "string"
+  },
+  "provenance": {"actorType": "machine", "origin": {"type": "api"}},
+  "conversions": {}
+}
+
+> {%
+  client.test("Load the Text data type", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+  });
+%}
+
+### Create the Email property type
+POST http://127.0.0.1:4000/property-types
+Content-Type: application/json
+X-Authenticated-User-Actor-Id: {{system_machine_id}}
+
+{
+  "schema": {
+    "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/property-type",
+    "kind": "propertyType",
+    "$id": "https://hash.ai/@h/types/property-type/email/v/1",
+    "title": "Email",
+    "description": "An email address.",
+    "oneOf": [{"$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"}]
+  },
+  "provenance": {"actorType": "machine", "origin": {"type": "api"}}
+}
+
+> {%
+  client.test("Create the Email property type", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+  });
+%}
+
+### Create the User entity type
+POST http://127.0.0.1:4000/entity-types
+Content-Type: application/json
+X-Authenticated-User-Actor-Id: {{system_machine_id}}
+
+{
+  "schema": {
+    "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/entity-type",
+    "kind": "entityType",
+    "$id": "https://hash.ai/@h/types/entity-type/user/v/1",
+    "type": "object",
+    "title": "User",
+    "description": "A user with an email address.",
+    "properties": {
+      "https://hash.ai/@h/types/property-type/email/": {
+        "$ref": "https://hash.ai/@h/types/property-type/email/v/1"
+      }
+    },
+    "required": ["https://hash.ai/@h/types/property-type/email/"]
+  },
+  "provenance": {"actorType": "machine", "origin": {"type": "api"}}
+}
+
+> {%
+  client.test("Create the User entity type", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+  });
+%}
+
+### Create the requester's User entity
+POST http://127.0.0.1:4000/entities
 Content-Type: application/json
 X-Authenticated-User-Actor-Id: {{user_id}}
+
+{
+  "draft": false,
+  "webId": "{{user_id}}",
+  "entityUuid": "{{user_id}}",
+  "entityTypeIds": ["https://hash.ai/@h/types/entity-type/user/v/1"],
+  "properties": {
+    "value": {
+      "https://hash.ai/@h/types/property-type/email/": {
+        "value": "{{session_email}}",
+        "metadata": {"dataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"}
+      }
+    }
+  },
+  "provenance": {"actorType": "user", "origin": {"type": "api"}}
+}
+
+> {%
+  client.test("Create the requester's User entity", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+  });
+%}
+
+### Create the other User entity
+POST http://127.0.0.1:4000/entities
+Content-Type: application/json
+X-Authenticated-User-Actor-Id: {{other_user_id}}
+
+{
+  "draft": false,
+  "webId": "{{other_user_id}}",
+  "entityUuid": "{{other_user_id}}",
+  "entityTypeIds": ["https://hash.ai/@h/types/entity-type/user/v/1"],
+  "properties": {
+    "value": {
+      "https://hash.ai/@h/types/property-type/email/": {
+        "value": "bob-{{$uuid}}@example.com",
+        "metadata": {"dataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"}
+      }
+    }
+  },
+  "provenance": {"actorType": "user", "origin": {"type": "api"}}
+}
+
+> {%
+  client.test("Create the other User entity", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+    const emailKey = "https://hash.ai/@h/types/property-type/email/";
+    const address = response.body.properties[emailKey];
+    client.assert(typeof address === "string", "Expected a stored fixture email");
+    client.assert(emailKey in response.body.metadata.properties.value, "Expected stored email metadata");
+    client.global.set("other_email", address);
+  });
+%}
+
+### HashQL masks the other user's email
+# Collect non-link entities: a bare collect can return empty objects without hydrating their fields.
+POST http://127.0.0.1:4000/_api/hashql
+Content-Type: application/json
+Authorization: <omit>
+X-Session-Token: {{session_token}}
+Json-Compat: true
+
+{
+  "query": ["let", "axes",
+    ["::graph::temporal::PinnedTransactionTimeTemporalAxes",
+      {"#struct": {
+        "pinned": ["::graph::temporal::TransactionTime",
+          ["::graph::temporal::Timestamp", {"#literal": 4102444800000}]
+        ],
+        "variable": ["::graph::temporal::DecisionTime",
+          ["::graph::temporal::Interval", {"#struct": {
+            "start": ["::graph::temporal::UnboundedTemporalBound"],
+            "end": ["::graph::temporal::ExclusiveTemporalBound",
+              ["::graph::temporal::Timestamp", {"#literal": 4102444800000}]
+            ]
+          }}]
+        ]
+      }}
+    ],
+    ["::graph::tail::collect",
+      ["::graph::body::filter", ["::graph::head::entities", "axes"],
+        ["fn", {"#tuple": []}, {"#struct": {"vertex": "_"}}, "_",
+          ["==", "vertex.link_data", ["None"]]
+        ]
+      ]
+    ]
+  ],
+  "inputs": {}
+}
+
+> {%
+  client.test("HashQL masks the other user's email", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+    const emailKey = "https://hash.ai/@h/types/property-type/email/";
+    const findUser = id => response.body.value.find(entity => entity.metadata.record_id.entity_id.entity_uuid === id);
+    const own = findUser(client.global.get("user_id"));
+    client.assert(own && own.properties[emailKey] === client.global.get("session_email"), "Expected the requester's email");
+    client.assert(emailKey in own.metadata.property_metadata.value, "Expected the requester's email metadata");
+    const other = findUser(client.global.get("other_user_id"));
+    client.assert(other !== undefined, "Expected the other User entity");
+    client.assert(!(emailKey in other.properties), "Unexpected email property");
+    client.assert(!(emailKey in other.metadata.property_metadata.value), "Unexpected email metadata");
+  });
+%}
+
+### HashQL cannot match the other user's email
+# The fixture has exactly one property, so matching its properties object tests equality on email.
+# Run the same predicate on the requester's address to rule out a filter that never matches.
+POST http://127.0.0.1:4000/_api/hashql
+Content-Type: application/json
+Authorization: <omit>
+X-Session-Token: {{session_token}}
+Json-Compat: true
+
+{
+  "query": ["let", "axes",
+    ["::graph::temporal::PinnedTransactionTimeTemporalAxes",
+      {"#struct": {
+        "pinned": ["::graph::temporal::TransactionTime",
+          ["::graph::temporal::Timestamp", {"#literal": 4102444800000}]
+        ],
+        "variable": ["::graph::temporal::DecisionTime",
+          ["::graph::temporal::Interval", {"#struct": {
+            "start": ["::graph::temporal::UnboundedTemporalBound"],
+            "end": ["::graph::temporal::ExclusiveTemporalBound",
+              ["::graph::temporal::Timestamp", {"#literal": 4102444800000}]
+            ]
+          }}]
+        ]
+      }}
+    ],
+    ["let", "matching", ["fn", {"#tuple": []}, {"#struct": {"address": "String"}}, "_",
+      ["::graph::tail::collect",
+        ["::graph::body::filter", ["::graph::head::entities", "axes"],
+          ["fn", {"#tuple": []}, {"#struct": {"vertex": "_"}}, "_",
+            ["==", "vertex.properties", {"#struct": {
+              "`https://hash.ai/@h/types/property-type/email/`": "address"
+            }}]
+          ]
+        ]
+      ]
+    ], {"#struct": {
+      "own": ["matching", {"#literal": "{{session_email}}"}],
+      "other": ["matching", {"#literal": "{{other_email}}"}]
+    }}]
+  ],
+  "inputs": {}
+}
+
+> {%
+  client.test("HashQL cannot match the other user's email", function() {
+    client.assert(response.status === 200, "Expected HTTP 200");
+    const {own, other} = response.body.value;
+    client.assert(Array.isArray(own) && own.length === 1, "Expected the same predicate to match the requester's email");
+    client.assert(Array.isArray(other) && other.length === 0, "Expected no match for the other user's email");
+  });
+%}
+
+### HashQL: interactive header returns HTML on error
+POST http://127.0.0.1:4000/_api/hashql
+Content-Type: application/json
+Authorization: <omit>
+X-Session-Token: {{session_token}}
 Interactive: true
 
 {
   "query": {"not": "a valid query"},
-  "inputs": []
+  "inputs": {}
 }
 
 > {%

@@ -1,0 +1,7 @@
+//@ run: fail
+//@ description: A type alias in the standard library, such as `Result`, has no constructor.
+[
+  "Result",
+  //~^ ERROR cannot find value `Result` in this scope
+  { "#literal": 2 }
+]

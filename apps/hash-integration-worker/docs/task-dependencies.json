@@ -86,6 +86,8 @@
         "hashql-hir",
         "hashql-macros",
         "hashql-mir",
+        "hashql-syntax-basin",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr",
         "petrinaut-optimizer-core",
         "problematic",
@@ -286,6 +288,8 @@
         "hashql-hir",
         "hashql-macros",
         "hashql-mir",
+        "hashql-syntax-basin",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr",
         "petrinaut-optimizer-core",
         "problematic",
@@ -347,6 +351,8 @@
         "hashql-hir",
         "hashql-macros",
         "hashql-mir",
+        "hashql-syntax-basin",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr",
         "petrinaut-optimizer-core",
         "problematic",
@@ -356,6 +362,38 @@
     "start:test:healthcheck": {
       "dependsOn": [],
       "cache": false
+    },
+    "test:unit": {
+      "dependsOn": [
+        "@blockprotocol/graph#build",
+        "@blockprotocol/type-system#build",
+        "@local/eslint#build",
+        "@local/hash-backend-utils#build",
+        "@local/hash-graph-client#build",
+        "@local/hash-graph-sdk#build",
+        "@local/hash-isomorphic-utils#build",
+        "@local/status#build"
+      ],
+      "env": [
+        "TEST_COVERAGE"
+      ],
+      "affectedBy": [
+        "error-stack",
+        "error-stack-macros",
+        "harpc-types",
+        "harpc-wire-protocol",
+        "hash-codec",
+        "hash-codegen",
+        "hash-doc-mermaid",
+        "hash-graph-api",
+        "hash-graph-authorization",
+        "hash-graph-store",
+        "hash-graph-temporal-versioning",
+        "hash-graph-types",
+        "hash-temporal-client",
+        "petrinaut-optimizer-core",
+        "type-system"
+      ]
     }
   }
 }

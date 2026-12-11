@@ -17,6 +17,7 @@ import { getInputSize } from "@local/hash-isomorphic-utils/flows/input-size";
 
 import { getForEachScope, useItemNames } from "../shared/item-name";
 import { getNameLabel } from "../shared/name-label";
+import { useFlowPropertyTitles } from "../shared/picked-property";
 import {
   getKindIcon,
   getKindLabel,
@@ -26,6 +27,7 @@ import {
   brokenSourceCodes,
   getInputTarget,
   getNewFlowInput,
+  getSkipNote,
   getSourceKey,
   getSourceLabel,
   getSourceOptions,
@@ -275,6 +277,7 @@ export const InputField = ({
   actionDefinition,
   source,
   problems,
+  description,
   onSelectStart,
 }: {
   editor: FlowEditor;
@@ -284,6 +287,7 @@ export const InputField = ({
   actionDefinition: ActionDefinition<FlowActionDefinitionId>;
   source: StepInputSource | undefined;
   problems: FlowDefinitionDiagnosticWithStepId[];
+  description?: string;
   onSelectStart: () => void;
 }) => {
   /* Set from picking Type a value until the field is left with nothing typed. */
@@ -293,6 +297,7 @@ export const InputField = ({
   const textArea = useRef<HTMLTextAreaElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const getItemName = useItemNames(flowDefinition);
+  const propertyTitles = useFlowPropertyTitles(flowDefinition);
 
   const label = getNameLabel(input.name);
   const target = getInputTarget({
@@ -317,7 +322,7 @@ export const InputField = ({
     editor.setInputSource(stepId, input.name, next);
 
   const typedInKind: PayloadKind | null =
-    typedConstant?.kind ?? (typing ? typedKind : null);
+    typedConstant?.kind ?? (input.constantOnly || typing ? typedKind : null);
 
   if (typedInKind !== null) {
     /* Typing keeps the field until it's left, even while what's typed isn't a value yet, such as "-". */
@@ -359,6 +364,7 @@ export const InputField = ({
       <Form.Field
         layout={ownLine ? "block" : "inline"}
         label={label}
+        descriptionBottom={description}
         errors={errors.length > 0 ? errors : undefined}
         labelActions={
           size === "medium" && (
@@ -423,6 +429,7 @@ export const InputField = ({
     stepId,
     target,
     getItemName,
+    propertyTitles,
   });
   const forEachStepId = getForEachScope(flowDefinition.steps, stepId)?.at(-1);
   const pickedLabel =
@@ -433,6 +440,7 @@ export const InputField = ({
       forEachStepId
         ? { stepId: forEachStepId, itemName: getItemName(forEachStepId) }
         : undefined,
+      propertyTitles,
     );
   const newFlowInput = getNewFlowInput({
     flowDefinition,
@@ -444,6 +452,7 @@ export const InputField = ({
     <Form.Field
       layout="inline"
       label={label}
+      descriptionBottom={getSkipNote(source) ?? description}
       errors={errors.length > 0 ? errors : undefined}
     >
       <SourceMenu

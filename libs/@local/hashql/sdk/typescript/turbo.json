@@ -2,8 +2,24 @@
   "$schema": "https://turborepo.org/schema.json",
   "extends": ["//"],
   "tasks": {
+    "manifest": {
+      "dependsOn": ["^manifest", "hash-graph-api#manifest:openapi-internal"]
+    },
+    // The spec is read from its checked-in snapshot, which `manifest:openapi-internal`
+    // stands for. `hash-graph-api#test:unit` verifies the snapshot against the Rust
+    // crate, so depending on `manifest:openapi-internal` avoids compiling the Graph API
+    // on every SDK build.
+    // The module declarations are printed from what `hashql-stdlib` writes, so `codegen`
+    // builds that binary first.
+    "codegen": {
+      "dependsOn": [
+        "hash-graph-api#manifest:openapi-internal",
+        "hashql-core#build:stdlib:debug"
+      ],
+      "outputs": ["src/internal/hashql-api.gen.ts", "src/Program/stdlib.gen.ts"]
+    },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["codegen", "^build"],
       "outputs": ["dist/**"]
     },
     "test:integration": {

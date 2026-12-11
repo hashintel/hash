@@ -12,12 +12,13 @@ use hashql_diagnostics::{
     diagnostic::Message,
     severity::Critical,
 };
+use hashql_syntax_basin::BasinDiagnosticCategory;
 use text_size::{TextRange, TextSize};
 
 use crate::{
-    span::Span,
+    Span,
     syntax_kind::{SyntaxKind, T},
-    syntax_kind_set::SyntaxKindSet,
+    syntax_kind_set::{self, SyntaxKindSet},
 };
 
 pub(crate) mod array;
@@ -37,7 +38,6 @@ pub use self::{
     array::ArrayDiagnosticCategory, lexer::LexerDiagnosticCategory,
     object::ObjectDiagnosticCategory,
 };
-pub use crate::embedded::error::StringDiagnosticCategory;
 pub(crate) use crate::lexer::string::StringError;
 
 const EXPECTED_EOF: TerminalDiagnosticCategory = TerminalDiagnosticCategory {
@@ -53,8 +53,6 @@ const NESTING_LIMIT: TerminalDiagnosticCategory = TerminalDiagnosticCategory {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum ParserDiagnosticCategory {
     Lexer(LexerDiagnosticCategory),
-    /// Embedded HashQL expression or type string error.
-    String(StringDiagnosticCategory),
     Array(ArrayDiagnosticCategory),
     Object(ObjectDiagnosticCategory),
     ExpectedEof,
@@ -65,29 +63,24 @@ impl DiagnosticCategory for ParserDiagnosticCategory {
     fn id(&self) -> Cow<'_, str> {
         match self {
             Self::Lexer(category) => category.id(),
-            Self::String(_)
-            | Self::Array(_)
-            | Self::Object(_)
-            | Self::ExpectedEof
-            | Self::NestingLimit => Cow::Borrowed("parser"),
+            Self::Array(_) | Self::Object(_) | Self::ExpectedEof | Self::NestingLimit => {
+                Cow::Borrowed("parser")
+            }
         }
     }
 
     fn name(&self) -> Cow<'_, str> {
         match self {
             Self::Lexer(category) => category.name(),
-            Self::String(_)
-            | Self::Array(_)
-            | Self::Object(_)
-            | Self::ExpectedEof
-            | Self::NestingLimit => Cow::Borrowed("Parser"),
+            Self::Array(_) | Self::Object(_) | Self::ExpectedEof | Self::NestingLimit => {
+                Cow::Borrowed("Parser")
+            }
         }
     }
 
     fn subcategory(&self) -> Option<&dyn DiagnosticCategory> {
         match self {
             Self::Lexer(category) => category.subcategory(),
-            Self::String(category) => Some(category),
             Self::Array(category) => Some(category),
             Self::Object(category) => Some(category),
             Self::ExpectedEof => Some(&EXPECTED_EOF),
@@ -100,13 +93,6 @@ impl From<LexerDiagnosticCategory> for ParserDiagnosticCategory {
     #[inline]
     fn from(value: LexerDiagnosticCategory) -> Self {
         Self::Lexer(value)
-    }
-}
-
-impl From<StringDiagnosticCategory> for ParserDiagnosticCategory {
-    #[inline]
-    fn from(value: StringDiagnosticCategory) -> Self {
-        Self::String(value)
     }
 }
 
@@ -127,13 +113,10 @@ impl From<ObjectDiagnosticCategory> for ParserDiagnosticCategory {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum JExprDiagnosticCategory {
     Parser(ParserDiagnosticCategory),
+    Basin(BasinDiagnosticCategory),
 }
 
 impl JExprDiagnosticCategory {
-    pub(crate) const fn string(category: StringDiagnosticCategory) -> Self {
-        Self::Parser(ParserDiagnosticCategory::String(category))
-    }
-
     pub(crate) const fn array(category: ArrayDiagnosticCategory) -> Self {
         Self::Parser(ParserDiagnosticCategory::Array(category))
     }
@@ -155,6 +138,7 @@ impl DiagnosticCategory for JExprDiagnosticCategory {
     fn subcategory(&self) -> Option<&dyn DiagnosticCategory> {
         match self {
             Self::Parser(parser) => Some(parser),
+            Self::Basin(basin) => Some(basin),
         }
     }
 }
@@ -255,10 +239,10 @@ impl ConstructorKind {
 
     pub(crate) const fn expected_value(self) -> SyntaxKindSet {
         match self {
-            Self::Literal => SyntaxKindSet::VALUE,
+            Self::Literal => syntax_kind_set::VALUE,
             Self::Struct => SyntaxKindSet::from_kind(T!['{']),
             Self::Tuple | Self::List => SyntaxKindSet::from_kind(T!['[']),
-            Self::Dict => SyntaxKindSet::OPENING_DELIMITER,
+            Self::Dict => syntax_kind_set::OPENING_DELIMITER,
         }
     }
 }
@@ -358,6 +342,7 @@ pub(crate) enum EofContext<A: Allocator> {
 pub(crate) enum GrammarKind {
     Expr,
     Value,
+    Inputs,
 }
 
 /// Syntactic context at an unexpected token.
@@ -382,6 +367,7 @@ pub(crate) enum UnexpectedTokenContext {
         text: String,
     },
     ArrayInValue,
+    InputsRoot,
     ObjectKey,
 }
 
@@ -398,6 +384,12 @@ pub(crate) fn expected_eof(span: SpanId, grammar: GrammarKind) -> JExprDiagnosti
             "remove the trailing content, or check for an extra closing delimiter in the \
              preceding value",
             "a J-Expr value document must contain a single top-level value",
+        ),
+        GrammarKind::Inputs => (
+            "unexpected trailing content after inputs object",
+            "remove the trailing content, or check for an extra closing delimiter in the \
+             preceding inputs object",
+            "a J-Expr inputs document must contain a single top-level JSON object",
         ),
     };
 
@@ -438,6 +430,14 @@ pub(crate) fn nesting_limit(span: SpanId, limit: u16, grammar: GrammarKind) -> J
             )));
             diagnostic.add_message(Message::note(format!(
                 "a J-Expr value nests at most {limit} levels deep"
+            )));
+        }
+        GrammarKind::Inputs => {
+            diagnostic.add_message(Message::help(format!(
+                "flatten or simplify the nested structure to at most {limit} levels"
+            )));
+            diagnostic.add_message(Message::note(format!(
+                "a J-Expr inputs document nests at most {limit} levels deep"
             )));
         }
     }

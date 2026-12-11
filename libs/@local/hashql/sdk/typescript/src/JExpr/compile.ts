@@ -56,7 +56,7 @@ const annotatedSteps = (
   ];
 };
 
-type Literal = Defs.LiteralType["#literal"];
+type Literal = Defs.LiteralType<Defs.IdentifierType>["#literal"];
 
 /** Writes a literal's text, or fails on a literal it refuses to write. */
 type LiteralWriter = (
@@ -218,5 +218,12 @@ export const compileResult = (
 export const compile = (expression: Expression): string =>
   Result.getOrThrowWith(
     printUnchecked(node(expression)),
+    (issue) => new TypeError(SchemaIssue.makeFormatterDefault()(issue)),
+  );
+
+/** Writes an inputs document as compact J-Expr JSON text, keeping each numeric literal's stored spelling. */
+export const compileInputs = (inputs: Defs.InputsType): string =>
+  Result.getOrThrowWith(
+    printUnchecked(objectSteps(Record.toEntries(inputs))),
     (issue) => new TypeError(SchemaIssue.makeFormatterDefault()(issue)),
   );

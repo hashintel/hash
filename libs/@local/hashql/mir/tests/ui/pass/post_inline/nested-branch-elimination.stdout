@@ -10,7 +10,7 @@ fn {closure#10}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk check_high:0() -> (Integer) -> Boolean {
+thunk check_high'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
     let %1: ()
 
@@ -32,7 +32,7 @@ fn {closure#11}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk check_low:0() -> (Integer) -> Boolean {
+thunk check_low'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
     let %1: ()
 
@@ -49,7 +49,7 @@ thunk {thunk#8}() -> Boolean {
     let %1: Boolean
 
     bb0(): {
-        %0 = apply (check_high:0 as FnPtr)
+        %0 = apply (check_high'0 as FnPtr)
         %1 = apply %0.0 %0.1 50
 
         return %1
@@ -70,7 +70,7 @@ thunk {thunk#8}() -> Boolean {
     }
 
     bb1(): {
-        %2 = apply (check_low:0 as FnPtr)
+        %2 = apply (check_low'0 as FnPtr)
         %3 = apply %2.0 %2.1 50
 
         switchInt(%3) -> [0: bb3(), 1: bb2()]
@@ -109,7 +109,7 @@ fn {closure#10}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk check_high:0() -> (Integer) -> Boolean {
+thunk check_high'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -129,7 +129,7 @@ fn {closure#11}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk check_low:0() -> (Integer) -> Boolean {
+thunk check_low'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -163,7 +163,7 @@ fn {closure#10}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk check_high:0() -> (Integer) -> Boolean {
+thunk check_high'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -183,7 +183,7 @@ fn {closure#11}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk check_low:0() -> (Integer) -> Boolean {
+thunk check_low'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -217,7 +217,7 @@ fn {closure#10}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk check_high:0() -> (Integer) -> Boolean {
+thunk check_high'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -237,7 +237,7 @@ fn {closure#11}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk check_low:0() -> (Integer) -> Boolean {
+thunk check_low'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {

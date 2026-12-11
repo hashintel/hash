@@ -12,10 +12,12 @@ const unsupportedPayloadKinds = [
   /** @todo support ActorType to vary Sheet output formatting */
   "ActorType",
   "Aggregation",
+  "Category",
   "DateTime",
   "Duration",
   /** @todo support EntityId – requires updating the EntitySelector */
   "EntityId",
+  "EntityProperty",
   "EntityQuery",
   "FailedEntityProposal",
   "FilterCondition",

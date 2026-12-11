@@ -26,6 +26,12 @@ impl<'heap> Value<'heap> {
         self.0
     }
 
+    /// Returns a mutable reference to the underlying [`Expr`].
+    #[must_use]
+    pub(crate) const fn as_expr_mut(&mut self) -> &mut Expr<'heap> {
+        &mut self.0
+    }
+
     #[cfg(debug_assertions)]
     fn debug_assert_integrity(expr: &Expr<'_>) {
         use super::expr::ExprKind;

@@ -63,6 +63,11 @@ export type FlowDefinitionDiagnosticCode =
   | "unusedFlowInput"
   /** An input or output with a derived kind (see `KindFrom`), whose kind source isn't connected. */
   | "unresolvedKind"
+  /**
+   * A step that doesn't give one of its action's type parameters a kind it allows, or that gives a kind to a type
+   * parameter its action doesn't have (see `ActionDefinition.typeParameters`).
+   */
+  | "invalidTypeArgument"
   /** An input with a derived kind, given a value of a different kind from its kind source's. */
   | "kindMismatch"
   /** An input its action's own check rejects (see `ActionStepCheck`). */
@@ -639,6 +644,15 @@ export const validateFlowDefinition = (
         continue;
       }
 
+      if (target.constantOnly && source.kind !== "constant") {
+        report(
+          "invalidInput",
+          `Input "${inputName}" must be a saved constant. Replace the connection with a value on this step.`,
+          path,
+        );
+        continue;
+      }
+
       const sourceShape = resolveSource({
         source,
         consumer: { stepId: step.stepId, scope: entry.scope },
@@ -707,6 +721,39 @@ export const validateFlowDefinition = (
       }
     }
 
+    /* Each type parameter needs a kind it allows, and each type argument a parameter. */
+    for (const [typeParameter, allowedKinds] of Object.entries(
+      actionDefinition.typeParameters ?? {},
+    )) {
+      const kind =
+        step.typeArguments && Object.hasOwn(step.typeArguments, typeParameter)
+          ? step.typeArguments[typeParameter]
+          : undefined;
+
+      if (kind === undefined || !allowedKinds.includes(kind)) {
+        report(
+          "invalidTypeArgument",
+          `Action "${step.actionDefinitionId}" needs type argument "${typeParameter}", one of ${allowedKinds.join(", ")}${
+            kind === undefined ? "" : `, but is given ${kind}`
+          }`,
+          [...entry.path, "typeArguments", typeParameter],
+        );
+      }
+    }
+
+    for (const typeParameter of Object.keys(step.typeArguments ?? {})) {
+      if (
+        !actionDefinition.typeParameters ||
+        !Object.hasOwn(actionDefinition.typeParameters, typeParameter)
+      ) {
+        report(
+          "invalidTypeArgument",
+          `Action "${step.actionDefinitionId}" has no type parameter "${typeParameter}"`,
+          [...entry.path, "typeArguments", typeParameter],
+        );
+      }
+    }
+
     for (const actionInput of actionDefinition.inputs) {
       if (isMandatoryInput(actionInput) && !(actionInput.name in step.inputs)) {
         report(
@@ -720,8 +767,8 @@ export const validateFlowDefinition = (
     actionDefinition.check?.({
       step,
       getInputKind: (inputName) => shapes.getInputKind(step.stepId, inputName),
-      report: (inputName, message, pathInSource = []) =>
-        report("invalidInput", message, [
+      report: (inputName, message, { pathInSource = [], missing } = {}) =>
+        report(missing ? "missingInput" : "invalidInput", message, [
           ...entry.path,
           "inputs",
           inputName,

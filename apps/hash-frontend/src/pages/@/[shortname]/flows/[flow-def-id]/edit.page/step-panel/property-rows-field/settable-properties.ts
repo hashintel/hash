@@ -1,6 +1,7 @@
-import { typedEntries } from "@local/advanced-types/typed-entries";
-
-import { getEntityProperties } from "../shared/condition-properties";
+import {
+  getEntityProperties,
+  getEntityTypeDataTypeIds,
+} from "../shared/condition-properties";
 
 import type {
   ConditionOntology,
@@ -21,53 +22,12 @@ const withDataTypeIds = (
     return dataTypeId ? [{ ...property, dataTypeId }] : [];
   });
 
-/**
- * By base URL, the data type of each single-valued property of exactly these entity type versions and their parents,
- * from the property type version each refers to. The graph rejects a value saved as any other, version included.
- */
-const getDataTypeIds = (
-  { entityTypes, entityTypeParentIds, propertyTypes }: ConditionOntology,
-  entityTypeIds: VersionedUrl[],
-) => {
-  const entityTypesById = new Map(
-    entityTypes.map((entityType) => [entityType.schema.$id, entityType]),
-  );
-  const dataTypeIds = new Map<BaseUrl, VersionedUrl>();
-
-  for (const entityTypeId of entityTypeIds) {
-    for (const id of [
-      entityTypeId,
-      ...(entityTypeParentIds[entityTypeId] ?? []),
-    ]) {
-      for (const [baseUrl, reference] of typedEntries(
-        entityTypesById.get(id)?.schema.properties ?? {},
-      )) {
-        const [only, ...others] =
-          "$ref" in reference
-            ? (propertyTypes[reference.$ref]?.schema.oneOf ?? [])
-            : [];
-
-        if (
-          !dataTypeIds.has(baseUrl) &&
-          only &&
-          others.length === 0 &&
-          "$ref" in only
-        ) {
-          dataTypeIds.set(baseUrl, only.$ref);
-        }
-      }
-    }
-  }
-
-  return dataTypeIds;
-};
-
 /** The properties rows can set on an entity of exactly these entity type versions. */
 export const getSettableProperties = (
   ontology: ConditionOntology,
   entityTypeIds: VersionedUrl[],
 ): SettableProperty[] => {
-  const dataTypeIds = getDataTypeIds(ontology, entityTypeIds);
+  const dataTypeIds = getEntityTypeDataTypeIds(ontology, entityTypeIds);
 
   /* A date is told from these data types too, in place of the latest ones a condition reads. */
   return withDataTypeIds(

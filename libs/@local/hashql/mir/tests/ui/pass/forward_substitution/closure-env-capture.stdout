@@ -1,6 +1,6 @@
 ════ Initial MIR ═══════════════════════════════════════════════════════════════
 
-fn f:0(%0: (Integer,)) -> Integer {
+fn f'0(%0: (Integer,)) -> Integer {
     let %1: Integer
 
     bb0(): {
@@ -24,7 +24,7 @@ fn f:0(%0: (Integer,)) -> Integer {
     bb1(): {
         %1 = 42
         %3 = (%1)
-        %2 = closure((f:0 as FnPtr), %3)
+        %2 = closure((f'0 as FnPtr), %3)
         %4 = apply %2.0 %2.1
 
         goto -> bb3(%4)
@@ -40,7 +40,7 @@ fn f:0(%0: (Integer,)) -> Integer {
 }
 ════ MIR after Forward Substitution ════════════════════════════════════════════
 
-fn f:0(%0: (Integer,)) -> Integer {
+fn f'0(%0: (Integer,)) -> Integer {
     let %1: Integer
 
     bb0(): {
@@ -60,8 +60,8 @@ fn f:0(%0: (Integer,)) -> Integer {
     bb0(): {
         %1 = 42
         %3 = (42)
-        %2 = closure((f:0 as FnPtr), %3)
-        %4 = apply (f:0 as FnPtr) %3
+        %2 = closure((f'0 as FnPtr), %3)
+        %4 = apply (f'0 as FnPtr) %3
         %0 = %4
 
         return %4

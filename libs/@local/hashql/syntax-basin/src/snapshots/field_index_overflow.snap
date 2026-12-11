@@ -1,0 +1,10 @@
+---
+source: libs/@local/hashql/syntax-basin/src/tests.rs
+expression: foo.18446744073709551616
+---
+error[basin::field-index-overflow]: Tuple field index out of range
+  ╭▸ 
+1 │ foo.18446744073709551616
+  │     ━━━━━━━━━━━━━━━━━━━━ tuple field index is too large
+  │
+  ╰ help: use a non-negative integer index that fits in `usize`
