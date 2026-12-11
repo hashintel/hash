@@ -1260,6 +1260,93 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(screen.queryByText("Offered host snapshot")).toBeNull();
   });
 
+  test("a reply's text reads finished from its end, with Copy and one Working…, until its next step's call", async () => {
+    let controller: ReadableStreamDefaultController<UIMessageChunk> | undefined;
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages: vi.fn(
+        async () =>
+          new ReadableStream<UIMessageChunk>({
+            start: (stream) => {
+              controller = stream;
+            },
+          }),
+      ),
+    };
+    renderTestPanel({
+      aiAssistant: { conversationId: "text-then-commit", transport },
+      initialMessage: "Record the arrivals",
+    });
+    await waitFor(() => expect(controller).toBeDefined());
+    const push = (...chunks: UIMessageChunk[]) =>
+      act(async () => {
+        for (const chunk of chunks) controller?.enqueue(chunk);
+      });
+    await push(
+      { type: "start", messageId: "text-then-commit-reply" },
+      { type: "start-step" },
+      { type: "text-start", id: "answer" },
+      { type: "text-delta", id: "answer", delta: "Recorded the arrivals." },
+    );
+    const answer = await screen.findByText("Recorded the arrivals.");
+    const frame = () => answer.closest("[data-answer]");
+    expect(frame()?.hasAttribute("data-streaming")).toBe(true);
+    // The panel publishes the stream's changes at most every 80 ms.
+    const expectFinished = (stage: string) =>
+      waitFor(() => {
+        expect(frame()?.hasAttribute("data-streaming"), stage).toBe(false);
+        expect(
+          screen.queryByRole("button", { name: "Copy answer" }),
+          stage,
+        ).not.toBeNull();
+        expect(screen.getAllByText("Working…"), stage).toHaveLength(1);
+      });
+    await push({ type: "text-end", id: "answer" });
+    await expectFinished("after the text ends");
+    await push({ type: "finish-step" });
+    await expectFinished("after the step ends");
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 200);
+      });
+    });
+    await expectFinished("between steps");
+    await push({ type: "start-step" });
+    await expectFinished("as the next step starts");
+    await push(
+      {
+        type: "tool-input-start",
+        toolCallId: "commit",
+        toolName: "ledger_commit",
+        dynamic: true,
+        providerExecuted: true,
+      },
+      {
+        type: "tool-input-available",
+        toolCallId: "commit",
+        toolName: "ledger_commit",
+        input: {},
+        dynamic: true,
+        providerExecuted: true,
+      },
+      {
+        type: "tool-output-available",
+        toolCallId: "commit",
+        output: { committed: true },
+        dynamic: true,
+        providerExecuted: true,
+      },
+      { type: "finish-step" },
+      { type: "finish", finishReason: "stop" },
+    );
+    await act(async () => {
+      controller?.close();
+    });
+    await waitFor(() => expect(screen.queryByText("Working…")).toBeNull());
+    expect(frame()?.hasAttribute("data-streaming")).toBe(false);
+    expect(screen.getByRole("button", { name: "Copy answer" })).not.toBeNull();
+  });
+
   test("following never executes observed pending tools, on arrival, rerender, local idle or reload", async () => {
     const executeMutation = vi.fn<
       NonNullable<PetrinautAiAssistant["executeMutation"]>

@@ -287,6 +287,26 @@ describe("the positional rule", () => {
     expect(content[1]).toMatchObject({ status: { type: "running" } });
   });
 
+  test("the last text or reasoning part the AI SDK marks done is complete while its message runs", () => {
+    const { content } = only(
+      viewOf([
+        assistant({ type: "running" }, [
+          { type: "reasoning", text: "a", state: "done" },
+          { type: "text", text: "The answer.", state: "done" },
+        ]),
+      ]),
+    );
+    expect(content[1]).toMatchObject({ status: { type: "complete" } });
+    const reasoning = only(
+      viewOf([
+        assistant({ type: "running" }, [
+          { type: "reasoning", text: "a", state: "done" },
+        ]),
+      ]),
+    ).content[0];
+    expect(reasoning).toMatchObject({ status: { type: "complete" } });
+  });
+
   test("the last text part of an incomplete message takes its reason", () => {
     const lastOf = (reason: "cancelled" | "error") =>
       only(

@@ -164,16 +164,17 @@ const messageStatusOf = (
 };
 
 /**
- * A text or reasoning part with a later part after it is finished, however the
- * producer marks it; the last one takes its message's state. A message that
- * requires action is waiting on a call, not writing, so its text is complete,
- * which is also how assistant-ui draws it.
+ * A text or reasoning part is finished once the AI SDK marks it done, or a
+ * later part follows it, however the producer marks it; otherwise it takes its
+ * message's state. A message that requires action is waiting on a call, not
+ * writing, so its text is complete, which is also how assistant-ui draws it.
  */
 const textStatusOf = (
+  part: Extract<ConversationMessagePart, { type: "text" | "reasoning" }>,
   isLast: boolean,
   messageStatus: MessageStatus,
 ): PartStatus => {
-  if (!isLast) {
+  if (!isLast || part.state === "done") {
     return { type: "complete" };
   }
   switch (messageStatus.type) {
@@ -268,7 +269,7 @@ const toAssistantThreadPart = (
       return {
         type: part.type,
         text: part.text,
-        status: textStatusOf(isLast, messageStatus),
+        status: textStatusOf(part, isLast, messageStatus),
       };
     case "reasoning":
       // Reasoning with nothing to read yet draws nothing; while it streams the
@@ -277,7 +278,7 @@ const toAssistantThreadPart = (
       return {
         type: part.type,
         text: part.text,
-        status: textStatusOf(isLast, messageStatus),
+        status: textStatusOf(part, isLast, messageStatus),
         ...reasoningTimingOf(part),
       };
     case "source-url":
