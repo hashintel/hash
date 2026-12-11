@@ -12,7 +12,7 @@ import type {
   StepRunMark,
   StepState,
 } from "../../shared/step-states";
-import type { Answered, Waiting } from "./status-lines";
+import type { Waiting } from "./status-lines";
 import type { ItemRun } from "./step-runs";
 import type { FlowRunStepRunState } from "@local/hash-isomorphic-utils/flows/step-runs";
 
@@ -59,17 +59,14 @@ const statusLine = (
     perItem = false,
     running = false,
     waiting = null,
-    answered = null,
   }: {
     mark?: StepRunMark;
     live?: boolean;
     perItem?: boolean;
     running?: boolean;
     waiting?: Waiting | null;
-    answered?: Answered | null;
   } = {},
-) =>
-  getStatusLine({ mark, live, runs, perItem, running, waiting, answered, now });
+) => getStatusLine({ mark, live, runs, perItem, running, waiting, now });
 
 describe("getStatusLine", () => {
   it("says how long a step took and when it started, after its state", () => {
@@ -198,18 +195,6 @@ describe("getStatusLine", () => {
         waiting: { people: [], since: at(14, 10) },
       }).notes[0],
     ).toBe("Waiting for an answer since Today, 14:10");
-  });
-
-  it("says who answered a step's decision and when, under its timing", () => {
-    expect(
-      statusLine([run(null)], { answered: { by: "Bob", at: at(14, 3) } }),
-    ).toMatchObject({
-      facts: ["1m 05s", "Today, 14:02"],
-      notes: ["Answered by Bob · Today, 14:03"],
-    });
-    expect(
-      statusLine([run(null)], { answered: { by: null, at: at(14, 3) } }).notes,
-    ).toEqual(["Answered · Today, 14:03"]);
   });
 
   it("counts a step's attempts once it was retried", () => {
