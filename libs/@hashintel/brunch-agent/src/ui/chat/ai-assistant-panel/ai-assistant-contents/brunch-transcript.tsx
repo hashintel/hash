@@ -268,8 +268,9 @@ const BeforeAnswerPiece = ({
       : active
         ? "streaming"
         : "settled";
-  const showWork =
-    active || stopped || work.reasoning.length > 0 || work.tools.length > 0;
+  // The thread's own indicator says a reply with nothing in it is working, so
+  // the fold draws only when the reply has reasoning or calls to hold.
+  const showWork = work.reasoning.length > 0 || work.tools.length > 0;
   return (
     <>
       {brief && <VoiceInputProvenance brief={brief} />}
