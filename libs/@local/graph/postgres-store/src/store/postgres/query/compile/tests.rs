@@ -3879,7 +3879,7 @@ mod cursor_condition {
     }
 
     fn key(number: usize) -> Expression {
-        Expression::ColumnReference(EntityQueryPath::Uuid.terminating_column().0.aliased(Alias {
+        Expression::from(EntityQueryPath::Uuid.terminating_column().0.aliased(Alias {
             condition_index: 0,
             chain_depth: 0,
             number,
@@ -3911,7 +3911,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[nullable_key(
                 0,
-                Some(Expression::Parameter(param!(1))),
+                Some(param!(1).into_expr()),
                 Ordering::Ascending,
                 Some(NullOrdering::First)
             )])
@@ -3922,7 +3922,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[nullable_key(
                 0,
-                Some(Expression::Parameter(param!(1))),
+                Some(param!(1).into_expr()),
                 Ordering::Ascending,
                 None
             )])
@@ -3932,7 +3932,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[nullable_key(
                 0,
-                Some(Expression::Parameter(param!(1))),
+                Some(param!(1).into_expr()),
                 Ordering::Descending,
                 Some(NullOrdering::First)
             )])
@@ -3946,7 +3946,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[nullable_key(
                 0,
-                Some(Expression::Parameter(param!(1))),
+                Some(param!(1).into_expr()),
                 Ordering::Ascending,
                 Some(NullOrdering::Last)
             )])
@@ -4007,7 +4007,7 @@ mod cursor_condition {
                 nullable_key(0, None, Ordering::Ascending, Some(NullOrdering::First)),
                 nullable_key(
                     1,
-                    Some(Expression::Parameter(param!(1))),
+                    Some(param!(1).into_expr()),
                     Ordering::Ascending,
                     Some(NullOrdering::First)
                 ),
@@ -4023,7 +4023,7 @@ mod cursor_condition {
             transpiled(&[
                 nullable_key(
                     0,
-                    Some(Expression::Parameter(param!(1))),
+                    Some(param!(1).into_expr()),
                     Ordering::Ascending,
                     Some(NullOrdering::First)
                 ),
@@ -4039,7 +4039,7 @@ mod cursor_condition {
         assert_eq!(
             transpiled(&[CursorKey {
                 expression: key(0),
-                value: Some(Expression::Parameter(param!(1))),
+                value: Some(param!(1).into_expr()),
                 ordering: Ordering::Ascending,
                 nulls: None,
                 non_null: true,
@@ -4055,16 +4055,11 @@ mod cursor_condition {
             transpiled(&[
                 nullable_key(
                     0,
-                    Some(Expression::Parameter(param!(1))),
+                    Some(param!(1).into_expr()),
                     Ordering::Ascending,
                     Some(NullOrdering::First)
                 ),
-                nullable_key(
-                    1,
-                    Some(Expression::Parameter(param!(2))),
-                    Ordering::Descending,
-                    None
-                ),
+                nullable_key(1, Some(param!(2).into_expr()), Ordering::Descending, None),
             ])
             .expect("a two-key cursor should produce a condition"),
             r#"((("entity_temporal_metadata_0_0_0"."entity_uuid" = $1) AND ("entity_temporal_metadata_0_0_1"."entity_uuid" < $2)) OR ("entity_temporal_metadata_0_0_0"."entity_uuid" > $1))"#

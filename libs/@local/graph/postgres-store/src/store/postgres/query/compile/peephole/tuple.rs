@@ -10,9 +10,9 @@ use hash_graph_store::filter::Parameter;
 use postgres_types::ToSql;
 
 use crate::store::postgres::query::{
-    Alias, ColumnName, ColumnReference, Correlation, Expression, FromItem, Function,
-    PostgresQueryPath, PostgresRecord, SelectCompiler, SelectExpression, SimpleSelect, TableName,
-    Transpile as _, postgres_type::PostgresType, table::DatabaseColumn,
+    Alias, ColumnName, ColumnReference, Correlation, Expression, ExpressionKind, FromItem,
+    Function, Nullability, PostgresQueryPath, PostgresRecord, SelectCompiler, SelectExpression,
+    SimpleSelect, TableName, Transpile as _, postgres_type::PostgresType, table::DatabaseColumn,
 };
 
 /// One member of an unnested tuple row, named by its 1-based position.
@@ -35,6 +35,10 @@ impl DatabaseColumn<'_> for TupleElement {
 
     fn postgres_type(&self) -> PostgresType {
         self.element_type.clone()
+    }
+
+    fn nullability(&self) -> Nullability {
+        Nullability::NonNull
     }
 }
 
@@ -308,7 +312,7 @@ where
             .map(|(column, parameter)| {
                 let (expression, _) = compiler.compile_parameter(parameter);
 
-                Expression::equal(Expression::ColumnReference(column), expression)
+                Expression::equal(Expression::from(column), expression)
             })
             .collect(),
     )
@@ -394,7 +398,7 @@ where
             .into_iter()
             .zip(&members)
             .map(|(elements, member)| {
-                Expression::Function(Function::ArrayLiteral {
+                Expression::from(Function::ArrayLiteral {
                     elements,
                     element_type: member.element_type.clone(),
                 })
@@ -405,13 +409,13 @@ where
     // ROW(<a>, <b>, …) = ANY(SELECT "unnest_c_d_n"."elem_1", …
     //                        FROM UNNEST(…)
     //                        AS "unnest_c_d_n"("elem_1", …))
-    Expression::Row(
+    Expression::new(ExpressionKind::Row(
         columns
             .into_iter()
-            .map(|(reference, _)| Expression::ColumnReference(reference))
+            .map(|(reference, _)| Expression::from(reference))
             .collect(),
-    )
-    .r#in(Expression::Select(Box::new(
+    ))
+    .r#in(Expression::new(ExpressionKind::Select(Box::new(
         SimpleSelect::builder()
             .selects(
                 members
@@ -422,5 +426,5 @@ where
             .from(from_unnest(unnest, array_expressions, &members))
             .build()
             .into(),
-    )))
+    ))))
 }

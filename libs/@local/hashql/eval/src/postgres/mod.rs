@@ -137,7 +137,7 @@ impl<A: Allocator> DatabaseContext<'_, A> {
             .to_expr();
 
         self.conditions.push(Expression::overlap(
-            Expression::ColumnReference(query::ColumnReference {
+            Expression::from(query::ColumnReference {
                 correlation: Some(temporal_metadata.clone()),
                 name: Column::EntityTemporalMetadata(EntityTemporalMetadata::TransactionTime)
                     .into(),
@@ -146,7 +146,7 @@ impl<A: Allocator> DatabaseContext<'_, A> {
         ));
 
         self.conditions.push(Expression::overlap(
-            Expression::ColumnReference(query::ColumnReference {
+            Expression::from(query::ColumnReference {
                 correlation: Some(temporal_metadata),
                 name: Column::EntityTemporalMetadata(EntityTemporalMetadata::DecisionTime).into(),
             }),
@@ -424,7 +424,7 @@ where
         // list
         if select_expressions.is_empty() {
             select_expressions.push(SelectExpression::Expression {
-                expression: Expression::Constant(query::Constant::U32(1)),
+                expression: Expression::from(query::Constant::U32(1)),
                 output_name: Some(Identifier::from("placeholder")),
             });
         }

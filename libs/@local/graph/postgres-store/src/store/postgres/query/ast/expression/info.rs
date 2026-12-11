@@ -1,0 +1,267 @@
+use crate::store::postgres::query::{Nullability, PostgresType};
+
+// branch free version lowers to vectorized SIMD comparisons here
+const fn is_uuid(bytes: &[u8]) -> bool {
+    let bytes: &[u8; 36] = match bytes.as_array() {
+        Some(bytes) => bytes,
+        None => return false,
+    };
+
+    let mut ok = true;
+    let mut index = 0;
+
+    while index < 36 {
+        let char = bytes[index];
+        let hex = (char.wrapping_sub(b'0') < 10) | (char.wrapping_sub(b'a') < 6);
+
+        ok &= if matches!(index, 8 | 13 | 18 | 23) {
+            char == b'-'
+        } else {
+            hex
+        };
+
+        index += 1;
+    }
+
+    ok
+}
+
+/// A format that a text value is known to have.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum TextFormat {
+    /// A UUID the way Postgres prints one.
+    ///
+    /// The value has 32 lowercase hexadecimal digits in groups of 8, 4, 4, 4 and 12, separated by
+    /// hyphens. A `uuid` cast to `text` has this format, and a cast of such text to `uuid` cannot
+    /// fail.
+    Uuid,
+}
+
+impl TextFormat {
+    /// Returns the format that `value` has.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use hash_graph_postgres_store::store::postgres::query::TextFormat;
+    ///
+    /// assert_eq!(
+    ///     TextFormat::classify("550e8400-e29b-41d4-a716-446655440000"),
+    ///     Some(TextFormat::Uuid)
+    /// );
+    /// assert_eq!(
+    ///     TextFormat::classify("550E8400-E29B-41D4-A716-446655440000"),
+    ///     None
+    /// );
+    /// assert_eq!(
+    ///     TextFormat::classify("550e8400e29b41d4a716446655440000"),
+    ///     None
+    /// );
+    /// ```
+    #[must_use]
+    pub const fn classify(value: &str) -> Option<Self> {
+        let bytes = value.as_bytes();
+
+        if is_uuid(bytes) {
+            return Some(Self::Uuid);
+        }
+
+        None
+    }
+}
+
+/// The type an [`Expression`] evaluates to.
+///
+/// A [`PostgresType`] is what a cast or a column definition can spell.
+/// [`Unknown`](Self::Unknown), the format of [`Text`](Self::Text) and [`Row`](Self::Row) have no
+/// such spelling. Every other variant corresponds to the [`PostgresType`] variant of the same
+/// name.
+///
+/// [`Expression`]: super::Expression
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExpressionType {
+    /// A type that nobody stated and that the expression's operands do not determine.
+    Unknown,
+    Array(Box<Self>),
+    Bool,
+    Int4,
+    Int8,
+    Float8,
+    Numeric,
+    Text {
+        /// The format every value of the expression has, if one is known.
+        format: Option<TextFormat>,
+    },
+    Uuid,
+    TimestampTz,
+    TstzRange,
+    JsonB,
+    JsonPath,
+    Vector {
+        dimensions: Option<usize>,
+    },
+    Bit,
+    EntityEdgeKind,
+    EdgeDirection,
+    PrincipalType,
+    PolicyEffect,
+    Continuation,
+    /// An anonymous row with the types of its fields in order.
+    Row(Box<[Self]>),
+}
+
+impl ExpressionType {
+    /// Text without a known format.
+    pub const TEXT: Self = Self::Text { format: None };
+
+    /// Returns `true` for `int4`, `int8`, `float8` and `numeric`.
+    #[must_use]
+    pub const fn is_numeric(&self) -> bool {
+        matches!(self, Self::Int4 | Self::Int8 | Self::Float8 | Self::Numeric)
+    }
+
+    /// Returns `true` for a type whose values contain other values: a row, a `continuation` or an
+    /// array.
+    ///
+    /// A comparison of two such values that are not `NULL` can still evaluate to `NULL`, because
+    /// it compares the contained values.
+    #[must_use]
+    pub const fn is_composite(&self) -> bool {
+        matches!(self, Self::Row(_) | Self::Continuation | Self::Array(_))
+    }
+
+    /// Returns the type that values of `self` and of `other` have in common.
+    ///
+    /// Text types with different formats have text without a format in common, and types that
+    /// differ in any other way have [`Unknown`](Self::Unknown).
+    #[must_use]
+    pub fn common(&self, other: &Self) -> Self {
+        if self == other {
+            return self.clone();
+        }
+
+        match (self, other) {
+            (Self::Text { format: _ }, Self::Text { format: _ }) => {
+                // `self == other` just proved that the formats are different, therefore we must
+                // unset it.
+                Self::Text { format: None }
+            }
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl From<&PostgresType> for ExpressionType {
+    fn from(postgres_type: &PostgresType) -> Self {
+        match *postgres_type {
+            PostgresType::Array(ref element) => Self::Array(Box::new(Self::from(&**element))),
+            PostgresType::Bool => Self::Bool,
+            PostgresType::Int4 => Self::Int4,
+            PostgresType::Int8 => Self::Int8,
+            PostgresType::Float8 => Self::Float8,
+            PostgresType::Numeric => Self::Numeric,
+            PostgresType::Text => Self::TEXT,
+            PostgresType::Uuid => Self::Uuid,
+            PostgresType::TimestampTz => Self::TimestampTz,
+            PostgresType::TstzRange => Self::TstzRange,
+            PostgresType::JsonB => Self::JsonB,
+            PostgresType::JsonPath => Self::JsonPath,
+            PostgresType::Vector { dimensions } => Self::Vector { dimensions },
+            PostgresType::Bit => Self::Bit,
+            PostgresType::EntityEdgeKind => Self::EntityEdgeKind,
+            PostgresType::EdgeDirection => Self::EdgeDirection,
+            PostgresType::PrincipalType => Self::PrincipalType,
+            PostgresType::PolicyEffect => Self::PolicyEffect,
+            PostgresType::Continuation => Self::Continuation,
+        }
+    }
+}
+
+/// Whether an [`Expression`] evaluates to SQL `NULL`.
+///
+/// [`Nullability`] says whether a schema column can hold `NULL`. An expression can also be `NULL`
+/// for every row, which [`Null`](Self::Null) says. [`Nullable`](Self::Nullable) claims nothing
+/// and is the answer for an expression that nothing is known about.
+///
+/// [`Expression`]: super::Expression
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum ExpressionNullability {
+    /// The expression never evaluates to `NULL`.
+    NonNull,
+    /// The expression may evaluate to `NULL`.
+    Nullable,
+    /// The expression always evaluates to `NULL`.
+    Null,
+}
+
+impl ExpressionNullability {
+    /// Returns the nullability of an operation that is `NULL` exactly when an operand is.
+    #[must_use]
+    pub const fn propagate(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Null, _) | (_, Self::Null) => Self::Null,
+            (Self::Nullable, _) | (_, Self::Nullable) => Self::Nullable,
+            (Self::NonNull, Self::NonNull) => Self::NonNull,
+        }
+    }
+
+    /// Returns the nullability of `COALESCE(<self>, <fallback>)`.
+    #[must_use]
+    pub const fn coalesce(self, fallback: Self) -> Self {
+        match (self, fallback) {
+            (Self::NonNull, _) | (_, Self::NonNull) => Self::NonNull,
+            (Self::Null, Self::Null) => Self::Null,
+            (Self::Nullable | Self::Null, Self::Nullable) | (Self::Nullable, Self::Null) => {
+                Self::Nullable
+            }
+        }
+    }
+
+    /// Returns the nullability of a value that has that of `self` or that of `other`.
+    ///
+    /// This is the answer for an expression that evaluates to one of its operands, such as
+    /// `CASE`. It is also the answer for `AND` and `OR`: `NULL AND FALSE` is `FALSE`, while
+    /// `NULL AND TRUE` is `NULL`.
+    #[must_use]
+    pub const fn either(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::NonNull, Self::NonNull) => Self::NonNull,
+            (Self::Null, Self::Null) => Self::Null,
+            (Self::NonNull | Self::Nullable | Self::Null, _) => Self::Nullable,
+        }
+    }
+}
+
+impl From<Nullability> for ExpressionNullability {
+    fn from(nullability: Nullability) -> Self {
+        match nullability {
+            Nullability::NonNull => Self::NonNull,
+            Nullability::Nullable => Self::Nullable,
+        }
+    }
+}
+
+/// The type and the nullability of an [`Expression`].
+///
+/// [`Expression`]: super::Expression
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpressionInfo {
+    pub r#type: ExpressionType,
+    pub nullability: ExpressionNullability,
+}
+
+impl ExpressionInfo {
+    /// The info of an expression that nothing is known about.
+    pub const UNKNOWN: Self = Self {
+        r#type: ExpressionType::Unknown,
+        nullability: ExpressionNullability::Nullable,
+    };
+
+    #[must_use]
+    pub const fn new(r#type: ExpressionType, nullability: ExpressionNullability) -> Self {
+        Self {
+            r#type,
+            nullability,
+        }
+    }
+}

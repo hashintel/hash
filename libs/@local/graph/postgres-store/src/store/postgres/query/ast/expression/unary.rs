@@ -1,6 +1,6 @@
 use core::fmt::{self, Write as _};
 
-use crate::store::postgres::query::{Expression, Transpile};
+use crate::store::postgres::query::{Expression, ExpressionKind, Transpile};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[expect(
@@ -30,15 +30,15 @@ impl Transpile for UnaryExpression {
     fn transpile(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         match self.op {
             #[expect(clippy::wildcard_enum_match_arm)]
-            UnaryOperator::Not => match &*self.expr {
-                Expression::Unary(Self {
+            UnaryOperator::Not => match &self.expr.kind {
+                ExpressionKind::Unary(Self {
                     op: UnaryOperator::IsNull,
                     expr,
                 }) => {
                     expr.transpile(fmt)?;
                     fmt.write_str(" IS NOT NULL")
                 }
-                Expression::Unary(Self {
+                ExpressionKind::Unary(Self {
                     op: UnaryOperator::Not,
                     expr,
                 }) => expr.transpile(fmt),

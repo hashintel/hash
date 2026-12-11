@@ -30,7 +30,8 @@ pub use self::{
     column_reference::{ColumnName, ColumnReference},
     expression::{
         BinaryExpression, BinaryOperator, Collation, Constant, EqualityOperator, Expression,
-        Function, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
+        ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Function,
+        TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
         VariadicOperator, WindowDefinition,
     },
     fold::Fold,

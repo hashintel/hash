@@ -45,13 +45,13 @@ fn eval_tstzrange_as_left_closed_interval<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     range: Expression,
 ) -> Expression {
-    let lower = Expression::Function(query::Function::Lower(Box::new(range.clone())));
-    let upper = Expression::Function(query::Function::Upper(Box::new(range.clone())));
-    let upper_inf = Expression::Function(query::Function::UpperInf(Box::new(range)));
+    let lower = Expression::from(query::Function::Lower(Box::new(range.clone())));
+    let upper = Expression::from(query::Function::Upper(Box::new(range.clone())));
+    let upper_inf = Expression::from(query::Function::UpperInf(Box::new(range)));
 
     // end: NULL for unbounded, epoch-ms for exclusive
     let end = Expression::case_when(
-        [(upper_inf, Expression::Constant(Constant::Null))],
+        [(upper_inf, Expression::from(Constant::Null))],
         Some(upper.extract_epoch_ms()),
     );
 
@@ -77,7 +77,7 @@ fn object<A: Allocator, const N: usize>(
 
 fn optional(stored: Expression, value: Expression) -> Expression {
     Expression::case_when(
-        [(stored.is_null(), Expression::Constant(Constant::Null))],
+        [(stored.is_null(), Expression::from(Constant::Null))],
         Some(value),
     )
 }
