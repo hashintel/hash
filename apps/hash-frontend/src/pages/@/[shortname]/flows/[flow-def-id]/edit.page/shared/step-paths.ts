@@ -18,6 +18,20 @@ export type StepPath = {
 
 /** By action, in card order. */
 const actionPaths: Partial<Record<string, StepPath[]>> = {
+  askAPerson: [
+    {
+      outputName: "approved",
+      name: "Approved",
+      renamable: false,
+      help: "When the reviewer approves",
+    },
+    {
+      outputName: "rejected",
+      name: "Rejected",
+      renamable: false,
+      help: "When the reviewer rejects",
+    },
+  ],
   if: [
     {
       outputName: "true",
