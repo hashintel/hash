@@ -18,17 +18,17 @@ import {
   type PluginApi,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { runCheckedExperiment } from "./run-checked-experiment";
-import { checkExperimentCode } from "./run-checked-experiment/check-experiment-code";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadLanguageServer,
-} from "./testing/petrinaut-jsdom";
+} from "../../ui/testing/petrinaut-jsdom";
+import { runCheckedExperiment } from "./run-checked-experiment";
+import { checkExperimentCode } from "./run-checked-experiment/check-experiment-code";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("./testing/petrinaut-jsdom");
+    await import("../../ui/testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

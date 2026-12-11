@@ -19,6 +19,7 @@ import {
 } from "@hashintel/petrinaut/react";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
+import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
 import { ExperimentExecutionCard } from "../chat/ai-assistant-panel";
 import {
   definePetrinautAiInteractiveTool,
@@ -29,7 +30,6 @@ import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
 } from "../editor-api-plugin";
-import { runCheckedExperiment } from "../run-checked-experiment";
 import {
   describeBudget,
   describeExperiment,

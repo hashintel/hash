@@ -2,7 +2,7 @@ import { vi } from "vitest";
 
 import { installMatchMediaIfMissing } from "./src/ui/testing/match-media.ts";
 
-import type { CheckWorker } from "./src/ui/run-checked-experiment/check-worker-protocol.ts";
+import type { CheckWorker } from "./src/petrinaut/experiments/run-checked-experiment/check-worker-protocol.ts";
 
 /**
  * Petrinaut's UI entry probes `matchMedia` while its modules load, which jsdom
@@ -12,12 +12,15 @@ installMatchMediaIfMissing();
 
 // The pre-run check's worker, in-process: Node has no `Worker`, and the
 // in-editor tests stub `Worker` with Petrinaut's language server.
-vi.mock("./src/ui/run-checked-experiment/create-check-worker.ts", async () => {
-  const { InProcessCheckWorker } =
-    await import("./src/ui/testing/in-process-check-worker.ts");
-  return {
-    createCheckWorker: vi.fn<() => Promise<CheckWorker>>(
-      async () => new InProcessCheckWorker(),
-    ),
-  };
-});
+vi.mock(
+  "./src/petrinaut/experiments/run-checked-experiment/create-check-worker.ts",
+  async () => {
+    const { InProcessCheckWorker } =
+      await import("./src/ui/testing/in-process-check-worker.ts");
+    return {
+      createCheckWorker: vi.fn<() => Promise<CheckWorker>>(
+        async () => new InProcessCheckWorker(),
+      ),
+    };
+  },
+);
