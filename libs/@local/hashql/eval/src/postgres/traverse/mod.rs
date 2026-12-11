@@ -307,6 +307,7 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
             EntityPath::Archived => self.edition_column(EntityEditions::Archived),
             EntityPath::Confidence => self.edition_column(EntityEditions::Confidence),
             EntityPath::ReadOnly => self.entity_ids_column(EntityIds::ReadOnly),
+            EntityPath::HackIsDraft => self.eval(EntityPath::DraftId).is_not_null(),
             EntityPath::CreatedById => self.entity_ids_column(EntityIds::CreatedById),
             EntityPath::CreatedAtTransactionTime => self
                 .entity_ids_column(EntityIds::CreatedAtTransactionTime)

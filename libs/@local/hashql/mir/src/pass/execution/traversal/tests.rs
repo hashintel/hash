@@ -491,11 +491,11 @@ fn insert_all_len() {
     let mut bitset = empty_bitset();
     bitset.insert_all();
 
-    // 47 variants - 23 children (EntityId, WebId, EntityUuid, DraftId, EditionId,
+    // 48 variants - 23 children (EntityId, WebId, EntityUuid, DraftId, EditionId,
     // DecisionTime, TransactionTime, EditionCreatedById, EditionArchivedById,
     // EditionCreatedFromDraftId, EditionProvided, its three fields and the nine fields of its
-    // origin) = 24
-    assert_eq!(bitset.len(), 24);
+    // origin) = 25
+    assert_eq!(bitset.len(), 25);
 }
 
 /// An empty bitset has len 0.

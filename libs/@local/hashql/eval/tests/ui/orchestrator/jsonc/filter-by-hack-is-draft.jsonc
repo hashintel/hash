@@ -1,0 +1,11 @@
+// Filter on `metadata.__hack_is_draft`, which Postgres evaluates over the
+// `draft_id` column. Selects the drafts.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      "vertex.metadata.__hack_is_draft"
+    ]
+  ]
+]

@@ -371,6 +371,7 @@ pub mod types {
     //     entity_type_ids: List<VersionedUrl>,
     //     archived: Boolean,
     //     read_only: Boolean,
+    //     __hack_is_draft: Boolean,
     //     provenance: EntityProvenance,
     //     confidence: Option<Confidence>,
     //     properties: PropertyObjectMetadata,
@@ -415,6 +416,9 @@ pub mod types {
                 (sym::entity_type_ids, entity_type_ids),
                 (sym::archived, ty.boolean()),
                 (sym::read_only, ty.boolean()),
+                // HACK(BE-551): a filter that compares `draft_id` with `None` does not run in
+                // Postgres, and one that reads this field does.
+                (sym::__hack_is_draft, ty.boolean()),
                 (sym::provenance, provenance),
                 (sym::confidence, option(ty, confidence)),
                 (sym::properties, properties),

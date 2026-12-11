@@ -101,6 +101,7 @@ error[lower::specialization::non-intrinsic-graph-operation]: Non-intrinsic funct
   │                       )
   │                   )),
   │                   metadata: ::graph::types::knowledge::entity::EntityMetadata(
+  │                       __hack_is_draft: Boolean,
   │                       archived: Boolean,
   │                       confidence: ::core::option::None(Null)
   │                       | ::core::option::Some(::graph::types::knowledge::entity::Confidence(Number)),
@@ -338,6 +339,7 @@ error[lower::specialization::non-intrinsic-graph-operation]: Non-intrinsic funct
   │                   )
   │               )),
   │               metadata: ::graph::types::knowledge::entity::EntityMetadata(
+  │                   __hack_is_draft: Boolean,
   │                   archived: Boolean,
   │                   confidence: ::core::option::None(Null)
   │                   | ::core::option::Some(::graph::types::knowledge::entity::Confidence(Number)),

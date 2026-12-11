@@ -89,6 +89,8 @@ pub enum EntityPath {
     Archived,
     /// `metadata.read_only`: `entity_ids.read_only`.
     ReadOnly,
+    /// `metadata.__hack_is_draft`: whether `entity_temporal_metadata.draft_id` is set.
+    HackIsDraft,
     /// `metadata.confidence`: `entity_editions.confidence`.
     Confidence,
     /// `metadata.provenance.created_by_id`: `entity_ids.created_by_id`.
@@ -297,6 +299,7 @@ impl EntityPath {
             Self::EntityTypeIds => sym::entity_type_ids,
             Self::Archived => sym::archived,
             Self::ReadOnly => sym::read_only,
+            Self::HackIsDraft => sym::__hack_is_draft,
             Self::Confidence => sym::confidence,
             Self::CreatedById => sym::created_by_id,
             Self::CreatedAtTransactionTime => sym::created_at_transaction_time,
@@ -370,6 +373,7 @@ impl EntityPath {
             Self::EntityTypeIds => &[sym::metadata, sym::entity_type_ids],
             Self::Archived => &[sym::metadata, sym::archived],
             Self::ReadOnly => &[sym::metadata, sym::read_only],
+            Self::HackIsDraft => &[sym::metadata, sym::__hack_is_draft],
             Self::Confidence => &[sym::metadata, sym::confidence],
             Self::CreatedById => &[sym::metadata, sym::provenance, sym::created_by_id],
             Self::CreatedAtTransactionTime => &[
@@ -498,7 +502,7 @@ impl EntityPath {
                 temporal::transaction_time(&ty, interval)
             }
             Self::EntityTypeIds => ty.list(ontology::versioned_url(&ty, None)),
-            Self::Archived | Self::ReadOnly => ty.boolean(),
+            Self::Archived | Self::ReadOnly | Self::HackIsDraft => ty.boolean(),
             Self::Confidence | Self::LeftEntityConfidence | Self::RightEntityConfidence => {
                 option::option(&ty, entity::confidence(&ty))
             }
@@ -577,6 +581,7 @@ impl EntityPath {
             | Self::EntityTypeIds
             | Self::Archived
             | Self::ReadOnly
+            | Self::HackIsDraft
             | Self::Confidence
             | Self::CreatedById
             | Self::CreatedAtTransactionTime
@@ -679,6 +684,7 @@ impl EntityPath {
             | Self::EntityTypeIds
             | Self::Archived
             | Self::ReadOnly
+            | Self::HackIsDraft
             | Self::Confidence
             | Self::CreatedById
             | Self::CreatedAtTransactionTime
@@ -749,6 +755,7 @@ impl EntityPath {
             | Self::EntityTypeIds
             | Self::Archived
             | Self::ReadOnly
+            | Self::HackIsDraft
             | Self::Confidence
             | Self::CreatedById
             | Self::CreatedAtTransactionTime
@@ -832,6 +839,7 @@ impl EntityPath {
             // Scalar metadata
             Self::Archived
             | Self::ReadOnly
+            | Self::HackIsDraft
             | Self::Confidence
             | Self::LeftEntityConfidence
             | Self::RightEntityConfidence
@@ -1165,6 +1173,7 @@ fn resolve(projections: &[Projection<'_>]) -> Option<(EntityPath, usize)> {
             sym!(entity_type_ids) => EntityTypeIds,
             sym!(archived) => Archived,
             sym!(read_only) => ReadOnly,
+            sym!(__hack_is_draft) => HackIsDraft,
             sym!(confidence) => Confidence,
             sym!(provenance) => match next!()? {
                 sym!(created_by_id) => CreatedById,
