@@ -2038,6 +2038,9 @@
               }
             }
           },
+          "last_read": {
+            "type": "string"
+          },
           "latest_reply": {
             "type": "string"
           },

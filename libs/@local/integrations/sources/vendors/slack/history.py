@@ -1,9 +1,12 @@
 """The messages of a Slack channel, read from the position that the last collection reached.
 
 Slack cannot be asked which messages changed. So each channel has a position of its own, the
-time of the newest message that was read, and a collection reads what is newer. It also reads
-the last days again: a reply, an edit or a reaction shows on a message that is already held,
-and a deleted message is no longer returned. A channel without a position is read in full.
+time of the newest message or reply that was read, and a collection reads what is newer. It also
+reads the last days again: a reply, an edit or a reaction shows on a message that is already
+held, and a deleted message is no longer returned. A channel without a position is read in full.
+
+A reply is not in the history of its channel. It is read with the thread of its message, and a
+thread is read when the message says that its latest reply is newer than the position.
 """
 
 import time
@@ -41,25 +44,38 @@ def messages(client: Mapping[str, Json]) -> Callable[[dict[str, Json]], Iterator
         ),
     )
 
+    def read(method: str, **params: str) -> Iterator[dict[str, Json]]:
+        pages = slack.paginate(
+            method,
+            params={**params, "limit": PAGE},
+            data_selector="messages",
+            hooks={"response": [refused]},
+        )
+        for page in pages:
+            yield from page
+
     def of_channel(channel: dict[str, Json]) -> Iterator[dict[str, Json]]:
         # The bot reads the messages of a channel only when it is a member of it.
         if not channel.get("is_member"):
             return
         newest = dlt.current.resource_state().setdefault("newest", {})
-        position = newest.get(channel["id"])
+        # A time is a string of a fixed length, so the later one is the greater one.
+        reached = newest.get(channel["id"], "")
         # Slack takes `0` for the start of the channel, and refuses `0.000000`.
-        oldest = f"{min(float(position), time.time() - READ_AGAIN):.6f}" if position else "0"
-        for page in slack.paginate(
-            "/conversations.history",
-            params={"channel": channel["id"], "oldest": oldest, "limit": PAGE},
-            data_selector="messages",
-            hooks={"response": [refused]},
-        ):
-            for message in page:
-                # A time is a string of a fixed length, so the later one is the greater one.
-                position = max(position or "", message["ts"])
-                yield message
-        if position:
-            newest[channel["id"]] = position
+        oldest = f"{min(float(reached), time.time() - READ_AGAIN):.6f}" if reached else "0"
+        # A reply that was also sent to the channel is in the channel's history and in its thread.
+        times: set[str] = set()
+        for message in read("/conversations.history", channel=channel["id"], oldest=oldest):
+            found = [message]
+            if message.get("latest_reply", "") > reached:
+                # The thread has a reply that no collection has read. Its first row is the message.
+                thread = read("/conversations.replies", channel=channel["id"], ts=message["ts"])
+                found += list(thread)[1:]
+            for row in found:
+                if row["ts"] not in times:
+                    times.add(row["ts"])
+                    yield row
+        if times:
+            newest[channel["id"]] = max(reached, *times)
 
     return of_channel

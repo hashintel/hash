@@ -36,6 +36,7 @@ description:
 #
 # `history.py` reads the messages of each channel that the bot is a member of, from the position
 # it keeps for that channel. A message has no id: its key is its channel and its time.
+# A reply is a message as well, and names the message it replies to by that message's time.
 tables:
   channels:
     path: /conversations.list
@@ -70,6 +71,16 @@ references:
     columns: [user]
     referenced_table: users
     referenced_columns: [id]
+  - table: messages
+    label: parent_user
+    columns: [parent_user_id]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: messages
+    label: thread
+    columns: [channel_id, thread_ts]
+    referenced_table: messages
+    referenced_columns: [channel_id, ts]
   - table: user_groups
     label: created_by
     columns: [created_by]

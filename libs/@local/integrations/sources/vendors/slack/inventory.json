@@ -9,6 +9,11 @@
     "changes": "none",
     "selector": "channels"
   },
+  "/conversations.replies": {
+    "item": "message",
+    "changes": "none",
+    "selector": "messages"
+  },
   "/usergroups.list": {
     "item": "subteam",
     "changes": "none",

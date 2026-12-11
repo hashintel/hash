@@ -27,7 +27,7 @@ TYPES = {str: "string", bool: "boolean", int: "integer", float: "number"}
 DEEPEST = 2
 NOT_FOUND = 404
 # The methods that the Python of this folder reads, which no table names as its path.
-READ_BY_PYTHON = ("/conversations.history",)
+READ_BY_PYTHON = ("/conversations.history", "/conversations.replies")
 
 
 def published(address: str, method: str, what: str) -> dict[str, Json]:
@@ -71,7 +71,9 @@ def openapi(settings: dict[str, Json]) -> dict[str, Json]:
         if len(lists) != 1:
             sys.exit(f"{method}: expected one list of named objects, found {sorted(lists)}")
         [(key, name)] = lists.items()
-        schemas[name] = observed(recorded[key][0])
+        # Two methods can return the same object, and its fields are those of both answers.
+        fields = schemas.setdefault(name, {}) | observed(recorded[key][0])["properties"]
+        schemas[name] = dict(sorted(fields.items()))
         row = {"$ref": f"#/components/schemas/{name}"}
         answer = {"type": "object", "properties": {key: {"type": "array", "items": row}}}
         parameters = [
@@ -88,5 +90,10 @@ def openapi(settings: dict[str, Json]) -> dict[str, Json]:
         "openapi": "3.0.3",
         "info": {"title": "Slack Web API", "version": "recorded answers"},
         "paths": paths,
-        "components": {"schemas": dict(sorted(schemas.items()))},
+        "components": {
+            "schemas": {
+                name: {"type": "object", "properties": fields}
+                for name, fields in sorted(schemas.items())
+            }
+        },
     }

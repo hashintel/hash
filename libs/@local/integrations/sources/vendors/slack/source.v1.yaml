@@ -3,9 +3,9 @@ name: slack
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:0041580f8cc38bcf8dd1cd5db94b61b60bbd7be2548c961867cce02172b88854
-  description.json: sha256:aa83958556332ca2b1967c2ad6f61c0e4a43edfdb5b195bee11782f66ce03e9f
-  inventory.json: sha256:068c8e6feff94f583e16121fd7e9f6defb5898e11181af32ba29c2d0c3a437d4
+  vendor.yaml: sha256:7cd20ae224e962cc2f58e4a5d51b914244b224424ba3dfffdbf8a0ce2be649d2
+  description.json: sha256:9b618f9551578b84a1838a0269c1a2a6c1a4ef7749a3c06f0f5a0bdaee3c0e54
+  inventory.json: sha256:f63b1b43a44e531853035db26500615ac5387575602674895750bf9e9048284a
 client:
   base_url: https://slack.com/api
   auth:
@@ -486,6 +486,9 @@ resources:
       language:
         data_type: json
         x-origin: message.language
+      last_read:
+        data_type: text
+        x-origin: message.last_read
       latest_reply:
         data_type: text
         x-origin: message.latest_reply
@@ -563,3 +566,17 @@ resources:
         referenced_table: users
         referenced_columns:
           - id
+      - label: parent_user
+        columns:
+          - parent_user_id
+        referenced_table: users
+        referenced_columns:
+          - id
+      - label: thread
+        columns:
+          - channel_id
+          - thread_ts
+        referenced_table: messages
+        referenced_columns:
+          - channel_id
+          - ts
