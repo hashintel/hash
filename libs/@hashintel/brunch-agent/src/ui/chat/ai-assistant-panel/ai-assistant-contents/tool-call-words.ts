@@ -23,53 +23,50 @@ import {
 } from "../tool-summaries";
 
 import type { PetrinautAiToolPresentationResolver } from "../../petrinaut";
-import type { PetrinautAiMessage } from "../types";
+import type {
+  ToolCallMessagePartProps,
+  useToolArgsStatus,
+} from "@assistant-ui/react";
 import type { SimulateViewMode } from "@hashintel/petrinaut/react";
 
-export type ToolTone = "danger" | "info" | "neutral" | "pending" | "success";
+/**
+ * What the chat's words read of a tool call: assistant-ui's part, and whether
+ * its arguments are complete, as `useToolArgsStatus` says.
+ */
+export type ToolCallFacts<
+  Args = Record<string, unknown>,
+  Result = unknown,
+> = Pick<
+  ToolCallMessagePartProps<Args, Result>,
+  "toolName" | "toolCallId" | "args" | "result" | "isError" | "status"
+> &
+  Pick<ReturnType<typeof useToolArgsStatus>, "argsStatus">;
 
-export type ToolRenderItem = {
-  id: string;
-  state: string;
-  input?: unknown;
-  output?: unknown;
+type ToolTone = "danger" | "info" | "neutral" | "pending" | "success";
+
+type ToolRenderItem = {
   summary: AiToolSummary;
   hasConfiguredTitle: boolean;
   tone: ToolTone;
-  toolName: string;
-  notApplied: boolean;
-  /** Its response failed before it returned, so it will not get a result. */
+  /** It has no result and its reply hasn't settled, so one may come. */
+  inProgress: boolean;
+  /** It has no result and its reply has settled, so none will come. */
   noResult: boolean;
+  /** Its reply was stopped before it had a result. */
+  cancelled: boolean;
+  errored: boolean;
+  succeeded: boolean;
   stateLabel: string;
-  /** Server-reported error message for tools whose state is `output-error`. */
+  /** The error a failed call reports. */
   errorText?: string;
 };
 
-type DefaultToolStateLabels = {
-  readonly inputStreaming: string;
-  readonly inputAvailable: string;
-  readonly outputAvailable: string;
-  readonly outputError: string;
-};
-
-export const defaultPetrinautAiToolStateLabels: DefaultToolStateLabels = {
+const toolStateLabels = {
   inputStreaming: "Preparing…",
-  inputAvailable: "Running…",
-  outputAvailable: "",
-  outputError: "",
-};
-
-/** The state of a call its failed response left without a result. */
-export const failedResponseToolStateLabel = "No result — response failed";
-
-export type RenderableToolPart = PetrinautAiMessage["parts"][number] & {
-  errorText?: unknown;
-  input?: unknown;
-  output?: unknown;
-  state?: string;
-  toolCallId?: string;
-  toolName?: unknown;
-  type: `tool-${string}` | "dynamic-tool";
+  running: "Running…",
+  cancelled: "Cancelled",
+  noResult: "No result",
+  failedResponse: "No result — response failed",
 };
 
 export type OnInteractiveToolSubmit = (params: {
@@ -78,10 +75,34 @@ export type OnInteractiveToolSubmit = (params: {
   output: unknown;
 }) => void | PromiseLike<void>;
 
-export const getToolName = (part: RenderableToolPart) =>
-  part.type === "dynamic-tool" && typeof part.toolName === "string"
-    ? part.toolName
-    : part.type.replace(/^tool-/, "");
+/**
+ * Where a call stands, read from its part: a result, an error, or neither;
+ * without a result, whether its reply may still give it one.
+ */
+const callStateOf = ({
+  result,
+  isError,
+  status,
+  argsStatus,
+}: ToolCallFacts) => {
+  const errored = isError === true;
+  const answered = !errored && result !== undefined;
+  const unanswered = !errored && result === undefined;
+  const inProgress =
+    unanswered &&
+    (status.type === "running" || status.type === "requires-action");
+  const cancelled =
+    unanswered && status.type === "incomplete" && status.reason === "cancelled";
+  return {
+    errored,
+    output: answered ? result : undefined,
+    inputStreaming: inProgress && argsStatus !== "complete",
+    inProgress,
+    cancelled,
+    noResult: unanswered && !inProgress && !cancelled,
+    responseFailed: unanswered && status.type === "incomplete" && !cancelled,
+  };
+};
 
 const simulateViewModes = {
   scenarios: true,
@@ -92,7 +113,7 @@ const simulateViewModes = {
 const isSimulateViewMode = (value: unknown): value is SimulateViewMode =>
   typeof value === "string" && Object.hasOwn(simulateViewModes, value);
 
-export const getAiToolTarget = (value: unknown): AiToolTarget | undefined => {
+const getAiToolTarget = (value: unknown): AiToolTarget | undefined => {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
@@ -132,12 +153,11 @@ export const getAiToolTarget = (value: unknown): AiToolTarget | undefined => {
   return undefined;
 };
 
-const isNotAppliedResult = (part: RenderableToolPart): boolean =>
-  part.state === "output-available" &&
-  typeof part.output === "object" &&
-  part.output !== null &&
-  "applied" in part.output &&
-  part.output.applied === false;
+const isNotAppliedResult = (output: unknown): boolean =>
+  typeof output === "object" &&
+  output !== null &&
+  "applied" in output &&
+  output.applied === false;
 
 /**
  * The tool a row presents as: for one of HASH's Petrinaut tools, the canonical
@@ -190,12 +210,12 @@ const experimentSummary = (input: unknown, output: unknown): AiToolSummary => {
  */
 const summarizeHashPetrinautCall = (
   toolName: HashPetrinautToolName,
-  part: RenderableToolPart,
+  { input, output }: { input: unknown; output: unknown },
   context: AiToolSummaryContext,
 ): AiToolSummary => {
   const operation = hashPetrinautTools[toolName].operations[0];
   if (operation === createExperimentToolName) {
-    return experimentSummary(part.input, part.output);
+    return experimentSummary(input, output);
   }
   if (operation === "applyAutoLayout") {
     return summarizePetrinautAiToolCall(
@@ -205,7 +225,7 @@ const summarizeHashPetrinautCall = (
   }
   try {
     const summaries = hashPetrinautTools[toolName]
-      .parseCall(part.input)
+      .parseCall(input)
       .calls.map((call) => summarizePetrinautAiToolCall(call, context));
     const [first] = summaries;
     if (first === undefined || summaries.length === 1) {
@@ -220,15 +240,15 @@ const summarizeHashPetrinautCall = (
   }
 };
 
-export const getToolSummaryFromPart = (
-  part: RenderableToolPart,
+const summaryOf = (
+  partToolName: string,
+  input: unknown,
+  output: unknown,
 ): AiToolSummary => {
-  const partToolName = getToolName(part);
   const toolName = presentedToolName(partToolName);
   // Until a successful result exists, a row names the requested action: an
   // unanswered or failed call may or may not have run.
-  const succeeded =
-    part.state === "output-available" && !isNotAppliedResult(part);
+  const succeeded = output !== undefined && !isNotAppliedResult(output);
   if (toolName === getLatestNetDefinitionToolName) {
     return {
       title: succeeded
@@ -245,10 +265,10 @@ export const getToolSummaryFromPart = (
   }
   if (toolName === readPetrinautDocToolName) {
     const docName =
-      typeof part.input === "object" &&
-      part.input !== null &&
-      typeof (part.input as { doc?: unknown }).doc === "string"
-        ? (part.input as { doc: string }).doc
+      typeof input === "object" &&
+      input !== null &&
+      typeof (input as { doc?: unknown }).doc === "string"
+        ? (input as { doc: string }).doc
         : undefined;
     return {
       title: docName ? `Read user guide: ${docName}` : "Read user guide",
@@ -257,18 +277,14 @@ export const getToolSummaryFromPart = (
       href: docName ? userGuidePageUrl(docName) : undefined,
     };
   }
-  if (isNotAppliedResult(part)) {
-    const output = part.output as { reason?: unknown };
+  if (isNotAppliedResult(output)) {
+    const { reason } = output as { reason?: unknown };
     return {
       title: "Not applied",
-      detail:
-        typeof output.reason === "string"
-          ? output.reason
-          : "No change was applied.",
+      detail: typeof reason === "string" ? reason : "No change was applied.",
     };
   }
 
-  const output = part.output;
   if (typeof output === "object" && output !== null) {
     const maybeSummary = output as {
       detail?: unknown;
@@ -295,10 +311,10 @@ export const getToolSummaryFromPart = (
 
   if (toolName === setNetTitleToolName) {
     const proposedTitle =
-      typeof part.input === "object" &&
-      part.input !== null &&
-      typeof (part.input as { title?: unknown }).title === "string"
-        ? (part.input as { title: string }).title
+      typeof input === "object" &&
+      input !== null &&
+      typeof (input as { title?: unknown }).title === "string"
+        ? (input as { title: string }).title
         : undefined;
     if (proposedTitle) {
       return {
@@ -308,9 +324,13 @@ export const getToolSummaryFromPart = (
   }
 
   if (isHashPetrinautToolName(partToolName)) {
-    return summarizeHashPetrinautCall(partToolName, part, {
-      wording: succeeded ? "result" : "action",
-    });
+    return summarizeHashPetrinautCall(
+      partToolName,
+      { input, output },
+      {
+        wording: succeeded ? "result" : "action",
+      },
+    );
   }
   if (!(toolName in petrinautAiMutationTools)) {
     return { title: toolName };
@@ -319,7 +339,7 @@ export const getToolSummaryFromPart = (
     return summarizePetrinautAiToolCall(
       {
         toolName: toolName as never,
-        input: part.input as never,
+        input: input as never,
       },
       { wording: succeeded ? "result" : "action" },
     );
@@ -329,17 +349,17 @@ export const getToolSummaryFromPart = (
 };
 
 const getToolTone = ({
-  state,
+  errored,
   summary,
   toolName,
   notApplied,
 }: {
-  state: string;
+  errored: boolean;
   summary: AiToolSummary;
   toolName: string;
   notApplied: boolean;
 }): ToolTone => {
-  if (state === "output-error") {
+  if (errored) {
     return "danger";
   }
   if (notApplied) return "neutral";
@@ -363,61 +383,42 @@ const getToolTone = ({
   return "success";
 };
 
-/**
- * A row's words for a call. `responseFailed` says its reply failed, so a call
- * without a result will never get one.
- */
+/** A row's words for a call, read from its part. */
 export const toToolRenderItem = (
-  part: RenderableToolPart,
+  call: ToolCallFacts,
   {
-    responseFailed = false,
     resolveToolPresentation,
-  }: {
-    responseFailed?: boolean;
-    resolveToolPresentation?: PetrinautAiToolPresentationResolver;
-  } = {},
+  }: { resolveToolPresentation?: PetrinautAiToolPresentationResolver } = {},
 ): ToolRenderItem => {
-  const state = part.state ?? "input-available";
-  const toolName = getToolName(part);
-  const noResult =
-    responseFailed &&
-    (state === "input-streaming" || state === "input-available");
-  const defaultSummary: AiToolSummary =
-    state === "input-streaming"
-      ? {
-          title: isHashPetrinautToolName(toolName)
-            ? hashPetrinautToolTitle(toolName)
-            : toolName,
-        }
-      : getToolSummaryFromPart(part);
-  const notApplied = isNotAppliedResult(part);
-  const errorText =
-    state === "output-error" && typeof part.errorText === "string"
-      ? part.errorText
-      : undefined;
+  const { toolName, args: input, result } = call;
+  const state = callStateOf(call);
+  const { errored, output, noResult, cancelled } = state;
+  const defaultSummary: AiToolSummary = state.inputStreaming
+    ? {
+        title: isHashPetrinautToolName(toolName)
+          ? hashPetrinautToolTitle(toolName)
+          : toolName,
+      }
+    : summaryOf(toolName, input, output);
+  const notApplied = isNotAppliedResult(output);
+  const errorText = errored && typeof result === "string" ? result : undefined;
   const presentation = resolveToolPresentation?.({
     toolName,
-    state:
-      state === "output-error"
-        ? "error"
-        : state === "output-available"
-          ? "success"
-          : "pending",
-    input: part.input,
-    output: part.output,
+    state: errored ? "error" : output !== undefined ? "success" : "pending",
+    input,
+    output,
     error: errorText,
   });
   const summary = presentation
     ? {
         ...defaultSummary,
         title: presentation.title,
-        detail:
-          state === "output-error"
-            ? (errorText ?? presentation.detail ?? defaultSummary.detail)
-            : (presentation.detail ??
-              (presentation.items === undefined
-                ? defaultSummary.detail
-                : undefined)),
+        detail: errored
+          ? (errorText ?? presentation.detail ?? defaultSummary.detail)
+          : (presentation.detail ??
+            (presentation.items === undefined
+              ? defaultSummary.detail
+              : undefined)),
         items:
           presentation.items === undefined
             ? defaultSummary.items
@@ -425,38 +426,34 @@ export const toToolRenderItem = (
       }
     : defaultSummary;
 
-  const id = part.toolCallId ?? toolName;
-
   return {
-    id,
-    state,
-    input: part.input,
-    output: part.output,
     summary,
     hasConfiguredTitle: presentation !== undefined,
     tone: noResult
       ? "neutral"
       : (presentation?.tone ??
         getToolTone({
-          state,
+          errored,
           summary,
           toolName: presentedToolName(toolName),
           notApplied,
         })),
-    toolName,
-    notApplied,
+    inProgress: state.inProgress,
     noResult,
-    stateLabel: noResult
-      ? failedResponseToolStateLabel
-      : presentation !== undefined
-        ? ""
-        : state === "input-streaming"
-          ? defaultPetrinautAiToolStateLabels.inputStreaming
-          : state === "input-available"
-            ? defaultPetrinautAiToolStateLabels.inputAvailable
-            : state === "output-error"
-              ? defaultPetrinautAiToolStateLabels.outputError
-              : defaultPetrinautAiToolStateLabels.outputAvailable,
+    cancelled,
+    errored,
+    succeeded: output !== undefined,
+    stateLabel: cancelled
+      ? toolStateLabels.cancelled
+      : noResult
+        ? state.responseFailed
+          ? toolStateLabels.failedResponse
+          : toolStateLabels.noResult
+        : presentation !== undefined || !state.inProgress
+          ? ""
+          : state.inputStreaming
+            ? toolStateLabels.inputStreaming
+            : toolStateLabels.running,
     errorText,
   };
 };

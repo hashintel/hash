@@ -5,23 +5,26 @@ import {
   hashProcessEditorId,
 } from "../../../../hash/petrinaut-tools";
 import { resolveBrunchToolPresentation } from "../../../tools/brunch-tool-presentation";
-import { toToolRenderItem, type RenderableToolPart } from "./tool-call-words";
+import { toToolRenderItem, type ToolCallFacts } from "./tool-call-words";
+
+/** A call whose input is still written, one running, or one with its result. */
+type Stage = "writing" | "running" | "done";
 
 const row = (
   toolName: string,
-  state: string,
-  input: unknown,
-  output?: unknown,
+  stage: Stage,
+  args: ToolCallFacts["args"],
+  result?: unknown,
 ) =>
   toToolRenderItem(
     {
-      type: "dynamic-tool",
       toolName,
       toolCallId: `${toolName}-call`,
-      state,
-      input,
-      output,
-    } as RenderableToolPart,
+      args,
+      result,
+      argsStatus: stage === "writing" ? "streaming" : "complete",
+      status: stage === "done" ? { type: "complete" } : { type: "running" },
+    },
     { resolveToolPresentation: resolveBrunchToolPresentation },
   );
 
@@ -41,12 +44,8 @@ const onEditor = <Input extends object>(input: Input) => ({
 
 describe("HASH's Petrinaut tool rows", () => {
   test("present a create as the canonical operation it runs", () => {
-    const hash = row(
-      "petrinaut_create_place",
-      "input-available",
-      onEditor(place),
-    );
-    const canonical = row("addPlace", "input-available", place);
+    const hash = row("petrinaut_create_place", "running", onEditor(place));
+    const canonical = row("addPlace", "running", place);
 
     expect(hash.summary).toEqual(canonical.summary);
     // No result yet, so it names the requested action, as the canonical row does.
@@ -56,11 +55,11 @@ describe("HASH's Petrinaut tool rows", () => {
 
   test("present a removal with the canonical removal's tone", () => {
     const input = { placeId: "queue", targetComponentId: null };
-    const hash = row("petrinaut_remove_place", "input-available", {
+    const hash = row("petrinaut_remove_place", "running", {
       ...input,
       editor_id: hashProcessEditorId,
     });
-    const canonical = row("removePlace", "input-available", input);
+    const canonical = row("removePlace", "running", input);
 
     expect(hash.summary).toEqual(canonical.summary);
     expect(hash.tone).toBe("danger");
@@ -69,7 +68,7 @@ describe("HASH's Petrinaut tool rows", () => {
   test("present a merged update as every canonical call it makes", () => {
     const hash = row(
       "petrinaut_update_place",
-      "input-available",
+      "running",
       onEditor({
         placeId: "queue",
         update: { name: "Line" },
@@ -77,12 +76,12 @@ describe("HASH's Petrinaut tool rows", () => {
         targetComponentId: null,
       }),
     );
-    const fields = row("updatePlace", "input-available", {
+    const fields = row("updatePlace", "running", {
       placeId: "queue",
       update: { name: "Line" },
       targetComponentId: null,
     });
-    const position = row("updatePlacePosition", "input-available", {
+    const position = row("updatePlacePosition", "running", {
       placeId: "queue",
       position: { x: 10, y: 20 },
       targetComponentId: null,
@@ -96,7 +95,7 @@ describe("HASH's Petrinaut tool rows", () => {
 
   test("keep the page's applied output once it settles", () => {
     expect(
-      row("petrinaut_create_place", "output-available", onEditor(place), {
+      row("petrinaut_create_place", "done", onEditor(place), {
         applied: true,
         title: "Added place Queue",
       }).summary.title,
@@ -106,7 +105,7 @@ describe("HASH's Petrinaut tool rows", () => {
   test("present a read as its canonical read, not as the net's title", () => {
     const read = row(
       "petrinaut_get_net",
-      "output-available",
+      "done",
       onEditor({ detail: "outline" }),
       { title: "Clinic", definition: {}, extensions: {} },
     );
@@ -116,11 +115,11 @@ describe("HASH's Petrinaut tool rows", () => {
   });
 
   test("name a streaming call by its operation, not its model-facing name", () => {
-    expect(
-      row("petrinaut_create_place", "input-streaming", {}).summary,
-    ).toEqual({ title: "Add place" });
+    expect(row("petrinaut_create_place", "writing", {}).summary).toEqual({
+      title: "Add place",
+    });
     // The website's agent keeps Petrinaut's names, and its streaming rows.
-    expect(row("addPlace", "input-streaming", {}).summary).toEqual({
+    expect(row("addPlace", "writing", {}).summary).toEqual({
       title: "addPlace",
     });
   });
@@ -129,11 +128,10 @@ describe("HASH's Petrinaut tool rows", () => {
     const request = onEditor({ name: "Peak load" });
 
     expect(
-      row("petrinaut_create_experiment", "input-available", request).summary
-        .title,
+      row("petrinaut_create_experiment", "running", request).summary.title,
     ).toBe("Running experiment Peak load");
     expect(
-      row("petrinaut_create_experiment", "output-available", request, {
+      row("petrinaut_create_experiment", "done", request, {
         status: "complete",
         experimentId: "experiment-1",
         name: "Peak load",
@@ -147,8 +145,8 @@ describe("HASH's Petrinaut tool rows", () => {
     "%s never presents under its model-facing name",
     (toolName) => {
       for (const [state, input] of [
-        ["input-streaming", {}],
-        ["input-available", onEditor({})],
+        ["writing", {}],
+        ["running", onEditor({})],
       ] as const) {
         const { title } = row(toolName, state, input).summary;
         expect(title).not.toMatch(/petrinaut_/iu);
@@ -167,8 +165,8 @@ describe("HASH's other tool rows", () => {
     ["ledger_query", "Read the Ledger"],
     ["ledger_query_basis", "Checked recorded basis"],
   ])("%s is titled %s", (toolName, title) => {
-    expect(
-      row(toolName, "output-available", {}, { status: "saved" }).summary.title,
-    ).toBe(title);
+    expect(row(toolName, "done", {}, { status: "saved" }).summary.title).toBe(
+      title,
+    );
   });
 });

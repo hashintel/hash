@@ -17,7 +17,7 @@ import {
 } from "../../testing/create-test-editor-api";
 import { ExperimentCard } from "./experiment-card";
 
-import type { ExperimentToolPart } from "./experiment-card";
+import type { ExperimentToolCall } from "./experiment-card";
 import type { PetrinautExperimentResult } from "@hashintel/petrinaut-core";
 import type { ExperimentRecord } from "@hashintel/petrinaut/react";
 
@@ -34,11 +34,10 @@ const render = (ui: ReactNode) => {
   return renderWithoutApi(ui, { wrapper: WithApi });
 };
 
-const part: ExperimentToolPart = {
-  type: "tool-createExperiment",
+const part: ExperimentToolCall = {
   toolCallId: "tool",
-  state: "input-available",
-  input: {
+  argsStatus: "complete",
+  args: {
     name: "Population",
     scenarioId: "scenario",
     scenarioParameterValues: {},
@@ -87,11 +86,7 @@ it("reports actual run progress and removes active indicators when finished", ()
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
     "5",
   );
-  view.rerender(
-    <ExperimentCard
-      part={{ ...part, state: "output-available", output: result }}
-    />,
-  );
+  view.rerender(<ExperimentCard part={{ ...part, result }} />);
   expect(card.getAttribute("aria-busy")).toBe("false");
   expect(card.getAttribute("data-pending")).toBe("false");
   expect(screen.queryByRole("progressbar")).toBeNull();
@@ -99,10 +94,10 @@ it("reports actual run progress and removes active indicators when finished", ()
 });
 
 it("keeps optimization identity while validating and after cancellation", () => {
-  const optimizationPart: ExperimentToolPart = {
+  const optimizationPart: ExperimentToolCall = {
     ...part,
-    input: {
-      ...part.input,
+    args: {
+      ...part.args,
       execution: {
         mode: "optimize",
         objectiveMetricId: "count",
@@ -137,8 +132,8 @@ it("shows a failed tool without a pending validation label or progress", () => {
     <ExperimentCard
       part={{
         ...part,
-        state: "output-error",
-        errorText: "The metric did not compile",
+        isError: true,
+        result: "The metric did not compile",
       }}
     />,
   );
@@ -210,7 +205,7 @@ it("opens only the matching record on explicit request, preferring the tool resu
   };
   const card = (
     <ExperimentCard
-      part={{ ...part, state: "output-available", output: result }}
+      part={{ ...part, result }}
       state={{
         active: true,
         result: { ...result, experimentId: "stale", status: "error" },

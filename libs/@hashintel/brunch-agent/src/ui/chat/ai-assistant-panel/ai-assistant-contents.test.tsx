@@ -4509,6 +4509,30 @@ describe("interactive ending", () => {
     expect(row.textContent).not.toContain("No result");
   });
 
+  test("interactive ending: a call without a result in a settled reply reads as no result, not in progress", async () => {
+    render(
+      <AiAssistantContents
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+        messages={[
+          {
+            id: "settled-response",
+            role: "assistant",
+            parts: [removeScenarioPart("input-available")],
+          },
+        ]}
+      />,
+    );
+    await expandWork();
+    const row = screen.getByRole("button", { name: /Remove scenario /u });
+    expect(row.getAttribute("aria-busy")).toBeNull();
+    expect(row.querySelector('[data-tool-status="pending"]')).toBeNull();
+    expect(row.querySelector('[data-tool-status="no-result"]')).not.toBeNull();
+    expect(row.textContent).not.toContain("Running…");
+    expect(row.textContent).toContain("No result");
+  });
+
   test("interactive ending: a call the failed response completed keeps its result", async () => {
     render(
       <AiAssistantContents

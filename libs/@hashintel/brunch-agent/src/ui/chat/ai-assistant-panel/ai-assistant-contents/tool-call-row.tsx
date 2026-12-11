@@ -16,7 +16,7 @@ import {
   toolSubItemStyle,
   toolTextStyle,
 } from "./tool-call-row-styles";
-import { toToolRenderItem, type RenderableToolPart } from "./tool-call-words";
+import { toToolRenderItem } from "./tool-call-words";
 
 import type { PetrinautAiToolPresentationResolver } from "../../petrinaut";
 import type { AiToolTarget } from "../tool-summaries";
@@ -102,23 +102,6 @@ const rowStatusLabels: Record<RowStatus, string> = {
 };
 
 /**
- * The AI SDK state a call's part stands in, read from assistant-ui's part:
- * whether it has failed or has a result, and else whether its input is
- * complete.
- */
-const sdkStateOf = (
-  part: Pick<ToolCallMessagePartProps, "isError" | "result">,
-  argsComplete: boolean,
-) =>
-  part.isError === true
-    ? "output-error"
-    : part.result !== undefined
-      ? "output-available"
-      : argsComplete
-        ? "input-available"
-        : "input-streaming";
-
-/**
  * A tool call without a UI of its own, in the domain's words: its title and
  * summary, a status dot, and on demand its arguments and result. Selecting
  * it selects the call's target in the editor, when it names one.
@@ -130,38 +113,23 @@ export const ToolCallRow = (
     ToolCallRowSettingsContext,
   );
   const { argsStatus } = useToolArgsStatus();
-  const { status, result, isError, toolCallId, toolName, args } = part;
-  const ended = status.type === "incomplete" && result === undefined;
-  const cancelled = ended && status.reason === "cancelled";
-  const state = sdkStateOf(part, argsStatus === "complete");
+  const { status, result, toolCallId, toolName, args } = part;
   const tool = toToolRenderItem(
-    {
-      type: "dynamic-tool",
-      toolName,
-      toolCallId,
-      state,
-      input: args,
-      output: isError === true ? undefined : result,
-      errorText: isError === true ? String(result) : undefined,
-    } as RenderableToolPart,
-    { responseFailed: ended && !cancelled, resolveToolPresentation },
+    { ...part, argsStatus },
+    { resolveToolPresentation },
   );
-  const inProgress =
-    (state === "input-streaming" || state === "input-available") &&
-    !tool.noResult &&
-    !cancelled;
+  const { cancelled, errored } = tool;
   const duration = useElapsedTime(status.type === "running");
-  const errored = state === "output-error";
   const rowStatus: RowStatus = cancelled
     ? "cancelled"
     : tool.noResult
       ? "no-result"
       : errored
         ? "error"
-        : state === "output-available"
+        : tool.succeeded
           ? "ok"
           : "pending";
-  const stateLabel = cancelled ? "Cancelled" : tool.stateLabel || undefined;
+  const stateLabel = tool.stateLabel || undefined;
   const { target, href, items = [] } = tool.summary;
   const title =
     errored && !tool.hasConfiguredTitle
@@ -175,7 +143,7 @@ export const ToolCallRow = (
           type="button"
           className={toolRowStyle({ tone: tool.tone })}
           data-tone={tool.tone}
-          aria-busy={inProgress || undefined}
+          aria-busy={tool.inProgress || undefined}
           onClick={() => {
             if (target) onSelectToolTarget?.(target);
           }}
