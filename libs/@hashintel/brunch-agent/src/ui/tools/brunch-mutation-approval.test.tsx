@@ -199,7 +199,6 @@ describe("Brunch destructive edit approval", () => {
       createBrunchMutationApprovalComponents(
         createBrunchMutationApprovalCoordinator(),
       ),
-      new Set(),
     ).map(({ toolName }) => toolName);
     expect(toolNames).toContain("deleteItemsByIds");
     expect(toolNames).toContain("removeArc");
@@ -690,7 +689,6 @@ describe("Brunch save approval card", () => {
       createBrunchMutationApprovalComponents(
         createBrunchMutationApprovalCoordinator(),
       ),
-      new Set(["delete-1"]),
     );
     const call = {
       toolName: "deleteItemsByIds",
@@ -709,12 +707,30 @@ describe("Brunch save approval card", () => {
     ).not.toBeUndefined();
   });
 
+  test("draws a call's card from the approval its part carries, whatever calls the coordinator holds", () => {
+    const tools = createBrunchMutationApprovalInteractiveTools(
+      createBrunchMutationApprovalComponents(
+        createBrunchMutationApprovalCoordinator(),
+      ),
+    );
+    expect(
+      getInteractiveTool(
+        {
+          toolName: "deleteItemsByIds",
+          toolCallId: "delete-1",
+          input: destructiveInput,
+          approval: awaitingApproval("deleteItemsByIds", "delete-1").approval,
+        },
+        tools,
+      ),
+    ).not.toBeUndefined();
+  });
+
   test("is offered only by a host that can save", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const names = (hostSave?: BrunchHostSave) =>
       createBrunchMutationApprovalInteractiveTools(
         createBrunchMutationApprovalComponents(coordinator, hostSave),
-        new Set(),
       ).map(({ toolName }) => toolName);
     expect(names()).not.toContain(brunchTools.appSaveNet);
     expect(

@@ -4347,11 +4347,13 @@ describe("interactive ending", () => {
     placement,
     messages,
     stopped,
+    status = "ready",
     onInteractiveToolSubmit = noop,
   }: {
     placement: "work" | "card";
     messages: PetrinautAiMessage[];
     stopped?: boolean;
+    status?: "ready" | "submitted";
     onInteractiveToolSubmit?: () => void;
   }) =>
     render(
@@ -4360,7 +4362,7 @@ describe("interactive ending", () => {
         onInteractiveToolSubmit={onInteractiveToolSubmit}
         onStop={noop}
         onSubmit={noop}
-        status="ready"
+        status={status}
         stopped={stopped}
         messages={messages}
       />,
@@ -4832,6 +4834,39 @@ describe("interactive ending", () => {
       expect(onInteractiveToolSubmit).not.toHaveBeenCalled();
     },
   );
+
+  test("interactive ending: an older reply's unanswered work decision reads as settled with no result, and doesn't hold a later send's Working…", async () => {
+    const onInteractiveToolSubmit = vi.fn();
+    renderDecision({
+      placement: "work",
+      status: "submitted",
+      onInteractiveToolSubmit,
+      messages: [
+        {
+          id: "asking",
+          role: "assistant",
+          parts: [decisionPart("input-available")],
+        },
+        {
+          id: "later-send",
+          role: "user",
+          parts: [{ type: "text", text: "Carry on without it." }],
+        },
+      ],
+    });
+    // The later send's reply hasn't started; the thread says it is working.
+    expect(screen.getAllByText("Working…")).toHaveLength(1);
+    expect(document.querySelector('[data-work-status="approval"]')).toBeNull();
+    expect(screen.queryByText("Waiting for your decision")).toBeNull();
+    await expandWork();
+    const row = screen.getByRole("button", { name: /decide/u });
+    expect(row.textContent).toContain("No result");
+    expect(row.getAttribute("aria-busy")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Answer decision" })).toBe(
+      null,
+    );
+    expect(onInteractiveToolSubmit).not.toHaveBeenCalled();
+  });
 
   test("interactive ending: a decision the failed response answered keeps its result", async () => {
     renderDecision({

@@ -42,7 +42,7 @@ import {
   ToolCallRowSettingsContext,
 } from "./ai-assistant-contents/tool-call-row";
 import { useAiAssistantEditorApi } from "./editor-api";
-import { getInteractiveTool } from "./interactive-tools/registry";
+import { awaitsPerson } from "./interactive-tools/registry";
 import { InteractiveToolsContext } from "./interactive-tools/toolkit";
 
 import type { PetrinautAiInputMode } from "../ai-assistant-composer-control";
@@ -304,18 +304,23 @@ export const AiAssistantContents = ({
   // Brunch's host tab (the Ledger) is for review: composing stays in Chat.
   const reviewingHostTab = showingHostTab;
   const transcriptLabel = getTranscriptLabel(primaryLabel, "text");
+  // Only the latest reply, which no user message follows, can wait on the
+  // person; a failed response's unanswered calls will not get a result.
+  const latestReply = messages.slice(
+    messages.findLastIndex((message) => message.role === "user") + 1,
+  );
   const awaitingDecision =
     !stopped &&
-    messages.some(
+    latestReply.some(
       (message) =>
-        // A failed response's unanswered calls will not get a result.
+        message.role === "assistant" &&
         message.metadata?.failed !== true &&
-        message.parts.some((part) => {
-          if (part.type !== "dynamic-tool" || part.state !== "input-available")
-            return false;
-          const tool = getInteractiveTool(part, interactiveTools);
-          return tool !== undefined && tool.placement !== "card";
-        }),
+        message.parts.some(
+          (part) =>
+            part.type === "dynamic-tool" &&
+            part.state === "input-available" &&
+            awaitsPerson(part, interactiveTools),
+        ),
     );
   const experimentRunning =
     hostExperimentRunning ||

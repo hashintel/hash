@@ -75,6 +75,19 @@ export const getInteractiveTool = (
     : undefined;
 };
 
+/**
+ * Whether a call waits on the person answering it in the chat: a work tool's
+ * decision, for a call the tool handles. A card prepares in place, so its call
+ * doesn't.
+ */
+export const awaitsPerson = (
+  call: InteractiveToolCall,
+  hostTools: readonly PetrinautAiInteractiveTool[],
+): boolean => {
+  const tool = getInteractiveTool(call, hostTools);
+  return tool !== undefined && tool.placement !== "card";
+};
+
 /** Resolve a dynamic call only when the host explicitly registered its name. */
 export const resolveDynamicInteractiveTool = (
   call: InteractiveToolCall,

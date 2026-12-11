@@ -22,7 +22,9 @@ export const InteractiveToolsContext =
 
 /**
  * A call of an interactive tool: its host's component while the call is one
- * the tool handles and the person can still answer, else the ordinary row.
+ * the tool handles and the person can still answer, else the ordinary row. A
+ * work tool's call left without a result in a settled reply can't be answered;
+ * a card's call prepares in place.
  */
 const InteractiveToolCall = (
   part: ToolCallMessagePartProps<Record<string, unknown>, unknown>,
@@ -32,13 +34,19 @@ const InteractiveToolCall = (
   const { toolName, toolCallId, args, result, status, isError } = part;
   const unanswerable =
     isError === true || (result === undefined && status.type === "incomplete");
-  const definition =
+  const found =
     argsStatus === "complete" && !unanswerable
       ? getInteractiveTool(
           { toolName, toolCallId, input: args, approval: part.approval },
           hostTools,
         )
       : undefined;
+  const definition =
+    found?.placement !== "card" &&
+    result === undefined &&
+    status.type === "complete"
+      ? undefined
+      : found;
   if (definition === undefined) {
     return <ToolCallRow {...part} />;
   }

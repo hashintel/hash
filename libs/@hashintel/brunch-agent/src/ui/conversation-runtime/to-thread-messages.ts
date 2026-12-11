@@ -35,13 +35,14 @@ export type ToThreadMessagesOptions = {
   readonly hiddenToolNames?: ReadonlySet<string>;
   /**
    * Whether a call with its input complete and no result waits on the person
-   * answering it in the host, as a card's decision does.
+   * answering it in the host, as a work tool's decision does. Only the
+   * conversation's latest reply asks this.
    */
-  readonly awaitsPerson?: (call: {
-    readonly toolName: string;
-    readonly toolCallId: string;
-    readonly input: unknown;
-  }) => boolean;
+  readonly awaitsPerson?: (
+    call: Required<Pick<ToolPart, "toolCallId" | "input">> & {
+      readonly toolName: string;
+    },
+  ) => boolean;
 };
 
 const noOptions: ToThreadMessagesOptions = {};
@@ -61,8 +62,8 @@ const awaitsPersonIn = (part: ToolPart, options: ToThreadMessagesOptions) =>
 /**
  * Whether a tool-call part waits on the person's answer, as assistant-ui's core
  * reads it: an approval with no decision and no resolution. The core accepts
- * an answer through a part only then, and a message requires action exactly
- * when one of its parts does.
+ * an answer through a part only then, and a message requires action when one
+ * of its parts does, unless it is still writing.
  */
 export const hasPendingApproval = ({
   approval,
@@ -127,12 +128,25 @@ const approvalOf = (
     : { id: part.toolCallId, approved: call.approved };
 };
 
+/** Whether a message's last part is text or reasoning still being written. */
+const isWriting = (message: ConversationAssistantMessage) => {
+  const last = message.parts.at(-1);
+  return (
+    (last?.type === "text" || last?.type === "reasoning") &&
+    last.state !== "done"
+  );
+};
+
 /**
- * A message that hasn't ended requires action while a call in it awaits an
- * approval from here or the person's answer in the host.
+ * A message requires action while a call in it has a pending approval, and
+ * the conversation's latest reply, which no user message follows, while a
+ * call in it awaits the person's answer in the host. A running message still
+ * writing text or reasoning stays running until it stops, since assistant-ui
+ * reads every text part of a message that requires action as complete.
  */
 const messageStatusOf = (
   message: ConversationAssistantMessage,
+  isLatestReply: boolean,
   calls: ConversationView["calls"],
   options: ToThreadMessagesOptions,
 ): MessageStatus => {
@@ -144,12 +158,14 @@ const messageStatusOf = (
         approval: approvalOf(message, part, calls[part.toolCallId]),
       }),
   );
-  const awaitsPerson = message.parts.some(
-    (part) => isToolUIPart(part) && awaitsPersonIn(part, options),
-  );
+  const awaitsPerson =
+    isLatestReply &&
+    message.parts.some(
+      (part) => isToolUIPart(part) && awaitsPersonIn(part, options),
+    );
   switch (status.type) {
     case "running":
-      return hasPending || awaitsPerson
+      return (hasPending || awaitsPerson) && !isWriting(message)
         ? { type: "requires-action", reason: "tool-calls" }
         : { type: "running" };
     case "complete":
@@ -360,6 +376,7 @@ const systemContentOf = (
 
 const toThreadMessage = (
   message: ConversationMessage,
+  isLatestReply: boolean,
   calls: ConversationView["calls"],
   options: ToThreadMessagesOptions,
 ): ThreadMessageLike => {
@@ -383,7 +400,7 @@ const toThreadMessage = (
       metadata: { custom },
     };
   }
-  const status = messageStatusOf(message, calls, options);
+  const status = messageStatusOf(message, isLatestReply, calls, options);
   if (message.status.type === "complete" && message.status.noReply) {
     custom.noReply = true;
   }
@@ -408,6 +425,8 @@ const cache = new WeakMap<
   ConversationMessage,
   {
     calls: readonly (ConversationCall | undefined)[];
+    /** Whether it was the latest reply, kept only when a call in it awaits the person. */
+    isLatestReply: boolean | undefined;
     options: ToThreadMessagesOptions;
     result: ThreadMessageLike;
   }
@@ -416,18 +435,24 @@ const cache = new WeakMap<
 /**
  * Brunch's view as assistant-ui's messages, every status set here, since the
  * runtime otherwise guesses one from `isRunning`. A message is converted again
- * only when it, one of its calls' entries or an option changes; keep each
- * option's identity stable.
+ * only when it, one of its calls' entries, whether it is the latest reply or
+ * an option changes; keep each option's identity stable.
  */
 export const toThreadMessages = (
   view: ConversationView,
   options: ToThreadMessagesOptions = noOptions,
-): ThreadMessageLike[] =>
-  view.messages.map((message) => {
+): ThreadMessageLike[] => {
+  const lastUser = view.messages.findLastIndex(
+    (message) => message.role === "user",
+  );
+  return view.messages.map((message, index) => {
+    const isLatestReply = index > lastUser;
     const callsOfMessage = callsOf(message, view.calls);
     const cached = cache.get(message);
     if (
       cached !== undefined &&
+      (cached.isLatestReply === undefined ||
+        cached.isLatestReply === isLatestReply) &&
       cached.options.hiddenToolNames === options.hiddenToolNames &&
       cached.options.awaitsPerson === options.awaitsPerson &&
       cached.calls.length === callsOfMessage.length &&
@@ -435,7 +460,18 @@ export const toThreadMessages = (
     ) {
       return cached.result;
     }
-    const result = toThreadMessage(message, view.calls, options);
-    cache.set(message, { calls: callsOfMessage, options, result });
+    const result = toThreadMessage(message, isLatestReply, view.calls, options);
+    const asksPerson =
+      message.role === "assistant" &&
+      message.parts.some(
+        (part) => isToolUIPart(part) && awaitsPersonIn(part, options),
+      );
+    cache.set(message, {
+      calls: callsOfMessage,
+      isLatestReply: asksPerson ? isLatestReply : undefined,
+      options,
+      result,
+    });
     return result;
   });
+};

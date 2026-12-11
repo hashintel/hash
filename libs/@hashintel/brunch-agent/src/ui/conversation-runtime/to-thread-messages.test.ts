@@ -324,24 +324,33 @@ describe("the positional rule", () => {
     });
   });
 
-  test("the last text part of a message that requires action is complete", () => {
-    const { content } = only(
-      viewOf(
-        [
-          assistant({ type: "running" }, [
-            toolPart,
-            { type: "text", text: "Approve?", state: "streaming" },
-          ]),
-        ],
-        {
-          t1: {
-            status: "awaiting-consent",
-            approval: { options: ["allow-once", "reject-once"] },
+  test("a running message whose last text is still written stays running while a call in it awaits consent, and requires action once the text is done", () => {
+    const approvalOf = (state: "streaming" | "done") =>
+      only(
+        viewOf(
+          [
+            assistant({ type: "running" }, [
+              toolPart,
+              { type: "text", text: "Approve?", state },
+            ]),
+          ],
+          {
+            t1: {
+              status: "awaiting-consent",
+              approval: { options: ["allow-once", "reject-once"] },
+            },
           },
-        },
-      ),
-    );
-    expect(content[1]).toMatchObject({ status: { type: "complete" } });
+        ),
+      );
+    const writing = approvalOf("streaming");
+    expect(writing.status).toEqual({ type: "running" });
+    expect(writing.content[1]).toMatchObject({ status: { type: "running" } });
+    const written = approvalOf("done");
+    expect(written.status).toEqual({
+      type: "requires-action",
+      reason: "tool-calls",
+    });
+    expect(written.content[1]).toMatchObject({ status: { type: "complete" } });
   });
 
   test("reasoning follows the same rule", () => {
@@ -871,6 +880,32 @@ describe("a call awaiting the person's answer in the host", () => {
         { awaitsPerson },
       )[0]?.status,
     ).toEqual({ type: "running" });
+  });
+
+  test("asks only of the latest reply: one a user message follows has ended", () => {
+    const later: ConversationUserMessage = {
+      id: "u2",
+      role: "user",
+      parts: [{ type: "text", text: "Carry on." }],
+    };
+    const [older] = toThreadMessages(
+      viewOf([assistant({ type: "complete" }, [decision]), later]),
+      { awaitsPerson },
+    );
+    expect(older?.status).toEqual({ type: "complete", reason: "stop" });
+  });
+
+  test("keeps a reply that is still writing its text running", () => {
+    const [reply] = toThreadMessages(
+      viewOf([
+        assistant({ type: "running" }, [
+          decision,
+          { type: "text", text: "While you dec", state: "streaming" },
+        ]),
+      ]),
+      { awaitsPerson },
+    );
+    expect(reply?.status).toEqual({ type: "running" });
   });
 });
 

@@ -556,12 +556,21 @@ test("a destructive edit waiting for approval settles when the conversation is r
     );
     const interactiveTools = () => currentAssistant().interactiveTools;
     await waitFor(() => expect(claimed).toHaveBeenCalled());
-    await waitFor(() => expect(interactiveTools()).not.toBe(initialTools));
-    const waitingTools = interactiveTools();
+    // The coordinator holding the call: clearing the conversation replaces it.
+    const pending = () =>
+      assistant.toolApprovals?.getPendingSnapshot().has("remove-1");
+    await waitFor(() => expect(pending()).toBe(true));
+    // The approval tools are built once per coordinator: a call starting to
+    // wait doesn't rebuild them.
+    expect(
+      interactiveTools()?.every(
+        (tool, index) => tool === initialTools?.[index],
+      ),
+    ).toBe(true);
     act(() => assistant.onClearMessages?.());
 
     await run;
-    expect(interactiveTools()).not.toBe(waitingTools);
+    await waitFor(() => expect(pending()).toBe(false));
     expect(execute).not.toHaveBeenCalled();
     expect(posted).toEqual([
       expect.objectContaining({

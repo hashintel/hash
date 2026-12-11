@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { brunchTools } from "@hashintel/brunch-agent";
 
 import { experimentCardEntries } from "./ai-assistant-contents/experiment-card";
-import { getInteractiveTool } from "./interactive-tools/registry";
+import { awaitsPerson } from "./interactive-tools/registry";
 import {
   useInteractiveToolkit,
   useInteractiveToolResults,
@@ -46,13 +46,20 @@ export const useBrunchThreadRuntime = ({
     () => new Set([brunchTools.offerAnswers, ...hiddenToolNames]),
     [hiddenToolNames],
   );
-  // A card prepares in place; only a work tool's decision asks the person.
-  const awaitsPerson = useMemo(
-    () => (call: { toolName: string; toolCallId: string; input: unknown }) => {
-      const tool = getInteractiveTool(call, interactiveTools);
-      return tool !== undefined && tool.placement !== "card";
-    },
+  const callAwaitsPerson = useMemo(
+    () =>
+      (
+        call: Parameters<
+          NonNullable<ConversationRuntimeProviderProps["awaitsPerson"]>
+        >[0],
+      ) =>
+        awaitsPerson(call, interactiveTools),
     [interactiveTools],
   );
-  return { toolkit, onAddToolResult, hiddenToolNames: hidden, awaitsPerson };
+  return {
+    toolkit,
+    onAddToolResult,
+    hiddenToolNames: hidden,
+    awaitsPerson: callAwaitsPerson,
+  };
 };

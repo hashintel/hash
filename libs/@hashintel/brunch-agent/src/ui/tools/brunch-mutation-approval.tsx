@@ -1,9 +1,4 @@
-import {
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ComponentType,
-} from "react";
+import { useMemo, useState, type ComponentType } from "react";
 
 import { brunchTools } from "@hashintel/brunch-agent";
 import { Button } from "@hashintel/ds-components";
@@ -667,10 +662,6 @@ export const createBrunchSaveApprovalWidget = (
   return Widget;
 };
 
-/**
- * Approval widgets for the calls in `pending`, a coordinator snapshot. Build
- * them from each new snapshot: a widget shows only while its call waits.
- */
 type ApprovalComponent = ComponentType<
   PetrinautAiInteractiveToolWidgetProps<unknown, unknown>
 >;
@@ -711,12 +702,11 @@ export const createBrunchMutationApprovalComponents = (
 });
 
 /**
- * Approval tools for the calls in `pending`, a coordinator snapshot. Build
- * them from each new snapshot: a widget shows only while its call waits.
+ * Approval tools whose cards draw a call while its part carries an approval,
+ * which the chat sets while the coordinator holds the call.
  */
 export const createBrunchMutationApprovalInteractiveTools = (
   components: BrunchMutationApprovalComponents,
-  pending: ReadonlySet<string>,
 ): readonly PetrinautAiInteractiveTool[] => {
   const saveComponent = components[saveToolName];
   return [
@@ -734,8 +724,7 @@ export const createBrunchMutationApprovalInteractiveTools = (
               // A call draws its card only while its part carries the
               // approval; earlier rows of the same tool, and a call with no
               // approval on its part, keep their normal presentation.
-              shouldHandle: ({ toolCallId, approval }) =>
-                approval !== undefined && pending.has(toolCallId),
+              shouldHandle: ({ approval }) => approval !== undefined,
               component,
             }),
           ];
@@ -747,34 +736,22 @@ export const createBrunchMutationApprovalInteractiveTools = (
             toolName: saveToolName,
             inputParser: saveInputParser,
             outputParser: passthrough,
-            shouldHandle: ({ toolCallId, approval }) =>
-              approval !== undefined && pending.has(toolCallId),
+            shouldHandle: ({ approval }) => approval !== undefined,
             component: saveComponent,
           }),
         ]),
   ];
 };
 
-/**
- * The approval tools for `coordinator`, rebuilt from each pending snapshot. A
- * call that starts waiting while nothing else re-renders the transcript, such
- * as the second removal of a step after the first was allowed, still shows.
- */
+/** The approval tools for `coordinator`, built once for it and `hostSave`. */
 export const useBrunchMutationApprovalTools = (
   coordinator: BrunchMutationApprovalCoordinator,
   hostSave?: BrunchHostSave,
-): readonly PetrinautAiInteractiveTool[] => {
-  const pending = useSyncExternalStore(
-    coordinator.subscribe,
-    coordinator.getPendingSnapshot,
-    coordinator.getPendingSnapshot,
-  );
-  const components = useMemo(
-    () => createBrunchMutationApprovalComponents(coordinator, hostSave),
+): readonly PetrinautAiInteractiveTool[] =>
+  useMemo(
+    () =>
+      createBrunchMutationApprovalInteractiveTools(
+        createBrunchMutationApprovalComponents(coordinator, hostSave),
+      ),
     [coordinator, hostSave],
   );
-  return useMemo(
-    () => createBrunchMutationApprovalInteractiveTools(components, pending),
-    [components, pending],
-  );
-};

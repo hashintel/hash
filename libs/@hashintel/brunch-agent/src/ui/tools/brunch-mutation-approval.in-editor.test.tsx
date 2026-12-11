@@ -182,7 +182,6 @@ const openPendingApproval = async (plugins: readonly PetrinautPlugin[]) => {
   const aiAssistant: PetrinautAiAssistant = {
     interactiveTools: createBrunchMutationApprovalInteractiveTools(
       createBrunchMutationApprovalComponents(coordinator),
-      coordinator.getPendingSnapshot(),
     ),
     toolApprovals: toolApprovalsOf(coordinator),
     inBandBrowserTools: inBandToolsFor([removal]),
