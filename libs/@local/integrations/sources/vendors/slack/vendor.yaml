@@ -33,6 +33,9 @@ description:
 # The list of user groups returns the members of a group only when it is asked for them, and the
 # disabled groups only when it is asked for those. The members of a group are in
 # `user_group_users`.
+#
+# `history.py` reads the messages of each channel that the bot is a member of, from the position
+# it keeps for that channel. A message has no id: its key is its channel and its time.
 tables:
   channels:
     path: /conversations.list
@@ -43,6 +46,12 @@ tables:
     params: { include_users: "true", include_disabled: "true" }
   user_group_users:
     link: { table: user_groups, array: users, left: user_group_id, right: user_id, to: users }
+  messages:
+    python: history.messages
+    parent: { table: channels }
+    from_parent: { channel_id: id }
+    item: message
+    key: [channel_id, ts]
 
 # Tables that are defined above and are not collected.
 skip: []
@@ -54,6 +63,11 @@ references:
   - table: channels
     label: creator
     columns: [creator]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: messages
+    label: user
+    columns: [user]
     referenced_table: users
     referenced_columns: [id]
   - table: user_groups

@@ -3,9 +3,9 @@ name: slack
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:b3a34d2ab633ca715094b9f21a7c5c6d9f68fc17416a3d9de6af8d21efa587b5
-  description.json: sha256:e94c58136839446c18c7dad54f5673d5c9fc04076ff55a8a80704c5284ada8d4
-  inventory.json: sha256:fec770c6e0e7419f0c59cbad0a75addf89ee07576089b58d1d66cbe2d4a4131b
+  vendor.yaml: sha256:0041580f8cc38bcf8dd1cd5db94b61b60bbd7be2548c961867cce02172b88854
+  description.json: sha256:aa83958556332ca2b1967c2ad6f61c0e4a43edfdb5b195bee11782f66ce03e9f
+  inventory.json: sha256:068c8e6feff94f583e16121fd7e9f6defb5898e11181af32ba29c2d0c3a437d4
 client:
   base_url: https://slack.com/api
   auth:
@@ -420,6 +420,146 @@ resources:
       - label: user
         columns:
           - user_id
+        referenced_table: users
+        referenced_columns:
+          - id
+  - name: messages
+    x-origin: message
+    primary_key:
+      - channel_id
+      - ts
+    x-python: history.messages
+    x-parent-table: channels
+    include_from_parent:
+      - id
+    columns:
+      channel_id:
+        data_type: text
+        nullable: false
+        x-origin: conversation.id
+        x-parent: id
+      agent_session:
+        data_type: json
+        x-origin: message.agent_session
+      app_id:
+        data_type: text
+        x-origin: message.app_id
+      assistant_app_thread:
+        data_type: json
+        x-origin: message.assistant_app_thread
+      attachments:
+        data_type: json
+        x-origin: message.attachments
+      blocks:
+        data_type: json
+        x-origin: message.blocks
+      bot_id:
+        data_type: text
+        x-origin: message.bot_id
+      bot_profile_id:
+        data_type: text
+        x-origin: message.bot_profile.id
+      client_msg_id:
+        data_type: text
+        x-origin: message.client_msg_id
+      display_as_bot:
+        data_type: bool
+        x-origin: message.display_as_bot
+      edited:
+        data_type: json
+        x-origin: message.edited
+      files:
+        data_type: json
+        x-origin: message.files
+      hidden:
+        data_type: bool
+        x-origin: message.hidden
+      icons:
+        data_type: json
+        x-origin: message.icons
+      inviter:
+        data_type: text
+        x-origin: message.inviter
+      is_locked:
+        data_type: bool
+        x-origin: message.is_locked
+      language:
+        data_type: json
+        x-origin: message.language
+      latest_reply:
+        data_type: text
+        x-origin: message.latest_reply
+      metadata:
+        data_type: json
+        x-origin: message.metadata
+      parent_user_id:
+        data_type: text
+        x-origin: message.parent_user_id
+      purpose:
+        data_type: text
+        x-origin: message.purpose
+      reactions:
+        data_type: json
+        x-origin: message.reactions
+      reply_count:
+        data_type: bigint
+        x-origin: message.reply_count
+      reply_users:
+        data_type: json
+        x-origin: message.reply_users
+      reply_users_count:
+        data_type: bigint
+        x-origin: message.reply_users_count
+      root:
+        data_type: json
+        x-origin: message.root
+      subscribed:
+        data_type: bool
+        x-origin: message.subscribed
+      subtype:
+        data_type: text
+        x-origin: message.subtype
+      team:
+        data_type: text
+        x-origin: message.team
+      text:
+        data_type: text
+        x-origin: message.text
+      thread_ts:
+        data_type: text
+        x-origin: message.thread_ts
+      topic:
+        data_type: text
+        x-origin: message.topic
+      ts:
+        data_type: text
+        nullable: false
+        x-origin: message.ts
+      type:
+        data_type: text
+        x-origin: message.type
+      upload:
+        data_type: bool
+        x-origin: message.upload
+      user:
+        data_type: text
+        x-origin: message.user
+      username:
+        data_type: text
+        x-origin: message.username
+      x_files:
+        data_type: json
+        x-origin: message.x_files
+    x-references:
+      - label: channel
+        columns:
+          - channel_id
+        referenced_table: channels
+        referenced_columns:
+          - id
+      - label: user
+        columns:
+          - user
         referenced_table: users
         referenced_columns:
           - id

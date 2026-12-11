@@ -1,4 +1,9 @@
 {
+  "/conversations.history": {
+    "item": "message",
+    "changes": "none",
+    "selector": "messages"
+  },
   "/conversations.list": {
     "item": "conversation",
     "changes": "none",

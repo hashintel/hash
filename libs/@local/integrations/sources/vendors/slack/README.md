@@ -1,21 +1,22 @@
 # Slack
 
-Collects the public channels, the users and the user groups of one Slack workspace over Slack's Web API. It does not collect messages yet.
+Collects the public channels, the users and the user groups of one Slack workspace over Slack's Web API, and the messages of the channels that the bot is a member of. It does not collect the replies of a thread yet.
 
 Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
-This describes `source.v1.yaml`: 4 tables, 109 columns and 6 references. It has run against one Slack developer sandbox: 9 channels and 10 users, in 3 requests. The sandbox has no user group, so `user_groups` and `user_group_users` got no rows.
+This describes `source.v1.yaml`: 5 tables, 147 columns and 8 references. It has run against one Slack developer sandbox: 9 channels, 10 users and the 81 messages of 4 channels, in 7 requests. The sandbox has no user group, so `user_groups` and `user_group_users` got no rows.
 
-| Table              | Read from                           | Key                        | Refers to          |
-| ------------------ | ----------------------------------- | -------------------------- | ------------------ |
-| `channels`         | the method `conversations.list`     | `id`                       | users              |
-| `users`            | the method `users.list`             | `id`                       |                    |
-| `user_groups`      | the method `usergroups.list`        | `id`                       | users              |
-| `user_group_users` | one row per user id of a user group | `user_group_id`, `user_id` | user groups, users |
+| Table              | Read from                                                             | Key                        | Refers to          |
+| ------------------ | --------------------------------------------------------------------- | -------------------------- | ------------------ |
+| `channels`         | the method `conversations.list`                                       | `id`                       | users              |
+| `users`            | the method `users.list`                                               | `id`                       |                    |
+| `user_groups`      | the method `usergroups.list`                                          | `id`                       | users              |
+| `user_group_users` | one row per user id of a user group                                   | `user_group_id`, `user_id` | user groups, users |
+| `messages`         | the method `conversations.history`, once per channel, by `history.py` | `channel_id`, `ts`         | channels, users    |
 
 ## Where the columns come from
 
-Slack publishes no description of its API in one file, so `describe.py` builds one. It is the second file of this folder that a person wrote, beside `vendor.yaml`. For each method that `vendor.yaml` names as a table it reads two files that Slack publishes:
+Slack publishes no description of its API in one file, so `describe.py` builds one. A person wrote it, as `vendor.yaml` and `history.py`. For each method that `vendor.yaml` names as a table, and for the method that `history.py` reads, it reads two files that Slack publishes:
 
 | File                                                  | Gives                                                                                  |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -28,6 +29,35 @@ Slack publishes no description of its API in one file, so `describe.py` builds o
 - **A change at Slack is found as for every vendor.** `check --live` builds the description again from what Slack publishes now. Slack's SDK records a new field of an answer within days.
 - **A field that leaves the recorded answer is a hint.** The recording can change without the API changing.
 
+## Messages, and what the first and the second version find
+
+Slack cannot be asked what changed. `history.py` keeps a position for each channel in dlt's state: the time of the newest message that was read.
+
+| A collection reads, per channel | When                                   |
+| ------------------------------- | -------------------------------------- |
+| Nothing                         | The bot is not a member of the channel |
+| The whole history               | The channel has no position yet        |
+| What is newer than the position | Always, from the second collection on  |
+| The last 30 days again          | Always, from the second collection on  |
+
+- **The position finds new messages.** It is kept per channel, so a channel that the bot joins later is read from its start.
+- **The 30 days find what happened to a message that is already held.** A reply to a message is not in the channel's history. It only shows on the message, as its count of replies and the time of its latest reply. An edit and a reaction show on the message too, and a deleted message is no longer returned.
+- **A row that is read again replaces the row that is held.**
+- **A request that Slack refuses fails the collection.** This holds for the requests of `history.py`.
+
+What each version finds:
+
+|                                                   | Version 1: collecting on a schedule | Version 2: with Slack's Events API                   |
+| ------------------------------------------------- | ----------------------------------- | ---------------------------------------------------- |
+| A new message                                     | The position of its channel         | The position, as before                              |
+| A reply, an edit, a reaction, a deletion: 30 days | The 30 days that are read again     | An event, as it happens                              |
+| The same on a message that is older               | Not found                           | An event, as it happens                              |
+| The 30 days that are read again                   | On every collection                 | A few days, or less often, to repair what was missed |
+
+- **The second version keeps the position.** It is still how a first collection, a new channel and a gap are read.
+- **The second version keeps a short time that is read again.** Slack sends an event again for a day at most and cannot be asked for past events, so an event that was missed is found by reading again.
+- **The 30 days is one number in `history.py`.** With 0 nothing is read again.
+
 ## Running against a workspace
 
 The token is the bot token of an app that is installed in the workspace. It starts with `xoxb-`.
@@ -36,7 +66,8 @@ The token is the bot token of an app that is installed in the workspace. It star
 SLACK_TOKEN=... uv run sources.py run slack --secret-from SLACK_TOKEN
 ```
 
-- **The app needs three scopes** for these tables: `channels:read`, `users:read` and `usergroups:read`.
+- **The app needs four scopes** for these tables: `channels:read`, `channels:history`, `users:read` and `usergroups:read`.
+- **The bot reads the messages of a channel only as its member.** `/invite` adds it to a channel.
 - **A scope that is added later is not on the token** until the app is installed again.
 - **`auth.test` says which scopes a token has,** in the header `x-oauth-scopes` of its answer.
 
@@ -44,9 +75,11 @@ SLACK_TOKEN=... uv run sources.py run slack --secret-from SLACK_TOKEN
 
 - **Every field of the real answers is declared, with the declared type.** The sandbox returned 31 of the 54 fields of a channel, 21 of the 27 of a user and 30 of the 36 of a profile, and no other.
 - **One field was null,** a channel's `parent_conversation`. The recorded answer never shows a null.
-- **The reference from a channel to its creator found its user** for all 9 channels.
+- **The reference from a channel to its creator found its user** for all 9 channels. The references from a message to its channel and to its user found their rows for all 81 messages.
+- **The 81 messages are those of the 4 channels the bot is in,** read in 4 requests. A message came with 18 of the 37 fields that are declared, and no other.
+- **Each of the 4 channels has its position,** the time of its newest message.
 - **The list of user groups takes the page size,** which its description does not name.
-- **The second collection reads everything again,** in the same 3 requests.
+- **The second collection reads the three lists again, and 60 of the 81 messages:** those of the last 30 days. The 21 older ones are not read again.
 - **Each table collected alone gives the rows of the whole.**
 
 Not tested yet:
@@ -55,7 +88,12 @@ Not tested yet:
 
 ## Limits
 
-- **A refused list looks like an empty one.** Slack answers a request it refuses with the status 200 and `ok: false`, as for a token without the scope. The collection then stores no rows and reports no failure.
+- **A refused list looks like an empty one.** Slack answers a request it refuses with the status 200 and `ok: false`, as for a token without the scope. For the lists of channels, users and user groups the collection then stores no rows and reports no failure.
+- **The replies of a thread are not collected yet.** In the sandbox 13 messages have 34 replies, and none of them is in the history of a channel.
+- **What happens to a message that is older than 30 days is not found:** a reply, an edit, a reaction or its deletion.
+- **A deleted message is not removed.** It is a row that the last collection of its channel did not write again, within the 30 days.
+- **The first collection reads the whole history of a channel.** It cannot be given a date to start from.
+- **No direct messages,** and no channel that the bot is not a member of.
 - **On an Enterprise workspace only the id of `enterprise_user` is a column.** Every user of the sandbox has that object.
 
 - **Public channels only.** The list of channels returns the other kinds only when it is asked for them, and the token then needs the scopes for them.

@@ -13,7 +13,7 @@ Each vendor has a README that says what was written by hand and what is generate
 | Gmail        | REST    | The metadata of a mailbox, without the body of a message | [README](vendors/gmail/README.md)        | [tables.md](vendors/gmail/tables.md)        |
 | Google Drive | REST    | The Drive of an account, without what a file contains    | [README](vendors/google_drive/README.md) | [tables.md](vendors/google_drive/tables.md) |
 | Notion       | REST    | A workspace: its pages, their blocks and their comments  | [README](vendors/notion/README.md)       | [tables.md](vendors/notion/tables.md)       |
-| Slack        | REST    | A workspace: its public channels, users and user groups  | [README](vendors/slack/README.md)        | [tables.md](vendors/slack/tables.md)        |
+| Slack        | REST    | A workspace: channels, users, user groups and messages   | [README](vendors/slack/README.md)        | [tables.md](vendors/slack/tables.md)        |
 
 ## What it guarantees
 
@@ -59,7 +59,7 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 | 7. Tables    | script   | `uv run sources.py tables <name>`                | `tables.md`: the tables of the source file, for a person to read |
 | 8. Run       | script   | `uv run sources.py run <name> --secret-from VAR` | Two collections into a local DuckDB file, and checks of the data |
 
-- **`vendor.yaml` is the only file a person writes.** A vendor with something that no setting can describe also has one Python file: Gmail for its history of changes, Notion for the blocks below a page, Slack for its API description.
+- **`vendor.yaml` is the only file a person writes.** A vendor with something that no setting can describe also has Python of its own: Gmail for its history of changes, Notion for the blocks below a page, Slack for its API description and for the messages of a channel.
 - **Everything else in the folder is generated** and never edited by hand.
 - **Steps 2 to 7 need no key.** Step 8 calls the vendor's API with a real key and runs locally.
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.

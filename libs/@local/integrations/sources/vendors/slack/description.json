@@ -915,6 +915,1271 @@
             }
           }
         }
+      },
+      "message": {
+        "type": "object",
+        "properties": {
+          "agent_session": {
+            "type": "object",
+            "properties": {
+              "agent_bot_user_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "agent_statuses": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "date_status_processing_expire": {
+                "type": "integer"
+              },
+              "encoded_initiator_user_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "app_id": {
+            "type": "string"
+          },
+          "assistant_app_thread": {
+            "type": "object",
+            "properties": {
+              "first_user_thread_reply": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "title_blocks": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "app_id": {
+                  "type": "string"
+                },
+                "app_unfurl_url": {
+                  "type": "string"
+                },
+                "author_icon": {
+                  "type": "string"
+                },
+                "author_id": {
+                  "type": "string"
+                },
+                "author_link": {
+                  "type": "string"
+                },
+                "author_name": {
+                  "type": "string"
+                },
+                "author_subname": {
+                  "type": "string"
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "bot_id": {
+                  "type": "string"
+                },
+                "bot_team_id": {
+                  "type": "string"
+                },
+                "callback_id": {
+                  "type": "string"
+                },
+                "channel_id": {
+                  "type": "string"
+                },
+                "channel_name": {
+                  "type": "string"
+                },
+                "channel_team": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "fallback": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "filename": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "footer": {
+                  "type": "string"
+                },
+                "footer_icon": {
+                  "type": "string"
+                },
+                "from_url": {
+                  "type": "string"
+                },
+                "hide_border": {
+                  "type": "boolean"
+                },
+                "hide_color": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "image_bytes": {
+                  "type": "integer"
+                },
+                "image_height": {
+                  "type": "integer"
+                },
+                "image_url": {
+                  "type": "string"
+                },
+                "image_width": {
+                  "type": "integer"
+                },
+                "indent": {
+                  "type": "boolean"
+                },
+                "is_app_unfurl": {
+                  "type": "boolean"
+                },
+                "is_file_attachment": {
+                  "type": "boolean"
+                },
+                "is_msg_unfurl": {
+                  "type": "boolean"
+                },
+                "is_reply_unfurl": {
+                  "type": "boolean"
+                },
+                "is_thread_root_unfurl": {
+                  "type": "boolean"
+                },
+                "list": {
+                  "type": "object"
+                },
+                "list_record": {
+                  "type": "object"
+                },
+                "list_record_id": {
+                  "type": "string"
+                },
+                "list_records": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "list_schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "list_view": {
+                  "type": "object"
+                },
+                "list_view_id": {
+                  "type": "string"
+                },
+                "media_type": {
+                  "type": "string"
+                },
+                "message_blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "metadata": {
+                  "type": "object"
+                },
+                "mimetype": {
+                  "type": "string"
+                },
+                "mrkdwn_in": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "msg_subtype": {
+                  "type": "string"
+                },
+                "original_url": {
+                  "type": "string"
+                },
+                "pretext": {
+                  "type": "string"
+                },
+                "preview": {
+                  "type": "object"
+                },
+                "service_icon": {
+                  "type": "string"
+                },
+                "service_name": {
+                  "type": "string"
+                },
+                "service_url": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer"
+                },
+                "slack_file_id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "thumb_height": {
+                  "type": "integer"
+                },
+                "thumb_url": {
+                  "type": "string"
+                },
+                "thumb_width": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "title_link": {
+                  "type": "string"
+                },
+                "ts": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "video_html": {
+                  "type": "string"
+                },
+                "video_html_height": {
+                  "type": "number"
+                },
+                "video_html_width": {
+                  "type": "number"
+                },
+                "video_url": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "accessory": {
+                  "type": "object"
+                },
+                "alt_text": {
+                  "type": "string"
+                },
+                "api_decoration_available": {
+                  "type": "boolean"
+                },
+                "app_collaborators": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "app_id": {
+                  "type": "string"
+                },
+                "author_name": {
+                  "type": "string"
+                },
+                "block_id": {
+                  "type": "string"
+                },
+                "bot_user_id": {
+                  "type": "string"
+                },
+                "button_label": {
+                  "type": "string"
+                },
+                "call": {
+                  "type": "object"
+                },
+                "call_id": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "object"
+                },
+                "developer_trace_id": {
+                  "type": "string"
+                },
+                "dispatch_action": {
+                  "type": "boolean"
+                },
+                "element": {
+                  "type": "object"
+                },
+                "elements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "expand": {
+                  "type": "boolean"
+                },
+                "external_id": {
+                  "type": "string"
+                },
+                "fallback": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "file": {
+                  "type": "object"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "function_trigger_id": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "object"
+                },
+                "image_bytes": {
+                  "type": "integer"
+                },
+                "image_height": {
+                  "type": "integer"
+                },
+                "image_url": {
+                  "type": "string"
+                },
+                "image_width": {
+                  "type": "integer"
+                },
+                "is_animated": {
+                  "type": "boolean"
+                },
+                "is_workflow_app": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": "object"
+                },
+                "optional": {
+                  "type": "boolean"
+                },
+                "owning_team_id": {
+                  "type": "string"
+                },
+                "provider_icon_url": {
+                  "type": "string"
+                },
+                "provider_name": {
+                  "type": "string"
+                },
+                "sales_home_workflow_app_type": {
+                  "type": "integer"
+                },
+                "share_url": {
+                  "type": "string"
+                },
+                "slack_file": {
+                  "type": "object"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "object"
+                },
+                "thumbnail_url": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "object"
+                },
+                "title_url": {
+                  "type": "string"
+                },
+                "trigger_subtype": {
+                  "type": "string"
+                },
+                "trigger_type": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "video_url": {
+                  "type": "string"
+                },
+                "workflow_id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "bot_id": {
+            "type": "string"
+          },
+          "bot_profile": {
+            "type": "object",
+            "properties": {
+              "app_id": {
+                "type": "string"
+              },
+              "deleted": {
+                "type": "boolean"
+              },
+              "icons": {
+                "type": "object"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "team_id": {
+                "type": "string"
+              },
+              "updated": {
+                "type": "integer"
+              },
+              "user_id": {
+                "type": "string"
+              }
+            }
+          },
+          "client_msg_id": {
+            "type": "string"
+          },
+          "display_as_bot": {
+            "type": "boolean"
+          },
+          "edited": {
+            "type": "object",
+            "properties": {
+              "ts": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              }
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "access": {
+                  "type": "string"
+                },
+                "ai_skill_example_prompts": {
+                  "type": "array",
+                  "items": {}
+                },
+                "ai_skill_library_count": {
+                  "type": "integer"
+                },
+                "ai_skill_mcp_servers": {
+                  "type": "array",
+                  "items": {}
+                },
+                "ai_skill_share_link_count": {
+                  "type": "integer"
+                },
+                "ai_skill_usage_count": {
+                  "type": "integer"
+                },
+                "ai_summary": {
+                  "type": "object"
+                },
+                "alt_txt": {
+                  "type": "string"
+                },
+                "app_id": {
+                  "type": "string"
+                },
+                "app_name": {
+                  "type": "string"
+                },
+                "app_provides_file_work_objects": {
+                  "type": "boolean"
+                },
+                "bot_id": {
+                  "type": "string"
+                },
+                "can_toggle_canvas_lock": {
+                  "type": "boolean"
+                },
+                "canvas_agent_creator_id": {
+                  "type": "string"
+                },
+                "canvas_creator_id": {
+                  "type": "string"
+                },
+                "canvas_default_agent_id": {
+                  "type": "string"
+                },
+                "canvas_printing_enabled": {
+                  "type": "boolean"
+                },
+                "canvas_readtime": {
+                  "type": "number"
+                },
+                "canvas_template_mode": {
+                  "type": "string"
+                },
+                "cc": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "channel_actions_count": {
+                  "type": "integer"
+                },
+                "channel_actions_ts": {
+                  "type": "string"
+                },
+                "channels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "comments_count": {
+                  "type": "integer"
+                },
+                "converted_pdf": {
+                  "type": "string"
+                },
+                "created": {
+                  "type": "integer"
+                },
+                "deanimate": {
+                  "type": "string"
+                },
+                "deanimate_gif": {
+                  "type": "string"
+                },
+                "display_as_bot": {
+                  "type": "boolean"
+                },
+                "dm_mpdm_users_with_file_access": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "duration_ms": {
+                  "type": "integer"
+                },
+                "edit_link": {
+                  "type": "string"
+                },
+                "edit_timestamp": {
+                  "type": "integer"
+                },
+                "editable": {
+                  "type": "boolean"
+                },
+                "editor": {
+                  "type": "string"
+                },
+                "editors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "external_id": {
+                  "type": "string"
+                },
+                "external_type": {
+                  "type": "string"
+                },
+                "external_url": {
+                  "type": "string"
+                },
+                "favorites": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "file_access": {
+                  "type": "string"
+                },
+                "filetype": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "has_more": {
+                  "type": "boolean"
+                },
+                "has_more_shares": {
+                  "type": "boolean"
+                },
+                "has_rich_preview": {
+                  "type": "boolean"
+                },
+                "headers": {
+                  "type": "object"
+                },
+                "hls": {
+                  "type": "string"
+                },
+                "hls_embed": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "image_exif_rotation": {
+                  "type": "integer"
+                },
+                "ims": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "initial_comment": {
+                  "type": "object"
+                },
+                "inline_attachment_count": {
+                  "type": "integer"
+                },
+                "is_ai_suggested": {
+                  "type": "boolean"
+                },
+                "is_channel_space": {
+                  "type": "boolean"
+                },
+                "is_external": {
+                  "type": "boolean"
+                },
+                "is_modified_by_ai": {
+                  "type": "boolean"
+                },
+                "is_public": {
+                  "type": "boolean"
+                },
+                "is_restricted_sharing_enabled": {
+                  "type": "boolean"
+                },
+                "is_skill": {
+                  "type": "boolean"
+                },
+                "is_skill_admin_deactivated": {
+                  "type": "boolean"
+                },
+                "is_starred": {
+                  "type": "boolean"
+                },
+                "last_editor": {
+                  "type": "string"
+                },
+                "last_read": {
+                  "type": "integer"
+                },
+                "lines": {
+                  "type": "integer"
+                },
+                "lines_more": {
+                  "type": "integer"
+                },
+                "linked_channel_id": {
+                  "type": "string"
+                },
+                "list_csv_download_url": {
+                  "type": "string"
+                },
+                "list_limits": {
+                  "type": "object"
+                },
+                "list_metadata": {
+                  "type": "object"
+                },
+                "media_display_type": {
+                  "type": "string"
+                },
+                "media_progress": {
+                  "type": "object"
+                },
+                "mimetype": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "mp4": {
+                  "type": "string"
+                },
+                "mp4_low": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "non_owner_editable": {
+                  "type": "boolean"
+                },
+                "num_stars": {
+                  "type": "integer"
+                },
+                "org_or_workspace_access": {
+                  "type": "string"
+                },
+                "original_attachment_count": {
+                  "type": "integer"
+                },
+                "original_h": {
+                  "type": "string"
+                },
+                "original_w": {
+                  "type": "string"
+                },
+                "permalink": {
+                  "type": "string"
+                },
+                "permalink_public": {
+                  "type": "string"
+                },
+                "pinned_to": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "pjpeg": {
+                  "type": "string"
+                },
+                "plain_text": {
+                  "type": "string"
+                },
+                "pretty_type": {
+                  "type": "string"
+                },
+                "preview": {
+                  "type": "string"
+                },
+                "preview_highlight": {
+                  "type": "string"
+                },
+                "preview_is_truncated": {
+                  "type": "boolean"
+                },
+                "preview_plain_text": {
+                  "type": "string"
+                },
+                "private_channels_with_file_access_count": {
+                  "type": "integer"
+                },
+                "private_file_with_access_count": {
+                  "type": "integer"
+                },
+                "public_url_shared": {
+                  "type": "boolean"
+                },
+                "quip_thread_id": {
+                  "type": "string"
+                },
+                "reactions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "saved": {
+                  "type": "object"
+                },
+                "sent_to_self": {
+                  "type": "boolean"
+                },
+                "shares": {
+                  "type": "object"
+                },
+                "show_badge": {
+                  "type": "boolean"
+                },
+                "simplified_html": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer"
+                },
+                "skill_description": {
+                  "type": "string"
+                },
+                "skipped_shares": {
+                  "type": "boolean"
+                },
+                "source_team": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "subtype": {
+                  "type": "string"
+                },
+                "team_pref_version_history_enabled": {
+                  "type": "boolean"
+                },
+                "teams_shared_with": {
+                  "type": "array",
+                  "items": {}
+                },
+                "template_conversion_ts": {
+                  "type": "integer"
+                },
+                "template_description": {
+                  "type": "string"
+                },
+                "template_icon": {
+                  "type": "string"
+                },
+                "template_name": {
+                  "type": "string"
+                },
+                "template_title": {
+                  "type": "string"
+                },
+                "thumb_1024": {
+                  "type": "string"
+                },
+                "thumb_1024_gif": {
+                  "type": "string"
+                },
+                "thumb_1024_h": {
+                  "type": "string"
+                },
+                "thumb_1024_w": {
+                  "type": "string"
+                },
+                "thumb_160": {
+                  "type": "string"
+                },
+                "thumb_160_gif": {
+                  "type": "string"
+                },
+                "thumb_160_h": {
+                  "type": "string"
+                },
+                "thumb_160_w": {
+                  "type": "string"
+                },
+                "thumb_360": {
+                  "type": "string"
+                },
+                "thumb_360_gif": {
+                  "type": "string"
+                },
+                "thumb_360_h": {
+                  "type": "string"
+                },
+                "thumb_360_w": {
+                  "type": "string"
+                },
+                "thumb_480": {
+                  "type": "string"
+                },
+                "thumb_480_gif": {
+                  "type": "string"
+                },
+                "thumb_480_h": {
+                  "type": "string"
+                },
+                "thumb_480_w": {
+                  "type": "string"
+                },
+                "thumb_64": {
+                  "type": "string"
+                },
+                "thumb_64_gif": {
+                  "type": "string"
+                },
+                "thumb_64_h": {
+                  "type": "string"
+                },
+                "thumb_64_w": {
+                  "type": "string"
+                },
+                "thumb_720": {
+                  "type": "string"
+                },
+                "thumb_720_gif": {
+                  "type": "string"
+                },
+                "thumb_720_h": {
+                  "type": "string"
+                },
+                "thumb_720_w": {
+                  "type": "string"
+                },
+                "thumb_80": {
+                  "type": "string"
+                },
+                "thumb_800": {
+                  "type": "string"
+                },
+                "thumb_800_gif": {
+                  "type": "string"
+                },
+                "thumb_800_h": {
+                  "type": "string"
+                },
+                "thumb_800_w": {
+                  "type": "string"
+                },
+                "thumb_80_gif": {
+                  "type": "string"
+                },
+                "thumb_80_h": {
+                  "type": "string"
+                },
+                "thumb_80_w": {
+                  "type": "string"
+                },
+                "thumb_960": {
+                  "type": "string"
+                },
+                "thumb_960_gif": {
+                  "type": "string"
+                },
+                "thumb_960_h": {
+                  "type": "string"
+                },
+                "thumb_960_w": {
+                  "type": "string"
+                },
+                "thumb_gif": {
+                  "type": "string"
+                },
+                "thumb_pdf": {
+                  "type": "string"
+                },
+                "thumb_pdf_h": {
+                  "type": "string"
+                },
+                "thumb_pdf_w": {
+                  "type": "string"
+                },
+                "thumb_tiny": {
+                  "type": "string"
+                },
+                "thumb_video": {
+                  "type": "string"
+                },
+                "thumb_video_h": {
+                  "type": "integer"
+                },
+                "thumb_video_w": {
+                  "type": "integer"
+                },
+                "timestamp": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "title_blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "transcription": {
+                  "type": "object"
+                },
+                "update_notification": {
+                  "type": "integer"
+                },
+                "updated": {
+                  "type": "integer"
+                },
+                "url_private": {
+                  "type": "string"
+                },
+                "url_private_download": {
+                  "type": "string"
+                },
+                "url_static_preview": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                },
+                "user_team": {
+                  "type": "string"
+                },
+                "username": {
+                  "type": "string"
+                },
+                "vtt": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "icons": {
+            "type": "object",
+            "properties": {
+              "emoji": {
+                "type": "string"
+              },
+              "image_36": {
+                "type": "string"
+              },
+              "image_48": {
+                "type": "string"
+              },
+              "image_64": {
+                "type": "string"
+              },
+              "image_72": {
+                "type": "string"
+              }
+            }
+          },
+          "inviter": {
+            "type": "string"
+          },
+          "is_locked": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": "object",
+            "properties": {
+              "is_reliable": {
+                "type": "boolean"
+              },
+              "locale": {
+                "type": "string"
+              }
+            }
+          },
+          "latest_reply": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "event_payload": {
+                "type": "object"
+              },
+              "event_type": {
+                "type": "string"
+              }
+            }
+          },
+          "parent_user_id": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "users": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "reply_count": {
+            "type": "integer"
+          },
+          "reply_users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reply_users_count": {
+            "type": "integer"
+          },
+          "root": {
+            "type": "object",
+            "properties": {
+              "bot_id": {
+                "type": "string"
+              },
+              "icons": {
+                "type": "object"
+              },
+              "latest_reply": {
+                "type": "string"
+              },
+              "parent_user_id": {
+                "type": "string"
+              },
+              "reply_count": {
+                "type": "integer"
+              },
+              "reply_users": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reply_users_count": {
+                "type": "integer"
+              },
+              "subscribed": {
+                "type": "boolean"
+              },
+              "subtype": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "thread_ts": {
+                "type": "string"
+              },
+              "ts": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            }
+          },
+          "subscribed": {
+            "type": "boolean"
+          },
+          "subtype": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "upload": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "x_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
     }
   }

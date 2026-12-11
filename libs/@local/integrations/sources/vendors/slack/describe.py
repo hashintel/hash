@@ -26,6 +26,8 @@ TYPES = {str: "string", bool: "boolean", int: "integer", float: "number"}
 # object is opaque: the blocks of a message nest far deeper, and a column never reads there.
 DEEPEST = 2
 NOT_FOUND = 404
+# The methods that the Python of this folder reads, which no table names as its path.
+READ_BY_PYTHON = ("/conversations.history",)
 
 
 def published(address: str, method: str, what: str) -> dict[str, Json]:
@@ -53,7 +55,8 @@ def openapi(settings: dict[str, Json]) -> dict[str, Json]:
     """Return the description of the methods that `settings` names as tables, as an OpenAPI file."""
     paths: dict[str, Json] = {}
     schemas: dict[str, Json] = {}
-    for path in sorted({table["path"] for table in settings["tables"].values() if "path" in table}):
+    named = {table["path"] for table in settings["tables"].values() if "path" in table}
+    for path in sorted(named.union(READ_BY_PYTHON)):
         method = path.removeprefix("/")
         described = published(DESCRIBED, method, "description")
         recorded = published(RECORDED, method, "recorded answer")
