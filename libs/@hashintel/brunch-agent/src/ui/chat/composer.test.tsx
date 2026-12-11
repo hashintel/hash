@@ -224,30 +224,40 @@ describe("Composer", () => {
     },
   );
 
-  test("Send clicked with the mouse hands focus to the text field when the reply starts", () => {
-    const { set } = renderComposer();
-    type("Model arrivals");
-    const send = sendButton();
-    act(() => send.focus());
-    fireEvent.click(send, { detail: 1 });
-    expect(document.activeElement).toBe(send);
+  // jsdom keeps focus on a button that becomes disabled, where a browser
+  // drops it to the page, so these check focus as soon as Send is pressed,
+  // before the cleared text disables it.
+  test.each([
+    ["the keyboard", 0],
+    ["a click", 1],
+  ])(
+    "Send pressed with %s puts focus in the text field, and it stays there when the reply starts",
+    (_, detail) => {
+      const { source, set } = renderComposer();
+      type("Model arrivals");
+      const send = sendButton();
+      act(() => send.focus());
+      fireEvent.click(send, { detail });
+      expect(source.actions.send).toHaveBeenCalledOnce();
+      expect(textField().value).toBe("");
+      expect(document.activeElement).toBe(textField());
 
-    set(viewOf({ isRunning: true }));
-    expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
-    expect(document.activeElement).toBe(textField());
-  });
+      set(viewOf({ isRunning: true }));
+      expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+      expect(document.activeElement).toBe(textField());
+    },
+  );
 
-  test("a takeover's Send clicked with the mouse hands focus to the text field when the reply starts", () => {
+  test("a takeover's Send pressed puts focus in the text field, and it stays there when the reply starts", () => {
+    const onSubmit = vi.fn();
     const { set } = renderComposer(viewOf(), {
-      takeover: {
-        onSubmit: vi.fn(),
-        sendable: true,
-        submitLabel: "Send answers",
-      },
+      takeover: { onSubmit, sendable: true, submitLabel: "Send answers" },
     });
     const send = screen.getByRole("button", { name: "Send answers" });
     act(() => send.focus());
     fireEvent.click(send, { detail: 1 });
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(textField());
 
     set(viewOf({ isRunning: true }));
     expect(screen.queryByRole("button", { name: "Send answers" })).toBeNull();
