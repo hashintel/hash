@@ -78,7 +78,7 @@ const headerRowStyle = css({
   color: "neutral.s95",
   textStyle: "xxs",
   fontWeight: "semibold",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   lineHeight: "[1]",
   textTransform: "uppercase",
 });

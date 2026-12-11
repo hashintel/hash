@@ -30,7 +30,7 @@ const metricPickerLabelStyle = css({
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   flexShrink: 0,
   // On narrow panels, drop the label before the tabs start truncating.
   "@container bottom-panel-header (max-width: 860px)": {

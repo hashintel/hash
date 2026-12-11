@@ -99,9 +99,9 @@ const fonts = {
   },
 };
 
-/** `uppercase` is the tracking for text set in capitals. */
+/** `smallCaps` is the tracking for small text set in capitals. */
 const letterSpacings = {
-  uppercase: { value: "0.04em" },
+  smallCaps: { value: "0.04em" },
 };
 
 export const tokens = {

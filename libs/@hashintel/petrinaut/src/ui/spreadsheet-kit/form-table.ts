@@ -347,7 +347,7 @@ export const labelHeaderStyle = css({
   textAlign: "left",
   textStyle: "xxs",
   fontWeight: "medium",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   textTransform: "uppercase",
   color: "neutral.s80",
   whiteSpace: "nowrap",

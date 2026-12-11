@@ -69,7 +69,7 @@ const factStyle = css({
 const groupTitleStyle = css({
   textStyle: "xxs",
   fontWeight: "semibold",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   textTransform: "uppercase",
   color: "neutral.s105",
 });

@@ -28,7 +28,7 @@ export const headerTitleStyles = css({
   fontWeight: "medium",
   color: "neutral.s100",
   textTransform: "uppercase",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
 });
 
 export const headerActionsStyles = css({

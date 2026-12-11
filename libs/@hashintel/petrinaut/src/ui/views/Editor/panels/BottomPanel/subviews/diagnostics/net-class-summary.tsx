@@ -22,7 +22,7 @@ const gridStyle = css({
 const labelStyle = css({
   textStyle: "xxs",
   fontWeight: "medium",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   textTransform: "uppercase",
   color: "neutral.s90",
 });
