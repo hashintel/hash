@@ -83,18 +83,26 @@ SLACK_TOKEN=... uv run sources.py run slack --secret-from SLACK_TOKEN
 - **The second collection reads the three lists again, and 60 of the 81 messages:** those of the last 30 days. The 21 older ones are not read again, and no thread is, since none has a new reply.
 - **Each table collected alone gives the rows of the whole.**
 
+A later collection, after a person wrote in the sandbox:
+
+- **A reply in a thread, a reply that starts a thread and a new message were found,** and the two messages count their new reply.
+- **Only the three threads with a new reply were read again,** in 3 requests beside the 4 for the channels.
+- **A reply that was also sent to the channel is one row.** It is in the history of the channel and in its thread.
+- **A reply to a message that is older than 30 days was not found,** as the limits say. Slack holds it, and the message is still held with one reply fewer than it has.
+- **A message that was written and deleted between two collections left nothing.**
+- **An edit and a reaction on messages of the last 30 days were found** by the next collection, in the 4 requests for the channels. The edited message has its new text and is marked as edited.
+- **A deleted message stayed as a row, and no later collection wrote it again.** Of the messages of the last 30 days it was the only one that the latest collection did not write. That is how its deletion can be derived after collecting.
+
 Not tested yet:
 
 - **User groups.** The workspace needs a user group with members. Until then the three references of `user_groups` and the two of `user_group_users` are unproven.
-- **A thread that gets a reply after it was collected.** Nobody has written in the sandbox between two collections.
-- **A reply that was also sent to the channel.** It is in the history of the channel and in its thread, and is written once. The sandbox has none.
 
 ## Limits
 
 - **A refused list looks like an empty one.** Slack answers a request it refuses with the status 200 and `ok: false`, as for a token without the scope. For the lists of channels, users and user groups the collection then stores no rows and reports no failure.
 - **What happens to a reply is found only when its thread gets a new reply.** An edit of a reply, a reaction to it or its deletion does not show on the message, so the thread is not read again for it.
 - **What happens to a message that is older than 30 days is not found:** a reply to it, an edit, a reaction or its deletion.
-- **A deleted message is not removed.** It is a row that the last collection of its channel did not write again, within the 30 days.
+- **A deleted message is not removed.** It is a row that the last collection of its channel did not write again, within the 30 days. A reply is only written when its thread is read, so the deletion of a reply cannot be derived this way.
 - **The first collection reads the whole history of a channel.** It cannot be given a date to start from.
 - **No direct messages,** and no channel that the bot is not a member of.
 - **On an Enterprise workspace only the id of `enterprise_user` is a column.** Every user of the sandbox has that object.
