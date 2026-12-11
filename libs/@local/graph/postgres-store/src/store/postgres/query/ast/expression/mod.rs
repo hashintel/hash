@@ -1,13 +1,14 @@
 use core::{
     fmt::{self, Display, Formatter, Write as _},
     num::NonZero,
-    ops::ControlFlow,
+    ops::{ControlFlow, Try as _},
 };
 
 use hash_graph_store::filter::PathToken;
 
 use super::{
-    ColumnName, ColumnReference, ParameterIndex, TableReference, Visitor, VisitorMut, visit,
+    ColumnName, ColumnReference, Fold, ParameterIndex, TableReference, Visitor, VisitorMut,
+    fold::Absurd, visit,
 };
 use crate::store::postgres::query::{SelectStatement, Transpile, postgres_type::PostgresType};
 
@@ -49,6 +50,10 @@ pub enum Expression {
     Function(Function),
     Window(Box<Self>, WindowDefinition),
     Cast(Box<Self>, PostgresType),
+    /// Explicit PostgreSQL collation clause on a text expression.
+    ///
+    /// Transpiles to `(<expr> COLLATE "<collation>")`.
+    Collate(Box<Self>, &'static str),
     /// Composite field access - extracts a named field from a composite/row type value.
     ///
     /// Transpiles to `(<expr>)."field"` in PostgreSQL. This is the SQL standard mechanism
@@ -494,6 +499,72 @@ impl Expression {
         Self::Grouped(Box::new(self))
     }
 
+    /// Peels outer [`Expression::Grouped`] wrappers from this expression.
+    #[must_use]
+    pub const fn ungrouped(&self) -> &Self {
+        let mut current = self;
+
+        while let Self::Grouped(inner) = current {
+            current = inner;
+        }
+
+        current
+    }
+
+    /// Unwraps outer [`Expression::Grouped`] wrappers by value.
+    #[must_use]
+    pub fn into_ungrouped(mut self) -> Self {
+        while let Self::Grouped(inner) = self {
+            self = *inner;
+        }
+
+        self
+    }
+
+    /// Returns the boolean value when this expression is a [`Constant::Boolean`] literal,
+    /// ignoring outer [`Expression::Grouped`] wrappers.
+    #[must_use]
+    pub const fn boolean_constant(&self) -> Option<bool> {
+        if let &Self::Constant(Constant::Boolean(value)) = self.ungrouped() {
+            Some(value)
+        } else {
+            None
+        }
+    }
+
+    /// Reports whether this expression is a SQL [`Constant::Null`] literal, ignoring outer
+    /// [`Expression::Grouped`] and [`Expression::Cast`] wrappers.
+    #[must_use]
+    pub const fn is_null_constant(&self) -> bool {
+        let mut current = self;
+
+        loop {
+            match current {
+                Self::Grouped(inner) | Self::Cast(inner, _) => current = inner,
+                Self::Constant(Constant::Null) => return true,
+                Self::ColumnReference(_)
+                | Self::Parameter(_)
+                | Self::Constant(_)
+                | Self::Function(_)
+                | Self::Window(..)
+                | Self::Collate(..)
+                | Self::FieldAccess { .. }
+                | Self::ArrayElement { .. }
+                | Self::ArraySlice { .. }
+                | Self::Row(_)
+                | Self::Select(_)
+                | Self::Exists(_)
+                | Self::CaseWhen { .. }
+                | Self::Unary(_)
+                | Self::Binary(_)
+                | Self::Variadic(_)
+                | Self::StartsWith(..)
+                | Self::EndsWith(..)
+                | Self::ContainsSegment(..) => return false,
+            }
+        }
+    }
+
     #[must_use]
     pub fn coalesce(self, fallback: impl Into<Self>) -> Self {
         Self::Function(Function::Coalesce(
@@ -522,9 +593,49 @@ impl Expression {
         Self::Cast(Box::new(self), r#type)
     }
 
+    /// Attaches `collation` to this text expression.
+    ///
+    /// Transpiles to `(<self> COLLATE "<collation>")`.
+    #[must_use]
+    pub fn collate(self, collation: &'static str) -> Self {
+        Self::Collate(Box::new(self), collation)
+    }
+
+    /// Rounds this numeric or floating-point expression down with `floor(<self>)`.
+    #[must_use]
+    pub fn floor(self) -> Self {
+        Self::Function(Function::Floor(Box::new(self)))
+    }
+
+    /// Truncates this numeric or floating-point expression toward zero with `trunc(<self>)`.
+    #[must_use]
+    pub fn trunc(self) -> Self {
+        Self::Function(Function::Trunc(Box::new(self)))
+    }
+
+    /// Tests whether this text expression parses as `target_type`.
+    ///
+    /// Transpiles to `pg_input_is_valid(<self>, '<target_type>')`.
+    #[must_use]
+    pub fn pg_input_is_valid(self, target_type: PostgresType) -> Self {
+        Self::Function(Function::PgInputIsValid(Box::new(self), target_type))
+    }
+
     #[must_use]
     pub fn json_scalar(self) -> Self {
         Self::Function(Function::JsonScalar(Box::new(self)))
+    }
+
+    /// Reads the `jsonb` type name of this expression via `jsonb_typeof(<self>)`.
+    #[must_use]
+    pub fn json_typeof(self) -> Self {
+        Self::Function(Function::JsonTypeof(Box::new(self)))
+    }
+
+    /// Unquotes a scalar `jsonb` value as SQL `text` via `((<self>) #>> '{}'::text[])`.
+    #[must_use]
+    pub fn json_extract_text(self) -> Self {
+        Self::Function(Function::JsonExtractText(Box::new(self)))
     }
 
     /// Reads a timestamp as milliseconds since the Unix epoch.
@@ -622,6 +733,26 @@ impl Expression {
 
         ClosureVisitorMut { callback: visitor }.visit_expression(self)
     }
+
+    /// Transforms this expression tree by value using `folder`.
+    #[must_use]
+    pub fn fold<F>(self, folder: &mut F) -> Self
+    where
+        F: Fold<Residual: Absurd> + ?Sized,
+    {
+        match folder.fold_expression(self).branch() {
+            ControlFlow::Continue(value) => value,
+            ControlFlow::Break(value) => value.absurd(),
+        }
+    }
+
+    /// Transforms this expression tree fallibly by value using `folder`.
+    pub fn try_fold<F>(self, folder: &mut F) -> F::Output<Self>
+    where
+        F: Fold + ?Sized,
+    {
+        folder.fold_expression(self)
+    }
 }
 
 impl Transpile for Expression {
@@ -668,6 +799,21 @@ impl Transpile for Expression {
                 fmt.write_str("::")?;
                 cast_type.transpile(fmt)?;
                 fmt.write_char(')')
+            }
+            Self::Collate(expression, collation) => {
+                fmt.write_char('(')?;
+                expression.transpile(fmt)?;
+                fmt.write_str(" COLLATE \"")?;
+
+                for character in collation.chars() {
+                    if character == '"' {
+                        fmt.write_str("\"\"")?;
+                    } else {
+                        fmt.write_char(character)?;
+                    }
+                }
+
+                fmt.write_str("\")")
             }
             Self::Row(exprs) => {
                 fmt.write_str("ROW(")?;
@@ -763,7 +909,7 @@ mod tests {
     use super::*;
     use crate::store::postgres::query::{
         Alias, FromItem, Identifier, NonEmptyVec, OrderByClause, PostgresQueryPath as _,
-        SelectCompiler, SelectExpression, SimpleSelect, SortBy, SortDirection, Table,
+        SelectCompiler, SelectExpression, SimpleSelect, SortBy, SortDirection, Table, fold,
         test_helper::max_version_expression,
     };
 
@@ -1495,5 +1641,201 @@ mod tests {
             r#""data_types_0_1_0"."schema"->>'description' = "data_types_0_1_0"."schema"->>'title'"#,
             &[],
         );
+    }
+
+    #[test]
+    fn transpile_collate_and_functions() {
+        assert_eq!(
+            param!(1).collate("C").transpile_to_string(),
+            r#"($1 COLLATE "C")"#
+        );
+        assert_eq!(
+            param!(1).collate(r#"custom"name"#).transpile_to_string(),
+            r#"($1 COLLATE "custom""name")"#
+        );
+        assert_eq!(param!(1).floor().transpile_to_string(), "floor($1)");
+        assert_eq!(param!(1).trunc().transpile_to_string(), "trunc($1)");
+        assert_eq!(
+            param!(1)
+                .pg_input_is_valid(PostgresType::Uuid)
+                .transpile_to_string(),
+            "pg_input_is_valid($1, 'uuid')"
+        );
+        assert_eq!(
+            param!(1).json_typeof().transpile_to_string(),
+            "jsonb_typeof($1)"
+        );
+        assert_eq!(
+            param!(1).json_extract_text().transpile_to_string(),
+            "(($1) #>> '{}'::text[])"
+        );
+    }
+
+    #[test]
+    fn visit_collate_and_functions() {
+        use crate::store::postgres::query::{Visitor, VisitorMut};
+
+        struct ParameterCollector {
+            parameters: Vec<usize>,
+        }
+
+        impl<'ast> Visitor<'ast> for ParameterCollector {
+            type Result = Result<(), !>;
+
+            fn visit_parameter(&mut self, index: &'ast ParameterIndex) -> Self::Result {
+                self.parameters.push(index.as_usize());
+
+                Ok(())
+            }
+        }
+
+        struct ParameterOffset(usize);
+
+        impl VisitorMut for ParameterOffset {
+            type Result = Result<(), !>;
+
+            fn visit_parameter(&mut self, index: &mut ParameterIndex) -> Self::Result {
+                index.increment_by(self.0);
+
+                Ok(())
+            }
+        }
+
+        let mut expression = Expression::all(vec![
+            param!(1)
+                .collate("C")
+                .equal(Expression::Constant(Constant::Text("alpha"))),
+            param!(2).floor().equal(param!(3).trunc()),
+            param!(4).pg_input_is_valid(PostgresType::Numeric),
+        ]);
+
+        let mut collector = ParameterCollector {
+            parameters: Vec::new(),
+        };
+        let Ok(()) = collector.visit_expression(&expression);
+        assert_eq!(collector.parameters, [1, 2, 3, 4]);
+
+        let Ok(()) = ParameterOffset(10).visit_expression(&mut expression);
+        assert_eq!(
+            expression.transpile_to_string(),
+            "(($11 COLLATE \"C\") = 'alpha') AND (floor($12) = trunc($13)) AND \
+             (pg_input_is_valid($14, 'numeric'))"
+        );
+    }
+
+    #[test]
+    fn fold_infallible_and_fallible() {
+        struct ReplaceParametersWithConstants;
+
+        impl Fold for ReplaceParametersWithConstants {
+            type Output<T> = Result<T, !>;
+            type Residual = Result<!, !>;
+
+            fn fold_expression(&mut self, expression: Expression) -> Result<Expression, !> {
+                let Ok(expression) = fold::walk_expression(self, expression);
+
+                if let Expression::Parameter(index) = expression {
+                    let signed = i128::try_from(index.as_usize())
+                        .expect("parameter index should fit into `i128`");
+
+                    Ok(Expression::Constant(Constant::I128(-signed)))
+                } else {
+                    Ok(expression)
+                }
+            }
+        }
+
+        #[derive(Debug, PartialEq, Eq)]
+        struct ForbiddenParameter(ParameterIndex);
+
+        struct RejectParameterAbove {
+            maximum: ParameterIndex,
+        }
+
+        impl Fold for RejectParameterAbove {
+            type Output<T> = Result<T, ForbiddenParameter>;
+            type Residual = Result<!, ForbiddenParameter>;
+
+            fn fold_parameter(&mut self, index: ParameterIndex) -> Self::Output<ParameterIndex> {
+                if index > self.maximum {
+                    return Err(ForbiddenParameter(index));
+                }
+
+                Ok(index)
+            }
+        }
+
+        let source = Expression::ArraySlice {
+            expr: Box::new(param!(1)),
+            lower: Box::new(param!(2)),
+            upper: Box::new(param!(3)),
+        };
+
+        assert_eq!(
+            source.clone().try_fold(&mut RejectParameterAbove {
+                maximum: ParameterIndex::from_usize(nz!(3)),
+            }),
+            Ok(source.clone())
+        );
+        assert_eq!(
+            source.clone().try_fold(&mut RejectParameterAbove {
+                maximum: ParameterIndex::from_usize(nz!(2)),
+            }),
+            Err(ForbiddenParameter(ParameterIndex::from_usize(nz!(3))))
+        );
+        assert_eq!(
+            source
+                .fold(&mut ReplaceParametersWithConstants)
+                .transpile_to_string(),
+            "((-1))[(-2):(-3)]"
+        );
+    }
+
+    #[test]
+    fn ungrouped_and_constant_inspection() {
+        let parameter = param!(1);
+        let grouped_parameter = parameter.clone().grouped().grouped();
+
+        assert_eq!(grouped_parameter.ungrouped(), &parameter);
+        assert_eq!(grouped_parameter.into_ungrouped(), parameter);
+
+        assert_eq!(
+            Expression::Constant(Constant::Boolean(true))
+                .grouped()
+                .grouped()
+                .boolean_constant(),
+            Some(true)
+        );
+        assert_eq!(
+            Expression::Constant(Constant::Boolean(false))
+                .grouped()
+                .boolean_constant(),
+            Some(false)
+        );
+        assert_eq!(
+            Expression::Constant(Constant::Boolean(true))
+                .cast(PostgresType::Bool)
+                .boolean_constant(),
+            None
+        );
+        assert_eq!(parameter.boolean_constant(), None);
+
+        assert!(Expression::Constant(Constant::Null).is_null_constant());
+        assert!(
+            Expression::Constant(Constant::Null)
+                .grouped()
+                .cast(PostgresType::Text)
+                .grouped()
+                .cast(PostgresType::Uuid)
+                .grouped()
+                .is_null_constant()
+        );
+        assert!(!Expression::Constant(Constant::JsonNull).is_null_constant());
+        assert!(
+            !Expression::Constant(Constant::JsonNull)
+                .cast(PostgresType::JsonB)
+                .is_null_constant()
+        );
+        assert!(!parameter.cast(PostgresType::Text).is_null_constant());
     }
 }
