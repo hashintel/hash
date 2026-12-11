@@ -204,6 +204,54 @@ describe("Composer", () => {
     expect(sendButton()).not.toBeNull();
   });
 
+  test.each([
+    ["the keyboard", 0],
+    ["a click that leaves it focused", 1],
+  ])(
+    "Stop pressed with %s hands focus to the text field when the reply stops",
+    (_, detail) => {
+      const { set } = renderComposer(viewOf({ isRunning: true }));
+      const stop = stopButton();
+      if (stop === null) throw new Error("Stop isn't drawn.");
+      act(() => stop.focus());
+      fireEvent.click(stop, { detail });
+      set(viewOf({ isRunning: true, stopPending: true }));
+      expect(document.activeElement).toBe(stopButton());
+
+      set(viewOf());
+      expect(stopButton()).toBeNull();
+      expect(document.activeElement).toBe(textField());
+    },
+  );
+
+  test("a reply that ends by itself leaves focus outside the composer where it is", () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Canvas";
+    document.body.append(outside);
+    try {
+      const { set } = renderComposer(viewOf({ isRunning: true }));
+      act(() => outside.focus());
+      set(viewOf());
+      expect(stopButton()).toBeNull();
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
+  test("without a text field, focus on a Stop that goes away is left to the page", () => {
+    const { set } = renderComposer(viewOf({ isRunning: true }), {
+      textEntry: false,
+    });
+    const stop = stopButton();
+    if (stop === null) throw new Error("Stop isn't drawn.");
+    act(() => stop.focus());
+    fireEvent.click(stop);
+    set(viewOf());
+    expect(stopButton()).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   test("a host control's submit doesn't send the text", () => {
     const { source } = renderComposer(viewOf(), {
       // oxlint-disable-next-line react/button-has-type -- The missing type is the case under test.

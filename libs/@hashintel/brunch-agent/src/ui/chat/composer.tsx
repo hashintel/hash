@@ -5,14 +5,13 @@
  */
 
 import { AuiIf, ComposerPrimitive, useAuiState } from "@assistant-ui/react";
+import { type ReactNode, type RefObject, useCallback } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { useConversationExtras } from "../conversation-runtime";
 import { ComposerTextField } from "./composer/text-field";
-
-import type { ReactNode, RefObject } from "react";
 
 const actionGlyphStyle = css({
   display: "inline-flex",
@@ -115,11 +114,31 @@ const ActionGlyph = ({ glyph }: { glyph: "arrowUp" | "stopFilled" }) => (
   </span>
 );
 
-const StopButton = () => {
+/**
+ * Stop, while a reply runs. When it goes away holding focus, the text field
+ * takes focus, if there is one; focus anywhere else stays where it is.
+ */
+const StopButton = ({
+  inputRef,
+}: {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+}) => {
   const pending = useConversationExtras((extras) => extras.stopPending);
+  // React detaches the ref before it takes the button out of the document,
+  // so the cleanup still sees whether the button holds focus. The callback
+  // keeps its identity, so a re-render doesn't detach it.
+  const handOverFocus = useCallback(
+    (button: HTMLButtonElement | null) => () => {
+      if (button?.ownerDocument.activeElement === button) {
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    },
+    [inputRef],
+  );
   return (
     <ComposerPrimitive.Cancel asChild>
       <Button
+        ref={handOverFocus}
         aria-label="Stop AI response"
         aria-busy={pending || undefined}
         className={actionButtonStyle}
@@ -266,7 +285,7 @@ export const Composer = ({
                 state.thread.isRunning && state.composer.canCancel
               }
             >
-              <StopButton />
+              <StopButton inputRef={inputRef} />
             </AuiIf>
             {textEntry && (
               <AuiIf condition={(state) => !state.thread.isRunning}>
