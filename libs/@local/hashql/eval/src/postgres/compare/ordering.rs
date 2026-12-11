@@ -1,6 +1,6 @@
 use hash_graph_postgres_store::store::postgres::query::{BinaryOperator, Expression, PostgresType};
 
-use super::{OperandPlacement, binary, coerce_to, is_lossless_numeric_pair};
+use super::{OperandPlacement, binary, coerce_to, is_comparable, is_lossless_numeric_pair};
 use crate::postgres::coerce::{
     Bool, Coerce as _, JsonType, Numeric, Text, TimestampTz, Uuid, has_uuid_format, json_type_is,
     lift, null,
@@ -189,7 +189,12 @@ pub(crate) fn ordering(
     let right_type = right.info.r#type.to_postgres_type();
 
     match (left_type, right_type) {
-        (None, _) | (_, None) => binary(operator, left, right),
+        // Postgres has no comparison operators for these types.
+        (Some(left_type), Some(right_type))
+            if !is_comparable(&left_type) || !is_comparable(&right_type) =>
+        {
+            null(PostgresType::Bool)
+        }
 
         (Some(PostgresType::Text), Some(PostgresType::Text)) => {
             binary(operator, collate(left), collate(right))
@@ -255,6 +260,9 @@ pub(crate) fn ordering(
             }
         }
 
-        (Some(_), Some(_)) => null(PostgresType::Bool),
+        // After `lift`, an untyped operand is guaranteed to be `NULL`, and other remaining pairs
+        // have no ordering. Emit `NULL::bool` directly because Postgres cannot resolve an operator
+        // for untyped or incompatible operands.
+        (None, _) | (_, None) | (Some(_), Some(_)) => null(PostgresType::Bool),
     }
 }

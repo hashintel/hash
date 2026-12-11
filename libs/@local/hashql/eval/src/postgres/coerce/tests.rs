@@ -11,11 +11,10 @@ use super::{
 };
 
 fn parameter(r#type: ExpressionType, nullability: ExpressionNullability) -> Expression {
-    Expression::typed_parameter(
-        ParameterIndex::from_usize(NonZero::<usize>::MIN),
-        r#type,
-        nullability,
-    )
+    Expression {
+        kind: ExpressionKind::Parameter(ParameterIndex::from_usize(NonZero::<usize>::MIN)),
+        info: ExpressionInfo::new(r#type, nullability),
+    }
 }
 
 fn coerce<T>(expression: Expression) -> String

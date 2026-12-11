@@ -114,6 +114,19 @@ impl ExpressionType {
     /// Text without a known format.
     pub const TEXT: Self = Self::Text { format: None };
 
+    /// Wraps `element` in [`Self::Array`], flattening nested array types.
+    ///
+    /// Postgres array types do not encode dimensionality (`int4[][]` is identical to `int4[]`).
+    /// Passing an existing [`Self::Array`] returns it unchanged.
+    #[must_use]
+    pub fn array(element: Self) -> Self {
+        if matches!(element, Self::Array(_)) {
+            element
+        } else {
+            Self::Array(Box::new(element))
+        }
+    }
+
     /// Returns `true` for `int4`, `int8`, `float8` and `numeric`.
     #[must_use]
     pub const fn is_numeric(&self) -> bool {
@@ -184,7 +197,7 @@ impl ExpressionType {
 impl From<&PostgresType> for ExpressionType {
     fn from(postgres_type: &PostgresType) -> Self {
         match *postgres_type {
-            PostgresType::Array(ref element) => Self::Array(Box::new(Self::from(&**element))),
+            PostgresType::Array(ref element) => Self::array(Self::from(&**element)),
             PostgresType::Bool => Self::Bool,
             PostgresType::Int4 => Self::Int4,
             PostgresType::Int8 => Self::Int8,

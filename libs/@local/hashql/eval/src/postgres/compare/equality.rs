@@ -3,9 +3,9 @@ use hash_graph_postgres_store::store::postgres::query::{
     ExpressionNullability, ExpressionType, PostgresType,
 };
 
-use super::{OperandPlacement, binary, coerce_to, is_lossless_numeric_pair};
+use super::{OperandPlacement, binary, coerce_to, is_comparable, is_lossless_numeric_pair};
 use crate::postgres::coerce::{
-    Coerce as _, JsonType, Jsonb, Numeric, Uuid, has_uuid_format, json_type_is, lift,
+    Coerce as _, JsonType, Jsonb, Numeric, Uuid, has_uuid_format, json_type_is, lift, null,
 };
 
 const fn binary_operator(operator: EqualityOperator) -> BinaryOperator {
@@ -33,6 +33,31 @@ fn jsonb_equality_target(native: &Expression, native_type: PostgresType) -> Post
     }
 }
 
+/// Tests whether `operand` itself is `NULL`.
+///
+/// ```sql
+/// (<operand>) IS NULL
+///
+/// -- When `operand` is a `continuation` or a row:
+/// ((<operand>)::text) IS NULL
+/// ```
+///
+/// In SQL, `IS NULL` is also true for a non-null composite value whose fields are all `NULL`.
+/// Casting a composite value to `text` yields `NULL` only when the composite value itself is
+/// `NULL`.
+fn is_null(operand: Expression) -> Expression {
+    let operand = operand.grouped();
+
+    if matches!(
+        operand.info.r#type,
+        ExpressionType::Continuation | ExpressionType::Row(_)
+    ) {
+        operand.cast(PostgresType::Text).is_null()
+    } else {
+        operand.is_null()
+    }
+}
+
 /// Builds an `IS NULL` disjunction for the nullable operands, or `None` if all are non-null.
 ///
 /// ```sql
@@ -43,7 +68,7 @@ fn null_guard(operands: [&Expression; 2]) -> Option<Expression> {
         operands
             .into_iter()
             .filter(|operand| operand.info.nullability != ExpressionNullability::NonNull)
-            .map(|operand| operand.clone().grouped().is_null())
+            .map(|operand| is_null(operand.clone()))
             .collect(),
     )
 }
@@ -187,8 +212,9 @@ fn float_jsonb_equality(
 ///
 /// Operands of the same type compare directly, as do pairs of numeric types or `jsonb` values. When
 /// `jsonb` is compared with a native type, `jsonb` is coerced to that type. When `text` is compared
-/// with `uuid` or `timestamptz`, `text` is coerced to that type. Any other mismatched pair converts
-/// both operands to `jsonb` and compares their JSON representations.
+/// with `uuid` or `timestamptz`, `text` is coerced to that type. Any other mismatched pair, or any
+/// pair containing a type without Postgres comparison operators (`jsonpath` and `jsonpath[]`),
+/// converts both operands to `jsonb` and compares their JSON representations.
 ///
 /// If either operand is `NULL`, the result is `NULL`. If coercion fails on a non-`NULL` value, the
 /// operands compare unequal (`=` yields `FALSE` and `!=` yields `TRUE`).
@@ -206,8 +232,21 @@ pub(crate) fn equality(
     let right_type = right.info.r#type.to_postgres_type();
 
     match (left_type, right_type) {
-        // after `lift`, an untyped operand is guaranteed to be `NULL`.
-        (None, _) | (_, None) => binary(binary_operator, left, right),
+        // After `lift`, an untyped operand is guaranteed to be `NULL`. Emit `NULL::bool` directly
+        // because Postgres cannot resolve a comparison operator for an untyped operand.
+        (None, _) | (_, None) => null(PostgresType::Bool),
+
+        // Postgres has no comparison operators for these types.
+        (Some(left_type), Some(right_type))
+            if !is_comparable(&left_type) || !is_comparable(&right_type) =>
+        {
+            // to_jsonb(<left>) <op> to_jsonb(<right>)
+            binary(
+                binary_operator,
+                Jsonb::coerce(left).into_expression(),
+                Jsonb::coerce(right).into_expression(),
+            )
+        }
 
         // Postgres compares two `jsonb` values by JSON type and value: `1 = "1"` is `FALSE`.
         (Some(PostgresType::JsonB), Some(PostgresType::JsonB)) => {
