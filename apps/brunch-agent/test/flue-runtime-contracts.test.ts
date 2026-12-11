@@ -396,6 +396,20 @@ function ShortIdCompactionAgent() {
 }
 ShortIdCompactionAgent.agentName = "short-id-compaction";
 
+function ShortIdReplyAgent() {
+  useModel("faux-short/faux-small");
+  useTool(
+    defineTool({
+      name: "renamePlace",
+      description: "Rename a place.",
+      input: emptyObject,
+      run: () => ({ output: "Renamed." }),
+    }),
+  );
+  return "Short-id reply agent.";
+}
+ShortIdReplyAgent.agentName = "short-id-reply";
+
 let stopRuntime: () => Promise<void> = async () => {};
 beforeAll(async () => {
   const flue = await start({
@@ -405,6 +419,7 @@ beforeAll(async () => {
       JoinContractAgent,
       ResourceContractAgent,
       ShortIdCompactionAgent,
+      ShortIdReplyAgent,
     ],
     providers: [
       faux.provider,
@@ -911,4 +926,30 @@ test("a compaction summary that cites an alias is stored with the UUID and shown
   const shown = JSON.stringify(seen.at(-1)?.context.messages);
   expect(shown).toContain("Summary: renamed @a3f91c.");
   expect(shown).not.toContain(place);
+});
+
+test("a reply and a tool call that cite an alias are recorded and stored with the UUID", async () => {
+  shortFaux.setResponses([
+    () => call("rename-place", "renamePlace", { placeId: "@a3f91c" }),
+    reply("Renamed @a3f91c."),
+    reply("Done."),
+  ]);
+  const { client, speak } = conversation(ShortIdReplyAgent);
+  const firstRequest = unshortened.length;
+  await speak(`Rename ${place}.`);
+  // The turn's next request carries the call as the agent loop stored it.
+  const afterCall = JSON.stringify(unshortened[firstRequest + 1]?.messages);
+  expect(afterCall).toContain(`"placeId":"${place}"`);
+  expect(afterCall).not.toContain("@a3f91c");
+  await speak("Again.");
+
+  const history = await client.history();
+  expect(toolPart(history, "rename-place")?.input).toEqual({ placeId: place });
+  const recorded = JSON.stringify(history.messages);
+  expect(recorded).toContain(`Renamed ${place}.`);
+  expect(recorded).not.toContain("@a3f91c");
+  const stored = JSON.stringify(unshortened.at(-1)?.messages);
+  expect(stored).toContain(`"placeId":"${place}"`);
+  expect(stored).toContain(`Renamed ${place}.`);
+  expect(stored).not.toContain("@a3f91c");
 });

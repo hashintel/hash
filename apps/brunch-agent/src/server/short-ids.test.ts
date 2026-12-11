@@ -304,7 +304,7 @@ const textContext = () =>
   transcript([{ role: "user", content: `Describe ${place}.`, timestamp: 1 }]);
 
 /** A provider that answers with the given text deltas, after a thinking block that cites an alias. */
-const scripted = (deltas: string[], textEnd: boolean) => {
+const scripted = (deltas: string[], textEnd: boolean, terminal: boolean) => {
   const faux = fauxProvider({ provider: "anthropic" });
   const text = deltas.join("");
   const message = fauxAssistantMessage([
@@ -328,8 +328,10 @@ const scripted = (deltas: string[], textEnd: boolean) => {
     stream.push({ type: "text_delta", contentIndex: 1, delta, partial });
   if (textEnd)
     stream.push({ type: "text_end", contentIndex: 1, content: text, partial });
-  stream.push({ type: "done", reason: "stop", message });
-  stream.end();
+  if (terminal) {
+    stream.push({ type: "done", reason: "stop", message });
+    stream.end();
+  } else stream.end(message);
   const provider = withShortIds({
     ...faux.provider,
     streamSimple: () => stream,
@@ -337,8 +339,8 @@ const scripted = (deltas: string[], textEnd: boolean) => {
   return { provider, model: faux.provider.getModels()[0]! };
 };
 
-const readText = async (deltas: string[], textEnd = true) => {
-  const { provider, model } = scripted(deltas, textEnd);
+const readText = async (deltas: string[], textEnd = true, terminal = true) => {
+  const { provider, model } = scripted(deltas, textEnd, terminal);
   const stream = provider.streamSimple(model, textContext());
   const events: AssistantMessageEvent[] = [];
   for await (const event of stream) events.push(event);
@@ -397,6 +399,12 @@ test("a text block the stream ends without closing releases its held alias befor
   const read = await readText(["Stopped at @a3f9", "1c"], false);
   expect(read.joined).toBe(`Stopped at ${place}`);
   expect(read.done).toBe(`Stopped at ${place}`);
+});
+
+test("a stream that ends without done or error releases its held alias", async () => {
+  const read = await readText(["Stopped at @a3f9", "1c"], false, false);
+  expect(read.joined).toBe(`Stopped at ${place}`);
+  expect(read.result).toBe(`Stopped at ${place}`);
 });
 
 test("longer, unknown and email-like tokens stream as written, nothing lost or reordered", async () => {

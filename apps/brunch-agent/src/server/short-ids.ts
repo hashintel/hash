@@ -150,9 +150,6 @@ export const shortenContext = (
   return { context: { ...context, messages }, table };
 };
 
-const expandToolCall = (call: ToolCall, table: AliasTable): ToolCall =>
-  mapPart(call, (text) => expandText(text, table));
-
 /** Expands aliases in text and tool-call arguments; thinking stays as written. */
 export const expandAssistantMessage = (
   message: AssistantMessage,
@@ -203,7 +200,9 @@ class ExpandedStream extends AssistantMessageEventStream {
       return;
     }
     if (event.type === "toolcall_end") {
-      const toolCall = expandToolCall(event.toolCall, this.#table);
+      const toolCall = mapPart(event.toolCall, (text) =>
+        expandText(text, this.#table),
+      );
       yield { ...event, toolCall, partial: expand(event.partial) };
       return;
     }
@@ -232,6 +231,10 @@ class ExpandedStream extends AssistantMessageEventStream {
 
   override async *[Symbol.asyncIterator]() {
     for await (const event of this.#upstream) yield* this.#expand(event);
+    if (this.#held.size === 0) return;
+    const message = await this.result();
+    for (const contentIndex of this.#held.keys())
+      yield* this.#release(contentIndex, message);
   }
 
   override async result() {
