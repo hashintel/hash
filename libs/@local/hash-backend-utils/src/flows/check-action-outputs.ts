@@ -40,10 +40,7 @@ export const checkActionOutputs = <
           outputs: FlowActionStepOutput<FlowActionDefinitionId>[];
         }> = await activity(params);
 
-        /*
-         * An action that waits for a decision returns no outputs: the run gives its step the outputs of the answer, once
-         * it has one (see `ActionDefinition.awaitsDecision`).
-         */
+        /* An action that waits for a decision returns no outputs (see `ActionDefinition.awaitsDecision`). */
         if (
           response.code !== StatusCode.Ok ||
           actionDefinitions[actionDefinitionId].awaitsDecision
