@@ -44,7 +44,7 @@ const boxHead = css({
 const requestBlock = css({
   display: "flex",
   flexDirection: "column",
-  gap: "3",
+  gap: "4",
 });
 const divided = css({
   pt: "4",
@@ -70,6 +70,7 @@ const failure = css({ textStyle: "sm", color: "status.error.fg.body" });
 const actions = css({ display: "flex", justifyContent: "flex-end" });
 const said = css({ display: "flex", flexDirection: "column", gap: "2" });
 const saidPart = css({ display: "flex", flexDirection: "column", gap: "0.5" });
+const commentPart = css({ display: "flex", flexDirection: "column", gap: "2" });
 const saidText = css({
   textStyle: "sm",
   color: "fg.body",
@@ -218,10 +219,9 @@ const AnswerForm = ({
             disabled={locked}
             onChange={setChoice}
           />
-          <Form.Field layout="block" label="Comments">
+          <Form.Field layout="block" label="Comment">
             <TextArea
-              rows={2}
-              autoResize
+              size="sm"
               placeholder="Optional"
               value={comment}
               disabled={locked}
@@ -341,7 +341,10 @@ export const OpenRequests = ({
   );
 };
 
-/** What was said in answer to a request, read-only, or that it went unanswered. */
+/**
+ * What was said in answer to a request, read-only as its form showed it: a decision's choices with the one chosen and
+ * the comment given, or each question over its answer. Or that it went unanswered.
+ */
 const Said = ({
   runRequest,
   nameOf,
@@ -362,6 +365,28 @@ const Said = ({
   const { said: answerSaid, resolvedBy, resolvedAt } = answer;
   const by = `${resolvedBy ? `Answered by ${nameOf(resolvedBy)}` : "Answered"} · ${formatRunTime(new Date(resolvedAt), new Date())}`;
 
+  if (request.type === "decision" && answerSaid?.type === "decision") {
+    return (
+      <>
+        <RadioGroup
+          size="sm"
+          aria-label={request.data.question}
+          items={request.data.choices}
+          value={answerSaid.choice}
+          disabled
+          onChange={() => {}}
+        />
+        {answerSaid.comment && (
+          <div className={commentPart}>
+            <span className={questionText}>Comment</span>
+            <span className={saidText}>{answerSaid.comment}</span>
+          </div>
+        )}
+        <span className={note}>{by}</span>
+      </>
+    );
+  }
+
   return (
     <div className={said}>
       {request.type === "human-input" && answerSaid?.type === "human-input" ? (
@@ -377,9 +402,6 @@ const Said = ({
       ) : (
         <div className={saidPart}>
           <span className={saidText}>{getAnswerText(runRequest)}</span>
-          {answerSaid?.type === "decision" && answerSaid.comment && (
-            <span className={contextText}>{answerSaid.comment}</span>
-          )}
         </div>
       )}
       <span className={note}>{by}</span>
@@ -387,10 +409,7 @@ const Said = ({
   );
 };
 
-/**
- * The step's requests no longer open, apart from a decision its outputs show: answered, read-only with what was said,
- * or left when the run stopped.
- */
+/** The step's requests no longer open: answered, read-only with what was said, or left when the run stopped. */
 export const ClosedRequests = ({
   requests,
   nameOf,
