@@ -277,8 +277,8 @@ describe("program", () => {
         newtype,
         if: choose,
       } = $;
-      const { add } = prelude();
-      const { sum } = use(modules().math, { add: "sum" });
+      const { "+": add } = prelude();
+      const { sum } = use(modules().core.math, { add: "sum" });
       const Count = newtype("Count", type("Whole", BigInt));
       const total = bind("total", Count(sum(add(1n, 2n), 3n)));
       return choose(flag, { then: () => total, else: () => total });
@@ -598,7 +598,7 @@ describe("references", () => {
     expect.hasAssertions();
     // Without the check this emits `eq(n, n)`, which is true for every limit.
     const result = Draft.program({ limit: BigInt }, ($, { limit }) => {
-      const { add } = $.prelude();
+      const { "+": add } = $.prelude();
       const before = $.let("n", limit);
       const after = $.let("n", add(before, 1n));
       return $.eq(before, after);
@@ -644,7 +644,7 @@ describe("references", () => {
   test("shadowing_initializer", () => {
     expect.hasAssertions();
     const result = Draft.program({}, ($) => {
-      const { add } = $.prelude();
+      const { "+": add } = $.prelude();
       const first = $.let("n", 1n);
       return $.let("n", add(first, 1n));
     });
@@ -997,7 +997,7 @@ describe("with_prelude", () => {
       const { Item } = $.prelude();
       expect(TypeExpression.isExport(Item)).toBe(true);
       expect(Expression.isExpression(Item)).toBe(true);
-      expect($.prelude()).not.toHaveProperty("Uuid");
+      expect($.prelude()).not.toHaveProperty("Integer");
       expect(Result.getOrThrow(TypeExpression.toType(Item))).toStrictEqual(
         Result.getOrThrow(TypeExpression.toType(custom.types.Item)),
       );
@@ -1014,7 +1014,7 @@ describe("with_prelude", () => {
     expect.hasAssertions();
     const custom = Result.getOrThrow(
       Module.define("::custom", {
-        types: { Both: Module.genericType<Program.Prelude.List>(1) },
+        types: { Both: Module.genericType<List>(1) },
         values: {
           Both: Module.value<
             Type.Function<
@@ -1050,7 +1050,7 @@ describe("with_prelude", () => {
     );
     const generic = Result.getOrThrow(
       Module.define("::custom", {
-        types: { Both: Module.genericType<Program.Prelude.List>(1) },
+        types: { Both: Module.genericType<List>(1) },
         values: {
           Both: Module.value<Type.GenericFunction<IdentitySignature>>(),
         },
@@ -1076,7 +1076,7 @@ describe("with_prelude", () => {
       const combinedArgument = Draft.withPrelude(Prelude.builtin).program(
         {},
         (inner) => {
-          const result = Both(inner.prelude().Uuid);
+          const result = Both(inner.prelude().Url);
           expect([
             TypeExpression.isExport(result),
             Expression.isExpression(result),
@@ -1092,9 +1092,12 @@ describe("with_prelude", () => {
 
   test("nested_nominal_export", () => {
     expect.hasAssertions();
+    const { core, graph } = Namespace.modules(Prelude.builtin);
     const library = Result.getOrThrow(
       Module.define("::custom::library", {
-        modules: { entity: Prelude.builtin.modules.entity },
+        modules: {
+          entity: graph.modules.types.modules.knowledge.modules.entity,
+        },
       }),
     );
     const root = Result.getOrThrow(
@@ -1102,7 +1105,7 @@ describe("with_prelude", () => {
     );
     const result = Draft.withPrelude({
       modules: { root },
-      values: { Uuid: Prelude.builtin.values.Uuid },
+      values: { Uuid: core.uuid.values.Uuid },
     }).program({}, ($) => {
       const EntityUuid = $.modules().root.library.entity.EntityUuid;
       expect(TypeExpression.isExport(EntityUuid)).toBe(true);

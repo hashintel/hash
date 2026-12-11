@@ -7,6 +7,7 @@ import type { Type } from "@local/hashql";
 
 const { Expression, Import, Module, Namespace, Prelude, TypeExpression } =
   Program;
+const { core } = Namespace.modules(Prelude.builtin);
 const source = Result.getOrThrow(
   Module.define("::source", {
     values: {
@@ -126,10 +127,10 @@ const identity = Symbol("Item");
 type Item = Type.Opaque<typeof identity, Type.PrimitiveInteger>;
 const capabilities = Result.getOrThrow(
   Module.define("::capabilities", {
-    modules: { math: Prelude.builtin.modules.math },
+    modules: { math: core.math },
     types: { List: Prelude.builtin.types.List, Item: Module.type<Item>() },
     values: {
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: core.cmp.eq,
       create:
         Module.value<Type.Function<readonly [Type.PrimitiveInteger], Item>>(),
     },
@@ -207,7 +208,7 @@ const checkOptionalSource = (values: {
 
 const correlated = Result.getOrThrow(
   Module.define("::correlated", {
-    modules: { Item: Prelude.builtin.modules.math },
+    modules: { Item: core.math },
     types: { Item: Module.type<Item>() },
     values: {
       Item: Module.value<
@@ -269,7 +270,7 @@ const checkCorrelatedAliases = (
 const genericSource = Result.getOrThrow(
   Module.define("::generic", {
     types: { Generic: Prelude.builtin.types.List },
-    values: { Generic: Prelude.builtin.modules.cmp.values.eq },
+    values: { Generic: core.cmp.eq },
   }),
 );
 const checkGenericCorrelation = (selection: readonly "Generic"[]): void => {

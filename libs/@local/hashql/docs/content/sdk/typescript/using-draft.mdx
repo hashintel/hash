@@ -43,7 +43,7 @@ The primary entry point for building a J-Expr program is the [`program`][draft-p
 
 The closure itself takes two arguments: the [construction context][draft-context] (conventionally called `$`) and an object containing handles that represent the program inputs. Any behaviour outside [`Program`], such as scope management, is handled through `$`. Expect to use it often—hence the short name.
 
-Suppose we want to build a simple program that increments a task's revision number. The prelude provides `add`, the HashQL equivalent of the `+` operator. We'll define the inputs first, then construct the program using a closure:
+Suppose we want to build a simple program that increments a task's revision number. The prelude provides `+`, HashQL's addition function. `+` is no JavaScript identifier, so we give it the local name `add`. We'll define the inputs first, then construct the program using a closure:
 
 ```ts title="revision.ts" data-example="revision"
 import { Program } from "@local/hashql";
@@ -53,7 +53,7 @@ import { Result, pipe } from "effect";
 const revisionInputs = { revision: BigInt };
 
 const built = Draft.program(revisionInputs, ($, { revision }) => {
-  const { add } = $.prelude();
+  const { "+": add } = $.prelude();
   return add(revision, 1n);
 });
 ```
@@ -94,7 +94,7 @@ Construction and serialisation can also fail for other reasons, such as an inval
 
 ### Choose declarations from the prelude
 
-The prelude is a set of symbols, such as [`add`][builtin-prelude], that are automatically imported and available in every J-Expr program. It is controlled by the server, not the program itself, and therefore does not change between invocations. The full list of prelude symbols is available in the [`Program.Prelude`][builtin-prelude] reference.
+The prelude is a set of symbols, such as [`+`][builtin-prelude], that are automatically imported and available in every J-Expr program. It is controlled by the server, not the program itself, and therefore does not change between invocations. The full list of prelude symbols is available in the [`Program.Prelude`][builtin-prelude] reference.
 
 Advanced users can override the default prelude declarations using the [`Draft.withPrelude`] function. Note, however, that this function **does not** modify the prelude loaded by the server during execution. The supplied declarations must match the corresponding server definitions, or the SDK may accept a call that the server rejects.
 
@@ -108,7 +108,7 @@ Suppose we want to make incrementing the revision optional. There are two ways t
 const maybeIncrement = Draft.program(
   { revision: BigInt, enabled: Boolean },
   ($, { revision, enabled }) => {
-    const { add } = $.prelude();
+    const { "+": add } = $.prelude();
 
     return $.if(enabled, {
       then: () => add(revision, 1n),
@@ -125,7 +125,7 @@ This approach is self-contained: the program declares both inputs it needs. Howe
 ```ts
 const buildProgram = (enabled: boolean) =>
   Draft.program({ revision: BigInt }, ($, { revision }) => {
-    const { add } = $.prelude();
+    const { "+": add } = $.prelude();
 
     if (enabled) {
       return add(revision, 1n);
@@ -168,7 +168,7 @@ We can also use this technique to construct reusable fragments that act as macro
 
 ```ts
 const incrementTwice = Draft.program(revisionInputs, ($, { revision }) => {
-  const { add } = $.prelude();
+  const { "+": add } = $.prelude();
   const increment = (value: typeof revision) => add(value, 1n);
 
   return increment(increment(revision));
@@ -208,7 +208,7 @@ We then use this type to define the `task` input of `summarizeTask`. This has tw
 
 ```ts
 const summarizeTask = Draft.program({ task: taskType }, ($, { task }) => {
-  const { add } = $.prelude();
+  const { "+": add } = $.prelude();
 
   return {
     title: task.title,
@@ -241,7 +241,7 @@ Now that we can access task fields and construct algebraic data types (ADTs), we
 const summarizeTaskWithAttention = Draft.program(
   { task: taskType },
   ($, { task }) => {
-    const { add } = $.prelude();
+    const { "+": add } = $.prelude();
     const needsReview = $.eq(task.blocked, true).and($.not(task.done));
     const attention = $.if(needsReview, {
       then: () => $.literal("review"),
@@ -274,7 +274,7 @@ In our example, [`$.eq`][program-operators-eq] maps to the HashQL function `::co
 As mentioned earlier, the SDK does not restrict us to helper functions. An alternative way to write the same condition is:
 
 ```ts title="Function calls and fluent predicates" data-example="predicate-comparison"
-const { eq } = $.prelude();
+const { "==": eq } = $.prelude();
 const viaPrelude = $.and(eq(task.blocked, true), $.not(task.done));
 const viaHelper = $.eq(task.blocked, true).and($.not(task.done));
 ```
@@ -293,7 +293,7 @@ Let's see how that works in a smaller example:
 
 ```ts title="Reuse an expression" data-example="repeated-expression"
 const repeatedRevision = Draft.program(revisionInputs, ($, { revision }) => {
-  const nextRevision = $.prelude().add(revision, 1n);
+  const nextRevision = $.prelude()["+"](revision, 1n);
 
   return {
     nextRevision,
@@ -313,7 +313,7 @@ Let's try one:
 
 ```ts title="Reuse a HashQL binding" data-example="named-expression"
 const namedRevision = Draft.program(revisionInputs, ($, { revision }) => {
-  const nextRevision = $.let("nextRevision", $.prelude().add(revision, 1n));
+  const nextRevision = $.let("nextRevision", $.prelude()["+"](revision, 1n));
 
   return {
     nextRevision,
@@ -337,7 +337,7 @@ Expressions constructed after a `let` binding can reference it within its scope.
 
 ```ts title="Reuse a HashQL binding" data-example="named-expression"
 const namedRevision = Draft.program(revisionInputs, ($, { revision }) => {
-  const nextRevision = $.let("nextRevision", $.prelude().add(revision, 1n));
+  const nextRevision = $.let("nextRevision", $.prelude()["+"](revision, 1n));
   const nextRevision2 = $.let("nextRevision", "foo");
 
   return {
@@ -507,7 +507,7 @@ const reusableSummary = Draft.program(taskInputs, ($, { task }) => {
 
   return {
     title: task.title,
-    nextRevision: $.prelude().add(task.revision, 1n),
+    nextRevision: $.prelude()["+"](task.revision, 1n),
     attention,
   };
 });

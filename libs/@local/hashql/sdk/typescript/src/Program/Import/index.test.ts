@@ -17,6 +17,7 @@ const {
   Scope,
   TypeExpression,
 } = Program;
+const { core } = Namespace.modules(Prelude.builtin);
 const child = Result.getOrThrow(
   Module.define("::child", {
     values: { count: Module.value<Type.PrimitiveInteger>() },
@@ -317,13 +318,13 @@ const scalars = Result.getOrThrow(
 );
 const capabilities = Result.getOrThrow(
   Module.define("::capabilities", {
-    modules: { math: Prelude.builtin.modules.math },
+    modules: { math: core.math },
     types: {
       List: Prelude.builtin.types.List,
       Item: Module.type<Type.PrimitiveInteger>(),
     },
     values: {
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: core.cmp.eq,
       create: Module.value<Type.PrimitiveInteger>(),
     },
   }),

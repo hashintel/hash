@@ -8,15 +8,18 @@ import { describe, expectTypeOf, test } from "vitest";
 import * as $Value from "../Value.js";
 import * as Expression from "./Expression.js";
 import { program } from "./index.js";
+import * as Namespace from "./Namespace.js";
 import * as Prelude from "./Prelude.js";
 import * as Value from "./Value.js";
 
 import type * as Type from "../Type.js";
 import type { Program } from "./index.js";
-import type * as Semantic from "./PreludeTypes.js";
 import type * as Structural from "./Structural.js";
 
-const { List, Uuid } = Prelude.builtin.types;
+const { List } = Prelude.builtin.types;
+const { Uuid } = Namespace.modules(Prelude.builtin).core.uuid.types;
+
+type Uuid = Type.Opaque<"::core::uuid::Uuid", Type.PrimitiveString>;
 
 const query = program(
   Expression.Structural.tuple([
@@ -50,8 +53,8 @@ describe("host", () => {
   });
 
   test("opaque", () => {
-    expectTypeOf<Value.Structural.Value<Semantic.Uuid>>().toEqualTypeOf<
-      Value.Value<Semantic.Uuid>
+    expectTypeOf<Value.Structural.Value<Uuid>>().toEqualTypeOf<
+      Value.Value<Uuid>
     >();
   });
 
@@ -250,7 +253,7 @@ describe("host", () => {
     type Id = $Value.Opaque<"::core::uuid::Uuid", string>;
 
     expectTypeOf<
-      Value.Structural.Value.Exact<Semantic.Uuid, Id>
+      Value.Structural.Value.Exact<Uuid, Id>
     >().toEqualTypeOf<never>();
     expectTypeOf<
       Value.Structural.Value.Exact<Type.Unknown, Id>
@@ -436,7 +439,7 @@ describe("inputs", () => {
   test("opaque_input", () => {
     const lookup = program(Expression.input("id", Uuid));
     expectTypeOf<Value.Inputs<Program.Inputs<typeof lookup>>>().toEqualTypeOf<{
-      readonly id: Value.Structural.Value<Semantic.Uuid>;
+      readonly id: Value.Structural.Value<Uuid>;
     }>();
     // @ts-expect-error No host value fits an opaque type.
     Value.inputs(lookup, { id: "00000000-0000-0000-0000-000000000000" });

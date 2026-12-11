@@ -106,13 +106,12 @@ describe("emitted_import_prototype_names", () => {
 describe("emitted_import_with_value_classes", () => {
   test("emitted_import_class_and_enumerable_selection", () => {
     expect.hasAssertions();
-    const { Import, Expression, Prelude } = Program;
+    const { Import, Expression, Namespace, Prelude } = Program;
+    const { core } = Namespace.modules(Prelude.builtin);
     const selection = Object.defineProperty({ add: "hidden" }, "add", {
       enumerable: false,
     });
-    const imported = Result.getOrThrow(
-      Import.bind(Prelude.builtin.modules.math, selection),
-    );
+    const imported = Result.getOrThrow(Import.bind(core.math, selection));
     const { wrap } = imported;
     const wrapped = Result.getOrThrow(
       Result.map(Expression.toNode(Expression.integer(1)), wrap),
@@ -128,13 +127,14 @@ describe("emitted_import_with_value_classes", () => {
   test("emitted_relocated_module_and_adapted_constructor", () => {
     expect.hasAssertions();
     const { Import, Namespace, Prelude, Expression, TypeExpression } = Program;
+    const { core } = Namespace.modules(Prelude.builtin);
     const addend = 1n;
     const increment = 2n;
     const source = Result.getOrThrow(
       Module.define("::consumer", {
-        modules: { math: Prelude.builtin.modules.math },
+        modules: { math: core.math },
         types: { List: Prelude.builtin.types.List },
-        values: { equal: Prelude.builtin.values.eq },
+        values: { equal: Prelude.builtin.values["=="] },
       }),
     );
     const imported = Result.getOrThrow(

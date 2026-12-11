@@ -17,7 +17,7 @@
  * import { Result } from "effect";
  *
  * const atLimit = program({ count: BigInt }, ($, { count }) => {
- *   const { add } = $.prelude();
+ *   const { "+": add } = $.prelude();
  *   const next = $.let("next", add(count, 1n));
  *   return $.eq(next, 10n);
  * });
@@ -142,7 +142,7 @@ const fromScope =
  *
  * const sum = program({}, ($) => {
  *   const names = $.prelude();
- *   assert.equal("Uuid" in names, false);
+ *   assert.equal("Integer" in names, false);
  *   return names.add(1n, 2n);
  * });
  * assert.equal(

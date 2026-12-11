@@ -68,6 +68,12 @@ impl<'env, 'heap> ModuleNamespace<'env, 'heap> {
         self.registry
     }
 
+    /// Returns the imports, oldest first.
+    #[must_use]
+    pub fn imports(&self) -> impl IntoIterator<Item = Import<'heap>> {
+        self.imports.iter().copied()
+    }
+
     fn import_commit(&mut self, name: Symbol<'heap>, glob: bool, iter: ResolveIter<'heap>) {
         // The resolver guarantees that the iterator is non-empty if the query was found
         for item in iter {

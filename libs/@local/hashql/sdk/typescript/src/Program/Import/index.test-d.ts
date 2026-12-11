@@ -9,6 +9,7 @@ import type * as Type from "../../Type.js";
 
 const { Expression, Import, Module, Namespace, Prelude, TypeExpression } =
   Program;
+const { core } = Namespace.modules(Prelude.builtin);
 const identity = Symbol("Item");
 type Item = Type.Opaque<typeof identity, Type.PrimitiveInteger>;
 const input = Expression.input(
@@ -17,14 +18,14 @@ const input = Expression.input(
 );
 const source = Result.getOrThrow(
   Module.define("::source", {
-    modules: { Item: Prelude.builtin.modules.math },
+    modules: { Item: core.math },
     types: { Item: Module.type<Item>(), List: Prelude.builtin.types.List },
     values: {
       Item: Module.value<
         Type.Function<readonly [Type.PrimitiveInteger], Item>
       >(),
       count: input,
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: core.cmp.eq,
     },
   }),
 );
@@ -209,10 +210,10 @@ type Count = typeof scalarBaseline.scope.values.count;
 type Text = typeof scalarBaseline.scope.values.text;
 const capabilities = Result.getOrThrow(
   Module.define("::capabilities", {
-    modules: { math: Prelude.builtin.modules.math },
+    modules: { math: core.math },
     types: { List: Prelude.builtin.types.List, Item: Module.type<Item>() },
     values: {
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: core.cmp.eq,
       create:
         Module.value<Type.Function<readonly [Type.PrimitiveInteger], Item>>(),
     },

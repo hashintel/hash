@@ -8,7 +8,7 @@ import { describe, expectTypeOf, test } from "vitest";
 
 import * as Client from "./Client.js";
 import * as Expression from "./Program/Expression.js";
-import { program } from "./Program/index.js";
+import { Namespace, program } from "./Program/index.js";
 import * as Prelude from "./Program/Prelude.js";
 
 import type { ClientError } from "./ClientError.js";
@@ -46,7 +46,8 @@ describe("run", () => {
   });
 
   test("output", () => {
-    const { List, Uuid } = Prelude.builtin.types;
+    const { List } = Prelude.builtin.types;
+    const { Uuid } = Namespace.modules(Prelude.builtin).core.uuid.types;
     const rows = program(
       Expression.Structural.struct({
         id: Expression.input("id", Uuid),
