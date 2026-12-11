@@ -195,7 +195,7 @@ const callEntries = {
   running: { status: "running" },
   done: { status: "done" },
   failed: { status: "failed" },
-  ended: { status: "ended" },
+  refused: { status: "ended", approved: false },
 } as const satisfies Record<string, ConversationCall>;
 
 const awaitingConsentEntries = new Map<string, ConversationCall>();
@@ -227,8 +227,10 @@ const callOf = (
     return awaitingConsentEntryOf(approvals.optionsFor(toolName));
   }
   // A refusal is stored as the call's output, so the gate's word comes first.
+  // The gate remembers refusals only: a call it allowed and one it never held
+  // both read as past it, so no entry says a call was allowed.
   if (approvals?.approvalState(toolCallId) === "refused") {
-    return callEntries.ended;
+    return callEntries.refused;
   }
   switch (part.state) {
     case "output-available":
