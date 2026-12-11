@@ -68,6 +68,27 @@ describe("toRunRow", () => {
     ).toBe("running");
   });
 
+  it("shows a running run waiting on a decision as needing review", () => {
+    expect(
+      row("aaaaaa", {
+        status: FlowRunStatus.Running,
+        closedAt: null,
+        openInputRequests: [
+          {
+            requestId: "request-3",
+            stepId: "approve",
+            type: "decision",
+            data: {
+              question: "Send the email?",
+              choices: [{ value: "approved", label: "Approved" }],
+            },
+            raisedAt: "2026-11-09T08:01:00Z",
+          },
+        ],
+      }).state,
+    ).toBe("needsReview");
+  });
+
   it("keeps a running run waiting only on web pages as running", () => {
     expect(
       row("aaaaaa", {
