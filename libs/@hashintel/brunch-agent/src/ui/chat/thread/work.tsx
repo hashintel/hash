@@ -4,7 +4,15 @@ import {
   type MessagePrimitive,
   type PartState,
 } from "@assistant-ui/react";
-import { use, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { Icon, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -93,12 +101,25 @@ const useRunningPart = (group: GroupPart): RunningPart | undefined => {
 };
 
 /**
+ * The trigger of the fold a call draws in, which a card the person answered
+ * hands focus back to as it goes.
+ */
+export const FoldTriggerContext = createContext<
+  RefObject<HTMLButtonElement | null> | undefined
+>(undefined);
+
+/**
  * Whether a work fold or tool group is open: closed until the person opens it,
- * and open whatever they chose while a call in it awaits their decision. Their
- * own choice holds as the reply moves on, and nothing else opens one.
+ * and open whatever they chose while a call in it awaits their decision. A
+ * fold that opened for a decision stays open once it is answered, until the
+ * person closes it. Their own choice holds as the reply moves on, and nothing
+ * else opens one.
  */
 const useFoldDisclosure = (awaitsPerson: boolean) => {
   const [chosen, setChosen] = useState(false);
+  if (awaitsPerson && !chosen) {
+    setChosen(true);
+  }
   return {
     open: awaitsPerson || chosen,
     onOpenChange: (details: { open: boolean }) => setChosen(details.open),
@@ -133,6 +154,7 @@ export const WorkFold = ({
   const observed = useElapsedTime(status === "streaming");
   const duration = observed ?? settledSpanOf(group);
   const disclosure = useFoldDisclosure(awaitsDecision(group));
+  const trigger = useRef<HTMLButtonElement>(null);
   const label =
     status === "streaming"
       ? runningWorkLabel(running, toolStatusLabel, workingLabel)
@@ -150,6 +172,7 @@ export const WorkFold = ({
       data-work-status={status}
     >
       <Collapsible.Trigger
+        ref={trigger}
         className={workTriggerStyle}
         data-working={status === "streaming"}
       >
@@ -159,7 +182,7 @@ export const WorkFold = ({
       </Collapsible.Trigger>
       <Collapsible.Content className={collapsibleContentStyle}>
         <div data-work-details className={workDetailsStyle}>
-          {children}
+          <FoldTriggerContext value={trigger}>{children}</FoldTriggerContext>
         </div>
       </Collapsible.Content>
     </Collapsible.Root>
@@ -208,10 +231,11 @@ export const ToolGroup = ({
   const active = group.status.type === "running";
   const stopped = useAuiState((state) => isStopped(state.message.status));
   const disclosure = useFoldDisclosure(awaitsDecision(group));
+  const trigger = useRef<HTMLButtonElement>(null);
   const count = group.indices.length;
   return (
     <Collapsible.Root {...disclosure}>
-      <Collapsible.Trigger className={groupTriggerStyle}>
+      <Collapsible.Trigger ref={trigger} className={groupTriggerStyle}>
         {active ? (
           <LoadingSpinner size="xs" aria-hidden="true" />
         ) : (
@@ -223,7 +247,9 @@ export const ToolGroup = ({
         <Icon name="chevronUp" size="xs" data-chevron />
       </Collapsible.Trigger>
       <Collapsible.Content className={collapsibleContentStyle}>
-        <div className={toolGroupContentStyle}>{children}</div>
+        <div className={toolGroupContentStyle}>
+          <FoldTriggerContext value={trigger}>{children}</FoldTriggerContext>
+        </div>
       </Collapsible.Content>
     </Collapsible.Root>
   );

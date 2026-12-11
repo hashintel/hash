@@ -8,6 +8,7 @@ import {
 import { createContext, use, useMemo, useRef } from "react";
 
 import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-tool";
+import { FoldTriggerContext } from "../../thread/work";
 import { ToolCallRow } from "../ai-assistant-contents/tool-call-row";
 import { getInteractiveTool, interactiveTools } from "./registry";
 
@@ -28,12 +29,26 @@ export const InteractiveToolsContext =
  * A call of an interactive tool: its host's component while the call is one
  * the tool handles and the person can still answer, else the ordinary row. A
  * work tool's call left without a result in a settled reply can't be answered;
- * a card's call prepares in place.
+ * a card's call prepares in place. When a component the person answered on
+ * this page goes, focus it held, or lost, returns to its fold's trigger.
  */
 const InteractiveToolCall = (
   part: ToolCallMessagePartProps<Record<string, unknown>, unknown>,
 ) => {
   const hostTools = use(InteractiveToolsContext);
+  const foldTrigger = use(FoldTriggerContext);
+  const answeredHere = useRef(false);
+  // A ref's cleanup runs before React removes the frame, while it still holds
+  // the focus its component had. The compiler keeps this callback stable.
+  const frame = (node: HTMLDivElement) => () => {
+    const focused = document.activeElement;
+    if (
+      answeredHere.current &&
+      (focused === null || focused === document.body || node.contains(focused))
+    ) {
+      foldTrigger?.current?.focus();
+    }
+  };
   const { argsStatus } = useToolArgsStatus();
   const { toolName, toolCallId, args, result, status, isError } = part;
   const unanswerable =
@@ -56,17 +71,28 @@ const InteractiveToolCall = (
   }
   const { Widget } = definition;
   return (
-    <div data-tool-call-id={toolCallId}>
+    <div data-tool-call-id={toolCallId} ref={frame}>
       <Widget
         args={definition.parseInput(args)}
         result={
           result === undefined ? undefined : definition.parseOutput(result)
         }
         status={status}
-        addResult={part.addResult}
+        addResult={(answer) => {
+          answeredHere.current = true;
+          part.addResult(answer);
+        }}
         toolCallId={toolCallId}
         approval={part.approval}
-        respondToApproval={part.respondToApproval}
+        respondToApproval={async (response) => {
+          answeredHere.current = true;
+          try {
+            await part.respondToApproval(response);
+          } catch (error) {
+            answeredHere.current = false;
+            throw error;
+          }
+        }}
       />
     </div>
   );

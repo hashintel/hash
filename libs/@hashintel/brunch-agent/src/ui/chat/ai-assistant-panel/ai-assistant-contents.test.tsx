@@ -15,6 +15,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
+import { hasPendingApproval } from "../../conversation-runtime/to-thread-messages";
 import { approvalOptionsFor } from "../../tools/brunch-mutation-approval/approval-policy";
 import { resolveBrunchToolPresentation } from "../../tools/brunch-tool-presentation";
 import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
@@ -786,6 +787,186 @@ describe("AiAssistantContents", () => {
       expect(activity.getAttribute("aria-expanded")).toBe("true"),
     );
     expect(screen.getByRole("button", { name: "Approve change" })).toBeTruthy();
+  });
+
+  describe("a fold opened for a decision", () => {
+    const removalTool = definePetrinautAiInteractiveTool({
+      toolName: "removePlace",
+      inputParser: { parse: (value: unknown) => value },
+      outputParser: { parse: (value: unknown) => value },
+      shouldHandle: hasPendingApproval,
+      component: ({ approval, respondToApproval }) => (
+        <div>
+          {approval?.options?.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              disabled={approval.approved !== undefined}
+              onClick={() => {
+                void respondToApproval({ optionId: option.id });
+              }}
+            >
+              {option.kind}
+            </button>
+          ))}
+        </div>
+      ),
+    });
+    const removal = (answered: boolean): PetrinautAiMessage[] => [
+      {
+        id: "user",
+        role: "user",
+        parts: [{ type: "text", text: "Remove the queue" }],
+      },
+      {
+        id: "assistant-removal",
+        role: "assistant",
+        parts: answered
+          ? [
+              {
+                type: "dynamic-tool",
+                toolName: "removePlace",
+                toolCallId: "removal",
+                input: { placeId: "queue" },
+                state: "output-available",
+                output: { applied: false, reason: "The user denied it." },
+              },
+            ]
+          : [
+              {
+                type: "dynamic-tool",
+                toolName: "removePlace",
+                toolCallId: "removal",
+                input: { placeId: "queue" },
+                state: "input-available",
+              },
+            ],
+      },
+    ];
+    const turn = (answered: boolean) => (
+      <>
+        <input aria-label="Elsewhere" />
+        <AiAssistantContents
+          onStop={noop}
+          onSubmit={noop}
+          status={answered ? "ready" : "streaming"}
+          interactiveTools={[removalTool]}
+          browserCalls={{
+            isBrowserTool: (toolName) => toolName === "removePlace",
+            waiting: new Set(),
+            deliveredHere: () => true,
+            approvals: {
+              pending: new Set(answered ? [] : ["removal"]),
+              optionsFor: approvalOptionsFor,
+              approvalState: () => (answered ? "refused" : "awaiting"),
+              refusedByPerson: () => answered,
+            },
+          }}
+          messages={removal(answered)}
+        />
+      </>
+    );
+    const foldTrigger = () =>
+      screen.getByRole("button", { name: /Used 1 tool/u });
+
+    test.each(["on the answer", "lost"] as const)(
+      "stays open once answered, with focus %s moving to its trigger, until the person closes it",
+      async (focus) => {
+        const { rerender } = render(turn(false));
+        const trigger = foldTrigger();
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+        const deny = screen.getByRole("button", { name: "reject-once" });
+        deny.focus();
+        fireEvent.click(deny);
+        // Drawn again while the card stays, focus stays on it.
+        await act(async () => {
+          rerender(turn(false));
+        });
+        expect(document.activeElement).toBe(deny);
+        if (focus === "lost") {
+          deny.blur();
+        }
+        await act(async () => {
+          rerender(turn(true));
+        });
+
+        expect(
+          screen.queryByRole("button", { name: "reject-once" }),
+        ).toBeNull();
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+        const row = inWork().getByRole("button", { name: /Not applied/u });
+        expect(within(row).getByText("Denied")).toBeTruthy();
+        expect(document.activeElement).toBe(trigger);
+
+        fireEvent.click(trigger);
+        await waitFor(() =>
+          expect(trigger.getAttribute("aria-expanded")).toBe("false"),
+        );
+        await act(async () => {
+          rerender(turn(true));
+        });
+        expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      },
+    );
+
+    test("moves no focus when its card goes without an answer on this page", async () => {
+      const { rerender } = render(turn(false));
+      const trigger = foldTrigger();
+      screen.getByRole("button", { name: "reject-once" }).focus();
+      await act(async () => {
+        rerender(turn(true));
+      });
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).not.toBe(trigger);
+    });
+
+    test("leaves focus where the person moved it after answering", async () => {
+      const { rerender } = render(turn(false));
+      const trigger = foldTrigger();
+      fireEvent.click(screen.getByRole("button", { name: "reject-once" }));
+      const elsewhere = screen.getByRole("textbox", { name: "Elsewhere" });
+      elsewhere.focus();
+      await act(async () => {
+        rerender(turn(true));
+      });
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(elsewhere);
+    });
+  });
+
+  test("keeps a fold that never awaited a decision closed while it streams and after", async () => {
+    const tool = {
+      type: "dynamic-tool" as const,
+      toolName: "read",
+      toolCallId: "read-1",
+      input: {},
+    };
+    const turn = (done: boolean) => (
+      <AiAssistantContents
+        onStop={noop}
+        onSubmit={noop}
+        status={done ? "ready" : "streaming"}
+        messages={[
+          {
+            id: "working",
+            role: "assistant",
+            parts: [
+              done
+                ? { ...tool, state: "output-available", output: {} }
+                : { ...tool, state: "input-available" },
+            ],
+          },
+        ]}
+      />
+    );
+    const { rerender } = render(turn(false));
+    const fold = () =>
+      document.querySelector<HTMLButtonElement>("[data-work-status] > button");
+    expect(fold()?.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => {
+      rerender(turn(true));
+    });
+    expect(fold()?.getAttribute("aria-expanded")).toBe("false");
   });
 
   test("keeps running tools closed until the person opens them, while the answer streams", async () => {
