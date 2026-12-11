@@ -134,7 +134,8 @@ Production configuration uses dedicated fields:
 | `BRUNCH_CHAT_MODEL`                | Optional        | `provider/model` override; a bare id means Anthropic. Unset runs `petrinautAiModel`                                    |
 | `BRUNCH_CHAT_THINKING`             | Optional        | Thinking level for an overriding model; the default model carries its own                                              |
 | `BRUNCH_COMMIT_CHECK`              | Optional        | On unless `false`: the Petrinaut agent tells Brunch, once, when a turn is ending without a `ledger_commit`             |
-| `BRUNCH_CAPTURE_HINT`              | Optional        | `parse` has the Petrinaut agent follow each message with a parsed hint: clauses, marks, known names; else off          |
+| `BRUNCH_CAPTURE_HINT`              | Optional        | `parse` follows each message with a parsed hint: clauses, marks, known names; `jev` adds Jev's pointers; else off      |
+| `TYPESAFE_API_KEY`                 | Jev hint        | TypeSafe key for `BRUNCH_CAPTURE_HINT=jev`; server only, never logged. Missing, the hint falls back to `parse`         |
 | `OTEL_SERVICE_NAME`                | Optional        | OTel service name; defaults to `Brunch Agent`                                                                          |
 | `BRUNCH_CORS_ALLOWED_ORIGINS`      | Optional        | Browser JavaScript allowlist for the website's agents: exact origins or `https://*.domain`; blank grants no access     |
 | `BRUNCH_HASH_CORS_ALLOWED_ORIGINS` | HASH route      | HASH's exact origins, which may call the HASH agent's route with the user's session; blank grants no access            |

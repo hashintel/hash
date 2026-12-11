@@ -42,16 +42,25 @@ export const netElements = (definition: NetStructure): KnownThing[] =>
       : [];
   });
 
+/** An open or tentative claim: something Brunch is still waiting on. */
+export interface OpenClaim {
+  readonly id: string;
+  readonly text: string;
+  readonly status: "open" | "tentative";
+}
+
 /**
  * What the conversation knows at the start of a turn: the Ledger's current
  * entities, folded from the history's commits, and the elements of the net
- * as the latest net result in the history shows it. That net can be older
- * than what the person sees in the editor.
+ * as the latest net result in the history shows it, which can be older than
+ * what the person sees in the editor; and the open and tentative claims no
+ * later claim supersedes.
  */
-export const readKnownThings = (
+export const readKnown = (
   history: FlueConversationSnapshot,
-): KnownThing[] => {
-  const entities = foldCommits(history).state.entities.map(
+): { things: KnownThing[]; openClaims: OpenClaim[] } => {
+  const { state } = foldCommits(history);
+  const entities = state.entities.map(
     ({ address, name, kind }): KnownThing => ({
       id: address,
       name,
@@ -60,8 +69,23 @@ export const readKnownThings = (
     }),
   );
   const net = latestNetDefinition(history);
-  return [...entities, ...(net ? netElements(net.definition) : [])];
+  const superseded = new Set(
+    state.claims.flatMap((claim) => claim.supersedes ?? []),
+  );
+  return {
+    things: [...entities, ...(net ? netElements(net.definition) : [])],
+    openClaims: state.claims.flatMap(({ address, text, status }) =>
+      (status === "open" || status === "tentative") && !superseded.has(address)
+        ? [{ id: address, text, status }]
+        : [],
+    ),
+  };
 };
+
+/** The known things alone; see {@link readKnown}. */
+export const readKnownThings = (
+  history: FlueConversationSnapshot,
+): KnownThing[] => readKnown(history).things;
 
 const nameKey = (name: string): string =>
   name.trim().replace(/\s+/g, " ").toLowerCase();

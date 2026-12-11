@@ -37,7 +37,8 @@
         "HASH_OTLP_ENDPOINT",
         "OPENAI_API_KEY",
         "OTEL_RESOURCE_ATTRIBUTES",
-        "OTEL_SERVICE_NAME"
+        "OTEL_SERVICE_NAME",
+        "TYPESAFE_API_KEY"
       ]
     },
     "petrinaut:dev": {

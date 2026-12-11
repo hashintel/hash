@@ -24,7 +24,9 @@ export const brunchEnv = {
    * messages before Brunch reads it: the message split into numbered
    * clauses, each with its quantities, times, hedges, negation, reported
    * speech and questions, and the Ledger entities and net elements it names
-   * in full. Anything else leaves the hint off.
+   * in full. `jev` adds what TypeSafe's Jev classifier points at in the
+   * message and each clause, falling back to the `parse` hint when Jev
+   * gives no answer. Anything else leaves the hint off.
    */
   captureHint: "BRUNCH_CAPTURE_HINT",
   chatDbPath: "BRUNCH_CHAT_DB_PATH",
@@ -65,4 +67,9 @@ export const brunchEnv = {
   },
   stepAAccounting: "BRUNCH_STEP_A_ACCOUNTING",
   testKeepRecentTokens: "BRUNCH_TEST_KEEP_RECENT_TOKENS",
+  /**
+   * TypeSafe's key, read only when `BRUNCH_CAPTURE_HINT` is `jev`. Never
+   * logged. Missing, the hint falls back to `parse`.
+   */
+  typesafeApiKey: "TYPESAFE_API_KEY",
 } as const;

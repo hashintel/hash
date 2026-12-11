@@ -402,6 +402,7 @@ __metadata:
     "@types/pg": "npm:8.23.1"
     "@types/react": "npm:19.3.0"
     "@types/react-dom": "npm:19.3.0"
+    "@typesafe-ai/sdk": "npm:0.7.0"
     "@valibot/to-json-schema": "npm:1.7.1"
     ai: "npm:6.0.286"
     dependency-cruiser: "npm:18.0.0"
@@ -18208,6 +18209,13 @@ __metadata:
   dependencies:
     "@types/node": "npm:*"
   checksum: 10c0/8cf79499d26df06ffc27109fc86f1400371a5932082a4c1269be3f11e22b9e5a403a4ba2c1a3245d5fae420c270571aa833142a3d7fdce8f6cd24a45c52a98e4
+  languageName: node
+  linkType: hard
+
+"@typesafe-ai/sdk@npm:0.7.0":
+  version: 0.7.0
+  resolution: "@typesafe-ai/sdk@npm:0.7.0"
+  checksum: 10c0/a48b8e9ce1367caa2cb25e51f2a1e33b15b4371577bd4ebd9d582a8345e43f907caf9cfae4eda68ce433cdcd035d7b92c612c79d0bcd9b6dbffc1eba44d92827
   languageName: node
   linkType: hard
 
