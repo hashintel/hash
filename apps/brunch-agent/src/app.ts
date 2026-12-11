@@ -62,6 +62,8 @@ import {
 import { diagnostics } from "./server/runtime-diagnostics.ts";
 import { shutdownBrunchTelemetry } from "./server/telemetry-bootstrap.ts";
 import { recordOperationalFailure } from "./server/telemetry.ts";
+import { createTrailingNetBlock } from "./server/trailing-net-block.ts";
+import { netViews } from "./shared/conversation/net-freshness.ts";
 
 import type { Provider } from "@earendil-works/pi-ai";
 
@@ -179,6 +181,18 @@ instrument({
   },
   dispose() {},
 });
+// The net after the latest change rides last in each mounted agent's own
+// model request, replaced every time; see `trailing-net-block.ts`.
+const trailingNetBlock = createTrailingNetBlock({
+  agentNames: mountedAgentNames,
+  blockFor: (conversation) => netViews.view(conversation)?.block,
+});
+instrument({
+  key: Symbol.for("brunch.trailing-net-block"),
+  observe: trailingNetBlock.observe,
+  interceptor: trailingNetBlock.interceptor,
+  dispose() {},
+});
 const accounting = createStepARequestAccounting(
   process.env[brunchEnv.stepAAccounting],
 );
@@ -217,7 +231,8 @@ const dependentToolNames = new Map([
   [brunchTools.ledgerQuery, [brunchTools.ledgerCommit]],
   [brunchTools.draftPetrinautExperiment, [getLatestNetDefinitionToolName]],
 ]);
-const registerAdmittedProvider = (provider: Provider) => {
+const registerAdmittedProvider = (rawProvider: Provider) => {
+  const provider = trailingNetBlock.wrap(rawProvider);
   setProvider(
     withBufferedToolAdmission(
       accounting?.wrap(

@@ -1,55 +1,42 @@
 /**
  * Whether the model still sees a current view of the bound net. The context
- * projection reports which net results the model's next request carries; a
- * document change is issued only against the revision of the latest one, and
- * the browser refuses it if the document has since moved by other means.
+ * projection reports the view the model's next request shows; a document
+ * change is issued only against that view's revision, and the browser refuses
+ * it if the document has since moved by other means.
  */
 
 import { getLatestNetDefinitionToolName } from "@hashintel/petrinaut-core";
 
-import { mayShowNet, netResultView } from "./net-view.ts";
+import type { NetShown } from "../context-projection.ts";
 
-import type { ContextProjectionEntry } from "@flue/runtime";
-import type { FlueConversationSnapshot } from "@flue/sdk";
-
-/**
- * Tool call ids of successful results, in one conversation's model context,
- * of tools that may show the net: reads, and document changes that can carry
- * the net read back. Membership alone does not make a result a usable view;
- * `expectedNetRevision` checks each result's metadata.
- */
-export type NetView = ReadonlySet<string>;
+/** A mounted agent's conversation instance; instance IDs are unique only within an agent name. */
+export type NetViewKey = {
+  readonly agentName: string;
+  readonly instanceId: string;
+};
 
 /**
- * Process-local: one tracker per agent module, holding one view per
- * conversation instance. Each model request's projection replaces that
- * instance's view with the ids of the successful read and document-change
- * results it carries (`mayShowNet`). Every proposal is preceded by a model
- * request in the same process, whose projection records the view first.
+ * Process-local: what each conversation's latest model request shows the
+ * model of the net, as the context projection decided it. The freshness guard
+ * expects that view's revision, and the provider wrapper appends its trailing
+ * block. Every proposal is preceded by a model request in the same process,
+ * whose projection records the view first.
  */
 export const createNetViewTracker = () => {
-  const views = new Map<string, NetView>();
+  const views = new Map<string, Map<string, NetShown>>();
   return {
-    observe: (
-      instanceId: string,
-      entries: readonly ContextProjectionEntry[],
-    ): void => {
-      views.set(
-        instanceId,
-        new Set(
-          entries.flatMap(({ message }) =>
-            message.role === "toolResult" &&
-            !message.isError &&
-            mayShowNet(message.toolName)
-              ? [message.toolCallId]
-              : [],
-          ),
-        ),
-      );
+    observe: ({ agentName, instanceId }: NetViewKey, net: NetShown): void => {
+      const instances = views.get(agentName) ?? new Map<string, NetShown>();
+      instances.set(instanceId, net);
+      views.set(agentName, instances);
     },
-    view: (instanceId: string): NetView | undefined => views.get(instanceId),
+    view: ({ agentName, instanceId }: NetViewKey): NetShown | undefined =>
+      views.get(agentName)?.get(instanceId),
   };
 };
+
+/** The one tracker the agents record into and the provider wrapper reads. */
+export const netViews = createNetViewTracker();
 
 /** Why a change with no current view of the net in context was not started, naming the reads that give one. */
 export const noNetViewRefusalNaming = (reads: string) =>
@@ -60,42 +47,14 @@ export const noNetViewRefusal = noNetViewRefusalNaming(
 );
 
 /**
- * The revision of the latest net result before `toolCallId` that the model
- * can still see. Reads carry the revision they observed; a change carries the
- * revision it produced only when it also carries the net read back, which the
- * context projection always shows on the latest net result. A change that left
- * the document as it was, or whose read-back is missing, shows the model
- * nothing.
+ * The revision of the view of the net the model was last shown: what a read
+ * observed, or what a change produced and showed as its read-back; for a read
+ * that reported none, the latest earlier net result's. With no revision in
+ * the request, a change is refused.
  */
 export const expectedNetRevision = (
-  snapshot: FlueConversationSnapshot,
-  toolCallId: string,
-  view: NetView | undefined,
+  net: NetShown | undefined,
 ): { readonly revision: string } | { readonly refusal: string } => {
-  let revision: string | undefined;
-  for (const message of snapshot.messages) {
-    if (message.role !== "assistant" || message.purpose !== "assistant")
-      continue;
-    for (const part of message.parts) {
-      if (part.type !== "dynamic-tool") continue;
-      if (part.toolCallId === toolCallId)
-        return revision === undefined
-          ? { refusal: noNetViewRefusal }
-          : { revision };
-      if (
-        part.state !== "output-available" ||
-        !view?.has(part.toolCallId) ||
-        typeof part.output !== "object" ||
-        part.output === null ||
-        !("metadata" in part.output)
-      )
-        continue;
-      revision =
-        netResultView(part.toolName, part.output.metadata)?.revision ??
-        revision;
-    }
-  }
-  throw new Error(
-    `Conversation history does not contain browser call ${toolCallId}.`,
-  );
+  const revision = net?.shown?.revision;
+  return revision === undefined ? { refusal: noNetViewRefusal } : { revision };
 };

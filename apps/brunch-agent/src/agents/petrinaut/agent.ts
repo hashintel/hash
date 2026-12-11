@@ -14,6 +14,7 @@ import {
   useTool,
   type AgentProps,
 } from "@flue/runtime";
+import { resolveModel } from "@flue/runtime/internal";
 import { createAgentRouter } from "@flue/runtime/routing";
 import { createFlueClient } from "@flue/sdk";
 
@@ -30,12 +31,15 @@ import {
   selectChatModelSpecifier,
   selectChatThinking,
 } from "../../shared/chat-model.ts";
-import { createBrunchContextProjection } from "../../shared/context-projection.ts";
+import {
+  createBrunchContextProjection,
+  netCarrierOf,
+} from "../../shared/context-projection.ts";
 import { issueBrowserCall } from "../../shared/conversation/browser-call-rendezvous.ts";
 import { latestCanonicalNetReadBefore } from "../../shared/conversation/net-changes.ts";
 import {
-  createNetViewTracker,
   expectedNetRevision,
+  netViews,
 } from "../../shared/conversation/net-freshness.ts";
 import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
@@ -56,9 +60,6 @@ const chatModelOptions = {
     : { compaction: testCompactionConfig }),
 };
 
-/** Instance IDs are unique only within an agent name, so each copy keeps its own. */
-const netViewTracker = createNetViewTracker();
-
 export function PetrinautAgent({ id }: AgentProps) {
   const initialData = useInitialData<SdcpnInitialData>();
   // Initial data is fixed when the conversation is created; the current user
@@ -76,7 +77,12 @@ export function PetrinautAgent({ id }: AgentProps) {
   const words = useWords(submitted?.words);
   useContextProjection(
     createBrunchContextProjection({
-      observe: (entries) => netViewTracker.observe(id, entries),
+      netCarrier: () => netCarrierOf(resolveModel(CHAT_MODEL_SPECIFIER)),
+      observe: (_entries, net) =>
+        netViews.observe(
+          { agentName: PetrinautAgent.agentName, instanceId: id },
+          net,
+        ),
     }),
   );
   // Agent-local acquisition of this already-authorized instance's public history.
@@ -118,9 +124,10 @@ export function PetrinautAgent({ id }: AgentProps) {
           }) => {
             const expected = browserToolFacts(toolName).requiresFreshView
               ? expectedNetRevision(
-                  await history(),
-                  toolCallId,
-                  netViewTracker.view(id),
+                  netViews.view({
+                    agentName: PetrinautAgent.agentName,
+                    instanceId: id,
+                  }),
                 )
               : undefined;
             if (expected && "refusal" in expected)

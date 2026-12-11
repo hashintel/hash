@@ -3,17 +3,20 @@ import assert from "node:assert/strict";
 import { expect, test } from "vitest";
 
 import {
-  brunchSignals,
   brunchTools,
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
 
 import {
   createBrunchContextProjection,
+  netBlockText,
   projectBrunchContext,
+  shownNetView,
 } from "./context-projection";
 
+import type { NetCarrier } from "./context-projection";
 import type { ContextProjectionEntry } from "@flue/runtime";
+import type { NetStructure } from "@hashintel/brunch-agent";
 
 const sidecar = {
   observation: { binding: "private-binding", sha256: "private-hash" },
@@ -190,7 +193,7 @@ test("shows the model each user turn as it would read without submission context
 // history) is exercised through the real agent loop in
 // test/flue-runtime-contracts.test.ts, not through a private runtime chunk.
 
-// --- Which change results show the net read back ----------------------------
+// --- Which view of the net a request shows ----------------------------------
 
 const netEnvelope = (output: unknown, metadata: object) => ({
   brunchBrowserResult: true,
@@ -239,11 +242,6 @@ const user = (id: string): ContextProjectionEntry => ({
   message: { role: "user", content: id },
 });
 
-const signal = (id: string, type: string): ContextProjectionEntry => ({
-  id,
-  message: { role: "signal", type, tagName: type, content: id },
-});
-
 let callsMade = 0;
 /** The assistant message whose tool calls the following results answer. */
 const calls = (): ContextProjectionEntry =>
@@ -258,9 +256,41 @@ const replyText = (id: string): ContextProjectionEntry =>
     message: { role: "assistant", content: [{ type: "text", text: id }] },
   }) as unknown as ContextProjectionEntry;
 
+const viewOf = (input: readonly ContextProjectionEntry[]) => {
+  const shown = shownNetView(input);
+  return shown && { id: shown.toolCallId, kind: shown.view.kind };
+};
+
+test("the latest change carrying a read-back is the view", () => {
+  expect(
+    viewOf([user("u1"), calls(), change("a1"), calls(), change("a2")]),
+  ).toEqual({ id: "a2", kind: "change" });
+});
+
+test("a later net read is the view, and no read-back is shown", () => {
+  const input = [user("u1"), calls(), change("a1"), calls(), netRead("r1")];
+  expect(viewOf(input)).toEqual({ id: "r1", kind: "read" });
+  expect(shownIds(input, "toolResult")).toEqual([]);
+  expect(blockOf(input)).toBeUndefined();
+});
+
+test("a change without a read-back shows nothing, and the earlier view stands", () => {
+  expect(viewOf([user("u1"), calls(), changeWithoutReadBack("a1")])).toBe(
+    undefined,
+  );
+  expect(
+    viewOf([user("u1"), calls(), change("a1"), changeWithoutReadBack("a2")]),
+  ).toEqual({ id: "a1", kind: "change" });
+});
+
 /** Ids of the entries whose projected result shows `netAfterChanges`. */
-const shownIds = (input: readonly ContextProjectionEntry[]) =>
-  projectBrunchContext(input).flatMap(({ id, message }) => {
+const shownIds = (
+  input: readonly ContextProjectionEntry[],
+  netCarrier: NetCarrier,
+) =>
+  createBrunchContextProjection({ netCarrier: () => netCarrier })(
+    input,
+  ).flatMap(({ id, message }) => {
     if (message.role !== "toolResult") return [];
     const [part] = message.content;
     if (part?.type !== "text") return [];
@@ -272,11 +302,30 @@ const shownIds = (input: readonly ContextProjectionEntry[]) =>
       : [];
   });
 
-test("the current turn's change steps each show the net after their change", () => {
+/** The block's text for the fixtures' read-back, which names one place. */
+const blockText = (place: string) =>
+  netBlockText({ places: [place] } as unknown as NetStructure);
+
+/** The trailing block's text the projection records for these entries. */
+const blockOf = (input: readonly ContextProjectionEntry[]) => {
+  let block: string | undefined;
+  createBrunchContextProjection({
+    netCarrier: () => "trailingBlock",
+    observe: (_entries, net) => {
+      ({ block } = net);
+    },
+  })(input);
+  return block;
+};
+
+test("on a result, only the latest change shows the net read back", () => {
   const observed: string[][] = [];
   const input = [user("u1"), calls(), change("a1"), calls(), change("a2")];
   const projected = createBrunchContextProjection({
-    observe: (entries) => observed.push(entries.map(({ id }) => id)),
+    observe: (entries, net) => {
+      observed.push(entries.map(({ id }) => id));
+      expect(net.block).toBeUndefined();
+    },
   })(input);
   expect(observed).toEqual([input.map(({ id }) => id)]);
   expect(contentOf(projected[4])).toEqual([
@@ -288,82 +337,25 @@ test("the current turn's change steps each show the net after their change", () 
       }),
     },
   ]);
-  expect(shownIds(input)).toEqual(["a1", "a2"]);
+  expect(shownIds(input, "toolResult")).toEqual(["a2"]);
 });
 
-test("a change that is not its step's last net result is bare", () => {
-  expect(shownIds([user("u1"), calls(), change("a1"), change("a2")])).toEqual([
-    "a2",
-  ]);
-});
-
-test("a net read in a later step of the same turn leaves the earlier read-back in place", () => {
+test("in the trailing block, every change result is bare and the block carries the latest read-back", () => {
+  const input = [user("u1"), calls(), change("a1"), calls(), change("a2")];
+  expect(shownIds(input, "trailingBlock")).toEqual([]);
   expect(
-    shownIds([user("u1"), calls(), change("a1"), calls(), netRead("r1")]),
-  ).toEqual(["a1"]);
+    contentOf(
+      createBrunchContextProjection({ netCarrier: () => "trailingBlock" })(
+        input,
+      )[4],
+    ),
+  ).toEqual([{ type: "text", text: JSON.stringify({ id: "a2" }) }]);
+  expect(blockOf(input)).toBe(blockText("a2"));
+  expect(blockOf(input)).toContain(JSON.stringify({ places: ["a2"] }));
+  expect(blockOf([user("u1")])).toBeUndefined();
 });
 
-test("a net read later in the same step leaves that step with no carrier", () => {
-  expect(shownIds([user("u1"), calls(), change("a1"), netRead("r1")])).toEqual(
-    [],
-  );
-});
-
-test("after a new user message, an earlier turn keeps only its last net result's read-back", () => {
-  expect(
-    shownIds([
-      user("u1"),
-      calls(),
-      change("a1"),
-      calls(),
-      change("a2"),
-      replyText("done"),
-      user("u2"),
-      calls(),
-      change("b1"),
-    ]),
-  ).toEqual(["a2", "b1"]);
-});
-
-test("an earlier turn whose last net result is a read keeps no read-back", () => {
-  expect(
-    shownIds([
-      user("u1"),
-      calls(),
-      change("a1"),
-      calls(),
-      netRead("r1"),
-      user("u2"),
-    ]),
-  ).toEqual([]);
-});
-
-test("a turn of Ledger comments starts a turn, and another signal does not", () => {
-  const turn = [user("u1"), calls(), change("a1"), calls(), change("a2")];
-  expect(
-    shownIds([...turn, signal("comments", brunchSignals.ledgerComments)]),
-  ).toEqual(["a2"]);
-  expect(shownIds([...turn, signal("narration", "instructions")])).toEqual([
-    "a1",
-    "a2",
-  ]);
-});
-
-test("a change without a read-back is never a carrier, and an earlier result of its step can be", () => {
-  const turn = [user("u1"), calls(), change("a1"), changeWithoutReadBack("a2")];
-  expect(shownIds(turn)).toEqual(["a1"]);
-  expect(shownIds([...turn, user("u2")])).toEqual(["a1"]);
-});
-
-test("an entry's projection changes only at a turn start, and only for the carriers the earlier turn drops", () => {
-  // Turn starts, each with the ids whose read-back it strips: the turn
-  // before's carriers other than its last net result.
-  const strips = new Map<string, string[]>([
-    ["u1", []],
-    ["u2", ["a1", "a3"]],
-    ["u3", ["b1"]],
-    ["comments", []],
-  ]);
+test("with the trailing block, no entry's text changes from one request to the next", () => {
   const conversation: ContextProjectionEntry[][] = [
     [user("u1")],
     [calls(), change("a1")],
@@ -371,32 +363,34 @@ test("an entry's projection changes only at a turn start, and only for the carri
     [calls(), netRead("r1")],
     [calls(), change("a4")],
     [replyText("t1"), user("u2")],
-    [calls(), change("b1")],
-    [calls(), netRead("r2")],
-    [replyText("t2"), user("u3")],
+    [calls(), change("b1"), changeWithoutReadBack("b2")],
     [calls(), entries()[2]!],
-    [replyText("t3"), signal("comments", brunchSignals.ledgerComments)],
-    [calls(), change("d1")],
-    [signal("narration", "instructions"), calls(), change("d2")],
+    [replyText("t2"), user("u3")],
   ];
-  // Each prefix ends where a request can be sent: after a user message or
-  // a Ledger-comments turn, or after a complete step.
-  const prefixes = conversation.map((_, index) =>
-    conversation.slice(0, index + 1).flat(),
-  );
-  const projections = prefixes.map((prefix) => projectBrunchContext(prefix));
-  for (let i = 1; i < prefixes.length; i++) {
-    const before = projections[i - 1]!;
-    const after = projections[i]!;
-    const added = prefixes[i]!.slice(before.length);
-    const turnStart = added.find(({ id }) => strips.has(id));
-    const changed = before.flatMap((entry, index) =>
-      JSON.stringify(entry.message) === JSON.stringify(after[index]?.message)
-        ? []
-        : [entry.id],
-    );
-    expect(changed).toEqual(turnStart ? strips.get(turnStart.id) : []);
-    for (const id of changed) expect(shownIds(prefixes[i - 1]!)).toContain(id);
+  const project = createBrunchContextProjection({
+    netCarrier: () => "trailingBlock",
+  });
+  const texts = (input: readonly ContextProjectionEntry[]) =>
+    project(input).map(({ message }) => JSON.stringify(message));
+  let previous: string[] = [];
+  const blocks: (string | undefined)[] = [];
+  for (let i = 0; i < conversation.length; i++) {
+    const request = conversation.slice(0, i + 1).flat();
+    const current = texts(request);
+    expect(current.slice(0, previous.length)).toEqual(previous);
+    previous = current;
+    blocks.push(blockOf(request));
   }
-  expect(shownIds(prefixes.at(-1)!)).toEqual(["a4", "d1", "d2"]);
+  // The block follows the latest net result: none before a change, none after a read.
+  expect(blocks).toEqual([
+    undefined,
+    blockText("a1"),
+    blockText("a3"),
+    undefined,
+    blockText("a4"),
+    blockText("a4"),
+    blockText("b1"),
+    blockText("b1"),
+    blockText("b1"),
+  ]);
 });

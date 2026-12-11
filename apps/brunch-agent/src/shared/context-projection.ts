@@ -8,14 +8,18 @@ import {
   withoutLedgerCommentsVersionLoad,
 } from "@hashintel/brunch-agent";
 
-import { netResultView } from "./conversation/net-view.ts";
+import { netResultView, type NetResultView } from "./conversation/net-view.ts";
 
+import type { Api, Model } from "@earendil-works/pi-ai";
 import type {
   ContextProjection,
   ContextProjectionEntry,
   ContextProjectionMessage,
 } from "@flue/runtime";
-import type { BrowserToolEnvelope } from "@hashintel/brunch-agent";
+import type {
+  BrowserToolEnvelope,
+  NetStructure,
+} from "@hashintel/brunch-agent";
 
 const browserEnvelope = (
   message: ContextProjectionMessage,
@@ -38,71 +42,92 @@ const browserEnvelope = (
   return browserToolEnvelopeOf(envelope);
 };
 
-/** A user message or a delivered turn of Ledger comments starts a turn; other signals arrive during one. */
-const startsTurn = (message: ContextProjectionMessage): boolean =>
-  message.role === "user" ||
-  (message.role === "signal" && message.type === brunchSignals.ledgerComments);
+/** The net result whose view of the net the model is shown. */
+export type ShownNetView = {
+  readonly toolCallId: string;
+  /** Its position in the request's entries. */
+  readonly entryIndex: number;
+  readonly view: NetResultView;
+  /**
+   * The revision a change is expected at: this view's, or, for a read that
+   * reported none, that of the latest earlier net result that has one.
+   */
+  readonly revision: string | undefined;
+};
 
 /**
- * The entries whose change result shows the model the net read back. A step is
- * a run of consecutive tool results; its carrier is its last net result, when
- * that is a change. Every carrier of the current turn shows its read-back. An
- * earlier turn keeps only its last net result's, and none if that is a read.
- *
- * An entry's projected text must not change between the requests of a turn,
- * or the provider's prompt cache misses from that entry on; so a later read
- * never strips a read-back within its turn, and a turn's other carriers are
- * stripped once, when the next turn starts.
+ * The one decision of which view of the net a request shows the model: its
+ * latest net result, a read of the net or a change carrying the net read back.
+ * A read shows the net in its own result; a change shows its read-back in
+ * the trailing block or on its own result. Earlier read-backs stay host-only.
  */
-const readBackEntryIndices = (
+export const shownNetView = (
   entries: readonly ContextProjectionEntry[],
-): ReadonlySet<number> => {
-  const shown = new Set<number>();
-  type NetResult = { readonly index: number; readonly kind: "read" | "change" };
-  let stepLast: NetResult | undefined;
-  let turnLast: NetResult | undefined;
-  let turnCarriers: number[] = [];
-  const endStep = () => {
-    if (stepLast?.kind === "change") turnCarriers.push(stepLast.index);
-    stepLast = undefined;
-  };
-  for (const [index, { message }] of entries.entries()) {
-    if (message.role === "toolResult") {
-      const envelope = browserEnvelope(message);
-      const view =
-        envelope && netResultView(message.toolName, envelope.metadata);
-      if (view) {
-        stepLast = { index, kind: view.kind };
-        turnLast = stepLast;
-      }
-      continue;
-    }
-    endStep();
-    if (!startsTurn(message)) continue;
-    if (turnLast?.kind === "change") shown.add(turnLast.index);
-    turnLast = undefined;
-    turnCarriers = [];
+): ShownNetView | undefined => {
+  let shown: ShownNetView | undefined;
+  for (const [entryIndex, { message }] of entries.entries()) {
+    if (message.role !== "toolResult") continue;
+    const envelope = browserEnvelope(message);
+    const view = envelope && netResultView(message.toolName, envelope.metadata);
+    if (view)
+      shown = {
+        toolCallId: message.toolCallId,
+        entryIndex,
+        view,
+        revision: view.revision ?? shown?.revision,
+      };
   }
-  endStep();
-  for (const index of turnCarriers) shown.add(index);
   return shown;
+};
+
+/** Pi's name for the system-prompt section that carries the trailing block. */
+export const netSectionName = "net";
+
+/**
+ * The trailing block's text: the net read back after the latest change,
+ * byte-identical for the same read-back.
+ */
+export const netBlockText = (readBack: NetStructure): string =>
+  [
+    "<net_after_changes>",
+    "netAfterChanges: the net as it stands after your latest change.",
+    JSON.stringify(readBack),
+    "</net_after_changes>",
+  ].join("\n");
+
+/**
+ * Where a change's read-back reaches the model: in one block at the end of
+ * every request, replaced each time, or on the change's own result. The
+ * block needs a model that accepts system messages mid-conversation; on any
+ * other model Pi folds it into the leading message and rewrites the prompt.
+ */
+export type NetCarrier = "trailingBlock" | "toolResult";
+
+/** The carrier a model's Pi catalogue entry allows. */
+export const netCarrierOf = ({ compat }: Model<Api>): NetCarrier =>
+  compat !== undefined &&
+  "supportsMidConvoSystemMessages" in compat &&
+  compat.supportsMidConvoSystemMessages === true
+    ? "trailingBlock"
+    : "toolResult";
+
+/** What a request shows the model of the net, and the trailing block's text when it carries the view. */
+export type NetShown = {
+  readonly shown: ShownNetView | undefined;
+  readonly block: string | undefined;
 };
 
 /**
  * Flue retains the verified sidecar, but the provider sees only Petrinaut's
- * exact canonical result, plus, when `withReadBack`, the net's structure after
- * the change.
+ * exact canonical result, plus, when given, the net's structure after the
+ * change.
  */
 const projectInBandBrowserResult = (
   entry: ContextProjectionEntry,
-  withReadBack: boolean,
+  readBack: NetStructure | undefined,
 ): ContextProjectionEntry => {
   const envelope = browserEnvelope(entry.message);
   if (!envelope || entry.message.role !== "toolResult") return entry;
-  const view = withReadBack
-    ? netResultView(entry.message.toolName, envelope.metadata)
-    : undefined;
-  const readBack = view?.kind === "change" ? view.readBack : undefined;
   return {
     ...entry,
     message: {
@@ -186,8 +211,14 @@ const projectCommentSignal = (
 };
 
 export type BrunchContextProjectionOptions = {
-  /** Receives exactly the canonical entries of the model's next request. */
-  observe?: (entries: readonly ContextProjectionEntry[]) => void;
+  /**
+   * Where a change's read-back reaches the model, asked on each projection
+   * (the model resolves only once providers are registered); `toolResult`
+   * when absent.
+   */
+  netCarrier?: () => NetCarrier;
+  /** Receives exactly the canonical entries of the model's next request, and what it shows of the net. */
+  observe?: (entries: readonly ContextProjectionEntry[], net: NetShown) => void;
 };
 
 /**
@@ -195,10 +226,20 @@ export type BrunchContextProjectionOptions = {
  * the entries it receives; canonical history is unchanged.
  */
 export const createBrunchContextProjection =
-  (options: BrunchContextProjectionOptions = {}): ContextProjection =>
+  ({
+    netCarrier,
+    observe,
+  }: BrunchContextProjectionOptions = {}): ContextProjection =>
   (entries) => {
-    options.observe?.(entries);
-    const readBackIndices = readBackEntryIndices(entries);
+    const shown = shownNetView(entries);
+    const readBack =
+      shown?.view.kind === "change" ? shown.view.readBack : undefined;
+    const inBlock = netCarrier?.() === "trailingBlock";
+    observe?.(entries, {
+      shown,
+      block:
+        inBlock && readBack !== undefined ? netBlockText(readBack) : undefined,
+    });
     return entries.map((entry, entryIndex) => {
       switch (entry.message.role) {
         case "user":
@@ -208,7 +249,7 @@ export const createBrunchContextProjection =
         default:
           return projectInBandBrowserResult(
             entry,
-            readBackIndices.has(entryIndex),
+            !inBlock && entryIndex === shown?.entryIndex ? readBack : undefined,
           );
       }
     });
