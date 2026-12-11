@@ -768,6 +768,56 @@ describe("nameChangeEffects", () => {
     ).toEqual([["transition-sort", "lambda"]]);
   });
 
+  it("counts the expressions of a scenario kept outside the document", () => {
+    const adHoc: AdHocScenarioState = {
+      variables: [],
+      netParameters: [
+        {
+          parameterId: "parameter-rate",
+          expression: "parameters.service_rate * 2",
+          optimize: null,
+        },
+      ],
+      places: {
+        "place-served": {
+          kind: "uncoloured",
+          count: { expression: "parameters.service_rate", optimize: null },
+        },
+      },
+    };
+    const rate = {
+      kind: "parameter",
+      componentId: null,
+      id: "parameter-rate",
+    } as const;
+    // The four pieces of code of the document, and the two expressions.
+    expect(nameChangeEffects(createNet(), rate, "rate", adHoc)).toEqual({
+      code: 6,
+      unrewritten: [],
+    });
+    // The visualizer of `Served` reads the parameter, and is counted once.
+    expect(nameChangeEffects(createNet(), rate, "rate")).toEqual({
+      code: 4,
+      unrewritten: [],
+    });
+    // A parameter of a component is none the scenario reads.
+    expect(
+      nameChangeEffects(
+        createNet(),
+        {
+          kind: "parameter",
+          componentId: "component-desk",
+          id: "parameter-speed",
+        },
+        "pace",
+        adHoc,
+      ),
+    ).toEqual({ code: 1, unrewritten: [] });
+    expect(adHoc.netParameters[0]!.expression).toBe(
+      "parameters.service_rate * 2",
+    );
+  });
+
   it("changes nothing for the name the entity has, and for an entity the document does not hold", () => {
     expect(
       nameChangeEffects(

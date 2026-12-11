@@ -8,6 +8,7 @@ import {
 
 import { ActiveNetContext } from "../document/active-net-context";
 import { SDCPNContext } from "../document/sdcpn-context";
+import { SimulationContext } from "../simulation/context";
 
 /** An entity of the open net whose name code reads, and the name it has now. */
 export type RenamedEntity = {
@@ -22,6 +23,9 @@ export type RenamedEntity = {
  * rewritten, and the code that would be left reading the name it has now.
  * Null for a draft the entity cannot take, and for the name it has.
  *
+ * The expressions of the inline scenario a run is set up with follow a
+ * rename as the code of the document does, so they are counted with it.
+ *
  * It reads the document the component rendered with, so a component that
  * shows the answer while it renders shows it for the document on screen.
  */
@@ -31,6 +35,7 @@ export const useNameChangeEffects = (): ((
 ) => NameChangeEffects | null) => {
   const { petriNetDefinition } = use(SDCPNContext);
   const { activeComponentId } = use(ActiveNetContext);
+  const { adHocScenario } = use(SimulationContext);
 
   return ({ kind, id, name }, draft) => {
     const site = { kind, componentId: activeComponentId };
@@ -38,6 +43,11 @@ export const useNameChangeEffects = (): ((
     if (!result.valid || result.name === name) {
       return null;
     }
-    return nameChangeEffects(petriNetDefinition, { ...site, id }, result.name);
+    return nameChangeEffects(
+      petriNetDefinition,
+      { ...site, id },
+      result.name,
+      adHocScenario,
+    );
   };
 };
