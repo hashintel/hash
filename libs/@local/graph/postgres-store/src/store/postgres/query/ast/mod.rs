@@ -35,8 +35,8 @@ pub use self::{
     non_empty::{EmptyVecError, NonEmptyVec},
     set_quantifier::SetQuantifier,
     statement::{
-        OnConflict, SelectClause, SelectQuantifier, SelectStatement, SetOperator, SimpleSelect,
-        Statement, bulk_insert,
+        SelectClause, SelectQuantifier, SelectStatement, SetOperator, SimpleSelect, Statement,
+        bulk_insert,
     },
     table_reference::{TableName, TableReference},
 };

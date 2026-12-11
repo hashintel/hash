@@ -1024,10 +1024,10 @@ where
 {
     /// Rebuilds the entity edition cache and the inherited `entity_is_of_type` rows.
     ///
-    /// This is inherent rather than only an [`EntityStore`] method so that snapshot restore and
-    /// entity-type reindexing, which already operate inside an enclosing transaction, can rebuild
-    /// the cache without requiring the [`EntityStore`] impl, whose snapshot-consistent reads are
-    /// only available where [`BeginReadOnlyTransaction`] is implemented.
+    /// This is inherent rather than only an [`EntityStore`] method so that entity-type
+    /// reindexing, which already operates inside an enclosing transaction, can rebuild the cache
+    /// without requiring the [`EntityStore`] impl, whose snapshot-consistent reads are only
+    /// available where [`BeginReadOnlyTransaction`] is implemented.
     ///
     /// # Errors
     ///
@@ -1436,7 +1436,6 @@ where
                 } else {
                     ValidateEntityComponents::full()
                 },
-                convert_values: true,
             };
             preprocessor.components.link_validation = transaction.settings.validate_links;
 
@@ -1923,7 +1922,6 @@ where
 
             let mut preprocessor = EntityPreprocessor {
                 components: params.components,
-                convert_values: true,
             };
 
             if let Err(property_validation) = preprocessor

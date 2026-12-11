@@ -35,7 +35,7 @@ pub use self::{
         EqualityOperator, Expression, FromItem, FromItemFunctionBuilder, FromItemJoinBuilder,
         FromItemSubqueryBuilder, FromItemTableBuilder, Function, GroupByClause, GroupingElement,
         Identifier, JoinType, Materialization, NonEmptyVec, NonFinitePercentage, NullsOrder,
-        OnConflict, OrderByClause, Placeholder, SamplePercentage, SamplingMethod, SelectClause,
+        OrderByClause, Placeholder, SamplePercentage, SamplingMethod, SelectClause,
         SelectExpression, SelectList, SelectQuantifier, SelectStatement, SetOperator,
         SetQuantifier, SimpleSelect, SortBy, SortDirection, Statement, TableName, TableReference,
         TableSample, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,

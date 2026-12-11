@@ -4,7 +4,6 @@ mod completions;
 mod migrate;
 mod reindex_cache;
 mod server;
-mod snapshot;
 mod type_fetcher;
 
 use core::{fmt, num::NonZero, str::FromStr, time::Duration};
@@ -22,7 +21,6 @@ pub use self::{
     completions::{CompletionsArgs, completions},
     migrate::{MigrateArgs, migrate},
     server::{ServerArgs, server},
-    snapshot::{SnapshotArgs, snapshot},
     type_fetcher::{TypeFetcherArgs, type_fetcher},
 };
 use crate::{
@@ -218,8 +216,6 @@ pub enum Subcommand {
     Atlas(Box<AtlasArgs>),
     /// Generate a completion script for the given shell and outputs it to stdout.
     Completions(Box<CompletionsArgs>),
-    /// Snapshot API for the database.
-    Snapshot(Box<SnapshotArgs>),
     /// Re-indexes the cache.
     ///
     /// This is only needed if the backend was changed in an uncommon way such as schemas being
@@ -312,9 +308,7 @@ impl Subcommand {
                 )),
                 AtlasCommand::Serve(_) | AtlasCommand::Fit(_) => None,
             },
-            Self::Migrate(_) | Self::Completions(_) | Self::Snapshot(_) | Self::ReindexCache(_) => {
-                None
-            }
+            Self::Migrate(_) | Self::Completions(_) | Self::ReindexCache(_) => None,
         }
     }
 
@@ -369,12 +363,6 @@ impl Subcommand {
                 completions(args);
                 Ok(())
             }
-            Self::Snapshot(args) => block_on(
-                async |_telemetry| snapshot(*args).await,
-                "Graph Snapshot",
-                tracing_config,
-                worker_threads,
-            ),
             Self::ReindexCache(args) => block_on(
                 async |_telemetry| reindex_cache(*args).await,
                 "Graph Indexer",

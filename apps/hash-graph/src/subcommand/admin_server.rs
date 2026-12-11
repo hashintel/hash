@@ -8,9 +8,8 @@ use hash_graph_api::rest::authentication::{
     AuthenticationMetrics, CloudflareAccessConfig, JwtValidatorConfig, KratosAdminConfig,
     api_token::ApiTokenRejection, build_environment_provider, build_explicit_providers,
 };
-use hash_graph_postgres_store::{
-    snapshot::SnapshotEntry,
-    store::{DatabaseConnectionInfo, DatabasePoolConfig, PostgresStorePool, PostgresStoreSettings},
+use hash_graph_postgres_store::store::{
+    DatabaseConnectionInfo, DatabasePoolConfig, PostgresStorePool, PostgresStoreSettings,
 };
 use hash_telemetry::Telemetry;
 use jsonwebtoken::Algorithm;
@@ -406,8 +405,6 @@ pub(crate) fn start_admin_server(
     meter: Meter,
     lifecycle: &ServerLifecycle,
 ) {
-    SnapshotEntry::install_error_stack_hook();
-
     let shutdown = lifecycle.shutdown.clone();
     lifecycle.spawn("Admin server", async move {
         run_admin_server(
