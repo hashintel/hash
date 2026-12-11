@@ -15,7 +15,7 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { HashIcon } from "@hashintel/ds-icons";
 
-import { promptToResend } from "../../conversation-runtime";
+import { messageTextOf, promptToResend } from "../../conversation-runtime";
 import { ModelMarkdown } from "../ai-assistant-panel/ai-assistant-contents/shared/model-markdown";
 import { markdownStyle } from "./markdown-style";
 import { SentUsingVoiceMark } from "./sent-using-voice-mark";
@@ -36,7 +36,6 @@ import {
   isStopped,
   replyEndedSinceLastSend,
   tailStatusOf,
-  textOf,
 } from "./thread-rules";
 import {
   ThreadSettingsContext,
@@ -78,7 +77,7 @@ export const ThreadSystemNote = ({
 const SystemMessage = () => {
   const { HostPiece } = use(ThreadSettingsContext);
   const messageId = useAuiState((state) => state.message.id);
-  const text = useAuiState((state) => textOf(state.message.content));
+  const text = useAuiState((state) => messageTextOf(state.message.content));
   return HostPiece === undefined ? (
     <MessagePrimitive.Root asChild>
       <ThreadSystemNote text={text} />

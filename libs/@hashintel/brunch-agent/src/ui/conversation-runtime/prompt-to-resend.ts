@@ -1,3 +1,5 @@
+import { messageTextOf } from "../shared/message-text";
+
 import type { ThreadMessage } from "@assistant-ui/react";
 
 /** Each message's id to the prompt Retry sends for the answer after it. */
@@ -13,9 +15,7 @@ const promptsOf = (messages: readonly ThreadMessage[]) => {
   let prompt: string | undefined;
   for (const message of messages) {
     if (message.role === "user") {
-      const text = message.content
-        .flatMap((part) => (part.type === "text" ? [part.text] : []))
-        .join("\n\n");
+      const text = messageTextOf(message.content);
       prompt = text.trim() === "" ? undefined : text;
     }
     prompts.set(message.id, prompt);

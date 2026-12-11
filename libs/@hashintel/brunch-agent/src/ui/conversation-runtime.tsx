@@ -33,6 +33,7 @@ import type {
 import type { ConversationBlock } from "./conversation-runtime/conversation-block";
 
 export { promptToResend } from "./conversation-runtime/prompt-to-resend";
+export { messageTextOf } from "./shared/message-text";
 
 export type ConversationExtras = Pick<
   ConversationView,
