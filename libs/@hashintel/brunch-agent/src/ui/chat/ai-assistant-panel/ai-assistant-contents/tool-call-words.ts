@@ -15,6 +15,7 @@ import {
   isHashPetrinautToolName,
 } from "../../../../hash/petrinaut-tools";
 import { userGuidePageUrl } from "../../docs/user-guide-url";
+import { isActive, isStopped } from "../../thread/thread-rules";
 import {
   type AiToolTarget,
   type AiToolSummary,
@@ -88,11 +89,8 @@ const callStateOf = ({
   const errored = isError === true;
   const answered = !errored && result !== undefined;
   const unanswered = !errored && result === undefined;
-  const inProgress =
-    unanswered &&
-    (status.type === "running" || status.type === "requires-action");
-  const cancelled =
-    unanswered && status.type === "incomplete" && status.reason === "cancelled";
+  const inProgress = unanswered && isActive(status);
+  const cancelled = unanswered && isStopped(status);
   return {
     errored,
     output: answered ? result : undefined,

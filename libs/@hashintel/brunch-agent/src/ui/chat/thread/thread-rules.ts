@@ -1,14 +1,21 @@
 import { latestReplyOf } from "../../conversation-runtime";
 
-import type { MessageStatus, ThreadMessage } from "@assistant-ui/react";
+import type {
+  MessageStatus,
+  ThreadMessage,
+  ToolCallMessagePartStatus,
+} from "@assistant-ui/react";
 
 type Content = ThreadMessage["content"];
 
+/** A message's status, or a tool call's. */
+type Status = MessageStatus | ToolCallMessagePartStatus;
+
 /** Still being written: running, or waiting on a decision. */
-export const isActive = (status: MessageStatus | undefined) =>
+export const isActive = (status: Status | undefined) =>
   status?.type === "running" || status?.type === "requires-action";
 
-export const isStopped = (status: MessageStatus | undefined) =>
+export const isStopped = (status: Status | undefined) =>
   status?.type === "incomplete" && status.reason === "cancelled";
 
 /**
