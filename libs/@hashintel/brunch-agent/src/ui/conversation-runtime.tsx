@@ -62,8 +62,12 @@ const isApprovalOptionKind = (kind: string): kind is ApprovalOptionKind =>
   Object.hasOwn(approvedByKind, kind);
 
 /** The tool call whose converted part carries the approval with this id. */
-const toolCallWithApproval = (view: ConversationView, approvalId: string) => {
-  for (const message of toThreadMessages(view)) {
+const toolCallWithApproval = (
+  view: ConversationView,
+  options: ToThreadMessagesOptions,
+  approvalId: string,
+) => {
+  for (const message of toThreadMessages(view, options)) {
     if (typeof message.content === "string") {
       continue;
     }
@@ -88,13 +92,14 @@ const toolCallWithApproval = (view: ConversationView, approvalId: string) => {
  */
 const toApprovalResponse = (
   view: ConversationView,
+  options: ToThreadMessagesOptions,
   { approvalId, approved, optionId }: RespondToToolApprovalOptions,
 ) => {
   const answeredWith =
     optionId === undefined
       ? `no option and approved: ${approved}`
       : `option "${optionId}" and approved: ${approved}`;
-  const call = toolCallWithApproval(view, approvalId);
+  const call = toolCallWithApproval(view, options, approvalId);
   if (call === undefined || !hasPendingApproval(call)) {
     throw new Error(
       `Tool call "${approvalId}" was answered with ${answeredWith}, but ${
@@ -104,10 +109,10 @@ const toApprovalResponse = (
       }`,
     );
   }
-  const options = call.approval.options ?? plainDecision;
-  const offered = options.map((option) => option.id);
+  const offers = call.approval.options ?? plainDecision;
+  const offered = offers.map((option) => option.id);
   const answered = optionId ?? (approved ? "allow-once" : "reject-once");
-  const kind = options.find((option) => option.id === answered)?.kind;
+  const kind = offers.find((option) => option.id === answered)?.kind;
   // assistant-ui's core takes `approved` over the option's kind when both are
   // given and never checks a bare `approved` against the options, so both
   // checks are made here.
@@ -210,9 +215,15 @@ export const ConversationRuntimeProvider = ({
     }),
     [calls, stopPending, outOfDate, notice, retrySend, dismissNotice],
   );
+  // The thread and the approval handler convert with the same options, so
+  // the handler takes an answer only for a call the thread shows.
+  const threadOptions = useMemo(
+    (): ToThreadMessagesOptions => ({ hiddenToolNames, awaitsPerson }),
+    [hiddenToolNames, awaitsPerson],
+  );
   const messages = useMemo(
-    () => toThreadMessages(view, { hiddenToolNames, awaitsPerson }),
-    [view, hiddenToolNames, awaitsPerson],
+    () => toThreadMessages(view, threadOptions),
+    [view, threadOptions],
   );
   const runtime = useExternalStoreRuntime({
     messages,
@@ -243,7 +254,9 @@ export const ConversationRuntimeProvider = ({
         }
       : undefined,
     onRespondToToolApproval: (response) =>
-      actions.respondToApproval(toApprovalResponse(source.getView(), response)),
+      actions.respondToApproval(
+        toApprovalResponse(source.getView(), threadOptions, response),
+      ),
     onAddToolResult,
     suggestions,
     extras,

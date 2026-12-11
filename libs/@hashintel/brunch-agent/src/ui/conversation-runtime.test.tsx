@@ -479,11 +479,15 @@ const ThreadAnswerer = ({
 const answerThroughThread = async (
   threadView: ConversationView,
   response: RespondToToolApprovalOptions,
+  hiddenToolNames?: ReadonlySet<string>,
 ) => {
   const source = fixedSource(threadView);
   const onError = vi.fn<(message: string) => void>();
   render(
-    <ConversationRuntimeProvider source={source}>
+    <ConversationRuntimeProvider
+      source={source}
+      hiddenToolNames={hiddenToolNames}
+    >
       <ThreadAnswerer response={response} onError={onError} />
     </ConversationRuntimeProvider>,
   );
@@ -640,6 +644,18 @@ describe("an approval answer is taken only where the thread shows one pending", 
       toolCallId: "t1",
       kind: "allow-once",
     });
+  });
+
+  test("an answer for a hidden tool's approval is refused, as the thread shows no such call", async () => {
+    const { respondToApproval, onError } = await answerThroughThread(
+      view,
+      { approvalId: "t1", approved: true, optionId: "allow-once" },
+      new Set(["setNetTitle"]),
+    );
+    expect(onError).toHaveBeenCalledWith(
+      'Tool call "t1" was answered with option "allow-once" and approved: true, but no tool call carries that approval',
+    );
+    expect(respondToApproval).not.toHaveBeenCalled();
   });
 
   test("an answer through the thread for a pending approval reaches the source", async () => {
