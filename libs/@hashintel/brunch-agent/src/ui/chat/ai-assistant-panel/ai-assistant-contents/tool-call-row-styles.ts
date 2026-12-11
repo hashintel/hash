@@ -1,11 +1,5 @@
 import { css } from "@hashintel/ds-helpers/css";
 
-export const toolListStyle = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "1",
-});
-
 export const toolItemCollapsibleStyle = css({
   "& > button": {
     borderRadius: "[0]",
