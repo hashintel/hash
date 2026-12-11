@@ -22,7 +22,7 @@ import type { PetrinautAiToolPresentationResolver } from "../../petrinaut";
 import type { AiToolTarget } from "../tool-summaries";
 
 /** What the panel hands every tool-call row. */
-export type ToolCallRowSettings = {
+type ToolCallRowSettings = {
   readonly resolveToolPresentation?: PetrinautAiToolPresentationResolver;
   readonly onSelectToolTarget?: (target: AiToolTarget) => void;
 };

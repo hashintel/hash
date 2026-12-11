@@ -103,7 +103,7 @@ const InteractiveToolCall = (
  * A card stands on its own in the reply; a work tool draws in its call's
  * place inside the work fold.
  */
-export const toolkitEntryOf = ({
+const toolkitEntryOf = ({
   placement,
 }: Pick<
   PetrinautAiInteractiveToolDefinition<unknown, unknown>,

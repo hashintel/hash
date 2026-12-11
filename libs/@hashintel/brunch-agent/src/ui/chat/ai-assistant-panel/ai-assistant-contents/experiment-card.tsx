@@ -87,7 +87,7 @@ export const ExperimentCard = ({
 };
 
 /** What the panel hands each experiment card: the runs it follows and what the person can do. */
-export type ExperimentCards = {
+type ExperimentCards = {
   readonly states?: Record<string, AiExperimentState>;
   /** Offered while this panel owns a running request. */
   readonly onCancel?: (toolCallId: string) => void;
