@@ -321,6 +321,11 @@ const FlowEditor = ({
     view === "logs"
       ? parseRunParam(router.query.run, flowDefinitionEntityId)
       : null;
+  /* The step the run's link selects. */
+  const linkedStepId =
+    flowRunEntityId && typeof router.query.step === "string"
+      ? router.query.step
+      : null;
   /* The flow's steps or its net. Going between Editor and Logs shows the steps. */
   const shape = parseAsParam(router.query.as);
   const showShape = (nextShape: FlowShape) => {
@@ -465,6 +470,7 @@ const FlowEditor = ({
             shape={shape}
             onShapeChange={showShape}
             notices={saveBanners}
+            linkedStepId={linkedStepId}
             onBackToLogs={() => showView("logs")}
           />
         ) : (

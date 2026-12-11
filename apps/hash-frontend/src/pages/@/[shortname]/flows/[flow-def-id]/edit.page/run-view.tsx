@@ -3,13 +3,11 @@ import { useCallback, useMemo, useState } from "react";
 
 import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { generateWorkerRunPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 import {
   getValidFlowDefinition,
   validateFlowDefinition,
 } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 
-import { useGetOwnerForEntity } from "../../../../../../components/hooks/use-get-owner-for-entity";
 import { FlowNetView } from "../../../shared/flow-visualizer/flow-net-view";
 import { RunCanvas } from "./canvas";
 import { RunLeftPanel } from "./left-panel";
@@ -85,6 +83,7 @@ export const RunView = ({
   shape,
   onShapeChange,
   notices,
+  linkedStepId,
   onBackToLogs,
 }: {
   flowRunEntityId: EntityId;
@@ -98,6 +97,8 @@ export const RunView = ({
   onShapeChange: (shape: FlowShape) => void;
   /** Banners shown over the canvas before the run's own, e.g. why the latest edits weren't saved. */
   notices: ReactNode;
+  /** The step the run's link selects, if it names one. */
+  linkedStepId: string | null;
   onBackToLogs: () => void;
 }) => {
   const run = useRun({
@@ -126,14 +127,17 @@ export const RunView = ({
     [shape, currentDefinition],
   );
 
-  const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
-  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const [selectedStepIds, setSelectedStepIds] = useState<string[]>(() =>
+    linkedStepId ? [linkedStepId] : [],
+  );
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(() =>
+    linkedStepId ? { stepId: linkedStepId } : null,
+  );
   /* The step a "Used in" entry in the selected step's panel highlights on the canvas. */
   const [highlightedStepId, setHighlightedStepId] = useState<string | null>(
     null,
   );
   const outputViewer = useOutputViewer();
-  const getOwnerForEntity = useGetOwnerForEntity();
   const [collapsedStepIds, setCollapsedStepIds] = useState(
     () => new Set<string>(),
   );
@@ -195,14 +199,8 @@ export const RunView = ({
       );
   }
 
-  const {
-    ranDefinition,
-    marks,
-    stepRuns,
-    waitingOnPerson,
-    events,
-    checkFailure,
-  } = run;
+  const { ranDefinition, marks, stepRuns, requests, events, checkFailure } =
+    run;
   const flowDefinition = ranDefinition ?? currentDefinition;
 
   const noticeBanners = (
@@ -299,9 +297,6 @@ export const RunView = ({
       ? outputSheetWidth
       : sidePanelWidth
     : 0;
-  const ownerShortname = getOwnerForEntity({
-    entityId: flowRunEntityId,
-  }).shortname;
 
   return (
     <div className={body}>
@@ -309,6 +304,7 @@ export const RunView = ({
         flowDefinition={flowDefinition}
         runMarks={marks}
         live={live}
+        requests={requests}
         selectedStepIds={selectedStepIds}
         onStepClick={(stepId) => {
           selectSteps([stepId]);
@@ -347,17 +343,9 @@ export const RunView = ({
               flowDefinition={flowDefinition}
               mark={marks.get(selected.step.stepId) ?? notReachedMark}
               stepRuns={stepRuns}
-              waitingOnPerson={waitingOnPerson}
+              requests={requests}
+              flowRunEntityId={flowRunEntityId}
               live={live}
-              /* Its owner's shortname is empty until users and orgs have loaded. */
-              runPageHref={
-                ownerShortname
-                  ? generateWorkerRunPath({
-                      shortname: ownerShortname,
-                      flowRunEntityId,
-                    })
-                  : null
-              }
               highlightedStepId={highlightedStepId}
               onHighlightStep={setHighlightedStepId}
               inert={outputViewer.view !== null}
