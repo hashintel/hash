@@ -90,8 +90,10 @@ const replyParts = [
   "ToolGroup",
   "ReasoningGroup",
   "ReasoningText",
+  "ToolCall",
   "ToolCallRow",
   "InteractiveToolCall",
+  "AnswerText",
 ];
 const markdown = ["ModelMarkdown"];
 /** A finished answer's actions, which show whether it is the latest and whether Retry is offered, and its Copy and Retry. */
@@ -120,6 +122,23 @@ const hiddenCall = (toolCallId: string) => ({
   output: { recorded: true },
 });
 
+/** Reasoning that finished before its reply's first call. */
+const finishedReasoning = {
+  type: "reasoning" as const,
+  state: "done" as const,
+  text: "Checking the layout first.",
+};
+
+/** A call the person answered in its widget: auto-layout, allowed. */
+const answeredLayoutCall = (toolCallId: string) => ({
+  type: "dynamic-tool" as const,
+  toolName: "applyAutoLayout",
+  toolCallId,
+  state: "output-available" as const,
+  input: {},
+  output: { applied: true, title: "Auto-layout requested" },
+});
+
 const hiddenTool = definePetrinautAiAutomaticTool({
   toolName: "recordQuietly",
   visibility: "hidden",
@@ -131,7 +150,8 @@ const hiddenTool = definePetrinautAiAutomaticTool({
 /**
  * A finished conversation of 23 messages: a turn spoken in Voice and its
  * spoken reply, nine typed turns (four answers with tool calls, one with a
- * tool the transcript hides), and a turn of Ledger comments.
+ * tool the transcript hides, one with reasoning and a call the person
+ * answered), and a turn of Ledger comments.
  */
 const finishedMessages = (): PetrinautAiMessage[] => {
   const typed = Array.from({ length: 9 }, (_, index) => [
@@ -144,7 +164,9 @@ const finishedMessages = (): PetrinautAiMessage[] => {
       id: `answer-${index}`,
       role: "assistant" as const,
       parts: [
+        ...(index === 3 ? [finishedReasoning] : []),
         ...(index % 2 === 1 ? [readCall(`read-${index}`)] : []),
+        ...(index === 3 ? [answeredLayoutCall(`layout-${index}`)] : []),
         ...(index === 5 ? [hiddenCall(`hidden-${index}`)] : []),
         {
           type: "text" as const,
@@ -307,8 +329,13 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     ["BeforeAnswerPiece", "answer-5"],
     ["AnswerFrame", "answer-5"],
     ["WorkFold", "answer-5"],
+    ["ToolCall", "answer-5"],
     ["ToolCallRow", "answer-5"],
+    ["AnswerText", "answer-5"],
     ["ModelMarkdown", "answer-5"],
+    ["ReasoningGroup", "answer-3"],
+    ["ReasoningText", "answer-3"],
+    ["InteractiveToolCall", "answer-3"],
     ["AnswerActions", "answer-5"],
     ["UserMessage", "ledger-comments"],
   ] as const) {
