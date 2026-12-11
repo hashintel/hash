@@ -226,6 +226,7 @@ export const replayFlowRunEvents = (
         case "attemptCancelled":
         case "inputRequested":
         case "inputResolved":
+        case "inputClosed":
         case "progressLogged":
         case "runReset":
         case "runFinished":

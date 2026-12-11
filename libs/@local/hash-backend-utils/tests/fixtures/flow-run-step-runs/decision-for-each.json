@@ -1,0 +1,293 @@
+{
+  "stepRuns": [
+    {
+      "stepId": "ask~1",
+      "stepType": "askAPersonAction",
+      "startedAt": "2026-12-11T15:37:40.786Z",
+      "scheduledAt": "2026-12-11T15:37:40.771Z",
+      "closedAt": "2026-12-11T15:37:43.354Z",
+      "inputs": [
+        {
+          "inputName": "question",
+          "payload": {
+            "kind": "Text",
+            "value": "Keep this number?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "COMPLETED",
+      "attempt": 1,
+      "outputs": [
+        {
+          "outputName": "rejected",
+          "payload": {
+            "kind": "Text",
+            "value": "Rejected"
+          }
+        },
+        {
+          "outputName": "comment",
+          "payload": {
+            "kind": "Text",
+            "value": "rejected ask~1"
+          }
+        },
+        {
+          "outputName": "reviewer",
+          "payload": {
+            "kind": "EntityId",
+            "value": "00000000-0000-4000-8000-0000000000a1~00000000-0000-4000-8000-0000000000a1"
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "keep~0",
+      "stepType": "takeFirstAction",
+      "startedAt": "2026-12-11T15:37:43.100Z",
+      "scheduledAt": "2026-12-11T15:37:43.098Z",
+      "closedAt": "2026-12-11T15:37:43.101Z",
+      "inputs": [
+        {
+          "inputName": "count",
+          "payload": {
+            "kind": "Number",
+            "value": 1
+          }
+        },
+        {
+          "inputName": "items",
+          "payload": {
+            "kind": "Text",
+            "value": ["Approved"]
+          }
+        }
+      ],
+      "logs": [],
+      "status": "COMPLETED",
+      "attempt": 1,
+      "outputs": [
+        {
+          "outputName": "items",
+          "payload": {
+            "kind": "Text",
+            "value": ["Approved"]
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "ask~0",
+      "stepType": "askAPersonAction",
+      "startedAt": "2026-12-11T15:37:40.786Z",
+      "scheduledAt": "2026-12-11T15:37:40.771Z",
+      "closedAt": "2026-12-11T15:37:43.092Z",
+      "inputs": [
+        {
+          "inputName": "question",
+          "payload": {
+            "kind": "Text",
+            "value": "Keep this number?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "COMPLETED",
+      "attempt": 1,
+      "outputs": [
+        {
+          "outputName": "approved",
+          "payload": {
+            "kind": "Text",
+            "value": "Approved"
+          }
+        },
+        {
+          "outputName": "comment",
+          "payload": {
+            "kind": "Text",
+            "value": "approved ask~0"
+          }
+        },
+        {
+          "outputName": "reviewer",
+          "payload": {
+            "kind": "EntityId",
+            "value": "00000000-0000-4000-8000-0000000000a1~00000000-0000-4000-8000-0000000000a1"
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "keep~2",
+      "stepType": "takeFirstAction",
+      "startedAt": "2026-12-11T15:37:40.842Z",
+      "scheduledAt": "2026-12-11T15:37:40.836Z",
+      "closedAt": "2026-12-11T15:37:40.844Z",
+      "inputs": [
+        {
+          "inputName": "count",
+          "payload": {
+            "kind": "Number",
+            "value": 1
+          }
+        },
+        {
+          "inputName": "items",
+          "payload": {
+            "kind": "Text",
+            "value": ["Approved"]
+          }
+        }
+      ],
+      "logs": [],
+      "status": "COMPLETED",
+      "attempt": 1,
+      "outputs": [
+        {
+          "outputName": "items",
+          "payload": {
+            "kind": "Text",
+            "value": ["Approved"]
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "ask~2",
+      "stepType": "askAPersonAction",
+      "startedAt": "2026-12-11T15:37:40.787Z",
+      "scheduledAt": "2026-12-11T15:37:40.771Z",
+      "closedAt": "2026-12-11T15:37:40.804Z",
+      "inputs": [
+        {
+          "inputName": "question",
+          "payload": {
+            "kind": "Text",
+            "value": "Keep this number?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "COMPLETED",
+      "attempt": 1,
+      "outputs": [
+        {
+          "outputName": "approved",
+          "payload": {
+            "kind": "Text",
+            "value": "Approved"
+          }
+        },
+        {
+          "outputName": "comment",
+          "payload": {
+            "kind": "Text",
+            "value": "approved ask~2"
+          }
+        },
+        {
+          "outputName": "reviewer",
+          "payload": {
+            "kind": "EntityId",
+            "value": "00000000-0000-4000-8000-0000000000a1~00000000-0000-4000-8000-0000000000a1"
+          }
+        }
+      ]
+    },
+    {
+      "stepId": "keep~1",
+      "stepType": "takeFirst",
+      "scheduledAt": "2026-12-11T15:37:43.356Z",
+      "closedAt": "2026-12-11T15:37:43.356Z",
+      "attempt": 0,
+      "inputs": [],
+      "logs": [],
+      "status": "SKIPPED"
+    }
+  ],
+  "inputRequests": [
+    {
+      "requestId": "ask~1",
+      "stepId": "ask~1",
+      "type": "decision",
+      "data": {
+        "question": "Go ahead?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "assignees": ["00000000-0000-4000-8000-0000000000a1"],
+      "expiresAt": "2026-12-11T15:39:40.789Z",
+      "raisedAt": "2026-12-11T15:37:40.790Z",
+      "decision": {
+        "choice": "rejected",
+        "comment": "rejected ask~1"
+      },
+      "resolvedAt": "2026-12-11T15:37:43.354Z",
+      "resolvedBy": "00000000-0000-4000-8000-0000000000a1"
+    },
+    {
+      "requestId": "ask~0",
+      "stepId": "ask~0",
+      "type": "decision",
+      "data": {
+        "question": "Go ahead?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "assignees": ["00000000-0000-4000-8000-0000000000a1"],
+      "expiresAt": "2026-12-11T15:39:40.790Z",
+      "raisedAt": "2026-12-11T15:37:40.795Z",
+      "decision": {
+        "choice": "approved",
+        "comment": "approved ask~0"
+      },
+      "resolvedAt": "2026-12-11T15:37:43.092Z",
+      "resolvedBy": "00000000-0000-4000-8000-0000000000a1"
+    },
+    {
+      "requestId": "ask~2",
+      "stepId": "ask~2",
+      "type": "decision",
+      "data": {
+        "question": "Go ahead?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "assignees": ["00000000-0000-4000-8000-0000000000a1"],
+      "expiresAt": "2026-12-11T15:39:40.791Z",
+      "raisedAt": "2026-12-11T15:37:40.795Z",
+      "decision": {
+        "choice": "approved",
+        "comment": "approved ask~2"
+      },
+      "resolvedAt": "2026-12-11T15:37:40.804Z",
+      "resolvedBy": "00000000-0000-4000-8000-0000000000a1"
+    }
+  ]
+}

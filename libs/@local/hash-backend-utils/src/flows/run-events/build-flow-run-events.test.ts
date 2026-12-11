@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import proto from "@temporalio/proto";
 import { describe, expect, it } from "vitest";
 
-import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
+import { getOpenInputRequests } from "@local/hash-isomorphic-utils/flows/run-events";
+import { getStepRunsFromEvents } from "@local/hash-isomorphic-utils/flows/step-runs";
+import {
+  FlowRunStatus,
+  FlowStepStatus,
+} from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 import { StatusCode } from "@local/status";
 
 import { buildFlowRunEvents } from "./build-flow-run-events.js";
@@ -942,6 +947,229 @@ describe("buildFlowRunEvents", () => {
     expect(
       events.find((event) => event.kind === "attemptSucceeded"),
     ).toMatchObject({ message: firstAccepted });
+  });
+
+  describe("for a step that waits for a decision", () => {
+    const assignee = "00000000-0000-4000-8000-0000000000a1" as ActorEntityUuid;
+    const choices = [
+      { value: "approved", label: "Approved" },
+      { value: "rejected", label: "Rejected" },
+    ];
+
+    const decisionOutputs = (
+      choice: "approved" | "rejected",
+      stepRunId: string,
+    ) => [
+      {
+        outputName: choice,
+        payload: {
+          kind: "Text",
+          value: choice === "approved" ? "Approved" : "Rejected",
+        },
+      },
+      {
+        outputName: "comment",
+        payload: { kind: "Text", value: `${choice} ${stepRunId}` },
+      },
+      {
+        outputName: "reviewer",
+        payload: { kind: "EntityId", value: `${assignee}~${assignee}` },
+      },
+    ];
+
+    it("finishes the step when an assignee answers, not when its activity completes, whichever comes first", () => {
+      /*
+       * Each item was answered in turn: the third before its activity had completed, then the first, after someone
+       * not asked had answered it, then the second.
+       */
+      const events = buildFlowRunEvents(
+        loadFixture("decision-for-each").history,
+      );
+
+      expect(
+        events.flatMap((event) =>
+          (event.kind === "inputResolved" &&
+            event.requestStepRun?.stepId === "ask") ||
+          ((event.kind === "attemptSucceeded" ||
+            event.kind === "attemptFailed") &&
+            event.stepRun.stepId === "ask")
+            ? [
+                [
+                  event.position,
+                  event.kind,
+                  event.kind === "inputResolved"
+                    ? event.requestStepRun
+                    : event.stepRun,
+                  event.kind === "attemptSucceeded" ? event.outputs : undefined,
+                ],
+              ]
+            : [],
+        ),
+      ).toStrictEqual([
+        ["53.0", "inputResolved", stepRun("ask", 2), undefined],
+        [
+          "56.0",
+          "attemptSucceeded",
+          stepRun("ask", 2),
+          decisionOutputs("approved", "ask~2"),
+        ],
+        ["79.0", "inputResolved", stepRun("ask", 0), undefined],
+        [
+          "79.1",
+          "attemptSucceeded",
+          stepRun("ask", 0),
+          decisionOutputs("approved", "ask~0"),
+        ],
+        ["97.0", "inputResolved", stepRun("ask", 1), undefined],
+        [
+          "97.1",
+          "attemptSucceeded",
+          stepRun("ask", 1),
+          decisionOutputs("rejected", "ask~1"),
+        ],
+      ]);
+    });
+
+    it("shows a step whose activity has completed as waiting for information until it is answered", () => {
+      const events = buildFlowRunEvents(
+        loadFixture("decision-for-each").history,
+      );
+      /* After every activity has completed and the third item is answered, before anyone answers the others. */
+      const beforeSecondAnswer = events.filter(
+        ({ position }) => Number(position.split(".")[0]) < 75,
+      );
+
+      const statuses = Object.fromEntries(
+        getStepRunsFromEvents(beforeSecondAnswer, {
+          status: FlowRunStatus.Running,
+        }).map(({ stepId, status }) => [stepId, status]),
+      );
+
+      expect(statuses).toMatchObject({
+        "ask~0": FlowStepStatus.InformationRequired,
+        "ask~1": FlowStepStatus.InformationRequired,
+        "ask~2": FlowStepStatus.Completed,
+      });
+      expect(
+        getOpenInputRequests(beforeSecondAnswer).map(
+          ({ requestId }) => requestId,
+        ),
+      ).toStrictEqual(["ask~0", "ask~1"]);
+    });
+
+    it("closes the request of a step that failed after raising it, once, without timing the step out", () => {
+      /* Each of the step's three attempts raised the request, then threw. */
+      const events = buildFlowRunEvents(
+        loadFixture("decision-step-failed").history,
+      );
+
+      expect(
+        events.flatMap((event): string[][] =>
+          event.kind === "inputRequested"
+            ? [[event.kind]]
+            : event.kind === "stepGaveUp" || event.kind === "inputClosed"
+              ? [[event.kind, event.reason]]
+              : [],
+        ),
+      ).toStrictEqual([
+        ["inputRequested"],
+        ["stepGaveUp", "attemptsExhausted"],
+        ["inputClosed", "stepFailed"],
+      ]);
+      expect(
+        getOpenInputRequests(
+          events.filter(({ kind }) => kind !== "runFinished"),
+        ),
+      ).toStrictEqual([]);
+    });
+
+    it("fails the step as timed out when its request expires, and takes no answer after", () => {
+      const ask = stepRun("ask");
+      const closedAt = "2026-12-11T15:37:48.988Z";
+      const failure =
+        "Error processing output definition 'reviewer': step 'ask' did not produce its required output 'reviewer'";
+
+      expectEvents("decision-expired", [
+        ["1.0", { kind: "runStarted", flowInputs: {} }],
+        [
+          "25.0",
+          {
+            kind: "stepStarted",
+            stepRun: ask,
+            stepType: "askAPerson",
+            inputs: [
+              {
+                inputName: "question",
+                payload: { kind: "Text", value: "Go ahead?" },
+              },
+            ],
+          },
+        ],
+        attemptStarted("26.0", ask, 1),
+        [
+          "30.0",
+          {
+            kind: "inputRequested",
+            stepRun: ask,
+            request: {
+              requestId: "ask",
+              stepId: "ask",
+              type: "decision",
+              data: { question: "Go ahead?", choices },
+              assignees: [assignee],
+              expiresAt: "2026-12-11T15:37:48.975Z",
+            },
+          },
+        ],
+        [
+          "47.0",
+          {
+            kind: "inputClosed",
+            requestStepRun: ask,
+            requestId: "ask",
+            reason: "expired",
+          },
+          closedAt,
+        ],
+        [
+          "47.1",
+          {
+            kind: "attemptFailed",
+            stepRun: ask,
+            attempt: 1,
+            error: {
+              message: "No one answered within 7 days",
+              code: StatusCode.DeadlineExceeded,
+            },
+            retrying: false,
+          },
+          closedAt,
+        ],
+        [
+          "47.2",
+          { kind: "stepGaveUp", stepRun: ask, attempt: 1, reason: "timedOut" },
+          closedAt,
+        ],
+        [
+          "69.0",
+          {
+            kind: "runFinished",
+            status: FlowRunStatus.Failed,
+            failure: { message: failure, code: StatusCode.NotFound },
+            stepErrors: [
+              {
+                stepRun: ask,
+                error: {
+                  message:
+                    "Action askAPerson failed with status code DEADLINE_EXCEEDED: No one answered within 7 days",
+                  code: StatusCode.Internal,
+                },
+              },
+            ],
+          },
+        ],
+      ]);
+    });
   });
 
   it("reports each progress log, with the attempt that logged it", () => {
