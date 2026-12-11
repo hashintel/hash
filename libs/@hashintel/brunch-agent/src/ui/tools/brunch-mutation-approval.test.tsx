@@ -390,8 +390,9 @@ describe("Brunch destructive edit approval", () => {
       },
     },
   ])(
-    "lets the options be chosen again, showing nothing new, when answering $how",
+    "lets the options be chosen again, showing nothing new, and logs the refusal, when answering $how",
     async ({ refuse }) => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       const ApprovalWidget =
         createBrunchMutationApprovalWidget("deleteItemsByIds");
       const respondToApproval =
@@ -414,6 +415,11 @@ describe("Brunch destructive edit approval", () => {
 
       await waitFor(() => expect(enabled()).toEqual([true, true, true]));
       expect(container.textContent).toBe(shown);
+      expect(logged).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("respondToApproval"),
+        new Error("This call has no pending approval."),
+      );
+      logged.mockRestore();
       fireEvent.click(screen.getByRole("button", { name: "Deny" }));
       expect(respondToApproval).toHaveBeenCalledTimes(2);
       expect(respondToApproval).toHaveBeenLastCalledWith({

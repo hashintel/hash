@@ -549,8 +549,9 @@ const ApprovalActions = ({
     setAnswered(approval);
     try {
       await respondToApproval({ optionId });
-    } catch {
+    } catch (error) {
       setAnswered(undefined);
+      console.error("[ApprovalActions] respondToApproval rejected", error);
     }
   };
   return (
