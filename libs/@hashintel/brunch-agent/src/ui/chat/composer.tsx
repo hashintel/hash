@@ -133,11 +133,7 @@ const ActionGlyph = ({ glyph }: { glyph: "arrowUp" | "stopFilled" }) => (
  * Stop, while a reply runs. When it goes away holding focus, the text field
  * takes focus, if there is one; focus anywhere else stays where it is.
  */
-const StopButton = ({
-  inputRef,
-}: {
-  inputRef: ComposerProps["inputRef"];
-}) => {
+const StopButton = ({ inputRef }: { inputRef: ComposerProps["inputRef"] }) => {
   const pending = useConversationExtras((extras) => extras.stopPending);
   // React detaches the ref before it takes the button out of the document,
   // so the cleanup still sees whether the button holds focus. The callback
