@@ -9,12 +9,14 @@ export const arcsPerRun = 64;
 
 /**
  * What the arcs of one colour draw together: the line of each up to its
- * head, the whole line of each, and the head of each.
+ * head, the whole line of each, the round end of each whole line, and the
+ * head of each.
  */
 export type MergedStrokes = {
   color: string;
   shafts: string;
   lines: string;
+  lineCaps: string;
   heads: string;
 };
 
@@ -36,13 +38,15 @@ const strokesOf = (members: readonly ArcShape[]): MergedStrokes[] => {
     const strokes = byColor.get(color);
     if (strokes) {
       strokes.shafts += paths.shaft;
-      strokes.lines += paths.curve;
+      strokes.lines += paths.line;
+      strokes.lineCaps += paths.lineCap;
       strokes.heads += paths.head;
     } else {
       byColor.set(color, {
         color,
         shafts: paths.shaft,
-        lines: paths.curve,
+        lines: paths.line,
+        lineCaps: paths.lineCap,
         heads: paths.head,
       });
     }

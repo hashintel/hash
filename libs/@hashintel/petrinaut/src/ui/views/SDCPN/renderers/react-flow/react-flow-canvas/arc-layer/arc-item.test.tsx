@@ -1,6 +1,8 @@
-/** @vitest-environment jsdom */
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+
+/** @vitest-environment jsdom */
+import { defaultArcRoutingSettings } from "@hashintel/petrinaut-core";
 
 import { withArcs } from "../scene.test-helpers";
 import { ArcItem } from "./arc-item";
@@ -16,6 +18,7 @@ const renderArc = (arc: Partial<CanvasArc> = {}, selectable = true) => {
     withArcs({ input: arc }),
     new Map(),
     new Set(),
+    defaultArcRoutingSettings,
   ).list;
   if (!shape) {
     throw new Error("the scene has an arc between two nodes");
@@ -68,11 +71,11 @@ describe("the element of an arc", () => {
 });
 
 describe("what of an arc takes the pointer", () => {
-  it("is its curve, 20 wide and not painted", () => {
+  it("is its whole line, 20 wide and not painted", () => {
     const { item, shape } = renderArc();
     const band = item.querySelector(".react-flow__edge-interaction");
 
-    expect(band?.getAttribute("d")).toBe(shape.paths.curve);
+    expect(band?.getAttribute("d")).toBe(shape.paths.line);
     expect(band?.getAttribute("stroke-width")).toBe("20");
     expect(band?.getAttribute("stroke-opacity")).toBe("0");
     expect(band?.getAttribute("fill")).toBe("none");
