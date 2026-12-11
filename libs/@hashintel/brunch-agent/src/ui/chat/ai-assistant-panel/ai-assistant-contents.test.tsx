@@ -10,7 +10,13 @@ import {
   within,
   waitFor,
 } from "@testing-library/react";
-import { createElement, type ReactNode, useEffect, useState } from "react";
+import {
+  createElement,
+  createRef,
+  type ReactNode,
+  useEffect,
+  useState,
+} from "react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
@@ -25,6 +31,7 @@ import {
   TestEditorApi,
 } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
+import { FoldTriggerContext } from "../thread/work";
 
 import type { PetrinautAiMessage } from "./types";
 
@@ -932,6 +939,61 @@ describe("AiAssistantContents", () => {
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
       expect(document.activeElement).toBe(elsewhere);
     });
+  });
+
+  test("moves no focus while an answered card is drawn again after its trigger arrives", async () => {
+    const card = definePetrinautAiInteractiveTool({
+      toolName: "pick",
+      placement: "card",
+      inputParser: { parse: (raw: unknown) => raw },
+      outputParser: { parse: (raw: unknown) => raw },
+      component: ({ addResult }) => (
+        <button type="button" onClick={() => addResult({ picked: true })}>
+          Pick
+        </button>
+      ),
+    });
+    const trigger = createRef<HTMLButtonElement>();
+    const turn = (note: string) => (
+      <>
+        <button type="button">Trigger</button>
+        <FoldTriggerContext value={trigger}>
+          <AiAssistantContents
+            interactiveTools={[card]}
+            onInteractiveToolSubmit={noop}
+            onStop={noop}
+            onSubmit={noop}
+            status="streaming"
+            messages={[
+              {
+                id: "picking",
+                role: "assistant",
+                parts: [
+                  {
+                    type: "dynamic-tool",
+                    toolName: "pick",
+                    toolCallId: "pick-1",
+                    state: "input-available",
+                    input: { note },
+                  },
+                ],
+              },
+            ]}
+          />
+        </FoldTriggerContext>
+      </>
+    );
+    const { rerender } = render(turn("first"));
+    trigger.current = screen.getByRole("button", { name: "Trigger" });
+    const pick = screen.getByRole("button", { name: "Pick" });
+    pick.focus();
+    fireEvent.click(pick);
+    pick.blur();
+    await act(async () => {
+      rerender(turn("second"));
+    });
+    expect(screen.getByRole("button", { name: "Pick" })).toBe(pick);
+    expect(document.activeElement).toBe(document.body);
   });
 
   test("keeps a fold that never awaited a decision closed while it streams and after", async () => {

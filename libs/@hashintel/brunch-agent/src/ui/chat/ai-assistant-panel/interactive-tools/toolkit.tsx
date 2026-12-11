@@ -5,7 +5,7 @@ import {
   type ToolDefinition,
   type Toolkit,
 } from "@assistant-ui/react";
-import { createContext, use, useMemo, useRef } from "react";
+import { createContext, type RefObject, use, useMemo, useRef } from "react";
 
 import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-tool";
 import { isActive } from "../../thread/thread-rules";
@@ -27,6 +27,16 @@ export const InteractiveToolsContext =
   createContext<readonly PetrinautAiInteractiveTool[]>(noHostTools);
 
 /**
+ * Focuses a fold's trigger. Its element is read here, at the call, so a
+ * callback that only passes the ref object on never depends on the element.
+ */
+const focusTrigger = (
+  trigger: RefObject<HTMLButtonElement | null> | undefined,
+) => {
+  trigger?.current?.focus();
+};
+
+/**
  * A call of an interactive tool: its host's component while the call is one
  * the tool handles and the person can still answer, else the ordinary row. A
  * work tool's call left without a result in a settled reply can't be answered;
@@ -40,14 +50,16 @@ const InteractiveToolCall = (
   const foldTrigger = use(FoldTriggerContext);
   const answeredHere = useRef(false);
   // A ref's cleanup runs before React removes the frame, while it still holds
-  // the focus its component had. The compiler keeps this callback stable.
+  // the focus its component had. The callback reads only the trigger's ref
+  // object, which keeps its identity, so the compiler keeps the callback too
+  // and React runs the cleanup only when the frame goes.
   const frame = (node: HTMLDivElement) => () => {
     const focused = document.activeElement;
     if (
       answeredHere.current &&
       (focused === null || focused === document.body || node.contains(focused))
     ) {
-      foldTrigger?.current?.focus();
+      focusTrigger(foldTrigger);
     }
   };
   const { argsStatus } = useToolArgsStatus();
