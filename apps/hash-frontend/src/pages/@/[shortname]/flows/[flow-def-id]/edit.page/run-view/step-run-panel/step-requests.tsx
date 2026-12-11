@@ -1,4 +1,5 @@
 import { useMutation } from "@apollo/client";
+import { upperFirst } from "lodash";
 import { useState } from "react";
 
 import { Button, Form, RadioGroup, TextArea } from "@hashintel/ds-components";
@@ -21,26 +22,22 @@ import type { ActorEntityUuid, EntityId } from "@blockprotocol/type-system";
 import type { ExternalInputResponseWithoutUser } from "@local/hash-isomorphic-utils/flows/types";
 import type { ReactNode } from "react";
 
-/* An inset box in needs review's colour, so the question is seen before the step's details. */
-const openBox = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "4",
-  p: "3",
-  borderRadius: "md",
-  borderWidth: "1px",
-  borderStyle: "solid",
-  borderColor: "status.warning.bd.subtle",
-  bg: "status.warning.bg.subtle",
-});
-const boxHead = css({
-  display: "flex",
+const reviewTitle = css({
+  display: "inline-flex",
   alignItems: "center",
   gap: "1",
-  textStyle: "sm",
-  fontWeight: "medium",
-  color: "fg.heading",
 });
+const review = css({ display: "flex", flexDirection: "column", gap: "3" });
+const facts = css({
+  display: "grid",
+  /* One column of names, as wide as the design prototype's, so every value starts at the same place. */
+  gridTemplateColumns: "minmax(88px, 30%) minmax(0, 1fr)",
+  columnGap: "2",
+  rowGap: "3",
+  m: "0",
+});
+const factName = css({ textStyle: "sm", color: "fg.muted" });
+const factValue = css({ m: "0", textStyle: "sm", color: "fg.heading" });
 const requestBlock = css({
   display: "flex",
   flexDirection: "column",
@@ -50,7 +47,7 @@ const divided = css({
   pt: "4",
   borderTopWidth: "1px",
   borderTopStyle: "solid",
-  borderTopColor: "status.warning.bd.subtle",
+  borderTopColor: "bd.subtle",
 });
 const askText = css({ display: "flex", flexDirection: "column", gap: "1" });
 const itemLabel = css({ textStyle: "xs", color: "fg.subtle" });
@@ -281,8 +278,8 @@ const AnswerForm = ({
 };
 
 /**
- * The step's open requests, pinned at the top of its panel in an inset box. The people asked answer each on its own;
- * others see who can.
+ * The step's open requests, in a Review section at the top of its panel in place of its status: who it waits on and
+ * when it asked, then a form for each request the viewer was asked. Others see only who it waits on.
  */
 export const OpenRequests = ({
   requests,
@@ -297,47 +294,64 @@ export const OpenRequests = ({
 }) => {
   const { authenticatedUser } = useAuthenticatedUser();
 
-  return (
-    <section
-      className={openBox}
-      aria-label={requests.length > 1 ? "Questions" : "Question"}
-    >
-      <span className={boxHead}>
-        <RunGlyph state="needsReview" />
-        {requests.length > 1
-          ? `Needs review · ${requests.length}`
-          : "Needs review"}
-      </span>
-      {requests.map((runRequest, index) => {
-        const { request } = runRequest;
-        const answerable = canAnswer(request, authenticatedUser.accountId);
+  const waitingOn = [
+    ...new Set(requests.flatMap(({ request }) => request.assignees ?? [])),
+  ].map(nameOf);
+  /* The first to ask, for a step that runs per item. */
+  const [askedAt] = requests.map(({ raisedAt }) => raisedAt).toSorted();
+  const answerable = requests.filter(({ request }) =>
+    canAnswer(request, authenticatedUser.accountId),
+  );
 
-        return (
+  return (
+    <PanelSection
+      title={
+        <span className={reviewTitle}>
+          Review
+          <RunGlyph state="needsReview" />
+        </span>
+      }
+    >
+      <div className={review}>
+        <dl className={facts}>
+          {waitingOn.length > 0 && (
+            <>
+              <dt className={factName}>Waiting on</dt>
+              {/* The viewer's own name is "you". */}
+              <dd className={factValue}>{upperFirst(waitingOn.join(", "))}</dd>
+            </>
+          )}
+          {askedAt && (
+            <>
+              <dt className={factName}>Asked</dt>
+              <dd className={factValue}>
+                {formatRunTime(new Date(askedAt), new Date())}
+              </dd>
+            </>
+          )}
+        </dl>
+        {answerable.map((runRequest, index) => (
           <div
-            key={request.requestId}
+            key={runRequest.request.requestId}
             className={cx(requestBlock, index > 0 && divided)}
           >
             <Ask
               runRequest={runRequest}
               renderEntities={renderEntities}
-              withQuestions={!answerable}
+              withQuestions={false}
             />
-            {answerable ? (
-              <AnswerForm
-                runRequest={runRequest}
-                flowRunEntityId={flowRunEntityId}
-              />
-            ) : (
-              <span className={note}>
-                {request.assignees?.length
-                  ? `Only ${request.assignees.map(nameOf).join(", ")} can answer.`
-                  : "No one has been asked to answer it."}
-              </span>
-            )}
+            <AnswerForm
+              runRequest={runRequest}
+              flowRunEntityId={flowRunEntityId}
+            />
           </div>
-        );
-      })}
-    </section>
+        ))}
+        {/* The API takes no answer to a decision that names no one. */}
+        {requests.some(
+          ({ request }) => request.type === "decision" && !request.assignees,
+        ) && <span className={note}>No one has been asked to answer it.</span>}
+      </div>
+    </PanelSection>
   );
 };
 

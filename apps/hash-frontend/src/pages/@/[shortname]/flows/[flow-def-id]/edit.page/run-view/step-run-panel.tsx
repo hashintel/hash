@@ -38,7 +38,6 @@ import type { ValueUse } from "../shared/value-uses";
 import type { RunRequest } from "./run-requests";
 import type { ValueDisplay } from "./shared/run-value-display";
 import type { OutputView } from "./shared/use-output-viewer";
-import type { Waiting } from "./step-run-panel/status-lines";
 import type { ItemRun } from "./step-run-panel/step-runs";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { FlowRunStepRunState } from "@local/hash-isomorphic-utils/flows/step-runs";
@@ -117,14 +116,12 @@ const StatusLines = ({
   runs,
   perItem,
   running,
-  waiting,
 }: {
   mark: StepRunMark;
   live: boolean;
   runs: ItemRun[];
   perItem: boolean;
   running: boolean;
-  waiting: Waiting | null;
 }) => {
   const now = useNow(running);
   const { state, word, facts, notes } = getStatusLine({
@@ -133,7 +130,6 @@ const StatusLines = ({
     runs,
     perItem,
     running,
-    waiting,
     now,
   });
 
@@ -273,18 +269,7 @@ export const StepRunPanel = ({
     };
   }, [runs, requests]);
   const nameOf = useNames(accountIds);
-  /* The first of its runs to ask, for a step that runs per item. */
-  const [askedAt] = openRequests.map(({ raisedAt }) => raisedAt).toSorted();
-  const waiting: Waiting | null = askedAt
-    ? {
-        people: [
-          ...new Set(
-            openRequests.flatMap(({ request }) => request.assignees ?? []),
-          ),
-        ].map(nameOf),
-        since: askedAt,
-      }
-    : null;
+  const waiting = openRequests.length > 0;
   /*
    * Timed up to now while it's still going: running, or waiting on a person, which outranks running items. A step run
    * per item is still going while items are yet to be scheduled, though every run so far has closed.
@@ -411,7 +396,7 @@ export const StepRunPanel = ({
           <PanelTitle>{name}</PanelTitle>
         </div>
       </div>
-      {openRequests.length > 0 && (
+      {waiting && (
         <OpenRequests
           requests={openRequests}
           flowRunEntityId={flowRunEntityId}
@@ -419,27 +404,31 @@ export const StepRunPanel = ({
           renderEntities={renderEntities}
         />
       )}
-      <div className={status}>
-        <StatusLines
-          mark={mark}
-          live={live}
-          runs={runs}
-          perItem={perItem}
-          running={running}
-          waiting={waiting}
-        />
-        {lastError && (
-          <StepRunError
-            message={lastError.error.message}
-            context={lastError.context ?? undefined}
-          />
-        )}
-        {hasItems && (
-          <span className={note}>
-            Each item has its own values, which aren't shown here.
-          </span>
-        )}
-      </div>
+      {/* While it waits on a person, Review is its status: the mark, who it waits on and since when. */}
+      {(!waiting || lastError || hasItems) && (
+        <div className={status}>
+          {!waiting && (
+            <StatusLines
+              mark={mark}
+              live={live}
+              runs={runs}
+              perItem={perItem}
+              running={running}
+            />
+          )}
+          {lastError && (
+            <StepRunError
+              message={lastError.error.message}
+              context={lastError.context ?? undefined}
+            />
+          )}
+          {hasItems && (
+            <span className={note}>
+              Each item has its own values, which aren't shown here.
+            </span>
+          )}
+        </div>
+      )}
       {closedRequests.length > 0 && (
         <ClosedRequests
           requests={closedRequests}

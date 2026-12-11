@@ -12,7 +12,6 @@ import type {
   StepRunMark,
   StepState,
 } from "../../shared/step-states";
-import type { Waiting } from "./status-lines";
 import type { ItemRun } from "./step-runs";
 import type { FlowRunStepRunState } from "@local/hash-isomorphic-utils/flows/step-runs";
 
@@ -58,15 +57,13 @@ const statusLine = (
     live = false,
     perItem = false,
     running = false,
-    waiting = null,
   }: {
     mark?: StepRunMark;
     live?: boolean;
     perItem?: boolean;
     running?: boolean;
-    waiting?: Waiting | null;
   } = {},
-) => getStatusLine({ mark, live, runs, perItem, running, waiting, now });
+) => getStatusLine({ mark, live, runs, perItem, running, now });
 
 describe("getStatusLine", () => {
   it("says how long a step took and when it started, after its state", () => {
@@ -168,33 +165,6 @@ describe("getStatusLine", () => {
 
     expect(statusLine([], { mark, live: true }).word).toBe("Waiting");
     expect(statusLine([], { mark, live: false }).word).toBe("Skipped");
-  });
-
-  it("says who a step waits for and since when, in place of its timing", () => {
-    const waitingRun = [run(null, { closedAt: "", attempt: 2 })];
-    const mark: StepRunMark = { state: "needsReview", items: null };
-
-    expect(
-      statusLine(waitingRun, {
-        mark,
-        live: true,
-        running: true,
-        waiting: { people: ["Bob", "you"], since: at(14, 10) },
-      }),
-    ).toEqual({
-      state: "needsReview",
-      word: "Needs review",
-      facts: [],
-      notes: ["Waiting for Bob, you since Today, 14:10", "2 attempts"],
-    });
-    expect(
-      statusLine(waitingRun, {
-        mark,
-        live: true,
-        running: true,
-        waiting: { people: [], since: at(14, 10) },
-      }).notes[0],
-    ).toBe("Waiting for an answer since Today, 14:10");
   });
 
   it("counts a step's attempts once it was retried", () => {
