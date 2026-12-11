@@ -1,11 +1,34 @@
 use core::fmt::{self, Display, Write as _};
 
+use error_stack::ReportSink;
 use hashql_core::span::SpanId;
 use hashql_diagnostics::{
     DiagnosticIssues, Failure, Status, Success, category::DiagnosticCategory,
 };
 
-use super::SuiteDiagnostic;
+use super::{Suite, SuiteDiagnostic, SuiteDirectives};
+use crate::harness::trial::TrialError;
+
+pub(crate) fn should_continue(
+    this: &impl Suite,
+    directives: &SuiteDirectives,
+    reports: &mut ReportSink<TrialError>,
+) -> bool {
+    let Some(r#continue) = directives.get("continue") else {
+        return false;
+    };
+
+    let Some(r#continue) = r#continue.as_bool() else {
+        reports.capture(TrialError::Run(
+            this.name(),
+            "suite#continue must be a valid boolean",
+        ));
+
+        return false;
+    };
+
+    r#continue
+}
 
 pub(crate) fn process_status<T, C>(
     output: &mut Vec<SuiteDiagnostic>,

@@ -94,7 +94,7 @@ impl<'heap> Compilation<'heap> {
         let scope = scratch.as_mut_scope();
 
         let Success {
-            value: (mut ast, inputs),
+            value: (mut ast, mut inputs),
             advisories,
         } = Status::zip(query, inputs).map_category(HashQlDiagnosticCategory::JExpr)?;
 
@@ -102,13 +102,19 @@ impl<'heap> Compilation<'heap> {
         let modules = ModuleRegistry::new(&env);
 
         // Lower the AST
+        let value_status = scope.scoped(|scope| {
+            hashql_ast::lower::lower(sym::path::main, &mut ast, &env, &modules, scope)
+        });
+
+        let inputs_status = inputs
+            .iter_mut()
+            .map(|(_, input)| scope.scoped(|scope| hashql_ast::lower::lower_value(input, scope)))
+            .collect_status::<()>();
+
         let Success {
-            value: types,
+            value: (types, ()),
             advisories,
-        } = scope
-            .scoped(|scope| {
-                hashql_ast::lower::lower(sym::path::main, &mut ast, &env, &modules, scope)
-            })
+        } = Status::zip(value_status, inputs_status)
             .map_category(|category| {
                 HashQlDiagnosticCategory::Ast(AstDiagnosticCategory::Lowering(category))
             })

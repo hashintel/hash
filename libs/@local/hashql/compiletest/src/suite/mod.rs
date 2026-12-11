@@ -1,10 +1,12 @@
 #![coverage(off)]
+mod ast_lower_data_invariant;
 mod ast_lower_expander;
 mod ast_lower_node_mangler;
 mod ast_lower_node_renumberer;
 mod ast_lower_sanitizer;
 mod ast_lower_type_definition_extractor;
 mod ast_lower_type_extractor;
+mod ast_lower_value;
 pub(crate) mod common;
 mod eval_postgres;
 mod hir_lower_alias_replacement;
@@ -39,12 +41,13 @@ use hashql_core::{collections::FastHashMap, heap::Heap, span::SpanId};
 use hashql_diagnostics::{Diagnostic, category::DiagnosticCategory};
 
 use self::{
+    ast_lower_data_invariant::AstLowerDataInvariantSuite,
     ast_lower_expander::AstLowerExpanderSuite, ast_lower_node_mangler::AstLowerNameManglerSuite,
     ast_lower_node_renumberer::AstLowerNodeRenumbererSuite,
     ast_lower_sanitizer::AstLowerSanitizerSuite,
     ast_lower_type_definition_extractor::AstLowerTypeDefinitionExtractorSuite,
-    ast_lower_type_extractor::AstLowerTypeExtractorSuite, eval_postgres::EvalPostgres,
-    hir_lower_alias_replacement::HirLowerAliasReplacementSuite,
+    ast_lower_type_extractor::AstLowerTypeExtractorSuite, ast_lower_value::AstLowerValueSuite,
+    eval_postgres::EvalPostgres, hir_lower_alias_replacement::HirLowerAliasReplacementSuite,
     hir_lower_checking::HirLowerTypeCheckingSuite, hir_lower_ctor::HirLowerCtorSuite,
     hir_lower_graph_hoisting::HirLowerGraphHoistingSuite,
     hir_lower_inference::HirLowerTypeInferenceSuite,
@@ -136,12 +139,14 @@ pub(crate) trait Suite: RefUnwindSafe + Send + Sync + 'static {
 }
 
 const SUITES: &[&dyn Suite] = &[
+    &AstLowerDataInvariantSuite,
     &AstLowerExpanderSuite,
     &AstLowerNameManglerSuite,
     &AstLowerNodeRenumbererSuite,
     &AstLowerSanitizerSuite,
     &AstLowerTypeDefinitionExtractorSuite,
     &AstLowerTypeExtractorSuite,
+    &AstLowerValueSuite,
     &EvalPostgres,
     &HirLowerAliasReplacementSuite,
     &HirLowerCtorSuite,
