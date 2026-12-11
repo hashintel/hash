@@ -6,7 +6,6 @@ import {
 import { describe, expect, test } from "vitest";
 
 import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
-import { withBareBrowserOutputs } from "../chat/ai-assistant-panel/use-panel-conversation/bare-browser-outputs";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {
@@ -1023,8 +1022,8 @@ describe("user messages", () => {
   });
 });
 
-describe("a recorded browser result, from reopened history to the thread and the panel", () => {
-  test("keeps a text output's revision metadata as the artifact, and the panel sees the bare text", () => {
+describe("a recorded browser result, from reopened history to the thread", () => {
+  test("keeps a text output's revision metadata as the artifact", () => {
     const text = "No compilation errors.";
     const metadata = { documentRevision: { before: "r1" } };
     const [reopened] = canonicalBrunchFlueAdapter.reopen({
@@ -1064,8 +1063,5 @@ describe("a recorded browser result, from reopened history to the thread and the
       result: text,
       artifact: metadata,
     });
-
-    const [shown] = withBareBrowserOutputs([reopened]);
-    expect(shown?.parts[0]).toMatchObject({ output: text });
   });
 });

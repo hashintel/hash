@@ -74,7 +74,6 @@ import {
   toBlockedOutput,
   toPetrinautAiToolOutput,
 } from "./tool-summaries";
-import { withBareBrowserOutputs } from "./use-panel-conversation/bare-browser-outputs";
 import {
   type BridgeHandlers,
   conversationViewOf,
@@ -2864,9 +2863,7 @@ export const usePanelConversation = ({
       composerFocusRequest,
       composerStatus,
       deliveredHere,
-      // The contents read a browser tool's own output; its envelope and
-      // metadata stay in the messages the view is built from.
-      displayMessages: withBareBrowserOutputs(displayMessages),
+      displayMessages,
       error: shownError,
       experimentStates,
       hostExperimentRunning: hostExperimentReport?.running ?? false,
