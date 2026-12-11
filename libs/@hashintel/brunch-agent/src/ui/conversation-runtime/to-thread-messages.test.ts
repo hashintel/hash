@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
-import { withBareBrowserOutputs } from "../chat/ai-assistant-panel/with-bare-browser-outputs";
+import { withBareBrowserOutputs } from "../chat/ai-assistant-panel/use-panel-conversation/bare-browser-outputs";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {

@@ -27,7 +27,6 @@ import {
   type AiAssistantEditorApi,
 } from "./ai-assistant-panel/editor-api";
 import { usePanelConversation } from "./ai-assistant-panel/use-panel-conversation";
-import { withBareBrowserOutputs } from "./ai-assistant-panel/with-bare-browser-outputs";
 import { LocalToolCallAuthorityContext } from "./local-tool-call-authority";
 import { VoiceSessionProvider } from "./voice-session/provider";
 
@@ -251,9 +250,7 @@ const ConversationAiAssistantPanel = ({
       hostAttentionCount={hostAttentionCount}
       hostTabSelected={hostTabSelected}
       hiddenToolNames={hiddenAutomaticToolNames}
-      // The contents read a browser tool's own output, so its envelope and
-      // metadata, kept for the conversation runtime, are left out here.
-      messages={withBareBrowserOutputs(panel.displayMessages)}
+      messages={panel.displayMessages}
       noReply={panel.noReply}
       renderSystemMessage={aiAssistant.renderSystemMessage}
       onClearMessages={panel.onClearMessages}
