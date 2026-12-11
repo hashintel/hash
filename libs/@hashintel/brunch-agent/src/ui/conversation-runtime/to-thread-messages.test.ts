@@ -330,7 +330,7 @@ describe("tool calls", () => {
     expect(content[1]).not.toHaveProperty("approval");
   });
 
-  test("a denied call carries no approval, result or artifact, and its message keeps running", () => {
+  test("a denied call is an error with its settled refusal and no artifact, and its message keeps running", () => {
     const message = only(
       viewOf(
         [
@@ -356,6 +356,9 @@ describe("tool calls", () => {
       toolCallId: "t1",
       toolName: "setNetTitle",
       args: { title: "Net" },
+      result: "no",
+      isError: true,
+      approval: { id: "ap1", approved: false, reason: "no" },
     });
   });
 
