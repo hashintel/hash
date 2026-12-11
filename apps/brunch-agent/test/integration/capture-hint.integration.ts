@@ -7,7 +7,9 @@
  * variable, and `CAPTURE_HINT_JEV_REPLY` says how it answers: `answer`,
  * `slow` (after 2 s) or `error` (HTTP 500). Each run prints a digest of its
  * model requests with any hint taken out, so the wrapper can show that the
- * hint is the only difference between the runs.
+ * hint is the only difference between the runs. A later turn reads a net
+ * through the browser-call routes, settled here as the browser would, so the
+ * hint after it compares the Ledger with that net.
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -32,12 +34,16 @@ import { createFlueClient } from "@flue/sdk";
 
 import {
   agentOwnershipHeaders,
+  type BrowserCallClaim,
+  brunchRoutes,
   brunchSignals,
   brunchTools,
+  canonicalContent,
   foldCommits,
   ledgerCommentsMessage,
   petrinautContextualUserMessageBody,
   petrinautSubmissionContext,
+  netReaderToolNames,
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 import { createFlueAiSdkAdapter } from "@local/flue-aisdk-transport";
@@ -143,14 +149,76 @@ const identity = {
   actorKey: "capture-hint-owner",
   conversationId: `capture-hint-${crypto.randomUUID()}`,
 };
+const conversationUrl = `http://brunch.local/agents/petrinaut/${flueConversationId(identity)}`;
+const routerFetch = async (input: RequestInfo | URL, init?: RequestInit) =>
+  application.fetch(
+    input instanceof Request ? input : new Request(input, init),
+  );
 const client = createFlueClient({
-  url: `http://brunch.local/agents/petrinaut/${flueConversationId(identity)}`,
+  url: conversationUrl,
   headers: agentOwnershipHeaders(identity),
-  fetch: async (input, init) =>
-    application.fetch(
-      input instanceof Request ? input : new Request(input, init),
-    ),
+  fetch: routerFetch,
 });
+const binding = {
+  conversationId: identity.conversationId,
+  documentId: "capture-hint-net",
+};
+
+/** A net with a place named after the Ledger's entity and a release parameter. */
+const net = {
+  places: [
+    {
+      id: "0b6a3c2e-4f1d-4e8a-9c3b-5d2e1f0a7b61",
+      name: "Flowbind in quarantine",
+      colorId: null,
+      dynamicsEnabled: false,
+    },
+  ],
+  transitions: [],
+  types: [],
+  differentialEquations: [],
+  parameters: [
+    {
+      id: "7c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+      name: "Release days",
+      variableName: "release_days",
+      type: "real",
+      defaultValue: "4",
+    },
+  ],
+};
+
+/** Settle the call the server issued to the bound browser with `output`. */
+const settleBrowserCall = async (toolCallId: string, output: unknown) => {
+  const url = `${conversationUrl}/${brunchRoutes.browserCalls}/${toolCallId}`;
+  const bound = canonicalContent(binding);
+  let issued: BrowserCallClaim | undefined;
+  for (let attempt = 0; attempt < 200 && !issued; attempt++) {
+    const response = await routerFetch(
+      `${url}?binding=${encodeURIComponent(bound)}`,
+      { headers: agentOwnershipHeaders(identity) },
+    );
+    if (response.ok) issued = (await response.json()) as BrowserCallClaim;
+    else await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.ok(issued, `The server never issued ${toolCallId}.`);
+  const settled = await routerFetch(url, {
+    method: "POST",
+    headers: {
+      ...agentOwnershipHeaders(identity),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      capability: issued.capability,
+      binding: issued.binding,
+      toolName: issued.toolName,
+      canonicalInput: issued.input,
+      output,
+      metadata: { documentRevision: { before: "revision-1" } },
+    }),
+  });
+  assert.ok(settled.ok, `The result was refused (${settled.status}).`);
+};
 
 const allowanceInstruction = "Interview length:";
 const selectedId = "6f3e1a52-8d6b-4c1e-9a77-0b2f4e9c1d08";
@@ -260,6 +328,7 @@ try {
   ]);
   await client.wait(
     await client.send({
+      initialData: { binding },
       message: { kind: "user", body: messageBody(personText) },
     }),
   );
@@ -463,6 +532,61 @@ try {
     assert.deepEqual(state.known_entities, { e1: "Flowbind (resource)" });
   }
   assert.ok(third.system.includes(allowanceInstruction));
+
+  // Turn 4: the model reads the net the browser holds.
+  respond([
+    fauxAssistantMessage(
+      [fauxToolCall(netReaderToolNames.structure, {}, { id: "read-net" })],
+      { stopReason: "toolUse" },
+    ),
+    fauxAssistantMessage([fauxText("The net holds quarantine.")]),
+  ]);
+  const reading = await client.send({
+    message: { kind: "user", body: messageBody("What does the net hold?") },
+  });
+  await settleBrowserCall("read-net", {
+    title: "Flowbind",
+    definition: net,
+    extensions: {},
+  });
+  await client.wait(reading);
+  assert.equal(requests.length, 6);
+
+  // Turn 5: the hint now compares the Ledger and this message with the net.
+  const valuesText =
+    "Release takes 4 days, and the cold room holds 12 pallets.";
+  respond([fauxAssistantMessage([fauxText("Twelve pallets, noted.")])]);
+  await client.wait(
+    await client.send({
+      message: { kind: "user", body: messageBody(valuesText) },
+    }),
+  );
+  const fifth = requests[6];
+  assert.ok(fifth);
+  assert.equal(requests.length, 7);
+  if (hintOn) {
+    const latest = hintInRequest(fifth).at(-1);
+    assert.ok(
+      latest && textOf(latest).includes(`1  "Release takes 4 days,"`),
+      latest && textOf(latest),
+    );
+    const hint = textOf(latest);
+    assert.ok(
+      hint.includes(
+        "The net so far: 1 place · 0 transitions · 0 types · 0 equations · 1 parameter · 0 metrics · 0 scenarios · no initial state set",
+      ) &&
+        hint.includes('- "12 pallets" (this message)') &&
+        !hint.includes('"4 days"') &&
+        !hint.includes("e1 Flowbind (resource)"),
+      hint,
+    );
+    assert.ok(
+      textOf(hintInRequest(fifth)[0]!).includes(
+        "The net so far: none yet; 1 value and 0 entities wait for one.",
+      ),
+      "A hint before the first net says none exists yet.",
+    );
+  }
 
   const digest = createHash("sha256")
     .update(JSON.stringify(requests.map(withoutHint)))
