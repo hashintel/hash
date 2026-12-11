@@ -28,12 +28,6 @@ export const replyEndedSinceLastSend = (messages: readonly ThreadMessage[]) =>
         message.role === "assistant" && message.status.type === "incomplete",
     );
 
-/** The message's text parts, each a paragraph apart. */
-export const textOf = (content: Content) =>
-  content
-    .flatMap((part) => (part.type === "text" ? [part.text] : []))
-    .join("\n\n");
-
 const hasAnswer = (message: ThreadMessage) =>
   message.role === "assistant" &&
   message.content.some(

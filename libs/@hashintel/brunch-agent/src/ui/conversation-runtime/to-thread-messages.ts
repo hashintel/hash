@@ -269,6 +269,8 @@ const systemContentOf = (
 ): ThreadSystemMessage["content"] => [
   {
     type: "text",
+    // A line apart, not a paragraph as `messageTextOf` joins: the thread draws
+    // a note's text pre-line, one line per part.
     text: message.parts
       .flatMap((part) => (part.type === "text" ? [part.text] : []))
       .join("\n"),
