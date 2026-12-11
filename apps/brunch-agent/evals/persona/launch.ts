@@ -547,6 +547,8 @@ const launchPersona = async ({
       executablePath: chromeExecutable,
       headless: false,
       viewport: null,
+      // Playwright otherwise adds --no-sandbox, which Chrome warns about and which this macOS launcher doesn't need.
+      chromiumSandbox: true,
       // The launcher's own handlers stop the run and close the browser; Playwright's
       // would kill it and exit before cleanup retains the run.
       handleSIGINT: false,
