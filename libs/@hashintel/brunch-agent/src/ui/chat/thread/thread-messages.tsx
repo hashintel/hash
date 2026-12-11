@@ -42,6 +42,7 @@ import {
   ThreadSettingsContext,
   ToolStatusLabelContext,
 } from "./thread-settings";
+import { UserMessageText } from "./user-message-text";
 import { ThreadWorkingRow } from "./work-status";
 
 import type {
@@ -97,7 +98,9 @@ const SystemMessage = () => {
 
 const isVoice = (custom: Record<string, unknown>) => custom.source === "voice";
 
-const UserText = () => <MessagePartPrimitive.Text component="div" />;
+const UserText = () => (
+  <MessagePartPrimitive.Text component={UserMessageText} />
+);
 
 /** The bubble draws the user's text; a data part draws nothing in it while no renderer is registered for its name. */
 const userPartComponents = { Text: UserText };

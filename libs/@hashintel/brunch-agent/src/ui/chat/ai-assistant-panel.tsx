@@ -20,10 +20,12 @@ import {
 
 import {
   useAssistantPanel,
+  useStore,
   useStoreSelector,
 } from "@hashintel/petrinaut/ui/plugin";
 
 import { ConversationRuntimeProvider } from "../conversation-runtime";
+import { netElementReferences } from "../references/net-element-references";
 import {
   AiAssistantContents,
   getTranscriptLabel,
@@ -113,6 +115,10 @@ const ConversationAiAssistantPanel = ({
   const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
     api.editor.reveal(target);
 
+  // The composer's `$` offers the net open now, read from the editor's own
+  // store: a new list only when the net changes.
+  const net = useStore(api.document.net);
+  const netElements = useMemo(() => netElementReferences(net), [net]);
   const isNetEmpty = useStoreSelector(
     api.document.net,
     (net) => net.places.length === 0 && net.transitions.length === 0,
@@ -281,6 +287,9 @@ const ConversationAiAssistantPanel = ({
       typedTextAnswersTool={panel.typedTextAnswersTool}
       resolveToolPresentation={aiAssistant.resolveToolPresentation}
       workingLabel={aiAssistant.workingLabel}
+      netElements={netElements}
+      lookupEntities={aiAssistant.lookupEntities}
+      requestDraftReadings={aiAssistant.requestDraftReadings}
     />
   );
   return (

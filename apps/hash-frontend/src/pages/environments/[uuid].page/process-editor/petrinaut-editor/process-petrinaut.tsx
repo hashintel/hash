@@ -19,6 +19,8 @@ import {
 
 import { brunchAgentOrigin } from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";
+import { createHashDraftReadingsRequest } from "./process-petrinaut/brunch-hash-draft-readings";
+import { useBrunchHashEntityLookup } from "./process-petrinaut/brunch-hash-entity-lookup";
 import { useBrunchHashGraphReadTools } from "./process-petrinaut/brunch-hash-graph-reads";
 import { topBarPlugin } from "./process-petrinaut/top-bar-plugin";
 
@@ -162,6 +164,14 @@ export const ProcessPetrinaut = ({
 }) => {
   const brunch = useBrunchConnection();
   const graphReads = useBrunchHashGraphReadTools();
+  const lookupEntities = useBrunchHashEntityLookup();
+  // One request per connection: a new signed-in account, or a new origin,
+  // gets a new one, so nothing asked for one account answers another.
+  const requestDraftReadings = useMemo(
+    () =>
+      brunch === null ? null : createHashDraftReadingsRequest(brunch.origin),
+    [brunch],
+  );
   const hostTools = useMemo(
     () => [...graphReads, ...hashPetrinautHostTools],
     [graphReads],
@@ -192,6 +202,8 @@ export const ProcessPetrinaut = ({
           hostTools,
           hostSave,
           ...(versionLoad === undefined ? {} : { versionLoad }),
+          ...(lookupEntities === null ? {} : { lookupEntities }),
+          ...(requestDraftReadings === null ? {} : { requestDraftReadings }),
         };
 
   return (

@@ -47,7 +47,12 @@ import type {
 /** How long typing pauses before the draft is asked about. */
 export const draftReadingsPauseMs = 500;
 
-type RequestDraftReadings = (
+/**
+ * The host's answer for an unsent draft: the readings of its ambiguous words,
+ * cancelled through `signal` once the draft or the callback changes. A
+ * rejection offers nothing.
+ */
+export type RequestDraftReadings = (
   input: HashDraftReadingsInput,
   signal: AbortSignal,
 ) => Promise<HashDraftReadings>;
