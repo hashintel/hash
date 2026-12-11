@@ -243,9 +243,12 @@ test("a switch of net keeps the notice asked to outlive it, and no other", async
   const Host = () => {
     const [net, setNet] = useState(0);
     return (
-      <NotificationsKeeper>
+      <NotificationsKeeper net={`net-${net}`}>
         <NotificationsProvider key={net}>
           <Editor openNextNet={() => setNet(net + 1)} />
+          <button type="button" onClick={() => setNet(net + 1)}>
+            New
+          </button>
           <span>Net {net}</span>
         </NotificationsProvider>
       </NotificationsKeeper>
@@ -264,10 +267,61 @@ test("a switch of net keeps the notice asked to outlive it, and no other", async
   });
   expect(screen.queryByText("About the last net")).toBeNull();
   expect(screen.getAllByText("About the net that opens")).toHaveLength(1);
+
+  // The notice is about net 1, so it goes when that net closes.
+  fireEvent.click(screen.getByRole("button", { name: "New" }));
+  await screen.findByText("Net 2");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(screen.queryByText("About the net that opens")).toBeNull();
 });
 
-test("shows one id once when it is given to both holders", async () => {
-  // React reports two children of one list with the same key here.
+test("a caller that rendered in a net that has closed adds only a notice about the net that opened", async () => {
+  const added: ((outlivesNetSwitch: boolean) => void)[] = [];
+  const Editor = () => {
+    const { addNotification } = use(NotificationsContext);
+    added.push((outlivesNetSwitch) =>
+      addNotification({
+        message: outlivesNetSwitch ? "About the open net" : "About a past net",
+        tone: "neutral",
+        durationMs: 60_000,
+        outlivesNetSwitch,
+      }),
+    );
+    return null;
+  };
+  const Host = () => {
+    const [net, setNet] = useState(0);
+    return (
+      <NotificationsKeeper net={`net-${net}`}>
+        <NotificationsProvider key={net}>
+          <Editor />
+          <button type="button" onClick={() => setNet(net + 1)}>
+            New
+          </button>
+          <span>Net {net}</span>
+        </NotificationsProvider>
+      </NotificationsKeeper>
+    );
+  };
+  render(<Host />);
+  const [addInFirstNet] = added;
+
+  fireEvent.click(screen.getByRole("button", { name: "New" }));
+  await screen.findByText("Net 1");
+  // As an import does that ends once its net has opened.
+  act(() => {
+    addInFirstNet!(false);
+    addInFirstNet!(true);
+  });
+
+  expect(await screen.findByText("About the open net")).toBeTruthy();
+  expect(screen.queryByText("About a past net")).toBeNull();
+});
+
+test("shows one id once, whether or not it is to outlive a switch of net", async () => {
+  // React reports two children of one list with the same key.
   const reported = vi.spyOn(console, "error").mockImplementation(() => {});
   const Notify = () => {
     const { addNotification } = use(NotificationsContext);
@@ -291,7 +345,7 @@ test("shows one id once when it is given to both holders", async () => {
     );
   };
   render(
-    <NotificationsKeeper>
+    <NotificationsKeeper net="net">
       <NotificationsProvider>
         <Notify />
       </NotificationsProvider>
@@ -306,6 +360,108 @@ test("shows one id once when it is given to both holders", async () => {
   });
   expect(screen.getAllByText("3 names were changed")).toHaveLength(1);
   expect(reported).not.toHaveBeenCalled();
+});
+
+test("keeps the notice on screen when its id is added again, and not the later one", async () => {
+  const Notify = () => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          addNotification({
+            id: "code-left",
+            message: "Stays until dismissed",
+            tone: "warning",
+            durationMs: Infinity,
+            outlivesNetSwitch: true,
+          });
+          addNotification({
+            id: "code-left",
+            message: "Gone at once",
+            tone: "neutral",
+            durationMs: 10,
+          });
+        }}
+      >
+        Notify
+      </button>
+    );
+  };
+  render(
+    <NotificationsKeeper net="net">
+      <NotificationsProvider>
+        <Notify />
+      </NotificationsProvider>
+    </NotificationsKeeper>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+
+  await screen.findByText("Stays until dismissed");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+  expect(screen.getByText("Stays until dismissed")).toBeTruthy();
+  expect(screen.queryByText("Gone at once")).toBeNull();
+});
+
+test("shows the notice that outlives a switch after it, when its id was on screen", async () => {
+  const Editor = ({ openNextNet }: { openNextNet: () => void }) => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            addNotification({
+              id: "names",
+              message: "About the last net",
+              tone: "neutral",
+              durationMs: 60_000,
+            })
+          }
+        >
+          Notify
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            openNextNet();
+            addNotification({
+              id: "names",
+              message: "About the net that opens",
+              tone: "neutral",
+              durationMs: 60_000,
+              outlivesNetSwitch: true,
+            });
+          }}
+        >
+          Open
+        </button>
+      </>
+    );
+  };
+  const Host = () => {
+    const [net, setNet] = useState(0);
+    return (
+      <NotificationsKeeper net={`net-${net}`}>
+        <NotificationsProvider key={net}>
+          <Editor openNextNet={() => setNet(net + 1)} />
+          <span>Net {net}</span>
+        </NotificationsProvider>
+      </NotificationsKeeper>
+    );
+  };
+  render(<Host />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+  await screen.findByText("About the last net");
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+  await screen.findByText("Net 1");
+  expect(await screen.findByText("About the net that opens")).toBeTruthy();
+  expect(screen.queryByText("About the last net")).toBeNull();
 });
 
 test("without a keeper, a notice asked to outlive a switch is still shown", async () => {
