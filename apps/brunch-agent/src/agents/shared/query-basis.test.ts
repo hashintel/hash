@@ -296,6 +296,225 @@ test("query_basis marks a claim the basis rests on that a later claim replaced",
   ).toEqual({ c1: "c2" });
 });
 
+/** An applied change with its read-back, as history records it. */
+const appliedChange = (
+  toolCallId: string,
+  toolName: string,
+  revisions: { before: string; after: string },
+  readBack: object,
+) => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId,
+  state: "output-available",
+  input: {},
+  output: {
+    brunchBrowserResult: true,
+    output: { applied: true },
+    metadata: { documentRevision: revisions, readBack },
+  },
+});
+const turnOpening = (id: string, text: string) => ({
+  ...user,
+  id,
+  parts: [{ type: "text", text, state: "done" }],
+});
+const [queuePlace] = definition.places;
+const renamedQueue = {
+  ...definition,
+  places: [{ ...queuePlace, name: "Waiting cases" }],
+};
+/** Queue added and named in turn 1; a turn with no change; queue renamed in turn 3, with whatever turn 3 recorded. */
+const queueChangedLater = (turnThree: unknown[]) =>
+  ({
+    ...snapshot,
+    messages: [
+      user,
+      { ...assistant, parts: [emptyRead, commit, add, queueReflection, read] },
+      turnOpening("user-2", "What happens next?"),
+      { ...assistant, id: "assistant-2", parts: [] },
+      turnOpening("user-3", "Call it waiting cases instead."),
+      {
+        ...assistant,
+        id: "assistant-3",
+        parts: [
+          appliedChange(
+            "rename-queue",
+            "updatePlace",
+            { before: "revision-2", after: "revision-3" },
+            renamedQueue,
+          ),
+          ...turnThree,
+        ],
+      },
+    ],
+  }) as FlueConversationSnapshot;
+
+test("query_basis reports an element's later changes that carry no recorded reasoning, with their turns", () => {
+  expect(
+    queryBasis({
+      snapshot: queueChangedLater([]),
+      browser,
+      query: { kind: "place", id: "queue" },
+    }),
+  ).toMatchObject({
+    disposition: "basis-declared",
+    basis: { reflections: [{ id: "r1" }] },
+    changesWithoutReasoning: [
+      {
+        toolCallId: "rename-queue",
+        operation: "updatePlace",
+        petrinautRevisionId: "revision-3",
+        change: "updated",
+        turn: { id: "user-3", excerpt: "Call it waiting cases instead." },
+      },
+    ],
+  });
+});
+
+test("query_basis reports no change without reasoning when a reflection of the change's turn names the element", () => {
+  const renamed = committed(
+    "ledger-3",
+    3,
+    [
+      [
+        "reflection/create",
+        {
+          text: "The queue holds waiting cases, as the person calls them.",
+          netElements: [{ kind: "place", id: "queue" }],
+          claims: ["c1"],
+        },
+      ],
+    ],
+    ["r2"],
+  );
+  const result = queryBasis({
+    snapshot: queueChangedLater([renamed]),
+    browser,
+    query: { kind: "place", id: "queue" },
+  });
+  expect(result.disposition).toBe("basis-declared");
+  expect(result).not.toHaveProperty("changesWithoutReasoning");
+});
+
+test("query_basis reports no change without reasoning for an arc changed later whose transition a reflection of that turn names", () => {
+  const withArc = (weight: number) => ({
+    ...definition,
+    transitions: [
+      {
+        id: "serve",
+        name: "Serve",
+        inputArcs: [
+          {
+            endpoint: { kind: "place", placeId: "queue" },
+            weight,
+            type: "standard",
+          },
+        ],
+        outputArcs: [],
+        lambdaType: "predicate",
+        lambdaCode: "",
+        transitionKernelCode: "",
+      },
+    ],
+  });
+  const namingServe = (toolCallId: string, revision: number) =>
+    committed(
+      toolCallId,
+      revision,
+      [
+        [
+          "reflection/create",
+          {
+            text: "Serving takes from the queue.",
+            netElements: [{ kind: "transition", id: "serve" }],
+            claims: ["c1"],
+          },
+        ],
+      ],
+      [`r${revision - 1}`],
+    );
+  const history = (turnThree: unknown[]) =>
+    ({
+      ...snapshot,
+      messages: [
+        user,
+        {
+          ...assistant,
+          parts: [
+            emptyRead,
+            commit,
+            appliedChange(
+              "add-serve",
+              "addTransition",
+              { before: "revision-1", after: "revision-2" },
+              withArc(1),
+            ),
+            namingServe("ledger-2", 2),
+          ],
+        },
+        turnOpening("user-3", "Serve two at a time."),
+        {
+          ...assistant,
+          id: "assistant-3",
+          parts: [
+            appliedChange(
+              "weigh-arc",
+              "updateTransition",
+              { before: "revision-2", after: "revision-3" },
+              withArc(2),
+            ),
+            ...turnThree,
+          ],
+        },
+      ],
+    }) as FlueConversationSnapshot;
+  const arc = {
+    kind: "arc",
+    transitionId: "serve",
+    arcDirection: "input",
+    placeId: "queue",
+  } as const;
+
+  const named = queryBasis({
+    snapshot: history([namingServe("ledger-3", 3)]),
+    browser,
+    query: arc,
+  });
+  expect(named).toMatchObject({
+    disposition: "basis-declared",
+    namedThrough: { kind: "transition", id: "serve" },
+  });
+  expect(named).not.toHaveProperty("changesWithoutReasoning");
+  // Without the later reflection, the same change carries no reasoning.
+  expect(
+    queryBasis({ snapshot: history([]), browser, query: arc }),
+  ).toMatchObject({
+    changesWithoutReasoning: [
+      { toolCallId: "weigh-arc", turn: { id: "user-3" } },
+    ],
+  });
+});
+
+test("query_basis reports no change without reasoning for an element never changed after its reflection", () => {
+  const result = queryBasis({
+    snapshot: {
+      ...snapshot,
+      messages: [
+        user,
+        {
+          ...assistant,
+          parts: [emptyRead, commit, add, queueReflection, read],
+        },
+      ],
+    } as FlueConversationSnapshot,
+    browser,
+    query: { kind: "place", name: "Queue" },
+  });
+  expect(result.disposition).toBe("basis-declared");
+  expect(result).not.toHaveProperty("changesWithoutReasoning");
+});
+
 test("query_basis matches a reflection that names an arc by Petrinaut's generated arc ID", () => {
   const [queue] = definition.places;
   const withArc = {
@@ -962,223 +1181,4 @@ test("query_basis finds an arc's removal by its place's removal among the arc's 
       { toolCallId: "re-add-arc", operation: "addArc", change: "added" },
     ],
   });
-});
-
-/** An applied change with its read-back, as history records it. */
-const appliedChange = (
-  toolCallId: string,
-  toolName: string,
-  revisions: { before: string; after: string },
-  readBack: object,
-) => ({
-  type: "dynamic-tool",
-  toolName,
-  toolCallId,
-  state: "output-available",
-  input: {},
-  output: {
-    brunchBrowserResult: true,
-    output: { applied: true },
-    metadata: { documentRevision: revisions, readBack },
-  },
-});
-const turnOpening = (id: string, text: string) => ({
-  ...user,
-  id,
-  parts: [{ type: "text", text, state: "done" }],
-});
-const [queuePlace] = definition.places;
-const renamedQueue = {
-  ...definition,
-  places: [{ ...queuePlace, name: "Waiting cases" }],
-};
-/** Queue added and named in turn 1; a turn with no change; queue renamed in turn 3, with whatever turn 3 recorded. */
-const queueChangedLater = (turnThree: unknown[]) =>
-  ({
-    ...snapshot,
-    messages: [
-      user,
-      { ...assistant, parts: [emptyRead, commit, add, queueReflection, read] },
-      turnOpening("user-2", "What happens next?"),
-      { ...assistant, id: "assistant-2", parts: [] },
-      turnOpening("user-3", "Call it waiting cases instead."),
-      {
-        ...assistant,
-        id: "assistant-3",
-        parts: [
-          appliedChange(
-            "rename-queue",
-            "updatePlace",
-            { before: "revision-2", after: "revision-3" },
-            renamedQueue,
-          ),
-          ...turnThree,
-        ],
-      },
-    ],
-  }) as FlueConversationSnapshot;
-
-test("query_basis reports an element's later changes that carry no recorded reasoning, with their turns", () => {
-  expect(
-    queryBasis({
-      snapshot: queueChangedLater([]),
-      browser,
-      query: { kind: "place", id: "queue" },
-    }),
-  ).toMatchObject({
-    disposition: "basis-declared",
-    basis: { reflections: [{ id: "r1" }] },
-    changesWithoutReasoning: [
-      {
-        toolCallId: "rename-queue",
-        operation: "updatePlace",
-        petrinautRevisionId: "revision-3",
-        change: "updated",
-        turn: { id: "user-3", excerpt: "Call it waiting cases instead." },
-      },
-    ],
-  });
-});
-
-test("query_basis reports no change without reasoning when a reflection of the change's turn names the element", () => {
-  const renamed = committed(
-    "ledger-3",
-    3,
-    [
-      [
-        "reflection/create",
-        {
-          text: "The queue holds waiting cases, as the person calls them.",
-          netElements: [{ kind: "place", id: "queue" }],
-          claims: ["c1"],
-        },
-      ],
-    ],
-    ["r2"],
-  );
-  const result = queryBasis({
-    snapshot: queueChangedLater([renamed]),
-    browser,
-    query: { kind: "place", id: "queue" },
-  });
-  expect(result.disposition).toBe("basis-declared");
-  expect(result).not.toHaveProperty("changesWithoutReasoning");
-});
-
-test("query_basis reports no change without reasoning for an arc changed later whose transition a reflection of that turn names", () => {
-  const withArc = (weight: number) => ({
-    ...definition,
-    transitions: [
-      {
-        id: "serve",
-        name: "Serve",
-        inputArcs: [
-          {
-            endpoint: { kind: "place", placeId: "queue" },
-            weight,
-            type: "standard",
-          },
-        ],
-        outputArcs: [],
-        lambdaType: "predicate",
-        lambdaCode: "",
-        transitionKernelCode: "",
-      },
-    ],
-  });
-  const namingServe = (toolCallId: string, revision: number) =>
-    committed(
-      toolCallId,
-      revision,
-      [
-        [
-          "reflection/create",
-          {
-            text: "Serving takes from the queue.",
-            netElements: [{ kind: "transition", id: "serve" }],
-            claims: ["c1"],
-          },
-        ],
-      ],
-      [`r${revision - 1}`],
-    );
-  const history = (turnThree: unknown[]) =>
-    ({
-      ...snapshot,
-      messages: [
-        user,
-        {
-          ...assistant,
-          parts: [
-            emptyRead,
-            commit,
-            appliedChange(
-              "add-serve",
-              "addTransition",
-              { before: "revision-1", after: "revision-2" },
-              withArc(1),
-            ),
-            namingServe("ledger-2", 2),
-          ],
-        },
-        turnOpening("user-3", "Serve two at a time."),
-        {
-          ...assistant,
-          id: "assistant-3",
-          parts: [
-            appliedChange(
-              "weigh-arc",
-              "updateTransition",
-              { before: "revision-2", after: "revision-3" },
-              withArc(2),
-            ),
-            ...turnThree,
-          ],
-        },
-      ],
-    }) as FlueConversationSnapshot;
-  const arc = {
-    kind: "arc",
-    transitionId: "serve",
-    arcDirection: "input",
-    placeId: "queue",
-  } as const;
-
-  const named = queryBasis({
-    snapshot: history([namingServe("ledger-3", 3)]),
-    browser,
-    query: arc,
-  });
-  expect(named).toMatchObject({
-    disposition: "basis-declared",
-    namedThrough: { kind: "transition", id: "serve" },
-  });
-  expect(named).not.toHaveProperty("changesWithoutReasoning");
-  // Without the later reflection, the same change carries no reasoning.
-  expect(
-    queryBasis({ snapshot: history([]), browser, query: arc }),
-  ).toMatchObject({
-    changesWithoutReasoning: [
-      { toolCallId: "weigh-arc", turn: { id: "user-3" } },
-    ],
-  });
-});
-
-test("query_basis reports no change without reasoning for an element never changed after its reflection", () => {
-  const result = queryBasis({
-    snapshot: {
-      ...snapshot,
-      messages: [
-        user,
-        {
-          ...assistant,
-          parts: [emptyRead, commit, add, queueReflection, read],
-        },
-      ],
-    } as FlueConversationSnapshot,
-    browser,
-    query: { kind: "place", name: "Queue" },
-  });
-  expect(result.disposition).toBe("basis-declared");
-  expect(result).not.toHaveProperty("changesWithoutReasoning");
 });
