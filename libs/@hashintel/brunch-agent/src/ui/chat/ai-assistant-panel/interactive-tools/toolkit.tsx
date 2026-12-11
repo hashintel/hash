@@ -140,7 +140,8 @@ const parseOutputOf = (
  * the tool's output parser: an answer to a call already answered, or one
  * still being submitted, is ignored. A call is one call id in one message,
  * since a later turn may issue its own call under an id used before. A
- * submission the host rejects can be made again.
+ * submission the host rejects can be made again. With no host to submit to,
+ * every result is rejected.
  */
 export const useInteractiveToolResults = (
   hostTools: readonly PetrinautAiInteractiveTool[],
@@ -153,8 +154,11 @@ export const useInteractiveToolResults = (
     toolName,
     result,
   }: AddToolResultOptions) => {
+    if (submit === undefined) {
+      throw new Error("Interactive tool submission is unavailable.");
+    }
     const call = JSON.stringify([messageId, toolCallId]);
-    if (submit === undefined || answered.current.has(call)) return;
+    if (answered.current.has(call)) return;
     const output = parseOutputOf(toolName, hostTools)?.(result) ?? result;
     answered.current.add(call);
     try {

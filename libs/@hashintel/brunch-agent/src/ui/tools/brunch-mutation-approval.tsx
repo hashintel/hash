@@ -534,7 +534,8 @@ const optionLabels: Record<string, string> = {
 
 /**
  * The options the call's approval offers, answered through the runtime. Once
- * one is chosen none can be chosen again until the approval changes.
+ * one is chosen none can be chosen again until the approval changes, or until
+ * the runtime refuses the answer.
  */
 const ApprovalActions = ({
   approval,
@@ -543,6 +544,14 @@ const ApprovalActions = ({
   const [answered, setAnswered] = useState<WidgetProps["approval"]>();
   if (approval?.options === undefined) return null;
   const chosen = answered === approval;
+  const answer = async (optionId: string) => {
+    setAnswered(approval);
+    try {
+      await respondToApproval({ optionId });
+    } catch {
+      setAnswered(undefined);
+    }
+  };
   return (
     <div className={actionsStyle}>
       {approval.options.map((option, index) => (
@@ -557,8 +566,7 @@ const ApprovalActions = ({
               ? { tone: "brand" }
               : { variant: "subtle" })}
           onClick={() => {
-            setAnswered(approval);
-            void respondToApproval({ optionId: option.id });
+            void answer(option.id);
           }}
         >
           {optionLabels[option.kind] ?? option.label ?? option.id}

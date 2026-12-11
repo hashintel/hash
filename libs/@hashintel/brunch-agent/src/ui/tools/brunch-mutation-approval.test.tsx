@@ -1,7 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -383,6 +389,53 @@ describe("Brunch destructive edit approval", () => {
     );
     expect(enabled()).toEqual([true, true, true]);
   });
+
+  test.each([
+    {
+      how: "rejects",
+      refuse: () =>
+        Promise.reject(new Error("This call has no pending approval.")),
+    },
+    {
+      how: "throws",
+      refuse: () => {
+        throw new Error("This call has no pending approval.");
+      },
+    },
+  ])(
+    "lets the options be chosen again, showing nothing new, when answering $how",
+    async ({ refuse }) => {
+      const ApprovalWidget = createBrunchMutationApprovalWidget(
+        createBrunchMutationApprovalCoordinator(),
+        "deleteItemsByIds",
+      );
+      const respondToApproval =
+        vi.fn<(response: ToolApprovalResponse) => Promise<void>>(refuse);
+      const { container } = render(
+        <ApprovalWidget
+          args={destructiveInput}
+          net={netWith({ places: [], transitions: [] })}
+          {...awaitingApproval("deleteItemsByIds", "delete-1")}
+          respondToApproval={respondToApproval}
+        />,
+      );
+      const shown = container.textContent;
+      const enabled = () =>
+        screen
+          .getAllByRole("button")
+          .map((button) => !(button as HTMLButtonElement).disabled);
+
+      fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+      await waitFor(() => expect(enabled()).toEqual([true, true, true]));
+      expect(container.textContent).toBe(shown);
+      fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+      expect(respondToApproval).toHaveBeenCalledTimes(2);
+      expect(respondToApproval).toHaveBeenLastCalledWith({
+        optionId: "reject-once",
+      });
+    },
+  );
 
   test("Always allow is scoped to one coordinator and abort revokes stale UI authority", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();

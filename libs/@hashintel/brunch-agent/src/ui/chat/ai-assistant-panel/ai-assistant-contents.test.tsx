@@ -2106,6 +2106,58 @@ describe("AiAssistantContents", () => {
     );
   });
 
+  test("rejects an interactive tool output when the host takes no answers", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const hostTool = definePetrinautAiInteractiveTool({
+      toolName: "confirmRelease",
+      inputParser: { parse: () => ({ question: "Ship this change?" }) },
+      outputParser: { parse: () => ({ approved: true }) },
+      component: ({ addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: true })}>
+          Approve
+        </button>
+      ),
+    });
+    const messages = [
+      {
+        id: "assistant-host-tool",
+        role: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "confirmRelease",
+            state: "input-available",
+            toolCallId: "host-tool-call-1",
+            input: { question: "Ship this change?" },
+          },
+        ],
+      },
+    ] as unknown as PetrinautAiMessage[];
+
+    render(
+      <AiAssistantContents
+        interactiveTools={[hostTool]}
+        messages={messages}
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          message: "Interactive tool submission is unavailable.",
+        }),
+      ),
+    );
+    consoleError.mockRestore();
+  });
+
   test("renders the empty assistant state", () => {
     render(
       <AiAssistantContents
