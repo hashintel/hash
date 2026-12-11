@@ -1283,7 +1283,7 @@ const renderHashEntityRead = (
   const hasAlternatives =
     new Set(candidates.map(({ baseUrl }) => baseUrl)).size < candidates.length;
   // The mark leads the untrusted title and description, so they can't push it
-  // out of view or imitate it.
+  // out of view or make a marked entry look unmarked.
   const legend = candidates.map(
     ({ baseUrl, propertyTypeId, title, description }) =>
       `  ${nameOf(baseUrl)} (${plainOrQuoted(propertyTypeId)}): ${ownShownKeys.has(baseUrl) ? "" : "(external web) "}${legendLine(title, description)}`,
