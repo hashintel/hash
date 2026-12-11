@@ -34,6 +34,7 @@ flowchart LR
 
 - **Tables, columns and types:** from the vendor's GraphQL schema or OpenAPI file.
 - **No OpenAPI file:** another format is converted first, as for Google's Discovery documents.
+- **No description in one file:** a Python file of the vendor's folder builds one from what the vendor does publish, as for Slack. Everything after the pin step reads it like any other.
 - **`vendor.yaml`:** the one file a person writes. It holds what the description does not state, such as the API address, how the key is sent, the field that holds the last change, and tables to leave out.
 - **The source file:** generated from both. It is versioned and never edited by hand.
 - **Fetching, paging, cursors and loading:** dlt.
@@ -431,7 +432,8 @@ vendors/        one folder per vendor: vendor.yaml and what is generated from it
 - For Linear, only types with their own list and a filter for changes have a table.
 - A row of a link table is not removed when the element leaves the array.
 - A vendor's Python file has no version. Every version of the source file uses the same one.
-- A vendor with no API description at all is not supported yet. It would need a small OpenAPI file written by hand.
+- A vendor that publishes nothing to build a description from is not supported yet. It would need a small OpenAPI file written by hand.
+- A description that is built from recorded answers has the types that those answers show. Nothing in it says whether a field can be null, so every column but the key can be.
 - The inventory holds the `GET` lists. A list that is read with `POST` is not in it.
 - A list inside a row cannot be a table of its own with the row's key, as the replies of a Drive comment or the permissions inside a Drive file.
 - The label of a reference to a parent is the parent table's name without its last `s`, and a `vendor.yaml` cannot state another.

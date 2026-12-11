@@ -1,0 +1,921 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Slack Web API",
+    "version": "recorded answers"
+  },
+  "paths": {
+    "/conversations.list": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exclude_archived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channels": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/conversation"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users.list": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_locale",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/user"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usergroups.list": {
+      "parameters": [],
+      "get": {
+        "parameters": [
+          {
+            "name": "include_count",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "include_disabled",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "include_users",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "usergroups": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/subteam"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "conversation": {
+        "type": "object",
+        "properties": {
+          "channel_email_addresses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string"
+                },
+                "date_created": {
+                  "type": "integer"
+                },
+                "icons": {
+                  "type": "object"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "team_id": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "connected_limited_team_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "connected_team_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "context_team_id": {
+            "type": "string"
+          },
+          "conversation_host_id": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "creator": {
+            "type": "string"
+          },
+          "date_connected": {
+            "type": "integer"
+          },
+          "enterprise_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "internal_team_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "is_archived": {
+            "type": "boolean"
+          },
+          "is_channel": {
+            "type": "boolean"
+          },
+          "is_ext_shared": {
+            "type": "boolean"
+          },
+          "is_file": {
+            "type": "boolean"
+          },
+          "is_general": {
+            "type": "boolean"
+          },
+          "is_global_shared": {
+            "type": "boolean"
+          },
+          "is_group": {
+            "type": "boolean"
+          },
+          "is_im": {
+            "type": "boolean"
+          },
+          "is_member": {
+            "type": "boolean"
+          },
+          "is_moved": {
+            "type": "integer"
+          },
+          "is_mpim": {
+            "type": "boolean"
+          },
+          "is_non_threadable": {
+            "type": "boolean"
+          },
+          "is_open": {
+            "type": "boolean"
+          },
+          "is_org_default": {
+            "type": "boolean"
+          },
+          "is_org_mandatory": {
+            "type": "boolean"
+          },
+          "is_org_shared": {
+            "type": "boolean"
+          },
+          "is_pending_ext_shared": {
+            "type": "boolean"
+          },
+          "is_private": {
+            "type": "boolean"
+          },
+          "is_read_only": {
+            "type": "boolean"
+          },
+          "is_shared": {
+            "type": "boolean"
+          },
+          "is_starred": {
+            "type": "boolean"
+          },
+          "is_thread_only": {
+            "type": "boolean"
+          },
+          "is_user_deleted": {
+            "type": "boolean"
+          },
+          "last_read": {
+            "type": "string"
+          },
+          "latest": {
+            "type": "object",
+            "properties": {
+              "app_id": {
+                "type": "string"
+              },
+              "assistant_app_thread": {
+                "type": "object"
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "bot_id": {
+                "type": "string"
+              },
+              "bot_link": {
+                "type": "string"
+              },
+              "bot_profile": {
+                "type": "object"
+              },
+              "client_msg_id": {
+                "type": "string"
+              },
+              "display_as_bot": {
+                "type": "boolean"
+              },
+              "edited": {
+                "type": "object"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "icons": {
+                "type": "object"
+              },
+              "metadata": {
+                "type": "object"
+              },
+              "parent_user_id": {
+                "type": "string"
+              },
+              "reactions": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "root": {
+                "type": "object"
+              },
+              "subtype": {
+                "type": "string"
+              },
+              "team": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "thread_ts": {
+                "type": "string"
+              },
+              "topic": {
+                "type": "string"
+              },
+              "ts": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "upload": {
+                "type": "boolean"
+              },
+              "user": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              },
+              "x_files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "locale": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_normalized": {
+            "type": "string"
+          },
+          "num_members": {
+            "type": "integer"
+          },
+          "parent_conversation": {
+            "type": "string"
+          },
+          "pending_connected_team_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pending_shared": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "previous_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "properties": {
+            "type": "object",
+            "properties": {
+              "agent_session": {
+                "type": "object"
+              },
+              "at_channel_restricted": {
+                "type": "boolean"
+              },
+              "at_here_restricted": {
+                "type": "boolean"
+              },
+              "canvas": {
+                "type": "object"
+              },
+              "channel_workflows": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "code_channel": {
+                "type": "object"
+              },
+              "has_slack_connect_invite_created": {
+                "type": "boolean"
+              },
+              "huddles_restricted": {
+                "type": "boolean"
+              },
+              "is_dormant": {
+                "type": "boolean"
+              },
+              "meeting_notes": {
+                "type": "object"
+              },
+              "posting_restricted_to": {
+                "type": "object"
+              },
+              "record_channel": {
+                "type": "object"
+              },
+              "tabs": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "tabz": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "threads_restricted_to": {
+                "type": "object"
+              },
+              "use_case": {
+                "type": "string"
+              }
+            }
+          },
+          "purpose": {
+            "type": "object",
+            "properties": {
+              "creator": {
+                "type": "string"
+              },
+              "last_set": {
+                "type": "integer"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "shared_team_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topic": {
+            "type": "object",
+            "properties": {
+              "creator": {
+                "type": "string"
+              },
+              "last_set": {
+                "type": "integer"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "unlinked": {
+            "type": "integer"
+          },
+          "unread_count": {
+            "type": "integer"
+          },
+          "unread_count_display": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          }
+        }
+      },
+      "user": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "enterprise_user": {
+            "type": "object",
+            "properties": {
+              "enterprise_id": {
+                "type": "string"
+              },
+              "enterprise_name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_admin": {
+                "type": "boolean"
+              },
+              "is_owner": {
+                "type": "boolean"
+              },
+              "is_primary_owner": {
+                "type": "boolean"
+              },
+              "teams": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "has_2fa": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "is_app_user": {
+            "type": "boolean"
+          },
+          "is_bot": {
+            "type": "boolean"
+          },
+          "is_email_confirmed": {
+            "type": "boolean"
+          },
+          "is_invited_user": {
+            "type": "boolean"
+          },
+          "is_owner": {
+            "type": "boolean"
+          },
+          "is_primary_owner": {
+            "type": "boolean"
+          },
+          "is_restricted": {
+            "type": "boolean"
+          },
+          "is_seamless_enabled_app_bot": {
+            "type": "boolean"
+          },
+          "is_ultra_restricted": {
+            "type": "boolean"
+          },
+          "is_workflow_bot": {
+            "type": "boolean"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "object",
+            "properties": {
+              "always_active": {
+                "type": "boolean"
+              },
+              "api_app_id": {
+                "type": "string"
+              },
+              "avatar_hash": {
+                "type": "string"
+              },
+              "bot_id": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              },
+              "display_name_normalized": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object"
+              },
+              "first_name": {
+                "type": "string"
+              },
+              "guest_expiration_ts": {
+                "type": "integer"
+              },
+              "guest_invited_by": {
+                "type": "string"
+              },
+              "huddle_state": {
+                "type": "string"
+              },
+              "huddle_state_expiration_ts": {
+                "type": "integer"
+              },
+              "image_1024": {
+                "type": "string"
+              },
+              "image_192": {
+                "type": "string"
+              },
+              "image_24": {
+                "type": "string"
+              },
+              "image_32": {
+                "type": "string"
+              },
+              "image_48": {
+                "type": "string"
+              },
+              "image_512": {
+                "type": "string"
+              },
+              "image_72": {
+                "type": "string"
+              },
+              "image_original": {
+                "type": "string"
+              },
+              "is_custom_image": {
+                "type": "boolean"
+              },
+              "last_name": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "pronouns": {
+                "type": "string"
+              },
+              "real_name": {
+                "type": "string"
+              },
+              "real_name_normalized": {
+                "type": "string"
+              },
+              "skype": {
+                "type": "string"
+              },
+              "start_date": {
+                "type": "string"
+              },
+              "status_emoji": {
+                "type": "string"
+              },
+              "status_emoji_display_info": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "status_expiration": {
+                "type": "integer"
+              },
+              "status_text": {
+                "type": "string"
+              },
+              "status_text_canonical": {
+                "type": "string"
+              },
+              "team": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "real_name": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "two_factor_type": {
+            "type": "string"
+          },
+          "tz": {
+            "type": "string"
+          },
+          "tz_label": {
+            "type": "string"
+          },
+          "tz_offset": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "who_can_share_contact_card": {
+            "type": "string"
+          }
+        }
+      },
+      "subteam": {
+        "type": "object",
+        "properties": {
+          "auto_provision": {
+            "type": "boolean"
+          },
+          "channel_count": {
+            "type": "integer"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "date_create": {
+            "type": "integer"
+          },
+          "date_delete": {
+            "type": "integer"
+          },
+          "date_update": {
+            "type": "integer"
+          },
+          "deleted_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enterprise_subteam_id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_editing_restricted": {
+            "type": "boolean"
+          },
+          "is_external": {
+            "type": "boolean"
+          },
+          "is_idp_group": {
+            "type": "boolean"
+          },
+          "is_membership_locked": {
+            "type": "boolean"
+          },
+          "is_org_level": {
+            "type": "boolean"
+          },
+          "is_section": {
+            "type": "boolean"
+          },
+          "is_subteam": {
+            "type": "boolean"
+          },
+          "is_usergroup": {
+            "type": "boolean"
+          },
+          "is_visible": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefs": {
+            "type": "object",
+            "properties": {
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "updated_by": {
+            "type": "string"
+          },
+          "user_count": {
+            "type": "integer"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

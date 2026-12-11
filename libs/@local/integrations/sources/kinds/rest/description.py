@@ -357,6 +357,10 @@ def whole(vendor: Vendor) -> Description:
 
 def live(vendor: Vendor) -> Description:
     """Return the description that the vendor publishes right now."""
+    if "python" in reading(vendor):
+        # The vendor publishes no description in one file, and its own function builds one.
+        build = vendor.function(reading(vendor)["python"])
+        return Description(build(vendor.settings), reading(vendor))
     response = requests.get(reading(vendor)["url"], timeout=120)
     response.raise_for_status()
     document = response.json()

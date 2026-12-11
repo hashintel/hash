@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# Slack's settings: what the scripts cannot read from what Slack publishes about its API.
+# Written by hand. `kinds/rest/vendor.schema.yaml` says what each setting means.
+name: slack
+api: rest
+
+connection:
+  url: https://slack.com/api
+  # The token of the bot of an app that is installed in the workspace.
+  auth:
+    type: bearer
+  paginator:
+    type: cursor
+    cursor_path: response_metadata.next_cursor
+    cursor_param: cursor
+  page_size_param: limit
+  page_size: 200
+
+# Slack publishes no description of its API in one file. `describe.py` builds one from the two
+# files that Slack publishes for each method. A table's path is the name of its method.
+description:
+  python: describe.openapi
+  wrapped: any
+  identifier: id
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
+
+tables:
+  channels:
+    path: /conversations.list
+  users:
+    path: /users.list
+  user_groups:
+    path: /usergroups.list

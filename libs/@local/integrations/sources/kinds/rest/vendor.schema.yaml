@@ -63,11 +63,22 @@ properties:
     description: The description the vendor publishes of its API, and how it is read.
     type: object
     additionalProperties: false
-    required: [url, identifier, scalars]
+    required: [identifier, scalars]
+    anyOf:
+      - required: [url]
+      - required: [python]
     properties:
       url:
         description: Where the vendor publishes the description.
         type: string
+      python:
+        description: >-
+          Use in place of `url` when the vendor publishes no description in one file. Names the
+          file and the function of the vendor's folder that returns the description in the shape
+          of an OpenAPI file, built from what the vendor does publish. The function is called
+          with the settings of `vendor.yaml`.
+        type: string
+        examples: [describe.openapi]
       format:
         description: "`discovery` for a Google Discovery document. An OpenAPI file when omitted."
         enum: [discovery]

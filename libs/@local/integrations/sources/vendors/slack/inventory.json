@@ -1,0 +1,17 @@
+{
+  "/conversations.list": {
+    "item": "conversation",
+    "changes": "none",
+    "selector": "channels"
+  },
+  "/usergroups.list": {
+    "item": "subteam",
+    "changes": "none",
+    "selector": "usergroups"
+  },
+  "/users.list": {
+    "item": "user",
+    "changes": "none",
+    "selector": "members"
+  }
+}

@@ -1,6 +1,8 @@
 """A vendor's folder and the settings a person wrote for it."""
 
+import importlib.util
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,6 +55,19 @@ class Vendor:
     def inventory_path(self) -> Path:
         """Everything the vendor's API description offers."""
         return self.folder / "inventory.json"
+
+    def function(self, name: str) -> Callable[..., object]:
+        """Return the Python function of the vendor's folder that `name` names.
+
+        `describe.openapi` is the function `openapi` of `describe.py`.
+        """
+        file_name, function_name = name.split(".")
+        found = importlib.util.spec_from_file_location(
+            f"{self.folder.name}_{file_name}", self.folder / f"{file_name}.py"
+        )
+        module = importlib.util.module_from_spec(found)
+        found.loader.exec_module(module)
+        return getattr(module, function_name)
 
     def source_path(self, version: int | None = None) -> Path:
         return source_file.source_path(self.folder, version)
