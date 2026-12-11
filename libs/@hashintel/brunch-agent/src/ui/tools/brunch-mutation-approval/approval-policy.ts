@@ -1,0 +1,45 @@
+/**
+ * Which answers Brunch's approval gate offers for a tool, and what it tells the
+ * agent when a call is stopped or refused. Kept free of UI so the panel can
+ * read the options without importing the approval widgets.
+ */
+
+import { brunchTools } from "@hashintel/brunch-agent";
+
+import type {
+  ApprovalOptionKind,
+  OneTimeApprovalOptionKind,
+} from "../../../client/conversation/conversation-view";
+
+type ApprovalPolicy<Kind extends ApprovalOptionKind = ApprovalOptionKind> = {
+  readonly options: readonly Kind[];
+  readonly stoppedReason: string;
+  readonly deniedReason: string;
+};
+
+const destructiveEditPolicy: ApprovalPolicy = {
+  options: ["allow-once", "allow-always", "reject-once"],
+  stoppedReason: "The destructive edit was stopped before approval.",
+  deniedReason: "The user denied this destructive edit.",
+};
+
+/**
+ * The person decides each time when work in progress becomes the version
+ * others see, so Always allow never covers a save.
+ */
+const savePolicy: ApprovalPolicy<OneTimeApprovalOptionKind> = {
+  options: ["allow-once", "reject-once"],
+  stoppedReason: "The save was stopped before approval; nothing was saved.",
+  deniedReason: "The user declined this save; nothing was saved.",
+};
+
+export const policyFor = (toolName: string): ApprovalPolicy =>
+  toolName === brunchTools.appSaveNet ? savePolicy : destructiveEditPolicy;
+
+export const offers = (toolName: string, kind: ApprovalOptionKind) =>
+  policyFor(toolName).options.includes(kind);
+
+/** The answers a call of `toolName` awaiting approval offers, by the same policy the coordinator applies. */
+export const approvalOptionsFor = (
+  toolName: string,
+): readonly ApprovalOptionKind[] => policyFor(toolName).options;
