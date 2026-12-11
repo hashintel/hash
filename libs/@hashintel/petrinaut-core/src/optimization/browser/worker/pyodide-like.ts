@@ -10,7 +10,12 @@ export type PyProxyLike = {
 };
 
 export type PyodideLike = {
-  loadPackage(names: string | string[]): Promise<unknown>;
+  loadPackage(
+    names: string | string[],
+    options?: { errorCallback?: (message: string) => void },
+  ): Promise<unknown>;
+  /** Package name → where it was loaded from, for every package loaded. */
+  readonly loadedPackages: Readonly<Record<string, string>>;
   pyimport(moduleName: string): unknown;
   runPythonAsync(code: string): Promise<unknown>;
   FS: {

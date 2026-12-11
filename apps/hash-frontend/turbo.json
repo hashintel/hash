@@ -13,8 +13,20 @@
         "@hashintel/petrinaut#build"
       ]
     },
+    // Copies the optimizer's Pyodide bundle into `public/pyodide/`, replacing
+    // what is there. Its hash follows the bundle task's, so a changed bundle
+    // misses this cache too, and a cached `build`, whose outputs don't include
+    // the copy, still finds it in place.
+    "build:pyodide": {
+      "dependsOn": [
+        "@local/petrinaut-optimizer-core#build",
+        "@local/petrinaut-optimizer-core#build:pyodide"
+      ],
+      "inputs": ["package.json"],
+      "outputs": ["public/pyodide/**"]
+    },
     "build": {
-      "dependsOn": ["^build", "codegen"],
+      "dependsOn": ["^build", "codegen", "build:pyodide"],
       // `vercel.json` sets `outputDirectory` to `./.next`, and nothing in
       // `next.config.js` moves it. `.next/cache` is the bundler's own cache rather
       // than part of the deployable output, and is what makes the directory too
@@ -53,7 +65,7 @@
       ]
     },
     "dev": {
-      "dependsOn": ["codegen", "^build"],
+      "dependsOn": ["codegen", "^build", "build:pyodide"],
       // `next.config.js` reads `HASH_BRUNCH_AGENT_ORIGIN` to offer Brunch's
       // assistant on the process page.
       "passThroughEnv": ["HASH_BRUNCH_AGENT_ORIGIN", "PORT"]

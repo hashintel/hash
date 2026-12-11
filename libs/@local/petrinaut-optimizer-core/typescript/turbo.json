@@ -12,6 +12,41 @@
         "../python/runtime-lock.json"
       ],
       "outputs": ["dist/**"]
+    },
+    // The bundle's bytes are decided by the script and its locked dependencies, the
+    // committed wheel pins, the runtime lock and the npm `pyodide` version (in
+    // `package.json` and the lockfile, which Turbo always hashes). Hosts copy the
+    // files that `pyodide-bundle-files.json` lists, so a cache hit that restores
+    // the bundle over files a previous build left behind copies none of them.
+    "build:pyodide": {
+      "inputs": [
+        "scripts/build-pyodide-bundle.py",
+        "scripts/build-pyodide-bundle.py.lock",
+        "pyodide-requirements.txt",
+        "../python/runtime-lock.json"
+      ],
+      "outputs": ["pyodide-bundle/**", "pyodide-bundle-files.json"],
+      "passThroughEnv": [
+        "PIP_CONFIG_FILE",
+        "PIP_INDEX_URL",
+        "PIP_EXTRA_INDEX_URL",
+        "UV_CACHE_DIR",
+        "UV_DEFAULT_INDEX",
+        "UV_INDEX",
+        "UV_INDEX_URL",
+        "UV_EXTRA_INDEX_URL",
+        "UV_INSECURE_HOST",
+        "UV_MANAGED_PYTHON",
+        "UV_NO_MANAGED_PYTHON",
+        "UV_PYTHON",
+        "UV_PYTHON_DOWNLOADS",
+        "UV_PYTHON_INSTALL_DIR",
+        "UV_PYTHON_PREFERENCE",
+        "UV_SYSTEM_CERTS",
+        "XDG_CACHE_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME"
+      ]
     }
   }
 }

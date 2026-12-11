@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:pyodide": "copy-pyodide-bundle public/pyodide",
     "codegen": "node --experimental-strip-types scripts/generate-route-tree.ts",
     "dev": "bash scripts/dev.sh",
     "examples:generate": "node --experimental-strip-types scripts/generate-example-artifacts.ts",
@@ -41,6 +42,7 @@
   },
   "devDependencies": {
     "@fast-check/vitest": "catalog:",
+    "@local/petrinaut-optimizer-core": "workspace:*",
     "@local/tsconfig": "workspace:*",
     "@tanstack/router-generator": "1.167.32",
     "@tanstack/router-plugin": "1.168.34",

@@ -8,6 +8,7 @@
   "scripts": {
     "build": "next build",
     "build:docker": "docker buildx build --tag hash-frontend --file docker/Dockerfile ../../ --load --build-arg FRONTEND_URL=\"$FRONTEND_URL\" --build-arg API_ORIGIN=\"$API_ORIGIN\"",
+    "build:pyodide": "copy-pyodide-bundle public/pyodide",
     "codegen": "rimraf './src/**/*.gen.*'; graphql-codegen --config codegen.config.ts && panda cssgen --outfile ./src/pages/ds-components-styles.gen.css && next typegen",
     "dev": "next dev",
     "fix:eslint": "eslint --fix .",
@@ -57,6 +58,7 @@
     "@local/hash-graph-sdk": "workspace:*",
     "@local/hash-graph-store": "workspace:*",
     "@local/hash-isomorphic-utils": "workspace:*",
+    "@local/petrinaut-optimizer-core": "workspace:*",
     "@mantine/hooks": "8.3.5",
     "@mui/icons-material": "5.18.0",
     "@mui/material": "5.18.0",

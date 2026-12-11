@@ -20,10 +20,13 @@ creates, streams and cancels runs, plus `extendOptimizationRun` and
 
 The capability queues runs, keeps one event log per run and answers each
 `evaluate` message by calling `channel.evaluateTrial`. The worker loads Pyodide
-from `pyodide.indexURL` (jsDelivr by default), installs the packages pinned in
-`runtime-lock.json` with micropip, writes the Python sources from
-`python-sources.ts` into Pyodide's filesystem and pairs each evaluate request
-with the study loop. The Python study asks Optuna for values, awaits the
+from `pyodide.indexURL`, which the host must give: the absolute URL of a served
+copy of the optimizer's Pyodide bundle (`pyodide-bundle/` from
+`@local/petrinaut-optimizer-core`). It loads the packages `runtime-lock.json`
+names with `pyodide.loadPackage` from that bundle's `pyodide-lock.json`, and
+fails to start, naming them, when any did not load. It then writes the Python
+sources from `python-sources.ts` into Pyodide's filesystem and pairs each
+evaluate request with the study loop. The Python study asks Optuna for values, awaits the
 worker's evaluate callback and tells the outcome back.
 
 ## Segments

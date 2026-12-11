@@ -143,8 +143,7 @@ const init = (context: ReturnType<typeof setUp>): void => {
     type: "init",
     pyodide: {
       indexURL: "https://example.test/pyodide/",
-      packages: { optuna: "4.9.0" },
-      distributionPackages: ["numpy"],
+      packages: ["numpy", "optuna"],
     },
     pythonSources: { "petrinaut_optimizer_core/__init__.py": "" },
   });
@@ -171,8 +170,7 @@ describe("attachOptimizerWorker", () => {
     expect(context.createRunner).toHaveBeenCalledWith({
       pyodide: {
         indexURL: "https://example.test/pyodide/",
-        packages: { optuna: "4.9.0" },
-        distributionPackages: ["numpy"],
+        packages: ["numpy", "optuna"],
       },
       pythonSources: { "petrinaut_optimizer_core/__init__.py": "" },
     });

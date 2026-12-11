@@ -643,6 +643,7 @@ __metadata:
     "@local/hash-graph-sdk": "workspace:*"
     "@local/hash-graph-store": "workspace:*"
     "@local/hash-isomorphic-utils": "workspace:*"
+    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@mantine/hooks": "npm:8.3.5"
     "@mui/icons-material": "npm:5.18.0"
@@ -849,6 +850,7 @@ __metadata:
     "@hashintel/petrinaut": "workspace:*"
     "@hashintel/petrinaut-core": "workspace:*"
     "@local/flue-aisdk-transport": "workspace:*"
+    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@pandacss/dev": "npm:1.11.1"
     "@sentry/react": "npm:11.12.0"
@@ -7156,6 +7158,7 @@ __metadata:
     "@hashintel/ds-icons": "workspace:^"
     "@hashintel/petrinaut-core": "workspace:^"
     "@hashintel/refractive": "workspace:^"
+    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@monaco-editor/react": "npm:4.8.0-rc.3"
     "@pandacss/dev": "npm:1.11.1"
@@ -9507,6 +9510,10 @@ __metadata:
 "@local/petrinaut-optimizer-core@workspace:*, @local/petrinaut-optimizer-core@workspace:libs/@local/petrinaut-optimizer-core/typescript":
   version: 0.0.0-use.local
   resolution: "@local/petrinaut-optimizer-core@workspace:libs/@local/petrinaut-optimizer-core/typescript"
+  dependencies:
+    pyodide: "npm:314.0.6"
+  bin:
+    copy-pyodide-bundle: ./scripts/copy-pyodide-bundle.mjs
   languageName: unknown
   linkType: soft
 

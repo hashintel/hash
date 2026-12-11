@@ -1,7 +1,6 @@
 /**
  * @talksTo optimizer-core via Python sources written into Pyodide's filesystem
  */
-import { micropipRequirements } from "../pyodide-config";
 import { isPyProxyLike } from "./pyodide-like";
 import { asImportances } from "./study-runner/as-importances";
 
@@ -203,6 +202,33 @@ const writePythonSources = (
   }
 };
 
+/**
+ * Loads the packages from the lock at `indexURL`. `loadPackage` resolves even
+ * when a package fails to load (a refused wheel, a name the lock lacks), so
+ * what it loaded is checked against what was asked.
+ */
+const loadPackages = async (
+  pyodide: PyodideLike,
+  config: OptimizerPyodideConfig,
+): Promise<void> => {
+  const errors: string[] = [];
+  await pyodide.loadPackage([...config.packages], {
+    errorCallback: (message) => {
+      errors.push(message);
+    },
+  });
+  const missing = config.packages.filter(
+    (name) => !Object.hasOwn(pyodide.loadedPackages, name),
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `Pyodide did not load ${missing.join(", ")} from ${config.indexURL}${
+        errors.length > 0 ? `: ${errors.join("; ")}` : ""
+      }`,
+    );
+  }
+};
+
 const loadOptimizerEntry = async (options: {
   loadPyodide: LoadPyodide;
   config: OptimizerPyodideConfig;
@@ -210,11 +236,7 @@ const loadOptimizerEntry = async (options: {
 }): Promise<PyodideEntryModule> => {
   const { config } = options;
   const pyodide = await options.loadPyodide({ indexURL: config.indexURL });
-  await pyodide.loadPackage([...config.distributionPackages, "micropip"]);
-  const requirements = JSON.stringify(micropipRequirements(config));
-  await pyodide.runPythonAsync(
-    `import micropip\nawait micropip.install(${requirements}, deps=False)`,
-  );
+  await loadPackages(pyodide, config);
   writePythonSources(pyodide, options.pythonSources);
   const root = JSON.stringify(pythonSourceRoot);
   await pyodide.runPythonAsync(

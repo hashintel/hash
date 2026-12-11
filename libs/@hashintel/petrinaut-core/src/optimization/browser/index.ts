@@ -6,10 +6,7 @@ export type {
   OptimizerWorkerErrorEvent,
   OptimizerWorkerLike,
 } from "./worker/create-optimizer-worker";
-export {
-  defaultOptimizerPyodideConfig,
-  type OptimizerPyodideConfig,
-} from "./pyodide-config";
+export type { OptimizerPyodideConfig } from "./pyodide-config";
 export type {
   OptimizationScalar,
   PetrinautConnectedOptimization,
