@@ -1,5 +1,9 @@
 import { Collapsible } from "@ark-ui/react/collapsible";
-import { useAuiState, type MessagePrimitive } from "@assistant-ui/react";
+import {
+  useAuiState,
+  type MessagePrimitive,
+  type PartState,
+} from "@assistant-ui/react";
 import { use, useEffect, useState, type ReactNode } from "react";
 
 import { Icon, LoadingSpinner } from "@hashintel/ds-components";
@@ -67,9 +71,7 @@ type RunningPart =
 
 /** The last running reasoning or tool call among a group's parts. */
 const useRunningPart = (group: GroupPart): RunningPart | undefined => {
-  const lastRunningOf = (
-    parts: readonly { type: string; status: { type: string } }[],
-  ) =>
+  const lastRunningOf = (parts: readonly PartState[]) =>
     [...group.indices]
       .reverse()
       .map((index) => parts[index])
@@ -81,11 +83,7 @@ const useRunningPart = (group: GroupPart): RunningPart | undefined => {
   const type = useAuiState((state) => lastRunningOf(state.message.parts)?.type);
   const toolName = useAuiState((state) => {
     const part = lastRunningOf(state.message.parts);
-    return part !== undefined &&
-      "toolName" in part &&
-      typeof part.toolName === "string"
-      ? part.toolName
-      : undefined;
+    return part?.type === "tool-call" ? part.toolName : undefined;
   });
   return type === "reasoning"
     ? { type: "reasoning" }
