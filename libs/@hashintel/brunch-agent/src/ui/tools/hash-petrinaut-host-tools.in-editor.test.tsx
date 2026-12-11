@@ -27,10 +27,8 @@ import {
 import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
 import { roundTo } from "../../petrinaut/experiments/experiment-run-source";
 import { summariseRun } from "../../petrinaut/experiments/experiment-run-summary";
-import {
-  expandRun,
-  type PackedRun,
-} from "../../petrinaut/experiments/stored-experiment-run";
+import { expandRun } from "../../petrinaut/experiments/stored-experiment-run";
+import { parseStoredRunMetadata } from "../../petrinaut/experiments/stored-run-metadata";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
@@ -207,14 +205,17 @@ test("a settled SIR run's output carries its summary, and its call's metadata ca
   expect(metadata?.documentRevision).toEqual({
     before: expect.any(String) as unknown,
   });
-  const packed = metadata?.run as PackedRun;
+  const stored = parseStoredRunMetadata(metadata);
+  if (!stored || !("run" in stored))
+    throw new Error("The call's metadata holds no copy of the run.");
+  const packed = stored.run;
   expect(packed.format).toBe("brunch.petrinaut-run/1");
   expect(packed.reduction.maxPoints).toBe(100);
   expect(packed.reduction.packedBytes).toBeLessThanOrEqual(64 * 1024);
-  const stored = expandRun(packed);
+  const expanded = expandRun(packed);
   for (const { id } of record.metricSpecs)
     expect(
-      stored.metricFrames.filter(({ metricId }) => metricId === id),
+      expanded.metricFrames.filter(({ metricId }) => metricId === id),
     ).toHaveLength(100);
 
   // The result crosses the wire as it is, its added fields included.
