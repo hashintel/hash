@@ -721,7 +721,7 @@ pub(crate) struct PartialMetadata<'heap, A: Allocator> {
     pub hack_is_draft: Required<Value<'heap, A>>,
     pub provenance: Required<PartialProvenance<'heap, A>>,
     pub confidence: Optional<Value<'heap, A>>,
-    pub property_metadata: Required<Value<'heap, A>>,
+    pub properties: Required<Value<'heap, A>>,
 }
 
 impl<'heap, A: Allocator> PartialMetadata<'heap, A> {
@@ -748,8 +748,7 @@ impl<'heap, A: Allocator> PartialMetadata<'heap, A> {
             .finish_in(&mut builder, sym::provenance);
         self.confidence
             .finish_in(&mut builder, sym::confidence, alloc.clone());
-        self.property_metadata
-            .finish_in(&mut builder, sym::property_metadata);
+        self.properties.finish_in(&mut builder, sym::properties);
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
         Value::Opaque(Opaque::new(
@@ -770,7 +769,7 @@ impl<A: Allocator> Default for PartialMetadata<'_, A> {
             hack_is_draft: Required::Skipped,
             provenance: Required::Skipped,
             confidence: Optional::Skipped,
-            property_metadata: Required::Skipped,
+            properties: Required::Skipped,
         }
     }
 }
@@ -1117,7 +1116,7 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     row.try_get(column.index).map_err(row_hydration_error)?;
 
                 let value = decoder.try_decode(r#type, (&value).into(), column)?;
-                hydrate!(self->metadata->property_metadata = value);
+                hydrate!(self->metadata->properties = value);
             }
             EntityPath::LeftEntityWebId => {
                 let value: Option<Uuid> = row.try_get(column.index).map_err(row_hydration_error)?;
