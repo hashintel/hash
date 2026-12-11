@@ -358,12 +358,10 @@ export const createCanonicalPetrinautHostTools = (
     ): ClientToolResultMetadata | undefined => {
       const existing = metadata.get(toolCallId);
       if (existing) return existing;
-      // The revision fields are the builder's alone.
-      const {
-        documentRevision: _documentRevision,
-        readBack: _readBack,
-        ...handed
-      } = handedMetadata.get(toolCallId) ?? {};
+      // A handed `readBack` is dropped: the builder writes its own when the
+      // call changed the document. Its `documentRevision` replaces a handed one.
+      const { readBack: _readBack, ...handed } =
+        handedMetadata.get(toolCallId) ?? {};
       handedMetadata.delete(toolCallId);
       const toolName = toolNames.get(toolCallId);
       // A call whose tool was never recorded counts as a possible change.
