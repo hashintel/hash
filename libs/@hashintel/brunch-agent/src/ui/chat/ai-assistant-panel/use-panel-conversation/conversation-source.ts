@@ -29,10 +29,8 @@ import type {
   ConversationUserMessagePart,
   ConversationView,
 } from "../../../../client/conversation/conversation-view";
-import type {
-  approvalOptionsFor,
-  BrunchMutationApprovalCoordinator,
-} from "../../../tools/brunch-mutation-approval";
+import type { BrunchMutationApprovalCoordinator } from "../../../tools/brunch-mutation-approval";
+import type { approvalOptionsFor } from "../../../tools/brunch-mutation-approval/approval-policy";
 import type { PetrinautAiMessage, PetrinautAiUiTools } from "../types";
 
 type ConversationNotice = ConversationView["notice"];

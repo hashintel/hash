@@ -21,7 +21,6 @@ import { pruningUpdateActions } from "@hashintel/petrinaut-core/ai";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
 import {
-  approvalOptionsFor,
   createBrunchMutationAdmission,
   createBrunchMutationApprovalComponents,
   createBrunchMutationApprovalCoordinator,
@@ -31,6 +30,7 @@ import {
   type BrunchHostSave,
   type ReadBrunchDocumentSaveState,
 } from "./brunch-mutation-approval";
+import { approvalOptionsFor } from "./brunch-mutation-approval/approval-policy";
 
 import type { FlueClient } from "@flue/sdk";
 
