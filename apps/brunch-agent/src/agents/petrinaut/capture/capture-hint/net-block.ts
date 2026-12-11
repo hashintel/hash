@@ -14,6 +14,8 @@ import {
 } from "./net-block/given-values.ts";
 import {
   holdsAny,
+  type IdleElement,
+  idleHolderOf,
   type NetHoldings,
   type NetLayers,
   readNetHoldings,
@@ -31,6 +33,8 @@ export interface WaitingValue {
   readonly quote: string;
   /** The claim it comes from, or `null` for the current message. */
   readonly claim: string | null;
+  /** Where its number sits unread, or `null` when it is nowhere in the net. */
+  readonly idleIn: IdleElement | null;
 }
 
 /** An entity the net may have no element for. */
@@ -46,6 +50,10 @@ export interface NetBlock {
   readonly layers: NetLayers | null;
   /** Newest first: the message's own values, then claims' by recency. */
   readonly values: readonly WaitingValue[];
+  /** Variable names of parameters nothing seems to read. */
+  readonly idleParameters: readonly string[];
+  /** Names of metrics that seem to read no state. */
+  readonly idleMetrics: readonly string[];
   /** Newest first. */
   readonly entities: readonly WaitingEntity[];
 }
@@ -116,17 +124,37 @@ const quotesInClaim = (text: string): string[] => {
   return quotes;
 };
 
-/** Whether the net holds any number of the value, read any of its ways. */
+/** Whether behaviour reads any number of the value, read any of its ways. */
 const heldBy = (holdings: NetHoldings | null, value: GivenValue): boolean =>
   holdings !== null &&
   value.readings.some((candidates) => holdsAny(holdings, candidates));
+
+/**
+ * Where the value sits unread: the first unread element holding one of its
+ * numbers, when every number it gives sits unread somewhere. A range with
+ * one end that only happens to equal another number gets none.
+ */
+const idleHolder = (
+  holdings: NetHoldings | null,
+  value: GivenValue,
+): IdleElement | null => {
+  if (holdings === null) return null;
+  const holders = value.readings.map((candidates) =>
+    idleHolderOf(holdings, candidates),
+  );
+  const [first] = holders;
+  return first !== undefined && holders.every((holder) => holder !== undefined)
+    ? first
+    : null;
+};
 
 const valueKey = (quote: string): string =>
   quote.toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
  * The values the person gave, in the message and in current claims they
- * stated or that consulted material gave, that no number in the net matches.
+ * stated or that consulted material gave, that no number behaviour reads
+ * matches.
  */
 const waitingValues = ({
   state,
@@ -157,6 +185,9 @@ const waitingValues = ({
     ),
   );
   const seen = new Set<string>();
+  // Two quotes from one source that give the same numbers ("about 50 calls
+  // an hour" and "50 calls an hour") are one value.
+  const seenNumbers = new Set<string>();
   const waiting: WaitingValue[] = [];
   const consider = (quote: string, claim: string | null) => {
     const key = valueKey(quote);
@@ -164,7 +195,11 @@ const waitingValues = ({
     const value = readGivenValue(quote);
     if (value === undefined) return;
     seen.add(key);
-    if (!heldBy(holdings, value)) waiting.push({ quote, claim });
+    const numbersKey = JSON.stringify([claim, value.readings]);
+    if (seenNumbers.has(numbersKey)) return;
+    seenNumbers.add(numbersKey);
+    if (!heldBy(holdings, value))
+      waiting.push({ quote, claim, idleIn: idleHolder(holdings, value) });
   };
   for (const quote of quotesIn(spans)) consider(quote, null);
   for (const { address, text } of claims)
@@ -294,7 +329,8 @@ const waitingEntities = ({
 /**
  * Compare the Ledger and the net as the history shows them before this
  * message, and the message's own values, with no model involved. Matching
- * is by number, with time units converted, and by name, so it can miss.
+ * is by number, with time units converted, and by name; reads are found by
+ * the names code refers to. Either can miss.
  */
 export const readNetBlock = ({
   history,
@@ -330,11 +366,13 @@ export const readNetBlockFrom = ({
   return {
     layers: holdings?.layers ?? null,
     values: waitingValues({ state, spans, holdings }),
+    idleParameters: holdings?.idleParameters ?? [],
+    idleMetrics: holdings?.idleMetrics ?? [],
     entities: waitingEntities({ state, holdings, introductions }),
   };
 };
 
-/** Lines of waiting values and entities the block shows, in all. */
+/** Waiting values, parameters, metrics and entities the block shows, in all. */
 const shownLimit = 8;
 
 const plural = (count: number, one: string, many = `${one}s`): string =>
@@ -346,7 +384,7 @@ const layersLine = (layers: NetLayers): string =>
     plural(layers.transitions, "transition"),
     plural(layers.types, "type"),
     plural(layers.equations, "equation"),
-    plural(layers.parameters, "parameter"),
+    `${plural(layers.parameters, "parameter")}${layers.parameters === 0 ? "" : ` (${layers.readParameters} read)`}`,
     plural(layers.metrics, "metric"),
     plural(layers.scenarios, "scenario"),
     layers.initialStates === 0
@@ -354,8 +392,13 @@ const layersLine = (layers: NetLayers): string =>
       : `initial state set in ${plural(layers.initialStates, "scenario")}`,
   ].join(" · ");
 
-const valueLine = ({ quote, claim }: WaitingValue): string =>
-  `- "${quote}" (${claim ?? "this message"})`;
+const idleWhere = ({ kind, name }: IdleElement): string =>
+  kind === "parameter"
+    ? `only in parameter \`${name}\`, which nothing seems to read yet`
+    : `only in metric "${name}", which seems to read no state yet`;
+
+const valueLine = ({ quote, claim, idleIn }: WaitingValue): string =>
+  `- "${quote}" (${claim ?? "this message"})${idleIn === null ? "" : `: ${idleWhere(idleIn)}`}`;
 
 const entityLine = ({ id, name, kind }: WaitingEntity): string =>
   `- ${id} ${name} (${kind}): usually ${usualElement[kind] ?? "an element"}`;
@@ -374,30 +417,86 @@ const section = <Item>(
         ...(items.length > shown ? [`- and ${items.length - shown} more`] : []),
       ];
 
+/** One line naming the first `shown` of `names`. */
+const namesLine = (
+  heading: string,
+  names: readonly string[],
+  shown: number,
+  name: (item: string) => string,
+): string[] =>
+  names.length === 0
+    ? []
+    : [
+        `${heading} ${[
+          ...names.slice(0, shown).map(name),
+          ...(names.length > shown ? [`and ${names.length - shown} more`] : []),
+        ].join(", ")}`,
+      ];
+
+/**
+ * How many of each list to show: one from each in turn, in order, until
+ * {@link shownLimit} are shown or none is left.
+ */
+const shares = (lengths: readonly number[]): number[] => {
+  const shown = lengths.map(() => 0);
+  let left = Math.min(
+    shownLimit,
+    lengths.reduce((sum, length) => sum + length, 0),
+  );
+  while (left > 0)
+    for (const [index, length] of lengths.entries())
+      if (left > 0 && (shown[index] ?? 0) < length) {
+        shown[index] = (shown[index] ?? 0) + 1;
+        left--;
+      }
+  return shown;
+};
+
 /**
  * The block's text. Before a first net it is one line; after, a line of the
- * net's layers, then the values and the entities it may not carry yet,
- * newest first, at most {@link shownLimit} of them in all.
+ * net's layers, then the values it may not read yet, the parameters nothing
+ * seems to read, the metrics that seem to read no state and the entities it
+ * may not carry yet, at most {@link shownLimit} of them in all.
  */
 export const renderNetBlock = ({
   layers,
   values,
+  idleParameters,
+  idleMetrics,
   entities,
 }: NetBlock): string => {
   if (layers === null)
     return `The net so far: none yet; ${plural(values.length, "value")} and ${plural(entities.length, "entity", "entities")} wait for one.`;
-  const valuesShown = Math.min(
+  const [
+    valuesShown = 0,
+    parametersShown = 0,
+    metricsShown = 0,
+    entitiesShown = 0,
+  ] = shares([
     values.length,
-    Math.max(shownLimit / 2, shownLimit - entities.length),
-  );
-  const entitiesShown = Math.min(entities.length, shownLimit - valuesShown);
+    idleParameters.length,
+    idleMetrics.length,
+    entities.length,
+  ]);
   return [
     `The net so far: ${layersLine(layers)}`,
     ...section(
-      "Values that may be in no parameter, guard, kernel, rate, equation or initial state yet:",
+      "Values that may be in no guard, kernel, rate, equation, metric or initial state yet, nor in a parameter one of them reads:",
       values,
       valuesShown,
       valueLine,
+    ),
+    ...namesLine(
+      "Parameters nothing seems to read yet:",
+      idleParameters,
+      parametersShown,
+      (name) => `\`${name}\``,
+    ),
+    ...namesLine(
+      "Metrics that seem to read no state yet:",
+      idleMetrics,
+      metricsShown,
+      (name) => `"${name}"`,
     ),
     ...section(
       "Entities that may have no net element yet:",

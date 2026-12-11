@@ -552,7 +552,8 @@ try {
   await client.wait(reading);
   assert.equal(requests.length, 6);
 
-  // Turn 5: the hint now compares the Ledger and this message with the net.
+  // Turn 5: the hint now compares the Ledger and this message with the net,
+  // whose one parameter nothing reads.
   const valuesText =
     "Release takes 4 days, and the cold room holds 12 pallets.";
   respond([fauxAssistantMessage([fauxText("Twelve pallets, noted.")])]);
@@ -573,10 +574,13 @@ try {
     const hint = textOf(latest);
     assert.ok(
       hint.includes(
-        "The net so far: 1 place · 0 transitions · 0 types · 0 equations · 1 parameter · 0 metrics · 0 scenarios · no initial state set",
+        "The net so far: 1 place · 0 transitions · 0 types · 0 equations · 1 parameter (0 read) · 0 metrics · 0 scenarios · no initial state set",
       ) &&
+        hint.includes(
+          '- "4 days" (this message): only in parameter `release_days`, which nothing seems to read yet',
+        ) &&
         hint.includes('- "12 pallets" (this message)') &&
-        !hint.includes('"4 days"') &&
+        hint.includes("Parameters nothing seems to read yet: `release_days`") &&
         !hint.includes("e1 Flowbind (resource)"),
       hint,
     );

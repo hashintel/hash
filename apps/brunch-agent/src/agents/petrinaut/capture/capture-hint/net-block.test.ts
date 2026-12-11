@@ -117,13 +117,185 @@ const block = ({
 const quotes = (result: NetBlock) => result.values.map(({ quote }) => quote);
 const ids = (result: NetBlock) => result.entities.map(({ id }) => id);
 
+const metric = (name: string, code: string) => ({
+  id: `m-${name}`,
+  name,
+  code,
+});
+
+const scenario = (
+  fields: Partial<NonNullable<NetStructure["scenarios"]>[number]>,
+): NonNullable<NetStructure["scenarios"]>[number] => ({
+  id: "s1",
+  name: "Baseline",
+  scenarioParameters: [],
+  parameterOverrides: {},
+  initialState: { type: "per_place", content: {} },
+  ...fields,
+});
+
+const stopsAt = reservoir([claim("c1", "Pump stops at 5.4 m.", ["e2"])]);
+
 describe("values the net may not hold", () => {
-  test("a value held in a parameter is not listed", () => {
+  test("a value in a parameter a guard reads is not listed", () => {
     const result = block({
-      state: reservoir([claim("c1", "Pump stops at 5.4 m.", ["e2"])]),
-      net: { ...emptyNet, parameters: [parameter("cut out", "5.4")] },
+      state: stopsAt,
+      net: {
+        ...emptyNet,
+        parameters: [parameter("cut out", "5.4")],
+        transitions: [
+          transition("t1", "Stop", {
+            lambdaCode: "return input.Level[0].level >= parameters.cut_out;",
+          }),
+        ],
+      },
     });
     expect(quotes(result)).toEqual([]);
+  });
+
+  test("a value in a parameter nothing reads is listed, naming the parameter", () => {
+    const result = block({
+      state: stopsAt,
+      net: { ...emptyNet, parameters: [parameter("cut out", "5.4")] },
+    });
+    expect(result.values).toEqual([
+      {
+        quote: "5.4 m",
+        claim: "c1",
+        idleIn: { kind: "parameter", name: "cut_out" },
+      },
+    ]);
+    expect(renderNetBlock(result).split("\n")).toContain(
+      '- "5.4 m" (c1): only in parameter `cut_out`, which nothing seems to read yet',
+    );
+  });
+
+  test("a value in a parameter only a metric reads is held when the metric reads state", () => {
+    const net = (code: string): NetStructure => ({
+      ...emptyNet,
+      parameters: [parameter("cut out", "5.4")],
+      metrics: [metric("Margin to cut-out", code)],
+    });
+    expect(
+      quotes(
+        block({
+          state: stopsAt,
+          net: net(
+            "return parameters.cut_out - state.places.Level.tokens[0].level;",
+          ),
+        }),
+      ),
+    ).toEqual([]);
+    const unread = block({
+      state: stopsAt,
+      net: net("return parameters.cut_out;"),
+    });
+    expect(unread.values).toEqual([
+      {
+        quote: "5.4 m",
+        claim: "c1",
+        idleIn: { kind: "parameter", name: "cut_out" },
+      },
+    ]);
+    expect(unread.idleParameters).toEqual(["cut_out"]);
+    expect(unread.idleMetrics).toEqual(["Margin to cut-out"]);
+  });
+
+  test("a range is placed in an unread parameter only when both its ends are", () => {
+    const state = reservoir([
+      claim("c1", "Reroute adds 8–14 hours.", ["e2"]),
+      claim("c2", "The product must stay at 2–8 °C.", ["e1"]),
+    ]);
+    const result = block({
+      state,
+      net: {
+        ...emptyNet,
+        parameters: [
+          parameter("extra hours lower", "8"),
+          parameter("extra hours upper", "14"),
+        ],
+      },
+    });
+    expect(
+      result.values.map(({ quote, idleIn }) => [quote, idleIn?.name ?? null]),
+    ).toEqual([
+      ["2–8 °C", null],
+      ["8–14 hours", "extra_hours_lower"],
+    ]);
+  });
+
+  test("a value written in a metric that reads no state is listed, naming the metric", () => {
+    const result = block({
+      state: stopsAt,
+      net: { ...emptyNet, metrics: [metric("Cut-out", "return 5.4;")] },
+    });
+    expect(result.values).toEqual([
+      {
+        quote: "5.4 m",
+        claim: "c1",
+        idleIn: { kind: "metric", name: "Cut-out" },
+      },
+    ]);
+  });
+
+  test("a parameter read only by an initial state is read; an override alone reads nothing", () => {
+    const result = block({
+      state: ledger({}),
+      net: {
+        ...emptyNet,
+        places: [place("p1", "Free agents")],
+        parameters: [parameter("agents", "6"), parameter("spare", "2")],
+        scenarios: [
+          scenario({
+            scenarioParameters: [
+              { type: "integer", identifier: "agents", default: 7 },
+            ],
+            parameterOverrides: {
+              "p-agents": "scenario.agents",
+              "p-spare": "3",
+            },
+            initialState: {
+              type: "per_place",
+              content: { p1: "parameters.agents" },
+            },
+          }),
+        ],
+      },
+    });
+    expect(result.idleParameters).toEqual(["spare"]);
+    expect(result.layers?.readParameters).toBe(1);
+    expect(result.layers?.initialStates).toBe(1);
+  });
+
+  test("a scenario parameter's value is held when it reaches a parameter something reads", () => {
+    const state = reservoir([
+      claim("c1", "Calls take 6 minutes.", ["e2"]),
+      claim("c2", "Calls take 9 minutes on Mondays.", ["e2"]),
+    ]);
+    const net = (lambdaCode: string): NetStructure => ({
+      ...emptyNet,
+      parameters: [parameter("handle", "360")],
+      transitions: [transition("t1", "Finish", { lambdaCode })],
+      scenarios: [
+        scenario({
+          scenarioParameters: [
+            { type: "real", identifier: "monday_handle", default: 540 },
+          ],
+          parameterOverrides: { "p-handle": "scenario.monday_handle" },
+        }),
+      ],
+    });
+    expect(
+      quotes(block({ state, net: net("return 1 / parameters.handle;") })),
+    ).toEqual([]);
+    expect(
+      block({ state, net: net("return 1;") }).values.map(
+        ({ quote, idleIn }) => [quote, idleIn?.name],
+      ),
+    ).toEqual([
+      ["9 minutes", "monday_handle"],
+      ["6 minutes", "handle"],
+    ]);
   });
 
   test("a value held in a guard or a kernel is not listed", () => {
@@ -153,7 +325,9 @@ describe("values the net may not hold", () => {
         places: [place("p1", "Received level", "Updated every 5 minutes.")],
       },
     });
-    expect(result.values).toEqual([{ quote: "every 5 minutes", claim: "c1" }]);
+    expect(result.values).toEqual([
+      { quote: "every 5 minutes", claim: "c1", idleIn: null },
+    ]);
   });
 
   test("a duration given in minutes and held in seconds is not listed", () => {
@@ -197,10 +371,29 @@ describe("values the net may not hold", () => {
       net: emptyNet,
       message: "The float switch is at 5.7 m, below the weir at 5.8 m.",
     });
-    expect(result.values).toEqual([
-      { quote: "5.7 m", claim: null },
-      { quote: "5.8 m", claim: null },
-      { quote: "3.5 m", claim: "c2" },
+    expect(quotes(result)).toEqual(["5.7 m", "5.8 m", "3.5 m"]);
+    expect(result.values.map(({ claim: from }) => from)).toEqual([
+      null,
+      null,
+      "c2",
+    ]);
+  });
+
+  test("quotes from one source that give the same numbers take one line, the first", () => {
+    const result = block({
+      state: reservoir([
+        claim("c1", "About 30 calls an hour, so 30 calls an hour on average.", [
+          "e1",
+        ]),
+      ]),
+      net: emptyNet,
+      message: "About 50 calls an hour, so 50 calls an hour on average.",
+    });
+    expect(
+      result.values.map(({ quote, claim: from }) => [quote, from]),
+    ).toEqual([
+      ["About 50 calls an hour", null],
+      ["About 30 calls an hour", "c1"],
     ]);
   });
 
@@ -217,6 +410,41 @@ describe("values the net may not hold", () => {
       ],
     });
     expect(quotes(block({ state, net: emptyNet }))).toEqual([]);
+  });
+});
+
+describe("parameters nothing reads and metrics that read no state", () => {
+  test("are listed by name, after the values", () => {
+    const net: NetStructure = {
+      ...emptyNet,
+      parameters: [
+        parameter("cut out", "5.4"),
+        parameter("starts per hour", "6"),
+        { ...parameter("reserve", "1.5"), variableName: "fire_reserve" },
+      ],
+      transitions: [
+        transition("t1", "Stop", {
+          lambdaCode: "return input.Level[0].level >= parameters.cut_out;",
+          transitionKernelCode:
+            "const { fire_reserve: reserve } = parameters; return { Level: [{ level: reserve }] };",
+        }),
+      ],
+      metrics: [
+        metric("Level", "return state.places.Level.tokens[0].level;"),
+        metric("Target", "return 54;"),
+        metric("Starts allowed", "return parameters.starts_per_hour;"),
+      ],
+    };
+    const result = block({ state: ledger({}), net });
+    expect(result.idleParameters).toEqual(["starts_per_hour"]);
+    expect(result.idleMetrics).toEqual(["Target", "Starts allowed"]);
+    expect(renderNetBlock(result)).toBe(
+      [
+        "The net so far: 0 places · 1 transition · 0 types · 0 equations · 3 parameters (2 read) · 3 metrics · 0 scenarios · no initial state set",
+        "Parameters nothing seems to read yet: `starts_per_hour`",
+        'Metrics that seem to read no state yet: "Target", "Starts allowed"',
+      ].join("\n"),
+    );
   });
 });
 
@@ -371,6 +599,40 @@ describe("renderNetBlock", () => {
     expect(renderNetBlock(block({ state: ledger({}), net }))).toBe(
       "The net so far: 1 place · 0 transitions · 0 types · 0 equations · 0 parameters · 0 metrics · 1 scenario · initial state set in 1 scenario",
     );
+  });
+
+  test("shares eight lines among values, parameters, metrics and entities, and says how many more", () => {
+    const state = ledger({
+      entities: Array.from({ length: 4 }, (_, index) =>
+        entity(`e${index + 1}`, `Machine ${index + 1}`, "resource"),
+      ),
+      claims: Array.from({ length: 4 }, (_, index) =>
+        claim(`c${index + 1}`, `It runs for ${index + 2} hours.`, ["e1"]),
+      ),
+    });
+    const net: NetStructure = {
+      ...emptyNet,
+      parameters: Array.from({ length: 4 }, (_, index) =>
+        parameter(`spare ${index + 1}`, "1"),
+      ),
+      metrics: Array.from({ length: 4 }, (_, index) =>
+        metric(`Constant ${index + 1}`, "return 1;"),
+      ),
+    };
+    const lines = renderNetBlock(block({ state, net })).split("\n");
+    expect(lines).toEqual([
+      "The net so far: 0 places · 0 transitions · 0 types · 0 equations · 4 parameters (0 read) · 4 metrics · 0 scenarios · no initial state set",
+      "Values that may be in no guard, kernel, rate, equation, metric or initial state yet, nor in a parameter one of them reads:",
+      '- "for 5 hours" (c4)',
+      '- "for 4 hours" (c3)',
+      "- and 2 more",
+      "Parameters nothing seems to read yet: `spare_1`, `spare_2`, and 2 more",
+      'Metrics that seem to read no state yet: "Constant 1", "Constant 2", and 2 more',
+      "Entities that may have no net element yet:",
+      "- e4 Machine 4 (resource): usually a place",
+      "- e3 Machine 3 (resource): usually a place",
+      "- and 2 more",
+    ]);
   });
 
   test("shows at most eight values and entities in all, and says how many more", () => {
