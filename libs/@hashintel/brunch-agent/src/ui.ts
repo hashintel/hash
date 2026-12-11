@@ -23,7 +23,7 @@ export * from "./ui/voice/session/voice-interview-control";
 export * from "./ui/words/conversation-words";
 export { toThreadMessages } from "./ui/conversation-runtime/to-thread-messages";
 export {
-  approvalOptionsFor,
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
 } from "./ui/tools/brunch-mutation-approval";
+export { approvalOptionsFor } from "./ui/tools/brunch-mutation-approval/approval-policy";
