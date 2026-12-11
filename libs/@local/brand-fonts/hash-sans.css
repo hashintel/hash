@@ -7,6 +7,9 @@
  * Each face pins the font's weight axis at one value, and the browser matches
  * a CSS weight to the nearest face: 400 renders at 410, 500 at 450, and 600
  * and above at 700.
+ *
+ * Both fonts have an optical size axis as well, which the browser sets to the
+ * font size: their strokes get thinner from 15.5px to 30px.
  */
 
 @font-face {
