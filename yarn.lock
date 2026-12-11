@@ -576,7 +576,7 @@ __metadata:
     graphql-scalars: "npm:2.0.1"
     helmet: "npm:4.6.0"
     hot-shots: "npm:8.5.2"
-    http-proxy-middleware: "patch:http-proxy-middleware@npm%3A3.0.11#~/.yarn/patches/http-proxy-middleware-npm-3.0.11-8a080b3639.patch"
+    http-proxy-middleware: "patch:http-proxy-middleware@npm%3A4.2.2#~/.yarn/patches/http-proxy-middleware-npm-4.2.2-a8832b6692.patch"
     http-terminator: "npm:3.2.0"
     immer: "npm:10.2.0"
     keyv: "npm:5.6.0"
@@ -17673,15 +17673,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/http-proxy@npm:^1.17.15":
-  version: 1.17.16
-  resolution: "@types/http-proxy@npm:1.17.16"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10c0/b71bbb7233b17604f1158bbbe33ebf8bb870179d2b6e15dc9483aa2a785ce0d19ffb6c2237225b558addf24211d1853c95e337ee496df058eb175b433418a941
-  languageName: node
-  linkType: hard
-
 "@types/iframe-resizer@npm:3.5.13":
   version: 3.5.13
   resolution: "@types/iframe-resizer@npm:3.5.13"
@@ -25844,7 +25835,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eventemitter3@npm:^4.0.0, eventemitter3@npm:^4.0.7":
+"eventemitter3@npm:^4.0.7":
   version: 4.0.7
   resolution: "eventemitter3@npm:4.0.7"
   checksum: 10c0/5f6d97cbcbac47be798e6355e3a7639a84ee1f7d9b199a07017f1d2f1e2fe236004d14fa5dfaeba661f94ea57805385e326236a6debbc7145c8877fbc0297c6b
@@ -26424,7 +26415,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"follow-redirects@npm:^1.0.0, follow-redirects@npm:^1.16.0":
+"follow-redirects@npm:^1.16.0":
   version: 1.16.2
   resolution: "follow-redirects@npm:1.16.2"
   peerDependenciesMeta:
@@ -28116,21 +28107,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"http-proxy-middleware@npm:3.0.11":
-  version: 3.0.11
-  resolution: "http-proxy-middleware@npm:3.0.11"
-  dependencies:
-    "@types/http-proxy": "npm:^1.17.15"
-    debug: "npm:^4.3.6"
-    http-proxy: "npm:^1.18.1"
-    is-glob: "npm:^4.0.3"
-    is-plain-object: "npm:^5.0.0"
-    micromatch: "npm:^4.0.8"
-  checksum: 10c0/cb576b5e37ce0fd7cfc43ca8122d0d8044d38dc92ee231bbf28b08614f19bb11c6864e93310b775ae52776cdfd4a1f249d3aea6287e571546c070d8cf0ccaa52
-  languageName: node
-  linkType: hard
-
-"http-proxy-middleware@npm:^4.1.1":
+"http-proxy-middleware@npm:4.2.2, http-proxy-middleware@npm:^4.1.1":
   version: 4.2.2
   resolution: "http-proxy-middleware@npm:4.2.2"
   dependencies:
@@ -28143,28 +28120,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"http-proxy-middleware@patch:http-proxy-middleware@npm%3A3.0.11#~/.yarn/patches/http-proxy-middleware-npm-3.0.11-8a080b3639.patch":
-  version: 3.0.11
-  resolution: "http-proxy-middleware@patch:http-proxy-middleware@npm%3A3.0.11#~/.yarn/patches/http-proxy-middleware-npm-3.0.11-8a080b3639.patch::version=3.0.11&hash=ae6baf"
+"http-proxy-middleware@patch:http-proxy-middleware@npm%3A4.2.2#~/.yarn/patches/http-proxy-middleware-npm-4.2.2-a8832b6692.patch":
+  version: 4.2.2
+  resolution: "http-proxy-middleware@patch:http-proxy-middleware@npm%3A4.2.2#~/.yarn/patches/http-proxy-middleware-npm-4.2.2-a8832b6692.patch::version=4.2.2&hash=f9b9fa"
   dependencies:
-    "@types/http-proxy": "npm:^1.17.15"
-    debug: "npm:^4.3.6"
-    http-proxy: "npm:^1.18.1"
+    debug: "npm:^4.4.3"
+    httpxy: "npm:^0.5.6"
     is-glob: "npm:^4.0.3"
-    is-plain-object: "npm:^5.0.0"
+    is-plain-obj: "npm:^4.1.0"
     micromatch: "npm:^4.0.8"
-  checksum: 10c0/3871f37ab77c7b29890aa15a614f60acd75b9ecd99b76be2047557b59e26f7fd4ce01d3ea38d8f54660ea3622dc113beea2b57c5541ef95c3ee671d0ccbbc2de
-  languageName: node
-  linkType: hard
-
-"http-proxy@npm:^1.18.1":
-  version: 1.18.1
-  resolution: "http-proxy@npm:1.18.1"
-  dependencies:
-    eventemitter3: "npm:^4.0.0"
-    follow-redirects: "npm:^1.0.0"
-    requires-port: "npm:^1.0.0"
-  checksum: 10c0/148dfa700a03fb421e383aaaf88ac1d94521dfc34072f6c59770528c65250983c2e4ec996f2f03aa9f3fe46cd1270a593126068319311e3e8d9e610a37533e94
+  checksum: 10c0/b589300fb1e07209edd74694257da10f239b23a3f20d68f1e35ba64be5b62bf777b1bb90179a652114c24dfcf29672adf849511e6151189edc371a01681be5f4
   languageName: node
   linkType: hard
 

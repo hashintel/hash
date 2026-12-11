@@ -1,0 +1,16 @@
+diff --git a/dist/handlers/response-interceptor.js b/dist/handlers/response-interceptor.js
+index 06838e79b3d94d9a27dd511aedf684408b1a2311..1d210becaf94bac0b6112e9207487ee140c38910 100644
+--- a/dist/handlers/response-interceptor.js
++++ b/dist/handlers/response-interceptor.js
+@@ -129,11 +129,6 @@ function copyHeaders(originalResponse, response) {
+         keys = keys.filter((key) => !['content-encoding', 'transfer-encoding', 'trailer'].includes(key));
+         keys.forEach((key) => {
+             let value = originalResponse.headers[key];
+-            if (key === 'set-cookie' && value) {
+-                // remove cookie domain
+-                value = Array.isArray(value) ? value : [value];
+-                value = value.map((x) => x.replace(/Domain=[^;]+?/i, ''));
+-            }
+             response.setHeader(key, value);
+         });
+     }
