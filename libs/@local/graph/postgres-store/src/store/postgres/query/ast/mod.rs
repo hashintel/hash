@@ -29,8 +29,9 @@ pub use self::{
     },
     column_reference::{ColumnName, ColumnReference},
     expression::{
-        BinaryExpression, BinaryOperator, Constant, EqualityOperator, Expression, Function,
-        UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, WindowDefinition,
+        BinaryExpression, BinaryOperator, Collation, Constant, EqualityOperator, Expression,
+        Function, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
+        VariadicOperator, WindowDefinition,
     },
     fold::Fold,
     identifier::Identifier,

@@ -21,7 +21,7 @@ mod window;
 
 pub use self::{
     binary::{BinaryExpression, BinaryOperator},
-    constant::Constant,
+    constant::{Constant, TextLiteral},
     function::Function,
     unary::{UnaryExpression, UnaryOperator},
     variadic::{VariadicExpression, VariadicOperator},
@@ -32,6 +32,22 @@ pub use self::{
 pub enum EqualityOperator {
     Equal,
     NotEqual,
+}
+
+/// Collation named by an [`Expression::Collate`] clause.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Collation {
+    /// The `"C"` collation, which compares text by code point in every database locale.
+    #[expect(clippy::min_ident_chars, reason = "`C` is the name of the collation")]
+    C,
+}
+
+impl Transpile for Collation {
+    fn transpile(&self, fmt: &mut Formatter) -> fmt::Result {
+        match self {
+            Self::C => fmt.write_str("\"C\""),
+        }
+    }
 }
 
 /// A compiled expression in Postgres.
@@ -52,8 +68,8 @@ pub enum Expression {
     Cast(Box<Self>, PostgresType),
     /// Explicit PostgreSQL collation clause on a text expression.
     ///
-    /// Transpiles to `(<expr> COLLATE "<collation>")`.
-    Collate(Box<Self>, &'static str),
+    /// Transpiles to `(<expr> COLLATE <collation>)`.
+    Collate(Box<Self>, Collation),
     /// Composite field access - extracts a named field from a composite/row type value.
     ///
     /// Transpiles to `(<expr>)."field"` in PostgreSQL. This is the SQL standard mechanism
@@ -595,9 +611,9 @@ impl Expression {
 
     /// Attaches `collation` to this text expression.
     ///
-    /// Transpiles to `(<self> COLLATE "<collation>")`.
+    /// Transpiles to `(<self> COLLATE <collation>)`.
     #[must_use]
-    pub fn collate(self, collation: &'static str) -> Self {
+    pub fn collate(self, collation: Collation) -> Self {
         Self::Collate(Box::new(self), collation)
     }
 
@@ -803,17 +819,9 @@ impl Transpile for Expression {
             Self::Collate(expression, collation) => {
                 fmt.write_char('(')?;
                 expression.transpile(fmt)?;
-                fmt.write_str(" COLLATE \"")?;
-
-                for character in collation.chars() {
-                    if character == '"' {
-                        fmt.write_str("\"\"")?;
-                    } else {
-                        fmt.write_char(character)?;
-                    }
-                }
-
-                fmt.write_str("\")")
+                fmt.write_str(" COLLATE ")?;
+                collation.transpile(fmt)?;
+                fmt.write_char(')')
             }
             Self::Row(exprs) => {
                 fmt.write_str("ROW(")?;
@@ -1646,12 +1654,8 @@ mod tests {
     #[test]
     fn transpile_collate_and_functions() {
         assert_eq!(
-            param!(1).collate("C").transpile_to_string(),
+            param!(1).collate(Collation::C).transpile_to_string(),
             r#"($1 COLLATE "C")"#
-        );
-        assert_eq!(
-            param!(1).collate(r#"custom"name"#).transpile_to_string(),
-            r#"($1 COLLATE "custom""name")"#
         );
         assert_eq!(param!(1).floor().transpile_to_string(), "floor($1)");
         assert_eq!(param!(1).trunc().transpile_to_string(), "trunc($1)");
@@ -1674,6 +1678,8 @@ mod tests {
     #[test]
     fn visit_collate_and_functions() {
         use crate::store::postgres::query::{Visitor, VisitorMut};
+
+        const ALPHA: TextLiteral = TextLiteral::new("alpha").expect("should not contain NUL");
 
         struct ParameterCollector {
             parameters: Vec<usize>,
@@ -1703,8 +1709,8 @@ mod tests {
 
         let mut expression = Expression::all(vec![
             param!(1)
-                .collate("C")
-                .equal(Expression::Constant(Constant::Text("alpha"))),
+                .collate(Collation::C)
+                .equal(Expression::Constant(Constant::Text(ALPHA))),
             param!(2).floor().equal(param!(3).trunc()),
             param!(4).pg_input_is_valid(PostgresType::Numeric),
         ]);
@@ -1718,7 +1724,7 @@ mod tests {
         let Ok(()) = ParameterOffset(10).visit_expression(&mut expression);
         assert_eq!(
             expression.transpile_to_string(),
-            "(($11 COLLATE \"C\") = 'alpha') AND (floor($12) = trunc($13)) AND \
+            "(($11 COLLATE \"C\") = 'alpha'::text) AND (floor($12) = trunc($13)) AND \
              (pg_input_is_valid($14, 'numeric'))"
         );
     }
