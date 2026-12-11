@@ -43,15 +43,87 @@ const detailStyle = css({
 
 let nextNotificationId = 0;
 
+/** A notification the keeper holds, with the net that was open when it was added. */
+type HeldNotification = ShownNotification & { addedIn: string };
+
+const without = <Notification extends ShownNotification>(
+  notifications: Notification[],
+  id: string,
+): Notification[] =>
+  notifications.filter((notification) => notification.id !== id);
+
+const outlives = ({ outlivesNetSwitch }: ShownNotification): boolean =>
+  outlivesNetSwitch === true;
+
 /**
- * Holds the notifications that outlive a `NotificationsProvider`. A switch of
- * net remounts the provider, and the notifications it holds go with it. The
- * next provider shows the ones held here.
+ * Holds the notifications above the `NotificationsProvider`, which a switch
+ * of net remounts. `net` names the net that is open. When it changes, the
+ * keeper drops every notification but the ones added with
+ * `outlivesNetSwitch` while the net that closes was open: such a notice is
+ * about the net that opens, and it goes when that net closes in turn.
+ *
+ * One id is shown once. It can be held twice, once to outlive a switch and
+ * once not: the first added is shown, and the one that outlives the switch
+ * is shown after it.
  */
-export const NotificationsKeeper = ({ children }: { children: ReactNode }) => {
-  const [notifications, setNotifications] = useState<ShownNotification[]>([]);
+export const NotificationsKeeper = ({
+  net,
+  children,
+}: {
+  net: string;
+  children: ReactNode;
+}) => {
+  const [held, setHeld] = useState<{
+    net: string;
+    notifications: HeldNotification[];
+  }>({ net, notifications: [] });
+  if (net !== held.net) {
+    setHeld({
+      net,
+      notifications: held.notifications.filter(
+        (notification) =>
+          outlives(notification) && notification.addedIn === held.net,
+      ),
+    });
+  }
+
+  const add = (notification: ShownNotification, addedIn: string) =>
+    setHeld((previous) =>
+      // A caller that rendered in a net that has closed adds only a notice
+      // about the net that opened.
+      (addedIn !== previous.net && !outlives(notification)) ||
+      previous.notifications.some(
+        (other) =>
+          other.id === notification.id &&
+          outlives(other) === outlives(notification),
+      )
+        ? previous
+        : {
+            ...previous,
+            notifications: [
+              ...previous.notifications,
+              { ...notification, addedIn },
+            ],
+          },
+    );
+  const remove = (id: string) =>
+    setHeld((previous) => ({
+      ...previous,
+      notifications: without(previous.notifications, id),
+    }));
+
   return (
-    <KeptNotificationsContext value={{ notifications, setNotifications }}>
+    <KeptNotificationsContext
+      value={{
+        net,
+        notifications: held.notifications.filter(
+          ({ id }, index, all) =>
+            all.findIndex((other) => other.id === id) === index,
+        ),
+        add,
+        remove,
+      }}
+    >
       {children}
     </KeptNotificationsContext>
   );
@@ -63,37 +135,33 @@ export const NotificationsProvider = ({
   children: ReactNode;
 }) => {
   const keeper = use(KeptNotificationsContext);
+  // Under a keeper every notification is the keeper's, so one id shows once
+  // whether or not it is to outlive a switch of net. Without one the
+  // provider holds them, and nothing outlives it.
   const [own, setOwn] = useState<ShownNotification[]>([]);
-  // One id shows once. Each holder refuses an id it already has, and the
-  // same id can still be given to both: once to outlive a switch of net and
-  // once not.
-  const notifications = [
-    ...own,
-    ...(keeper?.notifications ?? []).filter(
-      (kept) => !own.some((shown) => shown.id === kept.id),
-    ),
-  ];
+  const notifications = keeper?.notifications ?? own;
 
   const removeNotification = (id: string) => {
-    const without = (previous: ShownNotification[]) =>
-      previous.filter((notification) => notification.id !== id);
-    setOwn(without);
-    keeper?.setNotifications(without);
+    if (keeper === null) {
+      setOwn((previous) => without(previous, id));
+    } else {
+      keeper.remove(id);
+    }
   };
 
   const addNotification = (input: AddNotificationInput) => {
     const id = input.id ?? `notification-${nextNotificationId}`;
     nextNotificationId += 1;
-    // Without a keeper nothing outlives this provider.
-    const setHolder =
-      input.outlivesNetSwitch === true && keeper !== null
-        ? keeper.setNotifications
-        : setOwn;
-    setHolder((previous) =>
-      previous.some((notification) => notification.id === id)
-        ? previous
-        : [...previous, { ...input, id }],
-    );
+    const notification = { ...input, id };
+    if (keeper === null) {
+      setOwn((previous) =>
+        previous.some((shown) => shown.id === id)
+          ? previous
+          : [...previous, notification],
+      );
+    } else {
+      keeper.add(notification, keeper.net);
+    }
     return id;
   };
 

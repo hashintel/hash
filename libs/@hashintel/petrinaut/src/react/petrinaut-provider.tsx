@@ -77,7 +77,7 @@ export const PetrinautProvider: React.FC<PetrinautProviderProps> = ({
       netManagement={netManagement}
     >
       {/* Above the key, so a notice about the net that opens outlives the switch that remounts the notifications below. */}
-      <NotificationsKeeper>
+      <NotificationsKeeper net={instance.handle.id}>
         {/* Keyed by handle id so a net switch resets the location and the net-scoped workers below. */}
         <PetrinautNavigationProvider
           controller={navigation}
