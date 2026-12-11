@@ -93,7 +93,11 @@ vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
 const hashGraphReadTools = vi.hoisted((): unknown[] => []);
 
 /** The options the page created its in-browser optimizer with. */
-const optimizationOptions = vi.hoisted((): unknown[] => []);
+const optimizationOptions = vi.hoisted(
+  (): Parameters<
+    typeof BrowserOptimization.createBrowserOptimization
+  >[0][] => [],
+);
 
 vi.mock(
   "@hashintel/petrinaut-core/browser-optimization",
@@ -391,4 +395,9 @@ test("the optimizer loads Pyodide from the directory the copy step fills, on thi
       },
     },
   ]);
+  // The worker resolves a relative URL against its own script, so the URL
+  // must already be absolute.
+  const indexURL = optimizationOptions[0]?.pyodide.indexURL ?? "";
+  expect(URL.canParse(indexURL)).toBe(true);
+  expect(new URL(indexURL).origin).toBe(window.location.origin);
 });

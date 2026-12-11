@@ -140,6 +140,20 @@ def build_bundle(runtime_lock: dict, npm_root: Path, npm_lock: dict) -> None:
         **runtime_lock["packages"],
         **{name: npm_lock["packages"][name]["version"] for name in distribution},
     }
+    # The bundle ships npm `pyodide`'s lock entries for the distribution wheels, and the browser
+    # checks each wheel against them, so the committed pins must name the same sha256.
+    pins = requirements_path.read_text(encoding="utf-8")
+    mismatched = [
+        name
+        for name in distribution
+        if f"sha256:{npm_lock['packages'][name]['sha256']}" not in pins
+    ]
+    if mismatched:
+        msg = (
+            f"pyodide-requirements.txt does not pin {mismatched} to the sha256 "
+            "that the npm pyodide package's lock gives"
+        )
+        raise SystemExit(msg)
     uv_platform, python_minor = platform_args(npm_lock)
     abi = npm_lock["info"]["abi_version"]
     with tempfile.TemporaryDirectory() as work:

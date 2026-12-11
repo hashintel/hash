@@ -15,7 +15,6 @@
     "./python/*": "./dist/python/*",
     "./runtime-lock.json": "./dist/runtime-lock.json",
     "./pyodide-bundle.json": "./dist/pyodide-bundle.json",
-    "./pyodide-bundle/*": "./pyodide-bundle/*",
     "./package.json": "./package.json"
   },
   "scripts": {
