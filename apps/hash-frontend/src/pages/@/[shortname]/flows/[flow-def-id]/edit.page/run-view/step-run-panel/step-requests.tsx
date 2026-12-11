@@ -76,7 +76,7 @@ const saidText = css({
 const closedList = css({ display: "flex", flexDirection: "column", gap: "5" });
 
 /** Which item a request is for, when the step runs once per item. */
-const getItemLabel = ({ request: { stepId } }: RunRequest) => {
+const getItemLabel = ({ stepId }: RunRequest) => {
   const { itemIndex } = parseStepRunId(stepId);
 
   return itemIndex === undefined ? null : `Item ${itemIndex + 1}`;
@@ -88,16 +88,15 @@ const getItemLabel = ({ request: { stepId } }: RunRequest) => {
  * them too.
  */
 const Ask = ({
-  runRequest,
+  request,
   renderEntities,
   withQuestions,
 }: {
-  runRequest: RunRequest;
+  request: RunRequest;
   renderEntities: (entityIds: EntityId[]) => ReactNode;
   withQuestions: boolean;
 }) => {
-  const { request } = runRequest;
-  const item = getItemLabel(runRequest);
+  const item = getItemLabel(request);
   const questions =
     request.type === "decision"
       ? [request.data.question]
@@ -142,10 +141,10 @@ type Sending =
  * answer at once; the request shows as answered once the run's events record it.
  */
 const AnswerForm = ({
-  runRequest: { request },
+  request,
   flowRunEntityId,
 }: {
-  runRequest: RunRequest;
+  request: RunRequest;
   flowRunEntityId: EntityId;
 }) => {
   const [submit] = useMutation<
@@ -295,11 +294,11 @@ export const OpenRequests = ({
   const { authenticatedUser } = useAuthenticatedUser();
 
   const waitingOn = [
-    ...new Set(requests.flatMap(({ request }) => request.assignees ?? [])),
+    ...new Set(requests.flatMap(({ assignees }) => assignees ?? [])),
   ].map(nameOf);
   /* The first to ask, for a step that runs per item. */
   const [askedAt] = requests.map(({ raisedAt }) => raisedAt).toSorted();
-  const answerable = requests.filter(({ request }) =>
+  const answerable = requests.filter((request) =>
     canAnswer(request, authenticatedUser.accountId),
   );
 
@@ -330,45 +329,60 @@ export const OpenRequests = ({
             </>
           )}
         </dl>
-        {answerable.map((runRequest, index) => (
+        {answerable.map((request, index) => (
           <div
-            key={runRequest.request.requestId}
+            key={request.requestId}
             className={cx(requestBlock, index > 0 && divided)}
           >
             <Ask
-              runRequest={runRequest}
+              request={request}
               renderEntities={renderEntities}
               withQuestions={false}
             />
-            <AnswerForm
-              runRequest={runRequest}
-              flowRunEntityId={flowRunEntityId}
-            />
+            <AnswerForm request={request} flowRunEntityId={flowRunEntityId} />
           </div>
         ))}
         {/* The API takes no answer to a decision that names no one. */}
         {requests.some(
-          ({ request }) => request.type === "decision" && !request.assignees,
+          ({ type, assignees }) => type === "decision" && !assignees,
         ) && <span className={note}>No one has been asked to answer it.</span>}
       </div>
     </PanelSection>
   );
 };
 
+/** Why a run stopped waiting for an answer to a request, after "Not answered:". */
+const closedReasons: Record<
+  NonNullable<RunRequest["closed"]>["reason"],
+  string
+> = {
+  expired: "it expired",
+  stepFailed: "its step failed",
+};
+
 /**
  * What was said in answer to a request, read-only as its form showed it: a decision's choices with the one chosen and
- * the comment given, or each question over its answer. Or that it went unanswered.
+ * the comment given, or each question over its answer. Or that it went unanswered, and why.
  */
 const Said = ({
-  runRequest,
+  request,
   nameOf,
 }: {
-  runRequest: RunRequest;
+  request: RunRequest;
   nameOf: (accountId: ActorEntityUuid) => string;
 }) => {
-  const { request, answer } = runRequest;
+  const { closed, resolvedAt, resolvedBy } = request;
 
-  if (!answer) {
+  if (closed) {
+    return (
+      <span className={note}>
+        Not answered: {closedReasons[closed.reason]} ·{" "}
+        {formatRunTime(new Date(closed.closedAt), new Date())}
+      </span>
+    );
+  }
+
+  if (!resolvedAt) {
     return (
       <span className={note}>
         Not answered: the run stopped before anyone did.
@@ -376,24 +390,23 @@ const Said = ({
     );
   }
 
-  const { said: answerSaid, resolvedBy, resolvedAt } = answer;
   const by = `${resolvedBy ? `Answered by ${nameOf(resolvedBy)}` : "Answered"} · ${formatRunTime(new Date(resolvedAt), new Date())}`;
 
-  if (request.type === "decision" && answerSaid?.type === "decision") {
+  if (request.type === "decision" && request.decision) {
     return (
       <>
         <RadioGroup
           size="sm"
           aria-label={request.data.question}
           items={request.data.choices}
-          value={answerSaid.choice}
+          value={request.decision.choice}
           disabled
           onChange={() => {}}
         />
-        {answerSaid.comment && (
+        {request.decision.comment && (
           <div className={commentPart}>
             <span className={questionText}>Comment</span>
-            <span className={saidText}>{answerSaid.comment}</span>
+            <span className={saidText}>{request.decision.comment}</span>
           </div>
         )}
         <span className={note}>{by}</span>
@@ -401,16 +414,16 @@ const Said = ({
     );
   }
 
+  const { answers } = request;
+
   return (
     <div className={said}>
-      {request.type === "human-input" && answerSaid?.type === "human-input" ? (
+      {request.type === "human-input" && answers ? (
         request.data.questions.map((question, index) => (
           // eslint-disable-next-line react/no-array-index-key -- a request's questions don't change
           <div key={index} className={saidPart}>
             <span className={questionText}>{question}</span>
-            <span className={saidText}>
-              {answerSaid.answers[index] ?? "No answer"}
-            </span>
+            <span className={saidText}>{answers[index] ?? "No answer"}</span>
           </div>
         ))
       ) : (
@@ -423,7 +436,10 @@ const Said = ({
   );
 };
 
-/** The step's requests no longer open: answered, read-only with what was said, or left when the run stopped. */
+/**
+ * The step's requests no longer open: answered, read-only with what was said, or left unanswered when they closed or
+ * the run stopped.
+ */
 export const ClosedRequests = ({
   requests,
   nameOf,
@@ -436,15 +452,15 @@ export const ClosedRequests = ({
   return (
     <PanelSection title={requests.length > 1 ? "Questions" : "Question"}>
       <div className={closedList}>
-        {requests.map((runRequest) => (
-          <div key={runRequest.request.requestId} className={requestBlock}>
+        {requests.map((request) => (
+          <div key={request.requestId} className={requestBlock}>
             <Ask
-              runRequest={runRequest}
+              request={request}
               renderEntities={renderEntities}
               /* Its answers show its questions, each over what was said, when they can be shown. */
-              withQuestions={!runRequest.answer?.said}
+              withQuestions={!request.answers}
             />
-            <Said runRequest={runRequest} nameOf={nameOf} />
+            <Said request={request} nameOf={nameOf} />
           </div>
         ))}
       </div>
