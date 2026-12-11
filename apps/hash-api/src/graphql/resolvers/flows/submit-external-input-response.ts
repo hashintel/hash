@@ -1,5 +1,6 @@
 import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 import { getAcceptedDecision } from "@local/hash-isomorphic-utils/flows/decision-request";
+import { hasValidResponseData } from "@local/hash-isomorphic-utils/flows/input-response-data";
 import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/signals";
 import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 
@@ -16,8 +17,8 @@ import type {
 } from "@local/hash-isomorphic-utils/flows/types";
 
 /**
- * Signals a response to one of a run's open input requests, from the user, so that a response the run wouldn't take is
- * refused here rather than ignored by the workflow without a word.
+ * Signals a response to one of a run's open input requests, from the user. A response the run wouldn't take is refused
+ * here rather than ignored by the workflow without a word, as is one the step that asked couldn't read.
  *
  * The open requests saved on the run's entity are a copy of the workflow's, which still decides what it takes: e.g.
  * only the first answer to a decision. A request without assignees can be answered by anyone who can view the run.
@@ -83,7 +84,10 @@ export const submitExternalInputResponse: ResolverFn<
     );
   }
 
-  if (request.type === "decision" && !getAcceptedDecision(request, response)) {
+  if (
+    !hasValidResponseData(response) ||
+    (request.type === "decision" && !getAcceptedDecision(request, response))
+  ) {
     throw Error.badUserInput(
       `Request ${request.requestId} doesn't accept this answer`,
     );

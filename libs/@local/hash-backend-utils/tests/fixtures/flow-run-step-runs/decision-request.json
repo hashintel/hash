@@ -53,10 +53,18 @@
         ]
       },
       "requestId": "01a26146-0e3d-704b-ae3b-5d993f7a4cc2",
-      "stepId": "unresolved",
+      "stepId": "research",
       "type": "decision",
+      "assignees": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "00000000-0000-4000-8000-0000000000b2"
+      ],
+      "decision": {
+        "choice": "rejected"
+      },
       "raisedAt": "2026-12-10T18:45:11.072Z",
-      "resolvedAt": "2026-12-10T18:45:11.081Z"
+      "resolvedAt": "2026-12-10T18:45:11.081Z",
+      "resolvedBy": "00000000-0000-4000-8000-0000000000a1"
     }
   ]
 }

@@ -133,6 +133,20 @@ describe("submitExternalInputResponse", () => {
     expect(mocks.signal).not.toHaveBeenCalled();
   });
 
+  it("refuses an answer whose data isn't what its type requires", async () => {
+    const answersAsText = {
+      requestId: "question",
+      type: "human-input",
+      data: { answers: "HASH" },
+    } as unknown as ExternalInputResponseWithoutUser;
+
+    await expect(submit("viewer", answersAsText)).rejects.toThrow(
+      "doesn't accept this answer",
+    );
+
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
   it("refuses a response to a run that has ended", async () => {
     mocks.getFlowRunEntityById.mockResolvedValue(
       flowRunEntity({ status: FlowRunStatus.Completed }),

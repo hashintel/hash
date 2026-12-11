@@ -1,3 +1,4 @@
+import { isDecisionAnswer, isHumanInputAnswer } from "./input-response-data.js";
 import { parseStepRunId } from "./step-run-id.js";
 
 import type { FlowRunStatus } from "../graphql/api-types.gen.js";
@@ -163,8 +164,9 @@ export const findRunFinishedEvent = (
   );
 
 /**
- * A run's input requests, from its events, latest first. A request takes its data and time from its first signal, and
- * once answered, its answer and time from its first response. An answered request's `stepId` is `"unresolved"`.
+ * A run's input requests, from its events, latest first. A request is as its first signal gave it, and once answered
+ * has its first response's answer, sender and time. An answer the events recorded without the shape its type requires
+ * isn't given.
  */
 export const getInputRequests = (
   events: FlowRunEvent[],
@@ -195,16 +197,22 @@ export const getInputRequests = (
         raisedAt: event.occurredAt,
       });
     } else {
-      const { data, type } = event.response;
+      const { resolvedBy, type } = event.response;
+      const data: unknown = event.response.data;
 
       inputRequestsById.set(requestId, {
-        data: (existingRequest?.data ?? {}) as never,
-        answers: "answers" in data ? data.answers : undefined,
-        requestId,
-        stepId: "unresolved",
-        type,
-        raisedAt: existingRequest?.raisedAt ?? "",
+        /* A response whose request isn't in the events has no step, and none of the request's data. */
+        ...(existingRequest ?? {
+          data: {} as never,
+          requestId,
+          stepId: "unresolved",
+          type,
+          raisedAt: "",
+        }),
+        answers: isHumanInputAnswer(data) ? data.answers : undefined,
+        decision: isDecisionAnswer(data) ? data : undefined,
         resolvedAt: event.occurredAt,
+        resolvedBy,
       });
     }
   }

@@ -8,6 +8,7 @@ import {
   automaticBrowserInferenceFlow,
   manualBrowserInferenceFlow,
 } from "@local/hash-isomorphic-utils/flows/definitions/browser-plugin-flow-definitions";
+import { hasValidResponseData } from "@local/hash-isomorphic-utils/flows/input-response-data";
 import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/signals";
 import { validateFlowInputs } from "@local/hash-isomorphic-utils/flows/validate-payloads";
 
@@ -173,8 +174,7 @@ const isInferenceWebsocketClientMessage = (
     case "external-input-response":
       return (
         typeof message.flowRunEntityId === "string" &&
-        typeof message.payload === "object" &&
-        message.payload !== null &&
+        hasValidResponseData(message.payload) &&
         hasValidOptionalCookie(message)
       );
     default:
