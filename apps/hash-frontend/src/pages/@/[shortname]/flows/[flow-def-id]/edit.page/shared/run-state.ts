@@ -2,6 +2,7 @@ import { FlowRunStatus } from "../../../../../../../graphql/api-types.gen";
 
 import type { FlowRunSummary } from "../../../../../../../graphql/api-types.gen";
 import type { StepState } from "./step-states";
+import type { ExternalInputRequestSignal } from "@local/hash-isomorphic-utils/flows/types";
 
 /**
  * How the editor and the flows page show a run's status, finer than the API's where it helps, e.g. a run waiting on a
@@ -39,15 +40,34 @@ const stateOfStatus: Record<FlowRunStatus, RunState> = {
 export const isRunGoing = (status: FlowRunStatus) =>
   stateOfStatus[status] === "running";
 
+/** Whether a person answers each type of request: the browser plugin answers those for web pages. */
+const answeredByPerson = {
+  "human-input": true,
+  decision: true,
+  "get-urls-html-content": false,
+} as const satisfies Record<ExternalInputRequestSignal["type"], boolean>;
+
+type RequestType = keyof typeof answeredByPerson;
+
+export type PersonRequestType = {
+  [Type in RequestType]: (typeof answeredByPerson)[Type] extends true
+    ? Type
+    : never;
+}[RequestType];
+
+/** Whether a person answers the request, so a run waiting on it needs review. */
+export const isAnsweredByPerson = <Request extends ExternalInputRequestSignal>(
+  request: Request,
+): request is Extract<Request, { type: PersonRequestType }> =>
+  answeredByPerson[request.type];
+
 export const getRunState = ({
   status,
   openInputRequests,
 }: Pick<FlowRunSummary, "status" | "openInputRequests">): RunState => {
   const state = stateOfStatus[status];
 
-  /* Requests for web pages are answered by the browser plugin, not a person, so only questions need review. */
-  return state === "running" &&
-    openInputRequests.some(({ type }) => type === "human-input")
+  return state === "running" && openInputRequests.some(isAnsweredByPerson)
     ? "needsReview"
     : state;
 };
