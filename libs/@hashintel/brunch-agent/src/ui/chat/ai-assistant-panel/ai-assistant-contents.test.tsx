@@ -70,17 +70,22 @@ const inWork = () => {
   return within(details);
 };
 
-const expandWork = async () => {
-  for (const fold of screen.queryAllByRole("button", {
-    name: /^Activity/u,
-  })) {
+/** Opens every work fold, which starts closed, running or not. */
+const openWorkFolds = async () => {
+  for (const fold of document.querySelectorAll<HTMLElement>(
+    "[data-work-status] > button",
+  )) {
     if (fold.getAttribute("aria-expanded") === "false") fireEvent.click(fold);
     await waitFor(() =>
       expect(fold.getAttribute("aria-expanded")).toBe("true"),
     );
   }
+};
+
+const expandWork = async () => {
+  await openWorkFolds();
   for (const tools of screen.queryAllByRole("button", {
-    name: /^(?:Used|Stopped after) \d+ tools?/u,
+    name: /^(?:(?:Used|Stopped after) \d+ tools?|Running tools)$/u,
   })) {
     if (tools.getAttribute("aria-expanded") === "false") fireEvent.click(tools);
     await waitFor(() =>
@@ -351,6 +356,7 @@ describe("AiAssistantContents", () => {
         ]}
       />,
     );
+    await openWorkFolds();
     const list = screen.getByRole("button", { name: "Stopped after 3 tools" });
     expect(list.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(list);
@@ -544,7 +550,7 @@ describe("AiAssistantContents", () => {
   });
 
   test.each([true, false])(
-    "keeps Brunch activity and tools open=%s across streamed steps and completion",
+    "keeps the tools and reasoning the person set open=%s in a fold they opened, across streamed steps and completion",
     async (open) => {
       const reasoning = {
         type: "reasoning" as const,
@@ -570,13 +576,42 @@ describe("AiAssistantContents", () => {
           messages={[{ id: "working", role: "assistant", parts }]}
         />
       );
-      const { rerender } = render(turn([reasoning, tool]));
+      const { rerender } = render(turn([reasoning]));
+      // The fold starts closed while it runs; the person opens it.
       const activity = screen.getByRole("button", { name: "Working…" });
-      const tools = screen.getByRole("button", { name: "Running tools" });
-      if (!open) {
-        fireEvent.click(tools);
-        fireEvent.click(activity);
+      expect(activity.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(activity);
+      await waitFor(() =>
+        expect(activity.getAttribute("aria-expanded")).toBe("true"),
+      );
+      // Reasoning opens while it streams.
+      const thought = screen.getByRole("button", { name: "Thinking" });
+      expect(thought.getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(thought);
+      await waitFor(() =>
+        expect(thought.getAttribute("aria-expanded")).toBe("false"),
+      );
+      if (open) {
+        // Closed and opened again: open by the person's choice, not only
+        // while it streams.
+        fireEvent.click(thought);
+        await waitFor(() =>
+          expect(thought.getAttribute("aria-expanded")).toBe("true"),
+        );
       }
+      await act(async () => {
+        rerender(turn([{ ...reasoning, state: "done" }, tool]));
+      });
+      // The tool group starts closed while its call runs.
+      const tools = screen.getByRole("button", { name: "Running tools" });
+      expect(tools.getAttribute("aria-expanded")).toBe("false");
+      if (open) {
+        fireEvent.click(tools);
+        await waitFor(() =>
+          expect(tools.getAttribute("aria-expanded")).toBe("true"),
+        );
+      }
+      expect(thought.getAttribute("aria-expanded")).toBe(String(open));
       const completedReasoning = { ...reasoning, state: "done" as const };
       const completedTool = {
         ...tool,
@@ -613,11 +648,20 @@ describe("AiAssistantContents", () => {
           );
         });
         await waitFor(() => {
-          for (const disclosure of [activity, tools]) {
+          expect(activity.getAttribute("aria-expanded")).toBe("true");
+          for (const disclosure of [tools, thought]) {
             expect(disclosure.isConnected).toBe(true);
             expect(disclosure.getAttribute("aria-expanded")).toBe(String(open));
           }
         });
+        // A later fold the person hasn't touched stays closed.
+        for (const fold of document.querySelectorAll(
+          "[data-work-status] > button",
+        )) {
+          if (fold !== activity) {
+            expect(fold.getAttribute("aria-expanded")).toBe("false");
+          }
+        }
       }
     },
   );
@@ -681,7 +725,7 @@ describe("AiAssistantContents", () => {
     expect(screen.getByRole("button", { name: "Approve change" })).toBeTruthy();
   });
 
-  test("keeps running tools open while the answer streams", async () => {
+  test("keeps running tools closed until the person opens them, while the answer streams", async () => {
     const props = {
       onStop: noop,
       onSubmit: noop,
@@ -707,9 +751,9 @@ describe("AiAssistantContents", () => {
     );
     expect(
       screen
-        .getByRole("button", { name: "Running tools" })
+        .getByRole("button", { name: "Running tools", hidden: true })
         .getAttribute("aria-expanded"),
-    ).toBe("true");
+    ).toBe("false");
     rerender(
       <AiAssistantContents
         {...props}
@@ -743,12 +787,11 @@ describe("AiAssistantContents", () => {
         ]}
       />,
     );
+    const fold = screen.getByRole("button", { name: "Working…" });
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(fold);
     await waitFor(() =>
-      expect(
-        screen
-          .getByRole("button", { name: "Working…" })
-          .getAttribute("aria-expanded"),
-      ).toBe("true"),
+      expect(fold.getAttribute("aria-expanded")).toBe("true"),
     );
   });
 

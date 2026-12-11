@@ -66,6 +66,19 @@ const useRunningToolName = (group: GroupPart) =>
     return undefined;
   });
 
+/**
+ * Whether a work fold or tool group is open: closed until the person opens it,
+ * and open whatever they chose while a call in it awaits their decision. Their
+ * own choice holds as the reply moves on, and nothing else opens one.
+ */
+const useFoldDisclosure = (awaitsPerson: boolean) => {
+  const [chosen, setChosen] = useState(false);
+  return {
+    open: awaitsPerson || chosen,
+    onOpenChange: (details: { open: boolean }) => setChosen(details.open),
+  };
+};
+
 const workDetailsStyle = css({
   display: "flex",
   flexDirection: "column",
@@ -76,9 +89,8 @@ const workDetailsStyle = css({
 });
 
 /**
- * A run of a reply's reasoning and tool calls behind one header. It opens
- * while it works or a call in it awaits the person's decision, and otherwise
- * keeps the person's choice as the reply moves on.
+ * A run of a reply's reasoning and tool calls behind one header, open as
+ * `useFoldDisclosure` says.
  */
 export const WorkFold = ({
   group,
@@ -94,18 +106,7 @@ export const WorkFold = ({
   const runningToolName = useRunningToolName(group);
   const observed = useElapsedTime(status === "streaming");
   const duration = observed ?? settledSpanOf(group);
-  const [disclosure, setDisclosure] = useState({
-    status,
-    open: status !== "settled",
-  });
-  // A new decision to make opens the fold, whatever the person chose before.
-  if (disclosure.status !== status) {
-    setDisclosure({
-      status,
-      open: status === "approval" ? true : disclosure.open,
-    });
-  }
-  const open = status === "approval" || disclosure.open;
+  const disclosure = useFoldDisclosure(awaitsDecision(group));
   const label =
     status === "streaming"
       ? runningWorkLabel(runningToolName, toolStatusLabel, workingLabel)
@@ -119,8 +120,7 @@ export const WorkFold = ({
   return (
     <Collapsible.Root
       className={workFoldStyle}
-      open={open}
-      onOpenChange={(details) => setDisclosure({ status, open: details.open })}
+      {...disclosure}
       data-work-status={status}
     >
       <Collapsible.Trigger
@@ -169,7 +169,9 @@ const toolGroupContentStyle = css({
   borderLeft: "[2px solid {colors.neutral.a30}]",
 });
 
-/** Consecutive tool calls behind a count, open while one awaits a decision. */
+/**
+ * Consecutive tool calls behind a count, open as `useFoldDisclosure` says.
+ */
 export const ToolGroup = ({
   group,
   children,
@@ -179,19 +181,10 @@ export const ToolGroup = ({
 }) => {
   const active = group.status.type === "running";
   const stopped = useAuiState((state) => isStopped(state.message.status));
-  const replyActive = useAuiState(
-    (state) =>
-      state.message.status?.type === "running" ||
-      state.message.status?.type === "requires-action",
-  );
-  const [chosen, setChosen] = useState(replyActive);
-  const open = awaitsDecision(group) || chosen;
+  const disclosure = useFoldDisclosure(awaitsDecision(group));
   const count = group.indices.length;
   return (
-    <Collapsible.Root
-      open={open}
-      onOpenChange={(details) => setChosen(details.open)}
-    >
+    <Collapsible.Root {...disclosure}>
       <Collapsible.Trigger className={groupTriggerStyle}>
         {active ? (
           <LoadingSpinner size="xs" aria-hidden="true" />

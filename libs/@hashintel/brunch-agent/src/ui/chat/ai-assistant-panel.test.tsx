@@ -406,6 +406,8 @@ describe("AiAssistantPanel composer submissions", () => {
         },
       },
     });
+    // The stopped reply's work fold starts closed.
+    fireEvent.click(await screen.findByRole("button", { name: "Stopped" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Stopped after 1 tool" }),
     );
