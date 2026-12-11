@@ -591,7 +591,7 @@ describe("approvals", () => {
         type: "tool-call",
         toolCallId: "t1",
         toolName: "setNetTitle",
-        args: { title: "Net" },
+        args: completeArgs({ title: "Net" }),
         approval: { id: "ap1" },
       });
     });
@@ -613,7 +613,7 @@ describe("approvals", () => {
           type: "tool-call",
           toolCallId: "t1",
           toolName: "setNetTitle",
-          args: { title: "Net" },
+          args: completeArgs({ title: "Net" }),
           approval: { id: "ap1", approved, reason: "because" },
         });
       },
@@ -669,7 +669,7 @@ describe("approvals", () => {
         type: "tool-call",
         toolCallId: "t1",
         toolName: "setNetTitle",
-        args: { title: "Net" },
+        args: completeArgs({ title: "Net" }),
         result: "Not now",
         isError: true,
         approval: { id: "ap1", approved: false, reason: "Not now" },
