@@ -47,7 +47,8 @@ export type ConversationExtras = Pick<
 > &
   Pick<ConversationActions, "retrySend" | "dismissNotice">;
 
-const approvedByKind: Record<ApprovalOptionKind, boolean> = {
+/** Whether answering with an option of each kind Brunch offers approves the call. */
+export const approvedByKind: Record<ApprovalOptionKind, boolean> = {
   "allow-once": true,
   "allow-always": true,
   "reject-once": false,
@@ -59,8 +60,9 @@ const plainDecision = [
   { id: "reject-once", kind: "reject-once" },
 ] as const;
 
-const isApprovalOptionKind = (kind: string): kind is ApprovalOptionKind =>
-  Object.hasOwn(approvedByKind, kind);
+export const isApprovalOptionKind = (
+  kind: string,
+): kind is ApprovalOptionKind => Object.hasOwn(approvedByKind, kind);
 
 /** The tool call whose converted part carries the approval with this id. */
 const toolCallWithApproval = (

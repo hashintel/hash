@@ -30,6 +30,7 @@ import {
   type PetrinautAiInteractiveTool,
   type PetrinautAiInteractiveToolWidgetProps,
 } from "../chat/ai-interactive-tool";
+import { approvedByKind, isApprovalOptionKind } from "../conversation-runtime";
 import { hasPendingApproval } from "../conversation-runtime/to-thread-messages";
 import {
   WithBrunchEditorApi,
@@ -526,7 +527,7 @@ const actionsStyle = css({ display: "flex", gap: "2", flexWrap: "wrap" });
 
 type WidgetProps = PetrinautAiInteractiveToolWidgetProps<unknown, unknown>;
 
-const optionLabels: Record<string, string> = {
+const optionLabels: Record<ApprovalOptionKind, string> = {
   "allow-once": "Allow",
   "allow-always": "Always allow",
   "reject-once": "Deny",
@@ -560,7 +561,7 @@ const ApprovalActions = ({
           size="xs"
           type="button"
           disabled={chosen}
-          {...(option.kind.startsWith("reject")
+          {...(isApprovalOptionKind(option.kind) && !approvedByKind[option.kind]
             ? { variant: "ghost", className: css({ marginLeft: "auto" }) }
             : index === 0
               ? { tone: "brand" }
@@ -569,7 +570,9 @@ const ApprovalActions = ({
             void answer(option.id);
           }}
         >
-          {optionLabels[option.kind] ?? option.label ?? option.id}
+          {isApprovalOptionKind(option.kind)
+            ? optionLabels[option.kind]
+            : (option.label ?? option.id)}
         </Button>
       ))}
     </div>
