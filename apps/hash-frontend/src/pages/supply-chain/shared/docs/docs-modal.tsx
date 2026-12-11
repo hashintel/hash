@@ -53,7 +53,6 @@ const headerBar = css({
   flexShrink: "0",
 });
 const headerTitle = css({
-  fontFamily: "body",
   textStyle: "lg",
   fontWeight: "medium",
   color: "fg.heading",
@@ -119,7 +118,6 @@ const content = css({
   py: "5",
 });
 const sectionHeading = css({
-  fontFamily: "body",
   textStyle: "2xl",
   fontWeight: "medium",
   color: "fg.heading",

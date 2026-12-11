@@ -153,7 +153,7 @@ export const VersionPicker = ({
           <Typography
             component="span"
             sx={{
-              fontSize: 14,
+              fontSize: 15.5,
               fontWeight: 500,
               lineHeight: 1,
             }}

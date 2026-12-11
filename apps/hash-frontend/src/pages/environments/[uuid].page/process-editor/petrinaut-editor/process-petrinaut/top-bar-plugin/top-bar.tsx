@@ -52,7 +52,7 @@ export const TopBarBreadcrumbs = () => {
           onClick={topBar.onNavigateBack}
           prefix={
             <ChartNetworkRegularIcon
-              style={{ color: BREADCRUMB_TEXT_COLOR, fontSize: 14 }}
+              style={{ color: BREADCRUMB_TEXT_COLOR, fontSize: 16 }}
             />
           }
         >

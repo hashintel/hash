@@ -200,7 +200,7 @@ const pathRow = css({
   alignItems: "center",
   justifyContent: "flex-end",
   px: "3",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "fg.subtle",
 });
 const pathName = css({ truncate: true });
@@ -215,13 +215,13 @@ const cardTitleRow = css({ display: "flex", alignItems: "center", gap: "1" });
 const cardTitle = css({
   truncate: true,
   flex: "1",
-  fontSize: "[13px]",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "fg.heading",
 });
 const cardDescription = css({
   truncate: true,
-  fontSize: "xs",
+  textStyle: "xs",
   color: "fg.subtle",
 });
 const featuredStar = css({ display: "flex", color: "fg.muted" });
@@ -460,7 +460,7 @@ const forEachChevron = css({ display: "flex" });
 const forEachTitle = css({
   truncate: true,
   flex: "1",
-  fontSize: "[13px]",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "fg.body",
 });

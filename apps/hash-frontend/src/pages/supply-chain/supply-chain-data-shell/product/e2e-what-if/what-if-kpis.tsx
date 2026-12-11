@@ -28,7 +28,6 @@ const tileValue = css({
   fontWeight: "medium",
   color: "fg.max",
   fontVariantNumeric: "tabular-nums",
-  lineHeight: "[20px]",
 });
 const tileFoot = css({
   textStyle: "xxs",

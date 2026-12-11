@@ -118,7 +118,7 @@ const eyebrow = css({
   textStyle: "xs",
   fontWeight: "medium",
   textTransform: "uppercase",
-  letterSpacing: "[0.12em]",
+  letterSpacing: "smallCaps",
   color: "fg.muted",
 });
 const eyebrowDot = css({
@@ -128,16 +128,15 @@ const eyebrowDot = css({
   bg: "fg.subtle",
 });
 const h1 = css({
-  fontFamily: "body",
   textStyle: "3xl",
   fontWeight: "medium",
-  lineHeight: "[1.25]",
 });
 const metaGrid = css({
   mt: "3",
   display: "grid",
   gap: "2",
   textStyle: "sm",
+  lineHeight: "[1.625]",
   color: "fg.muted",
   alignItems: "start",
   [SM]: { gridTemplateColumns: "[repeat(2,minmax(0,1fr))]" },
@@ -170,7 +169,7 @@ const triggerEyebrow = css({
   textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  letterSpacing: "[0.08em]",
+  letterSpacing: "smallCaps",
   color: "fg.muted",
 });
 const triggerMetric = css({
@@ -218,7 +217,7 @@ const evidenceHeading = css({
   textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  letterSpacing: "[0.08em]",
+  letterSpacing: "smallCaps",
   color: "fg.muted",
 });
 const impactWrap = css({
@@ -235,7 +234,7 @@ const impactThead = css({
   textStyle: "xs",
   fontWeight: "medium",
   textTransform: "uppercase",
-  letterSpacing: "[0.08em]",
+  letterSpacing: "smallCaps",
   color: "fg.muted",
   borderBottomWidth: "1px",
   borderColor: "[#d9d9d9]",
@@ -304,7 +303,11 @@ const planningImpactStack = css({
   flexDirection: "column",
   gap: "2",
 });
-const nextStepsEmpty = css({ textStyle: "sm", color: "fg.muted" });
+const nextStepsEmpty = css({
+  textStyle: "sm",
+  lineHeight: "[1.625]",
+  color: "fg.muted",
+});
 const sectionEl = css({
   borderTopWidth: "1px",
   borderColor: "bd.subtle",
@@ -452,7 +455,7 @@ const leverageTitle = css({
   textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  letterSpacing: "[0.08em]",
+  letterSpacing: "smallCaps",
   color: "fg.muted",
 });
 const leverageBody = css({
@@ -472,7 +475,12 @@ const provenanceText = css({
   lineHeight: "[1.5]",
   color: "fg.subtle",
 });
-const subTableNote = css({ mt: "2", textStyle: "xs", color: "fg.muted" });
+const subTableNote = css({
+  mt: "2",
+  textStyle: "xs",
+  lineHeight: "[1.625]",
+  color: "fg.muted",
+});
 const topEvidenceWrap = css({
   pt: "2",
   display: "flex",
@@ -527,7 +535,7 @@ const heroPrizeLabel = css({
   textStyle: "xs",
   fontWeight: "medium",
   textTransform: "uppercase",
-  letterSpacing: "[0.08em]",
+  letterSpacing: "smallCaps",
   color: "fg.muted",
 });
 const heroAction = css({

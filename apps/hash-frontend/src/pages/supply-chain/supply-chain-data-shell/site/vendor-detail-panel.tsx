@@ -39,11 +39,9 @@ const headerMain = css({ flex: "1", minW: "0" });
 // Bottom spacing only — the back control itself is now a ds `Button` (linkSubtle).
 const backLink = css({ mb: "2" });
 const title = css({
-  fontFamily: "body",
   textStyle: "2xl",
   fontWeight: "medium",
   color: "fg.heading",
-  lineHeight: "[30px]",
 });
 const subId = css({
   textStyle: "sm",
@@ -178,14 +176,20 @@ const MonthlyTrendChart = ({
         >
           <XAxis
             dataKey="month"
-            tick={{ fontSize: 10, fill: chartTheme.axis.tick }}
+            tick={{
+              fontSize: chartTheme.text.tick,
+              fill: chartTheme.axis.tick,
+            }}
             tickLine={false}
             axisLine={{ stroke: chartTheme.axis.line }}
           />
 
           <YAxis
             domain={[0, 100]}
-            tick={{ fontSize: 10, fill: chartTheme.axis.tick }}
+            tick={{
+              fontSize: chartTheme.text.tick,
+              fill: chartTheme.axis.tick,
+            }}
             tickFormatter={(value: number) => `${value}%`}
             tickLine={false}
             axisLine={false}
@@ -195,7 +199,7 @@ const MonthlyTrendChart = ({
           <RTooltip
             wrapperStyle={{ zIndex: 9999 }}
             contentStyle={{
-              fontSize: 12,
+              fontSize: 14,
               border: `1px solid ${chartTheme.tooltip.border}`,
               borderRadius: 6,
             }}

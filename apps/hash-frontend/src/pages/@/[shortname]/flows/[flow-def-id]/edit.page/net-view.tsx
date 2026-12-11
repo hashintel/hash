@@ -27,7 +27,11 @@ const content = css({
   maxWidth: "[480px]",
   m: "auto",
 });
-const title = css({ fontWeight: "medium", color: "fg.heading" });
+const title = css({
+  textStyle: "base",
+  fontWeight: "medium",
+  color: "fg.heading",
+});
 const text = css({ textStyle: "sm", color: "fg.muted" });
 const problem = css({
   display: "flex",
@@ -40,7 +44,7 @@ const problem = css({
 const indicator = css({
   display: "flex",
   flexShrink: "0",
-  mt: "0.5",
+  mt: "[1px]",
   color: "status.error.fg.muted",
 });
 const problemText = css({ flex: "1" });
