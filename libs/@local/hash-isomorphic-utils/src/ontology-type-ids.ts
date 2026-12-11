@@ -946,6 +946,11 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/actual-study-start-date/" as BaseUrl,
   },
+  adcResolution: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/adc-resolution/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/adc-resolution/" as BaseUrl,
+  },
   admittance: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/admittance/v/1",
     propertyTypeBaseUrl:
@@ -957,10 +962,22 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/admittance-of-vacuum/" as BaseUrl,
   },
+  aerosolParticleNumberConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/aerosol-particle-number-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/aerosol-particle-number-concentration/" as BaseUrl,
+  },
   agentId: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/agent-id/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/agent-id/" as BaseUrl,
+  },
+  airborneRadionuclideActivityConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/airborne-radionuclide-activity-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/airborne-radionuclide-activity-concentration/" as BaseUrl,
   },
   alfvenNumber: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/alfven-number/v/1",
@@ -983,6 +1000,12 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/altitude/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/altitude/" as BaseUrl,
+  },
+  ambientAirTemperature: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/ambient-air-temperature/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/ambient-air-temperature/" as BaseUrl,
   },
   amountOfSubstance: {
     propertyTypeId:
@@ -1104,6 +1127,18 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/arrhenius-number/" as BaseUrl,
   },
+  atmosphericPressure: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/atmospheric-pressure/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/atmospheric-pressure/" as BaseUrl,
+  },
+  atmosphericPressureChangeRate: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/atmospheric-pressure-change-rate/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/atmospheric-pressure-change-rate/" as BaseUrl,
+  },
   atomicAttenuationCoefficient: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/atomic-attenuation-coefficient/v/1",
@@ -1143,6 +1178,18 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/automatic-inference-configuration/" as BaseUrl,
   },
+  availableMemoryCapacity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/available-memory-capacity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/available-memory-capacity/" as BaseUrl,
+  },
+  availableStorageCapacity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/available-storage-capacity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/available-storage-capacity/" as BaseUrl,
+  },
   averageEnergyLossPerElementaryChargeProduced: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/average-energy-loss-per-elementary-charge-produced/v/1",
@@ -1166,6 +1213,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/average-transinformation-rate/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/average-transinformation-rate/" as BaseUrl,
+  },
+  aWeightedEquivalentContinuousSoundPressureLevel: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/a-weighted-equivalent-continuous-sound-pressure-level/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/a-weighted-equivalent-continuous-sound-pressure-level/" as BaseUrl,
   },
   baggageClaim: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/baggage-claim/v/1",
@@ -1198,6 +1251,36 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/batch-number/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/batch-number/" as BaseUrl,
+  },
+  batteryChargeCapacity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/battery-charge-capacity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/battery-charge-capacity/" as BaseUrl,
+  },
+  batteryCycleCount: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/battery-cycle-count/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/battery-cycle-count/" as BaseUrl,
+  },
+  batteryEnergyCapacity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/battery-energy-capacity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/battery-energy-capacity/" as BaseUrl,
+  },
+  batteryStateOfCharge: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/battery-state-of-charge/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/battery-state-of-charge/" as BaseUrl,
+  },
+  batteryTerminalVoltage: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/battery-terminal-voltage/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/battery-terminal-voltage/" as BaseUrl,
   },
   bejanNumberEntropyGeneration: {
     propertyTypeId:
@@ -1258,6 +1341,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/biot-number-mass-transfer/" as BaseUrl,
   },
+  bitErrorFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/bit-error-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/bit-error-fraction/" as BaseUrl,
+  },
   blakeNumber: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/blake-number/v/1",
     propertyTypeBaseUrl:
@@ -1310,6 +1399,18 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/bond-number/" as BaseUrl,
   },
+  boreholeAbsolutePressure: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/borehole-absolute-pressure/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/borehole-absolute-pressure/" as BaseUrl,
+  },
+  boreholeGaugePressure: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/borehole-gauge-pressure/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/borehole-gauge-pressure/" as BaseUrl,
+  },
   braggAngle: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/bragg-angle/v/1",
     propertyTypeBaseUrl:
@@ -1337,6 +1438,17 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/burgers-vector/" as BaseUrl,
   },
+  cableLength: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/cable-length/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/cable-length/" as BaseUrl,
+  },
+  cableResistance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/cable-resistance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/cable-resistance/" as BaseUrl,
+  },
   callIntensity: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/call-intensity/v/1",
     propertyTypeBaseUrl:
@@ -1358,6 +1470,36 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/capillary-number/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/capillary-number/" as BaseUrl,
+  },
+  carbonDioxideGasScreeningValue: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/carbon-dioxide-gas-screening-value/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/carbon-dioxide-gas-screening-value/" as BaseUrl,
+  },
+  carbonDioxideMoleFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/carbon-dioxide-mole-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/carbon-dioxide-mole-fraction/" as BaseUrl,
+  },
+  carbonDioxideVolumeFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/carbon-dioxide-volume-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/carbon-dioxide-volume-fraction/" as BaseUrl,
+  },
+  carbonMonoxideMoleFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/carbon-monoxide-mole-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/carbon-monoxide-mole-fraction/" as BaseUrl,
+  },
+  carbonMonoxideVolumeFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/carbon-monoxide-volume-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/carbon-monoxide-volume-fraction/" as BaseUrl,
   },
   carnotNumber: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/carnot-number/v/1",
@@ -1444,6 +1586,12 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/charge-number/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/charge-number/" as BaseUrl,
+  },
+  chargingCurrent: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/charging-current/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/charging-current/" as BaseUrl,
   },
   chartConfiguration: {
     propertyTypeId:
@@ -1644,11 +1792,23 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/coherence-length/" as BaseUrl,
   },
+  coldTyreGaugePressure: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/cold-tyre-gauge-pressure/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/cold-tyre-gauge-pressure/" as BaseUrl,
+  },
   colourTemperature: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/colour-temperature/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/colour-temperature/" as BaseUrl,
+  },
+  combustibleGasLevelRelativeToLel: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/combustible-gas-level-relative-to-lel/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/combustible-gas-level-relative-to-lel/" as BaseUrl,
   },
   companyNumber: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/company-number/v/1",
@@ -1790,6 +1950,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/custom-metadata/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/custom-metadata/" as BaseUrl,
+  },
+  cWeightedPeakSoundPressureLevel: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/c-weighted-peak-sound-pressure-level/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/c-weighted-peak-sound-pressure-level/" as BaseUrl,
   },
   cyclotronAngularFrequency: {
     propertyTypeId:
@@ -1939,6 +2105,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/density-of-vibrational-states/" as BaseUrl,
   },
+  depthToGroundwater: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/depth-to-groundwater/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/depth-to-groundwater/" as BaseUrl,
+  },
   dewPointTemperature: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/dew-point-temperature/v/1",
@@ -1949,6 +2121,12 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/diameter/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/diameter/" as BaseUrl,
+  },
+  differentialPressure: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/differential-pressure/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/differential-pressure/" as BaseUrl,
   },
   diffusionArea: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/diffusion-area/v/1",
@@ -2006,6 +2184,30 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/displacement-vector/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/displacement-vector/" as BaseUrl,
+  },
+  displayLuminance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/display-luminance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/display-luminance/" as BaseUrl,
+  },
+  dissolvedMethaneMassConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/dissolved-methane-mass-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/dissolved-methane-mass-concentration/" as BaseUrl,
+  },
+  dissolvedOxygenAmountConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/dissolved-oxygen-amount-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/dissolved-oxygen-amount-concentration/" as BaseUrl,
+  },
+  dissolvedOxygenMassConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/dissolved-oxygen-mass-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/dissolved-oxygen-mass-concentration/" as BaseUrl,
   },
   distance: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/distance/v/1",
@@ -2113,6 +2315,18 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/elasticity-number/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/elasticity-number/" as BaseUrl,
+  },
+  electricalEnergyConsumed: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/electrical-energy-consumed/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/electrical-energy-consumed/" as BaseUrl,
+  },
+  electricalEnergyExported: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/electrical-energy-exported/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/electrical-energy-exported/" as BaseUrl,
   },
   electricalQualityFactor: {
     propertyTypeId:
@@ -2341,6 +2555,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/equilibrium-position-vector/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/equilibrium-position-vector/" as BaseUrl,
+  },
+  equipmentOperatingTime: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/equipment-operating-time/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/equipment-operating-time/" as BaseUrl,
   },
   equivalentBinaryDigitRate: {
     propertyTypeId:
@@ -2590,6 +2810,11 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/flight-type/" as BaseUrl,
   },
+  floorArea: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/floor-area/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/floor-area/" as BaseUrl,
+  },
   flowDefinitionId: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/flow-definition-id/v/1",
@@ -2600,6 +2825,23 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/flow-type/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/flow-type/" as BaseUrl,
+  },
+  fluidDensity: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/fluid-density/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/fluid-density/" as BaseUrl,
+  },
+  fluidDynamicViscosity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/fluid-dynamic-viscosity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/fluid-dynamic-viscosity/" as BaseUrl,
+  },
+  fluidKinematicViscosity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/fluid-kinematic-viscosity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/fluid-kinematic-viscosity/" as BaseUrl,
   },
   force: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/force/v/1",
@@ -2641,6 +2883,29 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/froude-number-momentum-transfer/" as BaseUrl,
   },
+  fuelConsumption: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/fuel-consumption/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/fuel-consumption/" as BaseUrl,
+  },
+  fuelEconomy: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/fuel-economy/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/fuel-economy/" as BaseUrl,
+  },
+  fuelMassFlowRate: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/fuel-mass-flow-rate/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/fuel-mass-flow-rate/" as BaseUrl,
+  },
+  fuelVolumeConsumed: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/fuel-volume-consumed/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/fuel-volume-consumed/" as BaseUrl,
+  },
   fugacity: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/fugacity/v/1",
     propertyTypeBaseUrl:
@@ -2678,6 +2943,12 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/gap-energy/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/gap-energy/" as BaseUrl,
+  },
+  gasVolumeFlowRate: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/gas-volume-flow-rate/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/gas-volume-flow-rate/" as BaseUrl,
   },
   gate: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/gate/v/1",
@@ -2767,6 +3038,12 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/gross-weight/v/2",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/gross-weight/" as BaseUrl,
+  },
+  groundClearance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/ground-clearance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/ground-clearance/" as BaseUrl,
   },
   groundSpeed: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/ground-speed/v/1",
@@ -2905,6 +3182,30 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/hooke-number/" as BaseUrl,
   },
+  hydrogenMoleFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/hydrogen-mole-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/hydrogen-mole-fraction/" as BaseUrl,
+  },
+  hydrogenSulphideMoleFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/hydrogen-sulphide-mole-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/hydrogen-sulphide-mole-fraction/" as BaseUrl,
+  },
+  hydrogenSulphideVolumeFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/hydrogen-sulphide-volume-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/hydrogen-sulphide-volume-fraction/" as BaseUrl,
+  },
+  hydrogenVolumeFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/hydrogen-volume-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/hydrogen-volume-fraction/" as BaseUrl,
+  },
   hyperfineStructureQuantumNumber: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/hyperfine-structure-quantum-number/v/1",
@@ -3012,6 +3313,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/incoterms/" as BaseUrl,
   },
+  indicatedAirspeed: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/indicated-airspeed/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/indicated-airspeed/" as BaseUrl,
+  },
   inducedVoltage: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/induced-voltage/v/1",
@@ -3052,6 +3359,17 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/information-redundancy/" as BaseUrl,
   },
+  inletGaugePressure: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/inlet-gauge-pressure/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/inlet-gauge-pressure/" as BaseUrl,
+  },
+  innerDiameter: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/inner-diameter/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/inner-diameter/" as BaseUrl,
+  },
   inputDefinition: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/input-definition/v/1",
@@ -3074,6 +3392,30 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/input-unit-count/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/input-unit-count/" as BaseUrl,
+  },
+  installedMemoryCapacity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/installed-memory-capacity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/installed-memory-capacity/" as BaseUrl,
+  },
+  instantaneousElectricalPower: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/instantaneous-electrical-power/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/instantaneous-electrical-power/" as BaseUrl,
+  },
+  instrumentInternalTemperature: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/instrument-internal-temperature/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/instrument-internal-temperature/" as BaseUrl,
+  },
+  insulationResistance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/insulation-resistance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/insulation-resistance/" as BaseUrl,
   },
   inputs: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/inputs/v/1",
@@ -3257,6 +3599,17 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/lagrange-number/" as BaseUrl,
   },
+  lampLuminousFlux: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/lamp-luminous-flux/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/lamp-luminous-flux/" as BaseUrl,
+  },
+  landArea: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/land-area/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/land-area/" as BaseUrl,
+  },
   landauGinzburgNumber: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/landau-ginzburg-number/v/1",
@@ -3327,6 +3680,12 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/laval-number/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/laval-number/" as BaseUrl,
+  },
+  leakageCurrent: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/leakage-current/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/leakage-current/" as BaseUrl,
   },
   leakageFactor: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/leakage-factor/v/1",
@@ -3423,6 +3782,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/linked-magnetic-flux/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/linked-magnetic-flux/" as BaseUrl,
+  },
+  liquidVolumeFlowRate: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/liquid-volume-flow-rate/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/liquid-volume-flow-rate/" as BaseUrl,
   },
   linearOrgId: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/linear-org-id/v/1",
@@ -3594,6 +3959,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/lundquist-number/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/lundquist-number/" as BaseUrl,
+  },
+  machineCycleDuration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/machine-cycle-duration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/machine-cycle-duration/" as BaseUrl,
   },
   machineIdentifier: {
     propertyTypeId:
@@ -3879,6 +4250,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/material-number/" as BaseUrl,
   },
+  materialSpecificActivity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/material-specific-activity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/material-specific-activity/" as BaseUrl,
+  },
   materialType: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/material-type/v/1",
     propertyTypeBaseUrl:
@@ -3907,6 +4284,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/maximum-luminous-efficacy/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/maximum-luminous-efficacy/" as BaseUrl,
+  },
+  maximumPayloadMass: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/maximum-payload-mass/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/maximum-payload-mass/" as BaseUrl,
   },
   maximumThermalEfficiency: {
     propertyTypeId:
@@ -3967,6 +4350,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/mean-transinformation-content/" as BaseUrl,
   },
+  measuredSupplyVoltage: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/measured-supply-voltage/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/measured-supply-voltage/" as BaseUrl,
+  },
   mechanicalEnergy: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/mechanical-energy/v/1",
@@ -3984,6 +4373,36 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/medical-condition/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/medical-condition/" as BaseUrl,
+  },
+  methaneEmissionMassFlowRate: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/methane-emission-mass-flow-rate/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/methane-emission-mass-flow-rate/" as BaseUrl,
+  },
+  methaneGasScreeningValue: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/methane-gas-screening-value/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/methane-gas-screening-value/" as BaseUrl,
+  },
+  methaneMoleFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/methane-mole-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/methane-mole-fraction/" as BaseUrl,
+  },
+  methaneSurfaceMassFluxDensity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/methane-surface-mass-flux-density/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/methane-surface-mass-flux-density/" as BaseUrl,
+  },
+  methaneVolumeFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/methane-volume-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/methane-volume-fraction/" as BaseUrl,
   },
   methodology: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/methodology/v/1",
@@ -4154,6 +4573,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/morton-number/" as BaseUrl,
   },
+  motorEfficiency: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/motor-efficiency/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/motor-efficiency/" as BaseUrl,
+  },
   movementCategory: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/movement-category/v/1",
@@ -4231,6 +4656,24 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/net-weight/" as BaseUrl,
   },
+  networkDownloadRate: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/network-download-rate/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/network-download-rate/" as BaseUrl,
+  },
+  networkRoundTripTime: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/network-round-trip-time/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/network-round-trip-time/" as BaseUrl,
+  },
+  networkUploadRate: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/network-upload-rate/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/network-upload-rate/" as BaseUrl,
+  },
   neutronNumber: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/neutron-number/v/1",
     propertyTypeBaseUrl:
@@ -4247,6 +4690,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/neutron-yield-per-fission/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/neutron-yield-per-fission/" as BaseUrl,
+  },
+  nominalSupplyVoltage: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/nominal-supply-voltage/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/nominal-supply-voltage/" as BaseUrl,
   },
   nonActivePower: {
     propertyTypeId:
@@ -4414,6 +4863,17 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/outcome-measure/" as BaseUrl,
   },
+  outerDiameter: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/outer-diameter/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/outer-diameter/" as BaseUrl,
+  },
+  outletGaugePressure: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/outlet-gauge-pressure/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/outlet-gauge-pressure/" as BaseUrl,
+  },
   outputDefinition: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/output-definition/v/1",
@@ -4443,6 +4903,29 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/output-unit-count/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/output-unit-count/" as BaseUrl,
+  },
+  oxygenMoleFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/oxygen-mole-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/oxygen-mole-fraction/" as BaseUrl,
+  },
+  oxygenVolumeFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/oxygen-volume-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/oxygen-volume-fraction/" as BaseUrl,
+  },
+  packetCount: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/packet-count/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/packet-count/" as BaseUrl,
+  },
+  packetLossFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/packet-loss-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/packet-loss-fraction/" as BaseUrl,
   },
   packingFraction: {
     propertyTypeId:
@@ -4537,6 +5020,17 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/pause-on-failure/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/pause-on-failure/" as BaseUrl,
+  },
+  payloadMass: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/payload-mass/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/payload-mass/" as BaseUrl,
+  },
+  peakSolarPower: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/peak-solar-power/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/peak-solar-power/" as BaseUrl,
   },
   pecletNumberHeatTransfer: {
     propertyTypeId:
@@ -4663,6 +5157,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/photon-radiance/" as BaseUrl,
   },
+  photovoltaicConversionEfficiency: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/photovoltaic-conversion-efficiency/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/photovoltaic-conversion-efficiency/" as BaseUrl,
+  },
   pausedAt: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/paused-at/v/1",
     propertyTypeBaseUrl:
@@ -4719,6 +5219,24 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/planning-method/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/planning-method/" as BaseUrl,
+  },
+  pm10MassConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/pm10-mass-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/pm10-mass-concentration/" as BaseUrl,
+  },
+  pm1MassConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/pm1-mass-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/pm1-mass-concentration/" as BaseUrl,
+  },
+  pm25MassConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/pm2-5-mass-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/pm2-5-mass-concentration/" as BaseUrl,
   },
   poiseuilleNumber: {
     propertyTypeId:
@@ -4818,6 +5336,11 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/pressure-coefficient/" as BaseUrl,
   },
+  pressureDrop: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/pressure-drop/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/pressure-drop/" as BaseUrl,
+  },
   priceControlIndicator: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/price-control-indicator/v/1",
@@ -4840,6 +5363,11 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/procurement-type/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/procurement-type/" as BaseUrl,
+  },
+  productDepth: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/product-depth/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/product-depth/" as BaseUrl,
   },
   productionOrderNumber: {
     propertyTypeId:
@@ -4880,6 +5408,17 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/publication-year/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/publication-year/" as BaseUrl,
+  },
+  pumpCurrent: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/pump-current/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/pump-current/" as BaseUrl,
+  },
+  pumpHydraulicPower: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/pump-hydraulic-power/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/pump-hydraulic-power/" as BaseUrl,
   },
   purchaseOrderItemNumber: {
     propertyTypeId:
@@ -5025,6 +5564,35 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/radius-of-curvature/" as BaseUrl,
   },
+  radonActivityConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/radon-activity-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/radon-activity-concentration/" as BaseUrl,
+  },
+  rainfallDepth: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/rainfall-depth/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/rainfall-depth/" as BaseUrl,
+  },
+  ratedApparentPower: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/rated-apparent-power/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/rated-apparent-power/" as BaseUrl,
+  },
+  ratedInputPower: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/rated-input-power/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/rated-input-power/" as BaseUrl,
+  },
+  ratedReactivePower: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/rated-reactive-power/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/rated-reactive-power/" as BaseUrl,
+  },
   ratioOfSpecificHeatCapacities: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/ratio-of-specific-heat-capacities/v/1",
@@ -5116,6 +5684,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/real-part-wavenumber/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/real-part-wavenumber/" as BaseUrl,
+  },
+  receivedSignalPowerLevel: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/received-signal-power-level/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/received-signal-power-level/" as BaseUrl,
   },
   recombinationCoefficient: {
     propertyTypeId:
@@ -5268,10 +5842,21 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/reluctance/" as BaseUrl,
   },
+  remainingLiquidVolume: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/remaining-liquid-volume/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/remaining-liquid-volume/" as BaseUrl,
+  },
   reorderPoint: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/reorder-point/v/2",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/reorder-point/" as BaseUrl,
+  },
+  requestCount: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/request-count/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/request-count/" as BaseUrl,
   },
   requestedDeliveryDate: {
     propertyTypeId:
@@ -5454,6 +6039,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/sales-organization/" as BaseUrl,
   },
+  samplingFrequency: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/sampling-frequency/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/sampling-frequency/" as BaseUrl,
+  },
   scheduleCatchupWindow: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/schedule-catchup-window/v/2",
@@ -5577,6 +6168,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/seebeck-coefficient/" as BaseUrl,
   },
+  serviceAvailability: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/service-availability/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/service-availability/" as BaseUrl,
+  },
   serviceName: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/service-name/v/1",
     propertyTypeBaseUrl:
@@ -5587,6 +6184,17 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/service-unit-cost/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/service-unit-cost/" as BaseUrl,
+  },
+  shaftAngularVelocity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/shaft-angular-velocity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/shaft-angular-velocity/" as BaseUrl,
+  },
+  shaftTorque: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/shaft-torque/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/shaft-torque/" as BaseUrl,
   },
   shearModulus: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/shear-modulus/v/1",
@@ -5647,6 +6255,11 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/site-code/" as BaseUrl,
   },
+  siteElevation: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/site-elevation/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/site-elevation/" as BaseUrl,
+  },
   siteType: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/site-type/v/1",
     propertyTypeBaseUrl:
@@ -5669,6 +6282,29 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/slowing-down-length/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/slowing-down-length/" as BaseUrl,
+  },
+  snowDepth: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/snow-depth/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/snow-depth/" as BaseUrl,
+  },
+  soilTemperature: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/soil-temperature/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/soil-temperature/" as BaseUrl,
+  },
+  soilWaterVolumeFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/soil-water-volume-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/soil-water-volume-fraction/" as BaseUrl,
+  },
+  solarIrradiance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/solar-irradiance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/solar-irradiance/" as BaseUrl,
   },
   solidAngle: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/solid-angle/v/1",
@@ -6202,6 +6838,18 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/subject/" as BaseUrl,
   },
+  sulphurDioxideMoleFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/sulphur-dioxide-mole-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/sulphur-dioxide-mole-fraction/" as BaseUrl,
+  },
+  sulphurDioxideVolumeFraction: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/sulphur-dioxide-volume-fraction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/sulphur-dioxide-volume-fraction/" as BaseUrl,
+  },
   summary: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/summary/v/1",
     propertyTypeBaseUrl:
@@ -6218,6 +6866,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/superconductor-energy-gap/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/superconductor-energy-gap/" as BaseUrl,
+  },
+  supplyFrequency: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/supply-frequency/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/supply-frequency/" as BaseUrl,
   },
   surfaceActivityDensity: {
     propertyTypeId:
@@ -6243,6 +6897,18 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/surface-mass-density/" as BaseUrl,
   },
+  surfaceRadioactiveContamination: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/surface-radioactive-contamination/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/surface-radioactive-contamination/" as BaseUrl,
+  },
+  surfaceTemperature: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/surface-temperature/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/surface-temperature/" as BaseUrl,
+  },
   surfaceTension: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/surface-tension/v/1",
@@ -6254,10 +6920,26 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/susceptance/" as BaseUrl,
   },
+  tankCapacity: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/tank-capacity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/tank-capacity/" as BaseUrl,
+  },
+  tareMass: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/tare-mass/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/tare-mass/" as BaseUrl,
+  },
   taylorNumber: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/taylor-number/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/taylor-number/" as BaseUrl,
+  },
+  tensileStrength: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/tensile-strength/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/tensile-strength/" as BaseUrl,
   },
   terminal: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/terminal/v/1",
@@ -6323,6 +7005,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/thermal-resistance/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/thermal-resistance/" as BaseUrl,
+  },
+  thermalTransmittance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/thermal-transmittance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/thermal-transmittance/" as BaseUrl,
   },
   thermalUtilizationFactor: {
     propertyTypeId:
@@ -6472,6 +7160,12 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/total-mass-stopping-power/" as BaseUrl,
   },
+  totalSuspendedParticulateMassConcentration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/total-suspended-particulate-mass-concentration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/total-suspended-particulate-mass-concentration/" as BaseUrl,
+  },
   trafficCarriedIntensity: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/traffic-carried-intensity/v/1",
@@ -6517,11 +7211,29 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/transmittance-optical-density/" as BaseUrl,
   },
+  transmittedSignalPowerLevel: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/transmitted-signal-power-level/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/transmitted-signal-power-level/" as BaseUrl,
+  },
   transportNumberOfTheIon: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/transport-number-of-the-ion/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/transport-number-of-the-ion/" as BaseUrl,
+  },
+  travelDistance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/travel-distance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/travel-distance/" as BaseUrl,
+  },
+  travelDuration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/travel-duration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/travel-duration/" as BaseUrl,
   },
   trialPhase: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/trial-phase/v/1",
@@ -6557,6 +7269,11 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/tristimulus-values-for-the-cie-1964-standard-observer/" as BaseUrl,
   },
+  trueAirspeed: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/true-airspeed/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/true-airspeed/" as BaseUrl,
+  },
   unifiedAtomicMassConstant: {
     propertyTypeId:
       "https://hash.ai/@h/types/property-type/unified-atomic-mass-constant/v/1",
@@ -6580,6 +7297,12 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/upper-critical-magnetic-flux-density/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/upper-critical-magnetic-flux-density/" as BaseUrl,
+  },
+  usableTankCapacity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/usable-tank-capacity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/usable-tank-capacity/" as BaseUrl,
   },
   userRegistrationByInvitationIsEnabled: {
     propertyTypeId:
@@ -6632,6 +7355,17 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/vault-path/" as BaseUrl,
   },
+  vehicleGroundSpeed: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/vehicle-ground-speed/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/vehicle-ground-speed/" as BaseUrl,
+  },
+  vehicleRange: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/vehicle-range/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/vehicle-range/" as BaseUrl,
+  },
   velocity: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/velocity/v/1",
     propertyTypeBaseUrl:
@@ -6680,6 +7414,28 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/waiting-probability/" as BaseUrl,
   },
+  wallThickness: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/wall-thickness/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/wall-thickness/" as BaseUrl,
+  },
+  waterElectricalConductivity: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/water-electrical-conductivity/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/water-electrical-conductivity/" as BaseUrl,
+  },
+  waterLevel: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/water-level/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/water-level/" as BaseUrl,
+  },
+  waterTemperature: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/water-temperature/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/water-temperature/" as BaseUrl,
+  },
   wavelength: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/wavelength/v/1",
     propertyTypeBaseUrl:
@@ -6716,6 +7472,11 @@ export const systemPropertyTypes = {
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/weissenberg-number/" as BaseUrl,
   },
+  wheelbase: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/wheelbase/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/wheelbase/" as BaseUrl,
+  },
   width: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/width/v/1",
     propertyTypeBaseUrl:
@@ -6731,6 +7492,28 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/willing-to-pay/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/willing-to-pay/" as BaseUrl,
+  },
+  windDirection: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/wind-direction/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/wind-direction/" as BaseUrl,
+  },
+  windGustSpeed: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/wind-gust-speed/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/wind-gust-speed/" as BaseUrl,
+  },
+  windingInductance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/winding-inductance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/winding-inductance/" as BaseUrl,
+  },
+  windSpeed: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/wind-speed/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/wind-speed/" as BaseUrl,
   },
   withdrawnQuantity: {
     propertyTypeId:
@@ -6753,6 +7536,12 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/work-function/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/work-function/" as BaseUrl,
+  },
+  workplaneIlluminance: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/workplane-illuminance/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/workplane-illuminance/" as BaseUrl,
   },
   xComponentAcceleration: {
     propertyTypeId:
@@ -7232,6 +8021,11 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/y-component-wavenumber/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/y-component-wavenumber/" as BaseUrl,
+  },
+  yieldStrength: {
+    propertyTypeId: "https://hash.ai/@h/types/property-type/yield-strength/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/yield-strength/" as BaseUrl,
   },
   youngModulus: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/young-modulus/v/1",
@@ -12518,6 +13312,15 @@ export const systemDataTypes = {
     titlePlural: "Hectoohms",
     description: "A unit equal to 10^2 ohms.",
   },
+  hectopascalPerHour: {
+    dataTypeId: "https://hash.ai/@h/types/data-type/hectopascal-per-hour/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/hectopascal-per-hour/" as BaseUrl,
+    title: "Hectopascal per Hour",
+    titlePlural: "Hectopascals per Hour",
+    description:
+      "A unit of pressure change rate equal to 100 pascals per 3600 seconds.",
+  },
   hectopascal: {
     dataTypeId: "https://hash.ai/@h/types/data-type/hectopascal/v/1",
     dataTypeBaseUrl:
@@ -13779,6 +14582,15 @@ export const systemDataTypes = {
     description:
       "A unit of length expressed in links. Based on the international yard of exactly 0.9144 meters.",
   },
+  literPerHour: {
+    dataTypeId: "https://hash.ai/@h/types/data-type/liter-per-hour/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/liter-per-hour/" as BaseUrl,
+    title: "Liter per Hour",
+    titlePlural: "Liters per Hour",
+    description:
+      "A unit of volume flow rate equal to one liter per 3600 seconds at the stated measurement conditions.",
+  },
   literPer100Kilometers: {
     dataTypeId:
       "https://hash.ai/@h/types/data-type/liter-per-100-kilometers/v/1",
@@ -14772,6 +15584,16 @@ export const systemDataTypes = {
     titlePlural: "Microfarads",
     description: "A unit of capacitance equal to 1e-06 farads.",
   },
+  microgramPerCubicMeter: {
+    dataTypeId:
+      "https://hash.ai/@h/types/data-type/microgram-per-cubic-meter/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/microgram-per-cubic-meter/" as BaseUrl,
+    title: "Microgram per Cubic Meter",
+    titlePlural: "Micrograms per Cubic Meter",
+    description:
+      "A unit of mass concentration equal to 10^-9 kilograms per cubic meter.",
+  },
   microgram: {
     dataTypeId: "https://hash.ai/@h/types/data-type/microgram/v/1",
     dataTypeBaseUrl: "https://hash.ai/@h/types/data-type/microgram/" as BaseUrl,
@@ -15073,6 +15895,26 @@ export const systemDataTypes = {
     title: "Millifarad",
     titlePlural: "Millifarads",
     description: "A unit equal to 10^-3 farads.",
+  },
+  milligramPerCubicMeter: {
+    dataTypeId:
+      "https://hash.ai/@h/types/data-type/milligram-per-cubic-meter/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/milligram-per-cubic-meter/" as BaseUrl,
+    title: "Milligram per Cubic Meter",
+    titlePlural: "Milligrams per Cubic Meter",
+    description:
+      "A unit of mass concentration equal to 10^-6 kilograms per cubic meter.",
+  },
+  milligramPerSquareMeterSecond: {
+    dataTypeId:
+      "https://hash.ai/@h/types/data-type/milligram-per-square-meter-second/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/milligram-per-square-meter-second/" as BaseUrl,
+    title: "Milligram per Square Meter Second",
+    titlePlural: "Milligrams per Square Meter Second",
+    description:
+      "A unit of mass flux density equal to 10^-6 kilograms per square meter per second.",
   },
   milligram: {
     dataTypeId: "https://hash.ai/@h/types/data-type/milligram/v/1",
@@ -16248,6 +17090,15 @@ export const systemDataTypes = {
     description:
       "A dimensionless ratio scaled by one million; the property specifies whether the ratio is by mass, volume, amount, or another basis.",
   },
+  pascalPerSecond: {
+    dataTypeId: "https://hash.ai/@h/types/data-type/pascal-per-second/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/pascal-per-second/" as BaseUrl,
+    title: "Pascal per Second",
+    titlePlural: "Pascals per Second",
+    description:
+      "A unit of pressure change rate equal to one pascal per second.",
+  },
   pascal: {
     dataTypeId: "https://hash.ai/@h/types/data-type/pascal/v/1",
     dataTypeBaseUrl: "https://hash.ai/@h/types/data-type/pascal/" as BaseUrl,
@@ -16348,6 +17199,16 @@ export const systemDataTypes = {
       "https://hash.ai/@h/types/data-type/percentage/" as BaseUrl,
     title: "Percentage",
     description: "A measure of the proportion of a whole.",
+  },
+  percentageOfLowerExplosiveLimit: {
+    dataTypeId:
+      "https://hash.ai/@h/types/data-type/percentage-of-lower-explosive-limit/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/percentage-of-lower-explosive-limit/" as BaseUrl,
+    title: "Percentage of Lower Explosive Limit",
+    titlePlural: "Percentages of Lower Explosive Limit",
+    description:
+      "A combustible gas level relative to a specified lower explosive limit, with 100 representing that limit. The target gas or mixture, calibration gas and reference convention accompany the value.",
   },
   permittivity: {
     dataTypeId: "https://hash.ai/@h/types/data-type/permittivity/v/1",
@@ -17140,6 +18001,24 @@ export const systemDataTypes = {
     titlePlural: "Pressures",
     description: "Force applied per unit area, also used to express stress.",
   },
+  pressureChangeRate: {
+    dataTypeId: "https://hash.ai/@h/types/data-type/pressure-change-rate/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/pressure-change-rate/" as BaseUrl,
+    title: "Pressure Change Rate",
+    titlePlural: "Pressure Change Rates",
+    description:
+      "Numeric values in convertible units of pressure change divided by elapsed time.",
+  },
+  "pressureChangeRate(metric)": {
+    dataTypeId:
+      "https://hash.ai/@h/types/data-type/pressure-change-rate-metric/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/pressure-change-rate-metric/" as BaseUrl,
+    title: "Pressure Change Rate (Metric)",
+    titlePlural: "Pressure Change Rates (Metric)",
+    description: "Pressure change rates expressed in metric units.",
+  },
   "pressure(imperial)": {
     dataTypeId: "https://hash.ai/@h/types/data-type/pressure-imperial/v/1",
     dataTypeBaseUrl:
@@ -17915,6 +18794,16 @@ export const systemDataTypes = {
     title: "Reactive Power (Metric)",
     titlePlural: "Reactive Powers (Metric)",
     description: "Reactive Power expressed in SI units and metric multiples.",
+  },
+  reciprocalCubicCentimeter: {
+    dataTypeId:
+      "https://hash.ai/@h/types/data-type/reciprocal-cubic-centimeter/v/1",
+    dataTypeBaseUrl:
+      "https://hash.ai/@h/types/data-type/reciprocal-cubic-centimeter/" as BaseUrl,
+    title: "Reciprocal Cubic Centimeter",
+    titlePlural: "Reciprocal Cubic Centimeters",
+    description:
+      "A unit of number concentration equal to one million reciprocal cubic meters.",
   },
   reciprocalCubicMeter: {
     dataTypeId: "https://hash.ai/@h/types/data-type/reciprocal-cubic-meter/v/1",
