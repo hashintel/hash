@@ -1,4 +1,4 @@
-//! By-value folders over SQL [`Expression`] trees.
+//! By-value folders over the PostgreSQL query AST.
 //!
 //! [`Fold`] supports fallible or short-circuiting rewrites parameterized over any [`Try`] carrier
 //! (`Result<T, E>`, `Option<T>`, or `ControlFlow<B, T>`). Infallible folds are expressed through
@@ -6,6 +6,14 @@
 //!
 //! For read-only inspection or in-place mutation without rebuilding nodes, implement [`Visitor`] or
 //! [`VisitorMut`].
+//!
+//! # Subquery descent
+//!
+//! Default expression folding ([`Fold::fold_expression`]) enters [`Expression::Select`] and
+//! [`Expression::Exists`] through [`Fold::fold_select_statement`], as the visitors do. For
+//! expression-local folding that stops at subquery boundaries, override `fold_select_statement` to
+//! return the statement unchanged. Whole-statement folds observe the SQL scoping rules listed in
+//! [`visit`](super::visit#subquery-descent-and-scoping).
 //!
 //! [`Visitor`]: super::Visitor
 //! [`VisitorMut`]: super::VisitorMut
@@ -15,9 +23,11 @@ use core::ops::{ControlFlow, FromResidual, Try};
 use crate::store::postgres::query::{
     ParameterIndex,
     ast::{
-        BinaryExpression, ColumnReference, Constant, Expression, Function, NonEmptyVec,
-        OrderByClause, SelectStatement, SortBy, UnaryExpression, VariadicExpression,
-        WindowDefinition,
+        BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
+        FromItem, Function, GroupByClause, GroupingElement, Identifier, NonEmptyVec, OrderByClause,
+        SelectClause, SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy,
+        Statement, TableName, TableReference, UnaryExpression, VariadicExpression,
+        WindowDefinition, WithClause,
     },
 };
 
@@ -57,7 +67,7 @@ where
     }
 }
 
-/// Fallible by-value folder over SQL [`Expression`] trees.
+/// Fallible by-value folder over the PostgreSQL query AST.
 ///
 /// Each `fold_*` method consumes its AST node by value and returns a transformed node inside
 /// [`Self::Output`]. Default implementations delegate to the companion `walk_*` helpers in this
@@ -122,6 +132,76 @@ pub trait Fold {
     /// Output carrier implementing [`Try`] with [`Self::Residual`].
     type Output<T>: Try<Output = T, Residual = Self::Residual>;
 
+    /// Folds a top-level SQL [`Statement`], folding its body by default.
+    fn fold_statement(&mut self, statement: Statement) -> Self::Output<Statement> {
+        walk_statement(self, statement)
+    }
+
+    /// Folds a [`SelectStatement`], folding its `WITH`, select, and `ORDER BY` clauses by default.
+    ///
+    /// Subqueries in [`Expression::Select`], [`Expression::Exists`] and [`FromItem::Subquery`]
+    /// reach this method.
+    fn fold_select_statement(&mut self, select: SelectStatement) -> Self::Output<SelectStatement> {
+        walk_select_statement(self, select)
+    }
+
+    /// Folds a `WITH` clause, folding each [`CommonTableExpression`] in order by default.
+    fn fold_with_clause(&mut self, with_clause: WithClause) -> Self::Output<WithClause> {
+        walk_with_clause(self, with_clause)
+    }
+
+    /// Folds a [`CommonTableExpression`], folding its name, column list, and query body by default.
+    fn fold_common_table_expression(
+        &mut self,
+        common_table_expression: CommonTableExpression,
+    ) -> Self::Output<CommonTableExpression> {
+        walk_common_table_expression(self, common_table_expression)
+    }
+
+    /// Folds a [`SelectClause`], folding the branches of a set operation left to right by default.
+    fn fold_select_clause(&mut self, select_clause: SelectClause) -> Self::Output<SelectClause> {
+        walk_select_clause(self, select_clause)
+    }
+
+    /// Folds a [`SimpleSelect`], folding its clauses in SQL render order by default.
+    fn fold_simple_select(&mut self, select: SimpleSelect) -> Self::Output<SimpleSelect> {
+        walk_simple_select(self, select)
+    }
+
+    /// Folds a [`SelectQuantifier`], folding the key expressions of `DISTINCT ON` by default.
+    fn fold_select_quantifier(
+        &mut self,
+        quantifier: SelectQuantifier,
+    ) -> Self::Output<SelectQuantifier> {
+        walk_select_quantifier(self, quantifier)
+    }
+
+    /// Folds a `SELECT` target item and its optional alias or table qualifier.
+    fn fold_select_expression(
+        &mut self,
+        select_expression: SelectExpression,
+    ) -> Self::Output<SelectExpression> {
+        walk_select_expression(self, select_expression)
+    }
+
+    /// Folds a [`FromItem`] source or join tree in SQL render order by default.
+    fn fold_from_item<'id>(&mut self, from_item: FromItem<'id>) -> Self::Output<FromItem<'id>> {
+        walk_from_item(self, from_item)
+    }
+
+    /// Folds a `GROUP BY` clause, folding each [`GroupingElement`] in order by default.
+    fn fold_group_by_clause(&mut self, group_by: GroupByClause) -> Self::Output<GroupByClause> {
+        walk_group_by_clause(self, group_by)
+    }
+
+    /// Folds a [`GroupingElement`], folding its expressions in order by default.
+    fn fold_grouping_element(
+        &mut self,
+        grouping_element: GroupingElement,
+    ) -> Self::Output<GroupingElement> {
+        walk_grouping_element(self, grouping_element)
+    }
+
     /// Folds an [`Expression`], recursively folding its child expressions by default.
     fn fold_expression(&mut self, expression: Expression) -> Self::Output<Expression> {
         walk_expression(self, expression)
@@ -143,6 +223,39 @@ pub trait Fold {
         column: ColumnReference<'static>,
     ) -> Self::Output<ColumnReference<'static>> {
         Try::from_output(column)
+    }
+
+    /// Folds a [`TableReference`] leaf in a `FROM` table or `table.*` projection.
+    ///
+    /// Table qualifiers on a [`ColumnReference`] reach [`Self::fold_column_reference`].
+    fn fold_table_reference<'id>(
+        &mut self,
+        table: TableReference<'id>,
+    ) -> Self::Output<TableReference<'id>> {
+        Try::from_output(table)
+    }
+
+    /// Folds a [`TableName`] leaf binding a CTE or `FROM` relation alias.
+    fn fold_table_name<'id>(&mut self, table_name: TableName<'id>) -> Self::Output<TableName<'id>> {
+        Try::from_output(table_name)
+    }
+
+    /// Folds a [`ColumnName`] leaf in a CTE, `FROM` alias, `USING` list, or field access.
+    ///
+    /// Column names on a [`ColumnReference`] reach [`Self::fold_column_reference`].
+    fn fold_column_name<'id>(
+        &mut self,
+        column_name: ColumnName<'id>,
+    ) -> Self::Output<ColumnName<'id>> {
+        Try::from_output(column_name)
+    }
+
+    /// Folds an output-column [`Identifier`] alias leaf.
+    fn fold_identifier<'id>(
+        &mut self,
+        identifier: Identifier<'id>,
+    ) -> Self::Output<Identifier<'id>> {
+        Try::from_output(identifier)
     }
 
     /// Folds a [`Function`] call, folding its arguments and optional ordering by default.
@@ -188,13 +301,6 @@ pub trait Fold {
     fn fold_sort_by(&mut self, sort_by: SortBy) -> Self::Output<SortBy> {
         walk_sort_by(self, sort_by)
     }
-
-    /// Folds a subquery boundary at [`Expression::Select`] or [`Expression::Exists`].
-    ///
-    /// Returns `subquery` unchanged by default.
-    fn fold_subquery(&mut self, subquery: SelectStatement) -> Self::Output<SelectStatement> {
-        Try::from_output(subquery)
-    }
 }
 
 fn from_control_flow<F, T>(flow: ControlFlow<F::Residual, T>) -> F::Output<T>
@@ -218,10 +324,359 @@ where
     from_control_flow::<F, _>(Box::try_map(boxed, |value| func(folder, value).branch()))
 }
 
+fn try_map_option<F, T>(
+    folder: &mut F,
+    option: Option<T>,
+    func: impl FnOnce(&mut F, T) -> F::Output<T>,
+) -> F::Output<Option<T>>
+where
+    F: Fold + ?Sized,
+{
+    Try::from_output(match option {
+        Some(value) => Some(func(folder, value)?),
+        None => None,
+    })
+}
+
+fn try_map_vec<F, T>(
+    folder: &mut F,
+    values: Vec<T>,
+    mut func: impl FnMut(&mut F, T) -> F::Output<T>,
+) -> F::Output<Vec<T>>
+where
+    F: Fold + ?Sized,
+{
+    let mut mapped = Vec::with_capacity(values.len());
+
+    for value in values {
+        mapped.push(func(folder, value)?);
+    }
+
+    Try::from_output(mapped)
+}
+
+fn try_map_non_empty<F, T>(
+    folder: &mut F,
+    values: NonEmptyVec<T>,
+    mut func: impl FnMut(&mut F, T) -> F::Output<T>,
+) -> F::Output<NonEmptyVec<T>>
+where
+    F: Fold + ?Sized,
+{
+    let (first, rest) = values.into_first_and_rest();
+    let mut mapped = NonEmptyVec::from(func(folder, first)?);
+
+    for value in rest {
+        mapped.push(func(folder, value)?);
+    }
+
+    Try::from_output(mapped)
+}
+
+/// Folds the inner query of `statement` using `folder`.
+pub fn walk_statement<F>(folder: &mut F, statement: Statement) -> F::Output<Statement>
+where
+    F: Fold + ?Sized,
+{
+    Try::from_output(match statement {
+        Statement::Select(select) => Statement::Select(folder.fold_select_statement(select)?),
+    })
+}
+
+/// Folds the `WITH`, [`SelectClause`], and `ORDER BY` clauses of `select` using `folder`.
+pub fn walk_select_statement<F>(
+    folder: &mut F,
+    SelectStatement {
+        with,
+        select_clause,
+        order_by,
+        limit,
+        offset,
+    }: SelectStatement,
+) -> F::Output<SelectStatement>
+where
+    F: Fold + ?Sized,
+{
+    let with = try_map_option(folder, with, Fold::fold_with_clause)?;
+    let select_clause = folder.fold_select_clause(select_clause)?;
+    let order_by = try_map_option(folder, order_by, Fold::fold_order_by_clause)?;
+
+    Try::from_output(SelectStatement {
+        with,
+        select_clause,
+        order_by,
+        limit,
+        offset,
+    })
+}
+
+/// Folds each [`CommonTableExpression`] of `with_clause` in order using `folder`.
+pub fn walk_with_clause<F>(
+    folder: &mut F,
+    WithClause {
+        recursive,
+        common_table_expressions,
+    }: WithClause,
+) -> F::Output<WithClause>
+where
+    F: Fold + ?Sized,
+{
+    let common_table_expressions = try_map_non_empty(
+        folder,
+        common_table_expressions,
+        Fold::fold_common_table_expression,
+    )?;
+
+    Try::from_output(WithClause {
+        recursive,
+        common_table_expressions,
+    })
+}
+
+/// Folds the name, optional columns, and query body of `common_table_expression` using `folder`.
+pub fn walk_common_table_expression<F>(
+    folder: &mut F,
+    CommonTableExpression {
+        name,
+        columns,
+        statement,
+        materialization,
+    }: CommonTableExpression,
+) -> F::Output<CommonTableExpression>
+where
+    F: Fold + ?Sized,
+{
+    let name = folder.fold_table_name(name)?;
+    let columns = try_map_option(folder, columns, |folder, columns| {
+        try_map_non_empty(folder, columns, Fold::fold_column_name)
+    })?;
+    let statement = folder.fold_statement(statement)?;
+
+    Try::from_output(CommonTableExpression {
+        name,
+        columns,
+        statement,
+        materialization,
+    })
+}
+
+/// Folds the branches of `select_clause` left to right using `folder`.
+pub fn walk_select_clause<F>(folder: &mut F, select_clause: SelectClause) -> F::Output<SelectClause>
+where
+    F: Fold + ?Sized,
+{
+    Try::from_output(match select_clause {
+        SelectClause::Simple(select) => {
+            SelectClause::Simple(try_map_box(folder, select, Fold::fold_simple_select)?)
+        }
+        SelectClause::SetOperation {
+            left,
+            operator,
+            quantifier,
+            right,
+        } => SelectClause::SetOperation {
+            left: try_map_box(folder, left, Fold::fold_select_clause)?,
+            operator,
+            quantifier,
+            right: try_map_box(folder, right, Fold::fold_select_clause)?,
+        },
+    })
+}
+
+/// Folds the clauses of `select` in SQL render order using `folder`.
+pub fn walk_simple_select<F>(
+    folder: &mut F,
+    SimpleSelect {
+        quantifier,
+        selects,
+        from,
+        where_clause,
+        group_by,
+        having,
+    }: SimpleSelect,
+) -> F::Output<SimpleSelect>
+where
+    F: Fold + ?Sized,
+{
+    let quantifier = try_map_option(folder, quantifier, Fold::fold_select_quantifier)?;
+    let selects = try_map_vec(folder, selects, Fold::fold_select_expression)?;
+    let from = try_map_option(folder, from, Fold::fold_from_item)?;
+    let where_clause = try_map_option(folder, where_clause, Fold::fold_expression)?;
+    let group_by = try_map_option(folder, group_by, Fold::fold_group_by_clause)?;
+    let having = try_map_option(folder, having, Fold::fold_expression)?;
+
+    Try::from_output(SimpleSelect {
+        quantifier,
+        selects,
+        from,
+        where_clause,
+        group_by,
+        having,
+    })
+}
+
+/// Folds the `DISTINCT ON` expressions of `quantifier` using `folder`.
+pub fn walk_select_quantifier<F>(
+    folder: &mut F,
+    quantifier: SelectQuantifier,
+) -> F::Output<SelectQuantifier>
+where
+    F: Fold + ?Sized,
+{
+    Try::from_output(match quantifier {
+        SelectQuantifier::All => SelectQuantifier::All,
+        SelectQuantifier::Distinct => SelectQuantifier::Distinct,
+        SelectQuantifier::DistinctOn(expressions) => SelectQuantifier::DistinctOn(
+            try_map_non_empty(folder, expressions, Fold::fold_expression)?,
+        ),
+    })
+}
+
+/// Folds the expression, alias, or wildcard qualifier of `select_expression` using `folder`.
+pub fn walk_select_expression<F>(
+    folder: &mut F,
+    select_expression: SelectExpression,
+) -> F::Output<SelectExpression>
+where
+    F: Fold + ?Sized,
+{
+    Try::from_output(match select_expression {
+        SelectExpression::Expression {
+            expression,
+            output_name,
+        } => SelectExpression::Expression {
+            expression: folder.fold_expression(expression)?,
+            output_name: try_map_option(folder, output_name, Fold::fold_identifier)?,
+        },
+        SelectExpression::Asterisk(table) => {
+            SelectExpression::Asterisk(try_map_option(folder, table, Fold::fold_table_reference)?)
+        }
+    })
+}
+
+/// Folds the sources, joins, conditions, and aliases of `from_item` using `folder`.
+pub fn walk_from_item<'id, F>(folder: &mut F, from_item: FromItem<'id>) -> F::Output<FromItem<'id>>
+where
+    F: Fold + ?Sized,
+{
+    Try::from_output(match from_item {
+        FromItem::Table {
+            only,
+            table,
+            alias,
+            column_aliases,
+            tablesample,
+        } => FromItem::Table {
+            only,
+            table: folder.fold_table_reference(table)?,
+            alias: try_map_option(folder, alias, Fold::fold_table_name)?,
+            column_aliases: try_map_vec(folder, column_aliases, Fold::fold_column_name)?,
+            tablesample,
+        },
+        FromItem::Subquery {
+            lateral,
+            statement,
+            alias,
+            column_aliases,
+        } => FromItem::Subquery {
+            lateral,
+            statement: try_map_box(folder, statement, Fold::fold_select_statement)?,
+            alias: try_map_option(folder, alias, Fold::fold_table_name)?,
+            column_aliases: try_map_vec(folder, column_aliases, Fold::fold_column_name)?,
+        },
+        FromItem::Function {
+            lateral,
+            function,
+            with_ordinality,
+            alias,
+            column_aliases,
+        } => FromItem::Function {
+            lateral,
+            function: folder.fold_function(function)?,
+            with_ordinality,
+            alias: try_map_option(folder, alias, Fold::fold_table_name)?,
+            column_aliases: try_map_vec(folder, column_aliases, Fold::fold_column_name)?,
+        },
+        FromItem::JoinOn {
+            left,
+            join_type,
+            right,
+            condition,
+        } => FromItem::JoinOn {
+            left: try_map_box(folder, left, Fold::fold_from_item)?,
+            join_type,
+            right: try_map_box(folder, right, Fold::fold_from_item)?,
+            condition: try_map_vec(folder, condition, Fold::fold_expression)?,
+        },
+        FromItem::JoinUsing {
+            left,
+            join_type,
+            right,
+            columns,
+            alias,
+        } => FromItem::JoinUsing {
+            left: try_map_box(folder, left, Fold::fold_from_item)?,
+            join_type,
+            right: try_map_box(folder, right, Fold::fold_from_item)?,
+            columns: try_map_vec(folder, columns, Fold::fold_column_name)?,
+            alias: try_map_option(folder, alias, Fold::fold_table_name)?,
+        },
+        FromItem::CrossJoin { left, right } => FromItem::CrossJoin {
+            left: try_map_box(folder, left, Fold::fold_from_item)?,
+            right: try_map_box(folder, right, Fold::fold_from_item)?,
+        },
+        FromItem::NaturalJoin {
+            left,
+            join_type,
+            right,
+        } => FromItem::NaturalJoin {
+            left: try_map_box(folder, left, Fold::fold_from_item)?,
+            join_type,
+            right: try_map_box(folder, right, Fold::fold_from_item)?,
+        },
+    })
+}
+
+/// Folds each [`GroupingElement`] of `group_by` in order using `folder`.
+pub fn walk_group_by_clause<F>(
+    folder: &mut F,
+    GroupByClause {
+        quantifier,
+        grouping_elements,
+    }: GroupByClause,
+) -> F::Output<GroupByClause>
+where
+    F: Fold + ?Sized,
+{
+    let grouping_elements =
+        try_map_non_empty(folder, grouping_elements, Fold::fold_grouping_element)?;
+
+    Try::from_output(GroupByClause {
+        quantifier,
+        grouping_elements,
+    })
+}
+
+/// Folds the grouped expressions of `grouping_element` using `folder`.
+pub fn walk_grouping_element<F>(
+    folder: &mut F,
+    grouping_element: GroupingElement,
+) -> F::Output<GroupingElement>
+where
+    F: Fold + ?Sized,
+{
+    Try::from_output(match grouping_element {
+        GroupingElement::Empty => GroupingElement::Empty,
+        GroupingElement::Expressions(expressions) => GroupingElement::Expressions(
+            try_map_non_empty(folder, expressions, Fold::fold_expression)?,
+        ),
+    })
+}
+
 /// Folds the direct children of `expression` using `folder` and reassembles the node.
 ///
-/// Subqueries inside [`Expression::Select`] and [`Expression::Exists`] route to
-/// [`Fold::fold_subquery`], which preserves the subquery boundary unless overridden.
+/// Subqueries inside [`Expression::Select`] and [`Expression::Exists`] enter
+/// [`Fold::fold_select_statement`].
 pub fn walk_expression<F>(folder: &mut F, expression: Expression) -> F::Output<Expression>
 where
     F: Fold + ?Sized,
@@ -247,7 +702,7 @@ where
         ),
         Expression::FieldAccess { expr, field } => Expression::FieldAccess {
             expr: try_map_box(folder, expr, Fold::fold_expression)?,
-            field,
+            field: folder.fold_column_name(field)?,
         },
         Expression::ArrayElement { expr, index } => Expression::ArrayElement {
             expr: try_map_box(folder, expr, Fold::fold_expression)?,
@@ -260,10 +715,10 @@ where
         },
         Expression::Row(expressions) => Expression::Row(fold_expression_vec(folder, expressions)?),
         Expression::Select(subquery) => {
-            Expression::Select(try_map_box(folder, subquery, Fold::fold_subquery)?)
+            Expression::Select(try_map_box(folder, subquery, Fold::fold_select_statement)?)
         }
         Expression::Exists(subquery) => {
-            Expression::Exists(try_map_box(folder, subquery, Fold::fold_subquery)?)
+            Expression::Exists(try_map_box(folder, subquery, Fold::fold_select_statement)?)
         }
         Expression::CaseWhen {
             conditions,
@@ -540,13 +995,7 @@ fn fold_expression_vec<F>(
 where
     F: Fold + ?Sized,
 {
-    let mut mapped = Vec::with_capacity(expressions.len());
-
-    for expression in expressions {
-        mapped.push(folder.fold_expression(expression)?);
-    }
-
-    Try::from_output(mapped)
+    try_map_vec(folder, expressions, Fold::fold_expression)
 }
 
 /// Folds the left and right operands of `binary` using `folder`.
@@ -600,24 +1049,10 @@ pub fn walk_window_definition<F>(
 where
     F: Fold + ?Sized,
 {
-    let partition_by = match partition_by {
-        Some(partitions) => {
-            let (first, rest) = partitions.into_first_and_rest();
-            let mut mapped = NonEmptyVec::from(folder.fold_expression(first)?);
-
-            for expression in rest {
-                mapped.push(folder.fold_expression(expression)?);
-            }
-
-            Some(mapped)
-        }
-        None => None,
-    };
-
-    let order_by = match order_by {
-        Some(clause) => Some(folder.fold_order_by_clause(clause)?),
-        None => None,
-    };
+    let partition_by = try_map_option(folder, partition_by, |folder, partitions| {
+        try_map_non_empty(folder, partitions, Fold::fold_expression)
+    })?;
+    let order_by = try_map_option(folder, order_by, Fold::fold_order_by_clause)?;
 
     Try::from_output(WindowDefinition {
         partition_by,
@@ -633,14 +1068,9 @@ pub fn walk_order_by_clause<F>(
 where
     F: Fold + ?Sized,
 {
-    let (first, rest) = sort_by.into_first_and_rest();
-    let mut mapped = NonEmptyVec::from(folder.fold_sort_by(first)?);
+    let sort_by = try_map_non_empty(folder, sort_by, Fold::fold_sort_by)?;
 
-    for entry in rest {
-        mapped.push(folder.fold_sort_by(entry)?);
-    }
-
-    Try::from_output(OrderByClause { sort_by: mapped })
+    Try::from_output(OrderByClause { sort_by })
 }
 
 /// Folds the key expression of `sort_by` using `folder`.

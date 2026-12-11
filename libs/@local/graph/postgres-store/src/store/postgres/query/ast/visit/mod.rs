@@ -7,9 +7,9 @@
 //! - [`Visitor`] inspects AST nodes by shared reference without allocating or cloning.
 //! - [`VisitorMut`] rewrites AST nodes in place by mutable reference.
 //!
-//! For structural rewrites that consume an [`Expression`] by value and assemble replacement nodes,
-//! see [`Fold`]. You should prefer [`Visitor`] over [`VisitorMut`] over [`Fold`] where possible due
-//! to performance implications.
+//! For structural rewrites that consume a statement or an [`Expression`] by value and assemble
+//! replacement nodes, see [`Fold`]. You should prefer [`Visitor`] over [`VisitorMut`] over [`Fold`]
+//! where possible due to performance implications.
 //!
 //! Each `visit_*` method delegates to its companion `walk_*` helper by default, visiting children
 //! in the exact left-to-right order and short-circuiting through [`Try`] as soon as a step returns
