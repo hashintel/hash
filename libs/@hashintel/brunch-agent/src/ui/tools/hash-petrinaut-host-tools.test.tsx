@@ -13,6 +13,7 @@ import {
   createJsonDocHandle,
   createPetrinaut,
   type PetrinautExperimentResult,
+  petrinautExperimentRequestSchema,
   type SDCPN,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
@@ -488,6 +489,32 @@ test("petrinaut_layout_auto lays the net out at once", async () => {
   expect(result?.output).toMatchObject({ applied: true });
 });
 
+/** `servedNet` with a scenario and a metric of the given code. */
+const measuredNet = (metricCode: string): SDCPN => ({
+  ...servedNet,
+  scenarios: [
+    {
+      id: "scenario-1",
+      name: "Base",
+      scenarioParameters: [],
+      parameterOverrides: {},
+      initialState: { type: "per_place", content: { queue: "3" } },
+    },
+  ],
+  metrics: [{ id: "metric-1", name: "Queue length", code: metricCode }],
+});
+const experimentRequest = {
+  name: "Queue study",
+  scenarioId: "scenario-1",
+  scenarioParameterValues: {},
+  runCount: 2,
+  seed: 1,
+  dt: 0.1,
+  maxTime: 10,
+  metricIds: ["metric-1"],
+  execution: { mode: "simulate" },
+};
+
 test("petrinaut_create_experiment runs the experiment through the editor and settles with its result", async () => {
   const experimentResult: PetrinautExperimentResult = {
     status: "complete",
@@ -497,31 +524,52 @@ test("petrinaut_create_experiment runs the experiment through the editor and set
     metrics: [],
   };
   const runExperiment = vi.fn(async () => experimentResult);
-  const request = {
-    name: "Queue study",
-    scenarioId: "scenario-1",
-    scenarioParameterValues: {},
-    runCount: 2,
-    seed: 1,
-    dt: 0.1,
-    maxTime: 10,
-    metricIds: ["metric-1"],
-    execution: { mode: "simulate" },
-  };
   const { result, before, revision, failure } = await (
     await runIssuedCall(
       "petrinaut_create_experiment",
-      { editor_id: hashProcessEditorId, ...request },
-      { editor: { runExperiment } },
+      { editor_id: hashProcessEditorId, ...experimentRequest },
+      {
+        initial: measuredNet("return state.places.Queue.count;"),
+        editor: { runExperiment },
+      },
     )
   ).outcome();
   expect(failure).toBeUndefined();
   expect(runExperiment).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Queue study", runCount: 2 }),
+    petrinautExperimentRequestSchema.parse(experimentRequest),
     expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
   );
   expect(result?.output).toEqual(experimentResult);
   expect(revision).toBe(before);
+});
+
+test("petrinaut_create_experiment starts nothing when a metric doesn't compile and settles with the errors", async () => {
+  const runExperiment = vi.fn<() => Promise<PetrinautExperimentResult>>(
+    async () => {
+      throw new Error("The experiment should not run.");
+    },
+  );
+  const { result, failure } = await (
+    await runIssuedCall(
+      "petrinaut_create_experiment",
+      { editor_id: hashProcessEditorId, ...experimentRequest },
+      {
+        initial: measuredNet("return state.places.Queue.count +;"),
+        editor: { runExperiment },
+      },
+    )
+  ).outcome();
+  expect(failure).toBeUndefined();
+  expect(runExperiment).not.toHaveBeenCalled();
+  expect(result?.output).toEqual({
+    status: "error",
+    experimentId: null,
+    name: "Queue study",
+    message:
+      'The experiment did not start because its code does not compile:\nMetric "Queue length" did not compile: Expression expected.',
+    runsCompleted: 0,
+    metrics: [],
+  });
 });
 
 test("the revision chain survives a reload through a settled HASH Petrinaut change in history", async () => {
