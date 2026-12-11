@@ -47,7 +47,7 @@ const interruptionStyle = css({
   alignItems: "center",
   justifyContent: "space-between",
   gap: "2",
-  minHeight: "[32px]",
+  minHeight: "[26px]",
   paddingX: "2",
 });
 
@@ -70,7 +70,7 @@ const speakerControlsStyle = css({
 const volumeTextStyle = css({
   minWidth: "[34px]",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
   textAlign: "right",
 });
@@ -170,7 +170,7 @@ export const AudioPopover = ({
                 {hasSpeakerControls && (
                   <span
                     className={css({
-                      fontSize: "xs",
+                      textStyle: "xs",
                       color: "neutral.s90",
                       padding: "[0 8px 4px]",
                     })}

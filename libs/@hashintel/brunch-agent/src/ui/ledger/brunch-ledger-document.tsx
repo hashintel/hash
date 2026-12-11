@@ -25,12 +25,12 @@ const documentStyle = css({
   overflowWrap: "anywhere",
   "& :is(h1, h2, h3)": {
     fontWeight: "semibold",
-    lineHeight: "[1.3]",
     marginTop: "6",
     marginBottom: "3",
   },
-  "& h1": { fontSize: "xl", marginTop: "0" },
-  "& h2": { fontSize: "lg" },
+  "& h1": { textStyle: "xl", marginTop: "0" },
+  "& h2": { textStyle: "lg" },
+  "& h3": { textStyle: "sm" },
   "& ul": { listStyleType: "disc", paddingLeft: "5", marginBottom: "3" },
   "& ul ul": { marginBottom: "0" },
   // While a selection is traced, records outside the trace recede, but only
@@ -57,7 +57,7 @@ const recordStyle = css({
     borderRadius: "sm",
     backgroundColor: "green.s20",
     color: "green.s110",
-    fontSize: "[10px]",
+    fontSize: "xxs",
     fontStyle: "normal",
     fontWeight: "semibold",
     letterSpacing: "[0.02em]",
@@ -87,7 +87,7 @@ const reflectionStyle = css({ color: "neutral.s100", fontStyle: "italic" });
 
 const notInVersionStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   borderWidth: "thin",
   borderColor: "neutral.s40",
   borderRadius: "sm",
@@ -101,7 +101,7 @@ const openMarkStyle = css({
   borderRadius: "full",
   backgroundColor: "yellow.s40",
   color: "neutral.s120",
-  fontSize: "[11px]",
+  fontSize: "xxs",
   fontWeight: "medium",
   lineHeight: "[1.5]",
   cursor: "default",
@@ -425,7 +425,7 @@ const ReflectionItem = ({
         <>
           {" "}
           <Button
-            size="xs"
+            size="xxs"
             variant="ghost"
             onClick={() => onSelectNetElements(items)}
           >

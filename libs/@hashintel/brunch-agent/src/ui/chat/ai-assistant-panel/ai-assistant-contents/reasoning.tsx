@@ -33,7 +33,7 @@ const reasoningHeaderStyle = css({
   padding: "[2px 6px 2px 2px]",
   borderRadius: "md",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   _hover: { color: "neutral.s90", backgroundColor: "neutral.a20" },
   _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
   "&[data-state=closed] svg[data-chevron]": { transform: "[rotate(90deg)]" },
