@@ -1301,6 +1301,8 @@ export type ExternalInputRequest<
   resolvedAt?: string;
   /** The user that responded to the request (or the user whose device responded to the request) */
   resolvedBy?: ActorEntityUuid;
+  /** When and why the run stopped waiting for an answer, if it did without getting one. */
+  closed?: Pick<ClosedInputRequest, "reason" | "closedAt">;
   /** The time at which the request was made */
   raisedAt: string;
 };
