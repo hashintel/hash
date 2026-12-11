@@ -773,6 +773,35 @@ pub(crate) fn missing_struct_field<'heap>(
     diagnostic
 }
 
+/// Creates a diagnostic for when a struct has a field its supertype does not name.
+///
+/// A struct is closed in width, and a subtype names exactly the fields of its supertype.
+pub(crate) fn unexpected_struct_field<'heap>(
+    subtype: Type<'heap, StructType<'heap>>,
+    supertype: Type<'heap, StructType<'heap>>,
+    field_name: Symbol<'heap>,
+) -> TypeCheckDiagnostic {
+    let mut diagnostic = Diagnostic::new(
+        TypeCheckDiagnosticCategory::StructFieldMismatch,
+        Severity::Error,
+    )
+    .primary(Label::new(
+        subtype.span,
+        format!("unexpected field `{field_name}`"),
+    ));
+
+    diagnostic.labels.push(Label::new(
+        supertype.span,
+        format!("this type has no field `{field_name}`"),
+    ));
+
+    diagnostic.add_message(Message::help(format!(
+        "remove field `{field_name}` from the struct"
+    )));
+
+    diagnostic
+}
+
 pub(crate) fn unconstrained_type_variable_floating() -> TypeCheckDiagnostic {
     let mut diagnostic = Diagnostic::new(
         TypeCheckDiagnosticCategory::UnconstrainedTypeVariable,

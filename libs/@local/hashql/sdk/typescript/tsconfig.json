@@ -7,10 +7,18 @@
     "moduleResolution": "NodeNext",
     "types": [],
     "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
     "erasableSyntaxOnly": true,
     "declaration": true,
     "isolatedDeclarations": false,
     "noEmit": true
   },
-  "include": ["src", "benches", "tests", "oxlint.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "benches",
+    "scripts",
+    "tests",
+    "oxlint.config.ts",
+    "vitest.config.ts"
+  ]
 }

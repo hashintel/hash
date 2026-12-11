@@ -1,0 +1,34 @@
+// Filter on every optional field of `edition.provided.origin` being unequal to `Some("")`. Option
+// equality is not placed in Postgres. The interpreter evaluates each comparison, and every entity
+// matches. Each row carries those fields, read one by one rather than as the origin: `None` where
+// the store omits the key, and the seeded values for the organization.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["&&",
+        ["&&",
+          ["&&",
+            ["&&",
+              ["&&",
+                ["&&",
+                  ["&&",
+                    ["!=", "vertex.metadata.provenance.edition.provided.origin.id", ["Some", { "#literal": "" }]],
+                    ["!=", "vertex.metadata.provenance.edition.provided.origin.version", ["Some", { "#literal": "" }]]
+                  ],
+                  ["!=", "vertex.metadata.provenance.edition.provided.origin.semantic_version", ["Some", { "#literal": "" }]]
+                ],
+                ["!=", "vertex.metadata.provenance.edition.provided.origin.environment", ["Some", { "#literal": "" }]]
+              ],
+              ["!=", "vertex.metadata.provenance.edition.provided.origin.device_id", ["Some", { "#literal": "" }]]
+            ],
+            ["!=", "vertex.metadata.provenance.edition.provided.origin.session_id", ["Some", { "#literal": "" }]]
+          ],
+          ["!=", "vertex.metadata.provenance.edition.provided.origin.api_key_public_id", ["Some", { "#literal": "" }]]
+        ],
+        ["!=", "vertex.metadata.provenance.edition.provided.origin.user_agent", ["Some", { "#literal": "" }]]
+      ]
+    ]
+  ]
+]

@@ -12,6 +12,8 @@ use core::{
     ops::ControlFlow,
 };
 
+use hash_graph_store::filter::PathToken;
+
 pub use self::{
     binary::{BinaryExpression, BinaryOperator},
     constant::Constant,
@@ -20,7 +22,7 @@ pub use self::{
     variadic::{VariadicExpression, VariadicOperator},
     window::WindowDefinition,
 };
-use super::{ColumnName, ColumnReference};
+use super::{ColumnName, ColumnReference, TableReference};
 use crate::store::postgres::query::{SelectStatement, Transpile, postgres_type::PostgresType};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -119,6 +121,43 @@ pub enum Expression {
 
 /// Convenience constructors for condition variants to avoid `Box::new()` boilerplate.
 impl Expression {
+    /// References the column `name` of the table that `correlation` names.
+    ///
+    /// Transpiles to `<correlation>.<name>`.
+    #[must_use]
+    pub fn column(
+        correlation: TableReference<'static>,
+        name: impl Into<ColumnName<'static>>,
+    ) -> Self {
+        Self::ColumnReference(ColumnReference {
+            correlation: Some(correlation),
+            name: name.into(),
+        })
+    }
+
+    /// Selects the result of the first condition that holds.
+    ///
+    /// Transpiles to `CASE WHEN <condition> THEN <result> ... ELSE <else_result> END`. Without an
+    /// `else_result`, the expression is `NULL` when no condition holds.
+    #[must_use]
+    pub fn case_when(
+        conditions: impl IntoIterator<Item = (Self, Self)>,
+        else_result: Option<Self>,
+    ) -> Self {
+        Self::CaseWhen {
+            conditions: conditions.into_iter().collect(),
+            else_result: else_result.map(Box::new),
+        }
+    }
+
+    /// Builds a `jsonb` object from pairs of a key and its value.
+    ///
+    /// Transpiles to `jsonb_build_object(<key>, <value>, ...)`.
+    #[must_use]
+    pub fn json_build_object(pairs: impl IntoIterator<Item = (Self, Self)>) -> Self {
+        Self::Function(Function::JsonBuildObject(pairs.into_iter().collect()))
+    }
+
     #[must_use]
     pub const fn all(conditions: Vec<Self>) -> Self {
         Self::Variadic(VariadicExpression {
@@ -399,6 +438,22 @@ impl Expression {
         })
     }
 
+    /// Reads a field or an array element of a JSON value, keeping the `jsonb` type.
+    ///
+    /// Transpiles to `<expr>->'<field>'` or `<expr>-><index>`.
+    #[must_use]
+    pub fn json_extract(self, key: impl Into<PathToken<'static>>) -> Self {
+        Self::Function(Function::JsonExtract(Box::new(self), key.into()))
+    }
+
+    /// Reads a field or an array element of a JSON value as text.
+    ///
+    /// Transpiles to `<expr>->>'<field>'` or `<expr>->><index>`.
+    #[must_use]
+    pub fn json_extract_as_text(self, key: impl Into<PathToken<'static>>) -> Self {
+        Self::Function(Function::JsonExtractAsText(Box::new(self), key.into()))
+    }
+
     #[must_use]
     pub fn json_delete(self, rhs: impl Into<Self>) -> Self {
         Self::Binary(BinaryExpression {
@@ -468,6 +523,14 @@ impl Expression {
     #[must_use]
     pub fn json_scalar(self) -> Self {
         Self::Function(Function::JsonScalar(Box::new(self)))
+    }
+
+    /// Reads a timestamp as milliseconds since the Unix epoch.
+    ///
+    /// Transpiles to `(extract(epoch from <expr>) * 1000)::int8`.
+    #[must_use]
+    pub fn extract_epoch_ms(self) -> Self {
+        Self::Function(Function::ExtractEpochMs(Box::new(self)))
     }
 
     #[must_use]
@@ -542,12 +605,8 @@ impl Expression {
                 for partition in window.partition_by.iter().flatten() {
                     visitor(partition)?;
                 }
-                for sort_by in window
-                    .order_by
-                    .iter()
-                    .flat_map(|order_by| order_by.sort_by.iter())
-                {
-                    visitor(&sort_by.expression)?;
+                if let Some(order_by) = &window.order_by {
+                    order_by.for_each_child(visitor)?;
                 }
                 ControlFlow::Continue(())
             }
@@ -615,12 +674,8 @@ impl Expression {
                 for partition in window.partition_by.iter_mut().flat_map(|list| &mut **list) {
                     visitor(partition)?;
                 }
-                for sort_by in window
-                    .order_by
-                    .iter_mut()
-                    .flat_map(|order_by| &mut *order_by.sort_by)
-                {
-                    visitor(&mut sort_by.expression)?;
+                if let Some(order_by) = &mut window.order_by {
+                    order_by.for_each_child_mut(visitor)?;
                 }
                 ControlFlow::Continue(())
             }
@@ -1062,6 +1117,15 @@ mod tests {
             })
             .transpile_to_string(),
             "regexp_replace($1, $2, $3)"
+        );
+        assert_eq!(
+            Expression::from(Function::StringToArray(
+                Box::new(Expression::Parameter(1)),
+                Box::new(Expression::Parameter(2)),
+            ))
+            .array_element(3)
+            .transpile_to_string(),
+            "(string_to_array($1, $2))[3]"
         );
     }
 

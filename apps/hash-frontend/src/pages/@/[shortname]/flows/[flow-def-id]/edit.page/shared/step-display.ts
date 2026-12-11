@@ -101,8 +101,8 @@ const forEachListing = {
 } as const satisfies ForEachListing;
 
 /**
- * In the order each group lists them. Ask a person (FE-1987) and Send email (FE-1832) can be added once they have a
- * definition. Wait (FE-2012) and the definitions kept from before the editor aren't listed.
+ * In the order each group lists them. Ask a person (FE-1987) can be added once it has a definition. Wait (FE-2012) and
+ * the definitions kept from before the editor aren't listed.
  */
 const listedActions: ListedAction[] = [
   {
@@ -113,9 +113,9 @@ const listedActions: ListedAction[] = [
     icon: "user",
   },
   {
-    upcomingId: "sendEmail",
+    actionDefinitionId: "sendEmail",
     label: "Send email",
-    description: "Send an email to people",
+    description: "Send a plain-text email to one address",
     groupId: "messages",
     icon: "at",
   },

@@ -5,7 +5,7 @@
  *
  * {@link JExpr} builds and checks syntax trees, then encodes them as J-Expr JSON. {@link Program.TypeExpression} annotates type syntax with trusted semantic descriptors from {@link Type}, retaining construction failures from {@link Program.ProgramError}. The HashQL compiler owns name resolution and type checking.
  *
- * {@link Client} is the connection to the HashQL endpoint of a Graph API. {@link Client.run} sends a program there with the values of its inputs, and the Graph API compiles and evaluates it. A run that fails does so with a {@link ClientError.ClientError}. {@link Diagnostic} types the issues the Graph API reports for a program, whether or not they failed it.
+ * {@link Client} is the connection to the HashQL endpoint of a Graph API. {@link Client.run} sends a program there with the values of its inputs, and the Graph API compiles and evaluates it. A run succeeds with the value the program evaluates to, as the JavaScript value {@link Value.Value} types from the type of the program. A run that fails does so with a {@link ClientError.ClientError}. {@link Diagnostic} types the issues the Graph API reports for a program, whether or not they failed it.
  *
  * @since 0.1.0
  * @module
@@ -16,3 +16,4 @@ export * as Diagnostic from "./Diagnostic.js";
 export * as JExpr from "./JExpr/index.js";
 export * as Program from "./Program/index.js";
 export type * as Type from "./Type.js";
+export * as Value from "./Value.js";

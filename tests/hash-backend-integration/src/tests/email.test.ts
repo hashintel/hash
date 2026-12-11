@@ -1,8 +1,8 @@
 import "./load-test-env";
 import { it } from "vitest";
 
-import { AwsSesEmailTransporter } from "@apps/hash-api/src/email/transporters";
 import { getAwsRegion } from "@local/hash-backend-utils/aws-config";
+import { AwsSesEmailTransporter } from "@local/hash-backend-utils/email";
 import { getRequiredEnv } from "@local/hash-backend-utils/environment";
 
 it("can send an email", async ({ skip }) => {

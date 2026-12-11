@@ -120,12 +120,22 @@ const problem = (status: number, title: string, extension = {}): Response =>
     { status, headers: { "content-type": "application/problem+json" } },
   );
 
-const value = {
+/** The value of {@link query} as the endpoint sends it. */
+const sentValue = {
   Tuple: [{ Integer: { value: 18, width: 128 } }, { Number: 1.5 }],
 };
 
+/** What a run makes of {@link sentValue}. */
+const value = [18n, 1.5];
+
 const output = (): Response =>
-  Response.json({ value, advisories: [], elapsed: 1 });
+  Response.json({ value: sentValue, advisories: [], elapsed: 1 });
+
+/** An answer with the text the endpoint sends, which `Response.json` cannot write for an integer past 2^53. */
+const answer = (text: string): Response =>
+  new Response(`{"value":${text},"advisories":[]}`, {
+    headers: { "content-type": "application/json" },
+  });
 
 const baseUrl = "http://localhost:4000";
 
@@ -139,7 +149,7 @@ const answering = (respond: () => Response): Client.Client.Shape =>
 
 const reason = (
   client: Client.Client.Shape,
-): Effect.Effect<ClientError["reason"], Client.Output> =>
+): Effect.Effect<ClientError["reason"], Client.Output.Any> =>
   Effect.map(
     Effect.flip(Client.runWith(client)(query, values)),
     (failure) => failure.reason,
@@ -176,7 +186,7 @@ describe("run", () => {
           request?.body._tag === "Uint8Array" ? request.body.body : undefined,
         ),
       ).toBe(
-        '{"inputs":{"count":{"#literal":18446744073709551616},"ratio":{"#literal":1.0}},"query":{"#tuple":[["::kernel::special_form::input","count","::kernel::type::Integer"],["::kernel::special_form::input","ratio","::kernel::type::Number"]]}}',
+        '{"inputs":{"count":{"#literal":18446744073709551616},"ratio":{"#literal":1.0}},"query":{"#tuple":[["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],["::kernel::special_form::input","`ratio`","::`kernel`::`type`::`Number`"]]}}',
       );
     }),
   );
@@ -229,7 +239,7 @@ describe("run", () => {
 
       const client = answering(() =>
         Response.json({
-          value,
+          value: sentValue,
           advisories: [{ ...sent, title: "Unused input", severity: warning }],
         }),
       );
@@ -253,6 +263,41 @@ describe("run", () => {
       );
 
       expect(result.value).toStrictEqual(value);
+    }),
+  );
+
+  it.effect(
+    "exact_integers",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+
+      const client = answering(() =>
+        answer(
+          '{"Tuple":[{"Integer":{"value":170141183460469231731687303715884105727,"width":128}},{"Number":9007199254740993}]}',
+        ),
+      );
+      const result = yield* Client.runWith(client)(query, values);
+
+      expect(result.value).toStrictEqual([
+        2n ** 127n - 1n,
+        9_007_199_254_740_992,
+      ]);
+    }),
+  );
+
+  it.effect(
+    "malformed_value",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+
+      const client = answering(() =>
+        Response.json({ value: { Set: [] }, advisories: [] }),
+      );
+
+      expect(yield* reason(client)).toMatchObject({
+        _tag: "Http",
+        cause: { reason: { _tag: "DecodeError" } },
+      });
     }),
   );
 

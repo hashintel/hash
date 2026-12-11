@@ -28,7 +28,7 @@ fn only_vectors_projection_supported() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], vectors: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], vectors: ?;
         @proj encodings = vertex.encodings: ?, vectors_proj = encodings.vectors: ?;
 
         bb0() {
@@ -68,7 +68,7 @@ fn all_args_excluded() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], env_val: Int, result: Bool;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], env_val: Int, result: Bool;
         @proj env_0 = env.0: Int;
 
         bb0() {
@@ -108,7 +108,7 @@ fn non_vectors_entity_projection_rejected() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], archived: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], archived: Bool;
         @proj metadata = vertex.metadata: ?, archived_proj = metadata.archived: Bool;
 
         bb0() {
@@ -147,7 +147,7 @@ fn storage_statements_zero_cost() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], vectors: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], vectors: ?;
         @proj encodings = vertex.encodings: ?, vectors_proj = encodings.vectors: ?;
 
         bb0() {
@@ -190,7 +190,7 @@ fn other_operations_rejected() {
     let def_id = DefId::new(123);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Int, y: Int, sum: Int, neg: Int,
              tup: (Int, Int), param: Int,
              capture: (Int), func: [fn(Int) -> Int], call_result: Int,

@@ -138,6 +138,7 @@ interface Comparand extends $Structural.Grammar {
   >;
   readonly Annotation: readonly [];
   readonly Match: "Identity";
+  readonly Collections: false;
 }
 
 // Matched per host alternative and per field, so an alternative whose struct carries an extra field fails even where it is assignable to the descriptor without it.

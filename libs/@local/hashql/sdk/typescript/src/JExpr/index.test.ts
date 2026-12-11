@@ -62,7 +62,9 @@ describe("compile", () => {
       JExpr.compile(
         JExpr.let({ name: "x", type: integer }, JExpr.literal(1), "x"),
       ),
-    ).toBe('["::kernel::special_form::let","x","Integer",{"#literal":1},"x"]');
+    ).toBe(
+      '["::kernel::special_form::let","x","`Integer`",{"#literal":1},"x"]',
+    );
   });
 
   test("inputs_document", () => {

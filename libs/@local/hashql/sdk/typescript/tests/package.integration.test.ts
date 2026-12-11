@@ -6,6 +6,22 @@ import { JExpr, Program } from "@local/hashql";
 import type { Type } from "@local/hashql";
 
 const { Expression, TypeExpression } = Program;
+const { core } = Program.Namespace.modules(Program.Prelude.builtin);
+
+type Uuid = Type.Opaque<"::core::uuid::Uuid", Type.PrimitiveString>;
+type EntityUuid = Type.Opaque<
+  "::graph::types::knowledge::entity::EntityUuid",
+  Uuid
+>;
+
+/** A type constructor that makes a list of its one argument. */
+interface ListOf extends Type.TypeConstructor {
+  readonly arity: 1;
+  readonly type: this["Target"] extends readonly [infer T extends Type.Any]
+    ? Type.List<T>
+    : never;
+}
+
 const booleanType = TypeExpression.fromType<Type.PrimitiveBoolean>(
   Option.getOrThrow(JExpr.Type.reference("::kernel::type::Boolean")),
 );
@@ -38,13 +54,10 @@ describe("emitted_namespaces", () => {
       typeof Program.Scope.empty
     >();
     expectTypeOf<
-      Program.Module.Module.Items<typeof Program.Prelude.builtin.modules.math>
-    >().toEqualTypeOf<"add">();
+      Program.Module.Module.Items<typeof core.uuid>
+    >().toEqualTypeOf<"Uuid">();
     expectTypeOf<
-      Type.TypeLambda.Apply<
-        Program.Prelude.List,
-        readonly [Type.PrimitiveString]
-      >
+      Type.TypeLambda.Apply<ListOf, readonly [Type.PrimitiveString]>
     >().toEqualTypeOf<Type.List<Type.PrimitiveString>>();
     expect(
       Program.ProgramError.Construction.relativeModulePath("core").reason,
@@ -106,7 +119,7 @@ describe("emitted_package", () => {
       >
     >();
     expect(JExpr.compile(Result.getOrThrow(Expression.toJExpr(selected)))).toBe(
-      '["::kernel::special_form::if",["::kernel::special_form::input","enabled","::kernel::type::Boolean"],["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":0}]',
+      '["::kernel::special_form::if",["::kernel::special_form::input","`enabled`","::`kernel`::`type`::`Boolean`"],["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":0}]',
     );
     expect(
       Expression.toJExpr(
@@ -131,7 +144,7 @@ describe("emitted_package", () => {
     expect(
       JExpr.compile(Result.getOrThrow(Expression.toJExpr(incremented))),
     ).toBe(
-      '["increment",["::kernel::special_form::input","count","::kernel::type::Integer"]]',
+      '["increment",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"]]',
     );
   });
 
@@ -160,21 +173,26 @@ describe("emitted_package", () => {
     }>();
     expect(
       JExpr.compile(Result.getOrThrow(Expression.toJExpr(projected))),
-    ).toBe('["::kernel::special_form::access","payload","name"]');
+    ).toBe('["::kernel::special_form::access","payload","`name`"]');
     expect(receiver.pipe((value) => value)).toBe(receiver);
   });
 
   test.each([
-    "account",
-    "`+`",
-    "`https://example.com/types/entity-type/account/`",
-  ])("identifier %s", (source) => {
+    ["account", "account"],
+    ["`account`", "account"],
+    ["+", "+"],
+    [
+      "`https://example.com/types/entity-type/account/`",
+      "https://example.com/types/entity-type/account/",
+    ],
+  ])("identifier %s", (source, name) => {
     expect.hasAssertions();
     const ident = Result.getOrThrow(
       SchemaParser.decodeResult(JExpr.Ident.Schema)(source),
     );
     expectTypeOf(ident).toEqualTypeOf<JExpr.Ident.Ident>();
-    expect(JExpr.Ident.compile(ident)).toBe(source);
+    expect(ident).toStrictEqual({ value: name });
+    expect(JExpr.Ident.compile(ident)).toBe(`\`${name}\``);
   });
 });
 
@@ -232,7 +250,7 @@ describe("emitted_structural_operators", () => {
       ),
     ).toStrictEqual(Expression.toJExpr(root));
     expect(Result.getOrThrow(Program.compile(query))).toBe(
-      '{"#struct":{"count":["::kernel::special_form::input","count","::kernel::type::Integer"],"selected":["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":0}],["::kernel::special_form::input","enabled","::kernel::type::Boolean",{"#literal":true}]]}}',
+      '{"#struct":{"`count`":["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],"`selected`":["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":0}],["::kernel::special_form::input","`enabled`","::`kernel`::`type`::`Boolean`",{"#literal":true}]]}}',
     );
     expect(selected.pipe(Program.Operators.not)).toSatisfy(
       Expression.isExpression,
@@ -242,7 +260,7 @@ describe("emitted_structural_operators", () => {
     ).toStrictEqual([
       "::kernel::special_form::access",
       Result.getOrThrow(Expression.toJExpr(selected)),
-      "field",
+      "`field`",
     ]);
     const indexed = selected.$indexUnsafe(count);
     expectTypeOf<
@@ -285,10 +303,12 @@ describe("emitted_structural_constructors", () => {
     >();
     expect(Result.getOrThrow(Expression.toJExpr(root))).toMatchObject({
       "#struct": {
-        numbers: { "#type": "::kernel::type::List<::kernel::type::Integer>" },
-        named: {
+        "`numbers`": {
+          "#type": "::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>",
+        },
+        "`named`": {
           "#type":
-            "::kernel::type::Dict<::kernel::type::String, ::kernel::type::Integer>",
+            "::`kernel`::`type`::`Dict`<::`kernel`::`type`::`String`, ::`kernel`::`type`::`Integer`>",
         },
       },
     });
@@ -304,7 +324,7 @@ describe("emitted_structural_constructors", () => {
       readonly count: Type.PrimitiveInteger;
     }>();
     expect(Result.getOrThrow(Program.compile(Program.program(row)))).toBe(
-      '["::kernel::special_form::input","row",{"#struct":{"count":"::kernel::type::Integer"}},{"#struct":{"count":["::kernel::special_form::input","count","::kernel::type::Integer"]}}]',
+      '["::kernel::special_form::input","`row`",{"#struct":{"`count`":"::`kernel`::`type`::`Integer`"}},{"#struct":{"`count`":["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"]}}]',
     );
   });
 });
@@ -312,21 +332,19 @@ describe("emitted_structural_constructors", () => {
 describe("emitted_modules", () => {
   test("joined_names_and_relocation", () => {
     expect.hasAssertions();
-    const { Module, Namespace, Prelude, Scope } = Program;
-    const { uuid } = Prelude.builtin.modules;
+    const { Module, Namespace, Scope } = Program;
+    const { uuid } = core;
     const first = Scope.merge(Scope.empty, uuid);
     const piped = pipe(Scope.empty, Scope.merge(uuid));
     expectTypeOf(piped).toEqualTypeOf<typeof first>();
     const joined = Namespace.flatten(piped).Uuid;
     const id = joined("id");
     expectTypeOf(id).toEqualTypeOf<
-      Program.Expression.Expression<Program.Prelude.Uuid, Program.Inputs.Empty>
+      Program.Expression.Expression<Uuid, Program.Inputs.Empty>
     >();
     expectTypeOf(
       Result.getOrThrow(Program.TypeExpression.Structural.type(joined)),
-    ).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Program.Prelude.Uuid>
-    >();
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Uuid>>();
     const path = Result.getOrThrow(JExpr.Path.decodeResult("local"));
     const direct = Result.getOrThrow(Module.relocate(uuid, path));
     const moved = Result.getOrThrow(pipe(uuid, Module.relocate(path)));
@@ -342,24 +360,28 @@ describe("emitted_modules", () => {
       JExpr.compile(
         Result.getOrThrow(Expression.toJExpr(twice.values.Uuid("id"))),
       ),
-    ).toBe('["again::Uuid",{"#literal":"id"}]');
+    ).toBe('["`again`::`Uuid`",{"#literal":"id"}]');
     expect(twice.values.Uuid.pipe((value) => value)).toBe(twice.values.Uuid);
     expect(
       Result.getOrThrow(
         Expression.toJExpr(twice.values.Uuid.$projectUnsafe("field")),
       ),
-    ).toStrictEqual(["::kernel::special_form::access", "again::Uuid", "field"]);
+    ).toStrictEqual([
+      "::kernel::special_form::access",
+      "`again`::`Uuid`",
+      "`field`",
+    ]);
     const notText = 1n;
     // @ts-expect-error The constructor keeps its String parameter.
     joined(notText);
     // @ts-expect-error A UUID's nominal identity differs from an entity UUID.
-    expectTypeOf<Program.Prelude.Uuid>().toEqualTypeOf<Program.Prelude.EntityUuid>();
+    expectTypeOf<Uuid>().toEqualTypeOf<EntityUuid>();
   });
 
   test("generic_types_and_requirements", () => {
     expect.hasAssertions();
     const { Prelude, Namespace } = Program;
-    const { List, String: Text, add } = Namespace.flatten(Prelude.builtin);
+    const { List, String: Text, "+": add } = Namespace.flatten(Prelude.builtin);
     const strings = List(Text);
     expectTypeOf(strings).toEqualTypeOf<
       Program.TypeExpression.TypeExpression<Type.List<Type.PrimitiveString>>
@@ -376,7 +398,7 @@ describe("emitted_modules", () => {
       readonly count: Type.PrimitiveInteger;
     }>();
     expect(JExpr.compile(Result.getOrThrow(Expression.toJExpr(added)))).toBe(
-      '["::core::math::add",["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":1}]',
+      '["::`core`::`math`::`add`",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":1}]',
     );
   });
 });
@@ -384,19 +406,17 @@ describe("emitted_modules", () => {
 describe("emitted_module_imports", () => {
   test("lexical_import", () => {
     expect.hasAssertions();
-    const { Import, Namespace, Prelude } = Program;
+    const { Import, Namespace } = Program;
     const declaration = Result.getOrThrow(
-      Import.bind(Prelude.builtin.modules.uuid, { Uuid: "Id" }),
+      Import.bind(core.uuid, { Uuid: "Id" }),
     );
     const { Id } = Namespace.flatten(declaration.scope);
     expectTypeOf(Id("id")).toEqualTypeOf<
-      Program.Expression.Expression<Program.Prelude.Uuid, Program.Inputs.Empty>
+      Program.Expression.Expression<Uuid, Program.Inputs.Empty>
     >();
     expectTypeOf(
       Result.getOrThrow(Program.TypeExpression.Structural.type(Id)),
-    ).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Program.Prelude.Uuid>
-    >();
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Uuid>>();
     const root = Result.map(Expression.toNode(Id("id")), declaration.wrap);
     expect(
       JExpr.compile(
@@ -407,10 +427,12 @@ describe("emitted_module_imports", () => {
         ),
       ),
     ).toBe(
-      '["::kernel::special_form::use","::core::uuid",{"#struct":{"Uuid":"Id"}},["Id",{"#literal":"id"}]]',
+      '["::kernel::special_form::use","::`core`::`uuid`",{"#struct":{"`Uuid`":"`Id`"}},["`Id`",{"#literal":"id"}]]',
     );
     expect(
-      Import.bind(Prelude.builtin.modules.math, { add: "not an identifier" }),
+      Import.bind(core.math, {
+        add: "not an identifier",
+      }),
     ).toMatchObject({
       _tag: "Failure",
       failure: {
@@ -419,7 +441,7 @@ describe("emitted_module_imports", () => {
       },
     });
     // @ts-expect-error Selection names must belong to the module.
-    Import.bind(Prelude.builtin.modules.uuid, ["missing"]);
+    Import.bind(core.uuid, ["missing"]);
   });
 
   test("failure_identity", () => {

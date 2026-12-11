@@ -14,7 +14,7 @@ export type {
   ParserError,
   Reason,
 } from "../internal/parser-error.js";
-export type { IdentReason, InvalidBaseUrl } from "../internal/ident-parser.js";
+export type { IdentReason } from "../internal/ident-parser.js";
 export type {
   DuplicateStructField,
   MixedTypeOperators,

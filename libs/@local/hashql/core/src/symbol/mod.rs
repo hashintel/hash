@@ -268,14 +268,14 @@ impl<'heap> Symbol<'heap> {
     }
 }
 
-impl From<ConstantSymbol> for Symbol<'_> {
+const impl From<ConstantSymbol> for Symbol<'_> {
     #[inline]
     fn from(value: ConstantSymbol) -> Self {
         Self::from_constant(value)
     }
 }
 
-impl AsRef<Self> for Symbol<'_> {
+const impl AsRef<Self> for Symbol<'_> {
     #[inline]
     fn as_ref(&self) -> &Self {
         self
@@ -311,6 +311,11 @@ impl Display for Symbol<'_> {
         Display::fmt(self.as_str(), fmt)
     }
 }
+
+const _: () = {
+    assert!(size_of::<Symbol>() == size_of::<usize>());
+    assert!(size_of::<Option<Symbol>>() == size_of::<usize>());
+};
 
 /// A named identifier in HashQL with source location information.
 ///
@@ -395,10 +400,68 @@ impl Display for Ident<'_> {
     }
 }
 
-const _: () = {
-    assert!(size_of::<Symbol>() == size_of::<usize>());
-    assert!(size_of::<Option<Symbol>>() == size_of::<usize>());
-};
+/// Spells a path as an array of [`ConstantSymbol`]s, one per segment.
+///
+/// Each `::`-separated segment `name` expands to `sym::name::CONST`. The array is a constant
+/// expression, and it is usable as a pattern as well.
+///
+/// # Example
+///
+/// ```
+/// # use core::assert_matches;
+/// use hashql_core::symbol::{T, sym};
+///
+/// let path = [sym::core::CONST, sym::math::CONST, sym::add::CONST];
+///
+/// assert_eq!(path, T![::core::math::add]);
+/// assert_matches!(path, T![::core::math::add]);
+/// assert!(!matches!(path, T![::core::cmp::eq]));
+/// ```
+#[expect(
+    clippy::min_ident_chars,
+    reason = "single-letter macro, read as part of the path it spells"
+)]
+#[macro_export]
+macro_rules! T {
+    [:: $($segment:ident)::+] => {
+        [
+            $($crate::symbol::sym::$segment::CONST),+
+        ]
+    };
+}
+
+pub use T;
+
+/// Spells a path as the [`ConstantSymbol`] of its whole text.
+///
+/// `P![::core::math::add]` expands to `sym::path::core::math::add::CONST`, the constant for
+/// `"::core::math::add"`. It is a constant expression, and it is usable as a pattern as well.
+/// [`T!`] spells the same path as one constant per segment.
+///
+/// # Example
+///
+/// ```
+/// # use core::assert_matches;
+/// use hashql_core::symbol::{P, sym};
+///
+/// let symbol = sym::path::core::math::add;
+///
+/// assert_eq!(symbol.as_constant(), Some(P![::core::math::add]));
+/// assert_matches!(symbol.as_constant(), Some(P![::core::math::add]));
+/// assert!(!matches!(symbol.as_constant(), Some(P![::core::cmp::eq])));
+/// ```
+#[expect(
+    clippy::min_ident_chars,
+    reason = "single-letter macro, read as part of the path it spells"
+)]
+#[macro_export]
+macro_rules! P {
+    [:: $($segment:ident)::+] => {
+        $crate::symbol::sym::path::$($segment)::+::CONST
+    };
+}
+
+pub use P;
 
 #[cfg(test)]
 mod tests {

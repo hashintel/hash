@@ -1,5 +1,5 @@
 /** Identifier productions shared by standalone names and recursive type paths. @internal */
-import { Data, HashSet, Result, Schema, flow, pipe } from "effect";
+import { HashSet, Result, flow, pipe } from "effect";
 
 import { characterClass, xidContinue, xidStart } from "./character-class.js";
 import { preceded, skip } from "./parser-combinator.js";
@@ -10,60 +10,27 @@ import type { CharacterClass } from "./character-class.js";
 import type { ExpectedEndOfInput, ExpectedLiteral } from "./parser-error.js";
 
 /**
- * A URL-shaped identifier that is not an HTTP(S) URL ending in a slash.
- *
- * @category Reasons
- * @since 0.1.0
- */
-export interface InvalidBaseUrl {
-  readonly _tag: "InvalidBaseUrl";
-  readonly value: string;
-}
-
-export const InvalidBaseUrl: Data.TaggedEnum.Constructor<InvalidBaseUrl>["InvalidBaseUrl"] =
-  Data.taggedEnum<InvalidBaseUrl>().InvalidBaseUrl;
-
-/**
  * Failures of an identifier prefix parse.
  *
  * @category Reasons
  * @since 0.1.0
  */
-export type IdentReason =
-  | ExpectedCharacterClass
-  | ExpectedLiteral
-  | InvalidBaseUrl;
+export type IdentReason = ExpectedCharacterClass | ExpectedLiteral;
 
-/** Identifier forms accepted by the grammar. */
-export type Ident = Ident.Lexical | Ident.Symbol | Ident.BaseUrl;
-
-export declare namespace Ident {
-  /** A lexical identifier retaining its source spelling. */
-  export interface Lexical {
-    readonly _tag: "Lexical";
-    readonly value: string;
-  }
-
-  /** An operator identifier retaining its source spelling without backticks. */
-  export interface Symbol {
-    readonly _tag: "Symbol";
-    readonly value: string;
-  }
-
-  /** The original ASCII spelling of a validated HTTP(S) URL ending in a slash. */
-  export interface BaseUrl {
-    readonly _tag: "BaseUrl";
-    readonly value: string;
-  }
+/** An identifier, holding its name without the backticks of a quoted spelling. */
+export interface Ident {
+  readonly value: string;
 }
 
+/** A character of a bare operator name: an ASCII operator character, or a math or other symbol that does not start a word. */
 export const symbolCharacter: CharacterClass = characterClass({
   name: "operator character",
-  pattern: String.raw`[!#$%&*+\-./<=>?@\\^|~\[\]]|[^\x00-\x7F](?<=\p{P}|\p{S})`,
+  pattern: String.raw`[!#$%&*+\-/<=>?@\\^|~]|(?![\x00-\x7F]|\p{XID_Start})[\p{Sm}\p{So}]`,
 });
-export const urlCharacter: CharacterClass = characterClass({
-  name: "URL character",
-  pattern: String.raw`[A-Za-z0-9!#$%&()*+,\-./:;=?@\[\]_~]`,
+/** A character HashQL takes between backticks: any except whitespace, a separator, an apostrophe, a backtick, and a control, format, private-use or unassigned character. */
+export const quotedCharacter: CharacterClass = characterClass({
+  name: "quoted identifier character",
+  pattern: String.raw`[^\p{White_Space}\p{Z}\p{C}'\x60]`,
 });
 
 /** One or more characters from a class, retaining the complete spelling. */
@@ -145,69 +112,40 @@ const bareSymbolValue: Parser.Parser<string, ExpectedCharacterClass> =
     schema: symbolValue.schema,
   });
 
-const validatedBaseUrl = pipe(
-  word(urlCharacter),
-  Parser.tryMap((value) =>
-    pipe(
-      Schema.decodeResult(Schema.URLFromString)(value),
-      Result.map(() => value),
-      Result.mapError(() => InvalidBaseUrl({ value })),
-      Result.filterOrFail(
-        (url) => /^https?:/iu.test(url) && value.endsWith("/"),
-        () => InvalidBaseUrl({ value }),
-      ),
-    ),
-  ),
+export const quotedValue: Parser.Parser<string, ExpectedCharacterClass> =
+  word(quotedCharacter);
+
+const named = (value: string): Ident => ({ value });
+
+const lexical = pipe(lexicalValue, Parser.map(named));
+const bareSymbol = pipe(bareSymbolValue, Parser.map(named));
+
+/** Accepts any name between backticks. */
+const quoted = pipe(
+  quotedValue,
+  Parser.map(named),
+  skip(backtick),
+  preceded(backtick),
 );
 
-/** URL candidates use HTTP(S) domain names. Validation also admits other WHATWG URL spellings. */
-const baseUrlCandidate = pipe(
-  Parser.choice(token("http"), token("https")),
-  Parser.literal("://"),
-  Parser.and(word(characterClass({ name: "domain letter", pattern: "[a-z]" }))),
-  Parser.literal(".example/"),
-);
-
-export const baseUrlValue: Parser.Parser<
-  string,
-  ExpectedCharacterClass | InvalidBaseUrl
-> = Parser.from({
-  parse: validatedBaseUrl.parse,
-  schema: baseUrlCandidate.schema,
-});
-
-const lexical = pipe(
-  lexicalValue,
-  Parser.map((value): Ident.Lexical => ({ _tag: "Lexical", value })),
-);
-const symbol = pipe(
-  symbolValue,
-  Parser.map((value): Ident.Symbol => ({ _tag: "Symbol", value })),
-);
-const bareSymbol = pipe(
-  bareSymbolValue,
-  Parser.map((value): Ident.Symbol => ({ _tag: "Symbol", value })),
-);
-const baseUrl = pipe(
-  baseUrlValue,
-  Parser.map((value): Ident.BaseUrl => ({ _tag: "BaseUrl", value })),
-);
-
-/** Accepts backticks around symbols or URLs, never lexical names. */
-const quoted = Parser.choice(
-  pipe(symbol, skip(backtick), preceded(backtick)),
-  pipe(baseUrl, skip(backtick), preceded(backtick)),
+/** The access operators `.` and `[]`. Each is a whole name and never part of an operator run. */
+const accessOperator = pipe(
+  Parser.choice(token("."), token("[]")),
+  Parser.map(named),
 );
 
 /** Identifier parser for type-position names, where bare operator characters belong to the type grammar. */
 export const canonicalIdentifier: Parser.Parser<Ident, IdentReason> =
   Parser.choice(quoted, lexical);
 
-/** Prefix parser with lexical priority where Unicode classes overlap. */
+/** A bare operator name: an operator run, `.` or `[]`. */
+export const operatorIdentifier: Parser.Parser<Ident, IdentReason> =
+  Parser.choice(bareSymbol, accessOperator);
+
+/** Prefix parser for any identifier, a word before an operator where a character is both. */
 export const identifier: Parser.Parser<Ident, IdentReason> = Parser.choice(
-  quoted,
-  lexical,
-  bareSymbol,
+  canonicalIdentifier,
+  operatorIdentifier,
 );
 /** Full-consumption identifier parser, retaining offsets and semantic reasons. */
 export const completeIdentifier: Parser.Parser<
@@ -215,9 +153,8 @@ export const completeIdentifier: Parser.Parser<
   IdentReason | ExpectedEndOfInput
 > = Parser.eof(identifier);
 
-/** Writes decoded names, quoting nonlexical names. */
-export const compileIdent = (ident: Ident): string =>
-  ident._tag === "Lexical" ? ident.value : `\`${ident.value}\``;
+/** Writes a name between backticks, the one spelling HashQL reads for every name. */
+export const compileIdent = (ident: Ident): string => `\`${ident.value}\``;
 
 /** Decodes one name without discarding structured failures. */
 export const parseIdent: (

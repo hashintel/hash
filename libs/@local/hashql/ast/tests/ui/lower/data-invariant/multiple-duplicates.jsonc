@@ -1,0 +1,14 @@
+//@ run: fail
+//@ description: Every repeated occurrence of every duplicated field name in a struct literal emits its own diagnostic.
+{
+  "#struct": {
+    "a": { "#literal": 1 },
+    "b": { "#literal": 2 },
+    "a": { "#literal": 3 },
+    //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `a`
+    "a": { "#literal": 4 },
+    //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `a`
+    "b": { "#literal": 5 }
+    //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `b`
+  }
+}

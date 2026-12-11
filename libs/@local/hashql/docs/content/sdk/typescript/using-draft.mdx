@@ -43,7 +43,7 @@ The primary entry point for building a J-Expr program is the [`program`][draft-p
 
 The closure itself takes two arguments: the [construction context][draft-context] (conventionally called `$`) and an object containing handles that represent the program inputs. Any behaviour outside [`Program`], such as scope management, is handled through `$`. Expect to use it often—hence the short name.
 
-Suppose we want to build a simple program that increments a task's revision number. The prelude provides `add`, the HashQL equivalent of the `+` operator. We'll define the inputs first, then construct the program using a closure:
+Suppose we want to build a simple program that increments a task's revision number. The prelude provides `+`, HashQL's addition function. `+` is no JavaScript identifier, so we give it the local name `add`. We'll define the inputs first, then construct the program using a closure:
 
 ```ts title="revision.ts" data-example="revision"
 import { Program } from "@local/hashql";
@@ -53,7 +53,7 @@ import { Result, pipe } from "effect";
 const revisionInputs = { revision: BigInt };
 
 const built = Draft.program(revisionInputs, ($, { revision }) => {
-  const { add } = $.prelude();
+  const { "+": add } = $.prelude();
   return add(revision, 1n);
 });
 ```
@@ -77,8 +77,14 @@ const serialized = pipe(
 );
 
 console.log(serialized);
-// => ["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}]
+// => ["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}]
 ```
+
+<Callout>
+
+The SDK writes every name between backticks. HashQL reads `` `revision` `` and `revision` as the same name, so the backticks change nothing about the program. Writing them everywhere means the SDK never has to decide whether a name needs them, as `+` does inside a type and a URL does everywhere.
+
+</Callout>
 
 ### Handle construction failures
 
@@ -88,7 +94,7 @@ Construction and serialisation can also fail for other reasons, such as an inval
 
 ### Choose declarations from the prelude
 
-The prelude is a set of symbols, such as [`add`][builtin-prelude], that are automatically imported and available in every J-Expr program. It is controlled by the server, not the program itself, and therefore does not change between invocations. The full list of prelude symbols is available in the [`Program.Prelude`][builtin-prelude] reference.
+The prelude is a set of symbols, such as [`+`][builtin-prelude], that are automatically imported and available in every J-Expr program. It is controlled by the server, not the program itself, and therefore does not change between invocations. The full list of prelude symbols is available in the [`Program.Prelude`][builtin-prelude] reference.
 
 Advanced users can override the default prelude declarations using the [`Draft.withPrelude`] function. Note, however, that this function **does not** modify the prelude loaded by the server during execution. The supplied declarations must match the corresponding server definitions, or the SDK may accept a call that the server rejects.
 
@@ -102,7 +108,7 @@ Suppose we want to make incrementing the revision optional. There are two ways t
 const maybeIncrement = Draft.program(
   { revision: BigInt, enabled: Boolean },
   ($, { revision, enabled }) => {
-    const { add } = $.prelude();
+    const { "+": add } = $.prelude();
 
     return $.if(enabled, {
       then: () => add(revision, 1n),
@@ -119,7 +125,7 @@ This approach is self-contained: the program declares both inputs it needs. Howe
 ```ts
 const buildProgram = (enabled: boolean) =>
   Draft.program({ revision: BigInt }, ($, { revision }) => {
-    const { add } = $.prelude();
+    const { "+": add } = $.prelude();
 
     if (enabled) {
       return add(revision, 1n);
@@ -145,13 +151,13 @@ const compile = <T extends Type.Any, I, E>(
   );
 
 console.log(compile(maybeIncrement));
-// => ["::kernel::special_form::if",["::kernel::special_form::input","enabled","::kernel::type::Boolean"],["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}],["::kernel::special_form::input","revision","::kernel::type::Integer"]]
+// => ["::kernel::special_form::if",["::kernel::special_form::input","`enabled`","::`kernel`::`type`::`Boolean`"],["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}],["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"]]
 
 console.log(compile(buildProgram(false)));
-// => ["::kernel::special_form::input","revision","::kernel::type::Integer"]
+// => ["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"]
 
 console.log(compile(buildProgram(true)));
-// => ["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}]
+// => ["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}]
 ```
 
 We can see that the conditional logic inside `Draft.program` changes the program sent to the server. As a rule of thumb, express as much logic as possible in HashQL. Use TypeScript control flow during construction when HashQL does not yet support the construct you need or when you need to make decisions based on configuration-time values.
@@ -162,14 +168,14 @@ We can also use this technique to construct reusable fragments that act as macro
 
 ```ts
 const incrementTwice = Draft.program(revisionInputs, ($, { revision }) => {
-  const { add } = $.prelude();
+  const { "+": add } = $.prelude();
   const increment = (value: typeof revision) => add(value, 1n);
 
   return increment(increment(revision));
 });
 
 console.log(compile(incrementTwice));
-// => ["::core::math::add",["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}],{"#literal":1}]
+// => ["::`core`::`math`::`add`",["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}],{"#literal":1}]
 ```
 
 The helper takes the same kind of expression as `revision` and constructs an addition each time we call it. Calling it twice produces two nested HashQL additions. Remember that the TypeScript helper runs only during construction, so the server receives those additions rather than a call to `increment`.
@@ -202,7 +208,7 @@ We then use this type to define the `task` input of `summarizeTask`. This has tw
 
 ```ts
 const summarizeTask = Draft.program({ task: taskType }, ($, { task }) => {
-  const { add } = $.prelude();
+  const { "+": add } = $.prelude();
 
   return {
     title: task.title,
@@ -216,7 +222,7 @@ const summarizeTask = Draft.program({ task: taskType }, ($, { task }) => {
 
 ```ts
 console.log(compile(summarizeTask));
-// => {"#struct":{"title":["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"title"],"nextRevision":["::core::math::add",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"revision"],{"#literal":1}]}}
+// => {"#struct":{"`title`":["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`title`"],"`nextRevision`":["::`core`::`math`::`add`",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`revision`"],{"#literal":1}]}}
 ```
 
 </details>
@@ -235,7 +241,7 @@ Now that we can access task fields and construct algebraic data types (ADTs), we
 const summarizeTaskWithAttention = Draft.program(
   { task: taskType },
   ($, { task }) => {
-    const { add } = $.prelude();
+    const { "+": add } = $.prelude();
     const needsReview = $.eq(task.blocked, true).and($.not(task.done));
     const attention = $.if(needsReview, {
       then: () => $.literal("review"),
@@ -256,7 +262,7 @@ const summarizeTaskWithAttention = Draft.program(
 
 ```ts
 console.log(compile(summarizeTaskWithAttention));
-// => {"#struct":{"title":["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"title"],"nextRevision":["::core::math::add",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"revision"],{"#literal":1}],"attention":["::kernel::special_form::if",["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"blocked"],{"#literal":true}],["::core::bool::not",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"done"]]],{"#literal":"review"},{"#literal":"clear"}]}}
+// => {"#struct":{"`title`":["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`title`"],"`nextRevision`":["::`core`::`math`::`add`",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`revision`"],{"#literal":1}],"`attention`":["::kernel::special_form::if",["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`blocked`"],{"#literal":true}],["::core::bool::not",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`done`"]]],{"#literal":"review"},{"#literal":"clear"}]}}
 ```
 
 </details>
@@ -268,7 +274,7 @@ In our example, [`$.eq`][program-operators-eq] maps to the HashQL function `::co
 As mentioned earlier, the SDK does not restrict us to helper functions. An alternative way to write the same condition is:
 
 ```ts title="Function calls and fluent predicates" data-example="predicate-comparison"
-const { eq } = $.prelude();
+const { "==": eq } = $.prelude();
 const viaPrelude = $.and(eq(task.blocked, true), $.not(task.done));
 const viaHelper = $.eq(task.blocked, true).and($.not(task.done));
 ```
@@ -287,7 +293,7 @@ Let's see how that works in a smaller example:
 
 ```ts title="Reuse an expression" data-example="repeated-expression"
 const repeatedRevision = Draft.program(revisionInputs, ($, { revision }) => {
-  const nextRevision = $.prelude().add(revision, 1n);
+  const nextRevision = $.prelude()["+"](revision, 1n);
 
   return {
     nextRevision,
@@ -296,7 +302,7 @@ const repeatedRevision = Draft.program(revisionInputs, ($, { revision }) => {
 });
 
 console.log(compile(repeatedRevision));
-// => {"#struct":{"nextRevision":["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}],"auditRevision":["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}]}}
+// => {"#struct":{"`nextRevision`":["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}],"`auditRevision`":["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}]}}
 ```
 
 As we can see, the expression is inserted twice. This is often sufficient and makes it easy to pass expressions around. However, it can be undesirable when a complex computation is shared across multiple parts of a program or referenced repeatedly.
@@ -307,7 +313,7 @@ Let's try one:
 
 ```ts title="Reuse a HashQL binding" data-example="named-expression"
 const namedRevision = Draft.program(revisionInputs, ($, { revision }) => {
-  const nextRevision = $.let("nextRevision", $.prelude().add(revision, 1n));
+  const nextRevision = $.let("nextRevision", $.prelude()["+"](revision, 1n));
 
   return {
     nextRevision,
@@ -316,7 +322,7 @@ const namedRevision = Draft.program(revisionInputs, ($, { revision }) => {
 });
 
 console.log(compile(namedRevision));
-// => ["::kernel::special_form::let","nextRevision",["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}],{"#struct":{"nextRevision":"nextRevision","auditRevision":"nextRevision"}}]
+// => ["::kernel::special_form::let","`nextRevision`",["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}],{"#struct":{"`nextRevision`":"`nextRevision`","`auditRevision`":"`nextRevision`"}}]
 ```
 
 Here, the generated program contains a `let` binding followed by references to that binding. This is how HashQL supports the reuse of complex expressions across multiple parts of a program.
@@ -331,7 +337,7 @@ Expressions constructed after a `let` binding can reference it within its scope.
 
 ```ts title="Reuse a HashQL binding" data-example="named-expression"
 const namedRevision = Draft.program(revisionInputs, ($, { revision }) => {
-  const nextRevision = $.let("nextRevision", $.prelude().add(revision, 1n));
+  const nextRevision = $.let("nextRevision", $.prelude()["+"](revision, 1n));
   const nextRevision2 = $.let("nextRevision", "foo");
 
   return {
@@ -360,7 +366,7 @@ const branchAttention = Draft.program({ review: Boolean }, ($, { review }) =>
 );
 
 console.log(compile(branchAttention));
-// => ["::kernel::special_form::if",["::kernel::special_form::input","review","::kernel::type::Boolean"],["::kernel::special_form::let","label",{"#literal":"review"},"label"],{"#literal":"clear"}]
+// => ["::kernel::special_form::if",["::kernel::special_form::input","`review`","::`kernel`::`type`::`Boolean`"],["::kernel::special_form::let","`label`",{"#literal":"review"},"`label`"],{"#literal":"clear"}]
 ```
 
 The `let` binding remains inside the `then` branch; it is never moved outside it. This keeps the rules for definition before use straightforward.
@@ -440,12 +446,20 @@ console.log(compile(missingLabel));
   [
     "::kernel::special_form::index",
     {
-      "#list": [{ "#literal": "review" }],
-      "#type": "::kernel::type::List<::kernel::type::String>"
+      "#list": [
+        {
+          "#literal": "review"
+        }
+      ],
+      "#type": "::`kernel`::`type`::`List`<::`kernel`::`type`::`String`>"
     },
-    { "#literal": 1 }
+    {
+      "#literal": 1
+    }
   ],
-  { "#literal": null }
+  {
+    "#literal": null
+  }
 ]
 ```
 
@@ -493,7 +507,7 @@ const reusableSummary = Draft.program(taskInputs, ($, { task }) => {
 
   return {
     title: task.title,
-    nextRevision: $.prelude().add(task.revision, 1n),
+    nextRevision: $.prelude()["+"](task.revision, 1n),
     attention,
   };
 });
@@ -504,7 +518,7 @@ const reusableSummary = Draft.program(taskInputs, ($, { task }) => {
 
 ```ts
 console.log(compile(reusableSummary));
-// => ["::kernel::special_form::let","attention",["::kernel::special_form::if",["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"blocked"],{"#literal":true}],["::core::bool::not",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"done"]]],{"#literal":"review"},{"#literal":"clear"}],{"#struct":{"title":["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"title"],"nextRevision":["::core::math::add",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"revision"],{"#literal":1}],"attention":"attention"}}]
+// => ["::kernel::special_form::let","`attention`",["::kernel::special_form::if",["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`blocked`"],{"#literal":true}],["::core::bool::not",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`done`"]]],{"#literal":"review"},{"#literal":"clear"}],{"#struct":{"`title`":["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`title`"],"`nextRevision`":["::`core`::`math`::`add`",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`revision`"],{"#literal":1}],"`attention`":"`attention`"}}]
 ```
 
 </details>

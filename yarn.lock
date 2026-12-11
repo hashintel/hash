@@ -506,8 +506,6 @@ __metadata:
     "@apollo/utils.keyvadapter": "npm:4.0.1"
     "@as-integrations/express5": "npm:1.1.2"
     "@aws-sdk/client-s3": "npm:3.986.0"
-    "@aws-sdk/client-sesv2": "npm:3.986.0"
-    "@aws-sdk/credential-provider-node": "npm:3.972.84"
     "@aws-sdk/s3-request-presigner": "npm:3.986.0"
     "@blockprotocol/core": "npm:0.1.5"
     "@blockprotocol/graph": "workspace:*"
@@ -555,8 +553,6 @@ __metadata:
     "@types/app-root-path": "npm:3.1.0"
     "@types/cors": "npm:2.8.19"
     "@types/dedent": "npm:0.7.2"
-    "@types/html-to-text": "npm:8.1.1"
-    "@types/js-yaml": "npm:^4"
     "@types/mailchimp__mailchimp_marketing": "npm:3.0.21"
     "@types/mime-types": "npm:2.1.4"
     "@types/node": "catalog:"
@@ -580,15 +576,12 @@ __metadata:
     graphql-scalars: "npm:2.0.1"
     helmet: "npm:4.6.0"
     hot-shots: "npm:8.5.2"
-    html-to-text: "npm:8.2.1"
     http-proxy-middleware: "patch:http-proxy-middleware@npm%3A4.2.2#~/.yarn/patches/http-proxy-middleware-npm-4.2.2-a8832b6692.patch"
     http-terminator: "npm:3.2.0"
     immer: "npm:10.2.0"
-    js-yaml: "npm:4.3.2"
     keyv: "npm:5.6.0"
     long: "npm:5.3.2"
     mime-types: "npm:2.1.35"
-    nodemailer: "npm:10.1.7"
     oembed-providers: "npm:1.0.20250926"
     openai: "npm:6.6.0"
     rimraf: "npm:6.1.4"
@@ -9207,6 +9200,7 @@ __metadata:
   dependencies:
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@aws-sdk/client-s3": "npm:3.986.0"
+    "@aws-sdk/client-sesv2": "npm:3.986.0"
     "@aws-sdk/credential-provider-node": "npm:3.972.84"
     "@aws-sdk/s3-request-presigner": "npm:3.986.0"
     "@blockprotocol/core": "npm:0.1.5"
@@ -9246,19 +9240,26 @@ __metadata:
     "@temporalio/worker": "npm:1.20.2"
     "@temporalio/workflow": "npm:1.20.2"
     "@tsconfig/bases": "catalog:"
+    "@types/dedent": "npm:0.7.2"
     "@types/dotenv-flow": "npm:3.3.3"
+    "@types/html-to-text": "npm:8.1.1"
+    "@types/js-yaml": "npm:^4"
     "@types/mime-types": "npm:2.1.4"
     "@types/node": "catalog:"
     "@types/wait-on": "npm:5.3.4"
     "@vitest/coverage-istanbul": "catalog:"
     axios: "npm:1.20.0"
     cache-manager: "npm:5.7.6"
+    dedent: "npm:1.7.0"
     dotenv-flow: "npm:3.3.0"
     eslint: "npm:9.39.4"
     exponential-backoff: "npm:3.1.3"
     googleapis: "npm:133.0.0"
+    html-to-text: "npm:8.2.1"
+    js-yaml: "npm:4.3.2"
     logform: "npm:2.7.0"
     mime-types: "npm:2.1.35"
+    nodemailer: "npm:10.1.7"
     redis: "npm:5.12.1"
     rimraf: "npm:6.1.4"
     typescript: "catalog:"
@@ -9460,8 +9461,10 @@ __metadata:
     "@effect/vitest": "catalog:"
     "@local/oxlint": "workspace:*"
     "@local/tsconfig": "workspace:*"
+    "@oxc-project/types": "npm:0.161.0"
     "@tsconfig/bases": "catalog:"
     effect: "catalog:"
+    oxc-codegen: "npm:0.161.0"
     oxlint: "catalog:"
     tsdown: "npm:0.23.0"
     typescript: "catalog:"
@@ -11301,6 +11304,13 @@ __metadata:
   version: 0.152.0
   resolution: "@oxc-parser/binding-win32-x64-msvc@npm:0.152.0"
   conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@oxc-project/types@npm:0.161.0":
+  version: 0.161.0
+  resolution: "@oxc-project/types@npm:0.161.0"
+  checksum: 10c0/2272648b7ef9b05dda3a06a3f2e43e64926636036d0d799be4f8ae0809fa49886f5bd530c71d6bda066e369e8a0dc3808ca0d5666e34d43aa9e98b167de5bf05
   languageName: node
   linkType: hard
 
@@ -33475,6 +33485,13 @@ __metadata:
     object-keys: "npm:^1.1.1"
     safe-push-apply: "npm:^1.0.0"
   checksum: 10c0/6dfeb3455bff92ec3f16a982d4e3e65676345f6902d9f5ded1d8265a6318d0200ce461956d6d1c70053c7fe9f9fe65e552faac03f8140d37ef0fdd108e67013a
+  languageName: node
+  linkType: hard
+
+"oxc-codegen@npm:0.161.0":
+  version: 0.161.0
+  resolution: "oxc-codegen@npm:0.161.0"
+  checksum: 10c0/3bd6df93f0130cc2dbe9e31ef986174f33b1fd81b5950c4f59a5fb544ecb5838268b870032ffa249fe7b3646dbcc9d6607009020924cccff00402e2a363dbb1a
   languageName: node
   linkType: hard
 

@@ -563,6 +563,15 @@ interface Identity extends Type.FunctionSignature {
     : Type.Function<readonly [Type.Never], Type.Never>;
 }
 
+interface Either extends Type.FunctionSignature {
+  readonly type: this["Target"] extends readonly [
+    infer L extends Type.Any,
+    infer R extends Type.Any,
+  ]
+    ? Type.Function<readonly [L, R], Type.Union<readonly [L, R]>>
+    : Type.Function<readonly [Type.Never, Type.Never], Type.Never>;
+}
+
 declare const hostNumber: number;
 declare const optionalNumber: number | undefined;
 
@@ -618,6 +627,37 @@ describe("primitive", () => {
     fixed(7);
     // @ts-expect-error Objects require explicit construction.
     identity({ field: true });
+  });
+
+  test("generic_union_result", () => {
+    const either = fromJExpr<Type.GenericFunction<Either>, Inputs.Empty>(
+      "either",
+    );
+    const same = either(7, 8);
+    expectTypeOf(same).toEqualTypeOf<
+      Expression<Type.PrimitiveNumber, Inputs.Empty>
+    >();
+    expectTypeOf(either(same, 9)).toEqualTypeOf<
+      Expression<Type.PrimitiveNumber, Inputs.Empty>
+    >();
+    expectTypeOf(either(7, 7n)).toEqualTypeOf<
+      Expression<
+        Type.Union<readonly [Type.PrimitiveNumber, Type.PrimitiveInteger]>,
+        Inputs.Empty
+      >
+    >();
+  });
+
+  test("generic_union_unchanged", () => {
+    type Distinct = Type.Union<[Type.PrimitiveNumber, Type.PrimitiveInteger]>;
+
+    const identity = fromJExpr<Type.GenericFunction<Identity>, Inputs.Empty>(
+      "identity",
+    );
+    const distinct = fromJExpr<Distinct, Inputs.Empty>("distinct");
+    const same = identity(distinct);
+
+    expectTypeOf(same).toEqualTypeOf<Expression<Distinct, Inputs.Empty>>();
   });
 
   test("index_key", () => {

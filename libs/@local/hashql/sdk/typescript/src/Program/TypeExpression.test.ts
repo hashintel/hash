@@ -53,8 +53,8 @@ describe("type_expression", () => {
         Type.Tuple<readonly [Type.PrimitiveString, Type.PrimitiveInteger]>
       >(syntax);
     expect(Result.getOrThrow(TypeExpression.toType(tuple))).toBe(syntax);
-    expect(compile(tuple)).toBe("(String, Integer)");
-    expect(compile(text)).toBe("String");
+    expect(compile(tuple)).toBe("(`String`, `Integer`)");
+    expect(compile(text)).toBe("`String`");
     expect([
       TypeExpression.isExport(tuple),
       TypeExpression.isConstructor(tuple),
@@ -81,7 +81,7 @@ describe("type_expression", () => {
     expect.hasAssertions();
     const unchecked = TypeExpression.fromType<Type.PrimitiveInteger>({
       _tag: "Struct",
-      members: [[{ _tag: "Lexical", value: "first name" }, { _tag: "Infer" }]],
+      members: [[{ value: "first name" }, { _tag: "Infer" }]],
     });
     const application = TypeExpression.toType(pair(text, unchecked));
     expect(pipe(application, Result.flip, Result.getOrThrow).reason._tag).toBe(
@@ -93,7 +93,7 @@ describe("type_expression", () => {
     expect.hasAssertions();
     const syntax: JExpr.Type.Type = {
       _tag: "Struct",
-      members: [[{ _tag: "Lexical", value: "first name" }, { _tag: "Infer" }]],
+      members: [[{ value: "first name" }, { _tag: "Infer" }]],
     };
     const direct = TypeExpression.fromType<Type.PrimitiveInteger>(syntax);
     const wrapped = pipe(
@@ -130,7 +130,7 @@ describe("type_expression", () => {
 
   test("generic_application_and_argument_count", () => {
     expect.hasAssertions();
-    expect(compile(pair(text, integer))).toBe("Pair<String, Integer>");
+    expect(compile(pair(text, integer))).toBe("`Pair`<`String`, `Integer`>");
     expect([
       TypeExpression.isExport(pair),
       TypeExpression.isConstructor(pair),
@@ -138,7 +138,7 @@ describe("type_expression", () => {
     const zero = Result.getOrThrow(
       TypeExpression.constructor<Type.TypeConstructor>(path("Zero"), 0),
     );
-    expect(compile(zero())).toBe("Zero");
+    expect(compile(zero())).toBe("`Zero`");
     // @ts-expect-error Runtime callers can omit a required argument.
     const missing = TypeExpression.toType(pair(text));
     // @ts-expect-error Runtime callers can supply extra arguments.
@@ -165,10 +165,10 @@ describe("type_expression", () => {
       TypeExpression.toType(constructor(text, integer)),
     );
     expect(JExpr.Type.compile(syntax)).toBe(
-      "::module<Outer>::Pair<Existing, String, Integer>",
+      "::`module`<`Outer`>::`Pair`<`Existing`, `String`, `Integer`>",
     );
     expect(JExpr.Path.compile(genericPath)).toBe(
-      "::module<Outer>::Pair<Existing>",
+      "::`module`<`Outer`>::`Pair`<`Existing`>",
     );
     expect(JExpr.Type.make(syntax)).toStrictEqual(syntax);
   });
@@ -190,7 +190,7 @@ describe("type_expression", () => {
       compile(structural),
       compile(first),
       compile(second),
-    ]).toStrictEqual(["()", "::first::Pair", "::second::Pair"]);
+    ]).toStrictEqual(["()", "::`first`::`Pair`", "::`second`::`Pair`"]);
     const firstConstructor = Result.getOrThrow(
       TypeExpression.relocate(pair, firstPath),
     );
@@ -199,12 +199,12 @@ describe("type_expression", () => {
       TypeExpression.relocate(secondPath),
       Result.getOrThrow,
     );
-    expect(compile(pair(text, integer))).toBe("Pair<String, Integer>");
+    expect(compile(pair(text, integer))).toBe("`Pair`<`String`, `Integer`>");
     expect(compile(firstConstructor(text, integer))).toBe(
-      "::first::Pair<String, Integer>",
+      "::`first`::`Pair`<`String`, `Integer`>",
     );
     expect(compile(secondConstructor(text, integer))).toBe(
-      "::second::Pair<String, Integer>",
+      "::`second`::`Pair`<`String`, `Integer`>",
     );
   });
 
@@ -229,10 +229,16 @@ describe("type_expression", () => {
         TypeExpression.isConstructor(second),
         TypeExpression.isExport(third),
       ]).toStrictEqual([true, true]);
-      expect(compile(constructor(syntax))).toBe("Pair<String, Integer>");
-      expect(compile(first(syntax))).toBe("::first::Pair<String, Integer>");
-      expect(compile(second(syntax))).toBe("::second::Pair<String, Integer>");
-      expect(compile(third(syntax))).toBe("::third::Pair<String, Integer>");
+      expect(compile(constructor(syntax))).toBe("`Pair`<`String`, `Integer`>");
+      expect(compile(first(syntax))).toBe(
+        "::`first`::`Pair`<`String`, `Integer`>",
+      );
+      expect(compile(second(syntax))).toBe(
+        "::`second`::`Pair`<`String`, `Integer`>",
+      );
+      expect(compile(third(syntax))).toBe(
+        "::`third`::`Pair`<`String`, `Integer`>",
+      );
     }
   });
 
@@ -248,8 +254,12 @@ describe("type_expression", () => {
     const syntax = Result.getOrThrow(TypeExpression.toType(integer));
     const first = Result.getOrThrow(TypeExpression.relocate(entry, firstPath));
     const second = Result.getOrThrow(TypeExpression.relocate(same, secondPath));
-    expect(compile(first(syntax))).toBe("::first::Pair<String, Integer>");
-    expect(compile(second(syntax))).toBe("::second::Pair<String, Integer>");
-    expect(compile(entry(syntax))).toBe("Pair<String, Integer>");
+    expect(compile(first(syntax))).toBe(
+      "::`first`::`Pair`<`String`, `Integer`>",
+    );
+    expect(compile(second(syntax))).toBe(
+      "::`second`::`Pair`<`String`, `Integer`>",
+    );
+    expect(compile(entry(syntax))).toBe("`Pair`<`String`, `Integer`>");
   });
 });

@@ -68,21 +68,8 @@ describe("identifier_types", () => {
     expectTypeOf<Ident.Ident>().toEqualTypeOf<SchemaIdent>();
   });
 
-  test("grammar_variants", () => {
-    expectTypeOf<Grammar.Ident.Lexical>().toEqualTypeOf<Ident.Ident.Lexical>();
-    expectTypeOf<Grammar.Ident.Symbol>().toEqualTypeOf<Ident.Ident.Symbol>();
-    expectTypeOf<Grammar.Ident.BaseUrl>().toEqualTypeOf<Ident.Ident.BaseUrl>();
-  });
-
-  test("variant_types", () => {
-    expectTypeOf<Ident.Ident.Lexical>().toEqualTypeOf<
-      Extract<SchemaIdent, { readonly _tag: "Lexical" }>
-    >();
-    expectTypeOf<Ident.Ident.Symbol>().toEqualTypeOf<
-      Extract<SchemaIdent, { readonly _tag: "Symbol" }>
-    >();
-    expectTypeOf<Ident.Ident.BaseUrl>().toEqualTypeOf<
-      Extract<SchemaIdent, { readonly _tag: "BaseUrl" }>
-    >();
+  test("grammar_type", () => {
+    expectTypeOf<Grammar.Ident>().toEqualTypeOf<Ident.Ident>();
+    expectTypeOf<Ident.Ident>().toEqualTypeOf<{ readonly value: string }>();
   });
 });

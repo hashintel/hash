@@ -53,6 +53,12 @@
     },
     "test:unit": {
       "command": ["mise", "run", "test:unit", "hashql-core"]
+    },
+    "build:stdlib:debug": {
+      "command": ["cargo", "build", "--bin", "hashql-stdlib"],
+      "dependsOn": ["^manifest"],
+      "inputs": ["src/**", "Cargo.toml"],
+      "outputs": ["$TURBO_ROOT$/target/debug/hashql-stdlib"]
     }
   }
 }

@@ -1,0 +1,44 @@
+//@ run: fail
+//@ description: Duplicate struct field checks recurse into nested expressions including let bindings, structs, lists, tuples, and dicts.
+[
+  "let",
+  "item",
+  {
+    "#struct": {
+      "inner": {
+        "#list": [
+          {
+            "#struct": {
+              "x": { "#literal": 1 },
+              "x": { "#literal": 2 }
+              //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `x`
+            }
+          }
+        ]
+      },
+      "pair": {
+        "#tuple": [
+          {
+            "#struct": {
+              "y": { "#literal": 3 },
+              "y": { "#literal": 4 }
+              //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `y`
+            }
+          }
+        ]
+      },
+      "map": {
+        "#dict": {
+          "entry": {
+            "#struct": {
+              "z": { "#literal": 5 },
+              "z": { "#literal": 6 }
+              //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `z`
+            }
+          }
+        }
+      }
+    }
+  },
+  "item"
+]

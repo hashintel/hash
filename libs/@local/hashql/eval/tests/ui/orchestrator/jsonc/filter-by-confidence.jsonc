@@ -1,0 +1,15 @@
+// Filter entities by their confidence. Only the friend-of link is seeded with one.
+// Option equality is not placed in Postgres. The interpreter evaluates it and reads the hydrated
+// field as the `Confidence` its type names.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.confidence",
+        ["Some", ["::graph::types::knowledge::entity::Confidence", { "#literal": 0.7 }]]
+      ]
+    ]
+  ]
+]

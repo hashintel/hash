@@ -1,0 +1,39 @@
+---
+source: libs/@local/hashql/eval/src/postgres/filter/tests.rs
+expression: report.to_string()
+---
+===================================== MIR ======================================
+
+fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
+    let %2: (deleted_at_decision_time: Integer, deleted_at_transaction_time: Integer, deleted_by_id: String)
+    let %3: (deleted_at_decision_time: Integer, deleted_at_transaction_time: Integer, deleted_by_id: String)
+    let %4: Boolean
+
+    bb0(): {
+        %2 = %1.metadata.provenance.deletion
+        %3 = input LOAD value
+        %4 = %2 == %3
+
+        return %4
+    }
+}
+==================== Island (entry: bb0, target: postgres) =====================
+
+(
+    ROW(
+        COALESCE(
+            (
+                (
+                    TO_JSONB(
+                        CASE WHEN "entity_ids_0_0_1"."deleted_by_id" IS NULL THEN NULL ELSE JSONB_BUILD_OBJECT(($1::text), "entity_ids_0_0_1"."deleted_by_id", ($2::text), (EXTRACT(EPOCH FROM "entity_ids_0_0_1"."deleted_at_transaction_time") * 1000)::int8, ($3::text), (EXTRACT(EPOCH FROM "entity_ids_0_0_1"."deleted_at_decision_time") * 1000)::int8) END
+                    )
+                    = TO_JSONB(($4::jsonb))
+                )::bool
+            ),
+            FALSE
+        ),
+        NULL,
+        NULL,
+        NULL
+    )::continuation
+)

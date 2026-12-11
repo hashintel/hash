@@ -17,13 +17,13 @@
  * import { Result } from "effect";
  *
  * const atLimit = program({ count: BigInt }, ($, { count }) => {
- *   const { add } = $.prelude();
+ *   const { "+": add } = $.prelude();
  *   const next = $.let("next", add(count, 1n));
  *   return $.eq(next, 10n);
  * });
  * assert.equal(
  *   Result.getOrThrow(Result.flatMap(atLimit, (root) => Program.compile(Program.program(root)))),
- *   '["::kernel::special_form::let","next",["::core::math::add",["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":1}],["::core::cmp::eq","next",{"#literal":10}]]',
+ *   '["::kernel::special_form::let","`next`",["::`core`::`math`::`add`",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":1}],["::core::cmp::eq","`next`",{"#literal":10}]]',
  * );
  * ```
  *
@@ -142,12 +142,12 @@ const fromScope =
  *
  * const sum = program({}, ($) => {
  *   const names = $.prelude();
- *   assert.equal("Uuid" in names, false);
+ *   assert.equal("Integer" in names, false);
  *   return names.add(1n, 2n);
  * });
  * assert.equal(
  *   Result.getOrThrow(Result.flatMap(sum, (root) => Program.compile(Program.program(root)))),
- *   '["::core::math::add",{"#literal":1},{"#literal":2}]',
+ *   '["::`core`::`math`::`add`",{"#literal":1},{"#literal":2}]',
  * );
  * ```
  *

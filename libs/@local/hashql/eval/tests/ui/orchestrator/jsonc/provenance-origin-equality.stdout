@@ -1,0 +1,221 @@
+[
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            }
+          }
+        }
+      }
+    }
+  }
+]
+---
+query executed: body 27, block bb0
+row received
+filter started: body 26
+island entered: body 26, island 0, target postgres
+continuation flushed: body 26, island 0
+island entered: body 26, island 1, target interpreter
+filter accepted: body 26
+row accepted
+row received
+filter started: body 26
+island entered: body 26, island 0, target postgres
+continuation flushed: body 26, island 0
+island entered: body 26, island 1, target interpreter
+filter accepted: body 26
+row accepted
+row received
+filter started: body 26
+island entered: body 26, island 0, target postgres
+continuation flushed: body 26, island 0
+island entered: body 26, island 1, target interpreter
+filter rejected: body 26
+row rejected
+row received
+filter started: body 26
+island entered: body 26, island 0, target postgres
+continuation flushed: body 26, island 0
+island entered: body 26, island 1, target interpreter
+filter accepted: body 26
+row accepted
+row received
+filter started: body 26
+island entered: body 26, island 0, target postgres
+continuation flushed: body 26, island 0
+island entered: body 26, island 1, target interpreter
+filter accepted: body 26
+row accepted
+row received
+filter started: body 26
+island entered: body 26, island 0, target postgres
+continuation flushed: body 26, island 0
+island entered: body 26, island 1, target interpreter
+filter accepted: body 26
+row accepted
+row received
+filter started: body 26
+island entered: body 26, island 0, target postgres
+continuation flushed: body 26, island 0
+island entered: body 26, island 1, target interpreter
+filter accepted: body 26
+row accepted
+row received
+filter started: body 26
+island entered: body 26, island 0, target postgres
+continuation flushed: body 26, island 0
+island entered: body 26, island 1, target interpreter
+filter accepted: body 26
+row accepted

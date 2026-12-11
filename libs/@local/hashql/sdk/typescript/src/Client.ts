@@ -21,10 +21,10 @@ import * as ClientError from "./ClientError.js";
 import * as internal from "./internal/hashql-client.js";
 import * as Inputs from "./JExpr/Inputs.js";
 import * as Program from "./Program/index.js";
-import * as Value from "./Program/Value.js";
 
 import type * as Diagnostic from "./Diagnostic.js";
-import type { Schema } from "effect";
+import type * as Type from "./Type.js";
+import type * as Value from "./Value.js";
 import type { HttpClientError } from "effect/http";
 
 const Send: unique symbol = Symbol("~hashql/Client/Send");
@@ -51,21 +51,32 @@ export declare namespace Client {
   export interface Shape<E = never, R = never> {
     readonly [Send]: (
       request: internal.RequestText,
-    ) => Effect.Effect<Output, ClientError.ClientError | E, R>;
+    ) => Effect.Effect<Output.Any, ClientError.ClientError | E, R>;
   }
 }
 
 /**
- * What the endpoint answers for a program that ran.
+ * What the endpoint answers for a program of type `T` that ran.
  *
  * @category Models
  * @since 0.1.0
  */
-export interface Output {
-  /** The value the program evaluates to, in an encoding the endpoint does not hold stable yet. Every value carries its HashQL kind, as in `{ "Tuple": [{ "String": "a" }] }`, and an opaque value also its name. `JSON.parse` reads the response, so an integer past 2^53 arrives rounded. */
-  readonly value: Schema.Json;
+export interface Output<T extends Type.Any> {
+  /** The value the program evaluates to. The Graph API checks the type of a program before it evaluates it, and a run takes `T` from that program without checking the value against it. */
+  readonly value: Value.Value<T>;
   /** The diagnostics that did not fail the program. */
   readonly advisories: readonly Diagnostic.Advisory[];
+}
+
+export declare namespace Output {
+  /** An output whose value has any type. */
+  export interface Any {
+    readonly value: Value.Value.Any;
+    readonly advisories: readonly Diagnostic.Advisory[];
+  }
+
+  /** The {@link Output} of a run of program `P`. */
+  export type Of<P> = Output<Program.Program.Type<P>>;
 }
 
 /**
@@ -186,25 +197,33 @@ export const runWith =
   <E, R>(client: Client.Shape<E, R>) =>
   <
     P extends Program.Program.Any,
-    const V extends Value.Inputs<Program.Program.Inputs<P>>,
+    const V extends Program.Value.Inputs<Program.Program.Inputs<P>>,
   >(
     program: P,
-    values: V & Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
-  ): Effect.Effect<Output, ClientError.ClientError | E, R> =>
+    values: V & Program.Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
+  ): Effect.Effect<Output.Of<P>, ClientError.ClientError | E, R> =>
     pipe(
       Result.all({
         query: Program.compile(program),
-        inputs: Result.map(Value.inputs<P, V>(program, values), Inputs.compile),
+        inputs: Result.map(
+          Program.Value.inputs<P, V>(program, values),
+          Inputs.compile,
+        ),
       }),
       Result.mapError((cause) => ClientError.ClientError.construction(cause)),
       Effect.fromResult,
       Effect.flatMap(client[Send]),
+      // SAFETY: the Graph API evaluates a program only after it has checked its type, so the value it answers has the type of `program`.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the value arrives without its type, which only the program carries, and TypeScript cannot compare a value with the type of a program it does not know yet
+      Effect.map((output): Output.Of<P> => output as never),
     );
 
 /**
  * Runs a program on the Graph API of the {@link Client} in the context, with the values of its inputs.
  *
- * `run` writes the program and the values as J-Expr text, with {@link Program.compile | `Program.compile`} and {@link Value.inputs | `Value.inputs`}, and sends both in one request. The Effect succeeds with the {@link Output} when the program ran, and fails with a {@link ClientError.ClientError} whose reason tells a program that did not construct from one the endpoint refused, one that failed with {@link Diagnostic.Diagnostic | diagnostics}, and an exchange that failed. It sends nothing for a program or a value that did not construct.
+ * `run` writes the program and the values as J-Expr text, with {@link Program.compile | `Program.compile`} and {@link Program.Value.inputs | `Program.Value.inputs`}, and sends both in one request. The Effect succeeds with the {@link Output} when the program ran, and fails with a {@link ClientError.ClientError} whose reason tells a program that did not construct from one the endpoint refused, one that failed with {@link Diagnostic.Diagnostic | diagnostics}, and an exchange that failed. It sends nothing for a program or a value that did not construct.
+ *
+ * The value of the output has the JavaScript type {@link Value.Value} gives the type of the program. A HashQL integer has 128 bits. `run` reads one past 2^53 exactly where `JSON.parse` passes the source text of a number to its reviver (Node.js 21, Chrome 114, Firefox 135, Safari 18.4). In an older engine a run whose value holds such an integer fails with the `Http` reason.
  *
  * @example <caption>Run a program and read its value.</caption>
  * ```ts
@@ -236,11 +255,11 @@ export const runWith =
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- runs one program
 export const run = <
   P extends Program.Program.Any,
-  const V extends Value.Inputs<Program.Program.Inputs<P>>,
+  const V extends Program.Value.Inputs<Program.Program.Inputs<P>>,
 >(
   program: P,
-  values: V & Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
-): Effect.Effect<Output, ClientError.ClientError, Client> =>
+  values: V & Program.Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
+): Effect.Effect<Output.Of<P>, ClientError.ClientError, Client> =>
   Client.use((client) => runWith(client)<P, V>(program, values));
 
 /**
@@ -282,12 +301,12 @@ export interface RunPromiseOptions {
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- runs one program
 export const runPromise = <
   P extends Program.Program.Any,
-  const V extends Value.Inputs<Program.Program.Inputs<P>>,
+  const V extends Program.Value.Inputs<Program.Program.Inputs<P>>,
 >(
   program: P,
-  values: V & Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
+  values: V & Program.Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
   { baseUrl, signal, requestInit = {} }: RunPromiseOptions = {},
-): Promise<Output> => {
+): Promise<Output.Of<P>> => {
   // `Effect.runPromise` starts the run before it reads the signal, so a signal that has aborted would still reach `fetch`.
   if (signal?.aborted === true) {
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- the reason of a signal is any value its caller chose

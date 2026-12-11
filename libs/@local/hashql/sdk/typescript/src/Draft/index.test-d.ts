@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { Function, Option, Result } from "effect";
+import { Function, Result } from "effect";
 // oxlint-disable unicorn/no-thenable -- then names a HashQL branch or a declared export
 import { describe, expectTypeOf, test } from "vitest";
 
@@ -396,7 +396,11 @@ describe("program", () => {
 
   test("prelude_capabilities", () => {
     Draft.program({}, ($) => {
-      const { Uuid, EntityUuid, eq, add, List, Integer } = $.prelude();
+      const { "==": eq, "+": add, List, Integer, None } = $.prelude();
+      const { Uuid } = $.modules().core.uuid;
+      // The child module `types` of `::graph` has the name of a module's own type table.
+      const { EntityUuid } =
+        $.modules().graph.modules.types.modules.knowledge.modules.entity.values;
       const comparison = $.let("comparison", EntityUuid(Uuid("uuid")));
       const list = List(Integer);
       expectTypeOf(list).toEqualTypeOf<
@@ -407,14 +411,17 @@ describe("program", () => {
       // @ts-expect-error List has one type argument
       List(Integer, Integer);
       // @ts-expect-error module keys remain precise
-      expectTypeOf($.modules().uuid.UnknownExport);
+      expectTypeOf($.modules().core.uuid.UnknownExport);
       // @ts-expect-error nominal constructor requires a Uuid
       EntityUuid("uuid");
+      None();
+      // @ts-expect-error the constructor of a type that holds `Null` takes no argument
+      None(null);
       return eq(comparison, comparison);
     });
     Draft.withPrelude({}).program({}, ($) => {
       // @ts-expect-error custom prelude replaces builtins
-      expectTypeOf($.prelude().Uuid);
+      expectTypeOf($.prelude().Integer);
       return $.literal(true);
     });
   });
@@ -439,7 +446,7 @@ describe("construction", () => {
         Draft.Body.Requirements<typeof schema>
       >,
       { limit }: Draft.Body.Handles<typeof schema>,
-    ): Next => $.let("next", $.prelude().add(limit, 1n));
+    ): Next => $.let("next", $.prelude()["+"](limit, 1n));
 
     expectTypeOf(
       Draft.program(schema, ($, inputs) => next($, inputs)),
@@ -647,11 +654,8 @@ const graph = Result.getOrThrow(
   }),
 );
 const graphProgram = Draft.withPrelude(graph).program;
-const axes = TypeExpression.fromType<Program.Query.QueryTemporalAxes>(
-  Option.getOrThrow(
-    JExpr.Type.reference("::graph::temporal::QueryTemporalAxes"),
-  ),
-);
+const axes = Namespace.modules(Prelude.builtin).graph.temporal
+  .QueryTemporalAxes;
 const outsideAxis = Expression.input("outsideAxis", axes);
 
 /** An unrestricted helper's query keeps the predicate's requirements, which a program's `$` would reject. */
@@ -796,7 +800,10 @@ describe("query", () => {
       $.query.entities(1n);
       // @ts-expect-error The axes' inputs must fit the schema.
       $.query.entities(outsideAxis);
-      return $.query.entities(axis).collect();
+      return $.query
+        .entities(axis)
+        .filter("entity", ($, entity) => $.isFalse(entity.metadata.archived))
+        .collect();
     });
     expectTypeOf(result).toEqualTypeOf<
       Result.Result<
@@ -861,7 +868,7 @@ describe("requirements", () => {
     });
     const assumed = Expression.assume<Type.PrimitiveInteger>()(erased);
     const structural = Expression.Structural.value<Box>()({ foo: erasedValue });
-    const call = Prelude.builtin.values.add(erasedValue, 1n);
+    const call = Prelude.builtin.values["+"](erasedValue, 1n);
     const defaulted = Expression.input("defaulted", integer, erasedValue);
     const erasedReceiver: Program.Expression.Expression<
       Type.PrimitiveInteger,
@@ -869,9 +876,9 @@ describe("requirements", () => {
     > = outside;
     const receiverCall = Operators.eq(erasedReceiver, outside);
     const erasedCallee: Program.Expression.Expression<
-      Program.Expression.Value.Type<typeof Prelude.builtin.values.add>,
+      Program.Expression.Value.Type<(typeof Prelude.builtin.values)["+"]>,
       never
-    > = Prelude.builtin.values.add;
+    > = Prelude.builtin.values["+"];
     const calleeCall = erasedCallee(outside, 1n);
     const mixedAny = Expression.ifElse(true, { then: erased, else: 1n });
     const chooseErasedTuple = ():

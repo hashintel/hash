@@ -52,7 +52,7 @@ The [construction error reference][program-error-construction] lists the typed r
 
 ### The binding name is invalid
 
-**Cause:** the string passed to a naming operation is not valid HashQL identifier syntax. In the example above, the space in `"not a name"` prevents it from being a plain identifier.
+**Cause:** the string passed to a naming operation is not a valid HashQL name. A name cannot contain whitespace, an apostrophe or a backtick. In the example above, the space in `"not a name"` rules it out.
 
 **Fix:** use a valid name such as `"nextRevision"`. Keep arbitrary user-provided labels as string values instead of turning them into binding names. A dictionary can hold arbitrary string keys when a struct field is the wrong representation for the data.
 
@@ -123,7 +123,7 @@ A callback returning normally does not establish that construction succeeded. In
 import * as Draft from "@local/hashql/Draft";
 
 const built = Draft.program({ revision: BigInt }, ($, { revision }) => {
-  const nextRevision = $.prelude().add(revision, 1n);
+  const nextRevision = $.prelude()["+"](revision, 1n);
 
   return $.if($.eq(nextRevision, 2n), {
     then: () => $.literal("second revision"),
@@ -201,11 +201,11 @@ Both programs use the same helper without asserting that their contexts are inte
 
 ### My entity fields have unknown types
 
-**Cause:** the built-in SDK entity descriptor does not yet provide precise types for the fields your application expects. This does not mean the stored entity has no properties.
+**Cause:** the built-in SDK entity descriptor gives types to the fields the standard library declares, such as `metadata`, but not to the properties your application expects. This does not mean the stored entity has no properties.
 
 **Fix:** supply declarations matching the actual entity schema, and select the appropriate entities in the query. The [worked query's setup][writing-a-query-the-question-and-the-data] states its fixture assumptions. [`Expression.assume`][program-expression-assume] is a trusted SDK declaration, not a data validator or the language's checked `as` operation.
 
-Generated standard-library declarations are tracked in [BE-1013]. Application-specific property types still need their own source of truth.
+Application-specific property types need their own source of truth.
 
 ## The constructed program is not what I intended [#construction-time-behaviour]
 
@@ -349,7 +349,6 @@ Use the [release fixture][writing-a-query-the-question-and-the-data] to work out
 [using-draft-passing-a-context]: /docs/hashql/sdk/typescript/using-draft#passing-a-context
 [writing-a-query-the-question-and-the-data]: /docs/hashql/sdk/typescript/writing-a-query#the-question-and-the-data
 [program-expression-assume]: /docs/hashql/sdk/typescript/reference/hashql/Program/Expression#assume
-[BE-1013]: https://linear.app/hash/issue/BE-1013
 [program-operators-eq]: /docs/hashql/sdk/typescript/reference/hashql/Program/Operators#eq
 [program-operators-ne]: /docs/hashql/sdk/typescript/reference/hashql/Program/Operators#ne
 [using-draft-detour-using-hashql-logic-and-typescript-logic-together]: /docs/hashql/sdk/typescript/using-draft#detour-using-hashql-logic-and-typescript-logic-together

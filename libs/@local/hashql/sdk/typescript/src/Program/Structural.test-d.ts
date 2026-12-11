@@ -13,6 +13,7 @@ import * as Expression from "./Expression.js";
 import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
+import type * as $Value from "../Value.js";
 import type * as Inputs from "./Inputs.js";
 import type * as Structural from "./Structural.js";
 
@@ -557,6 +558,54 @@ describe("structural_value_types", () => {
     Expression.Structural.list(BigInt, [1]);
     // @ts-expect-error Extra structural fields must not disappear from the element descriptor.
     Expression.Structural.list({ count: BigInt }, [{ count: 1n, extra: true }]);
+  });
+
+  test("host_collections", () => {
+    type Tags = Type.List<Type.PrimitiveString>;
+    type Tag = Expression.Expression<
+      Type.PrimitiveString,
+      { readonly tag: Type.PrimitiveString }
+    >;
+    type Key = Expression.Expression<
+      Type.PrimitiveInteger,
+      { readonly key: Type.PrimitiveInteger }
+    >;
+
+    expectTypeOf<
+      Expression.Structural.Value.Type<$Value.List<string>>
+    >().toEqualTypeOf<Tags>();
+    expectTypeOf<
+      Expression.Structural.Value.Exact<Tags, $Value.List<string | Tag>>
+    >().toEqualTypeOf<$Value.List<string | Tag>>();
+    expectTypeOf<
+      Expression.Structural.Value.Exact<Tags, $Value.List<bigint>>
+    >().toEqualTypeOf<never>();
+    // An expression inside a list or a dictionary still requires its inputs.
+    expectTypeOf<
+      Structural.Value.Requirements<
+        Expression.Grammar,
+        { readonly tags: $Value.List<string | Tag> }
+      >
+    >().toEqualTypeOf<{ readonly tag: Type.PrimitiveString }>();
+    expectTypeOf<
+      Structural.Value.Requirements<
+        Expression.Grammar,
+        $Value.Dict<Key, $Value.List<Tag>>
+      >
+    >().toEqualTypeOf<{
+      readonly key: Type.PrimitiveInteger;
+      readonly tag: Type.PrimitiveString;
+    }>();
+    expectTypeOf<
+      // oxlint-disable-next-line typescript/no-generated-empty-object-type -- an empty list requires no inputs
+      Structural.Value.Requirements<Expression.Grammar, $Value.List<never>>
+    >().toEqualTypeOf<Inputs.Empty>();
+    expectTypeOf<
+      Expression.Structural.Value.Exact<
+        Type.Unknown,
+        $Value.List<$Value.Opaque<"::core::uuid::Uuid", string>>
+      >
+    >().toEqualTypeOf<never>();
   });
 
   test("dictionary_entries", () => {

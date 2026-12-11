@@ -25,6 +25,8 @@ pub(crate) struct TestCase {
     pub source: TestSource,
     /// Path to the expected output file (`.stdout`).
     pub expected_output: PathBuf,
+    /// Whether libtest-mimic lists the test as ignored instead of running it.
+    pub ignored: bool,
 }
 
 pub(crate) enum TestSource {
@@ -73,30 +75,46 @@ pub(crate) fn discover_jexpr_tests(base_dir: &Path) -> Vec<TestCase> {
                 name: format!("jsonc::{name}"),
                 source: TestSource::JExpr { path },
                 expected_output,
+                ignored: false,
             }
         })
         .collect()
 }
 
-/// Registers programmatic tests from a list of `(name, builder)` pairs.
+/// A programmatic test registration.
+pub(crate) struct ProgrammaticTest {
+    pub name: &'static str,
+    pub builder: ProgrammaticBuilder,
+    /// Whether the test is listed as ignored instead of run.
+    pub ignored: bool,
+}
+
+/// Registers programmatic tests.
 /// The expected output files live in `base_dir/programmatic/<name>.stdout`.
 pub(crate) fn discover_programmatic_tests(
     base_dir: &Path,
-    registry: &[(&str, ProgrammaticBuilder)],
+    registry: &[ProgrammaticTest],
 ) -> Vec<TestCase> {
     let programmatic_dir = base_dir.join("programmatic");
 
     registry
         .iter()
-        .map(|&(name, builder)| {
-            let expected_output = programmatic_dir.join(format!("{name}.stdout"));
+        .map(
+            |&ProgrammaticTest {
+                 name,
+                 builder,
+                 ignored,
+             }| {
+                let expected_output = programmatic_dir.join(format!("{name}.stdout"));
 
-            TestCase {
-                name: format!("programmatic::{name}"),
-                source: TestSource::Programmatic { builder },
-                expected_output,
-            }
-        })
+                TestCase {
+                    name: format!("programmatic::{name}"),
+                    source: TestSource::Programmatic { builder },
+                    expected_output,
+                    ignored,
+                }
+            },
+        )
         .collect()
 }
 

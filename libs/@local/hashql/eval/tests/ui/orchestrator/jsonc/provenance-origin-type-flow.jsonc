@@ -1,0 +1,21 @@
+// Filter on `edition.provided.origin.type == FlowOriginType(#struct { step_ids: [..] })`. The
+// store flattens the origin type into the origin object as `"type": "flow"` beside `stepIds`, and
+// the query reads the two keys as the `FlowOriginType` variant. Only the organization's edition
+// was written by a flow, and the row carries the origin type alone.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.provenance.edition.provided.origin.type",
+        ["::graph::types::provenance::FlowOriginType",
+          { "#struct": { "step_ids": { "#list": [
+            { "#literal": "collect" },
+            { "#literal": "infer" }
+          ] } } }
+        ]
+      ]
+    ]
+  ]
+]

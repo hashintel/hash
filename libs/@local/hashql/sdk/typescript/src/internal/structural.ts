@@ -19,6 +19,7 @@ import { dual } from "effect/Function";
 
 import * as JExpr from "../JExpr/index.js";
 import * as ProgramError from "../Program/ProgramError.js";
+import * as Value from "../Value.js";
 import { fold } from "./fold.js";
 
 import type * as Structural from "../Program/Structural.js";
@@ -61,6 +62,12 @@ export interface Instance<Node> {
   readonly definition?: (
     definition: Structural.Definition,
   ) => Lowered<TAST.TypeNode.Any>;
+
+  /** Builds the node of a {@link Value.List} and of a {@link Value.Dict}, neither of which carries a type definition. Omit for grammars in which neither is a value. */
+  readonly host?: {
+    readonly list: (members: readonly Node[]) => Node;
+    readonly dict: (entries: readonly (readonly [Node, Node])[]) => Node;
+  };
 
   /** Wraps a lowered node or failure in the grammar's handle type. */
   // oxlint-disable-next-line typescript/no-restricted-types -- each grammar returns its own handle type; `bind` restores the typed signature
@@ -111,7 +118,7 @@ interface Named {
 /**
  * Checks that no two fields share a name.
  *
- * Fields compare by {@link JExpr.Ident.name}, so `+` and <code>\`+\`</code>, or the precomposed `"\u00E9"` and the combining `"e\u0301"`, are one field. Comparing names reports the later spelling through `onDuplicate` before the fields reach syntax.
+ * Fields compare by {@link JExpr.Ident.name}, so the precomposed `"\u00E9"` and the combining `"e\u0301"` are one field. Comparing names reports the later spelling through `onDuplicate` before the fields reach syntax.
  */
 export const distinct: {
   (
@@ -143,6 +150,12 @@ export const distinct: {
   },
 );
 
+// Every key, then every value, so `dict` pairs them back up by position.
+const keysThenValues = <K, V>({ entries }: Value.Dict<K, V>): (K | V)[] => [
+  ...Array.map(entries, ([key]) => key),
+  ...Array.map(entries, ([, value]) => value),
+];
+
 // Plain objects can also be SDK handles, so check `isLeaf` before reading own values. An array's members are its positions up to `length`, so a named property attached to it is not one of them.
 const members = <Node>(
   instance: Instance<Node>,
@@ -150,7 +163,19 @@ const members = <Node>(
   value: unknown,
   // oxlint-disable-next-line typescript/no-restricted-types -- child values stay untyped until lowered
 ): Option.Option<readonly unknown[]> => {
-  if (instance.isLeaf(value) || !isTupleOrRecord(value)) {
+  if (instance.isLeaf(value)) {
+    return Option.none();
+  }
+
+  if (instance.host !== undefined && Value.isList(value)) {
+    return Option.some(value.members);
+  }
+
+  if (instance.host !== undefined && Value.isDict(value)) {
+    return Option.some(keysThenValues(value));
+  }
+
+  if (!isTupleOrRecord(value)) {
     return Option.none();
   }
 
@@ -215,7 +240,24 @@ export const lower =
         Option.getOrElse(members(instance, value), Array.empty),
       // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
       combine: (value: unknown, nodes: readonly Lowered<Node>[]) => {
-        if (instance.isLeaf(value) || !isTupleOrRecord(value)) {
+        if (instance.isLeaf(value)) {
+          return instance.leaf(value);
+        }
+
+        if (instance.host !== undefined && Value.isList(value)) {
+          return Result.map(Result.all(nodes), instance.host.list);
+        }
+
+        if (instance.host !== undefined && Value.isDict(value)) {
+          return pipe(
+            Result.all(nodes),
+            Result.map(Array.splitAt(value.size)),
+            Result.map(([keys, values]) => Array.zip(keys, values)),
+            Result.map(instance.host.dict),
+          );
+        }
+
+        if (!isTupleOrRecord(value)) {
           return instance.leaf(value);
         }
 
@@ -239,13 +281,11 @@ const guard =
       children: (value) =>
         Option.getOrElse(members(instance, value), Array.empty),
       // oxlint-disable-next-line typescript/no-restricted-types -- type guard accepts unknown
-      combine: (value: unknown, results: readonly boolean[]) => {
-        if (instance.isLeaf(value) || !isTupleOrRecord(value)) {
-          return instance.accepts(value);
-        }
-
-        return results.every(Boolean);
-      },
+      combine: (value: unknown, results: readonly boolean[]) =>
+        Option.match(members(instance, value), {
+          onNone: () => instance.accepts(value),
+          onSome: () => results.every(Boolean),
+        }),
       cyclic: () => false,
     });
 

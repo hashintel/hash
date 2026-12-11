@@ -8,10 +8,13 @@ import { describe, expectTypeOf, test } from "vitest";
 
 import * as Client from "./Client.js";
 import * as Expression from "./Program/Expression.js";
-import { program } from "./Program/index.js";
+import { Namespace, program } from "./Program/index.js";
+import * as Prelude from "./Program/Prelude.js";
 
 import type { ClientError } from "./ClientError.js";
 import type * as Diagnostic from "./Diagnostic.js";
+import type { Program } from "./Program/index.js";
+import type * as Value from "./Value.js";
 import type { Effect } from "effect";
 import type { HttpClient, HttpClientError } from "effect/http";
 
@@ -21,6 +24,12 @@ const query = program(
     Expression.input("ratio", Number, 1),
   ]),
 );
+
+/** The answer of a run of {@link query}. */
+interface Answer {
+  readonly value: readonly [bigint, number | bigint];
+  readonly advisories: readonly Diagnostic.Advisory[];
+}
 
 // oxlint-disable-next-line unicorn/throw-new-error -- false positive
 class Offline extends Schema.TaggedError<Offline>()("Offline", {}) {}
@@ -32,8 +41,33 @@ interface Proxy {
 describe("run", () => {
   test("service", () => {
     expectTypeOf(Client.run(query, { count: 1n })).toEqualTypeOf<
-      Effect.Effect<Client.Output, ClientError, Client.Client>
+      Effect.Effect<Answer, ClientError, Client.Client>
     >();
+  });
+
+  test("output", () => {
+    const { List } = Prelude.builtin.types;
+    const { Uuid } = Namespace.modules(Prelude.builtin).core.uuid.types;
+    const rows = program(
+      Expression.Structural.struct({
+        id: Expression.input("id", Uuid),
+        tags: Expression.input("tags", List(String)),
+      }),
+    );
+
+    type Row = Client.Output.Of<typeof rows>["value"];
+
+    expectTypeOf<Row["id"]>().toEqualTypeOf<
+      Value.Opaque<"::core::uuid::Uuid", string>
+    >();
+    expectTypeOf<Row["tags"]>().toEqualTypeOf<Value.List<string>>();
+    expectTypeOf<
+      Client.Output.Of<typeof rows | typeof query>["value"]
+    >().toEqualTypeOf<Row | readonly [bigint, number | bigint]>();
+    // A program whose type TypeScript does not know answers any value.
+    expectTypeOf<
+      Client.Output.Of<Program.Any>["value"]
+    >().toEqualTypeOf<Value.Value.Any>();
   });
 
   test("inputs", () => {
@@ -73,14 +107,14 @@ describe("runWith", () => {
     const client = Client.makeWith({ httpClient: plain });
     expectTypeOf(client).toEqualTypeOf<Client.Client.Shape>();
     expectTypeOf(Client.runWith(client)(query, { count: 1n })).toEqualTypeOf<
-      Effect.Effect<Client.Output, ClientError>
+      Effect.Effect<Answer, ClientError>
     >();
   });
 
   test("client_error_and_requirement", () => {
     const client = Client.makeWith({ httpClient: proxied });
     expectTypeOf(Client.runWith(client)(query, { count: 1n })).toEqualTypeOf<
-      Effect.Effect<Client.Output, ClientError | Offline, Proxy>
+      Effect.Effect<Answer, ClientError | Offline, Proxy>
     >();
   });
 });
@@ -88,7 +122,7 @@ describe("runWith", () => {
 describe("runPromise", () => {
   test("inputs", () => {
     expectTypeOf(Client.runPromise(query, { count: 1n })).toEqualTypeOf<
-      Promise<Client.Output>
+      Promise<Answer>
     >();
     // @ts-expect-error `count` has no default.
     expectTypeOf(Client.runPromise(query, {})).toBeObject();

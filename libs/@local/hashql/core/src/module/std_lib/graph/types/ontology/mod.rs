@@ -19,7 +19,7 @@ pub mod types {
 
     #[must_use]
     pub fn ontology_type_version(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::OntologyTypeVersion, ty.string())
+        ty.opaque(sym::path::graph::ontology::OntologyTypeVersion, ty.string())
     }
 
     pub struct BaseUrlDependencies {
@@ -32,7 +32,7 @@ pub mod types {
             url: std_lib::core::url::types::url(ty),
         });
 
-        ty.opaque(sym::path::BaseUrl, url)
+        ty.opaque(sym::path::graph::types::ontology::BaseUrl, url)
     }
 
     pub struct VersionedUrlDependencies {
@@ -54,7 +54,7 @@ pub mod types {
         });
 
         ty.opaque(
-            sym::path::VersionedUrl,
+            sym::path::graph::types::ontology::VersionedUrl,
             ty.r#struct([(sym::base_url, base_url_ty), (sym::version, version_ty)]),
         )
     }

@@ -179,7 +179,7 @@ export declare namespace Expression {
 /**
  * Expression grammar for {@link @local/hashql#Program.Structural.Grammar | structural shorthand}.
  *
- * Leaves are {@link Value | expression handles and host primitives}. Constructions return an {@link Expression} that combines input requirements from every nested expression, and trailing annotations on `struct` and `tuple` emit `#type`.
+ * Leaves are {@link Value | expression handles and host primitives}. A {@link @local/hashql#Value.List | `Value.List`} stands for a list and a {@link @local/hashql#Value.Dict | `Value.Dict`} for a dictionary, and neither emits `#type`. Constructions return an {@link Expression} that combines input requirements from every nested expression, and trailing annotations on `struct` and `tuple` emit `#type`.
  *
  * @category Models
  * @since 0.1.0
@@ -197,6 +197,7 @@ export interface Grammar extends $Structural.Grammar {
   >;
   readonly Annotation: readonly [] | readonly [type: $Structural.Definition];
   readonly Match: "Subsumption";
+  readonly Collections: true;
 }
 
 /**
@@ -214,7 +215,7 @@ export interface Grammar extends $Structural.Grammar {
  * const account = Expression.Structural.struct({ name: "Ada", active: true });
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(account.active))),
- *   '["::kernel::special_form::access",{"#struct":{"name":{"#literal":"Ada"},"active":{"#literal":true}}},"active"]',
+ *   '["::kernel::special_form::access",{"#struct":{"`name`":{"#literal":"Ada"},"`active`":{"#literal":true}}},"`active`"]',
  * );
  * ```
  *
@@ -461,7 +462,7 @@ export const assume =
  * const { Expression } = Program;
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(Expression.as(2n, Number)))),
- *   '["::kernel::special_form::as",{"#literal":2},"::kernel::type::Number"]',
+ *   '["::kernel::special_form::as",{"#literal":2},"::`kernel`::`type`::`Number`"]',
  * );
  * ```
  *
@@ -598,7 +599,7 @@ type DefaultedInputs<
  * const pageSize = Expression.input("pageSize", BigInt, 10n);
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(pageSize))),
- *   '["::kernel::special_form::input","pageSize","::kernel::type::Integer",{"#literal":10}]',
+ *   '["::kernel::special_form::input","`pageSize`","::`kernel`::`type`::`Integer`",{"#literal":10}]',
  * );
  * ```
  *

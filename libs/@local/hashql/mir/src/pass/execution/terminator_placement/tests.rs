@@ -191,7 +191,7 @@ fn goto_allows_cross_backend_non_postgres() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], param: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], param: Int;
 
         bb0() {
             goto bb1(1);
@@ -231,7 +231,7 @@ fn switchint_allows_cross_backend() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], selector: Int, param: Int, result: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], selector: Int, param: Int, result: Int;
 
         bb0() {
             selector = load 1;
@@ -281,7 +281,7 @@ fn switchint_edge_targets_are_branch_specific() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], selector: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], selector: Int;
 
         bb0() {
             selector = load 1;
@@ -412,7 +412,7 @@ fn postgres_incoming_removed() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], value: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], value: Int;
 
         bb0() {
             goto bb1();
@@ -451,7 +451,7 @@ fn postgres_removed_in_loops() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], value: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], value: Int;
 
         bb0() {
             value = load 0;
@@ -490,7 +490,7 @@ fn postgres_removed_in_self_loops() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], value: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], value: Int;
 
         bb0() {
             value = load 0;
@@ -526,7 +526,7 @@ fn transfer_cost_counts_live_and_params() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], live: Int, param: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], live: Int, param: Int;
 
         bb0() {
             live = load 10;
@@ -571,7 +571,7 @@ fn transfer_cost_is_max_for_unbounded() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], arg: [List Int], param: [List Int];
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], arg: [List Int], param: [List Int];
 
         bb0() {
             arg = list 1, 2;
@@ -619,7 +619,7 @@ fn transfer_cost_from_live_locals() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], live: Int, val1: ?, val2: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], live: Int, val1: ?, val2: ?;
         @proj metadata = vertex.metadata: ?,
               prov = metadata.provenance: ?,
               edition = prov.edition: ?,
@@ -668,7 +668,7 @@ fn terminator_placement_snapshot() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], selector: Int, live: Int, param: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], selector: Int, live: Int, param: Int;
 
         bb0() {
             live = load 10;

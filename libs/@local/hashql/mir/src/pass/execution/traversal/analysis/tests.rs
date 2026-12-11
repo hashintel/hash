@@ -58,7 +58,7 @@ fn single_leaf_path() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], props: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], props: ?;
         @proj properties = vertex.properties: ?;
 
         bb0() {
@@ -91,7 +91,7 @@ fn multi_segment_path() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Bool;
         @proj metadata = vertex.metadata: ?, archived = metadata.archived: Bool;
 
         bb0() {
@@ -117,7 +117,7 @@ fn bare_vertex_sets_all_bits() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
 
         bb0() {
             val = load vertex;
@@ -138,8 +138,8 @@ fn bare_vertex_sets_all_bits() {
     assert!(!stmt.contains(EntityPath::EntityId));
     assert!(!stmt.contains(EntityPath::WebId));
     assert!(!stmt.contains(EntityPath::DecisionTime));
-    // 30 variants - 7 children = 23 top-level paths
-    assert_eq!(stmt.len(), 23);
+    // Every variant without an ancestor is a top-level path.
+    assert_eq!(stmt.len(), 24);
 }
 
 /// A tuple referencing two vertex projections records both paths at one location.
@@ -150,7 +150,7 @@ fn multiple_paths_same_statement() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> (?, Bool) {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], result: (?, Bool);
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: (?, Bool);
         @proj properties = vertex.properties: ?,
               metadata = vertex.metadata: ?,
               archived = metadata.archived: Bool;
@@ -179,7 +179,7 @@ fn terminator_vertex_access() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?];
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?];
         @proj metadata = vertex.metadata: ?, archived = metadata.archived: Bool;
 
         bb0() {
@@ -205,7 +205,7 @@ fn non_vertex_access_ignored() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], val: Int;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int;
         @proj env_0 = env.0: Int;
 
         bb0() {
@@ -235,7 +235,7 @@ fn composite_path_recorded() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj metadata = vertex.metadata: ?,
               record_id = metadata.record_id: ?;
 
@@ -262,7 +262,7 @@ fn embedding_path_recorded() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj encodings = vertex.encodings: ?,
               vectors = encodings.vectors: ?;
 
@@ -289,7 +289,7 @@ fn paths_across_blocks() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              props: ?, val: Bool, cond: Bool;
         @proj properties = vertex.properties: ?,
               metadata = vertex.metadata: ?,
@@ -350,7 +350,7 @@ fn paths_recorded_independently_per_statement() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              rid: ?, wid: ?;
         @proj metadata = vertex.metadata: ?,
               record_id = metadata.record_id: ?,
@@ -391,7 +391,7 @@ fn unresolvable_projection_sets_all_bits() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj unknown = vertex.unknown: ?;
 
         bb0() {
@@ -405,8 +405,8 @@ fn unresolvable_projection_sets_all_bits() {
     let stmt = traversals[location(0, 1)]
         .as_entity()
         .expect("should be an entity path bitset");
-    // Unresolvable path → insert_all → 30 variants - 7 children = 23
-    assert_eq!(stmt.len(), 23);
+    // Unresolvable path → insert_all → every variant without an ancestor
+    assert_eq!(stmt.len(), 24);
     assert!(stmt.contains(EntityPath::Properties));
     assert!(stmt.contains(EntityPath::RecordId));
 }
@@ -419,7 +419,7 @@ fn link_data_path_recorded() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj link_data = vertex.link_data: ?,
               left_entity_id = link_data.left_entity_id: ?,
               web_id = left_entity_id.web_id: ?;
@@ -450,7 +450,7 @@ fn temporal_versioning_swallowing_through_analysis() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> (?, ?) {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], result: (?, ?);
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: (?, ?);
         @proj metadata = vertex.metadata: ?,
               temporal_versioning = metadata.temporal_versioning: ?,
               decision_time = temporal_versioning.decision_time: ?;
@@ -479,7 +479,7 @@ fn swallowing_within_statement() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> (?, ?) {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], result: (?, ?);
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: (?, ?);
         @proj metadata = vertex.metadata: ?,
               record_id = metadata.record_id: ?,
               entity_id = record_id.entity_id: ?,
