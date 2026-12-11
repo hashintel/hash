@@ -160,7 +160,7 @@ const centreStyles = css({
   width: "full",
   height: "full",
   color: "neutral.s60",
-  fontSize: "sm",
+  textStyle: "sm",
 });
 
 // Visual chrome only — the `Popover` positioner handles placement and layering.
@@ -170,8 +170,7 @@ const tooltipStyles = css({
   borderRadius: "sm",
   backgroundColor: "[rgba(15, 18, 25, 0.92)]",
   color: "white",
-  fontSize: "xs",
-  lineHeight: "snug",
+  textStyle: "xs",
   pointerEvents: "none",
   userSelect: "none",
 });
@@ -194,7 +193,7 @@ const buttonStyles = css({
   borderColor: "neutral.s20",
   backgroundColor: "white",
   color: "neutral.s60",
-  fontSize: "xs",
+  textStyle: "xs",
   cursor: "pointer",
 });
 
@@ -204,7 +203,7 @@ const zoomReadoutStyles = css({
   paddingX: "2",
   color: "neutral.s60",
   fontFamily: "mono",
-  fontSize: "xs",
+  textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
 });
 

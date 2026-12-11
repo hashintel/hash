@@ -50,6 +50,7 @@ export type ElevationScale = ShadowToken extends infer T
   : never;
 
 export type TextStyle =
+  | "xxs"
   | "xs"
   | "sm"
   | "base"

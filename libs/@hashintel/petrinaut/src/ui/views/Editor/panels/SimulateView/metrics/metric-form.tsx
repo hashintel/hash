@@ -11,9 +11,8 @@ import type { MetricFormInstance } from "./use-metric-form";
 
 const codeFieldDescriptionStyle = css({
   '& [data-part="description"]': {
-    fontSize: "xs",
+    textStyle: "xs",
     color: "neutral.s80",
-    lineHeight: "[1.4]",
     marginBottom: "3",
   },
 });

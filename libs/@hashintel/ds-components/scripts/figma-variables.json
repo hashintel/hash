@@ -1645,14 +1645,14 @@
         "resolvedType": "FLOAT"
       },
       "semibold": {
-        "value": 600,
+        "value": 700,
         "type": "fontWeight",
         "resolvedType": "FLOAT"
       }
     },
     "size": {
       "3xl": {
-        "value": 30,
+        "value": 32.5,
         "type": "fontSize",
         "resolvedType": "FLOAT"
       },
@@ -1662,37 +1662,37 @@
         "resolvedType": "FLOAT"
       },
       "base": {
-        "value": 16,
+        "value": 15.5,
         "type": "fontSize",
         "resolvedType": "FLOAT"
       },
       "xxs": {
-        "value": 10,
+        "value": 11,
         "type": "fontSize",
         "resolvedType": "FLOAT"
       },
       "xs": {
-        "value": 12,
+        "value": 12.05,
         "type": "fontSize",
         "resolvedType": "FLOAT"
       },
       "xl": {
-        "value": 20,
+        "value": 21,
         "type": "fontSize",
         "resolvedType": "FLOAT"
       },
       "lg": {
-        "value": 18,
+        "value": 17.5,
         "type": "fontSize",
         "resolvedType": "FLOAT"
       },
       "2xl": {
-        "value": 24,
+        "value": 27,
         "type": "fontSize",
         "resolvedType": "FLOAT"
       },
       "4xl": {
-        "value": 36,
+        "value": 43,
         "type": "fontSize",
         "resolvedType": "FLOAT"
       }

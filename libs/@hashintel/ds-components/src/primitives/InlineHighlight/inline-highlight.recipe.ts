@@ -24,9 +24,7 @@ export type InlineHighlightVariant = "defined" | "soft";
  * (`box-decoration-break: clone` pads and rounds every fragment), and the
  * border is four chained drop-shadows of the element's silhouette — the
  * filter applies to the inline element's fragments as one image, so the
- * shadows trace the union outline. The vertical padding bridges the leading
- * gap so adjacent fragments merge into one shape; leading much looser than
- * 1.55 reopens the gap and the outline falls back to per-line boxes.
+ * shadows trace the union outline.
  *
  * Consumers override via custom properties the recipe only reads, never
  * declares — set them in a class on the element or any ancestor:
@@ -40,7 +38,8 @@ export const styles = cva({
     boxDecorationBreak: "clone",
     borderRadius: "[0.3em]",
     paddingInline: "[var(--inline-highlight-padding-inline, 0.3em)]",
-    paddingBlock: "[var(--inline-highlight-padding-block, 0.18em)]",
+    paddingBlock:
+      "[var(--inline-highlight-padding-block, max(0px, (1lh - 1.2em) / 2 + 0.5px))]",
     // The ring paints outside the padding box — keep it off neighbouring text.
     marginInline: "[var(--inline-highlight-ring-width)]",
     "--inline-highlight-ring-width": "[1px]",

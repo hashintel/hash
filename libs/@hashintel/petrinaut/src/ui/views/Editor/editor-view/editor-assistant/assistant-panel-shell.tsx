@@ -140,7 +140,7 @@ const titleStyle = css({
   alignItems: "center",
   marginLeft: "[24px]",
   color: "neutral.fg.heading",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   whiteSpace: "nowrap",
   pointerEvents: "none",

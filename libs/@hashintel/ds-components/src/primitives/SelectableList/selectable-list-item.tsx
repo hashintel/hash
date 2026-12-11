@@ -2,10 +2,10 @@ import { cx } from "@hashintel/ds-helpers/css";
 
 import { Icon } from "../../components/Icon/icon";
 import { LoadingSpinner } from "../../components/Loading/loading-spinner";
+import { CheckboxTick } from "../../util/checkbox-tick";
 import {
   checkIconSizeMap,
   arrowIconSizeMap,
-  iconSizeMap,
   indentUnitPx,
 } from "./selectable-list-item.recipe";
 import { isCollapsibleItem } from "./selectable-list-util";
@@ -18,12 +18,10 @@ const SelectionIndicator = ({
   style,
   selected,
   classes,
-  size,
 }: {
   style: NonNullable<Item["selectedStyle"]>;
   selected: boolean;
   classes: ItemClasses;
-  size: FormInputSize;
 }) => {
   if (style === "highlight") {
     return null;
@@ -32,7 +30,7 @@ const SelectionIndicator = ({
   if (style === "tick") {
     return (
       <span className={cx(classes.indicator, classes.tick)} aria-hidden="true">
-        {selected ? <Icon name="check" size={checkIconSizeMap[size]} /> : null}
+        {selected ? <CheckboxTick /> : null}
       </span>
     );
   }
@@ -51,7 +49,7 @@ const SelectionIndicator = ({
       className={cx(classes.indicator, classes.checkbox)}
       aria-hidden="true"
     >
-      {selected ? <Icon name="check" size={checkIconSizeMap[size]} /> : null}
+      {selected ? <CheckboxTick /> : null}
     </span>
   );
 };
@@ -93,18 +91,13 @@ export const ItemBody = ({
     />
   );
   const spinner = item.loading && (
-    <LoadingSpinner
-      size={iconSizeMap[size]}
-      variant="bars"
-      className={classes.spinner}
-    />
+    <LoadingSpinner variant="bars" className={classes.spinner} />
   );
   const selectionIndicator = (
     <SelectionIndicator
       style={selectedStyle}
       selected={isSelected}
       classes={classes}
-      size={size}
     />
   );
 
@@ -160,13 +153,7 @@ export const ItemBody = ({
           {selectionIndicator}
         </>
       )}
-      {item.icon && (
-        <Icon
-          name={item.icon}
-          size={iconSizeMap[size]}
-          className={classes.icon}
-        />
-      )}
+      {item.icon && <Icon name={item.icon} className={classes.icon} />}
       <span className={classes.textColumn}>
         {typeof item.text === "string" ? (
           item.text

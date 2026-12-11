@@ -13,15 +13,14 @@ const sections = css({
 });
 
 const caption = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "[#71717a]",
   marginBottom: "[4px]",
 });
 
 // Body-like text so the wrapping demos break lines like running prose.
 const text = css({
-  fontSize: "[14px]",
-  lineHeight: "[1.5]",
+  textStyle: "sm",
 });
 
 const colors: InlineHighlightColor[] = [
@@ -55,6 +54,8 @@ const Example = ({
 // Overrides set the vars the component reads — on an ancestor or on the
 // element's own className, never by redeclaring its styled properties.
 const roomyPadding = css({
+  // Looser leading makes room for the taller block padding.
+  lineHeight: "[24px]",
   "--inline-highlight-padding-inline": "[0.7em]",
   "--inline-highlight-padding-block": "[0.3em]",
 });

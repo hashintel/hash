@@ -68,22 +68,24 @@ export const Radio = ({
       data-testid={testId}
       {...ariaProps}
     >
-      <input
-        ref={inputRef}
-        type="radio"
-        className={classes.input}
-        id={inputId}
-        name={name}
-        value={htmlValue ?? SELECTED_VALUE}
-        checked={value}
-        disabled={disabled}
-        required={required}
-        {...resolveAutoFocusProps(autoFocus)}
-        onChange={(event) => onChange(event.target.checked)}
-        onFocus={onFocus}
-        onBlur={onBlur}
-      />
-      <span className={classes.control} aria-hidden="true" />
+      <span className={classes.firstLine}>
+        <input
+          ref={inputRef}
+          type="radio"
+          className={classes.input}
+          id={inputId}
+          name={name}
+          value={htmlValue ?? SELECTED_VALUE}
+          checked={value}
+          disabled={disabled}
+          required={required}
+          {...resolveAutoFocusProps(autoFocus)}
+          onChange={(event) => onChange(event.target.checked)}
+          onFocus={onFocus}
+          onBlur={onBlur}
+        />
+        <span className={classes.control} aria-hidden="true" />
+      </span>
       {label && <span className={classes.label}>{label}</span>}
     </label>
   );

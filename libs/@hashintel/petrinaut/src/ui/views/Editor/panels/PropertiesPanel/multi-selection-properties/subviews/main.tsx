@@ -11,9 +11,8 @@ import { SelectedItemsContext } from "../context";
 export const MultipleIcon = () => <Icon name="layer" />;
 
 const summaryStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s110",
-  lineHeight: "[1.5]",
 });
 
 const TYPE_LABELS: Record<string, string> = {

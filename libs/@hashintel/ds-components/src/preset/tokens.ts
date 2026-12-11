@@ -99,10 +99,16 @@ const fonts = {
   },
 };
 
+/** `smallCaps` is the tracking for small text set in capitals. */
+const letterSpacings = {
+  smallCaps: { value: "0.04em" },
+};
+
 export const tokens = {
   fontSizes,
   fontWeights,
   fonts,
+  letterSpacings,
   sizes: pandaPreset.theme.tokens.sizes,
   shadows: pandaPreset.theme.tokens.shadows,
   spacing: scaledSpacing,

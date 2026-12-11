@@ -39,7 +39,7 @@ const formStyle = css({
   width: "[300px]",
   maxWidth: "[calc(100vw - 32px)]",
   padding: "3",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const errorStyle = css({

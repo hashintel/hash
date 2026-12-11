@@ -89,7 +89,7 @@ const legendInputStyle = css({
   outline: "[0]",
   backgroundColor: "[transparent]",
   color: "neutral.s120",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   _placeholder: {
     color: "neutral.s80",

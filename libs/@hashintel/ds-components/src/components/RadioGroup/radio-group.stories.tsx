@@ -26,6 +26,12 @@ const leftLabelItems = fruitItems.map((item) => ({
   labelPlacement: "left" as const,
 }));
 
+const oneDisabledItems = [
+  { value: "apple", label: "Apple" },
+  { value: "banana", label: "Banana", disabled: true },
+  { value: "cherry", label: "Cherry" },
+];
+
 const ControlledRadioGroup = ({
   defaultValue = "apple",
   ...props
@@ -59,7 +65,7 @@ export default meta;
 type Story = StoryObj<Props>;
 
 const headingClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s90",
   marginBottom: "[8px]",
@@ -72,7 +78,7 @@ const sectionClass = css({
 });
 
 const subHeadingClass = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s70",
   marginBottom: "[6px]",
 });
@@ -107,6 +113,14 @@ export const Default: Story = {
         <div className={headingClass}>layout=block, labelPlacement=left</div>
         <ControlledRadioGroup {...args} layout="block" items={leftLabelItems} />
       </div>
+      <div>
+        <div className={headingClass}>disabled</div>
+        <ControlledRadioGroup {...args} disabled />
+      </div>
+      <div>
+        <div className={headingClass}>one item disabled</div>
+        <ControlledRadioGroup {...args} items={oneDisabledItems} />
+      </div>
     </div>
   ),
 };
@@ -127,28 +141,6 @@ export const Sizes: Story = {
           </div>
         </div>
       ))}
-    </div>
-  ),
-};
-
-export const Disabled: Story = {
-  render: (args) => (
-    <div className={sectionClass}>
-      <div>
-        <div className={headingClass}>whole group disabled</div>
-        <ControlledRadioGroup {...args} disabled />
-      </div>
-      <div>
-        <div className={headingClass}>single option disabled</div>
-        <ControlledRadioGroup
-          {...args}
-          items={[
-            { value: "apple", label: "Apple" },
-            { value: "banana", label: "Banana", disabled: true },
-            { value: "cherry", label: "Cherry" },
-          ]}
-        />
-      </div>
     </div>
   ),
 };

@@ -53,7 +53,7 @@ export const styles = cva({
   variants: {
     size: {
       xxs: {
-        "--group-gap": "8px",
+        "--group-gap": "6px",
         "--group-inline-gap": "14px",
         "--group-padding-y": "8px",
         "--group-padding-left": "12px",
@@ -61,7 +61,7 @@ export const styles = cva({
         "--group-radius": "radii.md",
       },
       xs: {
-        "--group-gap": "10px",
+        "--group-gap": "7px",
         "--group-inline-gap": "16px",
         "--group-padding-y": "10px",
         "--group-padding-left": "15px",
@@ -69,7 +69,7 @@ export const styles = cva({
         "--group-radius": "radii.md",
       },
       sm: {
-        "--group-gap": "12px",
+        "--group-gap": "8px",
         "--group-inline-gap": "18px",
         "--group-padding-y": "11px",
         "--group-padding-left": "17px",
@@ -77,7 +77,7 @@ export const styles = cva({
         "--group-radius": "radii.lg",
       },
       md: {
-        "--group-gap": "14px",
+        "--group-gap": "10px",
         "--group-inline-gap": "20px",
         "--group-padding-y": "13px",
         "--group-padding-left": "19px",
@@ -85,7 +85,7 @@ export const styles = cva({
         "--group-radius": "radii.lg",
       },
       lg: {
-        "--group-gap": "16px",
+        "--group-gap": "12px",
         "--group-inline-gap": "24px",
         "--group-padding-y": "15px",
         "--group-padding-left": "22px",

@@ -4,7 +4,7 @@ export const fieldRowStyle = css({
   display: "flex",
   alignItems: "baseline",
   gap: "2",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 export const fieldLabelStyle = css({

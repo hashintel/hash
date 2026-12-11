@@ -16,7 +16,7 @@ const overlayStyle = css({
   alignItems: "center",
   justifyContent: "center",
   gap: "2",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s100",
   backgroundColor: "[rgba(255, 255, 255, 0.72)]",

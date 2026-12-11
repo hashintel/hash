@@ -40,7 +40,7 @@ const sections = css({
 });
 
 const heading = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   fontWeight: "[600]",
   color: "[#3f3f46]",
   marginBottom: "[8px]",
@@ -54,7 +54,7 @@ const row = css({
 });
 
 const caption = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "[#71717a]",
   marginBottom: "[4px]",
 });
@@ -64,7 +64,7 @@ const caption = css({
 // text baseline, adding ~2px of descender room) so the row is as tall with
 // the label (even alone) as with chips.
 const chipMatchedLabel = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   lineHeight: "[22px]",
 });
 
