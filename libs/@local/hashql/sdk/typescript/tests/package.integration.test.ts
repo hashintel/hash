@@ -50,6 +50,33 @@ describe("emitted_namespaces", () => {
       Program.ProgramError.Construction.relativeModulePath("core").reason,
     ).toStrictEqual({ _tag: "RelativeModulePath", path: "core" });
   });
+
+  test("value_inputs", () => {
+    expect.hasAssertions();
+    const { List } = Program.Prelude.builtin.types;
+    const query = Program.program(
+      Expression.Structural.tuple([
+        Expression.input("limit", BigInt, 10n),
+        Expression.input("tags", List(String)),
+      ]),
+    );
+    const tags = Program.Value.Structural.list(String, ["a", "b"]);
+    expect(
+      JExpr.Value.make(Result.getOrThrow(Program.Value.toJExpr(tags))),
+    ).toStrictEqual({
+      "#list": [{ "#literal": "a" }, { "#literal": "b" }],
+    });
+    const encoded = Result.getOrThrow(
+      Program.Value.inputs(query, { limit: 5n, tags }),
+    );
+    expect(JExpr.Inputs.make(encoded)).toStrictEqual({
+      limit: { "#literal": { _tag: "Integer", value: "5" } },
+      tags: { "#list": [{ "#literal": "a" }, { "#literal": "b" }] },
+    });
+    expect(JExpr.Inputs.compile(encoded)).toBe(
+      '{"limit":{"#literal":5},"tags":{"#list":[{"#literal":"a"},{"#literal":"b"}]}}',
+    );
+  });
 });
 
 describe("emitted_package", () => {
