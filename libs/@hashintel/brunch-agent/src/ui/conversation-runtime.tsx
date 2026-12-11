@@ -4,7 +4,6 @@ import {
   useAssistantToolUI,
   useAuiState,
   useExternalStoreRuntime,
-  type AppendMessage,
   type RespondToToolApprovalOptions,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
@@ -14,6 +13,7 @@ import {
   hasPendingApproval,
   toThreadMessages,
 } from "./conversation-runtime/to-thread-messages";
+import { messageTextOf } from "./shared/message-text";
 
 import type {
   ApprovalOptionKind,
@@ -109,11 +109,6 @@ const toApprovalResponse = (
   return { toolCallId: call.toolCallId, kind };
 };
 
-const textOf = (message: AppendMessage) =>
-  message.content
-    .flatMap((part) => (part.type === "text" ? [part.text] : []))
-    .join("\n");
-
 const ToolBlock = ({
   block,
 }: {
@@ -170,7 +165,8 @@ export const ConversationRuntimeProvider = ({
     convertMessage: keepMessage,
     isRunning: view.isRunning,
     isSendDisabled: view.isRunning,
-    onNew: async (message) => actions.send({ text: textOf(message) }),
+    onNew: async (message) =>
+      actions.send({ text: messageTextOf(message.content) }),
     onCancel: view.mayStop ? async () => actions.stop() : undefined,
     // Read at the answer, not from this render: assistant-ui installs the
     // handler in an effect, so it can run after the source has a newer view.
