@@ -12,6 +12,7 @@ import type {
   StepRunMark,
   StepState,
 } from "../../shared/step-states";
+import type { Answered, Waiting } from "./status-lines";
 import type { ItemRun } from "./step-runs";
 import type { FlowRunStepRunState } from "@local/hash-isomorphic-utils/flows/step-runs";
 
@@ -57,15 +58,18 @@ const statusLine = (
     live = false,
     perItem = false,
     running = false,
-    askedAt = null,
+    waiting = null,
+    answered = null,
   }: {
     mark?: StepRunMark;
     live?: boolean;
     perItem?: boolean;
     running?: boolean;
-    askedAt?: string | null;
+    waiting?: Waiting | null;
+    answered?: Answered | null;
   } = {},
-) => getStatusLine({ mark, live, runs, perItem, running, askedAt, now });
+) =>
+  getStatusLine({ mark, live, runs, perItem, running, waiting, answered, now });
 
 describe("getStatusLine", () => {
   it("says how long a step took and when it started, after its state", () => {
@@ -169,20 +173,43 @@ describe("getStatusLine", () => {
     expect(statusLine([], { mark, live: false }).word).toBe("Skipped");
   });
 
-  it("says when a step waiting on a person asked, in place of its timing, and that it's waiting", () => {
+  it("says who a step waits for and since when, in place of its timing", () => {
+    const waitingRun = [run(null, { closedAt: "", attempt: 2 })];
+    const mark: StepRunMark = { state: "needsReview", items: null };
+
     expect(
-      statusLine([run(null, { closedAt: "" })], {
-        mark: { state: "needsReview", items: null },
+      statusLine(waitingRun, {
+        mark,
         live: true,
         running: true,
-        askedAt: at(14, 10),
+        waiting: { people: ["Bob", "you"], since: at(14, 10) },
       }),
     ).toEqual({
       state: "needsReview",
       word: "Needs review",
-      facts: ["Asked Today, 14:10"],
-      notes: ["Waiting on a person to answer"],
+      facts: [],
+      notes: ["Waiting for Bob, you since Today, 14:10", "2 attempts"],
     });
+    expect(
+      statusLine(waitingRun, {
+        mark,
+        live: true,
+        running: true,
+        waiting: { people: [], since: at(14, 10) },
+      }).notes[0],
+    ).toBe("Waiting for an answer since Today, 14:10");
+  });
+
+  it("says who answered a step's decision and when, under its timing", () => {
+    expect(
+      statusLine([run(null)], { answered: { by: "Bob", at: at(14, 3) } }),
+    ).toMatchObject({
+      facts: ["1m 05s", "Today, 14:02"],
+      notes: ["Answered by Bob · Today, 14:03"],
+    });
+    expect(
+      statusLine([run(null)], { answered: { by: null, at: at(14, 3) } }).notes,
+    ).toEqual(["Answered · Today, 14:03"]);
   });
 
   it("counts a step's attempts once it was retried", () => {

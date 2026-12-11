@@ -1,12 +1,11 @@
 import { useMutation } from "@apollo/client";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
-import { Button, Form, TextArea } from "@hashintel/ds-components";
+import { Button, Form, RadioGroup, TextArea } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 import { submitExternalInputResponseMutation } from "@local/hash-isomorphic-utils/graphql/queries/flow.queries";
 
-import { useActors } from "../../../../../../../../shared/use-actors";
 import { useAuthenticatedUser } from "../../../../../../../shared/auth-info-context";
 import { RunGlyph } from "../../shared/run-marks";
 import { formatRunTime } from "../../shared/run-times";
@@ -68,12 +67,7 @@ const contextText = css({
 });
 const note = css({ textStyle: "sm", color: "fg.subtle" });
 const failure = css({ textStyle: "sm", color: "status.error.fg.body" });
-const actions = css({
-  display: "flex",
-  flexWrap: "wrap",
-  justifyContent: "flex-end",
-  gap: "2",
-});
+const actions = css({ display: "flex", justifyContent: "flex-end" });
 const said = css({ display: "flex", flexDirection: "column", gap: "2" });
 const saidPart = css({ display: "flex", flexDirection: "column", gap: "0.5" });
 const saidText = css({
@@ -82,18 +76,6 @@ const saidText = css({
   whiteSpace: "pre-wrap",
 });
 const closedList = css({ display: "flex", flexDirection: "column", gap: "5" });
-
-/** The names of the people with the accounts, "you" for the viewer's. */
-const useNames = (accountIds: ActorEntityUuid[]) => {
-  const { authenticatedUser } = useAuthenticatedUser();
-  const { actors } = useActors({ accountIds });
-
-  return (accountId: ActorEntityUuid) =>
-    accountId === authenticatedUser.accountId
-      ? "you"
-      : (actors?.find((actor) => actor.accountId === accountId)?.displayName ??
-        "someone");
-};
 
 /** Which item a request is for, when the step runs once per item. */
 const getItemLabel = ({ request: { stepId } }: RunRequest) => {
@@ -158,8 +140,8 @@ type Sending =
   | { status: "failed"; message: string };
 
 /**
- * The form answering a request: a field per question, or for a decision, a comment and a button per choice. It sends
- * the answer at once; the request shows as answered once the run's events record it.
+ * The form answering a request: a field per question, or for a decision, its choices and a comment. Submit sends the
+ * answer at once; the request shows as answered once the run's events record it.
  */
 const AnswerForm = ({
   runRequest: { request },
@@ -176,10 +158,41 @@ const AnswerForm = ({
   const [answers, setAnswers] = useState<string[]>(() =>
     request.type === "human-input" ? request.data.questions.map(() => "") : [],
   );
+  const [choice, setChoice] = useState("");
   const [comment, setComment] = useState("");
-  const [chosen, setChosen] = useState<string | null>(null);
 
-  const send = async (response: ExternalInputResponseWithoutUser) => {
+  const locked = sending.status === "sending" || sending.status === "sent";
+  /* The answer as it stands, once it's complete enough to send. */
+  const getResponse = (): ExternalInputResponseWithoutUser | null => {
+    const { requestId } = request;
+
+    if (request.type === "decision") {
+      return choice
+        ? {
+            requestId,
+            type: "decision",
+            data: comment.trim()
+              ? { choice, comment: comment.trim() }
+              : { choice },
+          }
+        : null;
+    }
+
+    return answers.every((answer) => answer.trim())
+      ? {
+          requestId,
+          type: "human-input",
+          data: { answers: answers.map((answer) => answer.trim()) },
+        }
+      : null;
+  };
+  const response = getResponse();
+
+  const send = async () => {
+    if (!response || locked) {
+      return;
+    }
+
     setSending({ status: "sending" });
 
     try {
@@ -192,13 +205,20 @@ const AnswerForm = ({
       });
     }
   };
-  const locked = sending.status === "sending" || sending.status === "sent";
 
   return (
     <>
       {request.type === "decision" ? (
         <>
-          <Form.Field layout="block" label="Comment">
+          <RadioGroup
+            size="sm"
+            aria-label={request.data.question}
+            items={request.data.choices}
+            value={choice}
+            disabled={locked}
+            onChange={setChoice}
+          />
+          <Form.Field layout="block" label="Comments">
             <TextArea
               rows={2}
               autoResize
@@ -208,80 +228,44 @@ const AnswerForm = ({
               onChange={setComment}
             />
           </Form.Field>
-          <div className={actions}>
-            {request.data.choices.map(({ value, label }) => (
-              <Button
-                key={value}
-                size="sm"
-                variant="subtle"
-                disabled={locked && chosen !== value}
-                loading={sending.status === "sending" && chosen === value}
-                pressed={sending.status === "sent" && chosen === value}
-                onClick={() => {
-                  if (locked) {
-                    return;
-                  }
-                  setChosen(value);
-                  void send({
-                    requestId: request.requestId,
-                    type: "decision",
-                    data: comment.trim()
-                      ? { choice: value, comment: comment.trim() }
-                      : { choice: value },
-                  });
-                }}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
         </>
       ) : (
-        <>
-          {request.data.questions.map((question, index) => (
-            <Form.Field
-              // eslint-disable-next-line react/no-array-index-key -- a request's questions don't change
-              key={index}
-              layout="block"
-              label={question}
-            >
-              <TextArea
-                rows={2}
-                autoResize
-                value={answers[index] ?? ""}
-                disabled={locked}
-                onChange={(value) =>
-                  setAnswers((current) =>
-                    current.map((answer, answerIndex) =>
-                      answerIndex === index ? value : answer,
-                    ),
-                  )
-                }
-              />
-            </Form.Field>
-          ))}
-          <div className={actions}>
-            <Button
-              size="sm"
-              variant="solid"
-              disabled={
-                sending.status === "sent" ||
-                answers.some((answer) => !answer.trim())
+        request.data.questions.map((question, index) => (
+          <Form.Field
+            // eslint-disable-next-line react/no-array-index-key -- a request's questions don't change
+            key={index}
+            layout="block"
+            label={question}
+          >
+            <TextArea
+              rows={2}
+              autoResize
+              value={answers[index] ?? ""}
+              disabled={locked}
+              onChange={(value) =>
+                setAnswers((current) =>
+                  current.map((answer, answerIndex) =>
+                    answerIndex === index ? value : answer,
+                  ),
+                )
               }
-              loading={sending.status === "sending"}
-              onClick={() => {
-                void send({
-                  requestId: request.requestId,
-                  type: "human-input",
-                  data: { answers: answers.map((answer) => answer.trim()) },
-                });
-              }}
-            >
-              Submit
-            </Button>
-          </div>
-        </>
+            />
+          </Form.Field>
+        ))
       )}
+      <div className={actions}>
+        <Button
+          size="sm"
+          variant="solid"
+          disabled={!response || sending.status === "sent"}
+          loading={sending.status === "sending"}
+          onClick={() => {
+            void send();
+          }}
+        >
+          Submit
+        </Button>
+      </div>
       {sending.status === "sent" && (
         <span role="status" className={note}>
           Sent. The step carries on once the run takes it.
@@ -298,25 +282,20 @@ const AnswerForm = ({
 
 /**
  * The step's open requests, pinned at the top of its panel in an inset box. The people asked answer each on its own;
- * others see who it waits on.
+ * others see who can.
  */
 export const OpenRequests = ({
   requests,
   flowRunEntityId,
+  nameOf,
   renderEntities,
 }: {
   requests: RunRequest[];
   flowRunEntityId: EntityId;
+  nameOf: (accountId: ActorEntityUuid) => string;
   renderEntities: (entityIds: EntityId[]) => ReactNode;
 }) => {
   const { authenticatedUser } = useAuthenticatedUser();
-  const assignees = useMemo(
-    () => [
-      ...new Set(requests.flatMap(({ request }) => request.assignees ?? [])),
-    ],
-    [requests],
-  );
-  const nameOf = useNames(assignees);
 
   return (
     <section
@@ -351,7 +330,7 @@ export const OpenRequests = ({
             ) : (
               <span className={note}>
                 {request.assignees?.length
-                  ? `Waiting on ${request.assignees.map(nameOf).join(", ")}.`
+                  ? `Only ${request.assignees.map(nameOf).join(", ")} can answer.`
                   : "No one has been asked to answer it."}
               </span>
             )}
@@ -408,22 +387,19 @@ const Said = ({
   );
 };
 
-/** The step's requests no longer open: answered, read-only with what was said, or left when the run stopped. */
+/**
+ * The step's requests no longer open, apart from a decision its outputs show: answered, read-only with what was said,
+ * or left when the run stopped.
+ */
 export const ClosedRequests = ({
   requests,
+  nameOf,
   renderEntities,
 }: {
   requests: RunRequest[];
+  nameOf: (accountId: ActorEntityUuid) => string;
   renderEntities: (entityIds: EntityId[]) => ReactNode;
 }) => {
-  const resolvedBy = useMemo(
-    () => [
-      ...new Set(requests.flatMap(({ answer }) => answer?.resolvedBy ?? [])),
-    ],
-    [requests],
-  );
-  const nameOf = useNames(resolvedBy);
-
   return (
     <PanelSection title={requests.length > 1 ? "Questions" : "Question"}>
       <div className={closedList}>

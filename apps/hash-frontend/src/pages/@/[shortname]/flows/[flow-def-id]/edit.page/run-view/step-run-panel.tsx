@@ -19,6 +19,7 @@ import { getActionDefinition, getStepDisplay } from "../shared/step-display";
 import { StepIconTile } from "../shared/step-icon-tile";
 import { ValueName } from "../shared/value-name";
 import { indexValueUses } from "../shared/value-uses";
+import { getAnswerText } from "./run-requests";
 import { getPayloadShape, getValueDisplay } from "./shared/run-value-display";
 import { OutputUses } from "./step-run-panel/output-uses";
 import { RunValue } from "./step-run-panel/run-value";
@@ -31,12 +32,14 @@ import {
   getRunsOfStep,
   sortInputs,
 } from "./step-run-panel/step-runs";
+import { useNames } from "./step-run-panel/use-names";
 
 import type { StepRunMark } from "../shared/step-states";
 import type { ValueUse } from "../shared/value-uses";
 import type { RunRequest } from "./run-requests";
 import type { ValueDisplay } from "./shared/run-value-display";
 import type { OutputView } from "./shared/use-output-viewer";
+import type { Answered, Waiting } from "./step-run-panel/status-lines";
 import type { ItemRun } from "./step-run-panel/step-runs";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { FlowRunStepRunState } from "@local/hash-isomorphic-utils/flows/step-runs";
@@ -115,14 +118,16 @@ const StatusLines = ({
   runs,
   perItem,
   running,
-  askedAt,
+  waiting,
+  answered,
 }: {
   mark: StepRunMark;
   live: boolean;
   runs: ItemRun[];
   perItem: boolean;
   running: boolean;
-  askedAt: string | null;
+  waiting: Waiting | null;
+  answered: Answered | null;
 }) => {
   const now = useNow(running);
   const { state, word, facts, notes } = getStatusLine({
@@ -131,7 +136,8 @@ const StatusLines = ({
     runs,
     perItem,
     running,
-    askedAt,
+    waiting,
+    answered,
     now,
   });
 
@@ -180,7 +186,8 @@ const OutputRow = ({
   /** What the row's toggle shows, for those who can't see it. */
   label: string;
   name: ReactNode;
-  onClose: () => void;
+  /** Called as it closes, e.g. to clear a highlight it set. */
+  onClose?: () => void;
   children: ReactNode;
 }) => {
   const [open, setOpen] = useState(true);
@@ -196,7 +203,7 @@ const OutputRow = ({
           aria-expanded={open}
           onClick={() => {
             if (open) {
-              onClose();
+              onClose?.();
             }
             setOpen(!open);
           }}
@@ -246,20 +253,62 @@ export const StepRunPanel = ({
 }) => {
   const runs = useMemo(() => getRunsOfStep(step, stepRuns), [step, stepRuns]);
   const perItem = inner || step.kind === "for-each";
-  const { open: openRequests, closed: closedRequests } = useMemo(() => {
+  const {
+    open: openRequests,
+    closed: closedRequests,
+    decision,
+    accountIds,
+  } = useMemo(() => {
     const stepRunIds = new Set(runs.map(({ stepRun }) => stepRun.stepId));
     const ofStep = requests.filter(({ request }) =>
       stepRunIds.has(request.stepId),
     );
+    const decisions = ofStep.filter(
+      ({ request }) => request.type === "decision",
+    );
+    /*
+     * A step run once that asked for one decision shows it as its own: who answered in its status, and what they said
+     * among its outputs. Any other request is listed with its answer, as each item's is for a step run per item.
+     */
+    const [onlyDecision] = !perItem && decisions.length === 1 ? decisions : [];
 
     return {
       open: ofStep.filter(({ open }) => open),
-      closed: ofStep.filter(({ open }) => !open),
+      closed: ofStep.filter(
+        (runRequest) => !runRequest.open && runRequest !== onlyDecision,
+      ),
+      decision: onlyDecision ?? null,
+      accountIds: [
+        ...new Set(
+          ofStep.flatMap(({ request, answer }) => [
+            ...(request.assignees ?? []),
+            ...(answer?.resolvedBy ? [answer.resolvedBy] : []),
+          ]),
+        ),
+      ],
     };
-  }, [runs, requests]);
+  }, [runs, requests, perItem]);
+  const nameOf = useNames(accountIds);
   /* The first of its runs to ask, for a step that runs per item. */
-  const askedAt =
-    openRequests.map(({ raisedAt }) => raisedAt).toSorted()[0] ?? null;
+  const [askedAt] = openRequests.map(({ raisedAt }) => raisedAt).toSorted();
+  const waiting: Waiting | null = askedAt
+    ? {
+        people: [
+          ...new Set(
+            openRequests.flatMap(({ request }) => request.assignees ?? []),
+          ),
+        ].map(nameOf),
+        since: askedAt,
+      }
+    : null;
+  const answered: Answered | null = decision?.answer
+    ? {
+        by: decision.answer.resolvedBy
+          ? nameOf(decision.answer.resolvedBy)
+          : null,
+        at: decision.answer.resolvedAt,
+      }
+    : null;
   /*
    * Timed up to now while it's still going: running, or waiting on a person, which outranks running items. A step run
    * per item is still going while items are yet to be scheduled, though every run so far has closed.
@@ -375,6 +424,42 @@ export const StepRunPanel = ({
       getValueDisplay({ kind: "EntityId", value: entityIds }, propertyTitles),
     );
 
+  /*
+   * What was said in answer to the step's decision, shown as outputs are: the choice, and the comment given with it.
+   * They're read from the request, so they show for any step that asks for a decision, whatever its action gives.
+   */
+  const renderSaid = (runRequest: RunRequest) => {
+    const { answer, open } = runRequest;
+    const comment =
+      answer?.said?.type === "decision" ? answer.said.comment : undefined;
+
+    return (
+      [
+        ["Decision", getAnswerText(runRequest)],
+        ["Comments", comment],
+      ] as const
+    ).map(([rowName, text]) => (
+      <OutputRow
+        key={rowName}
+        label={`${rowName} value`}
+        name={
+          <ValueName
+            name={rowName}
+            shape={{ payloadKind: "Text", array: false }}
+          />
+        }
+      >
+        {text ? (
+          renderValue(rowName, getValueDisplay({ kind: "Text", value: text }))
+        ) : (
+          <span className={note}>
+            {answer ? "None" : open ? "Not answered yet" : "Not answered"}
+          </span>
+        )}
+      </OutputRow>
+    ));
+  };
+
   const getOutputUses = (outputName: string): ValueUse[] =>
     usesOf({ kind: "step-output", stepId: step.stepId, outputName });
 
@@ -390,6 +475,7 @@ export const StepRunPanel = ({
         <OpenRequests
           requests={openRequests}
           flowRunEntityId={flowRunEntityId}
+          nameOf={nameOf}
           renderEntities={renderEntities}
         />
       )}
@@ -400,7 +486,8 @@ export const StepRunPanel = ({
           runs={runs}
           perItem={perItem}
           running={running}
-          askedAt={askedAt}
+          waiting={waiting}
+          answered={answered}
         />
         {lastError && (
           <StepRunError
@@ -417,6 +504,7 @@ export const StepRunPanel = ({
       {closedRequests.length > 0 && (
         <ClosedRequests
           requests={closedRequests}
+          nameOf={nameOf}
           renderEntities={renderEntities}
         />
       )}
@@ -450,9 +538,10 @@ export const StepRunPanel = ({
           </div>
         </PanelSection>
       )}
-      {outputNames.length > 0 && (
+      {(decision || outputNames.length > 0) && (
         <PanelSection title="Outputs">
           <div className={values}>
+            {decision && renderSaid(decision)}
             {outputNames.map((outputName) => (
               <OutputRow
                 key={outputName}
