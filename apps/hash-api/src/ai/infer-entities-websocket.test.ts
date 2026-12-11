@@ -128,7 +128,11 @@ const operations = [
     message: {
       type: "external-input-response",
       flowRunEntityId: "web~flow",
-      payload: {},
+      payload: {
+        requestId: "request",
+        type: "get-urls-html-content",
+        data: { webPages: [] },
+      },
     },
     dispatch: mocks.signal,
   },
@@ -275,6 +279,21 @@ it.each(["invalid", "different-user"])(
     expectRejected(socket);
   },
 );
+
+it("closes a socket that sends a response whose data isn't what its type requires, and signals nothing", async () => {
+  const socket = await connect(cookie);
+  await send(socket, {
+    type: "external-input-response",
+    flowRunEntityId: "web~flow",
+    payload: {
+      requestId: "request",
+      type: "human-input",
+      data: { answers: "Yes" },
+    },
+  });
+  expect(socket.close).toHaveBeenCalledWith(1003, "Invalid message shape");
+  expect(mocks.signal).not.toHaveBeenCalled();
+});
 
 it("fails closed when live session validation throws", async () => {
   const socket = await connect(cookie);

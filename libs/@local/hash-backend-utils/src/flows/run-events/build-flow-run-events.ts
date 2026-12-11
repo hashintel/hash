@@ -1,5 +1,6 @@
 import proto from "@temporalio/proto";
 
+import { getAcceptedDecision } from "@local/hash-isomorphic-utils/flows/decision-request";
 import {
   toStepErrors,
   toStepRun,
@@ -119,7 +120,15 @@ export const buildFlowRunEvents = (
   const scheduledEventIdsByActivityId = new Map<string, string>();
   const reportedForEachStepIds = new Set<string>();
   const skippedStepIds = new Set<string>();
-  const inputRequestStepRunsById = new Map<string, FlowRunEventStepRun>();
+  /** Each input request from its first signal, with whether a `decision` request has taken an answer. */
+  const inputRequestsById = new Map<
+    string,
+    {
+      request: ExternalInputRequestSignal;
+      stepRun: FlowRunEventStepRun;
+      decided: boolean;
+    }
+  >();
 
   for (const historyEvent of history) {
     const eventId = historyEvent.eventId?.toString();
@@ -592,12 +601,16 @@ export const buildFlowRunEvents = (
               "input request",
             );
 
-            if (inputRequestStepRunsById.has(request.requestId)) {
+            if (inputRequestsById.has(request.requestId)) {
               break;
             }
 
             const stepRun = toStepRun(request.stepId);
-            inputRequestStepRunsById.set(request.requestId, stepRun);
+            inputRequestsById.set(request.requestId, {
+              request,
+              stepRun,
+              decided: false,
+            });
 
             addEvent({ kind: "inputRequested", stepRun, request });
             break;
@@ -608,9 +621,28 @@ export const buildFlowRunEvents = (
               attributes?.input,
               "input response",
             );
-            const requestStepRun = inputRequestStepRunsById.get(
-              response.requestId,
-            );
+            const requested = inputRequestsById.get(response.requestId);
+
+            /*
+             * A decision keeps the first answer it accepts and ignores every other, as the workflow does (see
+             * `setInputRequestHandlers`), so the run shows only the answer its step got.
+             */
+            if (
+              requested?.request.type === "decision" ||
+              response.type === "decision"
+            ) {
+              if (
+                !requested ||
+                requested.decided ||
+                !getAcceptedDecision(requested.request, response)
+              ) {
+                break;
+              }
+
+              requested.decided = true;
+            }
+
+            const requestStepRun = requested?.stepRun;
 
             addEvent({
               kind: "inputResolved",

@@ -1,5 +1,8 @@
 import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
+import { getAcceptedDecision } from "@local/hash-isomorphic-utils/flows/decision-request";
+import { hasValidResponseData } from "@local/hash-isomorphic-utils/flows/input-response-data";
 import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/signals";
+import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 
 import * as Error from "../../error";
 
@@ -8,7 +11,18 @@ import type {
   ResolverFn,
 } from "../../api-types.gen";
 import type { LoggedInGraphQLContext } from "../../context";
+import type {
+  ExternalInputRequest,
+  ExternalInputResponseSignal,
+} from "@local/hash-isomorphic-utils/flows/types";
 
+/**
+ * Signals a response to one of a run's open input requests, from the user. A response the run wouldn't take is refused
+ * here rather than ignored by the workflow without a word, as is one the step that asked couldn't read.
+ *
+ * The open requests saved on the run's entity are a copy of the workflow's, which still decides what it takes: e.g.
+ * only the first answer to a decision. A request without assignees can be answered by anyone who can view the run.
+ */
 export const submitExternalInputResponse: ResolverFn<
   Promise<boolean>,
   Record<string, never>,
@@ -16,7 +30,7 @@ export const submitExternalInputResponse: ResolverFn<
   MutationSubmitExternalInputResponseArgs
 > = async (
   _,
-  { response, flowRunEntityId },
+  { response: responseWithoutUser, flowRunEntityId },
   { authentication, dataSources, temporal },
 ) => {
   const flowRun = await getFlowRunEntityWithWorkflowId({
@@ -31,9 +45,57 @@ export const submitExternalInputResponse: ResolverFn<
     throw Error.notFound(`Flow with id ${flowRunEntityId} not found`);
   }
 
-  const handle = temporal.workflow.getHandle(flowRun.workflowId);
+  const { flowRunEntity, workflowId } = flowRun;
 
-  await handle.signal(externalInputResponseSignal, response);
+  /* Runs from before the status was saved on their entity have none, and are refused here too. */
+  const status = flowRunEntity.properties[
+    "https://hash.ai/@h/types/property-type/status/"
+  ] as FlowRunStatus | undefined;
+
+  if (status !== FlowRunStatus.Running) {
+    throw Error.badRequest(
+      `Flow run ${flowRunEntityId} isn't running, so it takes no responses`,
+    );
+  }
+
+  const response: ExternalInputResponseSignal = {
+    ...responseWithoutUser,
+    resolvedBy: authentication.actorId,
+  };
+
+  const openInputRequests = (flowRunEntity.properties[
+    "https://hash.ai/@h/types/property-type/open-input-request/"
+  ] ?? []) as ExternalInputRequest[];
+
+  const request = openInputRequests.find(
+    ({ requestId, type }) =>
+      requestId === response.requestId && type === response.type,
+  );
+
+  if (!request) {
+    throw Error.notFound(
+      `Flow run ${flowRunEntityId} has no open ${response.type} request with id ${response.requestId}`,
+    );
+  }
+
+  if (request.assignees && !request.assignees.includes(response.resolvedBy)) {
+    throw Error.forbidden(
+      `Only the people asked can respond to request ${request.requestId}`,
+    );
+  }
+
+  if (
+    !hasValidResponseData(response) ||
+    (request.type === "decision" && !getAcceptedDecision(request, response))
+  ) {
+    throw Error.badUserInput(
+      `Request ${request.requestId} doesn't accept this answer`,
+    );
+  }
+
+  await temporal.workflow
+    .getHandle(workflowId)
+    .signal(externalInputResponseSignal, response);
 
   return true;
 };

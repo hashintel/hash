@@ -34,6 +34,7 @@
     "lint:eslint": "eslint --report-unused-disable-directives .",
     "lint:tsc": "tsc --noEmit",
     "record-flow-run-histories": "yarn exe ./scripts/flow-run-histories/record-flow-run-histories.ts",
+    "replay-flow-run-histories": "yarn exe ./scripts/flow-run-histories/replay-flow-run-histories.ts",
     "run-flow-scenario": "NODE_ENV=development yarn exe ./scripts/flow-scenarios/run-flow-scenario.ts",
     "sanitize-html": "NODE_ENV=development yarn exe ./scripts/sanitize-html.ts",
     "sentry:sourcemaps": "sentry-cli sourcemaps inject --org hashintel --project hash-temporal-worker-ai ./dist && sentry-cli sourcemaps upload --org hashintel --project hash-temporal-worker-ai ./dist",

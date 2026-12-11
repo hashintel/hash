@@ -4,6 +4,10 @@ import { Context } from "@temporalio/activity";
 import proto from "@temporalio/proto";
 import Long from "long";
 
+import {
+  externalInputRequestSignal,
+  getExternalInputResponseQuery,
+} from "@local/hash-backend-utils/flows/input-request-signals";
 import { temporalNamespace } from "@local/hash-backend-utils/temporal";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import {
@@ -15,15 +19,14 @@ import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 import { StatusCode } from "@local/status";
 
-import { getExternalInputResponseQuery } from "../../src/shared/queries.js";
 import {
-  externalInputRequestSignal,
   logProgressSignal,
   researchActionCheckpointSignal,
 } from "../../src/shared/signals.js";
 
 import type { UserId } from "@blockprotocol/type-system";
 import type {
+  ExternalInputResponseSignal,
   FlowDefinitionWithId,
   FlowInputValues,
   Payload,
@@ -53,6 +56,10 @@ export type RecordingCase = {
   }) => Promise<void>;
   /** The fixture to write the closed run's history to, if not the case's name. */
   closedFixtureName?: string;
+  /** The workflow to run, if not the AI worker's `runFlow` (see `workflows.ts`). */
+  workflowType?: "processFlowWorkflow";
+  /** Whether it's recorded only with `--for-replay`, as the tests of `buildFlowRunEvents` have no use for it. */
+  replayOnly?: true;
   /**
    * Whether the actions don't signal their attempts. Every case's actions signal them (`signalStepAttempts`), as the
    * workers' actions do, except one that stands for signals that didn't get through.
@@ -328,6 +335,59 @@ const researchFlow = defineFlow(
   }),
 );
 
+const forEachTwoStepsFlow = defineFlow(
+  {
+    flowDefinitionId: "00000000-0000-4000-8000-000000002029",
+    name: "For each, two steps",
+    description:
+      "Wraps each number in a list of one, then takes the list's first number, and collects them",
+    inputs: { numbers: flowInput("Number", { array: true }) },
+  },
+  ({ inputs, forEach }) => ({
+    outputs: {
+      collected: forEach("eachNumber", inputs.numbers, {
+        description: "For each number",
+        collectAs: "numbers",
+        steps: (number, scope) => {
+          const wrapped = scope.step("a", actions.takeFirst, {
+            description: "The number as a list of one",
+            inputs: { items: number.wrap(), count: constant("Number", 1) },
+          });
+
+          return scope.step("b", actions.takeFirst, {
+            description: "The list's first number",
+            inputs: {
+              items: wrapped.outputs.items,
+              count: constant("Number", 1),
+            },
+          }).outputs.items;
+        },
+      }),
+    },
+  }),
+);
+
+/** A flow of integration actions only, which the integration worker runs. */
+const scheduledFlightsFlow = defineFlow(
+  {
+    flowDefinitionId: "00000000-0000-4000-8000-000000002028",
+    name: "Scheduled flights",
+    description: "Gets an airport's scheduled flights",
+    inputs: { airportIcao: flowInput("Text") },
+  },
+  ({ inputs, step }) => ({
+    outputs: {
+      flights: step("flights", actions.getScheduledFlights, {
+        description: "The airport's scheduled flights",
+        inputs: {
+          airportIcao: inputs.airportIcao,
+          date: constant("Date", "2026-12-10"),
+        },
+      }).outputs.proposedEntities,
+    },
+  }),
+);
+
 const numbers: FlowInputValues = {
   numbers: { kind: "Number", value: [3, 1, 4] },
 };
@@ -432,6 +492,54 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
       actions: { takeFirstAction: takeFirst },
     }),
 
+    /*
+     * Each item's second step waits only for its own first step: the first item's first step blocks until the second
+     * item's second step has been scheduled. Code that waits for each batch of steps never schedules it, so the case
+     * fails.
+     */
+    "for-each-blocked-item": () => {
+      const release = Promise.withResolvers<void>();
+
+      return {
+        replayOnly: true,
+        flow: forEachTwoStepsFlow,
+        flowInputs: { numbers: { kind: "Number", value: [3, 1] } },
+        actions: {
+          takeFirstAction: async (params) => {
+            if (getActivityRun().activityId === "a~0") {
+              await waitInActivity(release.promise);
+            }
+            return takeFirst(params);
+          },
+        },
+        steer: async ({ handle }) => {
+          const deadline = Date.now() + 10_000;
+          try {
+            for (;;) {
+              const { events } = await handle.fetchHistory();
+              if (
+                events?.some(
+                  (event) =>
+                    event.activityTaskScheduledEventAttributes?.activityId ===
+                    "b~1",
+                )
+              ) {
+                return;
+              }
+              if (Date.now() > deadline) {
+                throw new Error(
+                  "b~1 wasn't scheduled while a~0 was blocked: the run waited for a~0 before starting it",
+                );
+              }
+              await sleep(250);
+            }
+          } finally {
+            release.resolve();
+          }
+        },
+      };
+    },
+
     "for-each-empty": () => ({
       flow: forEachFlow,
       flowInputs: { numbers: { kind: "Number", value: [] } },
@@ -478,6 +586,141 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
             data: { answers: ["The company"] },
             resolvedBy: answeringUserId,
           });
+        },
+      };
+    },
+
+    /*
+     * An input request in a run of the shared workflow without the AI worker's wrapper, as the integration worker runs
+     * it. The action requests input and polls for the answer, as `requestExternalInput` does.
+     */
+    "integration-input-request": (client) => {
+      const requested = Promise.withResolvers<void>();
+      const requestId = generateUuid();
+
+      return {
+        workflowType: "processFlowWorkflow",
+        replayOnly: true,
+        flow: scheduledFlightsFlow,
+        flowInputs: { airportIcao: { kind: "Text", value: "EGLL" } },
+        actions: {
+          getScheduledFlightsAction: async () => {
+            const { activityId, workflowId, runId } = getActivityRun();
+            const handle = client.workflow.getHandle(workflowId, runId);
+
+            await handle.signal(externalInputRequestSignal, {
+              requestId,
+              stepId: activityId,
+              type: "human-input",
+              data: { questions: ["Which terminal?"] },
+            });
+            requested.resolve();
+
+            for (;;) {
+              const response = await handle.query(
+                getExternalInputResponseQuery,
+                { requestId },
+              );
+              if (response) {
+                return ok([
+                  {
+                    outputName: "proposedEntities",
+                    payload: {
+                      kind: "ProposedEntity",
+                      value: [],
+                    } as unknown as Payload,
+                  },
+                ]);
+              }
+              await sleep(250);
+            }
+          },
+        },
+        steer: async ({ handle }) => {
+          await requested.promise;
+          await handle.signal(externalInputResponseSignal, {
+            requestId,
+            type: "human-input",
+            data: { answers: ["Terminal 5"] },
+            resolvedBy: answeringUserId,
+          });
+        },
+      };
+    },
+
+    /*
+     * A decision that gets five answers before the action reads the one the workflow took, which it gives as its
+     * status's message. The request accepts the fourth: the first has no data, the second is from someone it didn't
+     * ask, the third isn't one of its choices, and the fifth comes once it has its answer.
+     */
+    "decision-request": (client) => {
+      const requested = Promise.withResolvers<void>();
+      const answered = Promise.withResolvers<void>();
+      const requestId = generateUuid();
+      const otherAssigneeId = "00000000-0000-4000-8000-0000000000b2" as UserId;
+      const unaskedUserId = "00000000-0000-4000-8000-0000000000c3" as UserId;
+
+      return {
+        flow: researchFlow,
+        flowInputs: prompt,
+        actions: {
+          researchEntitiesAction: async () => {
+            const { activityId, workflowId, runId } = getActivityRun();
+            const handle = client.workflow.getHandle(workflowId, runId);
+
+            await handle.signal(externalInputRequestSignal, {
+              requestId,
+              stepId: activityId,
+              type: "decision",
+              data: {
+                question: "Research this?",
+                choices: [
+                  { value: "approved", label: "Approved" },
+                  { value: "rejected", label: "Rejected" },
+                ],
+              },
+              assignees: [answeringUserId, otherAssigneeId],
+            });
+            requested.resolve();
+            await answered.promise;
+
+            const response = await handle.query(getExternalInputResponseQuery, {
+              requestId,
+            });
+
+            return {
+              ...researched,
+              message:
+                response?.type === "decision"
+                  ? `${response.data.choice} by ${response.resolvedBy}`
+                  : "no answer",
+            };
+          },
+        },
+        steer: async ({ handle }) => {
+          await requested.promise;
+
+          /* The API passes an answer on as it gets it, so one can lack its data. */
+          await handle.signal(externalInputResponseSignal, {
+            requestId,
+            type: "decision",
+            resolvedBy: answeringUserId,
+          } as unknown as ExternalInputResponseSignal);
+
+          for (const [choice, resolvedBy] of [
+            ["approved", unaskedUserId],
+            ["maybe", answeringUserId],
+            ["rejected", answeringUserId],
+            ["approved", otherAssigneeId],
+          ] as const) {
+            await handle.signal(externalInputResponseSignal, {
+              requestId,
+              type: "decision",
+              data: { choice },
+              resolvedBy,
+            });
+          }
+          answered.resolve();
         },
       };
     },

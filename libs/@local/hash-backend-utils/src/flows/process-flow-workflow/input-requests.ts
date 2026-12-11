@@ -5,14 +5,17 @@ import {
   workflowInfo,
 } from "@temporalio/workflow";
 
+import { getAcceptedDecision } from "@local/hash-isomorphic-utils/flows/decision-request";
 import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/signals";
 
-import { getExternalInputResponseQuery } from "../../shared/queries.js";
-import { externalInputRequestSignal } from "../../shared/signals.js";
+import {
+  externalInputRequestSignal,
+  getExternalInputResponseQuery,
+} from "../input-request-signals.js";
 
+import type { SentrySinks } from "../../temporal/sinks/sentry.js";
+import type { createCommonFlowActivities } from "./common-activities.js";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
-import type { createCommonFlowActivities } from "@local/hash-backend-utils/flows/process-flow-workflow/common-activities";
-import type { SentrySinks } from "@local/hash-backend-utils/temporal/sinks/sentry";
 import type {
   ExternalInputRequest,
   ExternalInputRequestSignal,
@@ -43,7 +46,7 @@ const { saveOpenInputRequestsActivity } = proxyActivities<
  *
  * The requests that haven't been answered are saved on the run's entity as they change, for lists of runs to show.
  */
-export const setQueryAndSignalHandlers = ({
+export const setInputRequestHandlers = ({
   userAuthentication,
 }: {
   userAuthentication: { actorId: ActorEntityUuid };
@@ -131,6 +134,15 @@ export const setQueryAndSignalHandlers = ({
             `Response for external input request ${requestId} has type ${response.type}, but expected ${inputRequestRecord.request.type}`,
           ),
         );
+        return;
+      }
+
+      /* A decision keeps the first answer it accepts, and ignores every other. */
+      if (
+        inputRequestRecord.request.type === "decision" &&
+        (inputRequestRecord.response ||
+          !getAcceptedDecision(inputRequestRecord.request, response))
+      ) {
         return;
       }
 
