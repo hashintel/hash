@@ -299,10 +299,21 @@ describe("createVaultClient, logging in via IAM", () => {
     ]);
   });
 
-  it("logs in again when Vault refuses to renew its token, without logging the token", async () => {
+  it("logs in again, without trying to renew, once the lease has ended", async () => {
     const client = await createClient();
 
     vi.setSystemTime(Date.now() + (leaseSeconds + 1) * 1_000);
+    await readSecret(client);
+
+    expect(requests).toStrictEqual(["login", "login", "read issued-token-2"]);
+  });
+
+  it("logs in again when Vault refuses to renew its token, without logging the token", async () => {
+    const client = await createClient();
+
+    // Vault revokes the token while its lease is still running
+    tokenExpiries.set("issued-token-1", 0);
+    vi.setSystemTime(Date.now() + (leaseSeconds - 30) * 1_000);
     await readSecret(client);
 
     expect(requests).toStrictEqual([

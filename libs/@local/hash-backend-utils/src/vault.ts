@@ -5,8 +5,6 @@ import { SignatureV4 } from "@smithy/signature-v4";
 import { type AxiosInstance } from "axios";
 import axios, { AxiosError, AxiosHeaders } from "axios";
 
-import { stringifyError } from "@local/hash-isomorphic-utils/stringify-error";
-
 import type { Logger } from "./logger.js";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 
@@ -55,20 +53,24 @@ type RenewableToken = {
  * An `AxiosError` carries the request's headers and body, and both `JSON.stringify` and the logger's own
  * expansion of errors include them. For a renewal that is the Vault token, and for a login the signed AWS request.
  */
-const describeVaultRequestError = (error: unknown) => {
+const loggableVaultRequestError = (error: unknown) => {
   if (!(error instanceof AxiosError)) {
-    return `(Non-AxiosError): ${stringifyError(error)}`;
+    return error;
   }
 
   const responseBody: unknown = error.response?.data;
-  const vaultErrors =
-    typeof responseBody === "object" &&
-    responseBody !== null &&
-    "errors" in responseBody
-      ? JSON.stringify(responseBody.errors)
-      : "none";
 
-  return `(AxiosError): ${error.message} (code: ${error.code ?? "none"}, status: ${error.response?.status ?? "none"}, Vault errors: ${vaultErrors})`;
+  return {
+    message: error.message,
+    code: error.code,
+    status: error.response?.status,
+    vaultErrors:
+      typeof responseBody === "object" &&
+      responseBody !== null &&
+      "errors" in responseBody
+        ? responseBody.errors
+        : undefined,
+  };
 };
 
 /**
@@ -150,9 +152,9 @@ const loginToVaultViaIam = async (opts: {
       renewable,
     };
   } catch (error) {
-    opts.logger.error(
-      `IAM auth failed on request to Vault: ${describeVaultRequestError(error)}`,
-    );
+    opts.logger.error("IAM auth failed on request to Vault", {
+      error: loggableVaultRequestError(error),
+    });
 
     throw new Error("Failed to login to Vault via IAM");
   }
@@ -177,9 +179,9 @@ const renewToken = async (
 
     return data.auth;
   } catch (error) {
-    logger.error(
-      `Failed to renew Vault token: ${describeVaultRequestError(error)}`,
-    );
+    logger.error("Failed to renew Vault token", {
+      error: loggableVaultRequestError(error),
+    });
 
     throw new Error("Failed to renew Vault token");
   }
@@ -363,7 +365,10 @@ export class VaultClient {
         return;
       }
 
-      if (this.#token.renewable) {
+      /**
+       * Vault has already dropped a token whose lease has ended, so only a login can replace it.
+       */
+      if (this.#token.renewable && now < this.#token.leaseExpiresAtMs) {
         try {
           const renewedToken = await renewToken(
             this.#vaultAddr,
