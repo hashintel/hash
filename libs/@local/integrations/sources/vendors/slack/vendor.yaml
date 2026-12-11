@@ -28,6 +28,11 @@ description:
     boolean: bool
     string: text
 
+# The list of channels returns the public channels unless it is asked for other kinds.
+#
+# The list of user groups returns the members of a group only when it is asked for them, and the
+# disabled groups only when it is asked for those. The members of a group are in
+# `user_group_users`.
 tables:
   channels:
     path: /conversations.list
@@ -35,3 +40,34 @@ tables:
     path: /users.list
   user_groups:
     path: /usergroups.list
+    params: { include_users: "true", include_disabled: "true" }
+  user_group_users:
+    link: { table: user_groups, array: users, left: user_group_id, right: user_id, to: users }
+
+# Tables that are defined above and are not collected.
+skip: []
+
+# The references that the description does not state. Slack names a user by the id alone, in a
+# field that does not end in `_id`. The two references of `user_group_users` follow from its
+# `link`.
+references:
+  - table: channels
+    label: creator
+    columns: [creator]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: user_groups
+    label: created_by
+    columns: [created_by]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: user_groups
+    label: updated_by
+    columns: [updated_by]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: user_groups
+    label: deleted_by
+    columns: [deleted_by]
+    referenced_table: users
+    referenced_columns: [id]
