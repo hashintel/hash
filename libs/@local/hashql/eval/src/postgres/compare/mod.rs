@@ -81,6 +81,33 @@ fn coerce_to(expression: Expression, target: PostgresType) -> Expression {
     }
 }
 
+/// Reports whether Postgres defines comparison operators for `type`.
+///
+/// `jsonpath` has none, and arrays inherit comparability from their element type.
+fn is_comparable(r#type: &PostgresType) -> bool {
+    match r#type {
+        PostgresType::JsonPath => false,
+        PostgresType::Array(element) => is_comparable(element),
+        PostgresType::Bool
+        | PostgresType::Int4
+        | PostgresType::Int8
+        | PostgresType::Float8
+        | PostgresType::Numeric
+        | PostgresType::Text
+        | PostgresType::Uuid
+        | PostgresType::TimestampTz
+        | PostgresType::TstzRange
+        | PostgresType::JsonB
+        | PostgresType::Vector { .. }
+        | PostgresType::Bit
+        | PostgresType::EntityEdgeKind
+        | PostgresType::EdgeDirection
+        | PostgresType::PrincipalType
+        | PostgresType::PolicyEffect
+        | PostgresType::Continuation => true,
+    }
+}
+
 const fn is_lossless_numeric_pair(left: &PostgresType, right: &PostgresType) -> bool {
     matches!(
         (left, right),

@@ -1,6 +1,7 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Constant, EqualityOperator, Expression, ExpressionNullability, ExpressionType,
-    JoinType, ParameterIndex, Table, TextFormat, Transpile as _, table::EntityIds,
+    Aliased, Constant, EqualityOperator, Expression, ExpressionInfo, ExpressionKind,
+    ExpressionNullability, ExpressionType, JoinType, ParameterIndex, Table, TextFormat,
+    Transpile as _, table::EntityIds,
 };
 
 use super::{ComparisonOrdering, ScalarOrderingDomain, equality, ordering};
@@ -13,11 +14,12 @@ fn parameter(
     r#type: ExpressionType,
     nullability: ExpressionNullability,
 ) -> Expression {
-    Expression::typed_parameter(
-        ParameterIndex::new(index).expect("should be a parameter index above zero"),
-        r#type,
-        nullability,
-    )
+    Expression {
+        kind: ExpressionKind::Parameter(
+            ParameterIndex::new(index).expect("should be a parameter index above zero"),
+        ),
+        info: ExpressionInfo::new(r#type, nullability),
+    }
 }
 
 fn entity_uuid() -> Expression {
@@ -245,5 +247,81 @@ fn ordering_disjoint_types() {
     assert_eq!(
         ordering(ComparisonOrdering::Less, boolean, text, None).transpile_to_string(),
         "(NULL::bool)"
+    );
+}
+
+#[test]
+fn equality_untyped_null() {
+    let null = || Expression::from(Constant::Null).add(Constant::U32(1));
+
+    let equal = equality(EqualityOperator::Equal, entity_uuid(), null());
+    assert_eq!(equal.info.nullability, ExpressionNullability::Null);
+    assert_eq!(equal.transpile_to_string(), "(NULL::bool)");
+
+    let ordered = ordering(ComparisonOrdering::Less, null(), entity_uuid(), None);
+    assert_eq!(ordered.info.nullability, ExpressionNullability::Null);
+    assert_eq!(ordered.transpile_to_string(), "(NULL::bool)");
+}
+
+#[test]
+fn comparison_jsonpath() {
+    let path = |index| {
+        parameter(
+            index,
+            ExpressionType::JsonPath,
+            ExpressionNullability::NonNull,
+        )
+    };
+    let paths = |index| {
+        parameter(
+            index,
+            ExpressionType::Array(Box::new(ExpressionType::JsonPath)),
+            ExpressionNullability::NonNull,
+        )
+    };
+    let jsonb = |index| parameter(index, ExpressionType::JsonB, ExpressionNullability::NonNull);
+
+    assert_eq!(
+        equality(EqualityOperator::Equal, path(1), path(2)).transpile_to_string(),
+        "(to_jsonb($1)) = (to_jsonb($2))"
+    );
+    assert_eq!(
+        equality(EqualityOperator::NotEqual, paths(1), paths(2)).transpile_to_string(),
+        "(to_jsonb($1)) != (to_jsonb($2))"
+    );
+    assert_eq!(
+        equality(EqualityOperator::Equal, jsonb(1), path(2)).transpile_to_string(),
+        "($1) = (to_jsonb($2))"
+    );
+    assert_eq!(
+        ordering(ComparisonOrdering::Less, path(1), path(2), None).transpile_to_string(),
+        "(NULL::bool)"
+    );
+    assert_eq!(
+        ordering(ComparisonOrdering::GreaterOrEqual, path(1), jsonb(2), None).transpile_to_string(),
+        "(NULL::bool)"
+    );
+}
+
+#[test]
+fn equality_continuation_null_guard() {
+    let continuation = || {
+        parameter(
+            1,
+            ExpressionType::Continuation,
+            ExpressionNullability::Nullable,
+        )
+    };
+    let jsonb = || parameter(2, ExpressionType::JsonB, ExpressionNullability::NonNull);
+
+    assert_eq!(
+        equality(EqualityOperator::Equal, continuation(), jsonb()).transpile_to_string(),
+        "(($1) = ((NULL::continuation))) AND (((((NULL::continuation)) IS NOT NULL) OR \
+         ((($1)::text) IS NULL)))"
+    );
+    assert_eq!(
+        equality(EqualityOperator::NotEqual, jsonb(), continuation()).transpile_to_string(),
+        "CASE WHEN (($1)::text) IS NULL THEN NULL ELSE COALESCE(((NULL::continuation)) != ($1), \
+         TRUE) END"
     );
 }

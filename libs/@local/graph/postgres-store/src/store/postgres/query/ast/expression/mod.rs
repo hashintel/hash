@@ -256,20 +256,23 @@ impl Expression {
         }
     }
 
-    /// References the parameter `index`, whose bound value has `type` and `nullability`.
+    /// References parameter `index` with an explicit cast to `type` and known `nullability`.
     ///
-    /// Transpiles to `$<index>` without a cast. Postgres infers the parameter's type from its use,
-    /// and the stated type has to be the one it infers.
+    /// ```sql
+    /// ($<index>::<type>)
+    /// ```
     #[must_use]
-    pub const fn typed_parameter(
+    pub fn typed_parameter(
         index: ParameterIndex,
-        r#type: ExpressionType,
+        r#type: PostgresType,
         nullability: ExpressionNullability,
     ) -> Self {
-        Self {
+        let parameter = Self {
             kind: ExpressionKind::Parameter(index),
-            info: ExpressionInfo::new(r#type, nullability),
-        }
+            info: ExpressionInfo::new(ExpressionType::from(&r#type), nullability),
+        };
+
+        parameter.cast(r#type)
     }
 
     /// Selects the result of the first condition that holds.
