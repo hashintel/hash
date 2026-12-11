@@ -156,6 +156,7 @@ const createCalls = (
   prepareInput: Parameters<
     typeof createInBandBrowserCalls
   >[0]["prepareInput"] = () => {},
+  forgetCall?: (toolCallId: string) => void,
 ) =>
   createInBandBrowserCalls({
     client: Promise.resolve({
@@ -167,6 +168,7 @@ const createCalls = (
     prepareInput,
     admit: async () => ({ admitted: true }),
     acceptsRevision: () => true,
+    forgetCall,
   });
 
 test.each([
@@ -307,6 +309,46 @@ test("a call that cannot be prepared is reported unstarted without executing", a
     },
   ]);
 });
+
+test.each<{
+  outcome: string;
+  prepareInput?: () => void;
+  execute: () => Promise<unknown>;
+}>([
+  { outcome: "is submitted", execute: async () => ({ applied: true }) },
+  {
+    outcome: "fails once executed",
+    execute: async () => {
+      throw new Error("executor failed");
+    },
+  },
+  {
+    outcome: "cannot be prepared",
+    prepareInput: () => {
+      throw new Error("input mapping failed");
+    },
+    execute: async () => ({ applied: true }),
+  },
+])(
+  "the host forgets a call once it settles: one that $outcome",
+  async ({ prepareInput, execute }) => {
+    stubIssuingFetch();
+    const forgetCall = vi.fn();
+
+    await createCalls(prepareInput, forgetCall)
+      .run(
+        {
+          toolCallId: "call",
+          toolName: "addPlace",
+          input,
+          signal: new AbortController().signal,
+        },
+        execute,
+      )
+      .catch(() => {});
+    expect(forgetCall).toHaveBeenCalledExactlyOnceWith("call");
+  },
+);
 
 test("a call stopped during its claim neither executes nor reports", async () => {
   const posted = stubIssuingFetch();

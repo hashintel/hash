@@ -88,6 +88,23 @@ vi.mock("./tools/brunch-mutation-approval", async (importOriginal) => {
     },
   };
 });
+/** When set, the page holds no browser calls in band, as on a host without them. */
+const inBandBrowserCallsOff = vi.hoisted(() => ({ current: false }));
+vi.mock("../client/tools/in-band-browser-call", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../client/tools/in-band-browser-call")
+    >();
+  return {
+    ...actual,
+    createInBandBrowserCalls: (
+      ...args: Parameters<typeof actual.createInBandBrowserCalls>
+    ) =>
+      inBandBrowserCallsOff.current
+        ? undefined
+        : actual.createInBandBrowserCalls(...args),
+  };
+});
 vi.mock("../client/brunch-flue-adapter", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../client/brunch-flue-adapter")>();
@@ -254,6 +271,50 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+test("registers the approval cards, the auto layout's included, only while the agent's browser calls are held in band", async () => {
+  flueClientMock.current = {
+    observe: () => ({
+      close: vi.fn(),
+      getSnapshot: () => ({ phase: "absent" }),
+      refresh: vi.fn(),
+      subscribe: () => () => undefined,
+    }),
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ available: false }),
+    ),
+  );
+  const interactiveToolNames = (assistant: PetrinautAiAssistant) =>
+    assistant.interactiveTools?.map(({ toolName }) => toolName) ?? [];
+
+  const held = renderAssistant();
+  await waitFor(() =>
+    expect(held.assistant().inBandBrowserTools).toBeDefined(),
+  );
+  expect(interactiveToolNames(held.assistant())).toEqual(
+    expect.arrayContaining(["applyAutoLayout", "removePlace"]),
+  );
+  held.unmount();
+
+  inBandBrowserCallsOff.current = true;
+  try {
+    const unheld = renderAssistant();
+    await waitFor(() => expect(unheld.assistant()).toBeDefined());
+    expect(unheld.assistant().inBandBrowserTools).toBeUndefined();
+    // With no calls held, the panel's built-in ask-first prompt asks instead.
+    expect(interactiveToolNames(unheld.assistant())).not.toContain(
+      "applyAutoLayout",
+    );
+    expect(interactiveToolNames(unheld.assistant())).not.toContain(
+      "removePlace",
+    );
+  } finally {
+    inBandBrowserCallsOff.current = false;
+  }
 });
 
 test("registers no brunch_ask tool in the document-bound Brunch assistant", async () => {

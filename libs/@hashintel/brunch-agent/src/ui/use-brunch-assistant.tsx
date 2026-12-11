@@ -570,6 +570,7 @@ export const useBrunchAssistant = ({
       replayReadiness: canonicalReplayReadiness,
     });
   }, [editor, canonicalReplayReadiness, constructionBrowser]);
+  useEffect(() => () => canonicalHostTools?.dispose(), [canonicalHostTools]);
   const mediationHistory = useVoiceMediationHistory(conversationId);
   const mapVoiceMessages = useSyncExternalStore(
     mediationHistory?.subscribe ?? subscribeToNothing,
@@ -727,11 +728,16 @@ export const useBrunchAssistant = ({
             prepareInput: (call) => {
               canonicalHostTools?.mapClientToolInput(call);
             },
-            admit: createBrunchMutationAdmission(
-              mutationApproval.coordinator,
-              () => editor?.handle.doc(),
+            forgetCall: (toolCallId) =>
+              canonicalHostTools?.forgetCall(toolCallId),
+            admit: createBrunchMutationAdmission({
+              approval: mutationApproval.coordinator,
+              readDefinition: () => editor?.handle.doc(),
+              netIsAsModelBuiltIt: () =>
+                canonicalHostTools?.netIsAsModelBuiltIt() ?? false,
+              forgetModelChange: () => canonicalHostTools?.forgetModelChange(),
               hostSave,
-            ),
+            }),
             acceptsRevision: (expected) =>
               canonicalHostTools?.acceptsRevision(expected) ?? false,
           })

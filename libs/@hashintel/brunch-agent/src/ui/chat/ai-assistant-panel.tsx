@@ -1240,6 +1240,7 @@ const ConversationAiAssistantPanel = ({
         toolCall.input,
       );
       if (
+        !aiAssistant.inBandBrowserTools?.has(toolName) &&
         getInteractiveTool(
           { toolName, toolCallId: toolCall.toolCallId, input: commandInput },
           aiAssistant.interactiveTools,
