@@ -187,8 +187,8 @@ fn float_jsonb_equality(
 ///
 /// Operands of the same type compare directly, as do pairs of numeric types or `jsonb` values. When
 /// `jsonb` is compared with a native type, `jsonb` is coerced to that type. When `text` is compared
-/// with `uuid` or `timestamptz`, `text` is coerced to that type. Any other mismatched pair is
-/// converted to `jsonb`, where values of different JSON types compare unequal.
+/// with `uuid` or `timestamptz`, `text` is coerced to that type. Any other mismatched pair converts
+/// both operands to `jsonb` and compares their JSON representations.
 ///
 /// If either operand is `NULL`, the result is `NULL`. If coercion fails on a non-`NULL` value, the
 /// operands compare unequal (`=` yields `FALSE` and `!=` yields `TRUE`).
@@ -274,8 +274,8 @@ pub(crate) fn equality(
             native_equality(operator, right, left, target, OperandPlacement::Right)
         }
 
-        // Values of incompatible types compare unequal. Converting both to `jsonb` yields `FALSE`
-        // for `=` and `TRUE` for `!=`, while preserving `NULL` propagation.
+        // Fall back to comparing both operands as `jsonb`. Values with identical JSON
+        // representations compare equal, and `NULL` still propagates.
         (Some(_), Some(_)) => binary(
             binary_operator,
             Jsonb::coerce(left).into_expression(),
