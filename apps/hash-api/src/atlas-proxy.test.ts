@@ -79,8 +79,12 @@ const silentLogger = {
 const received: {
   actor: string | string[] | undefined;
   authority: string | string[] | undefined;
+  cfConnectingIp: string | string[] | undefined;
   cookie: string | undefined;
+  requestId: string | string[] | undefined;
   sessionToken: string | string[] | undefined;
+  userAgent: string | string[] | undefined;
+  xForwardedFor: string | string[] | undefined;
   body: string;
   path: string | undefined;
 }[] = [];
@@ -112,8 +116,15 @@ const portOf = (server: Server) => (server.address() as AddressInfo).port;
  */
 const startApi = async ({
   parserAboveProxy = false,
-}: { parserAboveProxy?: boolean } = {}) => {
+  requestId,
+}: { parserAboveProxy?: boolean; requestId?: string } = {}) => {
   const app = express();
+  if (requestId !== undefined) {
+    app.use((_req, res, next) => {
+      res.set("x-hash-request-id", requestId);
+      next();
+    });
+  }
   const jsonParser = express.json();
   if (parserAboveProxy) {
     app.use(jsonParser);
@@ -140,8 +151,12 @@ beforeAll(async () => {
         received.push({
           actor: req.headers[ACTOR_ID_HEADER.toLowerCase()],
           authority: req.headers[ATLAS_AUTHORITY_HEADER.toLowerCase()],
+          cfConnectingIp: req.headers["cf-connecting-ip"],
           cookie: req.headers.cookie,
+          requestId: req.headers["request-id"],
           sessionToken: req.headers["x-session-token"],
+          userAgent: req.headers["user-agent"],
+          xForwardedFor: req.headers["x-forwarded-for"],
           body,
           path: req.url,
         });
@@ -232,6 +247,46 @@ describe("the caller's identity", () => {
 
     expect(response.status).toBe(204);
     expect(received.map(({ actor }) => actor)).toEqual([SPOOFED_ACTOR]);
+
+    await close(api.server);
+  });
+
+  it("forwards client headers and overwrites Request-Id with x-hash-request-id", async () => {
+    const api = await startApi({ requestId: "api-request-1" });
+    received.length = 0;
+
+    const response = await fetch(`${api.url}/atlas/current`, {
+      headers: {
+        "cf-connecting-ip": "203.0.113.9",
+        "request-id": "spoofed-request-id",
+        "user-agent": "test-browser",
+        "x-forwarded-for": "198.51.100.7",
+      },
+    });
+
+    expect(response.status).toBe(204);
+    expect(received).toHaveLength(1);
+    expect(received[0]?.cfConnectingIp).toBe("203.0.113.9");
+    expect(received[0]?.userAgent).toBe("test-browser");
+    expect(received[0]?.xForwardedFor).toMatch(
+      /^198\.51\.100\.7,(?:::ffff:)?127\.0\.0\.1$/,
+    );
+    expect(received[0]?.requestId).toBe("api-request-1");
+
+    await close(api.server);
+  });
+
+  it("strips a caller-supplied Request-Id when x-hash-request-id is absent", async () => {
+    const api = await startApi();
+    received.length = 0;
+
+    const response = await fetch(`${api.url}/atlas/current`, {
+      headers: { "request-id": "spoofed-request-id" },
+    });
+
+    expect(response.status).toBe(204);
+    expect(received).toHaveLength(1);
+    expect(received[0]?.requestId).toBeUndefined();
 
     await close(api.server);
   });
@@ -404,5 +459,32 @@ describe("the mount path", () => {
     ]);
 
     await close(api.server);
+  });
+
+  it("answers an unreachable atlas with RFC 9457 502 problem details", async () => {
+    const closedServer = await listen(createServer());
+    const closedPort = portOf(closedServer);
+    await close(closedServer);
+
+    const savedPort = process.env.HASH_GRAPH_ATLAS_PORT;
+    process.env.HASH_GRAPH_ATLAS_PORT = String(closedPort);
+    try {
+      const api = await startApi();
+      const response = await fetch(`${api.url}/atlas/current`);
+
+      expect(response.status).toBe(502);
+      expect(response.headers.get("content-type")).toContain(
+        "application/problem+json",
+      );
+      expect(await response.json()).toEqual({
+        type: "about:blank",
+        title: "Atlas server unreachable",
+        status: 502,
+      });
+
+      await close(api.server);
+    } finally {
+      process.env.HASH_GRAPH_ATLAS_PORT = savedPort;
+    }
   });
 });
