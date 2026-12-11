@@ -26,14 +26,15 @@ use super::{
     ast::{ColumnName, ColumnReference, JoinType, Materialization, TableName, TableReference},
 };
 use crate::store::postgres::query::{
-    Alias, Column, CommonTableExpression, Correlation, Expression, FromItem, Function, Identifier,
-    NonEmptyVec, NullsOrder, OrderByClause, PostgresQueryPath, PostgresRecord, SelectExpression,
-    SelectQuantifier, SelectStatement, SimpleSelect, SortBy, SortDirection, Table, Transpile as _,
-    WithClause,
+    Alias, Column, CommonTableExpression, Correlation, Expression, ExpressionKind, FromItem,
+    Function, Identifier, NonEmptyVec, Nullability, NullsOrder, OrderByClause, PostgresQueryPath,
+    PostgresRecord, SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy,
+    SortDirection, Table, Transpile as _, WithClause,
     postgres_type::PostgresType,
     table::{
         DatabaseColumn, EntityEditions, EntityEmbeddings, EntityTemporalMetadata,
         EntityTypeEmbeddings, EntityTypes, FilterColumn as _, JsonField, OntologyTemporalMetadata,
+        Relation,
     },
 };
 
@@ -257,10 +258,13 @@ fn collect_referenced_tables(
     tables: &mut HashSet<TableName<'static>>,
 ) -> ControlFlow<Opaque> {
     expression.visit(&mut |node| {
-        if matches!(node, Expression::Select(_) | Expression::Exists(_)) {
+        if matches!(
+            node.kind,
+            ExpressionKind::Select(_) | ExpressionKind::Exists(_)
+        ) {
             return ControlFlow::Break(Opaque);
         }
-        if let Expression::ColumnReference(column) = node
+        if let ExpressionKind::ColumnReference(column) = &node.kind
             && let Some(correlation) = &column.correlation
         {
             tables.insert(correlation.name.clone());
@@ -284,10 +288,13 @@ impl KeyColumns {
         key_tables: &HashSet<TableName<'static>>,
     ) -> ControlFlow<Opaque> {
         expression.visit(&mut |node| {
-            if matches!(node, Expression::Select(_) | Expression::Exists(_)) {
+            if matches!(
+                node.kind,
+                ExpressionKind::Select(_) | ExpressionKind::Exists(_)
+            ) {
                 return ControlFlow::Break(Opaque);
             }
-            if let Expression::ColumnReference(column) = node
+            if let ExpressionKind::ColumnReference(column) = &node.kind
                 && let Some(correlation) = &column.correlation
                 && key_tables.contains(&correlation.name)
             {
@@ -372,7 +379,7 @@ impl<'r> KeyColumnRewriter<'r> {
     fn rewrite(&self, expression: &Expression, target: Option<&TableName<'static>>) -> Expression {
         let mut expression = expression.clone();
         let ControlFlow::Continue(()) = expression.visit_mut(&mut |node| {
-            if let Expression::ColumnReference(column) = node
+            if let ExpressionKind::ColumnReference(column) = &mut node.kind
                 && let Some(correlation) = &column.correlation
                 && self.tables.contains(&correlation.name)
             {
@@ -409,6 +416,12 @@ impl DatabaseColumn<'_> for ScalarProperty {
         match self {
             Self::Key => PostgresType::Text,
             Self::Value => PostgresType::JsonB,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Key | Self::Value => Nullability::NonNull,
         }
     }
 }
@@ -623,24 +636,24 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             match temporal_axes {
                 QueryTemporalAxes::DecisionTime { .. } => {
                     vec![Expression::time_interval_contains_timestamp(
-                        Expression::ColumnReference(
+                        Expression::from(
                             Column::OntologyTemporalMetadata(
                                 OntologyTemporalMetadata::TransactionTime,
                             )
                             .aliased(alias),
                         ),
-                        Expression::Parameter(transaction_time_index),
+                        transaction_time_index.into_expr(),
                     )]
                 }
                 QueryTemporalAxes::TransactionTime { .. } => {
                     vec![Expression::overlap(
-                        Expression::ColumnReference(
+                        Expression::from(
                             Column::OntologyTemporalMetadata(
                                 OntologyTemporalMetadata::TransactionTime,
                             )
                             .aliased(alias),
                         ),
-                        Expression::Parameter(transaction_time_index),
+                        transaction_time_index.into_expr(),
                     )]
                 }
             }
@@ -654,7 +667,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
         let table = Table::EntityTemporalMetadata.aliased(alias);
         if self.artifacts.table_info.tables.insert(table.clone()) {
             if !self.include_drafts {
-                conditions.push(Expression::is_null(Expression::ColumnReference(
+                conditions.push(Expression::is_null(Expression::from(
                     Column::EntityTemporalMetadata(EntityTemporalMetadata::DraftId).aliased(alias),
                 )));
             }
@@ -669,22 +682,22 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 // the transaction time and vice versa.
                 conditions.extend([
                     Expression::time_interval_contains_timestamp(
-                        Expression::ColumnReference(
+                        Expression::from(
                             Column::EntityTemporalMetadata(EntityTemporalMetadata::from_time_axis(
                                 pinned_axis,
                             ))
                             .aliased(alias),
                         ),
-                        Expression::Parameter(pinned_time_index),
+                        pinned_time_index.into_expr(),
                     ),
                     Expression::overlap(
-                        Expression::ColumnReference(
+                        Expression::from(
                             Column::EntityTemporalMetadata(EntityTemporalMetadata::from_time_axis(
                                 variable_axis,
                             ))
                             .aliased(alias),
                         ),
-                        Expression::Parameter(variable_time_index),
+                        variable_time_index.into_expr(),
                     ),
                 ]);
             }
@@ -792,9 +805,13 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
         if let Some(reason) = self.artifacts.cursor_disallowed_reason {
             bail!(SelectCompilerError::CursorDisallowed { reason });
         }
-        // JSON-extracted keys are always nullable; plain columns consult the schema whitelist.
+        // JSON-extracted keys are always nullable, and plain columns degrade across outer joins.
         let (terminating_column, json_field) = path.terminating_column();
-        let non_null = json_field.is_none() && terminating_column.is_non_null();
+        let path_nullability = path.relations().into_iter().flat_map(Relation::joins).fold(
+            terminating_column.nullability(),
+            |nullability, reference| nullability.join(reference.join_type()),
+        );
+        let non_null = json_field.is_none() && path_nullability.is_non_null();
         let column = self.compile_path_column(path);
         self.cursor.push(CursorKey {
             expression: lhs(column),
@@ -1088,7 +1105,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             .map(|(table, column)| {
                                 let output = rewriter.output(table, column);
                                 SelectExpression::Expression {
-                                    expression: Expression::ColumnReference(ColumnReference {
+                                    expression: Expression::from(ColumnReference {
                                         correlation: Some(TableReference::from(table.clone())),
                                         name: column.clone(),
                                     }),
@@ -1462,7 +1479,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             self.conditions.extend(conditions);
         }
 
-        let mut column_expression = Expression::ColumnReference(column.aliased(alias));
+        let mut column_expression = Expression::from(column.aliased(alias));
         if let Some(hook) = self.column_hooks.get(&column) {
             column_expression = hook(self, column_expression);
         }
@@ -1473,27 +1490,25 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 unreachable!("JsonPath `{path}` should be handled by now")
             }
             Some(JsonField::JsonPathParameter(index)) => {
-                Expression::Function(Function::JsonPathQueryFirst(
+                Expression::from(Function::JsonPathQueryFirst(
                     Box::new(column_expression),
-                    Box::new(Expression::Cast(
-                        Box::new(Expression::Cast(
-                            Box::new(Expression::Parameter(index)),
+                    Box::new(Expression::new(ExpressionKind::Cast(
+                        Box::new(Expression::new(ExpressionKind::Cast(
+                            Box::new(index.into_expr()),
                             PostgresType::Text,
-                        )),
+                        ))),
                         PostgresType::JsonPath,
-                    )),
+                    ))),
                 ))
             }
-            Some(JsonField::StaticText(field)) => {
-                Expression::Function(Function::JsonExtractAsText(
-                    Box::new(column_expression),
-                    PathToken::Field(Cow::Borrowed(field)),
-                ))
-            }
-            Some(JsonField::ArrayElement(index)) => Expression::ArrayElement {
+            Some(JsonField::StaticText(field)) => Expression::from(Function::JsonExtractAsText(
+                Box::new(column_expression),
+                PathToken::Field(Cow::Borrowed(field)),
+            )),
+            Some(JsonField::ArrayElement(index)) => Expression::new(ExpressionKind::ArrayElement {
                 expr: Box::new(column_expression),
                 index,
-            },
+            }),
             Some(JsonField::ScalarEntries) => {
                 unreachable!("`ScalarEntries` should be handled by now")
             }
@@ -1501,7 +1516,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 // (SELECT jsonb_object_agg("scalar_property"."key", "scalar_property"."value")
                 //  FROM jsonb_each(<column>) AS "scalar_property"("key", "value")
                 //  WHERE jsonb_typeof("scalar_property"."value") = ANY($n::text[]))
-                Expression::Select(Box::new(
+                Expression::new(ExpressionKind::Select(Box::new(
                     SimpleSelect::builder()
                         .selects(vec![SelectExpression::new(Function::JsonObjectAgg {
                             key: Box::new(SCALAR_PROPERTY.column(&ScalarProperty::Key)),
@@ -1513,25 +1528,26 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                                 SCALAR_PROPERTY.column(&ScalarProperty::Value),
                             )))
                             .r#in(
-                                Expression::Parameter(index)
+                                index
+                                    .into_expr()
                                     .cast(PostgresType::Array(Box::new(PostgresType::Text))),
                             ),
                         )
                         .build()
                         .into(),
-                ))
+                )))
                 .grouped()
             }
             Some(JsonField::EntryCount) => {
                 // ((SELECT count(*) FROM jsonb_each(<column>) AS "scalar_property"("key",
                 // "value"))::int4)
-                Expression::Select(Box::new(
+                Expression::new(ExpressionKind::Select(Box::new(
                     SimpleSelect::builder()
                         .selects(vec![SelectExpression::new(Function::Count(None))])
                         .from(scalar_property_each(column_expression))
                         .build()
                         .into(),
-                ))
+                )))
                 .grouped()
                 .cast(PostgresType::Int4)
             }
@@ -1539,10 +1555,10 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 if let Some(label_path) =
                     <R as QueryRecord>::QueryPath::label_property_path(inheritance_depth)
                 {
-                    Expression::Function(Function::JsonExtractPath(vec![
+                    Expression::from(Function::JsonExtractPath(vec![
                         column_expression,
-                        Expression::Function(Function::JsonExtractAsText(
-                            Box::new(Expression::ColumnReference(
+                        Expression::from(Function::JsonExtractAsText(
+                            Box::new(Expression::from(
                                 Column::EntityTypes(EntityTypes::Schema)
                                     .aliased(self.add_join_statements(&label_path)),
                             )),
@@ -1675,7 +1691,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 );
 
                 let (index, parameter_type) = self.compile_parameter(parameter);
-                (Expression::Parameter(index), parameter_type)
+                (index.into_expr(), parameter_type)
             }
         })
     }
@@ -1692,7 +1708,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
         let (left_filter, left_parameter) = self.compile_filter_expression(lhs)?;
 
         let left_filter = if left_parameter == ParameterType::Any {
-            Expression::Function(Function::JsonExtractText(Box::new(left_filter)))
+            Expression::from(Function::JsonExtractText(Box::new(left_filter)))
         } else {
             left_filter
         };
@@ -1724,7 +1740,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             FilterExpressionList::ParameterList { parameters } => {
                 let (index, parameter_type) = self.compile_parameter_list(parameters);
 
-                (Expression::Parameter(index), parameter_type)
+                (index.into_expr(), parameter_type)
             }
         }
     }
@@ -1952,7 +1968,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
         join.to_many = false;
 
         let rank = Expression::hamming_distance(
-            Expression::ColumnReference(bits_column.aliased(alias)),
+            Expression::from(bits_column.aliased(alias)),
             Expression::binary_quantize(self.add_parameter(embedding).into()),
         );
 
@@ -2012,21 +2028,19 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
                         // Compile the condition - this will bind all necessary parameters
                         let condition = self.compile_filter(filter).expect("filter should compile");
 
-                        Expression::CaseWhen {
+                        Expression::new(ExpressionKind::CaseWhen {
                             conditions: vec![(
                                 condition,
-                                Expression::Function(Function::ArrayLiteral {
+                                Expression::from(Function::ArrayLiteral {
                                     elements: vec![self.compile_parameter(property_url).0.into()],
                                     element_type: PostgresType::Text,
                                 }),
                             )],
-                            else_result: Some(Box::new(Expression::Function(
-                                Function::ArrayLiteral {
-                                    elements: vec![],
-                                    element_type: PostgresType::Text,
-                                },
-                            ))),
-                        }
+                            else_result: Some(Box::new(Expression::from(Function::ArrayLiteral {
+                                elements: vec![],
+                                element_type: PostgresType::Text,
+                            }))),
+                        })
                     })
                     .collect(),
             ));
@@ -2057,13 +2071,13 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
             return column;
         };
 
-        let values = Expression::Function(Function::JsonExtract(
+        let values = Expression::from(Function::JsonExtract(
             Box::new(column.clone()),
             PathToken::Field(Cow::Borrowed("value")),
         ))
         .coalesce(Function::JsonBuildObject(Vec::new()));
 
-        Expression::Function(Function::JsonSet {
+        Expression::from(Function::JsonSet {
             target: Box::new(column),
             path: Box::new(compiler.add_parameter(&VALUE_PATH).into()),
             value: Box::new(values.subtract(keys)),
@@ -2086,9 +2100,8 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
         alias: Alias,
         property: Option<&'p (dyn ToSql + Sync)>,
     ) {
-        let property_column = Expression::ColumnReference(
-            Column::EntityEmbeddings(EntityEmbeddings::Property).aliased(alias),
-        );
+        let property_column =
+            Expression::from(Column::EntityEmbeddings(EntityEmbeddings::Property).aliased(alias));
         let property_condition = match property {
             Some(property) => Expression::equal(property_column, self.add_parameter(property)),
             None => Expression::is_null(property_column),
@@ -2103,7 +2116,7 @@ mod collector_tests {
 
     use super::{KeyColumns, collect_referenced_tables};
     use crate::store::postgres::query::{
-        Expression, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
+        Expression, ExpressionKind, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
     };
 
     fn subquery() -> SelectStatement {
@@ -2117,7 +2130,7 @@ mod collector_tests {
 
     fn subqueries() -> [Expression; 2] {
         [
-            Expression::Select(Box::new(subquery())),
+            Expression::new(ExpressionKind::Select(Box::new(subquery()))),
             Expression::exists(subquery()),
         ]
     }

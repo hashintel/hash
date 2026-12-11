@@ -6,8 +6,8 @@ use hash_graph_authorization::policies::{
     resource::{EntityResourceConstraint, EntityResourceFilter, ResourceConstraint},
 };
 use hash_graph_postgres_store::store::postgres::query::{
-    BinaryExpression, BinaryOperator, Column, ColumnReference, Constant, Expression, PostgresType,
-    table,
+    BinaryExpression, BinaryOperator, Column, ColumnReference, Constant, Expression,
+    ExpressionKind, PostgresType, table,
 };
 use hashql_mir::pass::execution::VertexType;
 use type_system::{
@@ -33,14 +33,14 @@ fn convert_is_of_type<A: Allocator + Clone>(
     let parameter = unit.parameters.push(url);
 
     // $url = ANY(eit.versioned_urls)
-    Expression::Binary(BinaryExpression {
+    Expression::new(ExpressionKind::Binary(BinaryExpression {
         op: BinaryOperator::In,
-        left: Box::new(Expression::Parameter(parameter)),
-        right: Box::new(Expression::ColumnReference(ColumnReference {
+        left: Box::new(parameter.into_expr()),
+        right: Box::new(Expression::from(ColumnReference {
             correlation: Some(table),
             name: Column::EntityEditionCache(table::EntityEditionCache::VersionedUrls).into(),
         })),
-    })
+    }))
 }
 
 /// Checks whether the entity has any type with the given base URL (any version).
@@ -55,14 +55,14 @@ fn convert_is_of_base_type<A: Allocator + Clone>(
     let base_url_index = unit.parameters.push(base_url);
 
     // $base = ANY(eit.base_urls)
-    Expression::Binary(BinaryExpression {
+    Expression::new(ExpressionKind::Binary(BinaryExpression {
         op: BinaryOperator::In,
-        left: Box::new(Expression::Parameter(base_url_index)),
-        right: Box::new(Expression::ColumnReference(ColumnReference {
+        left: Box::new(base_url_index.into_expr()),
+        right: Box::new(Expression::from(ColumnReference {
             correlation: Some(unit.projections.entity_edition_cache()),
             name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls).into(),
         })),
-    })
+    }))
 }
 
 /// Checks whether the entity's original creator is the current actor.
@@ -72,17 +72,17 @@ fn convert_created_by_principal<A: Allocator + Clone>(
     unit: &mut PolicyTranslationUnit<'_, A>,
 ) -> Expression {
     let Some(actor_id) = unit.actor_id else {
-        return Expression::Constant(Constant::Boolean(false));
+        return Expression::from(Constant::Boolean(false));
     };
 
     let actor_index = unit.parameters.push(actor_id);
 
-    let created_by = Expression::ColumnReference(ColumnReference {
+    let created_by = Expression::from(ColumnReference {
         correlation: Some(unit.projections.entity_ids()),
         name: Column::EntityIds(table::EntityIds::CreatedById).into(),
     });
 
-    Expression::equal(created_by, Expression::Parameter(actor_index))
+    Expression::equal(created_by, actor_index.into_expr())
 }
 
 /// Checks whether the entity is marked as read-only.
@@ -96,7 +96,7 @@ fn convert_created_by_principal<A: Allocator + Clone>(
 fn convert_is_read_only<A: Allocator + Clone>(
     unit: &mut PolicyTranslationUnit<'_, A>,
 ) -> Expression {
-    Expression::ColumnReference(ColumnReference {
+    Expression::from(ColumnReference {
         correlation: Some(unit.projections.entity_ids()),
         name: Column::EntityIds(table::EntityIds::ReadOnly).into(),
     })
@@ -149,12 +149,12 @@ fn convert_resource_constraint<A: Allocator + Clone>(
 
             // base.web_id = $N
             Expression::equal(
-                Expression::ColumnReference(ColumnReference {
+                Expression::from(ColumnReference {
                     correlation: Some(unit.projections.temporal_metadata()),
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::WebId)
                         .into(),
                 }),
-                Expression::Parameter(index),
+                index.into_expr(),
             )
         }
         &ResourceConstraint::Entity(EntityResourceConstraint::Exact { id }) => {
@@ -162,12 +162,12 @@ fn convert_resource_constraint<A: Allocator + Clone>(
 
             // base.entity_uuid = $N
             Expression::equal(
-                Expression::ColumnReference(ColumnReference {
+                Expression::from(ColumnReference {
                     correlation: Some(unit.projections.temporal_metadata()),
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid)
                         .into(),
                 }),
-                Expression::Parameter(index),
+                index.into_expr(),
             )
         }
         ResourceConstraint::Entity(EntityResourceConstraint::Web { web_id, filter }) => {
@@ -183,7 +183,7 @@ fn convert_resource_constraint<A: Allocator + Clone>(
         ResourceConstraint::EntityType(_)
         | ResourceConstraint::PropertyType(_)
         | ResourceConstraint::DataType(_)
-        | ResourceConstraint::Meta(_) => Expression::Constant(Constant::Boolean(false)),
+        | ResourceConstraint::Meta(_) => Expression::from(Constant::Boolean(false)),
     }
 }
 
@@ -206,12 +206,12 @@ fn optimize<A: Allocator + Clone>(
 
             // base.entity_uuid = $N
             permits.get_or_insert_default().push(Expression::equal(
-                Expression::ColumnReference(ColumnReference {
+                Expression::from(ColumnReference {
                     correlation: Some(unit.projections.temporal_metadata()),
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid)
                         .into(),
                 }),
-                Expression::Parameter(index),
+                index.into_expr(),
             ));
         }
         entity_uuids => {
@@ -219,12 +219,13 @@ fn optimize<A: Allocator + Clone>(
 
             // base.entity_uuid = ANY($N::uuid[])
             permits.get_or_insert_default().push(Expression::r#in(
-                Expression::ColumnReference(ColumnReference {
+                Expression::from(ColumnReference {
                     correlation: Some(unit.projections.temporal_metadata()),
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid)
                         .into(),
                 }),
-                Expression::Parameter(index)
+                index
+                    .into_expr()
                     .cast(PostgresType::Array(Box::new(PostgresType::Uuid))),
             ));
         }
@@ -237,12 +238,12 @@ fn optimize<A: Allocator + Clone>(
 
             // base.web_id = $N
             permits.get_or_insert_default().push(Expression::equal(
-                Expression::ColumnReference(ColumnReference {
+                Expression::from(ColumnReference {
                     correlation: Some(unit.projections.temporal_metadata()),
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::WebId)
                         .into(),
                 }),
-                Expression::Parameter(index),
+                index.into_expr(),
             ));
         }
         web_ids => {
@@ -250,12 +251,13 @@ fn optimize<A: Allocator + Clone>(
 
             // base.web_id = ANY($N::uuid[])
             permits.get_or_insert_default().push(Expression::r#in(
-                Expression::ColumnReference(ColumnReference {
+                Expression::from(ColumnReference {
                     correlation: Some(unit.projections.temporal_metadata()),
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::WebId)
                         .into(),
                 }),
-                Expression::Parameter(index)
+                index
+                    .into_expr()
                     .cast(PostgresType::Array(Box::new(PostgresType::Uuid))),
             ));
         }
@@ -313,7 +315,7 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
 
                     // Blank forbid: deny everything, no further analysis needed.
                     return PolicyTranslation {
-                        condition: Expression::Constant(Constant::Boolean(false)),
+                        condition: Expression::from(Constant::Boolean(false)),
                     };
                 }
                 (Effect::Permit, Some(constraint)) => {
@@ -344,7 +346,7 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
         // push params and register joins that nothing references).
         if !blank_permit && permits.is_none() {
             return PolicyTranslation {
-                condition: Expression::Constant(Constant::Boolean(false)),
+                condition: Expression::from(Constant::Boolean(false)),
             };
         }
 
@@ -360,7 +362,7 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
 
         let expression = match (blank_permit, permits, forbids) {
             // blank permit, no forbids: allow all
-            (true, _, None) => Expression::Constant(Constant::Boolean(true)),
+            (true, _, None) => Expression::from(Constant::Boolean(true)),
             // blank permit + forbids: allow everything except forbidden
             (true, _, Some(forbids)) => forbids.not(),
             // constrained permits only

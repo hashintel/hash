@@ -1,6 +1,6 @@
 use core::{error::Error, fmt, num::NonZero};
 
-use super::Expression;
+use super::{Expression, ExpressionInfo, ExpressionKind};
 use crate::store::postgres::query::Transpile;
 
 /// Error returned when converting `0` into a [`ParameterIndex`].
@@ -57,11 +57,14 @@ impl ParameterIndex {
         self.0.get()
     }
 
-    /// Converts this parameter index to an [`Expression::Parameter`] node.
+    /// Converts this parameter index to an [`ExpressionKind::Parameter`] expression.
     #[inline]
     #[must_use]
     pub const fn into_expr(self) -> Expression {
-        Expression::Parameter(self)
+        Expression {
+            kind: ExpressionKind::Parameter(self),
+            info: ExpressionInfo::UNKNOWN,
+        }
     }
 
     /// Adds `amount` to this parameter index, returning `None` on overflow past [`Self::MAX`].
@@ -206,6 +209,6 @@ impl TryFrom<usize> for ParameterIndex {
 
 impl From<ParameterIndex> for Expression {
     fn from(index: ParameterIndex) -> Self {
-        Self::Parameter(index)
+        index.into_expr()
     }
 }

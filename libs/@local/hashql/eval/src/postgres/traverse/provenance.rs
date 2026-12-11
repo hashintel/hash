@@ -9,8 +9,8 @@
 use core::alloc::Allocator;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, ColumnName, Constant, Expression, FromItem, Identifier, OrderByClause, PostgresType,
-    SelectExpression, SimpleSelect, SortBy, TableName, TableReference,
+    self, ColumnName, Constant, Expression, ExpressionKind, FromItem, Identifier, OrderByClause,
+    PostgresType, SelectExpression, SimpleSelect, SortBy, TableName, TableReference,
 };
 use hashql_core::{
     symbol::{Symbol, sym},
@@ -27,8 +27,8 @@ fn stored<A: Allocator>(db: &mut DatabaseContext<'_, A>, value: Symbol<'static>)
         .to_expr()
 }
 
-const fn empty_list() -> Expression {
-    Expression::Function(query::Function::JsonBuildArray(Vec::new()))
+fn empty_list() -> Expression {
+    Expression::from(query::Function::JsonBuildArray(Vec::new()))
 }
 
 /// Reads a timestamp stored as an RFC 3339 string under `key`, as epoch milliseconds.
@@ -51,7 +51,7 @@ pub(super) fn eval_jsonb_timestamp_as_epoch_ms(
 
 /// Builds the representation of an enum variant without fields, `{"<key>": null}`.
 fn unit_variant<A: Allocator>(db: &mut DatabaseContext<'_, A>, key: Symbol<'static>) -> Expression {
-    object(db, [(key, Expression::Constant(Constant::JsonNull))])
+    object(db, [(key, Expression::from(Constant::JsonNull))])
 }
 
 /// Selects the representation of an enum by the tag the store wrote.
@@ -137,7 +137,7 @@ fn eval_entity_id<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     entity_id: Expression,
 ) -> Expression {
-    let parts = Expression::Function(query::Function::StringToArray(
+    let parts = Expression::from(query::Function::StringToArray(
         Box::new(entity_id),
         Box::new(stored(db, sym::symbol::tilde)),
     ));
@@ -248,7 +248,7 @@ pub(super) fn eval_sources<A: Allocator>(
         )
     };
 
-    let elements = Expression::Function(query::Function::ArrayAgg {
+    let elements = Expression::from(query::Function::ArrayAgg {
         expression: Box::new(eval_source(db, &column(&value))),
         order_by: Some(OrderByClause::from(SortBy::ascending(column(&ordinality)))),
     });
@@ -268,7 +268,7 @@ pub(super) fn eval_sources<A: Allocator>(
         })
         .build();
 
-    Expression::Select(Box::new(select.into()))
+    Expression::new(ExpressionKind::Select(Box::new(select.into())))
         .grouped()
         .coalesce(empty_list())
 }

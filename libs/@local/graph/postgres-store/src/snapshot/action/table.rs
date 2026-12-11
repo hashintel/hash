@@ -1,5 +1,5 @@
 use crate::store::postgres::query::{
-    ColumnName, PostgresType, Table, TableName,
+    ColumnName, Nullability, PostgresType, Table, TableName,
     rows::{ColumnParameters, PostgresRow},
     table::DatabaseColumn,
 };
@@ -34,6 +34,13 @@ impl DatabaseColumn<'_> for Action {
     fn postgres_type(&self) -> PostgresType {
         match self {
             Self::Name | Self::Parent => PostgresType::Text,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Name => Nullability::NonNull,
+            Self::Parent => Nullability::Nullable,
         }
     }
 }
@@ -79,6 +86,12 @@ impl DatabaseColumn<'_> for ActionHierarchy {
         match self {
             Self::ParentName | Self::ChildName => PostgresType::Text,
             Self::Depth => PostgresType::Int4,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::ParentName | Self::ChildName | Self::Depth => Nullability::NonNull,
         }
     }
 }

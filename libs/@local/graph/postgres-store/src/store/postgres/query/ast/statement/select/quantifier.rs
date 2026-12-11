@@ -45,13 +45,13 @@ mod tests {
     use crate::store::postgres::query::{Column, ColumnReference, table::OntologyIds};
 
     fn base_url() -> Expression {
-        Expression::ColumnReference(ColumnReference::from(Column::OntologyIds(
+        Expression::from(ColumnReference::from(Column::OntologyIds(
             OntologyIds::BaseUrl,
         )))
     }
 
     fn version() -> Expression {
-        Expression::ColumnReference(ColumnReference::from(Column::OntologyIds(
+        Expression::from(ColumnReference::from(Column::OntologyIds(
             OntologyIds::Version,
         )))
     }

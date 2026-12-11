@@ -24,8 +24,8 @@ use alloc::alloc::Global;
 use core::alloc::{Allocator, AllocatorNightly};
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, BinaryExpression, BinaryOperator, Expression, Function, PostgresType, UnaryExpression,
-    UnaryOperator, VariadicExpression, VariadicOperator,
+    self, BinaryExpression, BinaryOperator, Expression, ExpressionKind, Function, PostgresType,
+    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
 };
 use hashql_core::{
     graph::Predecessors as _,
@@ -90,7 +90,7 @@ enum Continuation {
 
 impl From<Continuation> for Expression {
     fn from(continuation: Continuation) -> Self {
-        let null = Self::Constant(query::Constant::Null);
+        let null = Self::from(query::Constant::Null);
 
         // Row fields must match the `continuation` composite type:
         // (filter, block, locals, values)
@@ -100,7 +100,7 @@ impl From<Continuation> for Expression {
                     filter
                         .grouped()
                         .cast(PostgresType::Bool)
-                        .coalesce(Self::Constant(query::Constant::Boolean(false))),
+                        .coalesce(Self::from(query::Constant::Boolean(false))),
                     null.clone(),
                     null.clone(),
                     null,
@@ -113,12 +113,12 @@ impl From<Continuation> for Expression {
             } => {
                 vec![
                     null,
-                    Self::Constant(query::Constant::U32(block.as_u32())),
-                    Self::Function(query::Function::ArrayLiteral {
+                    Self::from(query::Constant::U32(block.as_u32())),
+                    Self::from(query::Function::ArrayLiteral {
                         elements: locals,
                         element_type: PostgresType::Int4,
                     }),
-                    Self::Function(query::Function::ArrayLiteral {
+                    Self::from(query::Function::ArrayLiteral {
                         elements: values,
                         element_type: PostgresType::JsonB,
                     }),
@@ -129,7 +129,7 @@ impl From<Continuation> for Expression {
             }
         };
 
-        Self::Row(row).cast(PostgresType::Continuation)
+        Self::new(ExpressionKind::Row(row)).cast(PostgresType::Continuation)
     }
 }
 
@@ -164,7 +164,7 @@ enum Frame<'ctx, 'heap> {
 ///
 /// Branch results are expected on `results` in the same order as `targets.values()`, with an
 /// optional "otherwise" result on top. This function drains those results and pushes a single
-/// [`Expression::CaseWhen`] back onto `results`.
+/// [`ExpressionKind::CaseWhen`] back onto `results`.
 fn finish_switch_int<A: Allocator + AllocatorNightly>(
     results: &mut Vec<Expression, A>,
     discriminant: Expression,
@@ -193,12 +193,12 @@ fn finish_switch_int<A: Allocator + AllocatorNightly>(
     let mut conditions = Vec::with_capacity(targets.values().len() + 1);
 
     conditions.push((
-        Expression::Unary(UnaryExpression {
+        Expression::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::IsNull,
             expr: discriminant.clone().unwrap_or_else(|| unreachable!()),
-        }),
+        })),
         Continuation::Return {
-            filter: Expression::Constant(query::Constant::Boolean(false)),
+            filter: Expression::from(query::Constant::Boolean(false)),
         }
         .into(),
     ));
@@ -211,19 +211,19 @@ fn finish_switch_int<A: Allocator + AllocatorNightly>(
             discriminant.clone().unwrap_or_else(|| unreachable!())
         };
 
-        let when = Expression::Binary(BinaryExpression {
+        let when = Expression::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::Equal,
             left: discriminant,
-            right: Box::new(Expression::Constant(query::Constant::U128(value))),
-        });
+            right: Box::new(Expression::from(query::Constant::U128(value))),
+        }));
 
         conditions.push((when, then));
     }
 
-    results.push(Expression::CaseWhen {
+    results.push(Expression::new(ExpressionKind::CaseWhen {
         conditions,
         else_result,
-    });
+    }));
 }
 
 /// Compiles a Postgres island of a graph-read filter body into a `continuation` expression.
@@ -279,14 +279,14 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
             VertexType::from_local(self.context.env, &self.body.local_decls[Local::VERTEX])
         else {
             self.diagnostics.push(unsupported_vertex_type(span));
-            return (Expression::Constant(query::Constant::Null), &[]);
+            return (Expression::from(query::Constant::Null), &[]);
         };
 
         match r#type {
             VertexType::Entity => {
                 let Some((path, consumed)) = EntityPath::resolve(&place.projections) else {
                     self.diagnostics.push(entity_path_resolution(span));
-                    return (Expression::Constant(query::Constant::Null), &[]);
+                    return (Expression::from(query::Constant::Null), &[]);
                 };
 
                 let base = eval_entity_path(db, path);
@@ -307,7 +307,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         match &*place.projections {
             [] => {
                 self.diagnostics.push(invalid_env_access(span));
-                (Expression::Constant(query::Constant::Null), &[])
+                (Expression::from(query::Constant::Null), &[])
             }
             [
                 Projection {
@@ -321,7 +321,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
             }
             [..] => {
                 self.diagnostics.push(invalid_env_projection(span));
-                (Expression::Constant(query::Constant::Null), &[])
+                (Expression::from(query::Constant::Null), &[])
             }
         }
     }
@@ -353,7 +353,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                     // TODO: in the future if we desugar struct FieldByName to FieldByIndex we need
                     // to convert back here
                     ProjectionKind::Field(field_index) => {
-                        Expression::Constant(query::Constant::U32(field_index.as_u32()))
+                        Expression::from(query::Constant::U32(field_index.as_u32()))
                     }
                     &ProjectionKind::FieldByName(symbol) => db.parameters.symbol(symbol).to_expr(),
                     &ProjectionKind::Index(local) => self
@@ -368,7 +368,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 arguments.push(index.grouped().cast(PostgresType::Text));
             }
 
-            expression = Expression::Function(query::Function::JsonExtractPath(arguments));
+            expression = Expression::from(query::Function::JsonExtractPath(arguments));
         }
 
         expression
@@ -382,15 +382,15 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
     ) -> Expression {
         match constant {
             Constant::Int(int) if let Ok(uint) = u32::try_from(int.as_uint()) => {
-                Expression::Constant(query::Constant::U32(uint))
+                Expression::from(query::Constant::U32(uint))
             }
             &Constant::Int(int) => db.parameters.int(int).to_expr(),
             &Constant::Primitive(primitive) => db.parameters.primitive(primitive).to_expr(),
             // Unit is the zero-sized type, represented as JSON `null` inside jsonb values.
-            Constant::Unit => Expression::Constant(query::Constant::JsonNull),
+            Constant::Unit => Expression::from(query::Constant::JsonNull),
             Constant::FnPtr(_) => {
                 self.diagnostics.push(function_pointer_constant(span));
-                Expression::Constant(query::Constant::Null)
+                Expression::from(query::Constant::Null)
             }
         }
     }
@@ -422,16 +422,16 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 None => {
                     self.diagnostics
                         .push(ambiguous_integer_type(span, UnOp::BitNot.as_str()));
-                    return Expression::Constant(query::Constant::Null);
+                    return Expression::from(query::Constant::Null);
                 }
             },
             UnOp::Neg => UnaryOperator::Negate,
         };
 
-        Expression::Unary(UnaryExpression {
+        Expression::new(ExpressionKind::Unary(UnaryExpression {
             op,
             expr: Box::new(operand),
-        })
+        }))
     }
 
     fn compile_binary(
@@ -455,24 +455,24 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
 
             fn call(self, function: fn(Box<Expression>) -> Function) -> Self {
                 Self {
-                    left: Expression::Function(function(Box::new(self.left))),
-                    right: Expression::Function(function(Box::new(self.right))),
+                    left: Expression::from(function(Box::new(self.left))),
+                    right: Expression::from(function(Box::new(self.right))),
                 }
             }
 
             fn binary(self, op: BinaryOperator) -> Expression {
-                Expression::Binary(BinaryExpression {
+                Expression::new(ExpressionKind::Binary(BinaryExpression {
                     op,
                     left: Box::new(self.left),
                     right: Box::new(self.right),
-                })
+                }))
             }
 
             fn variadic(self, op: VariadicOperator) -> Expression {
-                Expression::Variadic(VariadicExpression {
+                Expression::new(ExpressionKind::Variadic(VariadicExpression {
                     op,
                     exprs: vec![self.left, self.right],
-                })
+                }))
             }
         }
 
@@ -500,7 +500,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 None => {
                     self.diagnostics
                         .push(ambiguous_integer_type(span, BinOp::BitAnd.as_str()));
-                    Expression::Constant(query::Constant::Null)
+                    Expression::from(query::Constant::Null)
                 }
             },
             BinOp::BitOr => match integer_type(self.context.env, self.body, &binary.left) {
@@ -513,7 +513,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 None => {
                     self.diagnostics
                         .push(ambiguous_integer_type(span, BinOp::BitOr.as_str()));
-                    Expression::Constant(query::Constant::Null)
+                    Expression::from(query::Constant::Null)
                 }
             },
             BinOp::Eq => operands
@@ -537,13 +537,13 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
 
         match *op {
             InputOp::Load { required: _ } => index.to_expr(),
-            InputOp::Exists => Expression::Unary(UnaryExpression {
+            InputOp::Exists => Expression::new(ExpressionKind::Unary(UnaryExpression {
                 op: UnaryOperator::Not,
-                expr: Box::new(Expression::Unary(UnaryExpression {
+                expr: Box::new(Expression::new(ExpressionKind::Unary(UnaryExpression {
                     op: UnaryOperator::IsNull,
                     expr: Box::new(index.to_expr()),
-                })),
-            }),
+                }))),
+            })),
         }
     }
 
@@ -563,7 +563,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
 
                 // Values are reconstructed to their corresponding tuple and struct definitions
                 // using type-directed deserialization.
-                Expression::Function(query::Function::JsonBuildArray(expressions))
+                Expression::from(query::Function::JsonBuildArray(expressions))
             }
             AggregateKind::Struct { fields } => {
                 debug_assert_eq!(fields.len(), operands.len());
@@ -579,7 +579,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
 
                 // Values are reconstructed to their corresponding tuple and struct definitions
                 // using type-directed deserialization.
-                Expression::Function(query::Function::JsonBuildObject(expressions))
+                Expression::from(query::Function::JsonBuildObject(expressions))
             }
             AggregateKind::List => {
                 let mut expressions = Vec::with_capacity(operands.len());
@@ -588,7 +588,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                     expressions.push(self.compile_operand(db, span, operand));
                 }
 
-                Expression::Function(query::Function::JsonBuildArray(expressions))
+                Expression::from(query::Function::JsonBuildArray(expressions))
             }
             #[expect(clippy::integer_division_remainder_used, clippy::integer_division)]
             AggregateKind::Dict => {
@@ -603,7 +603,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                     ));
                 }
 
-                Expression::Function(query::Function::JsonBuildObject(expressions))
+                Expression::from(query::Function::JsonBuildObject(expressions))
             }
             AggregateKind::Opaque(_) => {
                 debug_assert_eq!(operands.len(), 1);
@@ -612,14 +612,14 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
             }
             AggregateKind::Closure => {
                 self.diagnostics.push(closure_aggregate(span));
-                Expression::Constant(query::Constant::Null)
+                Expression::from(query::Constant::Null)
             }
         }
     }
 
     fn compile_apply(&mut self, span: SpanId, _: &Apply<'heap>) -> Expression {
         self.diagnostics.push(closure_application(span));
-        Expression::Constant(query::Constant::Null)
+        Expression::from(query::Constant::Null)
     }
 
     fn compile_rvalue(
@@ -712,7 +712,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         for (&param, arg) in target_block.params.iter().zip(target.args) {
             let value = self.compile_operand(db, span, arg);
 
-            locals.push(Expression::Constant(query::Constant::U32(param.as_u32())));
+            locals.push(Expression::from(query::Constant::U32(param.as_u32())));
             values.push(value);
         }
 
@@ -723,7 +723,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 .unwrap_or_else(|| unreachable!("use before def"))
                 .clone();
 
-            locals.push(Expression::Constant(query::Constant::U32(local.as_u32())));
+            locals.push(Expression::from(query::Constant::U32(local.as_u32())));
             values.push(value);
         }
 

@@ -231,11 +231,11 @@ impl Projections {
 
         // ee.edition_id = base.edition_id
         let correlation = query::Expression::equal(
-            query::Expression::ColumnReference(ColumnReference {
+            query::Expression::from(ColumnReference {
                 correlation: Some(inner_ref.clone()),
                 name: Column::EntityEditions(table::EntityEditions::EditionId).into(),
             }),
-            query::Expression::ColumnReference(ColumnReference {
+            query::Expression::from(ColumnReference {
                 correlation: Some(self.temporal_metadata()),
                 name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EditionId)
                     .into(),
@@ -247,7 +247,7 @@ impl Projections {
         let selects = table::EntityEditions::ALL
             .into_iter()
             .map(|column| SelectExpression::Expression {
-                expression: query::Expression::ColumnReference(ColumnReference {
+                expression: query::Expression::from(ColumnReference {
                     correlation: Some(inner_ref.clone()),
                     name: Column::EntityEditions(column).into(),
                 }),
@@ -326,12 +326,12 @@ impl Projections {
             .cross_join(FromItem::Function {
                 lateral: true,
                 function: query::Function::Unnest(vec![
-                    query::Expression::ColumnReference(ColumnReference {
+                    query::Expression::from(ColumnReference {
                         correlation: Some(eec_ref.clone()),
                         name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls)
                             .into(),
                     }),
-                    query::Expression::ColumnReference(ColumnReference {
+                    query::Expression::from(ColumnReference {
                         correlation: Some(eec_ref.clone()),
                         name: Column::EntityEditionCache(table::EntityEditionCache::Versions)
                             .into(),
@@ -349,11 +349,11 @@ impl Projections {
 
         // WHERE "eec"."entity_edition_id" = "base"."entity_edition_id"
         let correlation = query::Expression::equal(
-            query::Expression::ColumnReference(ColumnReference {
+            query::Expression::from(ColumnReference {
                 correlation: Some(eec_ref.clone()),
                 name: Column::EntityEditionCache(table::EntityEditionCache::EntityEditionId).into(),
             }),
-            query::Expression::ColumnReference(ColumnReference {
+            query::Expression::from(ColumnReference {
                 correlation: Some(self.temporal_metadata()),
                 name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EditionId)
                     .into(),
@@ -362,11 +362,11 @@ impl Projections {
         // AND "u"."ordinality" <= "eec"."direct_types": the cache arrays cover all inheritance
         // depths with the direct types as prefix; `entity_type_ids` only exposes direct types.
         let direct_prefix = query::Expression::less_or_equal(
-            query::Expression::ColumnReference(ColumnReference {
+            query::Expression::from(ColumnReference {
                 correlation: Some(unnest_ref),
                 name: ColumnName::from(Identifier::from("ordinality")),
             }),
-            query::Expression::ColumnReference(ColumnReference {
+            query::Expression::from(ColumnReference {
                 correlation: Some(eec_ref),
                 name: Column::EntityEditionCache(table::EntityEditionCache::DirectTypes).into(),
             }),
@@ -374,18 +374,18 @@ impl Projections {
 
         let subquery = SimpleSelect::builder()
             .selects(vec![SelectExpression::Expression {
-                expression: query::Expression::Function(query::Function::JsonAgg(Box::new(
-                    query::Expression::Function(query::Function::JsonBuildObject(vec![
+                expression: query::Expression::from(query::Function::JsonAgg(Box::new(
+                    query::Expression::from(query::Function::JsonBuildObject(vec![
                         (
                             parameters.symbol(sym::base_url).to_expr(),
-                            query::Expression::ColumnReference(ColumnReference {
+                            query::Expression::from(ColumnReference {
                                 correlation: None,
                                 name: ColumnName::from(Identifier::from("b")),
                             }),
                         ),
                         (
                             parameters.symbol(sym::version).to_expr(),
-                            query::Expression::ColumnReference(ColumnReference {
+                            query::Expression::from(ColumnReference {
                                 correlation: None,
                                 name: ColumnName::from(Identifier::from("v")),
                             }),
@@ -406,7 +406,7 @@ impl Projections {
         };
 
         from.join(JoinType::LeftOuter, lateral)
-            .on(vec![query::Expression::Constant(query::Constant::Boolean(
+            .on(vec![query::Expression::from(query::Constant::Boolean(
                 true,
             ))])
             .build()

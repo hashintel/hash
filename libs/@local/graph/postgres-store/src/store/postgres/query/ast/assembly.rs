@@ -33,7 +33,7 @@ use tokio_postgres::types::ToSql;
 
 use super::ParameterIndex;
 use crate::store::postgres::query::{
-    ColumnReference, Expression, FromItem, SelectExpression, SelectStatement, TableName,
+    ColumnReference, Expression, FromItem, JoinType, SelectExpression, SelectStatement, TableName,
     TableReference, Transpile as _,
     table::{Alias, DatabaseColumn, Table},
 };
@@ -205,10 +205,17 @@ impl<C: DatabaseColumn<'static>> Aliased<C> {
     /// Returns the vocabulary's column, qualified through the standing name.
     #[must_use]
     pub fn column(self, column: &C) -> Expression {
-        Expression::ColumnReference(ColumnReference {
+        Expression::from(ColumnReference {
             correlation: Some(self.reference()),
             name: column.name(),
         })
+    }
+
+    /// Returns the vocabulary's column like [`column`](Self::column), with the type and the
+    /// nullability that the schema gives it when the relation is read through `join_type`.
+    #[must_use]
+    pub fn typed_column(self, column: &C, join_type: JoinType) -> Expression {
+        Expression::typed_column(self.reference(), column, join_type)
     }
 }
 
@@ -280,10 +287,17 @@ impl<C: DatabaseColumn<'static>> Correlation<C> {
     /// Returns the vocabulary's column, qualified through the standing name.
     #[must_use]
     pub fn column(self, column: &C) -> Expression {
-        Expression::ColumnReference(ColumnReference {
+        Expression::from(ColumnReference {
             correlation: Some(self.reference()),
             name: column.name(),
         })
+    }
+
+    /// Returns the vocabulary's column like [`column`](Self::column), with the type and the
+    /// nullability that the schema gives it when the relation is read through `join_type`.
+    #[must_use]
+    pub fn typed_column(self, column: &C, join_type: JoinType) -> Expression {
+        Expression::typed_column(self.reference(), column, join_type)
     }
 }
 
@@ -336,10 +350,17 @@ impl<C: DatabaseColumn<'static>> AliasedCorrelation<C> {
     /// Returns the vocabulary's column, qualified through the standing name.
     #[must_use]
     pub fn column(&self, column: &C) -> Expression {
-        Expression::ColumnReference(ColumnReference {
+        Expression::from(ColumnReference {
             correlation: Some(self.reference()),
             name: column.name(),
         })
+    }
+
+    /// Returns the vocabulary's column like [`column`](Self::column), with the type and the
+    /// nullability that the schema gives it when the relation is read through `join_type`.
+    #[must_use]
+    pub fn typed_column(&self, column: &C, join_type: JoinType) -> Expression {
+        Expression::typed_column(self.reference(), column, join_type)
     }
 }
 

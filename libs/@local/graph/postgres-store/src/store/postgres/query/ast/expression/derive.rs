@@ -1,0 +1,823 @@
+use super::{
+    BinaryExpression, BinaryOperator, Constant, Expression, ExpressionInfo, ExpressionKind,
+    ExpressionNullability, ExpressionType, Function, TextFormat, UnaryExpression, UnaryOperator,
+    VariadicExpression, VariadicOperator,
+};
+
+fn nullability_of_all<'expression>(
+    expressions: impl IntoIterator<Item = &'expression Expression>,
+) -> ExpressionNullability {
+    expressions
+        .into_iter()
+        .fold(ExpressionNullability::NonNull, |nullability, expression| {
+            nullability.propagate(expression.info.nullability)
+        })
+}
+
+// Postgres gives an integer literal the first of `int4`, `int8` and `numeric` that holds its value.
+fn integer(value: i128) -> ExpressionType {
+    if i32::try_from(value).is_ok() {
+        ExpressionType::Int4
+    } else if i64::try_from(value).is_ok() {
+        ExpressionType::Int8
+    } else {
+        ExpressionType::Numeric
+    }
+}
+
+fn constant(constant: &Constant) -> ExpressionInfo {
+    let r#type = match *constant {
+        Constant::Null => {
+            return ExpressionInfo::new(ExpressionType::Unknown, ExpressionNullability::Null);
+        }
+        Constant::Boolean(_) => ExpressionType::Bool,
+        Constant::U32(value) => integer(i128::from(value)),
+        Constant::U128(value) => i128::try_from(value).map_or(ExpressionType::Numeric, integer),
+        Constant::I128(value) => integer(value),
+        Constant::Text(value) => ExpressionType::Text {
+            format: TextFormat::classify(value.as_str()),
+        },
+        Constant::JsonNull => ExpressionType::JsonB,
+    };
+
+    ExpressionInfo::new(r#type, ExpressionNullability::NonNull)
+}
+
+fn unary(UnaryExpression { op, expr }: &UnaryExpression) -> ExpressionInfo {
+    match op {
+        UnaryOperator::IsNull | UnaryOperator::IsNotFalse => {
+            ExpressionInfo::new(ExpressionType::Bool, ExpressionNullability::NonNull)
+        }
+        UnaryOperator::Not => ExpressionInfo::new(ExpressionType::Bool, expr.info.nullability),
+        UnaryOperator::Negate | UnaryOperator::BitwiseNot => expr.info.clone(),
+    }
+}
+
+fn binary(BinaryExpression { op, left, right }: &BinaryExpression) -> ExpressionInfo {
+    let strict = left.info.nullability.propagate(right.info.nullability);
+
+    match op {
+        BinaryOperator::Equal
+        | BinaryOperator::NotEqual
+        | BinaryOperator::Greater
+        | BinaryOperator::GreaterOrEqual
+        | BinaryOperator::Less
+        | BinaryOperator::LessOrEqual => {
+            let nullability = if strict != ExpressionNullability::Null
+                && (left.info.r#type.is_composite() || right.info.r#type.is_composite())
+            {
+                ExpressionNullability::Nullable
+            } else {
+                strict
+            };
+
+            ExpressionInfo::new(ExpressionType::Bool, nullability)
+        }
+        // `= ANY(<array>)` is `NULL` when no element matches and one of them is `NULL`, and it is
+        // `FALSE` for an empty array, also when the left operand is `NULL`.
+        BinaryOperator::In => {
+            let nullability = if right.info.nullability == ExpressionNullability::Null {
+                ExpressionNullability::Null
+            } else {
+                ExpressionNullability::Nullable
+            };
+
+            ExpressionInfo::new(ExpressionType::Bool, nullability)
+        }
+        BinaryOperator::RegexMatch
+        | BinaryOperator::TimeIntervalContainsTimestamp
+        | BinaryOperator::ArrayContains
+        | BinaryOperator::Overlap => ExpressionInfo::new(ExpressionType::Bool, strict),
+        // a key that the value lacks reads as `NULL`.
+        BinaryOperator::JsonAccess => ExpressionInfo::new(ExpressionType::JsonB, missing(strict)),
+        BinaryOperator::JsonAccessAsText => {
+            ExpressionInfo::new(ExpressionType::TEXT, missing(strict))
+        }
+        BinaryOperator::JsonDelete => ExpressionInfo::new(ExpressionType::JsonB, strict),
+        BinaryOperator::Add
+        | BinaryOperator::Subtract
+        | BinaryOperator::Multiply
+        | BinaryOperator::Divide
+        | BinaryOperator::Modulo => {
+            let r#type = if left.info.r#type.is_numeric() {
+                left.info.r#type.common(&right.info.r#type)
+            } else {
+                ExpressionType::Unknown
+            };
+
+            ExpressionInfo::new(r#type, strict)
+        }
+        BinaryOperator::BitwiseAnd | BinaryOperator::BitwiseOr => {
+            let r#type = if matches!(
+                left.info.r#type,
+                ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Bit
+            ) {
+                left.info.r#type.common(&right.info.r#type)
+            } else {
+                ExpressionType::Unknown
+            };
+
+            ExpressionInfo::new(r#type, strict)
+        }
+        BinaryOperator::HammingDistance => ExpressionInfo::new(ExpressionType::Unknown, strict),
+    }
+}
+
+/// Returns the nullability of an operation that is also `NULL` for operands that are not.
+const fn missing(strict: ExpressionNullability) -> ExpressionNullability {
+    match strict {
+        ExpressionNullability::Null => ExpressionNullability::Null,
+        ExpressionNullability::NonNull | ExpressionNullability::Nullable => {
+            ExpressionNullability::Nullable
+        }
+    }
+}
+
+fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> ExpressionInfo {
+    match op {
+        // without operands `AND` transpiles to `TRUE` and `OR` to `FALSE`.
+        VariadicOperator::And | VariadicOperator::Or => {
+            let nullability = exprs
+                .iter()
+                .map(|expression| expression.info.nullability)
+                .reduce(ExpressionNullability::either)
+                .unwrap_or(ExpressionNullability::NonNull);
+
+            ExpressionInfo::new(ExpressionType::Bool, nullability)
+        }
+        VariadicOperator::Concatenate => {
+            let r#type = exprs
+                .iter()
+                .map(|expression| {
+                    let r#type = &expression.info.r#type;
+
+                    if matches!(r#type, ExpressionType::Text { .. }) {
+                        ExpressionType::TEXT
+                    } else if matches!(r#type, ExpressionType::JsonB | ExpressionType::Array(_)) {
+                        r#type.clone()
+                    } else {
+                        ExpressionType::Unknown
+                    }
+                })
+                .reduce(|left, right| left.common(&right))
+                .unwrap_or(ExpressionType::Unknown);
+
+            ExpressionInfo::new(r#type, nullability_of_all(exprs))
+        }
+    }
+}
+
+fn case_when(
+    conditions: &[(Expression, Expression)],
+    else_result: Option<&Expression>,
+) -> ExpressionInfo {
+    let results = conditions
+        .iter()
+        .map(|(_, result)| result)
+        .chain(else_result);
+
+    // an untyped `NULL` takes the type of the other results.
+    let r#type = results
+        .clone()
+        .filter(|result| {
+            result.info.r#type != ExpressionType::Unknown
+                || result.info.nullability != ExpressionNullability::Null
+        })
+        .map(|result| result.info.r#type.clone())
+        .reduce(|left, right| left.common(&right))
+        .unwrap_or(ExpressionType::Unknown);
+
+    let nullability = results
+        .map(|result| result.info.nullability)
+        .chain(
+            // without `ELSE` the expression is `NULL` when no condition holds.
+            else_result.is_none().then_some(ExpressionNullability::Null),
+        )
+        .reduce(ExpressionNullability::either)
+        .unwrap_or(ExpressionNullability::Null);
+
+    ExpressionInfo::new(r#type, nullability)
+}
+
+fn function(function: &Function) -> ExpressionInfo {
+    match function {
+        Function::Coalesce(primary, fallback) => {
+            let r#type = if primary.info.nullability == ExpressionNullability::Null {
+                fallback.info.r#type.clone()
+            } else if fallback.info.nullability == ExpressionNullability::Null {
+                primary.info.r#type.clone()
+            } else {
+                primary.info.r#type.common(&fallback.info.r#type)
+            };
+
+            ExpressionInfo::new(
+                r#type,
+                primary.info.nullability.coalesce(fallback.info.nullability),
+            )
+        }
+
+        Function::JsonBuildArray(_) | Function::JsonBuildObject(_) => {
+            ExpressionInfo::new(ExpressionType::JsonB, ExpressionNullability::NonNull)
+        }
+        Function::ArrayLiteral { element_type, .. } => ExpressionInfo::new(
+            ExpressionType::Array(Box::new(ExpressionType::from(element_type))),
+            ExpressionNullability::NonNull,
+        ),
+        Function::Count(_) | Function::RowNumber => {
+            ExpressionInfo::new(ExpressionType::Int8, ExpressionNullability::NonNull)
+        }
+        Function::Now => {
+            ExpressionInfo::new(ExpressionType::TimestampTz, ExpressionNullability::NonNull)
+        }
+
+        Function::ToJson(argument) => {
+            ExpressionInfo::new(ExpressionType::JsonB, argument.info.nullability)
+        }
+        Function::JsonTypeof(argument) | Function::Md5(argument) | Function::Btrim(argument) => {
+            ExpressionInfo::new(ExpressionType::TEXT, argument.info.nullability)
+        }
+        Function::PgInputIsValid(argument, _)
+        | Function::LowerInc(argument)
+        | Function::UpperInc(argument)
+        | Function::LowerInf(argument)
+        | Function::UpperInf(argument) => {
+            ExpressionInfo::new(ExpressionType::Bool, argument.info.nullability)
+        }
+        Function::CharLength(argument) => {
+            ExpressionInfo::new(ExpressionType::Int4, argument.info.nullability)
+        }
+        // both functions take `float8` and `numeric`, and Postgres converts every other argument
+        // to one of the two.
+        Function::Floor(argument) | Function::Trunc(argument) => {
+            let r#type = if matches!(
+                argument.info.r#type,
+                ExpressionType::Float8 | ExpressionType::Numeric
+            ) {
+                argument.info.r#type.clone()
+            } else {
+                ExpressionType::Unknown
+            };
+
+            ExpressionInfo::new(r#type, argument.info.nullability)
+        }
+        Function::JsonContains(json, value) => ExpressionInfo::new(
+            ExpressionType::Bool,
+            json.info.nullability.propagate(value.info.nullability),
+        ),
+        // a delimiter that is `NULL` splits the string into its characters.
+        Function::StringToArray(string, _) => ExpressionInfo::new(
+            ExpressionType::Array(Box::new(ExpressionType::TEXT)),
+            string.info.nullability,
+        ),
+
+        Function::Min(argument) | Function::Max(argument) => ExpressionInfo::new(
+            argument.info.r#type.clone(),
+            ExpressionNullability::Nullable,
+        ),
+        Function::JsonAgg(_)
+        | Function::JsonExtract(..)
+        | Function::JsonExtractPath(_)
+        | Function::JsonSet { .. }
+        | Function::JsonPathQueryFirst(..)
+        | Function::JsonPathQueryArray(..)
+        | Function::JsonObjectAgg { .. } => {
+            ExpressionInfo::new(ExpressionType::JsonB, ExpressionNullability::Nullable)
+        }
+        Function::JsonExtractText(_)
+        | Function::JsonExtractAsText(..)
+        | Function::ConcatWs { .. }
+        | Function::Substring { .. }
+        | Function::RegexpReplace { .. } => {
+            ExpressionInfo::new(ExpressionType::TEXT, ExpressionNullability::Nullable)
+        }
+        Function::ExtractEpochMs(_) => {
+            ExpressionInfo::new(ExpressionType::Int8, ExpressionNullability::Nullable)
+        }
+        Function::JsonScalar(_)
+        | Function::Lower(_)
+        | Function::Upper(_)
+        | Function::BinaryQuantize(_)
+        | Function::Unnest(_)
+        | Function::ArrayPositions(..)
+        | Function::ArrayAgg { .. }
+        | Function::JsonArrayElements(_)
+        | Function::JsonArrayElementsText(_)
+        | Function::Ln(_)
+        | Function::JsonEach(_)
+        | Function::L2Normalize(_)
+        | Function::Subvector { .. } => ExpressionInfo::UNKNOWN,
+    }
+}
+
+/// Derives the info of `kind` from the info of its operands.
+///
+/// The result is `None` for a column reference and for a parameter. Neither has operands or says
+/// anything about its type, and whoever builds one states its info.
+pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
+    let derived = match kind {
+        ExpressionKind::ColumnReference(_) | ExpressionKind::Parameter(_) => return None,
+        ExpressionKind::Constant(value) => constant(value),
+        ExpressionKind::Function(call) => function(call),
+        ExpressionKind::Unary(expression) => unary(expression),
+        ExpressionKind::Binary(expression) => binary(expression),
+        ExpressionKind::Variadic(expression) => variadic(expression),
+        ExpressionKind::CaseWhen {
+            conditions,
+            else_result,
+        } => case_when(conditions, else_result.as_deref()),
+
+        ExpressionKind::Grouped(inner) => inner.info.clone(),
+        // a cast yields `NULL` exactly for `NULL`. Casting a `uuid` to `text` prints it, and
+        // casting text to `text` keeps the value.
+        ExpressionKind::Cast(inner, target) => {
+            let r#type = match (ExpressionType::from(target), &inner.info.r#type) {
+                (ExpressionType::Text { format: None }, &ExpressionType::Uuid) => {
+                    ExpressionType::Text {
+                        format: Some(TextFormat::Uuid),
+                    }
+                }
+                (ExpressionType::Text { format: None }, &ExpressionType::Text { format }) => {
+                    ExpressionType::Text { format }
+                }
+                (r#type, _) => r#type,
+            };
+
+            ExpressionInfo::new(r#type, inner.info.nullability)
+        }
+        ExpressionKind::Collate(inner, _) => {
+            let r#type = if matches!(inner.info.r#type, ExpressionType::Text { .. }) {
+                inner.info.r#type.clone()
+            } else {
+                ExpressionType::TEXT
+            };
+
+            ExpressionInfo::new(r#type, inner.info.nullability)
+        }
+        ExpressionKind::Window(function, _) => ExpressionInfo::new(
+            function.info.r#type.clone(),
+            ExpressionNullability::Nullable,
+        ),
+        // a subscript outside of the array reads as `NULL`.
+        ExpressionKind::ArrayElement { expr, .. } => {
+            let r#type = if let ExpressionType::Array(element) = &expr.info.r#type {
+                (**element).clone()
+            } else {
+                ExpressionType::Unknown
+            };
+
+            ExpressionInfo::new(r#type, ExpressionNullability::Nullable)
+        }
+        ExpressionKind::ArraySlice { expr, .. } => {
+            let r#type = if matches!(expr.info.r#type, ExpressionType::Array(_)) {
+                expr.info.r#type.clone()
+            } else {
+                ExpressionType::Unknown
+            };
+
+            ExpressionInfo::new(r#type, ExpressionNullability::Nullable)
+        }
+        ExpressionKind::Row(fields) => ExpressionInfo::new(
+            ExpressionType::Row(
+                fields
+                    .iter()
+                    .map(|field| field.info.r#type.clone())
+                    .collect(),
+            ),
+            ExpressionNullability::Nullable,
+        ),
+        ExpressionKind::Exists(_) => {
+            ExpressionInfo::new(ExpressionType::Bool, ExpressionNullability::NonNull)
+        }
+        ExpressionKind::StartsWith(left, right)
+        | ExpressionKind::EndsWith(left, right)
+        | ExpressionKind::ContainsSegment(left, right) => ExpressionInfo::new(
+            ExpressionType::Bool,
+            left.info.nullability.propagate(right.info.nullability),
+        ),
+        ExpressionKind::FieldAccess { .. } | ExpressionKind::Select(_) => ExpressionInfo::UNKNOWN,
+    };
+
+    Some(derived)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::store::postgres::query::{
+        BinaryExpression, BinaryOperator, Collation, Constant, Expression, ExpressionInfo,
+        ExpressionKind, ExpressionNullability, ExpressionType, Fold, JoinType, ParameterIndex,
+        PostgresType, Table, TextFormat, TextLiteral, table::EntityIds,
+    };
+
+    const UUID: TextLiteral =
+        TextLiteral::new("550e8400-e29b-41d4-a716-446655440000").expect("should not contain NUL");
+    const ENTITY: TextLiteral = TextLiteral::new("entity").expect("should not contain NUL");
+
+    fn operand(r#type: ExpressionType, nullability: ExpressionNullability) -> Expression {
+        Expression::typed_parameter(ParameterIndex::MIN, r#type, nullability)
+    }
+
+    fn non_null(r#type: ExpressionType) -> Expression {
+        operand(r#type, ExpressionNullability::NonNull)
+    }
+
+    fn null() -> Expression {
+        Expression::from(Constant::Null)
+    }
+
+    #[track_caller]
+    fn assert_info(
+        expression: &Expression,
+        r#type: ExpressionType,
+        nullability: ExpressionNullability,
+    ) {
+        assert_eq!(expression.info, ExpressionInfo::new(r#type, nullability));
+    }
+
+    #[test]
+    fn constant_integer_width() {
+        for (value, r#type) in [
+            (i128::from(i32::MIN), ExpressionType::Int4),
+            (i128::from(i32::MAX) + 1, ExpressionType::Int8),
+            (i128::from(i64::MIN), ExpressionType::Int8),
+            (i128::from(i64::MAX) + 1, ExpressionType::Numeric),
+        ] {
+            assert_info(
+                &Expression::from(Constant::I128(value)),
+                r#type,
+                ExpressionNullability::NonNull,
+            );
+        }
+
+        assert_info(
+            &Expression::from(Constant::U128(u128::MAX)),
+            ExpressionType::Numeric,
+            ExpressionNullability::NonNull,
+        );
+    }
+
+    #[test]
+    fn constant_null() {
+        assert_info(
+            &null(),
+            ExpressionType::Unknown,
+            ExpressionNullability::Null,
+        );
+        assert_info(
+            &null().cast(PostgresType::Uuid),
+            ExpressionType::Uuid,
+            ExpressionNullability::Null,
+        );
+        assert_info(
+            &Expression::from(Constant::JsonNull),
+            ExpressionType::JsonB,
+            ExpressionNullability::NonNull,
+        );
+    }
+
+    #[test]
+    fn text_uuid_format() {
+        let uuid_text = ExpressionType::Text {
+            format: Some(TextFormat::Uuid),
+        };
+
+        assert_eq!(
+            Expression::from(Constant::Text(UUID)).info.r#type,
+            uuid_text
+        );
+        assert_eq!(
+            Expression::from(Constant::Text(ENTITY)).info.r#type,
+            ExpressionType::TEXT
+        );
+
+        let printed = non_null(ExpressionType::Uuid).cast(PostgresType::Text);
+        assert_eq!(printed.info.r#type, uuid_text);
+        assert_eq!(
+            printed
+                .clone()
+                .collate(Collation::C)
+                .cast(PostgresType::Text)
+                .info
+                .r#type,
+            uuid_text
+        );
+        assert_eq!(
+            Expression::concatenate(vec![printed.clone(), printed])
+                .info
+                .r#type,
+            ExpressionType::TEXT
+        );
+        assert_eq!(
+            non_null(ExpressionType::Int4)
+                .cast(PostgresType::Text)
+                .info
+                .r#type,
+            ExpressionType::TEXT
+        );
+    }
+
+    #[test]
+    fn comparison_nullability() {
+        let non_null_text = || non_null(ExpressionType::TEXT);
+
+        assert_info(
+            &non_null_text().equal(non_null_text()),
+            ExpressionType::Bool,
+            ExpressionNullability::NonNull,
+        );
+        assert_info(
+            &non_null_text().equal(ParameterIndex::MIN.into_expr()),
+            ExpressionType::Bool,
+            ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &non_null_text().less(null()),
+            ExpressionType::Bool,
+            ExpressionNullability::Null,
+        );
+    }
+
+    #[test]
+    fn comparison_composite() {
+        let array = || non_null(ExpressionType::Array(Box::new(ExpressionType::Int4)));
+
+        assert_eq!(
+            array().equal(array()).info.nullability,
+            ExpressionNullability::Nullable
+        );
+        assert_eq!(
+            Expression::new(ExpressionKind::Row(vec![non_null(ExpressionType::Int4)]))
+                .not_equal(non_null(ExpressionType::Continuation))
+                .info
+                .nullability,
+            ExpressionNullability::Nullable
+        );
+        assert_eq!(
+            array().equal(null()).info.nullability,
+            ExpressionNullability::Null
+        );
+    }
+
+    #[test]
+    fn in_null_operand() {
+        let array = || non_null(ExpressionType::Array(Box::new(ExpressionType::Int4)));
+
+        assert_eq!(
+            non_null(ExpressionType::Int4)
+                .r#in(array())
+                .info
+                .nullability,
+            ExpressionNullability::Nullable
+        );
+        assert_eq!(
+            null().r#in(array()).info.nullability,
+            ExpressionNullability::Nullable
+        );
+        assert_eq!(
+            non_null(ExpressionType::Int4).r#in(null()).info.nullability,
+            ExpressionNullability::Null
+        );
+    }
+
+    #[test]
+    fn arithmetic_type() {
+        let add = |left, right| {
+            Expression::new(ExpressionKind::Binary(BinaryExpression {
+                op: BinaryOperator::Add,
+                left: Box::new(non_null(left)),
+                right: Box::new(non_null(right)),
+            }))
+            .info
+            .r#type
+        };
+
+        assert_eq!(
+            add(ExpressionType::Int8, ExpressionType::Int8),
+            ExpressionType::Int8
+        );
+        assert_eq!(
+            add(ExpressionType::Int4, ExpressionType::Int8),
+            ExpressionType::Unknown
+        );
+        assert_eq!(
+            add(ExpressionType::TimestampTz, ExpressionType::TimestampTz),
+            ExpressionType::Unknown
+        );
+    }
+
+    #[test]
+    fn boolean_connective_nullability() {
+        let boolean = |nullability| operand(ExpressionType::Bool, nullability);
+
+        assert_info(
+            &Expression::all(Vec::new()),
+            ExpressionType::Bool,
+            ExpressionNullability::NonNull,
+        );
+        assert_eq!(
+            Expression::any(vec![
+                boolean(ExpressionNullability::NonNull),
+                boolean(ExpressionNullability::NonNull),
+            ])
+            .info
+            .nullability,
+            ExpressionNullability::NonNull
+        );
+        assert_eq!(
+            Expression::all(vec![boolean(ExpressionNullability::NonNull), null()])
+                .info
+                .nullability,
+            ExpressionNullability::Nullable
+        );
+        assert_eq!(
+            Expression::any(vec![null(), null()]).info.nullability,
+            ExpressionNullability::Null
+        );
+        assert_info(
+            &boolean(ExpressionNullability::Nullable).is_null(),
+            ExpressionType::Bool,
+            ExpressionNullability::NonNull,
+        );
+        assert_eq!(null().not().info.nullability, ExpressionNullability::Null);
+    }
+
+    #[test]
+    fn case_when_results() {
+        let condition = || non_null(ExpressionType::Bool);
+
+        assert_info(
+            &Expression::case_when([(condition(), non_null(ExpressionType::Int4))], None),
+            ExpressionType::Int4,
+            ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &Expression::case_when(
+                [(condition(), non_null(ExpressionType::Int4))],
+                Some(non_null(ExpressionType::Int4)),
+            ),
+            ExpressionType::Int4,
+            ExpressionNullability::NonNull,
+        );
+        assert_info(
+            &Expression::case_when(
+                [
+                    (condition(), null()),
+                    (condition(), non_null(ExpressionType::JsonB)),
+                ],
+                Some(null()),
+            ),
+            ExpressionType::JsonB,
+            ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &Expression::case_when(
+                [(condition(), non_null(ExpressionType::Int4))],
+                Some(non_null(ExpressionType::JsonB)),
+            ),
+            ExpressionType::Unknown,
+            ExpressionNullability::NonNull,
+        );
+        assert_info(
+            &Expression::case_when([(condition(), null())], None),
+            ExpressionType::Unknown,
+            ExpressionNullability::Null,
+        );
+    }
+
+    #[test]
+    fn coalesce_operands() {
+        let nullable_bool = || operand(ExpressionType::Bool, ExpressionNullability::Nullable);
+
+        assert_info(
+            &nullable_bool().coalesce(Constant::Boolean(false)),
+            ExpressionType::Bool,
+            ExpressionNullability::NonNull,
+        );
+        assert_info(
+            &nullable_bool().coalesce(nullable_bool()),
+            ExpressionType::Bool,
+            ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &null().coalesce(nullable_bool()),
+            ExpressionType::Bool,
+            ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &null().coalesce(null()),
+            ExpressionType::Unknown,
+            ExpressionNullability::Null,
+        );
+        assert_eq!(
+            nullable_bool()
+                .coalesce(ParameterIndex::MIN.into_expr())
+                .info
+                .r#type,
+            ExpressionType::Unknown
+        );
+    }
+
+    #[test]
+    fn function_argument_nullability() {
+        assert_info(
+            &non_null(ExpressionType::Int4).floor(),
+            ExpressionType::Unknown,
+            ExpressionNullability::NonNull,
+        );
+        assert_info(
+            &operand(ExpressionType::Numeric, ExpressionNullability::Nullable).trunc(),
+            ExpressionType::Numeric,
+            ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &null().json_typeof(),
+            ExpressionType::TEXT,
+            ExpressionNullability::Null,
+        );
+        assert_info(
+            &non_null(ExpressionType::JsonB).json_extract("key"),
+            ExpressionType::JsonB,
+            ExpressionNullability::Nullable,
+        );
+    }
+
+    #[test]
+    fn typed_column_join() {
+        let column = |join_type| {
+            Expression::typed_column(Table::EntityIds.name().into(), &EntityIds::WebId, join_type)
+        };
+
+        assert_info(
+            &column(JoinType::Inner),
+            ExpressionType::Uuid,
+            ExpressionNullability::NonNull,
+        );
+        assert_info(
+            &column(JoinType::LeftOuter),
+            ExpressionType::Uuid,
+            ExpressionNullability::Nullable,
+        );
+        assert_eq!(
+            Expression::column(Table::EntityIds.name().into(), "web_id").info,
+            ExpressionInfo::UNKNOWN
+        );
+    }
+
+    #[test]
+    fn recompute_info_changed_operand() {
+        let mut comparison = non_null(ExpressionType::Int4).equal(non_null(ExpressionType::Int4));
+
+        let ExpressionKind::Binary(binary) = &mut comparison.kind else {
+            unreachable!("`equal` builds a binary expression")
+        };
+        *binary.right = null();
+        assert_eq!(comparison.info.nullability, ExpressionNullability::NonNull);
+
+        comparison.recompute_info();
+        assert_eq!(comparison.info.nullability, ExpressionNullability::Null);
+    }
+
+    #[test]
+    fn recompute_info_stated_leaf() {
+        let mut parameter = non_null(ExpressionType::Uuid);
+        parameter.recompute_info();
+
+        assert_info(
+            &parameter,
+            ExpressionType::Uuid,
+            ExpressionNullability::NonNull,
+        );
+    }
+
+    #[test]
+    fn fold_rebuilt_info() {
+        struct NullConstants;
+
+        impl Fold for NullConstants {
+            type Output<T> = Result<T, !>;
+            type Residual = Result<!, !>;
+
+            fn fold_constant(&mut self, _: Constant) -> Result<Constant, !> {
+                Ok(Constant::Null)
+            }
+        }
+
+        let folded = non_null(ExpressionType::Int4)
+            .equal(Constant::U32(1))
+            .grouped()
+            .fold(&mut NullConstants);
+
+        assert_info(&folded, ExpressionType::Bool, ExpressionNullability::Null);
+
+        let ExpressionKind::Grouped(comparison) = folded.kind else {
+            unreachable!("the fold keeps the kind of each expression")
+        };
+        let ExpressionKind::Binary(binary) = comparison.kind else {
+            unreachable!("the fold keeps the kind of each expression")
+        };
+        assert_info(
+            &binary.left,
+            ExpressionType::Int4,
+            ExpressionNullability::NonNull,
+        );
+    }
+}

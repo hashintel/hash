@@ -52,7 +52,7 @@ mod tests {
     use crate::store::postgres::query::{Alias, PostgresQueryPath as _, SortBy, SortDirection};
 
     fn column(path: &DataTypeQueryPath) -> Expression {
-        Expression::ColumnReference(path.terminating_column().0.aliased(Alias {
+        Expression::from(path.terminating_column().0.aliased(Alias {
             condition_index: 0,
             chain_depth: 0,
             number: 0,

@@ -373,8 +373,8 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
     where
         R::QueryPath<'filter>: PostgresQueryPath,
     {
-        let column_reference = Expression::ColumnReference(column);
-        let array = Expression::Function(Function::ArrayLiteral {
+        let column_reference = Expression::from(column);
+        let array = Expression::from(Function::ArrayLiteral {
             elements: parameters
                 .iter()
                 .map(|parameter| self.compiler.compile_parameter(parameter).0.into())
@@ -441,15 +441,13 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
                     .selects(vec![
                         SelectExpression::Asterisk(None),
                         SelectExpression::Expression {
-                            expression: Expression::Function(Function::Max(Box::new(
-                                Expression::ColumnReference(version_column.aliased(alias)),
+                            expression: Expression::from(Function::Max(Box::new(
+                                Expression::from(version_column.aliased(alias)),
                             )))
                             .window(
-                                WindowDefinition::builder().partition_by(
-                                    Expression::ColumnReference(
-                                        Column::OntologyIds(OntologyIds::BaseUrl).aliased(alias),
-                                    ),
-                                ),
+                                WindowDefinition::builder().partition_by(Expression::from(
+                                    Column::OntologyIds(OntologyIds::BaseUrl).aliased(alias),
+                                )),
                             ),
                             output_name: Some(Identifier::from("latest_version")),
                         },
@@ -482,7 +480,7 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
         };
 
         (func)(
-            Expression::ColumnReference(version_column.aliased(alias)),
+            Expression::from(version_column.aliased(alias)),
             Column::OntologyIds(OntologyIds::LatestVersion).aliased(alias),
         )
     }

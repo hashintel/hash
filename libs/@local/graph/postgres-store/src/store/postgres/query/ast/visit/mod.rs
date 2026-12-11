@@ -18,16 +18,17 @@
 //! # Subquery descent and scoping
 //!
 //! Default expression traversal ([`Visitor::visit_expression`] and
-//! [`VisitorMut::visit_expression`]) enters [`Expression::Select`] and [`Expression::Exists`]
-//! through [`Visitor::visit_select_statement`] and [`VisitorMut::visit_select_statement`]. For
-//! expression-local traversal that stops at subquery boundaries, override `visit_select_statement`
-//! to return early or call [`Expression::visit`] and [`Expression::visit_mut`].
+//! [`VisitorMut::visit_expression`]) enters [`ExpressionKind::Select`] and
+//! [`ExpressionKind::Exists`] through [`Visitor::visit_select_statement`] and
+//! [`VisitorMut::visit_select_statement`]. For expression-local traversal that stops at subquery
+//! boundaries, override `visit_select_statement` to return early or call [`Expression::visit`] and
+//! [`Expression::visit_mut`].
 //!
 //! Whole-statement visitors observe these SQL scoping rules across nested queries:
 //!
-//! - Parameter placeholders ([`Expression::Parameter`]) share one statement-global `$n` namespace
-//!   across `WITH` CTEs, [`SelectClause::SetOperation`] branches, [`FromItem::Subquery`],
-//!   [`Expression::Exists`], and scalar [`Expression::Select`] subqueries.
+//! - Parameter placeholders ([`ExpressionKind::Parameter`]) share one statement-global `$n`
+//!   namespace across `WITH` CTEs, [`SelectClause::SetOperation`] branches, [`FromItem::Subquery`],
+//!   [`ExpressionKind::Exists`], and scalar [`ExpressionKind::Select`] subqueries.
 //! - [`SelectCompiler`] numbers [`Alias`] table names uniquely only within a single compiled
 //!   select. Aliases can repeat across [`SelectClause::SetOperation`] combinations or hand-built
 //!   subqueries and CTEs.
@@ -38,9 +39,9 @@
 //!
 //! [`Alias`]: crate::store::postgres::query::Alias
 //! [`Expression`]: super::Expression
-//! [`Expression::Exists`]: super::Expression::Exists
-//! [`Expression::Parameter`]: super::Expression::Parameter
-//! [`Expression::Select`]: super::Expression::Select
+//! [`ExpressionKind::Exists`]: super::ExpressionKind::Exists
+//! [`ExpressionKind::Parameter`]: super::ExpressionKind::Parameter
+//! [`ExpressionKind::Select`]: super::ExpressionKind::Select
 //! [`Expression::visit`]: super::Expression::visit
 //! [`Expression::visit_mut`]: super::Expression::visit_mut
 //! [`Fold`]: super::Fold

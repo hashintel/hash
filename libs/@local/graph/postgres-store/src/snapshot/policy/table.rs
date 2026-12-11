@@ -4,7 +4,7 @@ use postgres_types::Json;
 use type_system::principal::{PrincipalId, PrincipalType};
 
 use crate::store::postgres::query::{
-    ColumnName, PostgresType, Table, TableName,
+    ColumnName, Nullability, PostgresType, Table, TableName,
     rows::{ColumnParameters, PostgresRow},
     table::DatabaseColumn,
 };
@@ -48,6 +48,12 @@ impl DatabaseColumn<'_> for Policy {
     fn postgres_type(&self) -> PostgresType {
         match self {
             Self::Id => PostgresType::Uuid,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Id => Nullability::NonNull,
         }
     }
 }
@@ -102,6 +108,17 @@ impl DatabaseColumn<'_> for PolicyEdition {
             Self::Effect => PostgresType::PolicyEffect,
             Self::PrincipalType | Self::ActorType => PostgresType::PrincipalType,
             Self::ResourceConstraint => PostgresType::JsonB,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Id | Self::TransactionTime | Self::Effect => Nullability::NonNull,
+            Self::Name
+            | Self::PrincipalId
+            | Self::PrincipalType
+            | Self::ActorType
+            | Self::ResourceConstraint => Nullability::Nullable,
         }
     }
 }
@@ -179,6 +196,12 @@ impl DatabaseColumn<'_> for PolicyAction {
             Self::PolicyId => PostgresType::Uuid,
             Self::ActionName => PostgresType::Text,
             Self::TransactionTime => PostgresType::TstzRange,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::PolicyId | Self::ActionName | Self::TransactionTime => Nullability::NonNull,
         }
     }
 }
