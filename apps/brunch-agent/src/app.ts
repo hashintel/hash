@@ -60,6 +60,7 @@ import {
   withBufferedToolAdmission,
 } from "./server/provider-admission.ts";
 import { diagnostics } from "./server/runtime-diagnostics.ts";
+import { withShortIds } from "./server/short-ids.ts";
 import { shutdownBrunchTelemetry } from "./server/telemetry-bootstrap.ts";
 import { recordOperationalFailure } from "./server/telemetry.ts";
 
@@ -218,12 +219,13 @@ const dependentToolNames = new Map([
   [brunchTools.draftPetrinautExperiment, [getLatestNetDefinitionToolName]],
 ]);
 const registerAdmittedProvider = (provider: Provider) => {
+  const shortened = withShortIds(provider);
   setProvider(
     withBufferedToolAdmission(
       accounting?.wrap(
-        provider,
+        shortened,
         () => typeof admissionScope.getStore() === "object",
-      ) ?? provider,
+      ) ?? shortened,
       () => typeof admissionScope.getStore() === "object",
       browserToolNames,
       {
