@@ -74,7 +74,7 @@ fn serialize_unit() {
 fn serialize_opaque_unwraps() {
     let inner = Value::<Global>::Integer(value::Int::from(42_i128));
     let value = Value::Opaque(value::Opaque::new(
-        hashql_core::symbol::sym::path::Entity,
+        hashql_core::symbol::sym::path::graph::types::knowledge::entity::Entity,
         Rc::new(inner),
     ));
     assert_eq!(to_json_string(&value), "42");

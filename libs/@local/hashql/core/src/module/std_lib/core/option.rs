@@ -16,8 +16,8 @@ pub mod types {
     // create a concrete monomorphized instance of `Option`
     #[must_use]
     pub fn option(ty: &TypeBuilder<'_, '_>, value: TypeId) -> TypeId {
-        let none = ty.opaque(sym::path::None, ty.null());
-        let some = ty.opaque(sym::path::Some, value);
+        let none = ty.opaque(sym::path::core::option::None, ty.null());
+        let some = ty.opaque(sym::path::core::option::Some, value);
 
         ty.union([none, some])
     }
@@ -49,13 +49,16 @@ impl<'heap> StandardLibraryModule<'heap> for Option {
         let t_param = context.ty.param(t_arg);
 
         // newtype None = Null;
-        let none_ty = context.ty.opaque(sym::path::None, context.ty.null());
+        let none_ty = context
+            .ty
+            .opaque(sym::path::core::option::None, context.ty.null());
         def.push(sym::None, ItemDef::newtype(context.ty.env, none_ty, &[]));
 
         // newtype Some<T> = T;
-        let some_ty = context
-            .ty
-            .generic([(t_arg, None)], context.ty.opaque(sym::path::Some, t_param));
+        let some_ty = context.ty.generic(
+            [(t_arg, None)],
+            context.ty.opaque(sym::path::core::option::Some, t_param),
+        );
         def.push(
             sym::Some,
             ItemDef::newtype(context.ty.env, some_ty, &[t_ref]),

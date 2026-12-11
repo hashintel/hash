@@ -1,0 +1,17 @@
+//@ run: fail
+//@ description: A newtype over a struct refuses a struct with a field that its representation does not name.
+[
+  "newtype",
+  "User",
+  { "#struct": { "user": "Null" } },
+  [
+    "User",
+    {
+      "#struct": {
+        "user": { "#literal": null },
+        "machine": { "#literal": null }
+      }
+      //~^ ERROR unexpected field `machine`
+    }
+  ]
+]

@@ -38,3 +38,18 @@ filter started: body 2
 island entered: body 2, island 0, target interpreter
 filter rejected: body 2
 row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected

@@ -30,7 +30,42 @@
                     entity_uuid: ::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String)),
                     web_id: ::graph::types::principal::actor_group::web::WebId(::graph::types::principal::actor_group::ActorGroupEntityUuid(::core::uuid::Uuid(String)))
                 ),
-                left_entity_provenance: ::graph::types::knowledge::entity::PropertyProvenance(?),
+                left_entity_provenance: ::graph::types::knowledge::entity::PropertyProvenance(
+                    sources: List<::graph::types::provenance::SourceProvenance(
+                        authors: List<String>,
+                        entity_id: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::types::knowledge::entity::EntityId(
+                            draft_id: ::core::option::None(Null)
+                            | ::core::option::Some(::graph::types::knowledge::entity::DraftId(::core::uuid::Uuid(String))),
+                            entity_uuid: ::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String)),
+                            web_id: ::graph::types::principal::actor_group::web::WebId(::graph::types::principal::actor_group::ActorGroupEntityUuid(::core::uuid::Uuid(String)))
+                        )),
+                        first_published: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                        last_updated: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                        loaded_at: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                        location: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::types::provenance::Location(
+                            description: ::core::option::None(Null)
+                            | ::core::option::Some(String),
+                            name: ::core::option::None(Null)
+                            | ::core::option::Some(String),
+                            uri: ::core::option::None(Null)
+                            | ::core::option::Some(::core::url::Url(String))
+                        )),
+                        type: ::graph::types::provenance::WebpageSourceType(
+                            webpage: Null
+                        )
+                        | ::graph::types::provenance::DocumentSourceType(
+                            document: Null
+                        )
+                        | ::graph::types::provenance::IntegrationSourceType(
+                            integration: Null
+                        )
+                    )>
+                ),
                 right_entity_confidence: ::core::option::None(Null)
                 | ::core::option::Some(::graph::types::knowledge::entity::Confidence(Number)),
                 right_entity_id: ::graph::types::knowledge::entity::EntityId(
@@ -39,7 +74,42 @@
                     entity_uuid: ::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String)),
                     web_id: ::graph::types::principal::actor_group::web::WebId(::graph::types::principal::actor_group::ActorGroupEntityUuid(::core::uuid::Uuid(String)))
                 ),
-                right_entity_provenance: ::graph::types::knowledge::entity::PropertyProvenance(?)
+                right_entity_provenance: ::graph::types::knowledge::entity::PropertyProvenance(
+                    sources: List<::graph::types::provenance::SourceProvenance(
+                        authors: List<String>,
+                        entity_id: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::types::knowledge::entity::EntityId(
+                            draft_id: ::core::option::None(Null)
+                            | ::core::option::Some(::graph::types::knowledge::entity::DraftId(::core::uuid::Uuid(String))),
+                            entity_uuid: ::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String)),
+                            web_id: ::graph::types::principal::actor_group::web::WebId(::graph::types::principal::actor_group::ActorGroupEntityUuid(::core::uuid::Uuid(String)))
+                        )),
+                        first_published: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                        last_updated: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                        loaded_at: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                        location: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::types::provenance::Location(
+                            description: ::core::option::None(Null)
+                            | ::core::option::Some(String),
+                            name: ::core::option::None(Null)
+                            | ::core::option::Some(String),
+                            uri: ::core::option::None(Null)
+                            | ::core::option::Some(::core::url::Url(String))
+                        )),
+                        type: ::graph::types::provenance::WebpageSourceType(
+                            webpage: Null
+                        )
+                        | ::graph::types::provenance::DocumentSourceType(
+                            document: Null
+                        )
+                        | ::graph::types::provenance::IntegrationSourceType(
+                            integration: Null
+                        )
+                    )>
+                )
             )),
             metadata: ::graph::types::knowledge::entity::EntityMetadata(
                 archived: Boolean,
@@ -51,12 +121,110 @@
                 )>,
                 properties: ::graph::types::knowledge::entity::PropertyObjectMetadata(?),
                 provenance: ::graph::types::knowledge::entity::EntityProvenance(
-                    created_at_decision_time: ::graph::types::knowledge::entity::CreatedAtDecisionTime(::graph::temporal::Timestamp(Integer)),
-                    created_at_transaction_time: ::graph::types::knowledge::entity::CreatedAtTransactionTime(::graph::temporal::Timestamp(Integer)),
-                    created_by_id: ::graph::types::knowledge::entity::CreatedById(::core::uuid::Uuid(String)),
-                    edition: ::graph::types::knowledge::entity::EntityEditionProvenance(?),
-                    edition_created_by_id: ::graph::types::knowledge::entity::EditionCreatedById(::core::uuid::Uuid(String)),
-                    inferred: ::graph::types::knowledge::entity::InferredEntityProvenance(?)
+                    created_at_decision_time: ::graph::temporal::DecisionTime(::graph::temporal::Timestamp(Integer)),
+                    created_at_transaction_time: ::graph::temporal::TransactionTime(::graph::temporal::Timestamp(Integer)),
+                    created_by_id: ::graph::types::principal::actor::ActorEntityUuid(::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String))),
+                    deletion: ::core::option::None(Null)
+                    | ::core::option::Some(::graph::types::knowledge::entity::EntityDeletionProvenance(
+                        deleted_at_decision_time: ::graph::temporal::DecisionTime(::graph::temporal::Timestamp(Integer)),
+                        deleted_at_transaction_time: ::graph::temporal::TransactionTime(::graph::temporal::Timestamp(Integer)),
+                        deleted_by_id: ::graph::types::principal::actor::ActorEntityUuid(::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String)))
+                    )),
+                    edition: ::graph::types::knowledge::entity::EntityEditionProvenance(
+                        archived_by_id: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::types::principal::actor::ActorEntityUuid(::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String)))),
+                        created_by_id: ::graph::types::principal::actor::ActorEntityUuid(::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String))),
+                        created_from_draft_id: ::core::option::None(Null)
+                        | ::core::option::Some(::graph::types::knowledge::entity::DraftId(::core::uuid::Uuid(String))),
+                        provided: ::graph::types::knowledge::entity::ProvidedEntityEditionProvenance(
+                            actor_type: ::graph::types::principal::actor::UserActorType(
+                                user: Null
+                            )
+                            | ::graph::types::principal::actor::MachineActorType(
+                                machine: Null
+                            )
+                            | ::graph::types::principal::actor::AiActorType(
+                                ai: Null
+                            ),
+                            origin: ::graph::types::provenance::OriginProvenance(
+                                api_key_public_id: ::core::option::None(Null)
+                                | ::core::option::Some(String),
+                                device_id: ::core::option::None(Null)
+                                | ::core::option::Some(String),
+                                environment: ::core::option::None(Null)
+                                | ::core::option::Some(String),
+                                id: ::core::option::None(Null)
+                                | ::core::option::Some(String),
+                                semantic_version: ::core::option::None(Null)
+                                | ::core::option::Some(::graph::types::provenance::SemanticVersion(String)),
+                                session_id: ::core::option::None(Null)
+                                | ::core::option::Some(String),
+                                type: ::graph::types::provenance::WebAppOriginType(
+                                    web_app: Null
+                                )
+                                | ::graph::types::provenance::MobileAppOriginType(
+                                    mobile_app: Null
+                                )
+                                | ::graph::types::provenance::BrowserExtensionOriginType(
+                                    browser_extension: Null
+                                )
+                                | ::graph::types::provenance::ApiOriginType(
+                                    api: Null
+                                )
+                                | ::graph::types::provenance::FlowOriginType(
+                                    step_ids: List<String>
+                                )
+                                | ::graph::types::provenance::MigrationOriginType(
+                                    migration: Null
+                                )
+                                | ::graph::types::provenance::ExternalOriginType(
+                                    external: Null
+                                ),
+                                user_agent: ::core::option::None(Null)
+                                | ::core::option::Some(::graph::types::provenance::UserAgent(String)),
+                                version: ::core::option::None(Null)
+                                | ::core::option::Some(String)
+                            ),
+                            sources: List<::graph::types::provenance::SourceProvenance(
+                                authors: List<String>,
+                                entity_id: ::core::option::None(Null)
+                                | ::core::option::Some(::graph::types::knowledge::entity::EntityId(
+                                    draft_id: ::core::option::None(Null)
+                                    | ::core::option::Some(::graph::types::knowledge::entity::DraftId(::core::uuid::Uuid(String))),
+                                    entity_uuid: ::graph::types::knowledge::entity::EntityUuid(::core::uuid::Uuid(String)),
+                                    web_id: ::graph::types::principal::actor_group::web::WebId(::graph::types::principal::actor_group::ActorGroupEntityUuid(::core::uuid::Uuid(String)))
+                                )),
+                                first_published: ::core::option::None(Null)
+                                | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                                last_updated: ::core::option::None(Null)
+                                | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                                loaded_at: ::core::option::None(Null)
+                                | ::core::option::Some(::graph::temporal::Timestamp(Integer)),
+                                location: ::core::option::None(Null)
+                                | ::core::option::Some(::graph::types::provenance::Location(
+                                    description: ::core::option::None(Null)
+                                    | ::core::option::Some(String),
+                                    name: ::core::option::None(Null)
+                                    | ::core::option::Some(String),
+                                    uri: ::core::option::None(Null)
+                                    | ::core::option::Some(::core::url::Url(String))
+                                )),
+                                type: ::graph::types::provenance::WebpageSourceType(
+                                    webpage: Null
+                                )
+                                | ::graph::types::provenance::DocumentSourceType(
+                                    document: Null
+                                )
+                                | ::graph::types::provenance::IntegrationSourceType(
+                                    integration: Null
+                                )
+                            )>
+                        )
+                    ),
+                    first_non_draft_created_at_decision_time: ::core::option::None(Null)
+                    | ::core::option::Some(::graph::temporal::DecisionTime(::graph::temporal::Timestamp(Integer))),
+                    first_non_draft_created_at_transaction_time: ::core::option::None(Null)
+                    | ::core::option::Some(::graph::temporal::TransactionTime(::graph::temporal::Timestamp(Integer)))
                 ),
                 read_only: Boolean,
                 record_id: ::graph::types::knowledge::entity::RecordId(

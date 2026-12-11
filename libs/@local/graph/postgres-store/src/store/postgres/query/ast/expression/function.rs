@@ -151,6 +151,10 @@ pub enum Function {
         string: Box<Expression>,
         start: Box<Expression>,
     },
+    /// Splits a text value at each occurrence of a delimiter.
+    ///
+    /// Transpiles to `string_to_array(<string>, <delimiter>)`, a `text[]`.
+    StringToArray(Box<Expression>, Box<Expression>),
     /// Replaces every match of a POSIX regular expression.
     ///
     /// Transpiles to `regexp_replace(<string>, <pattern>, <replacement>)`.
@@ -220,6 +224,7 @@ impl Function {
             | Self::JsonPathQueryFirst(lhs, rhs)
             | Self::JsonPathQueryArray(lhs, rhs)
             | Self::Coalesce(lhs, rhs)
+            | Self::StringToArray(lhs, rhs)
             | Self::JsonObjectAgg {
                 key: lhs,
                 value: rhs,
@@ -279,9 +284,7 @@ impl Function {
             } => {
                 visitor(expression)?;
                 if let Some(order_by) = order_by {
-                    for sort_by in &*order_by.sort_by {
-                        visitor(&sort_by.expression)?;
-                    }
+                    order_by.for_each_child(visitor)?;
                 }
                 ControlFlow::Continue(())
             }
@@ -326,6 +329,7 @@ impl Function {
             | Self::JsonPathQueryFirst(lhs, rhs)
             | Self::JsonPathQueryArray(lhs, rhs)
             | Self::Coalesce(lhs, rhs)
+            | Self::StringToArray(lhs, rhs)
             | Self::JsonObjectAgg {
                 key: lhs,
                 value: rhs,
@@ -385,9 +389,7 @@ impl Function {
             } => {
                 visitor(expression)?;
                 if let Some(order_by) = order_by {
-                    for sort_by in &mut *order_by.sort_by {
-                        visitor(&mut sort_by.expression)?;
-                    }
+                    order_by.for_each_child_mut(visitor)?;
                 }
                 ControlFlow::Continue(())
             }
@@ -631,6 +633,13 @@ impl Transpile for Function {
                 string.transpile(fmt)?;
                 fmt.write_str(" FROM ")?;
                 start.transpile(fmt)?;
+                fmt.write_char(')')
+            }
+            Self::StringToArray(string, delimiter) => {
+                fmt.write_str("string_to_array(")?;
+                string.transpile(fmt)?;
+                fmt.write_str(", ")?;
+                delimiter.transpile(fmt)?;
                 fmt.write_char(')')
             }
             Self::RegexpReplace {
