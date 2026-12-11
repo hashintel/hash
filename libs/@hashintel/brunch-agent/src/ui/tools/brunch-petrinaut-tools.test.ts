@@ -601,6 +601,45 @@ describe("whether the model built the net from empty, with nothing else since", 
   });
 });
 
+describe("the watch on the document while a call runs", () => {
+  /** Counts the adapter's subscriptions to the document that have ended. */
+  const countUnsubscribes = ({ instance }: ReturnType<typeof setup>) => {
+    const unsubscribed = vi.fn();
+    const subscribe = instance.handle.subscribe.bind(instance.handle);
+    vi.spyOn(instance.handle, "subscribe").mockImplementation((listener) => {
+      const stop = subscribe(listener);
+      return () => {
+        unsubscribed();
+        stop();
+      };
+    });
+    return unsubscribed;
+  };
+  const startLayout = (net: ReturnType<typeof setup>, toolCallId: string) =>
+    net.adapter.mapClientToolInput({
+      toolName: "applyAutoLayout",
+      toolCallId,
+      input: { askUserFirst: false },
+    });
+
+  test("ends when a call that never reported is forgotten", () => {
+    const net = setup();
+    const unsubscribed = countUnsubscribes(net);
+    startLayout(net, "failed");
+    expect(unsubscribed).not.toHaveBeenCalled();
+    net.adapter.forgetCall("failed");
+    expect(unsubscribed).toHaveBeenCalledOnce();
+  });
+
+  test("ends when the tools are disposed", () => {
+    const net = setup();
+    const unsubscribed = countUnsubscribes(net);
+    startLayout(net, "running");
+    net.adapter.dispose();
+    expect(unsubscribed).toHaveBeenCalledOnce();
+  });
+});
+
 describe("a read of the net", () => {
   const read = (libraries: readonly string[]) => {
     const instance = createPetrinaut({

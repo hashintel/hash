@@ -570,6 +570,7 @@ export const useBrunchAssistant = ({
       replayReadiness: canonicalReplayReadiness,
     });
   }, [editor, canonicalReplayReadiness, constructionBrowser]);
+  useEffect(() => () => canonicalHostTools?.dispose(), [canonicalHostTools]);
   const mediationHistory = useVoiceMediationHistory(conversationId);
   const mapVoiceMessages = useSyncExternalStore(
     mediationHistory?.subscribe ?? subscribeToNothing,

@@ -444,13 +444,19 @@ export const createCanonicalPetrinautHostTools = (
       modelBuiltNet = undefined;
     },
     /**
-     * Drops the revisions kept for a call once it has settled, so they don't
-     * pile up over a long session. Its recorded result stays.
+     * Drops what was kept for a call once it has settled, so nothing piles up
+     * over a long session: its revisions, and its watch on the document when
+     * it failed or stopped before reporting. Its recorded result stays.
      */
     forgetCall: (toolCallId: string): void => {
+      stopWatch(toolCallId);
       before.delete(toolCallId);
       wholeNetBefore.delete(toolCallId);
       emptyBefore.delete(toolCallId);
+    },
+    /** Stops watching the document, once these tools are replaced. */
+    dispose: (): void => {
+      stopWatch();
     },
     mapClientToolInput: ({
       input: rawInput,
