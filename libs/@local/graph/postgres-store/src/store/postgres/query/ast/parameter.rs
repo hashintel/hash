@@ -43,7 +43,7 @@ impl ParameterIndex {
         Self(index)
     }
 
-    /// Returns the raw 1-based [`usize`] value.
+    /// Returns the 1-based index as a [`NonZero<usize>`].
     #[inline]
     #[must_use]
     pub const fn get(self) -> NonZero<usize> {

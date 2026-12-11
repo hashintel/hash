@@ -35,8 +35,8 @@ macro_rules! try_ok {
 ///
 /// ```rust
 /// use hash_graph_postgres_store::store::postgres::query::{
-///     Expression, FromItem, SelectExpression, SelectStatement, SimpleSelect, Table,
-///     Transpile as _, VisitorMut,
+///     Expression, FromItem, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
+///     Table, Transpile as _, VisitorMut,
 /// };
 ///
 /// struct ShiftParameters {
@@ -46,8 +46,8 @@ macro_rules! try_ok {
 /// impl VisitorMut for ShiftParameters {
 ///     type Result = Result<(), !>;
 ///
-///     fn visit_parameter(&mut self, index: &mut usize) -> Self::Result {
-///         *index += self.offset;
+///     fn visit_parameter(&mut self, index: &mut ParameterIndex) -> Self::Result {
+///         index.increment_by(self.offset);
 ///
 ///         Ok(())
 ///     }
@@ -55,13 +55,17 @@ macro_rules! try_ok {
 ///
 /// let subquery = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(Expression::Parameter(2))])
+///         .selects(vec![SelectExpression::new(Expression::Parameter(
+///             ParameterIndex::new(2).expect("non-zero"),
+///         ))])
 ///         .from(FromItem::table(Table::OntologyIds).build())
 ///         .build(),
 /// );
 /// let statement = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(Expression::Parameter(1))])
+///         .selects(vec![SelectExpression::new(Expression::Parameter(
+///             ParameterIndex::new(1).expect("non-zero"),
+///         ))])
 ///         .where_clause(Expression::exists(subquery))
 ///         .build(),
 /// );
