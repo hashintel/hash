@@ -19,6 +19,7 @@ const gates = vi.hoisted(() => ({
   type: undefined as { open: () => void; opened: Promise<void> } | undefined,
 }));
 const rendered = vi.hoisted(() => ({ sources: [] as string[] }));
+const typeLoads = vi.hoisted(() => ({ started: 0 }));
 
 vi.mock("pele/lazy", async (importOriginal) => {
   const actual = await importOriginal<typeof PeleLazy>();
@@ -26,6 +27,7 @@ vi.mock("pele/lazy", async (importOriginal) => {
   return {
     ...actual,
     load: async (type: Parameters<typeof actual.load>[0]) => {
+      typeLoads.started += 1;
       await gates.type?.opened;
       return actual.load(type);
     },
@@ -88,7 +90,19 @@ test("a source replaced while its diagram type loads is never drawn; only the la
     "sequenceDiagram\n  Alice->>Bob: Hi\n  Bob->>Alice: Hello",
     "sequenceDiagram\n  Alice->>Bob: Hi\n  Bob->>Alice: Hello\n  Alice->>Carol: Bye",
   ];
-  const { container } = streamSources(sources);
+  // Each source's draw reaches the type load before the next replaces it,
+  // so only the check after the type load can stop it.
+  typeLoads.started = 0;
+  const reachesTypeLoad = (count: number) =>
+    waitFor(() => expect(typeLoads.started).toBe(count));
+  const { container, rerender } = render(
+    <Markdown isStreaming>{fence(sources[0] ?? "")}</Markdown>,
+  );
+  await reachesTypeLoad(1);
+  rerender(<Markdown isStreaming>{fence(sources[1] ?? "")}</Markdown>);
+  await reachesTypeLoad(2);
+  rerender(<Markdown isStreaming>{fence(sources[2] ?? "")}</Markdown>);
+  await reachesTypeLoad(3);
 
   gates.type.open();
   await waitFor(() =>
