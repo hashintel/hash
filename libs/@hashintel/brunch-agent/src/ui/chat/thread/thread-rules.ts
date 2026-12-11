@@ -1,3 +1,5 @@
+import { latestReplyOf } from "../../conversation-runtime";
+
 import type { MessageStatus, ThreadMessage } from "@assistant-ui/react";
 
 type Content = ThreadMessage["content"];
@@ -21,12 +23,10 @@ export const isPlaceholder = (message: ThreadMessage) =>
  * over, even while the run stays open.
  */
 export const replyEndedSinceLastSend = (messages: readonly ThreadMessage[]) =>
-  messages
-    .slice(messages.findLastIndex((message) => message.role === "user") + 1)
-    .some(
-      (message) =>
-        message.role === "assistant" && message.status.type === "incomplete",
-    );
+  latestReplyOf(messages).some(
+    (message) =>
+      message.role === "assistant" && message.status.type === "incomplete",
+  );
 
 const hasAnswer = (message: ThreadMessage) =>
   message.role === "assistant" &&

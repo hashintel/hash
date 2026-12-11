@@ -2,6 +2,7 @@ import { getToolName, isDataUIPart, isToolUIPart } from "ai";
 import { parsePartialJsonObject } from "assistant-stream/utils";
 
 import { browserToolEnvelopeOf } from "../../client-tools/browser-tool-result";
+import { latestReplyOf } from "./latest-reply";
 
 import type {
   ConversationAssistantMessage,
@@ -442,11 +443,9 @@ export const toThreadMessages = (
   view: ConversationView,
   options: ToThreadMessagesOptions = noOptions,
 ): ThreadMessageLike[] => {
-  const lastUser = view.messages.findLastIndex(
-    (message) => message.role === "user",
-  );
-  return view.messages.map((message, index) => {
-    const isLatestReply = index > lastUser;
+  const latestReply = new Set(latestReplyOf(view.messages));
+  return view.messages.map((message) => {
+    const isLatestReply = latestReply.has(message);
     const callsOfMessage = callsOf(message, view.calls);
     const cached = cache.get(message);
     if (

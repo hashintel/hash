@@ -19,6 +19,7 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
+import { latestReplyOf } from "../../conversation-runtime";
 import { Composer } from "../composer";
 import { PromptChips } from "../prompt-chips";
 import { Thread } from "../thread";
@@ -306,9 +307,7 @@ export const AiAssistantContents = ({
   const transcriptLabel = getTranscriptLabel(primaryLabel, "text");
   // Only the latest reply, which no user message follows, can wait on the
   // person; a failed response's unanswered calls will not get a result.
-  const latestReply = messages.slice(
-    messages.findLastIndex((message) => message.role === "user") + 1,
-  );
+  const latestReply = latestReplyOf(messages);
   const awaitingDecision =
     !stopped &&
     latestReply.some(

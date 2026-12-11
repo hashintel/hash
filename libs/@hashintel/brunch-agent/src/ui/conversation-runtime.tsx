@@ -37,6 +37,7 @@ import type {
 } from "../client/conversation/conversation-view";
 import type { ConversationBlock } from "./conversation-runtime/conversation-block";
 
+export { latestReplyOf } from "./conversation-runtime/latest-reply";
 export { promptToResend } from "./conversation-runtime/prompt-to-resend";
 export { messageTextOf } from "./shared/message-text";
 
