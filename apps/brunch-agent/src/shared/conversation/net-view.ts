@@ -1,7 +1,7 @@
 /**
  * What one net result shows of the net: a read of it, or a settled change that
  * carries the net read back. The context projection picks the latest such
- * result in a request as the view the model is shown (`shownNetView`);
+ * result in a request as the view the model is shown (`shownNetViewOf`);
  * `query_basis` applies the same rule to canonical history.
  */
 

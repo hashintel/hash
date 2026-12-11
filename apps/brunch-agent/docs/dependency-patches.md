@@ -28,6 +28,8 @@ The Anthropic `onPayload` hook is supported, but replacing the conversion patch 
 | `turn_request` observation — Flue runtime                             | Every model request emits `turn_request` with its `turnId` and a `purpose` before the provider is called: `agent` for the agent's own step, a compaction purpose for summaries.               | The block test in `test/flue-runtime-contracts.test.ts` (the block in agent requests, none in summary requests)                                                               |
 | Provider calls — Flue runtime                                         | Flue reaches a registered provider only through `streamSimple`, for agent steps and, through Pi's `completeSimple`, for compaction summaries. A call through `stream` would skip the wrapper. | The block test in `test/flue-runtime-contracts.test.ts`; `src/agents/hash/hash-agent-petrinaut-tools.test.ts`                                                                 |
 
+Flue emits `turn_request` before the provider is called, and the wrapper sits inside every other, so the request Brunch's telemetry records never contains the block. Its tokens show only in the response's usage, as uncached input.
+
 ## Removed interventions
 
 | Previous intervention                                   | Disposition                                                                                                                                                                                                                                             |

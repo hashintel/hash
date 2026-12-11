@@ -44,7 +44,6 @@ const browserEnvelope = (
 
 /** The net result whose view of the net the model is shown. */
 export type ShownNetView = {
-  readonly toolCallId: string;
   /** Its position in the request's entries. */
   readonly entryIndex: number;
   readonly view: NetResultView;
@@ -60,16 +59,8 @@ export type ShownNetView = {
  * latest net result, a read of the net or a change carrying the net read back.
  * A read shows the net in its own result; a change shows its read-back in
  * the trailing block or on its own result. Earlier read-backs stay host-only.
+ * Takes the entries' parsed envelopes, one per entry.
  */
-export const shownNetView = (
-  entries: readonly ContextProjectionEntry[],
-): ShownNetView | undefined =>
-  shownNetViewOf(
-    entries,
-    entries.map(({ message }) => browserEnvelope(message)),
-  );
-
-/** `shownNetView` over envelopes already parsed, one per entry. */
 const shownNetViewOf = (
   entries: readonly ContextProjectionEntry[],
   envelopes: readonly (BrowserToolEnvelope | undefined)[],
@@ -81,7 +72,6 @@ const shownNetViewOf = (
     const view = envelope && netResultView(message.toolName, envelope.metadata);
     if (view)
       shown = {
-        toolCallId: message.toolCallId,
         entryIndex,
         view,
         revision: view.revision ?? shown?.revision,

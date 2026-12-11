@@ -48,7 +48,12 @@ type Scope = {
   agentName?: string;
   instanceId?: string;
   purpose?: string;
-  inTask?: boolean;
+  /**
+   * `child` nests as Flue runs a task: the task, then its child session's
+   * submission with the parent's identity and a `taskId`, then the request.
+   * `direct` puts the request straight inside the task.
+   */
+  inTask?: "child" | "direct";
 };
 
 /** Runs `send` as one model request, scoped and observed as Flue scopes it. */
@@ -57,7 +62,7 @@ const inRequest = async <T>(
     agentName = "mounted",
     instanceId = "conversation",
     purpose = "agent",
-    inTask = false,
+    inTask,
   }: Scope,
   send: () => Promise<T>,
 ): Promise<T> => {
@@ -73,13 +78,27 @@ const inRequest = async <T>(
       send,
     );
   };
+  const inTaskChild = () =>
+    block.interceptor(
+      {
+        type: "agent",
+        operationId: "task-submission",
+        operationKind: "prompt",
+      },
+      { agentName, instanceId, taskId: "task" },
+      call,
+    );
   const result = await block.interceptor(
     { type: "agent", operationId: "submission", operationKind: "prompt" },
     { agentName, instanceId },
     () =>
-      inTask
-        ? block.interceptor({ type: "task", taskId: "task" }, {}, call)
-        : call(),
+      inTask === undefined
+        ? call()
+        : block.interceptor(
+            { type: "task", taskId: "task" },
+            { agentName, instanceId },
+            inTask === "child" ? inTaskChild : call,
+          ),
   );
   observed("turn");
   return result;
@@ -125,7 +144,8 @@ test("no block without a view, for compaction, in a task, or for another agent",
     { instanceId: "no-view", model: unflagged },
     { purpose: "compaction" },
     { purpose: "compaction_prefix" },
-    { inTask: true },
+    { inTask: "child" as const },
+    { inTask: "direct" as const },
     { agentName: "unmounted" },
   ]) {
     // eslint-disable-next-line no-await-in-loop -- Each request reads the context the faux provider saw last.

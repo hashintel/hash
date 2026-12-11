@@ -30,9 +30,11 @@ type RequestScope = {
  * revision.
  *
  * Scope follows Flue's operations: a mounted agent's submission names the
- * conversation, a task call clears it, and only a model request whose
- * `turn_request` names the agent's own step gets the block, so the requests
- * that summarise history for compaction do not.
+ * conversation, and only a model request whose `turn_request` names the
+ * agent's own step gets the block, so the requests that summarise history for
+ * compaction do not. A task call clears the conversation, and the task's child
+ * session, whose submission carries the parent's identity with a `taskId`,
+ * names none, so a task's own requests get no block.
  */
 export const createTrailingNetBlock = ({
   agentNames,
@@ -60,10 +62,11 @@ export const createTrailingNetBlock = ({
     const enclosing = storage.getStore();
     switch (operation.type) {
       case "agent": {
-        const { agentName, instanceId } = context;
+        const { agentName, instanceId, taskId } = context;
         return storage.run(
           {
             conversation:
+              taskId === undefined &&
               agentName !== undefined &&
               instanceId !== undefined &&
               agentNames.has(agentName)

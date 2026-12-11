@@ -16,7 +16,6 @@ import {
   netBlockText,
   netCarrierOf,
   projectBrunchContext,
-  shownNetView,
 } from "./context-projection";
 
 import type { NetCarrier } from "./context-projection";
@@ -304,9 +303,18 @@ test("the projection records the block with the model it was chosen for", () => 
   expect(model).toBe(DEFAULT_CHAT_MODEL);
 });
 
+/** The view the projection records for these entries, by entry ID. */
 const viewOf = (input: readonly ContextProjectionEntry[]) => {
-  const shown = shownNetView(input);
-  return shown && { id: shown.toolCallId, kind: shown.view.kind };
+  let view: { id: string | undefined; kind: string } | undefined;
+  createBrunchContextProjection({
+    observe: (entries, { shown }) => {
+      view = shown && {
+        id: entries[shown.entryIndex]?.id,
+        kind: shown.view.kind,
+      };
+    },
+  })(input);
+  return view;
 };
 
 test("the latest change carrying a read-back is the view", () => {
