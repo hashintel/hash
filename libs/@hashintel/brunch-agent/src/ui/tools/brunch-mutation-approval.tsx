@@ -816,6 +816,8 @@ export const createBrunchMutationApprovalInteractiveTools = (
     }),
     definePetrinautAiInteractiveTool<unknown, unknown>({
       toolName: layoutToolName,
+      // Brunch's card asks in place of the built-in auto layout prompt.
+      replacesBuiltIn: true,
       inputParser: {
         parse: (value) => parseIssuedInput(layoutToolName, value),
       },

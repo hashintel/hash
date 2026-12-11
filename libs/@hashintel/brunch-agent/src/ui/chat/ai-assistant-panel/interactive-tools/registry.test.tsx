@@ -230,6 +230,7 @@ describe("interactive tool registry", () => {
     const ApprovalCard = () => null;
     const replacing = definePetrinautAiInteractiveTool({
       toolName: "applyAutoLayout",
+      replacesBuiltIn: true,
       inputParser: { parse: (raw: unknown) => raw },
       outputParser: { parse: (raw: unknown) => raw },
       shouldHandle: ({ toolCallId }) => toolCallId === "waiting",
@@ -258,10 +259,26 @@ describe("interactive tool registry", () => {
     ).toBe(applyAutoLayoutInteractiveTool);
   });
 
+  test("fails loudly when a host tool takes a built-in's name without saying it replaces it", () => {
+    const clashing = definePetrinautAiInteractiveTool({
+      toolName: "applyAutoLayout",
+      inputParser: { parse: (raw: unknown) => raw },
+      outputParser: { parse: (raw: unknown) => raw },
+      component: () => null,
+    });
+
+    expect(() =>
+      getInteractiveTool(toolCall("applyAutoLayout", { askUserFirst: true }), [
+        clashing,
+      ]),
+    ).toThrow("conflicts with a built-in tool");
+  });
+
   test("fails loudly when two host tools share a name", () => {
     const layout = () =>
       definePetrinautAiInteractiveTool({
         toolName: "applyAutoLayout",
+        replacesBuiltIn: true,
         inputParser: { parse: (raw: unknown) => raw },
         outputParser: { parse: (raw: unknown) => raw },
         component: () => null,

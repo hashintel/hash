@@ -46,6 +46,12 @@ export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
   toolName: string;
   /** Produced cards stay below the answer rather than inside the work fold. */
   placement?: "work" | "card";
+  /**
+   * Set when this tool stands in for the built-in tool of the same name, such
+   * as `applyAutoLayout`. A host tool that takes a built-in's name without it
+   * is rejected, so a name clash can't replace a built-in by accident.
+   */
+  replacesBuiltIn?: boolean;
   /** Runtime contract for the tool-call input. */
   inputParser: PetrinautAiInteractiveToolParser<Input>;
   /** Runtime contract for the widget's submitted output. */
@@ -56,9 +62,9 @@ export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
    * depends on host state, rebuild `interactiveTools` as that state changes.
    *
    * Declining only suppresses the widget for tools the host executes itself
-   * (`inBandBrowserTools`). A tool registered under a built-in's name, such
-   * as `applyAutoLayout`, replaces the built-in's widget too, so a call it
-   * declines runs straight away, as one the built-in doesn't ask about would.
+   * (`inBandBrowserTools`). A tool that `replacesBuiltIn` replaces the
+   * built-in's widget too, so a call it declines runs straight away, as one
+   * the built-in doesn't ask about would.
    * Any other registered tool is completed solely by its widget, so a
    * declined call fails rather than waiting for a result.
    */
@@ -78,6 +84,7 @@ export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
 type ErasedInteractiveToolDefinition = {
   toolName: string;
   placement?: "work" | "card";
+  replacesBuiltIn?: boolean;
   parseInput: (value: unknown) => unknown;
   parseOutput: (value: unknown) => unknown;
   shouldHandle?: (call: { toolCallId: string }) => boolean;
@@ -112,6 +119,7 @@ export const definePetrinautAiInteractiveTool = <Input, Output>(
     [interactiveToolDefinition]: {
       toolName: definition.toolName,
       placement: definition.placement,
+      replacesBuiltIn: definition.replacesBuiltIn,
       parseInput: (value) => definition.inputParser.parse(value),
       parseOutput: (value) => definition.outputParser.parse(value),
       shouldHandle,

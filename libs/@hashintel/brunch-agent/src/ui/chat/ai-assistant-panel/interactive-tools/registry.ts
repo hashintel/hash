@@ -15,9 +15,10 @@ import type { InteractiveToolCall, InteractiveToolDefinition } from "./types";
  * widget. Once the user interacts with the widget, the surface calls the
  * dispatcher's `onInteractiveToolSubmit` to commit a tool output to the chat.
  *
- * A host tool registered under a built-in's name replaces the built-in for
- * that host: {@link getInteractiveTool} never consults the built-in then, even
- * for a call the host tool declines.
+ * A host tool registered under a built-in's name with `replacesBuiltIn`
+ * replaces the built-in for that host: {@link getInteractiveTool} never
+ * consults the built-in then, even for a call the host tool declines. Without
+ * the flag, the clash is an error.
  */
 export const interactiveTools: Record<
   string,
@@ -48,6 +49,11 @@ export const getInteractiveTool = (
   const hostDefinition = matchingHostTools[0]
     ? getPetrinautAiInteractiveToolDefinition(matchingHostTools[0])
     : undefined;
+  if (builtInDescriptor && hostDefinition && !hostDefinition.replacesBuiltIn) {
+    throw new Error(
+      `Host interactive AI tool conflicts with a built-in tool: ${toolName}. Set replacesBuiltIn to replace the built-in.`,
+    );
+  }
   const descriptor: InteractiveToolDefinition<unknown, unknown> | undefined =
     hostDefinition
       ? {
