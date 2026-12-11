@@ -1,3 +1,4 @@
+import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { asPayload } from "@local/hash-isomorphic-utils/flows/types";
 import { validateActionOutputs } from "@local/hash-isomorphic-utils/flows/validate-payloads";
 import { StatusCode } from "@local/status";
@@ -39,7 +40,14 @@ export const checkActionOutputs = <
           outputs: FlowActionStepOutput<FlowActionDefinitionId>[];
         }> = await activity(params);
 
-        if (response.code !== StatusCode.Ok) {
+        /*
+         * An action that waits for a decision returns no outputs: the run gives its step the outputs of the answer, once
+         * it has one (see `ActionDefinition.awaitsDecision`).
+         */
+        if (
+          response.code !== StatusCode.Ok ||
+          actionDefinitions[actionDefinitionId].awaitsDecision
+        ) {
           return response;
         }
 
