@@ -1,3 +1,4 @@
+// oxlint-disable max-lines -- every node of a page renders to Markdown here, so the format's writers stay one module
 import { Array, Function, Option, Result, pipe } from "effect";
 
 import * as Tree from "../Tree/index.js";
@@ -7,6 +8,7 @@ import * as Titles from "./titles.js";
 import type * as Code from "../Code.js";
 import type {
   Code as CodeBlock,
+  List,
   ListItem,
   Paragraph,
   PhrasingContent,
@@ -53,6 +55,48 @@ export const phrasing =
     );
   };
 
+const paragraph =
+  (output: Output.Output) =>
+  (nodes: readonly Tree.Prose.Phrasing[]): Written<Paragraph> =>
+    Result.map(Result.all(Array.map(nodes, phrasing(output))), (children) => ({
+      type: "paragraph",
+      children: Array.flatten(children),
+    }));
+
+/** A list as Markdown, with each item's text as a paragraph and its nested lists after it. */
+const list =
+  (output: Output.Output) =>
+  (node: Tree.Prose.List): Written<List> =>
+    pipe(
+      node.children,
+      Array.map((item) =>
+        pipe(
+          Tree.Prose.parts(item.children),
+          Array.map((part): Written<ListItem["children"][number]> => {
+            if (part.type === "list") {
+              return list(output)(part);
+            }
+
+            return paragraph(output)(part.children);
+          }),
+          Result.all,
+          Result.map((children): ListItem => ({
+            type: "listItem",
+            spread: false,
+            children,
+          })),
+        ),
+      ),
+      Result.all,
+      Result.map((children): List => ({
+        type: "list",
+        ordered: Option.isSome(node.start),
+        start: Option.getOrNull(node.start),
+        spread: false,
+        children,
+      })),
+    );
+
 const block =
   (output: Output.Output) =>
   (node: Tree.Prose.Block): Written<RootContent> => {
@@ -64,15 +108,11 @@ const block =
       });
     }
 
-    return pipe(
-      node.children,
-      Array.map(phrasing(output)),
-      Result.all,
-      Result.map((children): RootContent => ({
-        type: "paragraph",
-        children: Array.flatten(children),
-      })),
-    );
+    if (node.type === "list") {
+      return list(output)(node);
+    }
+
+    return paragraph(output)(node.children);
   };
 
 export const blocks =

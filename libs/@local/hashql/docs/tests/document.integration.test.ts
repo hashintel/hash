@@ -77,7 +77,8 @@ const targetsOf = (
 type Shape =
   | readonly ["text" | "inlineCode" | "code", string]
   | readonly ["link", AST.Target.Interned | string, readonly Shape[]]
-  | readonly ["paragraph", readonly Shape[]];
+  | readonly ["paragraph", readonly Shape[]]
+  | readonly ["list", Option.Option<number>, readonly (readonly Shape[])[]];
 
 const shapeOf = (
   nodes: readonly (Tree.Prose.Block | Tree.Prose.Phrasing)[],
@@ -100,6 +101,13 @@ const shapeOf = (
       }
       case "paragraph": {
         return ["paragraph", shapeOf(node.children)];
+      }
+      case "list": {
+        return [
+          "list",
+          node.start,
+          Array.map(node.children, ({ children }) => shapeOf(children)),
+        ];
       }
     }
   });
