@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { petrinautContextualUserMessageBody } from "@hashintel/brunch-agent";
 
+import { captureHintSignalType } from "../../../src/agents/petrinaut/capture/capture-hint.ts";
 import { commitCheckSignalType } from "../../../src/agents/petrinaut/commit-check.ts";
 import { buildRunPacket, type StreamEvent } from "./build-run-packet.ts";
 import { renderRunPacket } from "./render-run-packet.ts";
@@ -290,6 +291,31 @@ test("counts the exchanges the commit check spoke in, and the steps that followe
   expect(markdown).toContain("- Commit checks: 1 of 2 exchanges");
   expect(markdown).toContain("1. ledger+net-change → commit check → reply");
   expect(buildRunPacket(input).summary.commitChecks).toBe(0);
+});
+
+test("counts the capture hints in each exchange, and the exchanges that had one", () => {
+  const hint = event("signal", 1_000, {
+    signalType: captureHintSignalType,
+    tagName: captureHintSignalType,
+  });
+  const packet = buildRunPacket({
+    ...input,
+    events: input.events.flatMap((streamEvent) =>
+      streamEvent.type === "assistant_message_started" &&
+      streamEvent.payload.turnId === "turn-2"
+        ? [hint, streamEvent]
+        : [streamEvent],
+    ),
+  });
+
+  expect(packet.exchanges.map(({ captureHints }) => captureHints)).toEqual([
+    1, 0,
+  ]);
+  expect(packet.summary.captureHints).toBe(1);
+  expect(renderRunPacket(packet)).toContain(
+    "- Capture hints: 1 of 2 exchanges",
+  );
+  expect(buildRunPacket(input).summary.captureHints).toBe(0);
 });
 
 test("an approval wait is kept out of Brunch's active time", () => {
