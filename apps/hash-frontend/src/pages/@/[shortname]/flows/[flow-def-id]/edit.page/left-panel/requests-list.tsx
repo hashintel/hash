@@ -33,6 +33,7 @@ const heading = css({
   mb: "2",
   px: "2",
   textStyle: "xs",
+  /* The prototype's 16px line box has no matching line-height token. */
   lineHeight: "[16px]",
   fontWeight: "normal",
   color: "fg.muted",
@@ -57,6 +58,7 @@ const lines = css({ flex: "1", minWidth: "0" });
 const nameLine = css({
   display: "flex",
   textStyle: "sm",
+  /* The prototype's 18px line box has no matching line-height token. */
   lineHeight: "[18px]",
   color: "fg.heading",
 });
@@ -64,6 +66,7 @@ const name = css({ minWidth: "0", truncate: true });
 const kindLine = css({
   display: "block",
   textStyle: "xs",
+  /* Match the heading's compact line box. */
   lineHeight: "[16px]",
   color: "fg.muted",
   truncate: true,
@@ -72,7 +75,7 @@ const kindLine = css({
 const count = css({ flexShrink: "0", whiteSpace: "pre", color: "fg.muted" });
 const mark = css({ display: "flex", flexShrink: "0" });
 const answeredToggle = css({
-  height: "[36px]",
+  height: "9",
   textStyle: "sm",
   color: "fg.muted",
 });

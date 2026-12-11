@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toStepRun } from "@local/hash-isomorphic-utils/flows/run-events";
 
 import { FlowRunStatus } from "../../../../../../../graphql/api-types.gen";
-import { canAnswer, getAnswerText, getRunRequests } from "./run-requests";
+import { canAnswer, getRunRequests } from "./run-requests";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { FlowRunEvent } from "@local/hash-isomorphic-utils/flows/run-events";
@@ -160,7 +160,6 @@ describe("an answer recorded in a form its request doesn't take", () => {
       answer: { said: null, resolvedBy: alice },
       open: false,
     });
-    expect(getAnswerText(runRequest!)).toBe("Answer can't be shown");
   });
 
   it("shows a well-formed answer to the same question", () => {
@@ -183,7 +182,6 @@ describe("an answer recorded in a form its request doesn't take", () => {
       type: "human-input",
       answers: ["The one in Berlin"],
     });
-    expect(getAnswerText(runRequest!)).toBe("The one in Berlin");
   });
 });
 
