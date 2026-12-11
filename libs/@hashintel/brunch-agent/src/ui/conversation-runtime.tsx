@@ -1,13 +1,17 @@
 import {
   AssistantRuntimeProvider,
+  AuiConfig,
+  Tools,
   useAssistantDataUI,
   useAssistantToolUI,
   useAuiState,
   useExternalStoreRuntime,
   type AssistantRuntime,
+  type ExternalStoreAdapter,
   type RespondToToolApprovalOptions,
   type ThreadMessageLike,
   type ThreadSuggestion,
+  type Toolkit,
 } from "@assistant-ui/react";
 import {
   useLayoutEffect,
@@ -164,6 +168,15 @@ export type ConversationRuntimeProviderProps = {
   readonly resendPrompt?: ResendPrompt;
   /** What the thread offers to send, such as a host's prompt chips. */
   readonly suggestions?: readonly ThreadSuggestion[];
+  /**
+   * The thread's tool UIs, by tool name. Brunch's tools run on its server or
+   * in the host, so an entry only draws its calls: it describes nothing to a
+   * model and runs nothing. Keep its identity stable, since a new toolkit
+   * registers every entry again.
+   */
+  readonly toolkit?: Toolkit;
+  /** Takes a result a tool UI adds with `addResult`. */
+  readonly onAddToolResult?: ExternalStoreAdapter["onAddToolResult"];
   readonly children?: ReactNode;
 };
 
@@ -172,6 +185,8 @@ export const ConversationRuntimeProvider = ({
   blocks = noBlocks,
   resendPrompt,
   suggestions,
+  toolkit,
+  onAddToolResult,
   children,
 }: ConversationRuntimeProviderProps) => {
   const view = useSyncExternalStore(source.subscribe, source.getView);
@@ -223,14 +238,24 @@ export const ConversationRuntimeProvider = ({
       : undefined,
     onRespondToToolApproval: (response) =>
       actions.respondToApproval(toApprovalResponse(source.getView(), response)),
+    onAddToolResult,
     suggestions,
     extras,
   });
+  const config = useMemo(
+    () =>
+      toolkit === undefined
+        ? undefined
+        : // assistant-ui's resources are factories, called without `new`.
+          // eslint-disable-next-line new-cap
+          AuiConfig({ tools: Tools({ toolkit }) }),
+    [toolkit],
+  );
   useLayoutEffect(() => {
     runtimeRef.current = runtime;
   }, [runtime]);
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
       {blocks.map((block) =>
         block.kind === "tool" ? (
           <ToolBlock key={`tool:${block.toolName}`} block={block} />

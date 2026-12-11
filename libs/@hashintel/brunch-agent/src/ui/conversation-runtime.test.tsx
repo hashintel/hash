@@ -7,6 +7,7 @@ import {
   type DataMessagePartComponent,
   type RespondToToolApprovalOptions,
   type ThreadMessage,
+  type Toolkit,
   type ToolApprovalResponse,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
@@ -866,4 +867,103 @@ test("a data block renders its part, updates with it and keeps its mount", () =>
   expect(
     screen.getByRole("button", { name: '{"points":[1,2]} clicked 1' }),
   ).toBeDefined();
+});
+
+describe("a toolkit", () => {
+  const decisionView: ConversationView = {
+    ...view,
+    messages: [
+      {
+        id: "a1",
+        role: "assistant",
+        status: { type: "complete" },
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "decide",
+            toolCallId: "d1",
+            state: "input-available",
+            input: { question: "Apply?" },
+          },
+        ],
+      },
+    ],
+    isRunning: false,
+    calls: {},
+  };
+  const toolkit: Toolkit = {
+    decide: {
+      type: "backend",
+      render: ({ args, addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: true })}>
+          {String(args.question)}
+        </button>
+      ),
+    },
+  };
+
+  test("draws a call by its entry, and a result the entry adds reaches onAddToolResult", async () => {
+    const onAddToolResult = vi.fn();
+    render(
+      <ConversationRuntimeProvider
+        source={fixedSource(decisionView)}
+        toolkit={toolkit}
+        onAddToolResult={onAddToolResult}
+      >
+        <ThreadPrimitive.Messages
+          components={{ AssistantMessage: Message, UserMessage: Message }}
+        />
+      </ConversationRuntimeProvider>,
+    );
+    await act(async () => {
+      screen.getByRole("button", { name: "Apply?" }).click();
+    });
+    expect(onAddToolResult).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        toolCallId: "d1",
+        toolName: "decide",
+        result: { approved: true },
+      }),
+    );
+  });
+
+  test("describes no tool to a model and gives none a way to run", () => {
+    const auis: ReturnType<typeof useAui>[] = [];
+    const Reader = ({
+      read,
+    }: {
+      read: (aui: ReturnType<typeof useAui>) => void;
+    }) => {
+      read(useAui());
+      return null;
+    };
+    render(
+      <ConversationRuntimeProvider
+        source={fixedSource(decisionView)}
+        toolkit={toolkit}
+      >
+        <Reader read={(aui) => auis.push(aui)} />
+      </ConversationRuntimeProvider>,
+    );
+    // Registered in an effect, so read once the provider has mounted.
+    expect(auis.at(-1)?.modelContext().getModelContext().tools).toEqual({
+      decide: { type: "backend" },
+    });
+  });
+
+  test("leaves a block registered for a name the toolkit has no entry for", () => {
+    const Block: ToolCallMessagePartComponent = () => <span>block drawn</span>;
+    render(
+      <ConversationRuntimeProvider
+        source={fixedSource()}
+        toolkit={toolkit}
+        blocks={[{ kind: "tool", toolName: "setNetTitle", render: Block }]}
+      >
+        <ThreadPrimitive.Messages
+          components={{ AssistantMessage: Message, UserMessage: Message }}
+        />
+      </ConversationRuntimeProvider>,
+    );
+    expect(screen.getByText("block drawn")).toBeDefined();
+  });
 });
