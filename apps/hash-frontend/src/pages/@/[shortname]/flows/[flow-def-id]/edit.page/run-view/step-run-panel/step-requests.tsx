@@ -102,7 +102,11 @@ const getItemLabel = ({ request: { stepId } }: RunRequest) => {
   return itemIndex === undefined ? null : `Item ${itemIndex + 1}`;
 };
 
-/** What a request asks: for a decision, its question, context and the entities to look at. */
+/**
+ * What a request asks, before its form or its answer: its item, and for a decision, its question, context and the
+ * entities to look at. A question's own questions show here only `withQuestions`, as its form and its answers show
+ * them too.
+ */
 const Ask = ({
   runRequest,
   renderEntities,
@@ -110,31 +114,38 @@ const Ask = ({
 }: {
   runRequest: RunRequest;
   renderEntities: (entityIds: EntityId[]) => ReactNode;
-  /** Whether a question's own questions show, rather than in its form. */
   withQuestions: boolean;
 }) => {
   const { request } = runRequest;
   const item = getItemLabel(runRequest);
+  const questions =
+    request.type === "decision"
+      ? [request.data.question]
+      : withQuestions
+        ? request.data.questions
+        : [];
+
+  if (!item && questions.length === 0) {
+    return null;
+  }
 
   return (
     <div className={askText}>
       {item && <span className={itemLabel}>{item}</span>}
-      {request.type === "decision" ? (
+      {questions.map((question, index) => (
+        // eslint-disable-next-line react/no-array-index-key -- a request's questions don't change
+        <span key={index} className={questionText}>
+          {question}
+        </span>
+      ))}
+      {request.type === "decision" && (
         <>
-          <span className={questionText}>{request.data.question}</span>
           {request.data.context && (
             <span className={contextText}>{request.data.context}</span>
           )}
           {!!request.data.entityIds?.length &&
             renderEntities(request.data.entityIds)}
         </>
-      ) : (
-        withQuestions &&
-        request.data.questions.map((question) => (
-          <span key={question} className={questionText}>
-            {question}
-          </span>
-        ))
       )}
     </div>
   );
@@ -369,26 +380,26 @@ const Said = ({
     );
   }
 
-  const { response, resolvedBy, resolvedAt } = answer;
+  const { said: answerSaid, resolvedBy, resolvedAt } = answer;
   const by = `${resolvedBy ? `Answered by ${nameOf(resolvedBy)}` : "Answered"} · ${formatRunTime(new Date(resolvedAt), new Date())}`;
 
   return (
     <div className={said}>
-      {request.type === "human-input" && response.type === "human-input" ? (
+      {request.type === "human-input" && answerSaid?.type === "human-input" ? (
         request.data.questions.map((question, index) => (
           // eslint-disable-next-line react/no-array-index-key -- a request's questions don't change
           <div key={index} className={saidPart}>
             <span className={questionText}>{question}</span>
             <span className={saidText}>
-              {response.data.answers[index] ?? "No answer"}
+              {answerSaid.answers[index] ?? "No answer"}
             </span>
           </div>
         ))
       ) : (
         <div className={saidPart}>
           <span className={saidText}>{getAnswerText(runRequest)}</span>
-          {response.type === "decision" && response.data.comment && (
-            <span className={contextText}>{response.data.comment}</span>
+          {answerSaid?.type === "decision" && answerSaid.comment && (
+            <span className={contextText}>{answerSaid.comment}</span>
           )}
         </div>
       )}
@@ -418,17 +429,12 @@ export const ClosedRequests = ({
       <div className={closedList}>
         {requests.map((runRequest) => (
           <div key={runRequest.request.requestId} className={requestBlock}>
-            {runRequest.request.type === "decision" ? (
-              <Ask
-                runRequest={runRequest}
-                renderEntities={renderEntities}
-                withQuestions={false}
-              />
-            ) : (
-              getItemLabel(runRequest) && (
-                <span className={itemLabel}>{getItemLabel(runRequest)}</span>
-              )
-            )}
+            <Ask
+              runRequest={runRequest}
+              renderEntities={renderEntities}
+              /* Its answers show its questions, each over what was said, when they can be shown. */
+              withQuestions={!runRequest.answer?.said}
+            />
             <Said runRequest={runRequest} nameOf={nameOf} />
           </div>
         ))}

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toStepRun } from "@local/hash-isomorphic-utils/flows/run-events";
 
 import { FlowRunStatus } from "../../../../../../../graphql/api-types.gen";
-import { canAnswer, getRunRequests } from "./run-requests";
+import { canAnswer, getAnswerText, getRunRequests } from "./run-requests";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { FlowRunEvent } from "@local/hash-isomorphic-utils/flows/run-events";
@@ -93,12 +93,7 @@ describe("getRunRequests", () => {
         request: decision,
         raisedAt: "2026-12-10T10:00:00Z",
         answer: {
-          response: {
-            requestId: "decision",
-            type: "decision",
-            data: { choice: "rejected", comment: "Not yet" },
-            resolvedBy: alice,
-          },
+          said: { type: "decision", choice: "rejected", comment: "Not yet" },
           resolvedBy: alice,
           resolvedAt: "2026-12-10T10:03:00Z",
         },
@@ -129,6 +124,66 @@ describe("getRunRequests", () => {
       [true, false],
       [false, false],
     ]);
+  });
+});
+
+describe("an answer recorded in a form its request doesn't take", () => {
+  /* A response is recorded as its sender gave it, whatever its type says. */
+  it.each([
+    ["no answers", { type: "human-input", data: {} }],
+    [
+      "answers that aren't a list",
+      { type: "human-input", data: { answers: "Yes" } },
+    ],
+    [
+      "an answer that isn't text",
+      { type: "human-input", data: { answers: ["Yes", 2] } },
+    ],
+    ["no data", { type: "human-input", data: null }],
+    ["a decision", { type: "decision", data: { choice: "approved" } }],
+  ])("closes its question without showing what was said: %s", (_, response) => {
+    const [runRequest] = getRunRequests([
+      requested("2026-12-10T10:00:00Z", question),
+      {
+        ...at("2026-12-10T10:01:00Z"),
+        kind: "inputResolved",
+        requestId: question.requestId,
+        response: {
+          requestId: question.requestId,
+          resolvedBy: alice,
+          ...response,
+        },
+      } as FlowRunEvent,
+    ]);
+
+    expect(runRequest).toMatchObject({
+      answer: { said: null, resolvedBy: alice },
+      open: false,
+    });
+    expect(getAnswerText(runRequest!)).toBe("Answer can't be shown");
+  });
+
+  it("shows a well-formed answer to the same question", () => {
+    const [runRequest] = getRunRequests([
+      requested("2026-12-10T10:00:00Z", question),
+      {
+        ...at("2026-12-10T10:01:00Z"),
+        kind: "inputResolved",
+        requestId: question.requestId,
+        response: {
+          requestId: question.requestId,
+          type: "human-input",
+          data: { answers: ["The one in Berlin"] },
+          resolvedBy: alice,
+        },
+      },
+    ]);
+
+    expect(runRequest?.answer?.said).toEqual({
+      type: "human-input",
+      answers: ["The one in Berlin"],
+    });
+    expect(getAnswerText(runRequest!)).toBe("The one in Berlin");
   });
 });
 

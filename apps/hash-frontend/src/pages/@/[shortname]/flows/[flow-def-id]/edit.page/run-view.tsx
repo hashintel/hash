@@ -307,6 +307,14 @@ export const RunView = ({
         requests={requests}
         selectedStepIds={selectedStepIds}
         onStepClick={(stepId) => {
+          /* A request can select a step inside a collapsed for-each step, which is drawn once that's expanded. */
+          const parentId = findStep(flowDefinition.steps, stepId)?.parent
+            ?.stepId;
+
+          if (parentId !== undefined && collapsedStepIds.has(parentId)) {
+            toggleCollapsed(parentId);
+          }
+
           selectSteps([stepId]);
           setFocusRequest({ stepId });
         }}
