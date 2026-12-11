@@ -74,6 +74,7 @@ export type AiFlowActionDefinitionId =
  * Activities that are registered to the 'integration' temporal task queue.
  */
 export type IntegrationFlowActionDefinitionId =
+  | "askAPerson"
   | "enrichCompany"
   | "enrichPerson"
   | "getHistoricalFlightArrivals"
@@ -1437,6 +1438,78 @@ const aiFlowActionDefinitionsAsConst = {
 >;
 
 const integrationFlowActionDefinitionsAsConst = {
+  askAPerson: {
+    actionDefinitionId: "askAPerson",
+    activitySettings: defaultActivitySettings,
+    name: "Ask a Person",
+    description:
+      "Ask people to approve or reject, and wait for the first of them to answer. The step fails if no one answers within 7 days.",
+    kind: "action",
+    awaitsDecision: { expiresAfterSeconds: 7 * 24 * 60 * 60 },
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "question",
+        description: "What to ask, e.g. 'Send this email?'",
+        required: true,
+        array: false,
+        size: "medium",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "context",
+        description:
+          "What the people asked need to know to answer, shown below the question, e.g. the email's text.",
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "entities",
+        description: "Entities to show the people asked, to look at first.",
+        required: false,
+        array: true,
+      },
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "assignees",
+        description:
+          "The users to ask, any one of whom can answer. If none are given, it asks the user the flow runs as.",
+        required: false,
+        array: true,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "approved",
+        description: "The answer's label, if they approved.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "rejected",
+        description: "The answer's label, if they rejected.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "comment",
+        description: "The comment given with the answer, if any.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "EntityId",
+        name: "reviewer",
+        description: "The user who answered.",
+        array: false,
+        required: true,
+      },
+    ],
+  },
   enrichCompany: {
     actionDefinitionId: "enrichCompany",
     activitySettings: slowlyHeartbeatingActivitySettings,
