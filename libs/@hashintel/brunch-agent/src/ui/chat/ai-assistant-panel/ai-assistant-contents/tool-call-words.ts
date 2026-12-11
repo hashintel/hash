@@ -39,7 +39,13 @@ export type ToolCallFacts<
   Result = unknown,
 > = Pick<
   ToolCallMessagePartProps<Args, Result>,
-  "toolName" | "toolCallId" | "args" | "result" | "isError" | "status"
+  | "toolName"
+  | "toolCallId"
+  | "args"
+  | "result"
+  | "isError"
+  | "status"
+  | "approval"
 > &
   Pick<ReturnType<typeof useToolArgsStatus>, "argsStatus">;
 
@@ -66,6 +72,7 @@ const toolStateLabels = {
   inputStreaming: "Preparing…",
   running: "Running…",
   cancelled: "Cancelled",
+  denied: "Denied",
   noResult: "No result",
   failedResponse: "No result — response failed",
 };
@@ -78,12 +85,14 @@ export type OnInteractiveToolSubmit = (params: {
 
 /**
  * Where a call stands, read from its part: a result, an error, or neither;
- * without a result, whether its reply may still give it one.
+ * without a result, whether its reply may still give it one; and whether the
+ * person refused it.
  */
 const callStateOf = ({
   result,
   isError,
   status,
+  approval,
   argsStatus,
 }: ToolCallFacts) => {
   const errored = isError === true;
@@ -97,6 +106,7 @@ const callStateOf = ({
     inputStreaming: inProgress && argsStatus !== "complete",
     inProgress,
     cancelled,
+    denied: approval?.approved === false,
     noResult: unanswered && !inProgress && !cancelled,
     responseFailed: unanswered && status.type === "incomplete" && !cancelled,
   };
@@ -441,17 +451,19 @@ export const toToolRenderItem = (
     cancelled,
     errored,
     succeeded: output !== undefined,
-    stateLabel: cancelled
-      ? toolStateLabels.cancelled
-      : noResult
-        ? state.responseFailed
-          ? toolStateLabels.failedResponse
-          : toolStateLabels.noResult
-        : presentation !== undefined || !state.inProgress
-          ? ""
-          : state.inputStreaming
-            ? toolStateLabels.inputStreaming
-            : toolStateLabels.running,
+    stateLabel: state.denied
+      ? toolStateLabels.denied
+      : cancelled
+        ? toolStateLabels.cancelled
+        : noResult
+          ? state.responseFailed
+            ? toolStateLabels.failedResponse
+            : toolStateLabels.noResult
+          : presentation !== undefined || !state.inProgress
+            ? ""
+            : state.inputStreaming
+              ? toolStateLabels.inputStreaming
+              : toolStateLabels.running,
     errorText,
   };
 };

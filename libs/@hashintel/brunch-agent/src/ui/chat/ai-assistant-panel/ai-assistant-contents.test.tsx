@@ -15,6 +15,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
+import { approvalOptionsFor } from "../../tools/brunch-mutation-approval/approval-policy";
 import { resolveBrunchToolPresentation } from "../../tools/brunch-tool-presentation";
 import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
 import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../testing/contents-under-runtime";
@@ -1230,6 +1231,58 @@ describe("AiAssistantContents", () => {
       expect(screen.queryByText("Not applied")).toBeNull();
     },
   );
+  test.each([
+    ["denied", "The user denied this destructive edit.", true],
+    ["stopped", "The destructive edit was stopped before approval.", false],
+  ] as const)(
+    "a %s removal's row says whether the person denied it",
+    async (_ending, reason, deniedByPerson) => {
+      render(
+        <AiAssistantContents
+          onStop={noop}
+          onSubmit={noop}
+          status="ready"
+          browserCalls={{
+            isBrowserTool: (toolName) => toolName === "removePlace",
+            waiting: new Set(),
+            deliveredHere: () => true,
+            approvals: {
+              pending: new Set(),
+              optionsFor: approvalOptionsFor,
+              approvalState: () => "refused",
+              refusedByPerson: () => deniedByPerson,
+            },
+          }}
+          messages={[
+            {
+              id: "user",
+              role: "user",
+              parts: [{ type: "text", text: "Remove the queue" }],
+            },
+            {
+              id: "assistant-removal",
+              role: "assistant",
+              parts: [
+                {
+                  type: "dynamic-tool",
+                  toolName: "removePlace",
+                  toolCallId: "removal",
+                  input: { placeId: "queue" },
+                  state: "output-available",
+                  output: { applied: false, reason },
+                },
+              ],
+            },
+          ]}
+        />,
+      );
+      await expandWork();
+      const row = inWork().getByRole("button", { name: /Not applied/u });
+      expect(row.textContent).toContain(reason);
+      expect(within(row).queryByText("Denied") !== null).toBe(deniedByPerson);
+    },
+  );
+
   test("refocuses an open assistant on request", () => {
     const props = {
       input: "Keep this draft",

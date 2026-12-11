@@ -42,6 +42,8 @@ export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
     hiddenToolNames?: ConversationRuntimeProviderProps["hiddenToolNames"];
     /** An interactive tool's answer reached the panel's submit. */
     onInteractiveToolSubmit?: OnInteractiveToolSubmit;
+    /** This page's browser calls and the approval gate's word on them; none by default. */
+    browserCalls?: BridgeViewInputs["calls"];
   };
 
 /** Writes the initial draft into the composer once, and never reads it back. */
@@ -83,7 +85,7 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
     awaitingReplyToSend: false,
     unconfirmedMessageId: null,
     stopPending: false,
-    calls: noBrowserCalls,
+    calls: props.browserCalls ?? noBrowserCalls,
     outOfDate: false,
     notice: undefined,
   };
@@ -98,6 +100,7 @@ export const AiAssistantContentsUnderRuntime = ({
   onStop,
   hiddenToolNames,
   onInteractiveToolSubmit,
+  browserCalls,
   ...props
 }: ContentsUnderRuntimeProps) => {
   // The source takes its view while this renders, as the panel's bridge does.
@@ -110,7 +113,7 @@ export const AiAssistantContentsUnderRuntime = ({
   // Counts typed sends that reach the source, as the bridge counts this
   // page's sends for the thread.
   const [typedSendCount, setTypedSendCount] = useState(0);
-  const inputs = inputsOf({ ...props, noReply });
+  const inputs = inputsOf({ ...props, noReply, browserCalls });
   const [store] = useState(() =>
     createConversationSourceStore(
       (): BridgeHandlers => ({
