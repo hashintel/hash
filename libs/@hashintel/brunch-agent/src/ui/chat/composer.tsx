@@ -198,8 +198,8 @@ export const Composer = ({
     takeover !== undefined && !running && (hasText || takeover.sendable);
   // Pressing Send puts focus in the text field before the send runs: the
   // send clears the text, which disables Send, and a browser drops focus
-  // from a disabled button to the page.
-  const focusTextField = () => inputRef.current?.focus({ preventScroll: true });
+  // from a disabled button to the page. The field's focus doesn't scroll.
+  const focusTextField = () => inputRef.current?.focus();
 
   const send =
     takeover === undefined ? (

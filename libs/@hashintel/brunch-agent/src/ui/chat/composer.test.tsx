@@ -6,6 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { userEvent, type UserEvent } from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -239,22 +240,48 @@ describe("Composer", () => {
     },
   );
 
-  // jsdom keeps focus on a button that becomes disabled, where a browser
-  // drops it to the page, so these check focus as soon as Send is pressed,
-  // before the cleared text disables it.
-  test.each([
-    ["the keyboard", 0],
-    ["a click", 1],
-  ])(
-    "Send pressed with %s puts focus in the text field, and it stays there when the reply starts",
-    (_, detail) => {
+  // Each press is a person's: a pointer click, or Enter or Space on a
+  // focused Send, which user-event turns into the click a browser fires.
+  // Focus is read as the send starts, before its cleared text disables Send
+  // (a browser then drops focus from the disabled button to the page, where
+  // jsdom keeps it on the button), and again after the reply starts.
+  const presses = [
+    [
+      "a pointer click",
+      (user: UserEvent, send: HTMLElement) => user.click(send),
+    ],
+    [
+      "Enter",
+      async (user: UserEvent, send: HTMLElement) => {
+        act(() => send.focus());
+        await user.keyboard("{Enter}");
+      },
+    ],
+    [
+      "Space",
+      async (user: UserEvent, send: HTMLElement) => {
+        act(() => send.focus());
+        await user.keyboard("[Space]");
+      },
+    ],
+  ] as const;
+
+  test.each(presses)(
+    "Send pressed with %s puts focus in the text field before it sends, and it stays there when the reply starts",
+    async (_, press) => {
+      const user = userEvent.setup();
       const { source, set } = renderComposer();
-      type("Model arrivals");
-      const send = sendButton();
-      act(() => send.focus());
-      fireEvent.click(send, { detail });
-      expect(source.actions.send).toHaveBeenCalledOnce();
-      expect(textField().value).toBe("");
+      let focusAtSend: Element | null = null;
+      vi.mocked(source.actions.send).mockImplementation(() => {
+        focusAtSend = document.activeElement;
+      });
+      await type("Model arrivals");
+      await press(user, sendButton());
+      expect(source.actions.send).toHaveBeenCalledExactlyOnceWith({
+        text: "Model arrivals",
+      });
+      expect(focusAtSend).toBe(textField());
+      expect(await readComposerText()).toBe("");
       expect(document.activeElement).toBe(textField());
 
       set(viewOf({ isRunning: true }));
@@ -263,27 +290,35 @@ describe("Composer", () => {
     },
   );
 
-  test("a takeover's Send pressed puts focus in the text field, and it stays there when the reply starts", () => {
-    const onSubmit = vi.fn();
-    const { set } = renderComposer(viewOf(), {
-      takeover: { onSubmit, sendable: true, submitLabel: "Send answers" },
-    });
-    const send = screen.getByRole("button", { name: "Send answers" });
-    act(() => send.focus());
-    fireEvent.click(send, { detail: 1 });
-    expect(onSubmit).toHaveBeenCalledOnce();
-    expect(document.activeElement).toBe(textField());
+  test.each(presses)(
+    "a takeover's Send pressed with %s puts focus in the text field before it acts, and it stays there when the reply starts",
+    async (_, press) => {
+      const user = userEvent.setup();
+      let focusAtSubmit: Element | null = null;
+      const onSubmit = vi.fn(() => {
+        focusAtSubmit = document.activeElement;
+      });
+      const { source, set } = renderComposer(viewOf(), {
+        takeover: { onSubmit, sendable: true, submitLabel: "Send answers" },
+      });
+      await press(user, screen.getByRole("button", { name: "Send answers" }));
+      expect(onSubmit).toHaveBeenCalledOnce();
+      expect(source.actions.send).not.toHaveBeenCalled();
+      expect(focusAtSubmit).toBe(textField());
+      expect(document.activeElement).toBe(textField());
 
-    set(viewOf({ isRunning: true }));
-    expect(screen.queryByRole("button", { name: "Send answers" })).toBeNull();
-    expect(document.activeElement).toBe(textField());
-  });
+      set(viewOf({ isRunning: true }));
+      expect(screen.queryByRole("button", { name: "Send answers" })).toBeNull();
+      expect(document.activeElement).toBe(textField());
+    },
+  );
 
-  test("Enter in the text field keeps focus there when the reply starts", () => {
-    const { set } = renderComposer();
-    type("Model arrivals");
-    act(() => textField().focus());
-    pressEnter();
+  test("Enter in the text field keeps focus there when the reply starts", async () => {
+    const { source, set } = renderComposer();
+    await type("Model arrivals");
+    await pressEnter();
+    expect(source.actions.send).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(textField());
     set(viewOf({ isRunning: true }));
     expect(document.activeElement).toBe(textField());
   });
