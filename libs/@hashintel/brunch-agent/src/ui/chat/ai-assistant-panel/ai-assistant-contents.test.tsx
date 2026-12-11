@@ -816,6 +816,14 @@ describe("AiAssistantContents", () => {
               {option.kind}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              respondToApproval({ optionId: "unoffered" }).catch(noop);
+            }}
+          >
+            Unoffered
+          </button>
         </div>
       ),
     });
@@ -917,6 +925,22 @@ describe("AiAssistantContents", () => {
         expect(trigger.getAttribute("aria-expanded")).toBe("false");
       },
     );
+
+    test("moves no focus when its card goes after the runtime refused the answer", async () => {
+      const { rerender } = render(turn(false));
+      const trigger = foldTrigger();
+      const unoffered = screen.getByRole("button", { name: "Unoffered" });
+      unoffered.focus();
+      await act(async () => {
+        fireEvent.click(unoffered);
+      });
+      expect(document.activeElement).toBe(unoffered);
+      await act(async () => {
+        rerender(turn(true));
+      });
+      expect(screen.queryByRole("button", { name: "Unoffered" })).toBeNull();
+      expect(document.activeElement).not.toBe(trigger);
+    });
 
     test("moves no focus when its card goes without an answer on this page", async () => {
       const { rerender } = render(turn(false));
