@@ -14,15 +14,45 @@ const ExpressionRef: ExpressionRef = Schema.suspend(
   (): Schema.Codec<ExpressionType, ExpressionEncoded> => Expression,
 );
 
+/** A deferred reference that permits values to contain other values. */
+type ValueRef = Schema.suspend<Schema.Codec<ValueType, ValueEncoded>>;
+const ValueRef: ValueRef = Schema.suspend(
+  // oxlint-disable-next-line no-use-before-define -- recursive schema
+  (): Schema.Codec<ValueType, ValueEncoded> => Value,
+);
+
 /** Whether `input` is a single identifier in source form, such as `name`, `+` or <code>\`+\`</code>. */
 const isIdentSource = flow(parseIdent, Result.isSuccess);
+
+const wellFormed = "well-formed Unicode text";
+
+/**
+ * Requires text that encodes as UTF-8.
+ *
+ * A JavaScript string may hold an unpaired surrogate, which JSON can carry as an escape and HashQL's parser rejects when it reads the document.
+ */
+const Text: Schema.String = Schema.String.check(
+  Schema.makeFilter((text: string) => text.isWellFormed(), {
+    expected: wellFormed,
+  }),
+);
+
+/** Requires every key to be {@link Text}, checking the whole record because `Schema.Record` skips a key its key schema rejects. */
+const hasTextKeys = <T>(): SchemaAST.Filter<ReadonlyRecord<string, T>> =>
+  Schema.makeFilter(
+    (record: ReadonlyRecord<string, T>) =>
+      Object.keys(record)
+        .filter((key) => !key.isWellFormed())
+        .map((key) => ({ path: [key], issue: `Expected ${wellFormed}` })),
+    { expected: wellFormed },
+  );
 
 /**
  * A path, a type expression or a labeled-argument shorthand.
  *
- * The schema accepts any string. HashQL parses it according to its position in the expression.
+ * The schema accepts any well-formed string. HashQL parses it according to its position in the expression.
  */
-export const Identifier: Schema.String = Schema.String.pipe(
+export const Identifier: Schema.String = Text.pipe(
   Schema.brand("~hashql/Identifier"),
 );
 
@@ -31,17 +61,42 @@ export type IdentifierType = typeof Identifier.Type;
 /** The schema-encoded form of {@link Identifier}. */
 export type IdentifierEncoded = Schema.Codec.Encoded<typeof Identifier>;
 
+/** The item and `#type` schemas of each J-Expr grammar. */
+export interface Grammars {
+  readonly expr: {
+    readonly item: ExpressionRef;
+    readonly annotation: typeof Identifier;
+  };
+  readonly value: {
+    readonly item: ValueRef;
+    readonly annotation: Schema.Never;
+  };
+}
+
+/**
+ * The item and `#type` schemas of each J-Expr grammar.
+ *
+ * `expr` takes expressions as items and annotation text as `#type`. `value` takes values as items and rejects `#type`, because HashQL's value grammar has no type annotations.
+ */
+export const Grammars: Grammars = {
+  expr: { item: ExpressionRef, annotation: Identifier },
+  value: { item: ValueRef, annotation: Schema.Never },
+};
+
+/** A J-Expr grammar, `"expr"` or `"value"`. */
+export type Grammar = keyof Grammars;
+
 /**
  * Requires every key to start with `prefix` followed by a complete identifier.
  *
  * Checking the whole record rejects invalid keys that `Schema.Record` would otherwise skip when matching a key schema.
  */
-const hasIdentKeys = (
+const hasIdentKeys = <T>(
   prefix: string,
   expected: string,
-): SchemaAST.Filter<ReadonlyRecord<string, ExpressionType>> =>
+): SchemaAST.Filter<ReadonlyRecord<string, T>> =>
   Schema.makeFilter(
-    (record: ReadonlyRecord<string, ExpressionType>) =>
+    (record: ReadonlyRecord<string, T>) =>
       Object.keys(record)
         .filter(
           (key) =>
@@ -95,71 +150,183 @@ export type CallEncoded = readonly [
   ...(ExpressionEncoded | LabeledArgumentEncoded)[],
 ];
 
-/** A data constructor with identifier-named fields and an optional type annotation. */
-export const Struct: Schema.Struct<{
-  "#struct": Schema.$Record<Schema.String, ExpressionRef>;
-  "#type": Schema.optionalKey<typeof Identifier>;
-}> = Schema.Struct({
-  "#struct": Schema.Record(Schema.String, ExpressionRef).check(
-    hasIdentKeys("", "an identifier"),
-  ),
-  "#type": Identifier.pipe(Schema.optionalKey),
-});
+type _Struct<
+  F extends Schema.Constraint,
+  A extends Schema.Constraint,
+> = Schema.Struct<{
+  "#struct": Schema.$Record<Schema.String, F>;
+  "#type": Schema.optionalKey<A>;
+}>;
+
+/** Builds a struct schema from the schema of its fields and the schema of its `#type`. */
+const struct = <F extends Schema.Constraint, A extends Schema.Constraint>(
+  fields: F,
+  annotation: A,
+): _Struct<F, A> =>
+  Schema.Struct({
+    "#struct": Schema.Record(Schema.String, fields).check(
+      hasIdentKeys("", "an identifier"),
+    ),
+    "#type": Schema.optionalKey(annotation),
+  });
+
+const Structs: {
+  readonly [G in Grammar]: _Struct<
+    Grammars[G]["item"],
+    Grammars[G]["annotation"]
+  >;
+} = {
+  expr: struct(Grammars.expr.item, Grammars.expr.annotation),
+  value: struct(Grammars.value.item, Grammars.value.annotation),
+};
+
+/** A data constructor with identifier-named fields and an optional type annotation, in `grammar`. */
+export const Struct = <G extends Grammar>(
+  grammar: G,
+): _Struct<Grammars[G]["item"], Grammars[G]["annotation"]> => Structs[grammar];
 
 /** The value described by {@link Struct}. */
-export interface StructType extends Schema.Schema.Type<typeof Struct> {}
+export interface StructType<T, A> extends Schema.Schema.Type<
+  _Struct<Schema.ConstraintDecoder<T>, Schema.ConstraintDecoder<A>>
+> {}
 /** The schema-encoded form of {@link Struct}. */
-export interface StructEncoded extends Schema.Codec.Encoded<typeof Struct> {}
+export interface StructEncoded<E, A> extends Schema.Codec.Encoded<
+  _Struct<Schema.ConstraintEncoder<E>, Schema.ConstraintEncoder<A>>
+> {}
 
-/** A fixed-length sequence of expressions and an optional type annotation. */
-export const Tuple: Schema.Struct<{
-  "#tuple": Schema.$Array<ExpressionRef>;
-  "#type": Schema.optionalKey<typeof Identifier>;
-}> = Schema.Struct({
-  "#tuple": Schema.Array(ExpressionRef),
-  "#type": Identifier.pipe(Schema.optionalKey),
-});
+type _Tuple<
+  F extends Schema.Constraint,
+  A extends Schema.Constraint,
+> = Schema.Struct<{
+  "#tuple": Schema.$Array<F>;
+  "#type": Schema.optionalKey<A>;
+}>;
+
+/** Builds a tuple schema from the schema of its elements and the schema of its `#type`. */
+const tuple = <F extends Schema.Constraint, A extends Schema.Constraint>(
+  elements: F,
+  annotation: A,
+): _Tuple<F, A> =>
+  Schema.Struct({
+    "#tuple": Schema.Array(elements),
+    "#type": Schema.optionalKey(annotation),
+  });
+
+const Tuples: {
+  readonly [G in Grammar]: _Tuple<
+    Grammars[G]["item"],
+    Grammars[G]["annotation"]
+  >;
+} = {
+  expr: tuple(Grammars.expr.item, Grammars.expr.annotation),
+  value: tuple(Grammars.value.item, Grammars.value.annotation),
+};
+
+/** A fixed-length sequence and an optional type annotation, in `grammar`. */
+export const Tuple = <G extends Grammar>(
+  grammar: G,
+): _Tuple<Grammars[G]["item"], Grammars[G]["annotation"]> => Tuples[grammar];
 
 /** The value described by {@link Tuple}. */
-export interface TupleType extends Schema.Schema.Type<typeof Tuple> {}
+export interface TupleType<T, A> extends Schema.Schema.Type<
+  _Tuple<Schema.ConstraintDecoder<T>, Schema.ConstraintDecoder<A>>
+> {}
 /** The schema-encoded form of {@link Tuple}. */
-export interface TupleEncoded extends Schema.Codec.Encoded<typeof Tuple> {}
+export interface TupleEncoded<E, A> extends Schema.Codec.Encoded<
+  _Tuple<Schema.ConstraintEncoder<E>, Schema.ConstraintEncoder<A>>
+> {}
 
-/** A dictionary of string-keyed values or expression pairs, with an optional type annotation. */
-export const Dict: Schema.Struct<{
+type _Dict<
+  F extends Schema.Constraint,
+  A extends Schema.Constraint,
+> = Schema.Struct<{
   "#dict": Schema.Union<
     readonly [
-      Schema.$Record<Schema.String, ExpressionRef>,
-      Schema.$Array<Schema.Tuple<readonly [ExpressionRef, ExpressionRef]>>,
+      Schema.$Record<Schema.String, F>,
+      Schema.$Array<Schema.Tuple<readonly [F, F]>>,
     ]
   >;
-  "#type": Schema.optionalKey<typeof Identifier>;
-}> = Schema.Struct({
-  "#dict": Schema.Union([
-    Schema.Record(Schema.String, ExpressionRef),
-    Schema.Array(Schema.Tuple([ExpressionRef, ExpressionRef])),
-  ]),
-  "#type": Identifier.pipe(Schema.optionalKey),
-});
+  "#type": Schema.optionalKey<A>;
+}>;
+
+/** Builds a dictionary schema from the schema of its values and pair keys and the schema of its `#type`. */
+const dict = <F extends Schema.Constraint, A extends Schema.Constraint>(
+  entries: F,
+  annotation: A,
+): _Dict<F, A> =>
+  Schema.Struct({
+    "#dict": Schema.Union([
+      Schema.Record(Schema.String, entries).check(hasTextKeys()),
+      Schema.Array(Schema.Tuple([entries, entries])),
+    ]),
+    "#type": Schema.optionalKey(annotation),
+  });
+
+const Dicts: {
+  readonly [G in Grammar]: _Dict<
+    Grammars[G]["item"],
+    Grammars[G]["annotation"]
+  >;
+} = {
+  expr: dict(Grammars.expr.item, Grammars.expr.annotation),
+  value: dict(Grammars.value.item, Grammars.value.annotation),
+};
+
+/** A dictionary of string-keyed values or key and value pairs, with an optional type annotation, in `grammar`. */
+export const Dict = <G extends Grammar>(
+  grammar: G,
+): _Dict<Grammars[G]["item"], Grammars[G]["annotation"]> => Dicts[grammar];
 
 /** The value described by {@link Dict}. */
-export interface DictType extends Schema.Schema.Type<typeof Dict> {}
+export interface DictType<T, A> extends Schema.Schema.Type<
+  _Dict<Schema.ConstraintDecoder<T>, Schema.ConstraintDecoder<A>>
+> {}
 /** The schema-encoded form of {@link Dict}. */
-export interface DictEncoded extends Schema.Codec.Encoded<typeof Dict> {}
+export interface DictEncoded<E, A> extends Schema.Codec.Encoded<
+  _Dict<Schema.ConstraintEncoder<E>, Schema.ConstraintEncoder<A>>
+> {}
 
-/** A list of expressions and an optional type annotation. */
-export const List: Schema.Struct<{
-  "#list": Schema.$Array<ExpressionRef>;
-  "#type": Schema.optionalKey<typeof Identifier>;
-}> = Schema.Struct({
-  "#list": Schema.Array(ExpressionRef),
-  "#type": Identifier.pipe(Schema.optionalKey),
-});
+type _List<
+  F extends Schema.Constraint,
+  A extends Schema.Constraint,
+> = Schema.Struct<{
+  "#list": Schema.$Array<F>;
+  "#type": Schema.optionalKey<A>;
+}>;
+
+/** Builds a list schema from the schema of its elements and the schema of its `#type`. */
+const list = <F extends Schema.Constraint, A extends Schema.Constraint>(
+  elements: F,
+  annotation: A,
+): _List<F, A> =>
+  Schema.Struct({
+    "#list": Schema.Array(elements),
+    "#type": Schema.optionalKey(annotation),
+  });
+
+const Lists: {
+  readonly [G in Grammar]: _List<
+    Grammars[G]["item"],
+    Grammars[G]["annotation"]
+  >;
+} = {
+  expr: list(Grammars.expr.item, Grammars.expr.annotation),
+  value: list(Grammars.value.item, Grammars.value.annotation),
+};
+
+/** A list and an optional type annotation, in `grammar`. */
+export const List = <G extends Grammar>(
+  grammar: G,
+): _List<Grammars[G]["item"], Grammars[G]["annotation"]> => Lists[grammar];
 
 /** The value described by {@link List}. */
-export interface ListType extends Schema.Schema.Type<typeof List> {}
+export interface ListType<T, A> extends Schema.Schema.Type<
+  _List<Schema.ConstraintDecoder<T>, Schema.ConstraintDecoder<A>>
+> {}
 /** The schema-encoded form of {@link List}. */
-export interface ListEncoded extends Schema.Codec.Encoded<typeof List> {}
+export interface ListEncoded<E, A> extends Schema.Codec.Encoded<
+  _List<Schema.ConstraintEncoder<E>, Schema.ConstraintEncoder<A>>
+> {}
 
 /**
  * An integer literal in JSON number syntax, such as `-42`.
@@ -200,8 +367,7 @@ export interface FloatType extends Schema.Schema.Type<typeof Float> {}
 /** The schema-encoded form of {@link Float}. */
 export interface FloatEncoded extends Schema.Codec.Encoded<typeof Float> {}
 
-/** A primitive value, with tagged source text for numbers and an optional type annotation. */
-export const Literal: Schema.Struct<{
+type _Literal<A extends Schema.Constraint> = Schema.Struct<{
   "#literal": Schema.Union<
     readonly [
       Schema.String,
@@ -211,51 +377,122 @@ export const Literal: Schema.Struct<{
       Schema.Null,
     ]
   >;
-  "#type": Schema.optionalKey<typeof Identifier>;
-}> = Schema.Struct({
-  "#literal": Schema.Union([
-    Schema.String,
-    Integer,
-    Float,
-    Schema.Boolean,
-    Schema.Null,
-  ]),
-  "#type": Identifier.pipe(Schema.optionalKey),
-});
+  "#type": Schema.optionalKey<A>;
+}>;
+
+/** Builds a literal schema from the schema of its `#type`. */
+const literal = <A extends Schema.Constraint>(annotation: A): _Literal<A> =>
+  Schema.Struct({
+    "#literal": Schema.Union([
+      Text,
+      Integer,
+      Float,
+      Schema.Boolean,
+      Schema.Null,
+    ]),
+    "#type": Schema.optionalKey(annotation),
+  });
+
+const Literals: {
+  readonly [G in Grammar]: _Literal<Grammars[G]["annotation"]>;
+} = {
+  expr: literal(Grammars.expr.annotation),
+  value: literal(Grammars.value.annotation),
+};
+
+/** A primitive value, with tagged source text for numbers and an optional type annotation, in `grammar`. */
+export const Literal = <G extends Grammar>(
+  grammar: G,
+): _Literal<Grammars[G]["annotation"]> => Literals[grammar];
 
 /** The value described by {@link Literal}. */
-export interface LiteralType extends Schema.Schema.Type<typeof Literal> {}
+export interface LiteralType<A> extends Schema.Schema.Type<
+  _Literal<Schema.ConstraintDecoder<A>>
+> {}
 /** The schema-encoded form of {@link Literal}. */
-export interface LiteralEncoded extends Schema.Codec.Encoded<typeof Literal> {}
+export interface LiteralEncoded<A> extends Schema.Codec.Encoded<
+  _Literal<Schema.ConstraintEncoder<A>>
+> {}
 
 /** The recursive union of calls, data constructors and string expressions. */
 export const Expression: Schema.Union<
   readonly [
     typeof Call,
-    typeof Struct,
-    typeof Tuple,
-    typeof Dict,
-    typeof List,
-    typeof Literal,
+    _Struct<ExpressionRef, typeof Identifier>,
+    _Tuple<ExpressionRef, typeof Identifier>,
+    _Dict<ExpressionRef, typeof Identifier>,
+    _List<ExpressionRef, typeof Identifier>,
+    _Literal<typeof Identifier>,
     typeof Identifier,
   ]
-> = Schema.Union([Call, Struct, Tuple, Dict, List, Literal, Identifier]);
+> = Schema.Union([
+  Call,
+  Struct("expr"),
+  Tuple("expr"),
+  Dict("expr"),
+  List("expr"),
+  Literal("expr"),
+  Identifier,
+]);
 
 /** The value described by {@link Expression}. */
 export type ExpressionType =
   | CallType
-  | StructType
-  | TupleType
-  | DictType
-  | ListType
-  | LiteralType
+  | StructType<ExpressionType, IdentifierType>
+  | TupleType<ExpressionType, IdentifierType>
+  | DictType<ExpressionType, IdentifierType>
+  | ListType<ExpressionType, IdentifierType>
+  | LiteralType<IdentifierType>
   | IdentifierType;
 /** The schema-encoded form of {@link Expression}. */
 export type ExpressionEncoded =
   | CallEncoded
-  | StructEncoded
-  | TupleEncoded
-  | DictEncoded
-  | ListEncoded
-  | LiteralEncoded
+  | StructEncoded<ExpressionEncoded, IdentifierEncoded>
+  | TupleEncoded<ExpressionEncoded, IdentifierEncoded>
+  | DictEncoded<ExpressionEncoded, IdentifierEncoded>
+  | ListEncoded<ExpressionEncoded, IdentifierEncoded>
+  | LiteralEncoded<IdentifierEncoded>
   | IdentifierEncoded;
+
+/** The recursive union of data constructors without `#type`, which HashQL's value grammar accepts. */
+export const Value: Schema.Union<
+  readonly [
+    _Struct<ValueRef, Schema.Never>,
+    _Tuple<ValueRef, Schema.Never>,
+    _Dict<ValueRef, Schema.Never>,
+    _List<ValueRef, Schema.Never>,
+    _Literal<Schema.Never>,
+  ]
+> = Schema.Union([
+  Struct("value"),
+  Tuple("value"),
+  Dict("value"),
+  List("value"),
+  Literal("value"),
+]);
+
+/** The value described by {@link Value}. */
+export type ValueType =
+  | StructType<ValueType, never>
+  | TupleType<ValueType, never>
+  | DictType<ValueType, never>
+  | ListType<ValueType, never>
+  | LiteralType<never>;
+/** The schema-encoded form of {@link Value}. */
+export type ValueEncoded =
+  | StructEncoded<ValueEncoded, never>
+  | TupleEncoded<ValueEncoded, never>
+  | DictEncoded<ValueEncoded, never>
+  | ListEncoded<ValueEncoded, never>
+  | LiteralEncoded<never>;
+
+/** A program's input values, keyed by input name. A name is not identifier source, so HashQL's inputs grammar accepts any well-formed string as a key. */
+export const Inputs: Schema.$Record<Schema.String, ValueRef> = Schema.Record(
+  Schema.String,
+  ValueRef,
+).check(hasTextKeys());
+
+/** The value described by {@link Inputs}. */
+export type InputsType = ReadonlyRecord<string, ValueType>;
+/** The schema-encoded form of {@link Inputs}. */
+export type InputsEncoded = ReadonlyRecord<string, ValueEncoded>;

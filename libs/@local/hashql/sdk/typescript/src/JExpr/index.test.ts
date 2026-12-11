@@ -64,6 +64,23 @@ describe("compile", () => {
       ),
     ).toBe('["::kernel::special_form::let","x","Integer",{"#literal":1},"x"]');
   });
+
+  test("inputs_document", () => {
+    expect.hasAssertions();
+    expect(JExpr.Inputs.compile({})).toBe("{}");
+    const inputs = JExpr.Inputs.make({
+      limit: { "#literal": { _tag: "Integer", value: (2n ** 64n).toString() } },
+      threshold: { "#literal": { _tag: "Float", value: "1.0" } },
+      tags: { "#list": [{ "#literal": "a" }] },
+    });
+    expect(JExpr.Inputs.compile(inputs)).toBe(
+      '{"limit":{"#literal":18446744073709551616},"threshold":{"#literal":1.0},"tags":{"#list":[{"#literal":"a"}]}}',
+    );
+    // SAFETY: none, on purpose. The test needs an invalid value to verify that missing constructor keys throw.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the assertion is the point of the test
+    const invalid = {} as JExpr.Value.Value;
+    expect(() => JExpr.Inputs.compile({ bad: invalid })).toThrow(TypeError);
+  });
 });
 
 describe("make", () => {
@@ -87,6 +104,20 @@ describe("make", () => {
     expect(() => JExpr.make(invalid)).toThrow(/^Schema validation failed$/u);
   });
 
+  test("excess_key", () => {
+    expect.hasAssertions();
+    const literal = { "#literal": "ok", extra: false };
+    const value = JExpr.struct({ field: literal });
+    expect(Option.isNone(JExpr.makeOption(value))).toBe(true);
+    expect(
+      Option.isSome(
+        JExpr.makeOption(value, {
+          parseOptions: { onExcessProperty: "ignore" },
+        }),
+      ),
+    ).toBe(true);
+  });
+
   test("labeled_argument", () => {
     expect.hasAssertions();
     const greeting = JExpr.call(
@@ -100,6 +131,26 @@ describe("make", () => {
 
     const invalid = JExpr.call("greet", JExpr.label("not an ident", "x"));
     expect(Option.isNone(JExpr.makeOption(invalid))).toBe(true);
+  });
+
+  test("unpaired_surrogate", () => {
+    expect.hasAssertions();
+    const unpaired = "\uD83D";
+    const paired = "\uD83D\uDE00";
+    for (const [text, valid] of [
+      [unpaired, false],
+      [paired, true],
+    ] as const) {
+      const literal = JExpr.literal(text);
+      expect(Option.isSome(JExpr.makeOption(literal))).toBe(valid);
+      expect(Option.isSome(JExpr.makeOption(JExpr.call(text)))).toBe(valid);
+      expect(
+        Option.isSome(JExpr.makeOption(JExpr.dict({ [text]: literal }))),
+      ).toBe(valid);
+      expect(Option.isSome(JExpr.Inputs.makeOption({ [text]: literal }))).toBe(
+        valid,
+      );
+    }
   });
 
   test("numeric_spelling", () => {
