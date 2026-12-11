@@ -4,7 +4,7 @@ error[lower::specialization::non-intrinsic-graph-operation]: Non-intrinsic funct
   │     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ This is not a graph intrinsic operation
   │
   ├ help: (
-  │           graph:0: ::graph::Graph(
+  │           graph'0: ::graph::Graph(
   │               'marker: ::graph::types::knowledge::entity::Entity(
   │                   encodings: ::graph::types::knowledge::entity::EntityEncodings(
   │                       vectors: ?
@@ -141,5 +141,5 @@ error[lower::specialization::non-intrinsic-graph-operation]: Non-intrinsic funct
   │               ),
   │               properties: ?
   │           )
-  │       ) -> graph:0 is not a valid graph operation. Graph operation chains can only contain intrinsic functions that are part of the HashQL graph API. Higher-order functions (HOFs) and user-defined functions are not supported yet. To track support for user-defined functions see https://linear.app/hash/issue/H-4776/hashql-allow-user-defined-functions-in-graph-pipelines
+  │       ) -> graph'0 is not a valid graph operation. Graph operation chains can only contain intrinsic functions that are part of the HashQL graph API. Higher-order functions (HOFs) and user-defined functions are not supported yet. To track support for user-defined functions see https://linear.app/hash/issue/H-4776/hashql-allow-user-defined-functions-in-graph-pipelines
   ╰ note: Graph intrinsics are built-in operations like `::graph::head::entities`, `::graph::body::filter`, and `::graph::tail::collect` that can be optimized during compilation. Only these predefined operations can be used to build graph query chains.

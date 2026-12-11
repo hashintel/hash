@@ -1,18 +1,11 @@
 use alloc::borrow::Cow;
-use core::alloc::Allocator;
 
-use hashql_core::span::{SpanId, SpanTable};
+use hashql_core::span::SpanId;
 use hashql_diagnostics::{
     Diagnostic, Label, Patch, Suggestions,
     category::{DiagnosticCategory, TerminalDiagnosticCategory},
     diagnostic::Message,
     severity::Critical,
-};
-use winnow::error::ContextError;
-
-use crate::{
-    Span,
-    embedded::error::{ParseErrorSource, convert_parse_error_in},
 };
 
 const LEADING_COMMA: TerminalDiagnosticCategory = TerminalDiagnosticCategory {
@@ -285,60 +278,18 @@ pub(crate) fn labeled_arguments_length_mismatch(
 const LABELED_ARGUMENT_IDENTIFIER_NOTE: &str =
     "labeled argument names must be valid HashQL identifiers";
 
-pub(crate) fn labeled_argument_invalid_identifier_in<A: Allocator>(
-    spans: &mut SpanTable<Span>,
-    label_span: SpanId,
-    raw_quoted: &str,
-    decoded: &str,
-    parse_error: (usize, ContextError),
-    alloc: A,
-) -> ArrayDiagnostic {
-    if decoded == ":" {
-        let mut diagnostic = Diagnostic::new(
-            ArrayDiagnosticCategory::LabeledArgumentInvalidIdentifier,
-            Critical::ERROR,
-        )
-        .primary(Label::new(
-            label_span,
-            "missing identifier after `:` in labeled argument",
-        ));
-        diagnostic.add_message(Message::help(
-            "add a valid identifier name after `:`, for example `\":name\"`",
-        ));
-        diagnostic.add_message(Message::note(LABELED_ARGUMENT_IDENTIFIER_NOTE));
-        return diagnostic;
-    }
-
-    let parts = convert_parse_error_in(
-        spans,
-        label_span,
-        ParseErrorSource {
-            raw_quoted,
-            decoded,
-            kind_name: "labeled argument identifier",
-            start_offset: 1,
-        },
-        parse_error,
-        alloc,
-    );
-
+pub(crate) fn labeled_argument_empty_identifier(label_span: SpanId) -> ArrayDiagnostic {
     let mut diagnostic = Diagnostic::new(
         ArrayDiagnosticCategory::LabeledArgumentInvalidIdentifier,
         Critical::ERROR,
     )
-    .primary(Label::new(parts.span, parts.label));
-
-    if let Some(delim) = parts.closing_delimiter {
-        let suggestion = Suggestions::patch(Patch::new(parts.span, delim.to_string()));
-        diagnostic.add_message(
-            Message::help(format!("add the missing `{delim}`")).with_suggestions(suggestion),
-        );
-    } else {
-        diagnostic.add_message(Message::help(
-            "use a valid HashQL identifier after `:`, starting with a letter, `_`, or symbol",
-        ));
-    }
-
+    .primary(Label::new(
+        label_span,
+        "missing identifier after `:` in labeled argument",
+    ));
+    diagnostic.add_message(Message::help(
+        "add a valid identifier name after `:`, for example `\":name\"`",
+    ));
     diagnostic.add_message(Message::note(LABELED_ARGUMENT_IDENTIFIER_NOTE));
     diagnostic
 }

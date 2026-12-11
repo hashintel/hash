@@ -1,24 +1,24 @@
-Expr#4294967040@36
+Expr#4294967040@35
   ExprKind (Type)
-    TypeExpr#4294967040@36 (name: Foo:0)
-      GenericConstraint#4294967040@10 (name: T:0)
+    TypeExpr#4294967040@35 (name: Foo'0)
+      GenericConstraint#4294967040@10 (name: T'0)
         Type#4294967040@9
           TypeKind (Path)
             Path#4294967040@9 (rooted: false)
-              PathSegment#4294967040@8 (name: U:0)
-      GenericConstraint#4294967040@15 (name: U:0)
-      Type#4294967040@33
+              PathSegment#4294967040@8 (name: U'0)
+      GenericConstraint#4294967040@14 (name: U'0)
+      Type#4294967040@32
         TypeKind (Struct)
-          StructType#4294967040@33
-            StructField#4294967040@24 (name: foo)
-              Type#4294967040@23
+          StructType#4294967040@32
+            StructField#4294967040@23 (name: foo)
+              Type#4294967040@22
                 TypeKind (Path)
-                  Path#4294967040@23 (rooted: false)
-                    PathSegment#4294967040@22 (name: T:0)
-            StructField#4294967040@31 (name: bar)
-              Type#4294967040@30
+                  Path#4294967040@22 (rooted: false)
+                    PathSegment#4294967040@21 (name: T'0)
+            StructField#4294967040@30 (name: bar)
+              Type#4294967040@29
                 TypeKind (Path)
-                  Path#4294967040@30 (rooted: false)
-                    PathSegment#4294967040@29 (name: U:0)
-      Expr#4294967040@35
+                  Path#4294967040@29 (rooted: false)
+                    PathSegment#4294967040@28 (name: U'0)
+      Expr#4294967040@34
         ExprKind (Underscore)

@@ -1,0 +1,10 @@
+---
+source: libs/@local/hashql/syntax-basin/src/tests.rs
+expression: "`foo bar`"
+---
+error[basin::lexer::quoted-identifier-whitespace]: Whitespace in backtick-quoted identifier
+  ╭▸ 
+1 │ `foo bar`
+  │     ━ whitespace is not allowed inside a backtick-quoted identifier
+  │
+  ╰ help: remove the whitespace from inside the backticks

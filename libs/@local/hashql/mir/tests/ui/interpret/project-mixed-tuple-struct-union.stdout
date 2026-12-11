@@ -1,0 +1,38 @@
+Tuple(
+    Tuple {
+        values: [
+            Tuple(
+                Tuple {
+                    values: [
+                        String(
+                            Str(
+                                "from-tuple",
+                            ),
+                        ),
+                        String(
+                            Str(
+                                "from-tuple",
+                            ),
+                        ),
+                    ],
+                },
+            ),
+            Tuple(
+                Tuple {
+                    values: [
+                        String(
+                            Str(
+                                "from-struct",
+                            ),
+                        ),
+                        String(
+                            Str(
+                                "from-struct",
+                            ),
+                        ),
+                    ],
+                },
+            ),
+        ],
+    },
+)

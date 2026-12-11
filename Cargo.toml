@@ -46,6 +46,7 @@ members         = [
     "libs/@local/hashql/hir",
     "libs/@local/hashql/macros",
     "libs/@local/hashql/mir",
+    "libs/@local/hashql/syntax-basin",
     "libs/@local/hashql/syntax-core",
     "libs/@local/hashql/syntax-jexpr",
     "libs/@local/integrations/definition",
@@ -130,6 +131,7 @@ hashql-eval.path                    = "libs/@local/hashql/eval"
 hashql-hir.path                     = "libs/@local/hashql/hir"
 hashql-macros.path                  = "libs/@local/hashql/macros"
 hashql-mir.path                     = "libs/@local/hashql/mir"
+hashql-syntax-basin.path            = "libs/@local/hashql/syntax-basin"
 hashql-syntax-core.path             = "libs/@local/hashql/syntax-core"
 hashql-syntax-jexpr.path            = "libs/@local/hashql/syntax-jexpr"
 problematic.path                    = "libs/problematic/rust"
@@ -361,7 +363,6 @@ trait-variant                      = { version = "0.1.2", default-features = fal
 tsify                              = { version = "0.5.6", default-features = false }
 ui_test                            = { version = "0.30.7", default-features = false }
 unicase                            = { version = "2.8.1", default-features = false }
-unicode-ident                      = { version = "1.0.22", default-features = false }
 unicode-normalization              = { version = "0.1.25", default-features = false }
 unicode-properties                 = { version = "0.1.4", default-features = false }
 unicode-segmentation               = { version = "1.12.0", default-features = false }
@@ -373,7 +374,6 @@ walkdir                            = { version = "2.5.0", default-features = fal
 wasm-bindgen                       = { version = "0.2.100", default-features = false }
 wasm-bindgen-test                  = { version = "0.3.50", default-features = false }
 wasm-minimal-protocol              = { version = "0.2.1", default-features = false }
-winnow                             = { version = "1.0.0", default-features = false }
 xxhash-rust                        = { version = "0.8.15", default-features = false }
 zerocopy                           = { version = "0.8.55" }
 zeroize                            = { version = "1.9.0", default-features = false }

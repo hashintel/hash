@@ -14,7 +14,7 @@ use hashql_core::{
     heap::{Heap, Scratch, SymbolAllocator as _},
     module::ModuleRegistry,
     span::{Span as CoreSpan, SpanAncestors, SpanId, SpanTable, TextRange, TextSize},
-    symbol::{Ident, IdentKind},
+    symbol::Ident,
     r#type::environment::Environment,
     value::{self, Primitive},
 };
@@ -72,7 +72,6 @@ fn struct_entry<'heap>(heap: &'heap Heap, name: &str, value: Expr<'heap>) -> Str
         key: Ident {
             span: SpanId::SYNTHETIC,
             value: heap.alloc_symbol(name),
-            kind: IdentKind::Lexical,
         },
         value,
     }
@@ -225,7 +224,6 @@ fn value_call_in_struct_field() {
         name: Ident {
             span: callee_span,
             value: heap.alloc_symbol("add"),
-            kind: IdentKind::Lexical,
         },
         arguments: Vec::new_in(&heap),
     });
@@ -261,7 +259,6 @@ fn value_call_in_struct_field() {
         key: Ident {
             span: field_span,
             value: heap.alloc_symbol("x"),
-            kind: IdentKind::Lexical,
         },
         value: call,
     });

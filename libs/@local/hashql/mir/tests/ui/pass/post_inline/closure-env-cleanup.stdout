@@ -1,6 +1,6 @@
 ════ Initial MIR ═══════════════════════════════════════════════════════════════
 
-thunk threshold:0() -> Integer {
+thunk threshold'0() -> Integer {
     bb0(): {
         return 100
     }
@@ -11,7 +11,7 @@ fn {closure#5}(%0: (), %1: Integer) -> Boolean {
     let %3: Boolean
 
     bb0(): {
-        %2 = apply (threshold:0 as FnPtr)
+        %2 = apply (threshold'0 as FnPtr)
         %3 = %1 > %2
 
         return %3
@@ -30,7 +30,7 @@ fn {closure#8}(%0: ()) -> (Integer) -> Boolean {
     }
 }
 
-thunk make_checker:0() -> () -> (Integer) -> Boolean {
+thunk make_checker'0() -> () -> (Integer) -> Boolean {
     let %0: () -> (Integer) -> Boolean
     let %1: ()
 
@@ -42,12 +42,12 @@ thunk make_checker:0() -> () -> (Integer) -> Boolean {
     }
 }
 
-thunk checker:0() -> (Integer) -> Boolean {
+thunk checker'0() -> (Integer) -> Boolean {
     let %0: () -> (Integer) -> Boolean
     let %1: (Integer) -> Boolean
 
     bb0(): {
-        %0 = apply (make_checker:0 as FnPtr)
+        %0 = apply (make_checker'0 as FnPtr)
         %1 = apply %0.0 %0.1
 
         return %1
@@ -59,7 +59,7 @@ thunk checker:0() -> (Integer) -> Boolean {
     let %1: Boolean
 
     bb0(): {
-        %0 = apply (checker:0 as FnPtr)
+        %0 = apply (checker'0 as FnPtr)
         %1 = apply %0.0 %0.1 150
 
         return %1
@@ -68,7 +68,7 @@ thunk checker:0() -> (Integer) -> Boolean {
 
 ════ Pre-inlining MIR ══════════════════════════════════════════════════════════
 
-thunk threshold:0() -> Integer {
+thunk threshold'0() -> Integer {
     bb0(): {
         return 100
     }
@@ -94,7 +94,7 @@ fn {closure#8}(%0: ()) -> (Integer) -> Boolean {
     }
 }
 
-thunk make_checker:0() -> () -> (Integer) -> Boolean {
+thunk make_checker'0() -> () -> (Integer) -> Boolean {
     let %0: () -> (Integer) -> Boolean
 
     bb0(): {
@@ -104,7 +104,7 @@ thunk make_checker:0() -> () -> (Integer) -> Boolean {
     }
 }
 
-thunk checker:0() -> (Integer) -> Boolean {
+thunk checker'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -122,7 +122,7 @@ thunk checker:0() -> (Integer) -> Boolean {
 
 ════ Inlined MIR ═══════════════════════════════════════════════════════════════
 
-thunk threshold:0() -> Integer {
+thunk threshold'0() -> Integer {
     bb0(): {
         return 100
     }
@@ -148,7 +148,7 @@ fn {closure#8}(%0: ()) -> (Integer) -> Boolean {
     }
 }
 
-thunk make_checker:0() -> () -> (Integer) -> Boolean {
+thunk make_checker'0() -> () -> (Integer) -> Boolean {
     let %0: () -> (Integer) -> Boolean
 
     bb0(): {
@@ -158,7 +158,7 @@ thunk make_checker:0() -> () -> (Integer) -> Boolean {
     }
 }
 
-thunk checker:0() -> (Integer) -> Boolean {
+thunk checker'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -176,7 +176,7 @@ thunk checker:0() -> (Integer) -> Boolean {
 
 ════ Post Inline MIR ═══════════════════════════════════════════════════════════
 
-thunk threshold:0() -> Integer {
+thunk threshold'0() -> Integer {
     bb0(): {
         return 100
     }
@@ -202,7 +202,7 @@ fn {closure#8}(%0: ()) -> (Integer) -> Boolean {
     }
 }
 
-thunk make_checker:0() -> () -> (Integer) -> Boolean {
+thunk make_checker'0() -> () -> (Integer) -> Boolean {
     let %0: () -> (Integer) -> Boolean
 
     bb0(): {
@@ -212,7 +212,7 @@ thunk make_checker:0() -> () -> (Integer) -> Boolean {
     }
 }
 
-thunk checker:0() -> (Integer) -> Boolean {
+thunk checker'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {

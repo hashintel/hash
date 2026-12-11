@@ -73,11 +73,6 @@ pub(crate) type TypeField<'tree> = SyntaxNode<'tree, kind::TypeField>;
 
 impl<'tree> TypeField<'tree> {
     #[must_use]
-    pub(crate) fn key(self) -> Option<StringToken<'tree>> {
-        self.data().first_token()
-    }
-
-    #[must_use]
     pub(crate) fn annotation(self) -> Option<TypeAnnotation<'tree>> {
         self.data().child_node()
     }

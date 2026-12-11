@@ -42,7 +42,10 @@ const pathSteps = (path: Path): readonly Step[] => [
   }),
 ];
 
-/** Inserts parentheses only where precedence or nested members require them. */
+/** Union and intersection share one level, because HashQL does not mix `|` and `&` without parentheses. */
+const operatorPrecedence = 1;
+
+/** Parenthesizes a union or intersection that is a member of another. Without the group, a mixed member would not parse and a member of the same operator would read back flattened. */
 const typeSteps = (type: Type, parentPrecedence: number): readonly Step[] => {
   switch (type._tag) {
     case "Infer": {
@@ -58,13 +61,14 @@ const typeSteps = (type: Type, parentPrecedence: number): readonly Step[] => {
         return [typeStep(first, parentPrecedence)];
       }
 
-      const precedence = type._tag === "Union" ? 2 : 1;
       const separator = type._tag === "Union" ? " | " : " & ";
       const body = separated(type.members, separator, (member) => [
-        typeStep(member, precedence),
+        typeStep(member, operatorPrecedence),
       ]);
 
-      return precedence <= parentPrecedence ? ["(", ...body, ")"] : body;
+      return operatorPrecedence <= parentPrecedence
+        ? ["(", ...body, ")"]
+        : body;
     }
     case "Tuple": {
       if (type.members.length === 0) {

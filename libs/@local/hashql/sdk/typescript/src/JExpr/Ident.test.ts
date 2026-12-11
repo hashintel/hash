@@ -1,5 +1,5 @@
 import { expect, it, test } from "@effect/vitest";
-import { Arbitrary, Result } from "effect";
+import { Arbitrary, Option, Result } from "effect";
 import { describe } from "vitest";
 
 import * as Ident from "./Ident.js";
@@ -65,25 +65,50 @@ describe("identifier_grammar", () => {
   });
 
   test.each([
+    "`//`",
+    "`+//`",
     "`HTTP://EXAMPLE.COM/`",
     "`https://[::1]/`",
     "`https://example.com/a::b/`",
-  ])("url_%j", (source) => {
+    "`https://example.com/o%27connor/`",
+  ])("quoted_%j", (source) => {
     expect.hasAssertions();
     expect(Ident.compile(Result.getOrThrow(Ident.decodeResult(source)))).toBe(
       source,
     );
   });
 
+  test.each(["/", "+/"])("bare_slash_symbol_%j", (source) => {
+    expect.hasAssertions();
+    const parsed = Result.getOrThrow(Ident.decodeResult(source));
+    expect(parsed).toStrictEqual({ _tag: "Symbol", value: source });
+    expect(Ident.compile(parsed)).toBe(`\`${source}\``);
+  });
+
   test.each([
     "_",
     "`abc`",
+    "//",
+    "+//",
     "`https://[bad]/`",
     "`https://x:99999/`",
     "`ftp://example.com/`",
+    "`https://example.com/o'connor/`",
     "\uD800",
   ])("invalid_%j", (source) => {
     expect.hasAssertions();
     expect(Result.isFailure(Ident.parse(source))).toBe(true);
+  });
+
+  test("rejects_apostrophe_in_base_url_constructor", () => {
+    expect.hasAssertions();
+    expect(
+      Option.isNone(
+        Ident.makeOption({
+          _tag: "BaseUrl",
+          value: "https://example.com/o'connor/",
+        }),
+      ),
+    ).toBe(true);
   });
 });

@@ -11,8 +11,7 @@
 //! - [`ConstantSymbol`]: A wrapper for predefined symbols, enabling pattern matching
 //! - [`SymbolLookup`]: A mapping from identifiers to symbols optimized for different access
 //!   patterns
-//! - [`Ident`]: A named identifier with source location and categorization
-//! - [`IdentKind`]: Classification of different identifier types in HashQL
+//! - [`Ident`]: A named identifier with source location
 //!
 //! # Pattern Matching on Predefined Symbols
 //!
@@ -233,32 +232,39 @@ impl<'heap> Symbol<'heap> {
         unsafe { self.repr.as_bytes() }
     }
 
-    /// Returns the demangled name, stripping any suffix after the last `:`.
+    /// Returns the demangled name, stripping any suffix after the last `'`.
     ///
-    /// This is used for symbols with mangled names (e.g., `"foo:123"` → `"foo"`).
-    /// If there is no `:`, returns the full symbol content.
+    /// Mangled symbols carry a `'<count>` suffix (for example `"foo'123"` demangles to `"foo"`).
+    /// Returns the full symbol content when no non-leading `'` is present, so plain names, names
+    /// containing `:`, and unmangled compiler-internal symbols prefixed with `'` remain intact.
     ///
     /// # Examples
     ///
     /// ```
     /// # use hashql_core::heap::{Heap, SymbolAllocator as _};
+    /// # use hashql_core::symbol::sym;
     /// let heap = Heap::new();
     ///
-    /// let mangled = heap.alloc_symbol("variable:42");
+    /// let mangled = heap.alloc_symbol("variable'42");
     /// assert_eq!(mangled.demangle(), "variable");
     ///
     /// let plain = heap.alloc_symbol("plain_name");
     /// assert_eq!(plain.demangle(), "plain_name");
     ///
-    /// let multiple = heap.alloc_symbol("a:b:c");
-    /// assert_eq!(multiple.demangle(), "a:b");
+    /// let url = heap.alloc_symbol("https://example.com/");
+    /// assert_eq!(url.demangle(), "https://example.com/");
+    ///
+    /// assert_eq!(sym::internal::marker.demangle(), "'marker");
     /// ```
     #[must_use]
     #[inline]
     pub fn demangle(self) -> &'heap str {
         let value = self.unwrap();
 
-        value.rsplit_once(':').map_or(value, |(name, _)| name)
+        match value.rsplit_once('\'') {
+            Some((name, _)) if !name.is_empty() => name,
+            _ => value,
+        }
     }
 }
 
@@ -306,121 +312,11 @@ impl Display for Symbol<'_> {
     }
 }
 
-/// The classification of an identifier in HashQL.
-///
-/// HashQL supports different categories of identifiers, each with distinct
-/// syntactic rules and semantic meanings in the language.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum IdentKind {
-    /// A lexical identifier following standard programming language naming rules.
-    ///
-    /// # Syntax
-    ///
-    /// Lexical identifiers in HashQL follow Rust's identifier parsing rules:
-    /// - Begin with either an `XID_Start` Unicode character or an underscore (`_`)
-    /// - Continue with zero or more `XID_Continue` Unicode characters
-    /// - Cannot be a single underscore character (`_`)
-    /// - Uppercase identifiers are used for types, while lowercase identifiers are used for values,
-    ///   identifiers starting with an underscore (`_`) are considered lowercase.
-    ///
-    /// In formal notation:
-    /// ```text
-    /// IDENTIFIER_LEXICAL:
-    ///     XID_Start XID_Continue*
-    ///     | '_' XID_Continue+
-    /// ```
-    ///
-    /// > Note: Zero-width characters are not allowed.
-    ///
-    /// > Note: All identifiers are normalized using Unicode Normalization Form C (NFC).
-    ///
-    /// # Examples
-    ///
-    /// ```text
-    /// counter
-    /// _identifier
-    /// Москва        // Non-ASCII identifiers are supported
-    /// 東京           // As are other scripts
-    /// ```
-    Lexical,
-
-    /// A symbolic identifier consisting of operator-like characters.
-    ///
-    /// # Syntax
-    ///
-    /// Symbol identifiers can consist of ASCII operators or Unicode symbols/punctuation:
-    ///
-    /// ```text
-    /// ASCII_SYMBOL:
-    ///       '!' | '#' | '$' | '%' | '&'
-    ///     | '*' | '+' | '.' | '/' | '<'
-    ///     | '=' | '>' | '?' | '@' | '\'
-    ///     | '^' | '|' | '-' | '~' | '['
-    ///     | ']'
-    ///
-    /// RESERVED_SYMBOL:
-    ///     ':'
-    ///
-    /// ; Excludes any symbols that are in the ASCII range
-    /// UNICODE_SYMBOL:
-    ///     Symbol
-    ///     | Punctuation
-    ///
-    /// SYMBOL:
-    ///     ASCII_SYMBOL
-    ///     | UNICODE_SYMBOL
-    ///
-    /// IDENTIFIER_SYMBOL:
-    ///     SYMBOL+
-    ///     | '`' SYMBOL+ '`'
-    /// ```
-    ///
-    /// > Note: `:` is reserved, and cannot be used as a symbol identifier.
-    ///
-    /// > Note: All identifiers are normalized using Unicode Normalization Form C (NFC).
-    ///
-    /// # Examples
-    ///
-    /// ```text
-    /// <
-    /// +
-    /// ->
-    /// ≥
-    /// →
-    /// `*`
-    /// ```
-    Symbol,
-
-    /// An identifier representing a URL for external resource references.
-    ///
-    /// # Syntax
-    ///
-    /// Base URL identifiers must be valid `http` or `https` URLs that end with a forward slash
-    /// (`/`), and must be enclosed within backticks:
-    ///
-    /// ```text
-    /// IDENTIFIER_BASE_URL:
-    ///     '`' HTTP_URL_STRING_ENDING_WITH_SLASH '`'
-    /// ```
-    ///
-    /// > Note: All identifiers are normalized using Unicode Normalization Form C (NFC).
-    ///
-    /// # Examples
-    ///
-    /// ```text
-    /// `https://blockprotocol.org/@blockprotocol/types/property-type/address/`
-    /// `https://example.com/resources/schema/`
-    /// `http://localhost:8080/api/v1/`
-    /// ```
-    BaseUrl,
-}
-
 /// A named identifier in HashQL with source location information.
 ///
-/// An `Ident` combines a [`Symbol`] (the textual content of the identifier)
-/// with a [`SpanId`] (its location in the source code) and a [`IdentKind`]
-/// (its syntactic classification). Identifiers are used throughout the compiler
-/// to represent variables, functions, types, and other named entities.
+/// An `Ident` pairs a [`Symbol`] (the textual content of the identifier) with a [`SpanId`] (its
+/// location in the source code). Identifiers represent variables, functions, types, and other named
+/// entities throughout the compiler.
 ///
 /// # Examples
 ///
@@ -432,33 +328,29 @@ pub enum IdentKind {
 /// ```
 ///
 /// This identifier would be represented as an `Ident` with:
-/// - name: `Symbol("counter")`
-/// - kind: `IdentKind::Lexical`
+/// - value: `Symbol("counter")`
 /// - span: `5..12`
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Ident<'heap> {
     pub span: SpanId,
-
     pub value: Symbol<'heap>,
-    pub kind: IdentKind,
 }
 
 impl<'heap> Ident<'heap> {
     /// Creates a synthetic identifier with no source location.
     ///
-    /// Synthetic identifiers are used for compiler-generated names that don't
-    /// correspond to any location in source code.
+    /// Synthetic identifiers are used for compiler-generated names that do not correspond to any
+    /// location in source code.
     ///
     /// # Examples
     ///
     /// ```
-    /// # use hashql_core::symbol::{Ident, IdentKind, sym};
+    /// # use hashql_core::symbol::{Ident, sym};
     /// # use hashql_core::span::SpanId;
     /// let ident = Ident::synthetic(sym::foo);
     ///
     /// assert_eq!(ident.span, SpanId::SYNTHETIC);
     /// assert_eq!(ident.value, sym::foo);
-    /// assert_eq!(ident.kind, IdentKind::Lexical);
     /// assert_eq!(ident.as_ref(), "foo");
     /// ```
     #[must_use]
@@ -466,11 +358,10 @@ impl<'heap> Ident<'heap> {
         Self {
             span: SpanId::SYNTHETIC,
             value,
-            kind: IdentKind::Lexical,
         }
     }
 
-    /// Drops the [`IdentKind`], keeping only the symbol and its span.
+    /// Converts this identifier into a [`Spanned`] [`Symbol`].
     ///
     /// # Examples
     ///
@@ -572,5 +463,22 @@ mod tests {
         let runtime = heap.alloc_symbol("not_a_keyword");
 
         assert!(runtime.as_constant().is_none());
+    }
+
+    #[test]
+    fn symbol_demangle() {
+        let heap = Heap::new();
+
+        assert_eq!(heap.alloc_symbol("foo'0").demangle(), "foo");
+        assert_eq!(heap.alloc_symbol("a'b'12").demangle(), "a'b");
+        assert_eq!(heap.alloc_symbol("plain").demangle(), "plain");
+        assert_eq!(
+            heap.alloc_symbol("https://example.com/").demangle(),
+            "https://example.com/"
+        );
+        assert_eq!(heap.alloc_symbol(":='3").demangle(), ":=");
+        assert_eq!(sym::internal::marker.demangle(), "'marker");
+        assert_eq!(sym::internal::ClosureEnv.demangle(), "'<ClosureEnv>");
+        assert_eq!(heap.alloc_symbol("'marker'0").demangle(), "'marker");
     }
 }

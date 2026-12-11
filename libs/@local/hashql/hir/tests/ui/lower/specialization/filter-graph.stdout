@@ -2,9 +2,9 @@
 
 ::graph::body::filter(
     ::graph::head::entities(::graph::tmp::decision_time_now()),
-    (vertex:0: _0): _1 ->
+    (vertex'0: _0): _1 ->
         ::core::cmp::eq(
-            vertex:0.metadata.record_id.entity_id.entity_uuid,
+            vertex'0.metadata.record_id.entity_id.entity_uuid,
             ::graph::types::knowledge::entity::EntityUuid(
                 ::core::uuid::Uuid("e2851dbb-7376-4959-9bca-f72cafc4448f")
             )
@@ -16,7 +16,7 @@
 ::graph::body::filter(
     ::graph::head::entities(::graph::tmp::decision_time_now()),
     (
-        vertex:0: ::graph::types::knowledge::entity::Entity(
+        vertex'0: ::graph::types::knowledge::entity::Entity(
             encodings: ::graph::types::knowledge::entity::EntityEncodings(
                 vectors: ?
             ),
@@ -84,7 +84,7 @@
             properties: ?
         )
     ): Boolean ->
-        vertex:0.metadata.record_id.entity_id.entity_uuid == ::graph::types::knowledge::entity::EntityUuid(
+        vertex'0.metadata.record_id.entity_id.entity_uuid == ::graph::types::knowledge::entity::EntityUuid(
             ::core::uuid::Uuid("e2851dbb-7376-4959-9bca-f72cafc4448f")
         )
 )

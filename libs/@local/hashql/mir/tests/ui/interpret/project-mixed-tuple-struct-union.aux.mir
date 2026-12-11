@@ -1,0 +1,305 @@
+════ Initial MIR ═══════════════════════════════════════════════════════════════
+
+fn {closure#9}(%0: (), %1: Boolean) -> (String, String) {
+    let %2: (Integer, String) | (1: String, a: Integer)
+    let %3: (Integer, String)
+    let %4: (1: String, a: Integer)
+    let %5: (String, String)
+
+    bb0(): {
+        switchInt(%1) -> [0: bb2(), 1: bb1()]
+    }
+
+    bb1(): {
+        %3 = (10, "from-tuple")
+
+        goto -> bb3(%3)
+    }
+
+    bb2(): {
+        %4 = (1: "from-struct", a: 10)
+
+        goto -> bb3(%4)
+    }
+
+    bb3(%2): {
+        %5 = (%2.1, %2.1)
+
+        return %5
+    }
+}
+
+thunk pick'0() -> (Boolean) -> (String, String) {
+    let %0: (Boolean) -> (String, String)
+    let %1: ()
+
+    bb0(): {
+        %1 = ()
+        %0 = closure(({closure#9} as FnPtr), %1)
+
+        return %0
+    }
+}
+
+thunk {thunk#6}() -> (String, String) {
+    let %0: (Boolean) -> (String, String)
+    let %1: (String, String)
+
+    bb0(): {
+        %0 = apply (pick'0 as FnPtr)
+        %1 = apply %0.0 %0.1 true
+
+        return %1
+    }
+}
+
+thunk {thunk#7}() -> (String, String) {
+    let %0: (Boolean) -> (String, String)
+    let %1: (String, String)
+
+    bb0(): {
+        %0 = apply (pick'0 as FnPtr)
+        %1 = apply %0.0 %0.1 false
+
+        return %1
+    }
+}
+
+*thunk {thunk#8}() -> ((String, String), (String, String)) {
+    let %0: (String, String)
+    let %1: (String, String)
+    let %2: ((String, String), (String, String))
+
+    bb0(): {
+        %0 = apply ({thunk#6} as FnPtr)
+        %1 = apply ({thunk#7} as FnPtr)
+        %2 = (%0, %1)
+
+        return %2
+    }
+}
+
+════ Pre-inlining MIR ══════════════════════════════════════════════════════════
+
+fn {closure#9}(%0: (), %1: Boolean) -> (String, String) {
+    let %2: (Integer, String) | (1: String, a: Integer)
+    let %3: (Integer, String)
+    let %4: (1: String, a: Integer)
+    let %5: (String, String)
+
+    bb0(): {
+        switchInt(%1) -> [0: bb2(), 1: bb1()]
+    }
+
+    bb1(): {
+        %3 = (10, "from-tuple")
+
+        goto -> bb3(%3)
+    }
+
+    bb2(): {
+        %4 = (1: "from-struct", a: 10)
+
+        goto -> bb3(%4)
+    }
+
+    bb3(%2): {
+        %5 = (%2.1, %2.1)
+
+        return %5
+    }
+}
+
+thunk pick'0() -> (Boolean) -> (String, String) {
+    let %0: (Boolean) -> (String, String)
+
+    bb0(): {
+        %0 = closure(({closure#9} as FnPtr), ())
+
+        return %0
+    }
+}
+
+thunk {thunk#6}() -> (String, String) {
+    let %0: (String, String)
+
+    bb0(): {
+        %0 = apply ({closure#9} as FnPtr) () true
+
+        return %0
+    }
+}
+
+thunk {thunk#7}() -> (String, String) {
+    let %0: (String, String)
+
+    bb0(): {
+        %0 = apply ({closure#9} as FnPtr) () false
+
+        return %0
+    }
+}
+
+*thunk {thunk#8}() -> ((String, String), (String, String)) {
+    let %0: ((String, String), (String, String))
+    let %1: (String, String)
+    let %2: (String, String)
+
+    bb0(): {
+        %1 = apply ({closure#9} as FnPtr) () true
+        %2 = apply ({closure#9} as FnPtr) () false
+        %0 = (%1, %2)
+
+        return %0
+    }
+}
+
+════ Inlined MIR ═══════════════════════════════════════════════════════════════
+
+fn {closure#9}(%0: (), %1: Boolean) -> (String, String) {
+    let %2: (Integer, String) | (1: String, a: Integer)
+    let %3: (Integer, String)
+    let %4: (1: String, a: Integer)
+    let %5: (String, String)
+
+    bb0(): {
+        switchInt(%1) -> [0: bb2(), 1: bb1()]
+    }
+
+    bb1(): {
+        %3 = (10, "from-tuple")
+
+        goto -> bb3(%3)
+    }
+
+    bb2(): {
+        %4 = (1: "from-struct", a: 10)
+
+        goto -> bb3(%4)
+    }
+
+    bb3(%2): {
+        %5 = (%2.1, %2.1)
+
+        return %5
+    }
+}
+
+thunk pick'0() -> (Boolean) -> (String, String) {
+    let %0: (Boolean) -> (String, String)
+
+    bb0(): {
+        %0 = closure(({closure#9} as FnPtr), ())
+
+        return %0
+    }
+}
+
+thunk {thunk#6}() -> (String, String) {
+    let %0: (String, String)
+
+    bb0(): {
+        %0 = apply ({closure#9} as FnPtr) () true
+
+        return %0
+    }
+}
+
+thunk {thunk#7}() -> (String, String) {
+    let %0: (String, String)
+
+    bb0(): {
+        %0 = apply ({closure#9} as FnPtr) () false
+
+        return %0
+    }
+}
+
+*thunk {thunk#8}() -> ((String, String), (String, String)) {
+    let %0: ((String, String), (String, String))
+    let %1: (String, String)
+    let %2: (String, String)
+
+    bb0(): {
+        %1 = apply ({closure#9} as FnPtr) () true
+        %2 = apply ({closure#9} as FnPtr) () false
+        %0 = (%1, %2)
+
+        return %0
+    }
+}
+
+════ Post Inline MIR ═══════════════════════════════════════════════════════════
+
+fn {closure#9}(%0: (), %1: Boolean) -> (String, String) {
+    let %2: (Integer, String) | (1: String, a: Integer)
+    let %3: (Integer, String)
+    let %4: (1: String, a: Integer)
+    let %5: (String, String)
+
+    bb0(): {
+        switchInt(%1) -> [0: bb2(), 1: bb1()]
+    }
+
+    bb1(): {
+        %3 = (10, "from-tuple")
+
+        goto -> bb3(%3)
+    }
+
+    bb2(): {
+        %4 = (1: "from-struct", a: 10)
+
+        goto -> bb3(%4)
+    }
+
+    bb3(%2): {
+        %5 = (%2.1, %2.1)
+
+        return %5
+    }
+}
+
+thunk pick'0() -> (Boolean) -> (String, String) {
+    let %0: (Boolean) -> (String, String)
+
+    bb0(): {
+        %0 = closure(({closure#9} as FnPtr), ())
+
+        return %0
+    }
+}
+
+thunk {thunk#6}() -> (String, String) {
+    let %0: (String, String)
+
+    bb0(): {
+        %0 = apply ({closure#9} as FnPtr) () true
+
+        return %0
+    }
+}
+
+thunk {thunk#7}() -> (String, String) {
+    let %0: (String, String)
+
+    bb0(): {
+        %0 = apply ({closure#9} as FnPtr) () false
+
+        return %0
+    }
+}
+
+*thunk {thunk#8}() -> ((String, String), (String, String)) {
+    let %0: ((String, String), (String, String))
+    let %1: (String, String)
+    let %2: (String, String)
+
+    bb0(): {
+        %1 = apply ({closure#9} as FnPtr) () true
+        %2 = apply ({closure#9} as FnPtr) () false
+        %0 = (%1, %2)
+
+        return %0
+    }
+}

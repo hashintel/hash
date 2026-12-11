@@ -1,12 +1,12 @@
 Expr#0@37
   ExprKind (Let)
-    LetExpr#1@37 (name: x:0)
+    LetExpr#1@37 (name: x'0)
       Expr#2@34
         ExprKind (Closure)
           ClosureExpr#3@34
             ClosureSignature#4@34
               Generics#5@12
-              ClosureParam#6@20 (name: x:1)
+              ClosureParam#6@20 (name: x'1)
                 Type#7@19
                   TypeKind (Path)
                     Path#8@19 (rooted: true)

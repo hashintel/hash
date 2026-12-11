@@ -1,59 +1,59 @@
-Expr#4294967040@70
+Expr#4294967040@66
   ExprKind (NewType)
-    NewTypeExpr#4294967040@70 (name: Foo:0)
-      GenericConstraint#4294967040@10 (name: T:0)
+    NewTypeExpr#4294967040@66 (name: Foo'0)
+      GenericConstraint#4294967040@10 (name: T'0)
         Type#4294967040@9
           TypeKind (Path)
             Path#4294967040@9 (rooted: true)
               PathSegment#4294967040@8 (name: kernel)
               PathSegment#4294967040@8 (name: type)
               PathSegment#4294967040@8 (name: Number)
-      GenericConstraint#4294967040@15 (name: U:0)
+      GenericConstraint#4294967040@15 (name: U'0)
         Type#4294967040@14
           TypeKind (Path)
             Path#4294967040@14 (rooted: false)
-              PathSegment#4294967040@13 (name: V:0)
-      GenericConstraint#4294967040@20 (name: V:0)
-      Type#4294967040@67
+              PathSegment#4294967040@13 (name: V'0)
+      GenericConstraint#4294967040@19 (name: V'0)
+      Type#4294967040@63
         TypeKind (Struct)
-          StructType#4294967040@67
-            StructField#4294967040@29 (name: foo)
-              Type#4294967040@28
+          StructType#4294967040@63
+            StructField#4294967040@28 (name: foo)
+              Type#4294967040@27
                 TypeKind (Path)
-                  Path#4294967040@28 (rooted: false)
-                    PathSegment#4294967040@27 (name: T:0)
-            StructField#4294967040@36 (name: bar)
-              Type#4294967040@35
+                  Path#4294967040@27 (rooted: false)
+                    PathSegment#4294967040@26 (name: T'0)
+            StructField#4294967040@35 (name: bar)
+              Type#4294967040@34
                 TypeKind (Path)
-                  Path#4294967040@35 (rooted: false)
-                    PathSegment#4294967040@34 (name: U:0)
-            StructField#4294967040@43 (name: baz)
-              Type#4294967040@42
+                  Path#4294967040@34 (rooted: false)
+                    PathSegment#4294967040@33 (name: U'0)
+            StructField#4294967040@42 (name: baz)
+              Type#4294967040@41
                 TypeKind (Path)
-                  Path#4294967040@42 (rooted: false)
-                    PathSegment#4294967040@41 (name: V:0)
-            StructField#4294967040@65 (name: inner)
-              Type#4294967040@64
+                  Path#4294967040@41 (rooted: false)
+                    PathSegment#4294967040@40 (name: V'0)
+            StructField#4294967040@61 (name: inner)
+              Type#4294967040@60
                 TypeKind (Path)
-                  Path#4294967040@64 (rooted: false)
-                    PathSegment#4294967040@63 (name: Foo:0)
+                  Path#4294967040@60 (rooted: false)
+                    PathSegment#4294967040@59 (name: Foo'0)
                       PathSegmentArgument (GenericArgument)
-                        GenericArgument#4294967040@52
-                          Type#4294967040@51
+                        GenericArgument#4294967040@50
+                          Type#4294967040@49
                             TypeKind (Path)
-                              Path#4294967040@51 (rooted: false)
-                                PathSegment#4294967040@50 (name: T:0)
+                              Path#4294967040@49 (rooted: false)
+                                PathSegment#4294967040@48 (name: T'0)
                       PathSegmentArgument (GenericArgument)
-                        GenericArgument#4294967040@57
-                          Type#4294967040@56
+                        GenericArgument#4294967040@54
+                          Type#4294967040@53
                             TypeKind (Path)
-                              Path#4294967040@56 (rooted: false)
-                                PathSegment#4294967040@55 (name: U:0)
+                              Path#4294967040@53 (rooted: false)
+                                PathSegment#4294967040@52 (name: U'0)
                       PathSegmentArgument (GenericArgument)
-                        GenericArgument#4294967040@62
-                          Type#4294967040@61
+                        GenericArgument#4294967040@58
+                          Type#4294967040@57
                             TypeKind (Path)
-                              Path#4294967040@61 (rooted: false)
-                                PathSegment#4294967040@60 (name: V:0)
-      Expr#4294967040@69
+                              Path#4294967040@57 (rooted: false)
+                                PathSegment#4294967040@56 (name: V'0)
+      Expr#4294967040@65
         ExprKind (Underscore)

@@ -12,6 +12,7 @@ use hashql_diagnostics::{
     diagnostic::Message,
     severity::Critical,
 };
+use hashql_syntax_basin::BasinDiagnosticCategory;
 use text_size::{TextRange, TextSize};
 
 use crate::{
@@ -37,7 +38,6 @@ pub use self::{
     array::ArrayDiagnosticCategory, lexer::LexerDiagnosticCategory,
     object::ObjectDiagnosticCategory,
 };
-pub use crate::embedded::error::StringDiagnosticCategory;
 pub(crate) use crate::lexer::string::StringError;
 
 const EXPECTED_EOF: TerminalDiagnosticCategory = TerminalDiagnosticCategory {
@@ -53,8 +53,6 @@ const NESTING_LIMIT: TerminalDiagnosticCategory = TerminalDiagnosticCategory {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum ParserDiagnosticCategory {
     Lexer(LexerDiagnosticCategory),
-    /// Embedded HashQL expression or type string error.
-    String(StringDiagnosticCategory),
     Array(ArrayDiagnosticCategory),
     Object(ObjectDiagnosticCategory),
     ExpectedEof,
@@ -65,29 +63,24 @@ impl DiagnosticCategory for ParserDiagnosticCategory {
     fn id(&self) -> Cow<'_, str> {
         match self {
             Self::Lexer(category) => category.id(),
-            Self::String(_)
-            | Self::Array(_)
-            | Self::Object(_)
-            | Self::ExpectedEof
-            | Self::NestingLimit => Cow::Borrowed("parser"),
+            Self::Array(_) | Self::Object(_) | Self::ExpectedEof | Self::NestingLimit => {
+                Cow::Borrowed("parser")
+            }
         }
     }
 
     fn name(&self) -> Cow<'_, str> {
         match self {
             Self::Lexer(category) => category.name(),
-            Self::String(_)
-            | Self::Array(_)
-            | Self::Object(_)
-            | Self::ExpectedEof
-            | Self::NestingLimit => Cow::Borrowed("Parser"),
+            Self::Array(_) | Self::Object(_) | Self::ExpectedEof | Self::NestingLimit => {
+                Cow::Borrowed("Parser")
+            }
         }
     }
 
     fn subcategory(&self) -> Option<&dyn DiagnosticCategory> {
         match self {
             Self::Lexer(category) => category.subcategory(),
-            Self::String(category) => Some(category),
             Self::Array(category) => Some(category),
             Self::Object(category) => Some(category),
             Self::ExpectedEof => Some(&EXPECTED_EOF),
@@ -100,13 +93,6 @@ impl From<LexerDiagnosticCategory> for ParserDiagnosticCategory {
     #[inline]
     fn from(value: LexerDiagnosticCategory) -> Self {
         Self::Lexer(value)
-    }
-}
-
-impl From<StringDiagnosticCategory> for ParserDiagnosticCategory {
-    #[inline]
-    fn from(value: StringDiagnosticCategory) -> Self {
-        Self::String(value)
     }
 }
 
@@ -127,13 +113,10 @@ impl From<ObjectDiagnosticCategory> for ParserDiagnosticCategory {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum JExprDiagnosticCategory {
     Parser(ParserDiagnosticCategory),
+    Basin(BasinDiagnosticCategory),
 }
 
 impl JExprDiagnosticCategory {
-    pub(crate) const fn string(category: StringDiagnosticCategory) -> Self {
-        Self::Parser(ParserDiagnosticCategory::String(category))
-    }
-
     pub(crate) const fn array(category: ArrayDiagnosticCategory) -> Self {
         Self::Parser(ParserDiagnosticCategory::Array(category))
     }
@@ -155,6 +138,7 @@ impl DiagnosticCategory for JExprDiagnosticCategory {
     fn subcategory(&self) -> Option<&dyn DiagnosticCategory> {
         match self {
             Self::Parser(parser) => Some(parser),
+            Self::Basin(basin) => Some(basin),
         }
     }
 }
