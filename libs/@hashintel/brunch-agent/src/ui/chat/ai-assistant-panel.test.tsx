@@ -47,6 +47,7 @@ import {
   getVoiceToolCallIds,
   safelyAddToolOutput,
 } from "./ai-assistant-panel";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
 import { definePetrinautAiAutomaticTool } from "./ai-automatic-tool";
 import {
   definePetrinautAiInteractiveTool,
@@ -88,6 +89,18 @@ const temporaryEditRefusal = vi.hoisted(() => ({
 vi.mock("../temporary-editor-compat", () => ({
   useTemporaryEditRefusal: () => () => temporaryEditRefusal.reason,
 }));
+
+// Counts the panel's requests to load the Markdown renderer, still loading it.
+vi.mock(
+  "./ai-assistant-panel/ai-assistant-contents/shared/markdown",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("./ai-assistant-panel/ai-assistant-contents/shared/markdown")
+      >();
+    return { ...actual, preloadMarkdown: vi.fn(actual.preloadMarkdown) };
+  },
+);
 
 /** What the built-in panel's tests read from the editor's error tracker. */
 type ErrorTracker = {
@@ -8371,5 +8384,23 @@ describe("AI experiment requests", () => {
       expect(within(card).getByText("Cancelled")).not.toBeNull(),
     );
     await waitFor(() => expect(sendMessages).toHaveBeenCalledOnce());
+  });
+});
+
+describe("AiAssistantPanel Markdown renderer", () => {
+  test("starts loading the Markdown renderer when the panel first opens, not while it is closed", () => {
+    vi.mocked(preloadMarkdown).mockClear();
+    const aiAssistant: PetrinautAiAssistant = {
+      transport: {
+        reconnectToStream: () => Promise.resolve(null),
+        sendMessages: vi.fn(),
+      },
+    };
+    const closed = { ...editorContextValue, isAiAssistantOpen: false };
+    const rendered = renderTestPanel({ aiAssistant, editorContext: closed });
+    expect(preloadMarkdown).not.toHaveBeenCalled();
+
+    rendered.rerenderPanel(aiAssistant, editorContextValue);
+    expect(preloadMarkdown).toHaveBeenCalledOnce();
   });
 });

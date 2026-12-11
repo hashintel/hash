@@ -4,9 +4,10 @@ import { loadOnce } from "./load-once";
 import { markdownPlainTextStyle } from "./markdown-style";
 
 /**
- * Streamdown and everything only it uses load with the first reply (or
- * earlier, through `preloadMarkdown`), not with the panel. Loading is tried
- * once: if it fails, every reply on the page stays plain text.
+ * Streamdown and everything only it uses are not bundled with the panel:
+ * they load when the panel first opens (`preloadMarkdown`), or with the
+ * first reply drawn before then. Loading is tried once: if it fails, every
+ * reply on the page stays plain text.
  */
 const markdownRenderer = loadOnce({
   load: () => import("./streamdown-markdown"),
