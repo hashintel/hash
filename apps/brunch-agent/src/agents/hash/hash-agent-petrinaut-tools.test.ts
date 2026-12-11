@@ -31,6 +31,25 @@ import {
   settleBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
 
+const reported = vi.hoisted(
+  () => [] as { stage: string; error: unknown; fields: unknown }[],
+);
+vi.mock("../../server/runtime-diagnostics.ts", async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import("../../server/runtime-diagnostics.ts")
+    >();
+  return {
+    ...original,
+    diagnostics: {
+      ...original.diagnostics,
+      report: (stage: string, error: unknown, fields: unknown) => {
+        reported.push({ stage, error, fields });
+      },
+    },
+  };
+});
+
 // Only the Flue build packages skills; these tools don't depend on their content.
 vi.mock("./skills/eliciting/SKILL.md", () => ({
   default: { name: "eliciting", description: "Eliciting.", instructions: "." },
@@ -175,7 +194,17 @@ const createPlaceAfterRead = async (
       binding: read.binding,
       toolName: "petrinaut_get_net",
       canonicalInput: read.input,
-      output: { title: "Replenishment", definition: {}, extensions: {} },
+      output: {
+        title: "Replenishment",
+        definition: {
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+        extensions: {},
+      },
       metadata: { documentRevision: { before: "r1" } },
     }),
   ).toBe("settled");
@@ -205,6 +234,9 @@ test("a call naming the page's editor is issued as a change against the revision
     hashProcessEditorId,
     async ({ instanceId, binding }) => {
       const issued = await claimed(instanceId, "p1", binding);
+      // No reflection names the new place, so the end of the turn reports it
+      // and the model replies once more.
+      steps.push(() => fauxAssistantMessage([fauxText("Noted.")]));
       expect(
         settleBrowserCall({
           agentName: hashAgent.agentName,
@@ -303,4 +335,83 @@ test("a change with no read of the net in context is not started, and the model 
       binding: canonicalContent(binding),
     }),
   ).toBeUndefined();
+});
+
+test("a turn-end check that throws is logged with its stage and instance, appends nothing, and the turn ends normally", async () => {
+  reported.length = 0;
+  const instanceId = crypto.randomUUID();
+  const binding = { conversationId: instanceId, documentId: "web~net" };
+  const issuedBinding = canonicalContent(binding);
+  const router = createAgentRouter(hashAgent);
+  const client = createFlueClient({
+    url: `http://flue.test/${instanceId}`,
+    fetch: async (input, init) =>
+      router.fetch(input instanceof Request ? input : new Request(input, init)),
+  });
+  steps.push(
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            "petrinaut_get_net",
+            { editor_id: hashProcessEditorId, detail: "structure" },
+            { id: "n1" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            toolName,
+            { editor_id: hashProcessEditorId, ...place },
+            { id: "p1" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () => fauxAssistantMessage([fauxText("Done.")]),
+  );
+  const receipt = await client.send({
+    initialData: { binding },
+    message: { kind: "user", body: "Add a queue." },
+  });
+  // A read whose definition is no net makes the derivation throw when the
+  // change after it is compared with it.
+  const read = await claimed(instanceId, "n1", issuedBinding);
+  settleBrowserCall({
+    agentName: hashAgent.agentName,
+    instanceId,
+    toolCallId: "n1",
+    capability: read.capability,
+    binding: read.binding,
+    toolName: "petrinaut_get_net",
+    canonicalInput: read.input,
+    output: { title: "Replenishment", definition: {}, extensions: {} },
+    metadata: { documentRevision: { before: "r1" } },
+  });
+  const issued = await claimed(instanceId, "p1", issuedBinding);
+  settleBrowserCall({
+    agentName: hashAgent.agentName,
+    instanceId,
+    toolCallId: "p1",
+    capability: issued.capability,
+    binding: issued.binding,
+    toolName,
+    canonicalInput: issued.input,
+    output: { applied: true, title: "Added place Queue" },
+    metadata: { documentRevision: { before: "r1", after: "r2" }, readBack },
+  });
+  // Resolves only when the submission completes; a failed one rejects.
+  await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
+  // Nothing was appended, so the model took no step after its reply.
+  expect(steps).toEqual([]);
+  expect(reported).toEqual([
+    {
+      stage: "ledger.turn-end-check",
+      error: expect.any(TypeError) as unknown,
+      fields: { instanceId },
+    },
+  ]);
 });

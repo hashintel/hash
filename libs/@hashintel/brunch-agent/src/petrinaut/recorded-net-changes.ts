@@ -1,0 +1,655 @@
+/**
+ * The net changes a conversation applied, element by element, read from its
+ * history alone. Each settled change records the net read back after it; the
+ * net it started from is the read-back of an earlier change, or an earlier
+ * read, at the revision the change started from. Comparing the two finds
+ * every element the change added, updated or removed, including those a
+ * removal took with it, which the call's own input never names.
+ */
+
+import * as v from "valibot";
+
+import {
+  canonicalizeArcId,
+  generateArcId,
+  getArcEndpointKey,
+  migrateLegacyComponentKeys,
+  toPetrinautId,
+  type ArcEndpoint,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
+
+import { browserToolEnvelopeOf } from "../client-tools/browser-tool-result";
+import { brunchSignals } from "../constants";
+import { turnOpening } from "../ledger/turns";
+import { browserToolFacts } from "./browser-executed-tools";
+import {
+  canonicalContent,
+  parseClientToolResultMetadata,
+} from "./browser-metadata";
+import { generatedArcId, namesId, type ArcElement } from "./net-element-ids";
+import {
+  netReaderToolNames,
+  netStructureOf,
+  projectNetDefinition,
+  type NetReaderLevel,
+  type NetStructure,
+} from "./net-readers";
+import { readRecordedCall, recordedCanonicalCallsOf } from "./recorded-calls";
+
+import type { LedgerHistory } from "../ledger/commits";
+import type { Turn } from "../ledger/projection/records";
+import type { CanonicalPetrinautCall } from "./browser-executed-tools";
+import type { NetElementKind } from "./petrinaut-tool-effects";
+
+export const recordedChangeKinds = ["added", "updated", "removed"] as const;
+
+export type RecordedChangeKind = (typeof recordedChangeKinds)[number];
+
+/** A net element as the document stores it: its kind and stored ID. */
+export interface RecordedNetElement {
+  readonly kind: NetElementKind;
+  readonly id: string;
+}
+
+/**
+ * Whether two elements as recorded or stored are one: the same kind and ID.
+ * A list of unexplained changes is matched against a change this way.
+ */
+export const isSameElement = (
+  listed: RecordedNetElement,
+  element: RecordedNetElement,
+): boolean => listed.kind === element.kind && namesId(listed.id, element.id);
+
+/**
+ * The element Petrinaut stores an element on: an arc's transition, a type
+ * element's type, or the component an element sits in. It has its own parent
+ * in turn when it sits in a component.
+ */
+export type NetElementParent = RecordedNetElement & {
+  readonly name?: string;
+  readonly parent?: NetElementParent;
+};
+
+/** A parent, its parent, and so on up to the root net. */
+export const parentChainOf = (
+  parent: NetElementParent | undefined,
+): NetElementParent[] =>
+  parent === undefined ? [] : [parent, ...parentChainOf(parent.parent)];
+
+interface RecordedCall {
+  readonly toolCallId: string;
+  /** The tool of today that takes the recorded call. */
+  readonly operation: string;
+  /**
+   * The document revision the change produced; absent when it produced none,
+   * as an edit to a description alone does.
+   */
+  readonly revision?: string;
+  /** The turn the change was made in; absent before any turn opened. */
+  readonly turn?: Turn;
+}
+
+/** One element a net change added, updated or removed, as history records it. */
+export interface RecordedElementChange extends RecordedCall {
+  /** The element by kind and stored ID; an arc by its generated ID. */
+  readonly element: RecordedNetElement;
+  /** The element's name when the change was made, or before it was removed. */
+  readonly name?: string;
+  readonly parent?: NetElementParent;
+  readonly change: RecordedChangeKind;
+}
+
+/**
+ * A change whose elements history can't establish: no earlier result carries
+ * the net at the revision it started from, or it carries no read-back.
+ */
+export interface RecordedUnestablishedChange extends RecordedCall {
+  readonly element?: undefined;
+  readonly name?: undefined;
+  readonly parent?: undefined;
+  readonly change?: undefined;
+}
+
+export type RecordedNetChange =
+  | RecordedElementChange
+  | RecordedUnestablishedChange;
+
+/** One element of a net as the comparison sees it. */
+interface ComparedElement {
+  readonly element: RecordedNetElement;
+  readonly name?: string;
+  readonly parent?: NetElementParent;
+  /** What a change to the element changes; positions and other presentation are not part of it. */
+  readonly content: string;
+}
+
+type NetLike = NetStructure | NonNullable<NetStructure["components"]>[number];
+
+const keyOf = ({ kind, id }: RecordedNetElement) => `${kind}\u0000${id}`;
+
+/**
+ * Fields the document revision leaves out that the structure projection
+ * keeps; it already drops layout and appearance. An edit to them alone moves
+ * no revision, so counting it here would credit it to the next change that
+ * does. The two together must leave out exactly what the revision does,
+ * which `recorded-net-changes-revision.test.ts` checks field by field.
+ */
+const nonSemanticFields = ["description", "metadata"];
+
+/** Every field but `omitted` and the non-semantic ones, compared key-order-independently. */
+const contentWithout = (
+  item: object,
+  omitted: readonly string[] = [],
+): string =>
+  canonicalContent(
+    Object.fromEntries(
+      Object.entries(item).filter(
+        ([key]) => !omitted.includes(key) && !nonSemanticFields.includes(key),
+      ),
+    ),
+  );
+
+/** An arc's generated ID, from a place or a component port endpoint. */
+const arcIdOf = (
+  transitionId: string,
+  arcDirection: ArcElement["arcDirection"],
+  endpoint: ArcEndpoint,
+): string => {
+  if (endpoint.kind === "place")
+    return generatedArcId({
+      transitionId,
+      arcDirection,
+      placeId: endpoint.placeId,
+    });
+  const port = getArcEndpointKey(endpoint);
+  return arcDirection === "input"
+    ? generateArcId({ inputId: port, outputId: transitionId })
+    : generateArcId({ inputId: transitionId, outputId: port });
+};
+
+const arcEndpointOf = (arc: {
+  readonly endpoint?: ArcEndpoint;
+  readonly placeId?: string;
+}): ArcEndpoint | undefined =>
+  arc.endpoint ??
+  (arc.placeId === undefined
+    ? undefined
+    : { kind: "place", placeId: arc.placeId });
+
+/** A transition's or type's own collections are elements of their own. */
+const transitionCollections = ["inputArcs", "outputArcs"];
+const typeCollections = ["elements"];
+const componentCollections = [
+  "places",
+  "transitions",
+  "types",
+  "differentialEquations",
+  "parameters",
+  "componentInstances",
+  "fusions",
+];
+
+const named = <Item extends { readonly id: string; readonly name?: string }>(
+  kind: NetElementKind,
+  items: readonly Item[] | undefined,
+  options: {
+    readonly omitted?: readonly string[];
+    readonly parent?: NetElementParent;
+  } = {},
+): ComparedElement[] =>
+  (items ?? []).map((item) => ({
+    element: { kind, id: item.id },
+    name: item.name,
+    parent: options.parent,
+    content: contentWithout(item, options.omitted),
+  }));
+
+/** `parent` as the parent of an element stored on an element in `component`. */
+const inComponent = (
+  parent: NetElementParent,
+  component: NetElementParent | undefined,
+): NetElementParent =>
+  component === undefined ? parent : { ...parent, parent: component };
+
+/**
+ * The elements of the root net or one component that sit directly in it;
+ * those of a component carry it as their parent.
+ */
+const netElementsIn = (
+  net: NetLike,
+  component?: NetElementParent,
+): ComparedElement[] => [
+  ...named("place", net.places, { parent: component }),
+  ...named("transition", net.transitions, {
+    omitted: transitionCollections,
+    parent: component,
+  }),
+  ...net.transitions.flatMap((transition) => {
+    const parent = inComponent(
+      { kind: "transition", id: transition.id, name: transition.name },
+      component,
+    );
+    const arcs = (
+      arcDirection: ArcElement["arcDirection"],
+      list:
+        | readonly {
+            readonly endpoint?: ArcEndpoint;
+            readonly placeId?: string;
+          }[]
+        | undefined,
+    ) =>
+      (list ?? []).flatMap((arc): ComparedElement[] => {
+        const endpoint = arcEndpointOf(arc);
+        if (endpoint === undefined) return [];
+        return [
+          {
+            element: {
+              kind: "arc",
+              id: arcIdOf(transition.id, arcDirection, endpoint),
+            },
+            name: `${transition.name} ${arcDirection}`,
+            parent,
+            content: contentWithout(arc),
+          },
+        ];
+      });
+    return [
+      ...arcs("input", transition.inputArcs),
+      ...arcs("output", transition.outputArcs),
+    ];
+  }),
+  ...named("type", net.types, {
+    omitted: typeCollections,
+    parent: component,
+  }),
+  ...net.types.flatMap((type) =>
+    type.elements.map((element): ComparedElement => ({
+      element: { kind: "typeElement", id: element.elementId },
+      name: element.name,
+      parent: inComponent(
+        { kind: "type", id: type.id, name: type.name },
+        component,
+      ),
+      content: canonicalContent(element),
+    })),
+  ),
+  ...named("differentialEquation", net.differentialEquations, {
+    parent: component,
+  }),
+  ...named("parameter", net.parameters, { parent: component }),
+  ...named("componentInstance", net.componentInstances, { parent: component }),
+  ...named("fusion", net.fusions, { parent: component }),
+];
+
+/** Every element the document holds, in the root net and in each component, by kind and ID. */
+const collectElements = (net: NetStructure): Map<string, ComparedElement> => {
+  const all = [
+    ...netElementsIn(net),
+    ...named("scenario", net.scenarios),
+    ...named("metric", net.metrics),
+    ...named("component", net.components, {
+      omitted: componentCollections,
+    }),
+    ...(net.components ?? []).flatMap((component) =>
+      netElementsIn(component, {
+        kind: "component",
+        id: component.id,
+        name: component.name,
+      }),
+    ),
+  ];
+  return new Map(all.map((entry) => [keyOf(entry.element), entry]));
+};
+
+/**
+ * By net: its elements, built once, since one change's net after is the next
+ * one's net before. A view's net is never changed after it is read.
+ */
+const elementsByNet = new WeakMap<
+  NetStructure,
+  ReadonlyMap<string, ComparedElement>
+>();
+
+/** `collectElements`, once per net. */
+const elementsOf = (
+  net: NetStructure,
+): ReadonlyMap<string, ComparedElement> => {
+  const cached = elementsByNet.get(net);
+  if (cached !== undefined) return cached;
+  const elements = collectElements(net);
+  elementsByNet.set(net, elements);
+  return elements;
+};
+
+/** The net at one revision, as a result recorded it. */
+interface NetView {
+  readonly net: NetStructure;
+  /** An outline lacks code and expressions, so only what it keeps can be compared. */
+  readonly level: NetReaderLevel;
+}
+
+const atLevel = (net: NetStructure, level: NetReaderLevel): NetStructure =>
+  level === "outline"
+    ? (projectNetDefinition(net, "outline") as NetStructure)
+    : net;
+
+/** What a change did to one element, apart from the call that made it. */
+type ElementChange = Omit<RecordedElementChange, keyof RecordedCall>;
+
+const entry = (
+  {
+    element,
+    name,
+    parent,
+  }: Pick<ComparedElement, "element" | "name" | "parent">,
+  change: RecordedChangeKind,
+): ElementChange => ({
+  element,
+  ...(name === undefined ? {} : { name }),
+  ...(parent === undefined ? {} : { parent }),
+  change,
+});
+
+/**
+ * Each element added, updated or removed between two views of the net. An
+ * outline as the net before is compared at the outline's level, so a change
+ * to code alone is not seen there; the caller records it by its target.
+ */
+const compareViews = (
+  before: NetView,
+  after: NetStructure,
+): ElementChange[] => {
+  const previous = elementsOf(before.net);
+  const next = elementsOf(atLevel(after, before.level));
+  const nextFull = before.level === "outline" ? elementsOf(after) : next;
+  const changes: ElementChange[] = [];
+  for (const [key, element] of next) {
+    const earlier = previous.get(key);
+    const shown = nextFull.get(key) ?? element;
+    if (earlier === undefined) changes.push(entry(shown, "added"));
+    else if (earlier.content !== element.content)
+      changes.push(entry(shown, "updated"));
+  }
+  for (const [key, element] of previous)
+    if (!next.has(key)) changes.push(entry(element, "removed"));
+  return changes;
+};
+
+const toolPartSchema = v.object({
+  type: v.literal("dynamic-tool"),
+  toolName: v.string(),
+  toolCallId: v.string(),
+  state: v.literal("output-available"),
+  input: v.optional(v.unknown()),
+  output: v.optional(v.unknown()),
+});
+
+const definitionOutputSchema = v.object({ definition: v.unknown() });
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A stored view can list its components under `subnets`, as a document written with that key does. */
+const structureOf = (definition: unknown): NetStructure =>
+  netStructureOf(migrateLegacyComponentKeys(definition) as SDCPN);
+
+const revealTargetSchema = v.union([
+  v.object({
+    kind: v.literal("selection"),
+    item: v.object({ type: v.string(), id: v.string() }),
+  }),
+  v.object({
+    kind: v.literal("simulateView"),
+    mode: v.string(),
+    itemId: v.string(),
+  }),
+]);
+
+/** An element by its kind and its ID as a result or a call wrote it. */
+interface WrittenElement {
+  readonly kind: string;
+  readonly id: string;
+}
+
+/** The element an applied result shows the user: selected on the canvas, or open in the simulate view. */
+const resultTargetOf = (output: unknown): WrittenElement | undefined => {
+  if (!isRecord(output)) return undefined;
+  const parsed = v.safeParse(revealTargetSchema, output.target);
+  if (!parsed.success) return undefined;
+  const target = parsed.output;
+  if (target.kind === "selection")
+    return { kind: target.item.type, id: target.item.id };
+  const kind =
+    target.mode === "scenarios"
+      ? "scenario"
+      : target.mode === "metrics"
+        ? "metric"
+        : undefined;
+  return kind === undefined ? undefined : { kind, id: target.itemId };
+};
+
+/**
+ * The element a call names for the one kind its tool targets, under the
+ * `<kind>Id` key canonical inputs use: for a result that shows no target, as
+ * `updateComponent`'s doesn't.
+ */
+const callTargetOf = (
+  calls: readonly CanonicalPetrinautCall[],
+): WrittenElement | undefined => {
+  for (const { toolName, input } of calls) {
+    const [kind, ...others] = browserToolFacts(toolName).targets;
+    if (kind === undefined || others.length > 0 || !isRecord(input)) continue;
+    const id = input[`${kind}Id`];
+    if (typeof id === "string") return { kind, id };
+  }
+  return undefined;
+};
+
+/**
+ * An applied change whose elements the comparison can't show, such as an
+ * edit to a description alone, which moves no revision: an update of the
+ * element its result or call names, when its tool can change that kind. Its
+ * name and parent are the net's before it, when history holds that net.
+ */
+const targetedChangeOf = (
+  written: WrittenElement,
+  targets: readonly NetElementKind[],
+  view: NetView | undefined,
+): ElementChange | undefined => {
+  const kind = targets.find((target) => target === written.kind);
+  if (kind === undefined) return undefined;
+  const found =
+    view === undefined
+      ? undefined
+      : [...elementsOf(view.net).values()].find(
+          ({ element }) =>
+            element.kind === kind && namesId(written.id, element.id),
+        );
+  return entry(
+    found ?? {
+      // The ID the document stores for one the model wrote.
+      element: {
+        kind,
+        id:
+          kind === "arc"
+            ? canonicalizeArcId(written.id)
+            : toPetrinautId(written.id),
+      },
+    },
+    "updated",
+  );
+};
+
+/**
+ * The parent Petrinaut stores an element on in a net, with its own parents;
+ * absent for an element of the root net that sits on nothing, or one the net
+ * doesn't hold.
+ */
+export const netElementParentIn = (
+  definition: unknown,
+  element: RecordedNetElement,
+): NetElementParent | undefined =>
+  elementsOf(structureOf(definition)).get(keyOf(element))?.parent;
+
+/** A recorded change with where its result sits in history. */
+export interface PlacedNetChange {
+  readonly change: RecordedNetChange;
+  readonly messageIndex: number;
+  readonly partIndex: number;
+}
+
+/** `recordedNetChanges`, each with where its result sits in history. */
+export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
+  const views = new Map<string, NetView>();
+  const placed: PlacedNetChange[] = [];
+  let turn: Turn | undefined;
+  for (const [messageIndex, message] of history.messages.entries()) {
+    const opening = turnOpening(message);
+    if (opening !== undefined) turn = opening.turn;
+    if (
+      message.role !== "assistant" ||
+      (message.purpose ?? "assistant") !== "assistant"
+    )
+      continue;
+    for (const [partIndex, candidate] of message.parts.entries()) {
+      const record = (change: RecordedNetChange) =>
+        placed.push({ change, messageIndex, partIndex });
+      const parsed = v.safeParse(toolPartSchema, candidate);
+      if (!parsed.success) continue;
+      const part = parsed.output;
+      const { toolName } = readRecordedCall(part.toolName, part.input);
+      const facts = browserToolFacts(toolName);
+      if (!facts.runsOnNet) continue;
+      const envelope = browserToolEnvelopeOf(part.output);
+      if (envelope === undefined) continue;
+      const metadata = parseClientToolResultMetadata(envelope.metadata);
+      const { before, after } = metadata?.documentRevision ?? {};
+      if (facts.observesNet) {
+        const read = v.safeParse(definitionOutputSchema, envelope.output);
+        if (
+          before !== undefined &&
+          read.success &&
+          isRecord(read.output.definition)
+        )
+          views.set(before, {
+            net: structureOf(read.output.definition),
+            level:
+              toolName === netReaderToolNames.outline ? "outline" : "structure",
+          });
+        continue;
+      }
+      if (isRecord(envelope.output) && envelope.output.applied === false)
+        continue;
+      const recorded = {
+        toolCallId: part.toolCallId,
+        operation: toolName,
+        ...(turn === undefined ? {} : { turn }),
+      };
+      const operations = recordedCanonicalCallsOf(part.toolName, part.input);
+      const changesMeaning =
+        operations.length === 0
+          ? facts.targets.length > 0
+          : operations.some(
+              (operation) =>
+                browserToolFacts(operation.toolName).targets.length > 0,
+            );
+      /**
+       * The change as an update of the element its result or call names, for
+       * a change the comparison can't show; with no element when neither
+       * names one, which no reflection can name, so that is the last resort.
+       */
+      const targeted = (
+        call: RecordedCall,
+        view: NetView | undefined,
+      ): RecordedNetChange => {
+        const written =
+          resultTargetOf(envelope.output) ?? callTargetOf(operations);
+        const change =
+          written === undefined
+            ? undefined
+            : targetedChangeOf(written, facts.targets, view);
+        return change === undefined ? call : { ...call, ...change };
+      };
+      if (before === undefined && after === undefined) {
+        // Recorded before results carried a document revision.
+        if (changesMeaning) record(targeted(recorded, undefined));
+        continue;
+      }
+      if (after === undefined || after === before) {
+        // Applied, yet the revision didn't move: the revision leaves out
+        // descriptions, appearance and layout. Layout is no change.
+        if (
+          before === undefined ||
+          !(isRecord(envelope.output) && envelope.output.applied === true) ||
+          !changesMeaning
+        )
+          continue;
+        record(targeted(recorded, views.get(before)));
+        continue;
+      }
+      const call: RecordedCall = { ...recorded, revision: after };
+      const readBack = metadata?.readBack;
+      const startedFrom = before === undefined ? undefined : views.get(before);
+      const netAfter =
+        readBack === undefined ? undefined : structureOf(readBack);
+      if (netAfter !== undefined)
+        views.set(after, { net: netAfter, level: "structure" });
+      if (startedFrom === undefined || netAfter === undefined) {
+        // A layout or title change names no element, so there is nothing to establish.
+        if (facts.targets.length > 0) record(call);
+        continue;
+      }
+      const compared = compareViews(startedFrom, netAfter);
+      // The revision moved, yet the views show nothing: a change to code
+      // alone, compared against an outline that leaves code out.
+      if (compared.length === 0 && changesMeaning)
+        record(targeted(call, startedFrom));
+      for (const change of compared) record({ ...call, ...change });
+    }
+  }
+  return placed;
+};
+
+/**
+ * Every element each applied net change added, updated or removed, in
+ * conversation order, with its tool call and turn. A change applied without a
+ * net history holds to compare it with is one entry with no element. Reads
+ * nothing but history, so the browser and the server derive the same list.
+ */
+export const recordedNetChanges = (
+  history: LedgerHistory,
+): RecordedNetChange[] => placedNetChanges(history).map(({ change }) => change);
+
+/**
+ * What `recordedNetChanges` reads from history, as a string that changes
+ * exactly when it may: the messages that can open a turn, and each settled
+ * tool result. Text or reasoning streaming into a reply leaves it as it is, so
+ * a reader can skip deriving again on each streamed delta. It reads only IDs
+ * and states, so it costs a scan of the parts and no parsing.
+ */
+export const recordedNetChangesInputKey = (history: LedgerHistory): string => {
+  const inputs: string[] = [];
+  for (const message of history.messages) {
+    // A superset of what `turnOpening` accepts, without parsing comments.
+    if (
+      (message.role === "user" && (message.purpose ?? "user") === "user") ||
+      (message.role === "system" &&
+        message.signal?.tagName === brunchSignals.ledgerComments)
+    )
+      inputs.push(`turn\u0000${message.id}\u0000${message.parts.length}`);
+    else if (
+      message.role === "assistant" &&
+      (message.purpose ?? "assistant") === "assistant"
+    )
+      for (const part of message.parts)
+        if (
+          isRecord(part) &&
+          part.type === "dynamic-tool" &&
+          part.state === "output-available" &&
+          typeof part.toolCallId === "string"
+        )
+          inputs.push(`result\u0000${part.toolCallId}`);
+  }
+  return inputs.join("\u0001");
+};

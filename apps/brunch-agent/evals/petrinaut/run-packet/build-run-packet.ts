@@ -6,6 +6,14 @@ import {
   type LoggedSubmissionChronology,
 } from "../../../src/server/telemetry-readback.ts";
 import {
+  netChangeAccountsOf,
+  netChangeTotalsOf,
+  noNetChanges,
+  type NetChangeAccount,
+  type NetChangeTotals,
+  type RunHistory,
+} from "./net-change-account.ts";
+import {
   type ToolCategory,
   toolCategories,
   toolCategoryOf,
@@ -76,6 +84,8 @@ export interface RunPacketInput {
   readonly skipped: SkippedRecords;
   readonly finalLedger: FinalLedgerSummary | null;
   readonly finalNet: FinalNetSummary | null;
+  /** The run's conversation history, from its snapshot; absent or null without one. */
+  readonly history?: RunHistory | null;
 }
 
 export interface Usage {
@@ -188,7 +198,10 @@ export interface PacketExchange {
     readonly recordsAdded: number;
     readonly argumentChars: number;
   };
+  /** Tool calls that moved the document revision: calls, not elements (see `netChangeAccount`). */
   readonly netChanges: number;
+  /** Net elements the exchange changed, and which a reflection names or a list gives as unexplained; null without a snapshot. */
+  readonly netChangeAccount: NetChangeAccount | null;
   readonly netAfter: NetSize | null;
   /** Tool calls that took at least `longToolCallMs`, usually waiting on the person's approval. */
   readonly longToolCalls: readonly { name: string; executionMs: number }[];
@@ -262,6 +275,8 @@ export interface RunPacket {
     readonly ledgerCommits: number;
     readonly ledgerRefused: number;
     readonly ledgerArgumentChars: number;
+    /** The exchanges' net-change accounts summed; null without a snapshot. */
+    readonly netChangeTotals: NetChangeTotals | null;
     readonly longToolCalls: number;
     /** Null without a server-log chronology. */
     readonly modelRequests: {
@@ -460,7 +475,7 @@ const buildExchange = (
   chronology: LoggedSubmissionChronology | undefined,
   netBefore: NetSize | null,
 ): {
-  exchange: Omit<PacketExchange, "skillReloads">;
+  exchange: Omit<PacketExchange, "skillReloads" | "netChangeAccount">;
   timeline: TimelineEntry[];
 } => {
   const steps: MutableStep[] = [];
@@ -792,6 +807,10 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
     list.push(event);
     eventsBySubmission.set(event.submissionId, list);
   }
+  const netChangeAccounts =
+    input.history === undefined || input.history === null
+      ? null
+      : netChangeAccountsOf(input.history);
   const exchanges: PacketExchange[] = [];
   let netBefore: NetSize | null = null;
   // Per skill: whether a compaction has come since its last activation.
@@ -824,7 +843,14 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       skillState.set(entry.name, { compactedSince: false });
     }
     netBefore = exchange.netAfter;
-    exchanges.push({ ...exchange, skillReloads });
+    exchanges.push({
+      ...exchange,
+      skillReloads,
+      netChangeAccount:
+        netChangeAccounts === null
+          ? null
+          : (netChangeAccounts.get(submission.submissionId) ?? noNetChanges),
+    });
   });
 
   const steps = exchanges.flatMap((exchange) => exchange.steps);
@@ -914,6 +940,16 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       ledgerCommits: total((exchange) => exchange.ledger.commits),
       ledgerRefused: total((exchange) => exchange.ledger.refused),
       ledgerArgumentChars: total((exchange) => exchange.ledger.argumentChars),
+      netChangeTotals:
+        netChangeAccounts === null
+          ? null
+          : netChangeTotalsOf(
+              exchanges.flatMap((exchange) =>
+                exchange.netChangeAccount === null
+                  ? []
+                  : [exchange.netChangeAccount],
+              ),
+            ),
       longToolCalls: total((exchange) => exchange.longToolCalls.length),
       modelRequests: hasChronology
         ? {

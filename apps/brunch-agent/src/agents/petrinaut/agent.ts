@@ -41,6 +41,7 @@ import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
+import { useTurnEndCheck } from "../shared/turn-end-check.ts";
 import { useGuidance } from "./guidance.ts";
 
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
@@ -143,6 +144,7 @@ export function PetrinautAgent({ id }: AgentProps) {
   );
   if (initialData)
     useTool(createQueryBasisTool({ browser: initialData, history }));
+  if (initialData) useTurnEndCheck({ instanceId: id, history });
   useTool(ping);
 
   return system;

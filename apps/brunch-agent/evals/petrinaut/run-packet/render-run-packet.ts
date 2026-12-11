@@ -39,6 +39,69 @@ const netCell = (exchange: PacketExchange): string =>
     ? "–"
     : `${exchange.netAfter.places}/${exchange.netAfter.transitions}/${exchange.netAfter.arcs}`;
 
+const netChangesLine = ({ netChangeTotals }: RunPacket["summary"]): string => {
+  if (netChangeTotals === null)
+    return "- Net changes accounted for: unknown without a snapshot";
+  const totals = netChangeTotals;
+  const named = totals.namedByOwnId + totals.namedThroughParent;
+  const signals = `${totals.turnEndSignals} signal${totals.turnEndSignals === 1 ? "" : "s"}`;
+  return `- Net changes accounted for: ${named} of ${totals.elementsChanged} elements named in their exchange (${share(named, totals.elementsChanged)}: ${totals.namedByOwnId} by own id, ${totals.namedThroughParent} through a parent), ${totals.namedLater} named later; ${totals.listedInReceipt} listed in a receipt, ${totals.listedAtTurnEnd} at turn end (${signals}); ${
+    totals.neither === 0
+      ? "none neither named nor listed"
+      : `**${totals.neither} neither named nor listed**`
+  }`;
+};
+
+const netChangesTable = (packet: RunPacket): string[] => {
+  const rows = packet.exchanges.flatMap((exchange) => {
+    const account = exchange.netChangeAccount;
+    if (
+      account === null ||
+      (account.elementsChanged === 0 && exchange.netChanges === 0)
+    )
+      return [];
+    return [
+      [
+        String(exchange.index),
+        String(exchange.netChanges),
+        String(account.elementsChanged),
+        String(account.withoutRevision),
+        String(account.namedByOwnId),
+        String(account.namedThroughParent),
+        String(account.namedLater),
+        String(account.listedInReceipt),
+        account.turnEndSignals === 0 ? "–" : String(account.listedAtTurnEnd),
+        String(account.turnEndSignals),
+        account.neither === 0 ? "0" : `**${account.neither}**`,
+      ],
+    ];
+  });
+  if (rows.length === 0) return [];
+  return [
+    "",
+    "## Net changes by exchange",
+    "",
+    "Calls are tool calls that moved the document revision; the other columns count distinct elements. Named means by a reflection of the same exchange. Turn end is `–` when no end-of-turn signal fired; Signals counts how many did.",
+    "",
+    table(
+      [
+        "#",
+        "Calls",
+        "Elements",
+        "No revision",
+        "Named by own id",
+        "Named via parent",
+        "Named later",
+        "In a receipt",
+        "At turn end",
+        "Signals",
+        "Neither",
+      ],
+      rows,
+    ),
+  ];
+};
+
 /** The packet as Markdown for reading beside the run's transcript. */
 export const renderRunPacket = (packet: RunPacket): string => {
   const { metadata, summary } = packet;
@@ -148,6 +211,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
     modelRequestsLine(summary),
     `- Skill activations: ${counted(summary.skillActivations) || "none"}; resource reads: ${summary.skillResourceReads}`,
     `- Skill reloads: ${summary.skillReloads} (${summary.skillReloadsAfterCompaction} after a compaction); compactions: ${summary.compactions}`,
+    netChangesLine(summary),
     `- Ledger: ${summary.ledgerCommits} commits (${summary.ledgerRefused} refused), ${summary.ledgerArgumentChars} argument chars`,
     `- Tool calls of ${seconds(30_000)} or more (likely approval waits): ${summary.longToolCalls}`,
     `- Tokens: ${summary.usage.inputTokens} input, ${summary.usage.cacheReadTokens} cache read, ${summary.usage.cacheWriteTokens} cache write, ${summary.usage.outputTokens} output (${summary.usage.reasoningTokens} reasoning); USD ${summary.usage.costUsd.toFixed(2)}`,
@@ -209,6 +273,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
         ].join(", "),
       ]),
     ),
+    ...netChangesTable(packet),
     "",
     "## Step shapes",
     "",

@@ -90,6 +90,21 @@ const snapshot = {
       parts: [
         {
           type: "dynamic-tool",
+          toolName: "getLatestNetDefinition",
+          toolCallId: "read-empty",
+          state: "output-available",
+          input: {},
+          output: {
+            brunchBrowserResult: true,
+            output: {
+              title: "Queue",
+              definition: { ...definition, places: [] },
+            },
+            metadata: { documentRevision: { before: "revision-1" } },
+          },
+        },
+        {
+          type: "dynamic-tool",
           toolName: "addPlace",
           toolCallId: "add-queue",
           state: "output-available",
@@ -99,6 +114,7 @@ const snapshot = {
             output: { title: "Added place Queue", applied: true },
             metadata: {
               documentRevision: { before: "revision-1", after: "revision-2" },
+              readBack: definition,
             },
           },
         },
@@ -142,6 +158,7 @@ const snapshot = {
 test("credits only canonical applied calls with an after revision, in history order", () => {
   const calls = netCalls(snapshot);
   expect(calls.map(({ toolCallId }) => toolCallId)).toEqual([
+    "read-empty",
     "add-queue",
     "noop",
     "read-queue",
@@ -162,7 +179,7 @@ test("query_basis locates the latest read element and relates the applied call t
       query: { kind: "place", name: "Queue" },
     }),
   ).toMatchObject({
-    disposition: "basis-absent",
+    disposition: "basis-recorded",
     target: { id: "queue" },
     readToolCallId: "read-queue",
     changes: [
@@ -170,6 +187,7 @@ test("query_basis locates the latest read element and relates the applied call t
         toolCallId: "add-queue",
         petrinautRevisionId: "revision-2",
         ledgerRevision: 1,
+        change: "added",
       },
     ],
   });
@@ -256,16 +274,18 @@ test("a refused Ledger commit adds nothing to the revision or records a call is 
   });
 });
 
-test("query_basis matches a root arc to canonical addArc by transition, direction and place, and to a batch deletion by its generated ID", () => {
-  const arcDefinition = {
+test("query_basis finds every recorded change to a root arc, its deletion by ID included, and none to another arc", () => {
+  const withArcsFrom = (...placeIds: string[]) => ({
     ...definition,
     transitions: [
       {
         id: toPetrinautId("serve"),
         name: "Serve",
-        inputArcs: [
-          { placeId: toPetrinautId("queue"), weight: 1, type: "standard" },
-        ],
+        inputArcs: placeIds.map((placeId) => ({
+          placeId: toPetrinautId(placeId),
+          weight: 1,
+          type: "standard",
+        })),
         outputArcs: [],
         lambdaType: "predicate",
         lambdaCode: "",
@@ -274,39 +294,35 @@ test("query_basis matches a root arc to canonical addArc by transition, directio
         y: 0,
       },
     ],
-  };
-  const arcCall = {
+  });
+  const applied = (
+    toolCallId: string,
+    toolName: string,
+    input: object,
+    revisions: { before: string; after: string },
+    readBack: object,
+  ) => ({
     type: "dynamic-tool",
-    toolName: "addArc",
-    toolCallId: "add-arc",
-    state: "output-available",
-    input: {
-      transitionId: "serve",
-      arcDirection: "input",
-      placeId: "queue",
-      weight: 1,
-      type: "standard",
-      targetComponentId: null,
-    },
-    output: {
-      brunchBrowserResult: true,
-      output: { applied: true },
-      metadata: {
-        documentRevision: { before: "revision-2", after: "revision-3" },
-      },
-    },
-  };
-  const deletion = (toolCallId: string, arcId: string, after: string) => ({
-    type: "dynamic-tool",
-    toolName: "deleteItemsByIds",
+    toolName,
     toolCallId,
     state: "output-available",
-    input: { items: [{ type: "arc", id: arcId }] },
+    input,
     output: {
       brunchBrowserResult: true,
       output: { applied: true },
-      metadata: { documentRevision: { before: "revision-2", after } },
+      metadata: { documentRevision: revisions, readBack },
     },
+  });
+  const addArc = {
+    transitionId: "serve",
+    arcDirection: "input",
+    placeId: "queue",
+    weight: 1,
+    type: "standard",
+    targetComponentId: null,
+  };
+  const deletion = (arcId: string) => ({
+    items: [{ type: "arc", id: arcId }],
   });
   const priorMessage = snapshot.messages.at(-1);
   if (!priorMessage || priorMessage.role !== "assistant")
@@ -318,19 +334,44 @@ test("query_basis matches a root arc to canonical addArc by transition, directio
       {
         ...priorMessage,
         parts: [
-          ...priorMessage.parts.slice(0, 2),
-          deletion("delete-other-arc", "$A_place:other___serve", "revision-2a"),
-          deletion("delete-arc", "$A_place:queue___serve", "revision-2b"),
-          arcCall,
+          ...priorMessage.parts.slice(0, 3),
+          applied(
+            "add-arc",
+            "addArc",
+            addArc,
+            { before: "revision-2", after: "revision-3" },
+            withArcsFrom("queue", "other"),
+          ),
+          applied(
+            "delete-other-arc",
+            "deleteItemsByIds",
+            deletion("$A_place:other___serve"),
+            { before: "revision-3", after: "revision-4" },
+            withArcsFrom("queue"),
+          ),
+          applied(
+            "delete-arc",
+            "deleteItemsByIds",
+            deletion("$A_place:queue___serve"),
+            { before: "revision-4", after: "revision-5" },
+            withArcsFrom(),
+          ),
+          applied(
+            "add-arc-again",
+            "addArc",
+            addArc,
+            { before: "revision-5", after: "revision-6" },
+            withArcsFrom("queue"),
+          ),
           {
-            ...priorMessage.parts[2],
+            ...priorMessage.parts[3],
             output: {
               brunchBrowserResult: true,
-              output: { title: "Queue", definition: arcDefinition },
-              metadata: { documentRevision: { before: "revision-3" } },
+              output: { title: "Queue", definition: withArcsFrom("queue") },
+              metadata: { documentRevision: { before: "revision-6" } },
             },
           },
-          ...priorMessage.parts.slice(3),
+          ...priorMessage.parts.slice(4),
         ],
       },
     ],
@@ -355,13 +396,19 @@ test("query_basis matches a root arc to canonical addArc by transition, directio
       }),
     },
     changes: [
-      { toolCallId: "delete-arc", operation: "deleteItemsByIds" },
       {
         toolCallId: "add-arc",
         operation: "addArc",
         petrinautRevisionId: "revision-3",
         ledgerRevision: 1,
+        change: "added",
       },
+      {
+        toolCallId: "delete-arc",
+        operation: "deleteItemsByIds",
+        change: "removed",
+      },
+      { toolCallId: "add-arc-again", operation: "addArc", change: "added" },
     ],
   });
 });

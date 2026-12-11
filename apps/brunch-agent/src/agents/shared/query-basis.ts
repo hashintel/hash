@@ -6,14 +6,20 @@ import {
   brunchTools,
   foldCommits,
   generatedArcId,
+  isSameElement,
   namesId,
   netElementKinds,
+  netElementParentIn,
+  parentChainOf,
+  recordedNetChanges,
+  reflectionNamesElement,
   traceLedger,
+  turnIdsOf,
+  unexplainedChangesTo,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
 
 import {
-  callsForElement,
   isAppliedChange,
   latestNetDefinition,
   netCalls,
@@ -26,12 +32,13 @@ import type {
   ArcElement,
   BrowserContext,
   LedgerTrace,
-  NetElementAddress,
   NetStructure,
+  RecordedNetChange,
+  RecordedNetElement,
 } from "@hashintel/brunch-agent";
 
 export const queryBasisToolDescription =
-  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the canonical calls that changed the element, with their document and Ledger revisions. A basis-absent disposition means no reflection names the element: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
+  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the recorded changes to the element: what each did to it (added, updated or removed), its document and Ledger revisions, and the turn it was made in. Under changesWithoutReasoning it lists those changes no reflection explains, made after the reflections it returns: say that the element was changed again in answer to the USER's words, quoting the opening of that turn, and that no reasoning was recorded for that change. A basis-recorded disposition means no reflection names the element but you changed it: say what was changed and in answer to which of the USER's words, quoting the opening of that turn, say plainly that no reasoning was recorded for it, and offer none of your own. A basis-absent disposition means no reflection names the element and you did not change it in this conversation: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
 
 const elementSchema = v.object({
   selector: v.pipe(
@@ -148,12 +155,6 @@ const basisContent = (trace: LedgerTrace) => ({
   turns: trace.turns,
 });
 
-/** Whether a reflection's net element address names the target, as the document or the model wrote it. */
-const namesTarget =
-  (kind: Selector["kind"], target: Omit<NetElement, "kind">) =>
-  (address: NetElementAddress) =>
-    address.kind === kind && namesId(address.id, target.id);
-
 /** The Ledger revision current when a call was made. */
 const ledgerRevisionAt = (
   snapshot: FlueConversationSnapshot,
@@ -167,6 +168,66 @@ const ledgerRevisionAt = (
       { ...message, parts: message.parts.slice(0, call.partIndex) },
     ],
   }).revision;
+};
+
+/**
+ * The recorded changes to one element, each with its turn and what it did to
+ * the element: found by comparing the net before and after each change, so a
+ * removal's cascade is found too.
+ */
+const recordedChangesOf = (
+  snapshot: FlueConversationSnapshot,
+  target: RecordedNetElement,
+  recorded: readonly RecordedNetChange[] = recordedNetChanges(snapshot),
+) => {
+  const calls = netCalls(snapshot);
+  return recorded.flatMap((change) => {
+    if (change.element === undefined || !isSameElement(target, change.element))
+      return [];
+    const call = calls.find(
+      ({ toolCallId }) => toolCallId === change.toolCallId,
+    );
+    return [
+      {
+        toolCallId: change.toolCallId,
+        operation: change.operation,
+        petrinautRevisionId: change.revision,
+        ledgerRevision:
+          call === undefined ? undefined : ledgerRevisionAt(snapshot, call),
+        change: change.change,
+        turn: change.turn,
+      },
+    ];
+  });
+};
+
+/** Which outcome a found element has, and why. */
+const undeclaredOutcome = (
+  declared: "itself" | "through-parent" | undefined,
+  changes: readonly unknown[],
+) => {
+  if (declared === "itself")
+    return {
+      disposition: "basis-declared" as const,
+      reason: "Reflections name this element; the basis is what they rest on.",
+    };
+  if (declared === "through-parent")
+    return {
+      disposition: "basis-declared" as const,
+      reason:
+        "No reflection names this element itself; reflections name the element Petrinaut stores it on (namedThrough), which names it. The basis is what they rest on.",
+    };
+  if (changes.length > 0)
+    return {
+      disposition: "basis-recorded" as const,
+      reason:
+        "No reflection names this element; its recorded changes say what Brunch changed and in which turn, not why.",
+    };
+  return {
+    disposition: "basis-absent" as const,
+    reason:
+      "No reflection names this element, and Brunch did not change it in this conversation, so its basis was not recorded.",
+  };
 };
 
 export const queryBasis = (input: {
@@ -228,32 +289,81 @@ export const queryBasis = (input: {
       basis: undefined,
       changes: [],
     };
-  const changes = callsForElement(input.snapshot, {
-    kind: input.query.kind,
-    id: target.id,
-    ...(target.arc === undefined ? {} : { arc: target.arc }),
-  }).map((call) => ({
-    toolCallId: call.toolCallId,
-    operation: call.toolName,
-    petrinautRevisionId: call.revisionAfter,
-    ledgerRevision: ledgerRevisionAt(input.snapshot, call),
-  }));
-  const trace = traceLedger(foldCommits(input.snapshot).state, {
-    netElement: namesTarget(input.query.kind, target),
+  const element = { kind: input.query.kind, id: target.id };
+  const recorded = recordedNetChanges(input.snapshot);
+  const changes = recordedChangesOf(input.snapshot, element, recorded);
+  const state = foldCommits(input.snapshot).state;
+  const own = traceLedger(state, {
+    netElement: (address) =>
+      reflectionNamesElement(address, {
+        kind: input.query.kind,
+        id: target.id,
+      }),
   });
-  const declared = trace.reflections.length > 0;
+  // Petrinaut stores an arc on its transition, a type element on its type, and
+  // a component's contents in the component: a reflection naming the nearest
+  // of those names the element, as the commit receipt counts it.
+  const through =
+    own.reflections.length > 0 || latest === undefined
+      ? undefined
+      : parentChainOf(
+          netElementParentIn(latest.definition, {
+            kind: input.query.kind,
+            id: target.id,
+          }),
+        )
+          .map((parent) => ({
+            parent,
+            trace: traceLedger(state, {
+              netElement: (address) => reflectionNamesElement(address, parent),
+            }),
+          }))
+          .find(({ trace }) => trace.reflections.length > 0);
+  const trace = through?.trace ?? own;
+  const declared =
+    own.reflections.length > 0
+      ? ("itself" as const)
+      : through === undefined
+        ? undefined
+        : ("through-parent" as const);
+  const { disposition, reason } = undeclaredOutcome(declared, changes);
+  // Reflections explain a change only from its own turn on, as the commit
+  // receipt counts them: a later change none names carries no reasoning.
+  const withoutReasoning =
+    declared === undefined
+      ? []
+      : recordedChangesOf(
+          input.snapshot,
+          element,
+          unexplainedChangesTo({
+            element,
+            changes: recorded,
+            reflections: state.reflections,
+            turns: turnIdsOf(input.snapshot),
+          }),
+        );
   return {
     binding: input.browser.binding,
-    disposition: declared
-      ? ("basis-declared" as const)
-      : ("basis-absent" as const),
-    reason: declared
-      ? "Reflections name this element; the basis is what they rest on."
-      : "No reflection names this element, so its basis was not recorded.",
+    disposition,
+    reason,
     target,
+    ...(through === undefined
+      ? {}
+      : {
+          namedThrough: {
+            kind: through.parent.kind,
+            id: through.parent.id,
+            ...(through.parent.name === undefined
+              ? {}
+              : { name: through.parent.name }),
+          },
+        }),
     readToolCallId: latest?.call.toolCallId,
-    basis: declared ? basisContent(trace) : undefined,
+    basis: declared === undefined ? undefined : basisContent(trace),
     changes,
+    ...(withoutReasoning.length === 0
+      ? {}
+      : { changesWithoutReasoning: withoutReasoning }),
   };
 };
 

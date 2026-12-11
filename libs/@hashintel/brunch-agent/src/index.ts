@@ -108,6 +108,18 @@ export {
   type NetStructure,
 } from "./petrinaut/net-readers";
 export {
+  isSameElement,
+  netElementParentIn,
+  parentChainOf,
+  recordedNetChanges,
+  recordedNetChangesInputKey,
+  type NetElementParent,
+  type RecordedElementChange,
+  type RecordedNetChange,
+  type RecordedNetElement,
+  type RecordedUnestablishedChange,
+} from "./petrinaut/recorded-net-changes";
+export {
   arcDirections,
   generatedArcId,
   namesId,

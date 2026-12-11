@@ -5,6 +5,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { shortQuote } from "./brunch-ledger-comment-messages";
 import { reflectionSelection } from "./brunch-ledger-selection";
+import { reasoningAboutTheNetHeading } from "./brunch-ledger-wording";
 
 import type {
   CommentRecord,
@@ -202,6 +203,9 @@ const firstShownIn = (
       show(record.address, reflection.address);
   }
   projection.excluded.forEach(showEntity);
+  if (showReflections)
+    for (const reflection of projection.otherReflections)
+      show("other-reflections", reflection.address);
   return first;
 };
 
@@ -626,6 +630,21 @@ export const BrunchLedgerDocument = ({
                 entity={entity}
                 options={documentContext}
                 withKind
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+      {options.showReflections && projection.otherReflections.length > 0 && (
+        <section>
+          <h2>{reasoningAboutTheNetHeading}</h2>
+          <ul>
+            {projection.otherReflections.map((reflection) => (
+              <ReflectionItem
+                key={reflection.address}
+                reflection={reflection}
+                within="other-reflections"
+                options={documentContext}
               />
             ))}
           </ul>
