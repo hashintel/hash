@@ -1,4 +1,4 @@
-import { createContext, type Dispatch, type SetStateAction } from "react";
+import { createContext } from "react";
 
 export type NotificationTone = "error" | "neutral" | "success" | "warning";
 
@@ -18,8 +18,9 @@ export type AddNotificationInput = {
   /** Where the action sits: `singleLine` keeps it beside the message instead of wrapping it below. */
   layout?: "auto" | "singleLine";
   /**
-   * Keeps the notification through a switch of net, which clears the others.
-   * For a notice about the net that opens, added while the last one closes.
+   * Keeps the notification through the next switch of net, which clears the
+   * others. For a notice about the net that opens, added while the last one
+   * closes. It goes when that net closes in turn.
    */
   outlivesNetSwitch?: boolean;
 };
@@ -36,11 +37,19 @@ export const NotificationsContext = createContext<NotificationsContextValue>({
 export type ShownNotification = AddNotificationInput & { id: string };
 
 /**
- * The notifications that outlive a switch of net, which `NotificationsKeeper`
- * holds above the provider. Null without a keeper: the provider then holds
- * every notification itself.
+ * The notifications `NotificationsKeeper` holds above the provider, which a
+ * switch of net remounts. Null without a keeper: the provider then holds its
+ * notifications itself, and none outlives it.
  */
 export const KeptNotificationsContext = createContext<{
+  /** The net that is open. */
+  net: string;
   notifications: ShownNotification[];
-  setNotifications: Dispatch<SetStateAction<ShownNotification[]>>;
+  /**
+   * Shows `notification`, unless one is on screen under its id: it is then
+   * shown after a switch of net that it outlives and the other does not.
+   * `addedIn` is the net that was open where the caller rendered.
+   */
+  add: (notification: ShownNotification, addedIn: string) => void;
+  remove: (id: string) => void;
 } | null>(null);
