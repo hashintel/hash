@@ -10,7 +10,7 @@ import { useAuthenticatedUser } from "../../../../../../../shared/auth-info-cont
 import { RunGlyph } from "../../shared/run-marks";
 import { formatRunTime } from "../../shared/run-times";
 import { PanelSection } from "../../shared/side-panel";
-import { canAnswer, getAnswerText } from "../run-requests";
+import { canAnswer } from "../run-requests";
 
 import type {
   SubmitExternalInputResponseMutation,
@@ -401,7 +401,7 @@ const Said = ({
         ))
       ) : (
         <div className={saidPart}>
-          <span className={saidText}>{getAnswerText(runRequest)}</span>
+          <span className={saidText}>Answer can't be shown</span>
         </div>
       )}
       <span className={note}>{by}</span>
