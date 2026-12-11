@@ -1416,6 +1416,36 @@ describe("AiAssistantContents", () => {
     ).toBeNull();
   });
 
+  test("says it is reconnecting at the end of the transcript, above the composer, while out of date", () => {
+    render(
+      <AiAssistantContents
+        outOfDate
+        messages={[
+          {
+            id: "assistant-1",
+            role: "assistant",
+            parts: [{ type: "text", text: "Last reply" }],
+          },
+        ]}
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+      />,
+    );
+    const status = within(screen.getByTestId("ai-transcript")).getByRole(
+      "status",
+    );
+    expect(status.textContent).toBe(
+      "Reconnecting. Showing the last messages received.",
+    );
+    expect(
+      status.compareDocumentPosition(
+        screen.getByRole("textbox", { name: "Message AI assistant" }),
+      ),
+      "the composer follows the line",
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   describe("posts one notification per failure", () => {
     const reply = (text: string): PetrinautAiMessage => ({
       id: "assistant-1",

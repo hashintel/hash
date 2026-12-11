@@ -46,6 +46,8 @@ export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
     browserCalls?: BridgeViewInputs["calls"];
     /** The failure the source's notice shows, as the panel's latest error. */
     notice?: Error;
+    /** The conversation is reconnecting and shows the last record it had. */
+    outOfDate?: boolean;
   };
 
 /** Writes the initial draft into the composer once, and never reads it back. */
@@ -88,7 +90,7 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
     unconfirmedMessageId: null,
     stopPending: false,
     calls: props.browserCalls ?? noBrowserCalls,
-    outOfDate: false,
+    outOfDate: props.outOfDate ?? false,
     notice: props.notice,
   };
 };
@@ -104,6 +106,7 @@ export const AiAssistantContentsUnderRuntime = ({
   onInteractiveToolSubmit,
   browserCalls,
   notice,
+  outOfDate,
   ...props
 }: ContentsUnderRuntimeProps) => {
   // The source takes its view while this renders, as the panel's bridge does.
@@ -116,7 +119,13 @@ export const AiAssistantContentsUnderRuntime = ({
   // Counts typed sends that reach the source, as the bridge counts this
   // page's sends for the thread.
   const [typedSendCount, setTypedSendCount] = useState(0);
-  const inputs = inputsOf({ ...props, noReply, browserCalls, notice });
+  const inputs = inputsOf({
+    ...props,
+    noReply,
+    browserCalls,
+    notice,
+    outOfDate,
+  });
   const [store] = useState(() =>
     createConversationSourceStore(
       (): BridgeHandlers => ({

@@ -591,6 +591,34 @@ describe("Thread", () => {
     });
   });
 
+  describe("while the conversation is out of date", () => {
+    const reconnecting = "Reconnecting. Showing the last messages received.";
+    const answered = [user("u1", "Go"), assistant("a1", complete)];
+
+    test("says it is reconnecting in one status line at the end, until it is up to date", () => {
+      const { setView, transcript } = mount({
+        ...viewOf(answered),
+        outOfDate: true,
+      });
+      const status = within(transcript()).getByRole("status");
+      expect(status.textContent).toBe(reconnecting);
+      expect(
+        transcript().querySelector('[data-role="assistant"]')
+          ?.nextElementSibling,
+        "the line follows the last message",
+      ).toBe(status);
+
+      setView(viewOf(answered));
+      expect(screen.queryByText(reconnecting)).toBeNull();
+      expect(within(transcript()).queryByRole("status")).toBeNull();
+    });
+
+    test("shows nothing while the conversation is up to date", () => {
+      mount(viewOf(answered));
+      expect(screen.queryByText(reconnecting)).toBeNull();
+    });
+  });
+
   describe("system notes", () => {
     test("draw the note's text without a host piece", () => {
       mount(
@@ -1384,6 +1412,18 @@ describe("Thread", () => {
           ],
           true,
         );
+
+      test("leaves a reader scrolled up where they are when the conversation goes out of date and back", async () => {
+        const { setView, geometry } = await mountScrolledUp(viewOf(answered));
+        geometry.grow(20);
+        setView({ ...viewOf(answered), outOfDate: true });
+        await settle();
+        expect(geometry.scrollTop()).toBe(100);
+        geometry.grow(-20);
+        setView(viewOf(answered));
+        await settle();
+        expect(geometry.scrollTop()).toBe(100);
+      });
 
       test("leaves a reader scrolled up where they are while a reply grows", async () => {
         const { setView, geometry } = await mountScrolledUp(
