@@ -718,6 +718,7 @@ pub(crate) struct PartialMetadata<'heap, A: Allocator> {
     pub entity_type_ids: Required<Value<'heap, A>>,
     pub archived: Required<Value<'heap, A>>,
     pub read_only: Required<Value<'heap, A>>,
+    pub hack_is_draft: Required<Value<'heap, A>>,
     pub provenance: Required<PartialProvenance<'heap, A>>,
     pub confidence: Optional<Value<'heap, A>>,
     pub property_metadata: Required<Value<'heap, A>>,
@@ -728,7 +729,7 @@ impl<'heap, A: Allocator> PartialMetadata<'heap, A> {
     where
         A: Clone,
     {
-        let mut builder: StructBuilder<'heap, A, 8> = StructBuilder::new();
+        let mut builder: StructBuilder<'heap, A, 9> = StructBuilder::new();
 
         self.record_id
             .map(|partial| partial.finish_in(interner, alloc.clone()))
@@ -740,6 +741,8 @@ impl<'heap, A: Allocator> PartialMetadata<'heap, A> {
             .finish_in(&mut builder, sym::entity_type_ids);
         self.archived.finish_in(&mut builder, sym::archived);
         self.read_only.finish_in(&mut builder, sym::read_only);
+        self.hack_is_draft
+            .finish_in(&mut builder, sym::__hack_is_draft);
         self.provenance
             .map(|partial| partial.finish_in(interner, alloc.clone()))
             .finish_in(&mut builder, sym::provenance);
@@ -764,6 +767,7 @@ impl<A: Allocator> Default for PartialMetadata<'_, A> {
             entity_type_ids: Required::Skipped,
             archived: Required::Skipped,
             read_only: Required::Skipped,
+            hack_is_draft: Required::Skipped,
             provenance: Required::Skipped,
             confidence: Optional::Skipped,
             property_metadata: Required::Skipped,
@@ -957,6 +961,10 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
             EntityPath::ReadOnly => {
                 let value: bool = row.try_get(column.index).map_err(row_hydration_error)?;
                 hydrate!(self->metadata->read_only = Value::Integer(Int::from(value)));
+            }
+            EntityPath::HackIsDraft => {
+                let value: bool = row.try_get(column.index).map_err(row_hydration_error)?;
+                hydrate!(self->metadata->hack_is_draft = Value::Integer(Int::from(value)));
             }
             EntityPath::CreatedById => {
                 let value: Uuid = row.try_get(column.index).map_err(row_hydration_error)?;

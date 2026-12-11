@@ -9,6 +9,7 @@ use super::Symbol;
 
 hashql_macros::define_symbols! {
     // [tidy] sort alphabetically start
+    __hack_is_draft,
     access,
     actor,
     actor_group,

@@ -188,6 +188,7 @@ pub(crate) fn eval_entity_path<A: Allocator>(
             db.projections.entity_ids(),
             Column::EntityIds(table::EntityIds::ReadOnly),
         ),
+        EntityPath::HackIsDraft => eval_entity_path(db, EntityPath::DraftId).is_null().not(),
         EntityPath::CreatedById => Expression::column(
             db.projections.entity_ids(),
             Column::EntityIds(table::EntityIds::CreatedById),

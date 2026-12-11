@@ -441,7 +441,7 @@ fn bare_vertex_access_sets_all_paths() {
 
     let entity_paths = paths.as_entity().expect("should be entity variant");
     // Every variant without an ancestor is a top-level path.
-    assert_eq!(entity_paths.len(), 24);
+    assert_eq!(entity_paths.len(), 25);
 }
 
 /// Non-vertex locals are tracked normally in the local bitset.

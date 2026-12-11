@@ -89,6 +89,7 @@ SELECT
     "entity_edition_cache_0_0_2"."entity_type_ids" AS "entity_type_ids",
     "entity_editions_0_0_1"."archived" AS "archived",
     "entity_ids_0_0_3"."read_only" AS "read_only",
+    "entity_temporal_metadata_0_0_0"."draft_id" IS NOT NULL AS "__hack_is_draft",
     "entity_editions_0_0_1"."confidence" AS "confidence",
     "entity_ids_0_0_3"."created_by_id" AS "created_by_id",
     (

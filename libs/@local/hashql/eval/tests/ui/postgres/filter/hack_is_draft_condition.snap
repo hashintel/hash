@@ -1,0 +1,32 @@
+---
+source: libs/@local/hashql/eval/src/postgres/filter/tests.rs
+expression: report.to_string()
+---
+===================================== MIR ======================================
+
+fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
+    let %2: Boolean
+
+    bb0(): {
+        %2 = %1.metadata.__hack_is_draft
+
+        return %2
+    }
+}
+==================== Island (entry: bb0, target: postgres) =====================
+
+(
+    ROW(
+        COALESCE(
+            (
+                (
+                    "entity_temporal_metadata_0_0_0"."draft_id" IS NOT NULL
+                )::bool
+            ),
+            FALSE
+        ),
+        NULL,
+        NULL,
+        NULL
+    )::continuation
+)

@@ -139,7 +139,7 @@ fn bare_vertex_sets_all_bits() {
     assert!(!stmt.contains(EntityPath::WebId));
     assert!(!stmt.contains(EntityPath::DecisionTime));
     // Every variant without an ancestor is a top-level path.
-    assert_eq!(stmt.len(), 24);
+    assert_eq!(stmt.len(), 25);
 }
 
 /// A tuple referencing two vertex projections records both paths at one location.
@@ -406,7 +406,7 @@ fn unresolvable_projection_sets_all_bits() {
         .as_entity()
         .expect("should be an entity path bitset");
     // Unresolvable path → insert_all → every variant without an ancestor
-    assert_eq!(stmt.len(), 24);
+    assert_eq!(stmt.len(), 25);
     assert!(stmt.contains(EntityPath::Properties));
     assert!(stmt.contains(EntityPath::RecordId));
 }
