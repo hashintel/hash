@@ -982,50 +982,22 @@ export const followNameChanges = (
 const { produce: produceUnfrozen } = new Immer({ autoFreeze: false });
 
 /**
- * What naming `entity` as `to` would do to the code of `sdcpn`: how many
- * pieces of code a rename would rewrite, and the code it would leave reading
- * the name the entity has now. `sdcpn` is left as it is. An entity the
- * document does not hold, and one that has the name already, changes
- * nothing.
+ * An ad-hoc scenario kept outside the document, after the document went from
+ * `previous` to `next`, and what following the names did to its code. The
+ * code it has left is listed under an id no entity of the document has.
  */
-export const nameChangeEffects = (
-  sdcpn: SDCPN,
-  entity: CodeNamedEntity,
-  to: string,
-): NameChangeEffects => {
-  let effects: NameChangeEffects = { code: 0, unrewritten: [] };
-  const held = codeNamedEntityIn(sdcpn, entity);
-  if (held === undefined || held.name === to) {
-    return effects;
-  }
-  const namesBefore = readCodeNames(sdcpn);
-  produceUnfrozen(sdcpn, (draft) => {
-    const renamed = codeNamedEntityIn(draft as SDCPN, entity);
-    if (renamed !== undefined) {
-      renamed.name = to;
-      effects = followNameChanges(draft as SDCPN, namesBefore);
-    }
-  });
-  return effects;
-};
-
-/**
- * An ad-hoc scenario kept outside the document, as the one a run is set up
- * with is, after the document went from `previous` to `next`. Its
- * expressions read each renamed place, parameter and token attribute of the
- * root net by the name it has now, and the shared columns of a place are
- * keyed by the attribute names of its token type. The scenario itself when
- * nothing it reads was renamed.
- */
-export const followNameChangesInAdHocScenario = (
+const followAdHocScenario = (
   scenario: AdHocScenarioState,
   previous: SDCPN,
   next: SDCPN,
-): AdHocScenarioState => {
+): { scenario: AdHocScenarioState; effects: NameChangeEffects } => {
   // As much of the root net as an ad-hoc scenario reads, with the scenario
   // as the one scenario of the net.
   const net: SDCPN = {
-    places: next.places,
+    // A visualizer is code of the document, which the scenario does not read.
+    places: next.places.map(
+      ({ visualizerCode: _visualizerCode, ...place }) => place,
+    ),
     transitions: [],
     types: next.types,
     differentialEquations: [],
@@ -1041,9 +1013,71 @@ export const followNameChangesInAdHocScenario = (
     ],
   };
   const namesBefore = readCodeNames(previous);
+  let effects: NameChangeEffects = { code: 0, unrewritten: [] };
   const followed = produceUnfrozen(net, (draft) => {
-    followNameChanges(draft as SDCPN, namesBefore);
+    effects = followNameChanges(draft as SDCPN, namesBefore);
   });
   const state = followed.scenarios?.[0]?.initialState;
-  return state?.type === "adhoc" ? state.content : scenario;
+  return {
+    scenario: state?.type === "adhoc" ? state.content : scenario,
+    effects,
+  };
 };
+
+/**
+ * What naming `entity` as `to` would do to the code of `sdcpn`: how many
+ * pieces of code a rename would rewrite, and the code it would leave reading
+ * the name the entity has now. `sdcpn` is left as it is. An entity the
+ * document does not hold, and one that has the name already, changes
+ * nothing.
+ *
+ * `adHocScenario` is a scenario kept outside the document, as the one a run
+ * is set up with is. Its expressions follow a rename too, so they are
+ * counted with the code of the document.
+ */
+export const nameChangeEffects = (
+  sdcpn: SDCPN,
+  entity: CodeNamedEntity,
+  to: string,
+  adHocScenario: AdHocScenarioState | null = null,
+): NameChangeEffects => {
+  let effects: NameChangeEffects = { code: 0, unrewritten: [] };
+  const held = codeNamedEntityIn(sdcpn, entity);
+  if (held === undefined || held.name === to) {
+    return effects;
+  }
+  const namesBefore = readCodeNames(sdcpn);
+  const renamedDocument = produceUnfrozen(sdcpn, (draft) => {
+    const renamed = codeNamedEntityIn(draft as SDCPN, entity);
+    if (renamed !== undefined) {
+      renamed.name = to;
+      effects = followNameChanges(draft as SDCPN, namesBefore);
+    }
+  });
+  if (adHocScenario === null) {
+    return effects;
+  }
+  const inScenario = followAdHocScenario(
+    adHocScenario,
+    sdcpn,
+    renamedDocument,
+  ).effects;
+  return {
+    code: effects.code + inScenario.code,
+    unrewritten: [...effects.unrewritten, ...inScenario.unrewritten],
+  };
+};
+
+/**
+ * An ad-hoc scenario kept outside the document, as the one a run is set up
+ * with is, after the document went from `previous` to `next`. Its
+ * expressions read each renamed place, parameter and token attribute of the
+ * root net by the name it has now, and the shared columns of a place are
+ * keyed by the attribute names of its token type. The scenario itself when
+ * nothing it reads was renamed.
+ */
+export const followNameChangesInAdHocScenario = (
+  scenario: AdHocScenarioState,
+  previous: SDCPN,
+  next: SDCPN,
+): AdHocScenarioState => followAdHocScenario(scenario, previous, next).scenario;

@@ -4,7 +4,11 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 
-import { toPetrinautId, type SDCPN } from "@hashintel/petrinaut-core";
+import {
+  toPetrinautId,
+  type AdHocScenarioState,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
 
 import { createWrapper, emptySdcpn } from "./editor-test-harness";
 import { useNameChangeEffects } from "./use-name-change-effects";
@@ -52,8 +56,8 @@ const sdcpn: SDCPN = {
 };
 
 /** The hook over `sdcpn`, with the root net open. */
-const renderEffects = () => {
-  const { Wrapper } = createWrapper({ sdcpn });
+const renderEffects = (adHocScenario: AdHocScenarioState | null = null) => {
+  const { Wrapper } = createWrapper({ sdcpn, adHocScenario });
   const { result } = renderHook(useNameChangeEffects, { wrapper: Wrapper });
   return result.current;
 };
@@ -84,6 +88,31 @@ describe("useNameChangeEffects", () => {
         "rate",
       ),
     ).toEqual({ code: 1, unrewritten: [] });
+  });
+
+  test("counts the expressions of the inline scenario a run is set up with", () => {
+    const adHocScenario: AdHocScenarioState = {
+      variables: [],
+      netParameters: [
+        {
+          parameterId: toPetrinautId("parameter-rate"),
+          expression: "parameters.service_rate * 2",
+          optimize: null,
+        },
+      ],
+      places: {},
+    };
+    // The lambda of `Serve`, and the value the run gives the parameter.
+    expect(
+      renderEffects(adHocScenario)(
+        {
+          kind: "parameter",
+          id: toPetrinautId("parameter-rate"),
+          name: "service_rate",
+        },
+        "rate",
+      ),
+    ).toEqual({ code: 2, unrewritten: [] });
   });
 
   test("has nothing to say of the name the entity has", () => {
