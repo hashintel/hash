@@ -19,9 +19,10 @@ import type {
 
 /**
  * Each UUID in a model request is shown to the model as `@` plus its first six
- * characters, and each such alias the model writes in a tool call's arguments
- * is read back as the UUID. The table is built from one request alone and
- * expands that request's response, so nothing outside the request is needed.
+ * characters, and each such alias the model writes in its text or a tool
+ * call's arguments is read back as the UUID. The table is built from one
+ * request alone and expands that request's response, so nothing outside the
+ * request is needed.
  */
 export type AliasTable = {
   readonly short: ReadonlyMap<string, string>;
@@ -152,24 +153,32 @@ export const shortenContext = (
 const expandToolCall = (call: ToolCall, table: AliasTable): ToolCall =>
   mapPart(call, (text) => expandText(text, table));
 
-/** Expands aliases in tool-call arguments only; the model's text and thinking stay as written. */
+/** Expands aliases in text and tool-call arguments; thinking stays as written. */
 export const expandAssistantMessage = (
   message: AssistantMessage,
   table: AliasTable,
 ): AssistantMessage => ({
   ...message,
   content: message.content.map((part) =>
-    part.type === "toolCall" ? expandToolCall(part, table) : part,
+    mapPart(part, (text) => expandText(text, table)),
   ),
 });
 
+/** The tail of streamed text that the next characters could still make an alias. */
+const openAliasTail = /@[0-9a-fA-F]{0,6}$/;
+
 /**
+ * Text deltas carry expanded text: each text block holds back a tail that could
+ * still become an alias until a later delta or the block's end settles it.
  * Tool-call deltas pass through as the model wrote them; each completed call
  * and the final message carry full UUIDs before anything records or runs them.
+ * `partial` on text events stays as the provider built it: it is transient,
+ * and the final message replaces it.
  */
 class ExpandedStream extends AssistantMessageEventStream {
   readonly #upstream;
   readonly #table;
+  readonly #held = new Map<number, string>();
 
   constructor(upstream: AssistantMessageEventStream, table: AliasTable) {
     super();
@@ -177,21 +186,52 @@ class ExpandedStream extends AssistantMessageEventStream {
     this.#table = table;
   }
 
-  #expand(event: AssistantMessageEvent): AssistantMessageEvent {
+  *#expand(event: AssistantMessageEvent): Generator<AssistantMessageEvent> {
     const expand = (message: AssistantMessage) =>
       expandAssistantMessage(message, this.#table);
+    if (event.type === "text_delta") {
+      const text = (this.#held.get(event.contentIndex) ?? "") + event.delta;
+      const cut = openAliasTail.exec(text)?.index ?? text.length;
+      this.#held.set(event.contentIndex, text.slice(cut));
+      const delta = expandText(text.slice(0, cut), this.#table);
+      if (delta) yield { ...event, delta };
+      return;
+    }
+    if (event.type === "text_end") {
+      yield* this.#release(event.contentIndex, event.partial);
+      yield { ...event, content: expandText(event.content, this.#table) };
+      return;
+    }
     if (event.type === "toolcall_end") {
       const toolCall = expandToolCall(event.toolCall, this.#table);
-      return { ...event, toolCall, partial: expand(event.partial) };
+      yield { ...event, toolCall, partial: expand(event.partial) };
+      return;
     }
-    if (event.type === "done")
-      return { ...event, message: expand(event.message) };
-    if (event.type === "error") return { ...event, error: expand(event.error) };
-    return event;
+    if (event.type === "done" || event.type === "error") {
+      const message = expand(
+        event.type === "done" ? event.message : event.error,
+      );
+      for (const contentIndex of this.#held.keys())
+        yield* this.#release(contentIndex, message);
+      yield event.type === "done"
+        ? { ...event, message }
+        : { ...event, error: message };
+      return;
+    }
+    yield event;
+  }
+
+  *#release(contentIndex: number, partial: AssistantMessage) {
+    const held = this.#held.get(contentIndex);
+    this.#held.delete(contentIndex);
+    if (held) {
+      const delta = expandText(held, this.#table);
+      yield { type: "text_delta", contentIndex, delta, partial } as const;
+    }
   }
 
   override async *[Symbol.asyncIterator]() {
-    for await (const event of this.#upstream) yield this.#expand(event);
+    for await (const event of this.#upstream) yield* this.#expand(event);
   }
 
   override async result() {

@@ -5,10 +5,12 @@ import {
   fauxThinking,
   fauxToolCall,
   normalizeContext,
+  type AssistantMessage,
   type AssistantMessageEvent,
   type Message,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
+import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import { expect, test } from "vitest";
 
 import { withBufferedToolAdmission } from "./provider-admission";
@@ -254,7 +256,7 @@ test.each(["stream", "streamSimple"] as const)(
     );
     expect(result.content[0]).toEqual({
       type: "text",
-      text: "Connecting @a3f91c.",
+      text: `Connecting ${place}.`,
     });
 
     const deltas = events
@@ -296,4 +298,162 @@ test("an expanded browser call passes buffered admission", async () => {
   expect(end?.type === "toolcall_end" && end.toolCall.arguments).toEqual(
     expandedArguments,
   );
+});
+
+const textContext = () =>
+  transcript([{ role: "user", content: `Describe ${place}.`, timestamp: 1 }]);
+
+/** A provider that answers with the given text deltas, after a thinking block that cites an alias. */
+const scripted = (deltas: string[], textEnd: boolean) => {
+  const faux = fauxProvider({ provider: "anthropic" });
+  const text = deltas.join("");
+  const message = fauxAssistantMessage([
+    fauxThinking("Thinking about @a3f91c."),
+    fauxText(text),
+  ]);
+  const stream = new AssistantMessageEventStream();
+  const partial = message;
+  stream.push({ type: "start", partial });
+  stream.push({ type: "thinking_start", contentIndex: 0, partial });
+  for (const delta of ["Thinking about @a3", "f91c."])
+    stream.push({ type: "thinking_delta", contentIndex: 0, delta, partial });
+  stream.push({
+    type: "thinking_end",
+    contentIndex: 0,
+    content: "Thinking about @a3f91c.",
+    partial,
+  });
+  stream.push({ type: "text_start", contentIndex: 1, partial });
+  for (const delta of deltas)
+    stream.push({ type: "text_delta", contentIndex: 1, delta, partial });
+  if (textEnd)
+    stream.push({ type: "text_end", contentIndex: 1, content: text, partial });
+  stream.push({ type: "done", reason: "stop", message });
+  stream.end();
+  const provider = withShortIds({
+    ...faux.provider,
+    streamSimple: () => stream,
+  });
+  return { provider, model: faux.provider.getModels()[0]! };
+};
+
+const readText = async (deltas: string[], textEnd = true) => {
+  const { provider, model } = scripted(deltas, textEnd);
+  const stream = provider.streamSimple(model, textContext());
+  const events: AssistantMessageEvent[] = [];
+  for await (const event of stream) events.push(event);
+  const textOf = (message: AssistantMessage | undefined) =>
+    message?.content.find((part) => part.type === "text")?.text;
+  const end = events.find((event) => event.type === "text_end");
+  const done = events.find((event) => event.type === "done");
+  return {
+    events,
+    joined: events
+      .flatMap((event) => (event.type === "text_delta" ? [event.delta] : []))
+      .join(""),
+    end: end?.type === "text_end" ? end.content : undefined,
+    done: textOf(done?.type === "done" ? done.message : undefined),
+    result: textOf(await stream.result()),
+  };
+};
+
+test("an alias split across deltas at any point streams as its UUID, agreeing with text_end, done and result()", async () => {
+  const text = "Place @a3f91c is first.";
+  const expanded = `Place ${place} is first.`;
+  const splits: string[][] = [];
+  for (let first = 0; first <= text.length; first += 1) {
+    for (let second = first; second <= text.length; second += 1) {
+      splits.push([
+        text.slice(0, first),
+        text.slice(first, second),
+        text.slice(second),
+      ]);
+    }
+  }
+  for (const read of await Promise.all(
+    splits.map((split) => readText(split)),
+  )) {
+    expect(read.joined).toBe(expanded);
+    expect([read.end, read.done, read.result]).toEqual([
+      expanded,
+      expanded,
+      expanded,
+    ]);
+    expect(
+      read.events.some(
+        (event) => event.type === "text_delta" && event.delta === "",
+      ),
+    ).toBe(false);
+  }
+});
+
+test("an alias at the very end of the text is expanded when the block ends", async () => {
+  const read = await readText("Rename @a3f91c".split(""));
+  expect(read.joined).toBe(`Rename ${place}`);
+  expect(read.end).toBe(`Rename ${place}`);
+});
+
+test("a text block the stream ends without closing releases its held alias before done", async () => {
+  const read = await readText(["Stopped at @a3f9", "1c"], false);
+  expect(read.joined).toBe(`Stopped at ${place}`);
+  expect(read.done).toBe(`Stopped at ${place}`);
+});
+
+test("longer, unknown and email-like tokens stream as written, nothing lost or reordered", async () => {
+  const text = "Keep @a3f91c7, @b0b0b0 and x@decade.com; then @a3f9 and @";
+  const reads = await Promise.all(
+    [text.split(""), [text]].map((deltas) => readText(deltas)),
+  );
+  for (const read of reads) {
+    expect([read.joined, read.end, read.done, read.result]).toEqual([
+      text,
+      text,
+      text,
+      text,
+    ]);
+  }
+});
+
+test("thinking deltas and thinking parts pass through unchanged", async () => {
+  const read = await readText(["Done."]);
+  const thinking = read.events
+    .flatMap((event) => (event.type === "thinking_delta" ? [event.delta] : []))
+    .join("");
+  expect(thinking).toBe("Thinking about @a3f91c.");
+  const end = read.events.find((event) => event.type === "thinking_end");
+  expect(end?.type === "thinking_end" && end.content).toBe(
+    "Thinking about @a3f91c.",
+  );
+  const done = read.events.find((event) => event.type === "done");
+  expect(done?.type === "done" && done.message.content[0]).toEqual({
+    type: "thinking",
+    thinking: "Thinking about @a3f91c.",
+  });
+});
+
+const textResponse = (text: string) => {
+  const faux = fauxProvider({
+    provider: "anthropic",
+    tokenSize: { min: 1, max: 1 },
+  });
+  faux.setResponses([fauxAssistantMessage([fauxText(text)])]);
+  const model = faux.provider.getModels()[0]!;
+  return withShortIds(faux.provider).streamSimple(model, textContext());
+};
+
+test("a compaction summary read through result() alone holds the UUID", async () => {
+  const result = await textResponse("Summary: @a3f91c was renamed.").result();
+  expect(result.content).toEqual([
+    { type: "text", text: `Summary: ${place} was renamed.` },
+  ]);
+});
+
+test("a task child's reply recorded from its text deltas holds the UUID and no alias", async () => {
+  const stream = textResponse("The place @a3f91c now feeds @a3f91c.");
+  const deltas: string[] = [];
+  for await (const event of stream)
+    if (event.type === "text_delta") deltas.push(event.delta);
+  expect(deltas.length).toBeGreaterThan(2);
+  expect(deltas.join("")).toBe(`The place ${place} now feeds ${place}.`);
+  expect(deltas.join("")).not.toContain("@a3f91c");
 });

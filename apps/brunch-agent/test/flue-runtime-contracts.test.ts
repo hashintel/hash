@@ -36,6 +36,7 @@ import {
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { createOfferAnswersTool } from "../src/agents/shared/offer-answers.ts";
+import { withShortIds } from "../src/server/short-ids.ts";
 import { createBrunchContextProjection } from "../src/shared/context-projection.ts";
 import { browserResultEnvelope } from "../src/shared/conversation/browser-tool-executor.ts";
 import { createDraftExperimentTool } from "../src/shared/petrinaut-tools/draft-experiment.ts";
@@ -369,6 +370,32 @@ function ResourceContractAgent() {
 }
 ResourceContractAgent.agentName = "resource-contract";
 
+// --- Short ids through compaction -------------------------------------------
+
+const place = "a3f91c2e-6b1d-4c3a-9e2f-0d7b8a6c5e41";
+const shortFaux = fauxProvider({
+  provider: "faux-short",
+  models: [{ id: "faux-small", contextWindow: 1_000 }],
+});
+const shortIdProvider = withShortIds(shortFaux.provider);
+/** Each request as Flue built it, before its UUIDs were shortened. */
+const unshortened: TranscriptContext[] = [];
+function ShortIdCompactionAgent() {
+  useModel("faux-short/faux-small", {
+    compaction: { reserveTokens: 1, keepRecentTokens: 1 },
+  });
+  useTool(
+    defineTool({
+      name: "readPlace",
+      description: "Read the place.",
+      input: emptyObject,
+      run: () => ({ output: `${place} ${"holds tokens. ".repeat(400)}` }),
+    }),
+  );
+  return "Short-id compaction agent.";
+}
+ShortIdCompactionAgent.agentName = "short-id-compaction";
+
 let stopRuntime: () => Promise<void> = async () => {};
 beforeAll(async () => {
   const flue = await start({
@@ -377,8 +404,18 @@ beforeAll(async () => {
       ProjectionContractAgent,
       JoinContractAgent,
       ResourceContractAgent,
+      ShortIdCompactionAgent,
     ],
-    providers: [faux.provider],
+    providers: [
+      faux.provider,
+      {
+        ...shortIdProvider,
+        streamSimple: (model, context, options) => {
+          unshortened.push(structuredClone(context));
+          return shortIdProvider.streamSimple(model, context, options);
+        },
+      },
+    ],
   });
   stopRuntime = () => flue.stop();
 });
@@ -849,4 +886,29 @@ describe("model-only context projection", () => {
     expect(JSON.stringify(recorded?.output)).toContain("private-binding");
     expect(JSON.stringify(recorded?.output)).toContain("queue-readback");
   });
+});
+
+test("a compaction summary that cites an alias is stored with the UUID and shown with the alias again", async () => {
+  const seen: { context: TranscriptContext; summary: boolean }[] = [];
+  shortFaux.setResponses([
+    () => call("read-place", "readPlace", {}),
+    ...Array.from({ length: 6 }, () => (context: TranscriptContext) => {
+      const summary = getCurrentTools(context.messages).length === 0;
+      seen.push({ context, summary });
+      return fauxAssistantMessage(
+        summary ? "Summary: renamed @a3f91c." : "Done.",
+      );
+    }),
+  ]);
+  const { speak } = conversation(ShortIdCompactionAgent);
+  await speak("Read the place.");
+  expect(seen.some(({ summary }) => summary)).toBe(true);
+  await speak("Again.");
+
+  const stored = JSON.stringify(unshortened.at(-1)?.messages);
+  expect(stored).toContain(`Summary: renamed ${place}.`);
+  expect(stored).not.toContain("@a3f91c");
+  const shown = JSON.stringify(seen.at(-1)?.context.messages);
+  expect(shown).toContain("Summary: renamed @a3f91c.");
+  expect(shown).not.toContain(place);
 });
