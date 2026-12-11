@@ -527,6 +527,7 @@ __metadata:
     "@local/hash-graph-sdk": "workspace:*"
     "@local/hash-graph-store": "workspace:*"
     "@local/hash-isomorphic-utils": "workspace:*"
+    "@local/hashql": "workspace:*"
     "@local/internal-api-client": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@mailchimp/mailchimp_marketing": "npm:3.0.80"
@@ -9452,7 +9453,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@local/hashql@workspace:libs/@local/hashql/sdk/typescript":
+"@local/hashql@workspace:*, @local/hashql@workspace:libs/@local/hashql/sdk/typescript":
   version: 0.0.0-use.local
   resolution: "@local/hashql@workspace:libs/@local/hashql/sdk/typescript"
   dependencies:
