@@ -100,7 +100,9 @@ export const EditorMenu = ({
 
     // What reading the file did to names that did not follow the rule of
     // their kind. A host that opens the net in a new document remounts the
-    // notifications, so these are kept through the switch.
+    // notifications, so these are kept through the switch. They go when
+    // that net closes. Where the host opens no document, no switch follows,
+    // and they last through the next one.
     const changedNames = changedNamesMessage(nameChanges);
     if (changedNames !== null) {
       addNotification({
