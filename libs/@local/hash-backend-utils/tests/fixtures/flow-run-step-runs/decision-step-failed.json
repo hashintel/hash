@@ -1,0 +1,62 @@
+{
+  "stepRuns": [
+    {
+      "stepId": "ask",
+      "stepType": "askAPersonAction",
+      "startedAt": "2026-12-11T16:17:48.698Z",
+      "scheduledAt": "2026-12-11T16:17:45.636Z",
+      "closedAt": "2026-12-11T16:17:48.704Z",
+      "inputs": [
+        {
+          "inputName": "question",
+          "payload": {
+            "kind": "Text",
+            "value": "Go ahead?"
+          }
+        }
+      ],
+      "logs": [
+        {
+          "type": "ActivityFailed",
+          "stepId": "ask",
+          "recordedAt": "2026-12-11T16:17:48.704Z",
+          "retrying": false,
+          "message": "Failure on attempt 3"
+        }
+      ],
+      "status": "FAILED",
+      "attempt": 3,
+      "gaveUpReason": "attemptsExhausted",
+      "lastFailure": {
+        "message": "Failure on attempt 3"
+      }
+    }
+  ],
+  "inputRequests": [
+    {
+      "requestId": "ask",
+      "stepId": "ask",
+      "type": "decision",
+      "data": {
+        "question": "Go ahead?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "assignees": ["00000000-0000-4000-8000-0000000000a1"],
+      "expiresAt": "2026-12-11T16:19:45.653Z",
+      "raisedAt": "2026-12-11T16:17:45.655Z",
+      "closed": {
+        "reason": "stepFailed",
+        "closedAt": "2026-12-11T16:17:48.705Z"
+      }
+    }
+  ]
+}
