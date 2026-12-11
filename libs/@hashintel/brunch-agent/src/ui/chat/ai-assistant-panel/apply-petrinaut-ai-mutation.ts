@@ -5,10 +5,7 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import {
-  type NetElement,
-  netElementLookupOf,
-} from "../../../petrinaut/net-element-lookup";
+import { netElementLookupOf } from "../../../petrinaut/net-element-lookup";
 import {
   type AiToolCall,
   type AiToolOutput,
@@ -28,51 +25,6 @@ type PetrinautAiMutationCall = Extract<
   AiToolCall,
   { toolName: PetrinautAiMutationToolName }
 >;
-
-/** The element's name, when the document gives it one. */
-const nameOf = (
-  definition: SDCPN,
-  { kind, id }: NetElement,
-): string | undefined => {
-  const nets = [definition, ...(definition.components ?? [])];
-  const named: { id: string; name: string }[] = (() => {
-    switch (kind) {
-      case "place":
-        return nets.flatMap(({ places }) => places);
-      case "transition":
-        return nets.flatMap(({ transitions }) => transitions);
-      case "type":
-        return nets.flatMap(({ types }) => types);
-      case "typeElement":
-        return nets.flatMap(({ types }) =>
-          types.flatMap(({ elements }) =>
-            elements.map(({ elementId, name }) => ({ id: elementId, name })),
-          ),
-        );
-      case "differentialEquation":
-        return nets.flatMap(
-          ({ differentialEquations }) => differentialEquations,
-        );
-      case "parameter":
-        return nets.flatMap(({ parameters }) => parameters);
-      case "componentInstance":
-        return nets.flatMap(
-          ({ componentInstances }) => componentInstances ?? [],
-        );
-      case "fusion":
-        return nets.flatMap(({ fusions }) => fusions ?? []);
-      case "scenario":
-        return definition.scenarios ?? [];
-      case "metric":
-        return definition.metrics ?? [];
-      case "component":
-        return definition.components ?? [];
-      case "arc":
-        return [];
-    }
-  })();
-  return named.find((element) => element.id === id)?.name;
-};
 
 /**
  * Why a create may not take the ID it was given: the elements of the net that
@@ -96,11 +48,12 @@ const duplicateIdReason = (
   if (holders.length === 0) {
     return undefined;
   }
-  const described = holders.map((holder) => {
-    const name = nameOf(definition, holder);
-    return name === undefined
-      ? `the ${holder.kind}`
-      : `the ${holder.kind} "${name}"`;
+  const described = holders.map(({ kind }) => {
+    const words = kind.replace(
+      /[A-Z]/g,
+      (letter) => ` ${letter.toLowerCase()}`,
+    );
+    return `${/^[aeiou]/.test(words) ? "an" : "a"} ${words}`;
   });
   return `Not added: the ID "${id}" already belongs to ${described.join(" and ")}. Give the new element a different ID.`;
 };

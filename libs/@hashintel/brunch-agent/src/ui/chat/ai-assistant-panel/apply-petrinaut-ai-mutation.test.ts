@@ -461,7 +461,7 @@ describe("a create whose ID the net already holds", () => {
     ).toEqual({
       applied: false,
       reason:
-        'Not added: the ID "crew" already belongs to the place "Crew". Give the new element a different ID.',
+        'Not added: the ID "crew" already belongs to a place. Give the new element a different ID.',
     });
     expect(instance.definition.get()).toBe(before);
 
@@ -487,7 +487,7 @@ describe("a create whose ID the net already holds", () => {
     ).toEqual({
       applied: false,
       reason:
-        'Not added: the ID "start" already belongs to the transition "Start". Give the new element a different ID.',
+        'Not added: the ID "start" already belongs to a transition. Give the new element a different ID.',
     });
     expect(instance.definition.get().parameters).toEqual([]);
 
@@ -513,7 +513,7 @@ describe("a create whose ID the net already holds", () => {
     ).toEqual({
       applied: false,
       reason:
-        'Not added: the ID "queue" already belongs to the place "Queue". Give the new element a different ID.',
+        'Not added: the ID "queue" already belongs to a place. Give the new element a different ID.',
     });
     expect(instance.definition.get().places).toHaveLength(2);
 
