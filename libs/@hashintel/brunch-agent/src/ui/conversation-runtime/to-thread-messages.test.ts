@@ -345,6 +345,224 @@ describe("tool calls", () => {
   });
 });
 
+describe("approvals", () => {
+  const partWith = (
+    message: ConversationAssistantMessage,
+    calls: ConversationView["calls"] = {},
+  ) => only(viewOf([message], calls));
+
+  describe("the part's own approval, as upstream's adapter takes it", () => {
+    test("approval-requested is pending and makes its message require action", () => {
+      const message = partWith(
+        assistant({ type: "running" }, [
+          { ...toolPart, state: "approval-requested", approval: { id: "ap1" } },
+        ]),
+      );
+      expect(message.status).toEqual({
+        type: "requires-action",
+        reason: "tool-calls",
+      });
+      expect(message.content[0]).toEqual({
+        type: "tool-call",
+        toolCallId: "t1",
+        toolName: "setNetTitle",
+        args: { title: "Net" },
+        approval: { id: "ap1" },
+      });
+    });
+
+    test.each([true, false])(
+      "approval-responded with approved %s is settled with its decision and reason",
+      (approved) => {
+        const message = partWith(
+          assistant({ type: "running" }, [
+            {
+              ...toolPart,
+              state: "approval-responded",
+              approval: { id: "ap1", approved, reason: "because" },
+            },
+          ]),
+        );
+        expect(message.status).toEqual({ type: "running" });
+        expect(message.content[0]).toEqual({
+          type: "tool-call",
+          toolCallId: "t1",
+          toolName: "setNetTitle",
+          args: { title: "Net" },
+          approval: { id: "ap1", approved, reason: "because" },
+        });
+      },
+    );
+
+    test("output-available keeps the approval it carries", () => {
+      const { content } = partWith(
+        assistant({ type: "complete" }, [
+          {
+            ...toolPart,
+            state: "output-available",
+            output: { applied: false, reason: "declined" },
+            approval: { id: "ap1", approved: true },
+          },
+        ]),
+      );
+      expect(content[0]).toMatchObject({
+        result: { applied: false, reason: "declined" },
+        approval: { id: "ap1", approved: true },
+      });
+      expect(content[0]).not.toHaveProperty("isError");
+    });
+
+    test("output-error keeps the approval it carries", () => {
+      const { content } = partWith(
+        assistant({ type: "complete" }, [
+          {
+            ...toolPart,
+            state: "output-error",
+            errorText: "boom",
+            approval: { id: "ap1", approved: true },
+          },
+        ]),
+      );
+      expect(content[0]).toMatchObject({
+        result: "boom",
+        isError: true,
+        approval: { id: "ap1", approved: true },
+      });
+    });
+
+    test("output-denied is an error whose result is the reason, with the settled refusal", () => {
+      const { content } = partWith(
+        assistant({ type: "complete" }, [
+          {
+            ...toolPart,
+            state: "output-denied",
+            approval: { id: "ap1", approved: false, reason: "Not now" },
+          },
+        ]),
+      );
+      expect(content[0]).toEqual({
+        type: "tool-call",
+        toolCallId: "t1",
+        toolName: "setNetTitle",
+        args: { title: "Net" },
+        result: "Not now",
+        isError: true,
+        approval: { id: "ap1", approved: false, reason: "Not now" },
+      });
+    });
+
+    test("a denied call differs from a waiting one in result, isError and approved", () => {
+      const [denied, waiting] = partWith(
+        assistant({ type: "running" }, [
+          {
+            ...toolPart,
+            state: "output-denied",
+            approval: { id: "ap1", approved: false },
+          },
+          {
+            ...toolPart,
+            toolCallId: "t2",
+            state: "approval-requested",
+            approval: { id: "ap2" },
+          },
+        ]),
+      ).content;
+      expect(denied).toMatchObject({
+        result: "Tool approval denied",
+        isError: true,
+        approval: { approved: false },
+      });
+      expect(waiting).not.toHaveProperty("result");
+      expect(waiting).not.toHaveProperty("isError");
+      expect(waiting).toHaveProperty("approval", { id: "ap2" });
+    });
+
+    test("the part's own approval wins over its call's entry", () => {
+      const message = partWith(
+        assistant({ type: "running" }, [
+          {
+            ...toolPart,
+            state: "approval-responded",
+            approval: { id: "ap1", approved: true },
+          },
+        ]),
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      );
+      expect(message.status).toEqual({ type: "running" });
+      expect(message.content[0]).toHaveProperty("approval", {
+        id: "ap1",
+        approved: true,
+      });
+    });
+  });
+
+  describe("a browser call's approval, from its entry", () => {
+    test("an entry awaiting consent gives a pending approval with its options", () => {
+      const message = partWith(assistant({ type: "running" }, [toolPart]), {
+        t1: {
+          status: "awaiting-consent",
+          approval: { options: ["allow-once", "reject-once"] },
+        },
+      });
+      expect(message.status).toEqual({
+        type: "requires-action",
+        reason: "tool-calls",
+      });
+      expect(message.content[0]).toHaveProperty("approval", {
+        id: "t1",
+        options: [
+          { id: "allow-once", kind: "allow-once" },
+          { id: "reject-once", kind: "reject-once" },
+        ],
+      });
+    });
+
+    test.each([true, false])(
+      "an entry that says approved %s gives a settled approval",
+      (approved) => {
+        const message = partWith(
+          assistant({ type: "complete" }, [
+            {
+              ...toolPart,
+              state: "output-available",
+              output: { applied: false, reason: "declined" },
+            },
+          ]),
+          { t1: { status: "done", approved } },
+        );
+        expect(message.status).toEqual({ type: "complete", reason: "stop" });
+        expect(message.content[0]).toHaveProperty("approval", {
+          id: "t1",
+          approved,
+        });
+      },
+    );
+
+    test("an allowed call still running is settled and its message runs", () => {
+      const message = partWith(assistant({ type: "running" }, [toolPart]), {
+        t1: { status: "running", approved: true },
+      });
+      expect(message.status).toEqual({ type: "running" });
+      expect(message.content[0]).toHaveProperty("approval", {
+        id: "t1",
+        approved: true,
+      });
+    });
+
+    test("an entry that does not say how the person answered gives none", () => {
+      const message = partWith(assistant({ type: "running" }, [toolPart]), {
+        t1: { status: "running" },
+      });
+      expect(message.content[0]).not.toHaveProperty("approval");
+    });
+  });
+});
+
 describe("caching", () => {
   test("reuses a message until it or its calls change", () => {
     const message = assistant({ type: "running" }, [toolPart]);
