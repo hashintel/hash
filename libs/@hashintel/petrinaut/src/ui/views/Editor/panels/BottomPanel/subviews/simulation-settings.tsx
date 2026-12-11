@@ -46,7 +46,7 @@ import type { AdHocScenarioState } from "@hashintel/petrinaut-core";
 const rootStyle = css({
   "--form-heading-case": "uppercase",
   "--form-heading-size": "10px",
-  "--form-heading-spacing": "{letterSpacings.uppercase}",
+  "--form-heading-spacing": "{letterSpacings.smallCaps}",
   display: "flex",
   flexDirection: "column",
   height: "full",
@@ -85,7 +85,7 @@ const scenarioLabelStyle = css({
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   flexShrink: 0,
 });
 

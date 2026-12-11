@@ -107,7 +107,7 @@ const groupLabelStyles = css({
   textStyle: "xxs",
   fontWeight: "medium",
   textTransform: "uppercase",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   color: "fg.subtle",
 });
 

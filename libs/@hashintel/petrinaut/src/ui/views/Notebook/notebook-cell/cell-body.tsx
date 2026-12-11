@@ -45,7 +45,7 @@ const sectionLabelStyle = css({
   fontWeight: "semibold",
   color: "neutral.fg.subtle",
   textTransform: "uppercase",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   marginTop: "1",
 });
 

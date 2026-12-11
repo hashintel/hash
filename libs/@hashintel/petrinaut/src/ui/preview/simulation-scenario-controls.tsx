@@ -45,7 +45,7 @@ const scenarioLabelStyle = css({
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   flexShrink: "0",
 });
 
@@ -68,7 +68,7 @@ const sectionTitleStyle = css({
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
 });
 
 const scrollWrapperStyle = css({

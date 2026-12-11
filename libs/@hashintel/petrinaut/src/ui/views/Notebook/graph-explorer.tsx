@@ -69,7 +69,7 @@ const titleStyle = css({
   textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  letterSpacing: "uppercase",
+  letterSpacing: "smallCaps",
   color: "neutral.fg.subtle",
 });
 
