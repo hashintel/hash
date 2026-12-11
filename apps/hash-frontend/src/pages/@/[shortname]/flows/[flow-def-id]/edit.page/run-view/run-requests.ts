@@ -119,12 +119,6 @@ export const getRunRequests = (events: FlowRunEvent[]): RunRequest[] => {
   });
 };
 
-/** What the request asks, on one line. */
-export const getQuestionText = ({ request }: RunRequest) =>
-  request.type === "decision"
-    ? request.data.question
-    : request.data.questions.join(" ");
-
 /** What its answer said, on one line: the choice's label, or the answers to its questions. `null` if it has none. */
 export const getAnswerText = ({ request, answer }: RunRequest) => {
   if (!answer) {

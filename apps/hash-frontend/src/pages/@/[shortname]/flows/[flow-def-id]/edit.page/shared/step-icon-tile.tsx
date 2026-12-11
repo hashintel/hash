@@ -29,6 +29,7 @@ const tileSizes = {
   stack: css({ width: "4", height: "4", borderRadius: "sm" }),
   row: css({ width: "5", height: "5", borderRadius: "sm" }),
   large: css({ width: "6", height: "6", borderRadius: "sm" }),
+  list: css({ width: "8", height: "8", borderRadius: "md" }),
   header: css({ width: "10", height: "10", borderRadius: "lg" }),
 };
 const iconSizes = {
@@ -36,13 +37,14 @@ const iconSizes = {
   stack: "xxs",
   row: "xs",
   large: "xs",
+  list: "sm",
   header: "sm",
 } as const;
 
 /**
  * A rounded square in the step's hue: small in the Steps and Add tabs, stack and row in "Used in" at rest and open,
- * large on canvas cards, and the panel header's 40px tile. Figma's icons are 10px, 14px and 20px, which `Icon` has no
- * sizes for, so the nearest smaller ones are used.
+ * large on canvas cards, list in a run's list of requests, and the panel header's 40px tile. Figma's icons are 10px,
+ * 14px and 20px, which `Icon` has no sizes for, so the nearest smaller ones are used.
  */
 export const StepIconTile = ({
   icon,
