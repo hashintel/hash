@@ -2681,6 +2681,8 @@ export const usePanelConversation = ({
   const latestError = streamError ?? error;
   // The one error the view's notice and the panel both show, minus a dismissed one.
   const shownError = latestError === dismissedNotice ? undefined : latestError;
+  // Rebuilt on every render from the controller's whole state, then kept
+  // identical by comparison below rather than memoised on a dependency list.
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
   const candidateView = conversationViewOf({
     messages: displayMessages,
@@ -2749,6 +2751,7 @@ export const usePanelConversation = ({
       candidateView,
     ),
   );
+  // The published view changes only when something it shows changed.
   const view = sourceStore.update(candidateView);
   useLayoutEffect(() => {
     sourceStore.publish();
