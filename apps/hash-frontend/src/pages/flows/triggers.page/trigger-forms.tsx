@@ -81,7 +81,7 @@ const fields = css({
   gridTemplateColumns: "[156px 340px 0]",
   /* The design's 36px between fields, rather than the section's 20px gap. */
   '& > [data-part="form-field"] + [data-layout="inline"] > *:first-child': {
-    marginTop: "2",
+    marginTop: "2.5",
   },
 });
 const fieldText = css({ textStyle: "sm", color: "fg.subtle" });
@@ -252,8 +252,9 @@ export const NewTriggerForm = ({
         </div>
       )}
       <Form.Section className={fields}>
-        <Form.Field layout="inline" label="Web">
+        <Form.Field size="sm" layout="inline" label="Web">
           <Select<WebId>
+            size="sm"
             required
             readonly={webs.length === 1}
             items={webs}
@@ -263,8 +264,9 @@ export const NewTriggerForm = ({
             }
           />
         </Form.Field>
-        <Form.Field layout="inline" label="Flow">
+        <Form.Field size="sm" layout="inline" label="Flow">
           <Select<string>
+            size="sm"
             searchable
             loading={loading && flows.length === 0}
             placeholder="Choose a flow"
@@ -281,8 +283,9 @@ export const NewTriggerForm = ({
             }
           />
         </Form.Field>
-        <Form.Field layout="inline" label="Name">
+        <Form.Field size="sm" layout="inline" label="Name">
           <TextInput
+            size="sm"
             value={values.name}
             placeholder="Name this trigger"
             onChange={(name) => setValues((current) => ({ ...current, name }))}
@@ -298,6 +301,7 @@ export const NewTriggerForm = ({
         {flow?.flowDefinition.inputs.map((input) => (
           <InputField
             key={input.name}
+            size="sm"
             inline
             webId={webId}
             input={input}
@@ -312,6 +316,7 @@ export const NewTriggerForm = ({
         ))}
         <div className={runNowField}>
           <Checkbox
+            size="sm"
             label="Run once now"
             value={values.runNow}
             onChange={(runNow) =>
@@ -399,7 +404,7 @@ export const EditTriggerForm = ({
           nextRuns={nextRuns}
           onChange={setValues}
         />
-        <Form.Field layout="inline" label="Web" as="legend">
+        <Form.Field size="sm" layout="inline" label="Web" as="legend">
           <span className={fieldText}>{webName || "—"}</span>
         </Form.Field>
       </Form.Section>

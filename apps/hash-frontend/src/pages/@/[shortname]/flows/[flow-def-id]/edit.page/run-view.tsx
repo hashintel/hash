@@ -48,7 +48,11 @@ const centered = css({
   p: "6",
   textAlign: "center",
 });
-const messageTitle = css({ fontWeight: "medium", color: "fg.heading" });
+const messageTitle = css({
+  textStyle: "base",
+  fontWeight: "medium",
+  color: "fg.heading",
+});
 const messageText = css({ textStyle: "sm", color: "fg.muted" });
 const failure = css({ width: "full", maxWidth: "[560px]", textAlign: "start" });
 

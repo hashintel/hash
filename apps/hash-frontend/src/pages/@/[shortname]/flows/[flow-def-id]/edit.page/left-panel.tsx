@@ -204,7 +204,7 @@ export const LeftPanel = ({
     <div className={panel}>
       <div className={tabs}>
         <SegmentedControl
-          size="md"
+          size="sm"
           aria-label="Left panel"
           value={tab}
           onChange={setTab}

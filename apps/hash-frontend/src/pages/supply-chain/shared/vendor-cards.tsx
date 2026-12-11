@@ -65,7 +65,7 @@ const metricLabel = css({
   textStyle: "xxs",
   color: "fg.subtle",
   textTransform: "uppercase",
-  letterSpacing: "[0.025em]",
+  letterSpacing: "smallCaps",
 });
 const cursorHelp = css({ cursor: "help" });
 

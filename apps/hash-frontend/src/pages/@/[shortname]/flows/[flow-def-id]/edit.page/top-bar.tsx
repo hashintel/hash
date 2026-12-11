@@ -219,7 +219,7 @@ export const TopBar = ({
       <div className={titleGroup}>
         <Button
           variant="subtle"
-          size="xs"
+          size="sm"
           iconName="arrowLeft"
           tooltip="Back to flows"
           loading={leaving}
@@ -293,7 +293,7 @@ export const TopBar = ({
         )}
         <EllipsisMenu
           iconName="ellipsisVertical"
-          size="md"
+          size="sm"
           items={[
             {
               id: "archive",
