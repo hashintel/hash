@@ -2168,6 +2168,55 @@ describe("AiAssistantContents", () => {
     );
   });
 
+  test("submits what an interactive tool's output parser returns, even nothing", async () => {
+    const onInteractiveToolSubmit = vi.fn();
+    const hostTool = definePetrinautAiInteractiveTool({
+      toolName: "confirmRelease",
+      inputParser: { parse: () => ({ question: "Ship this change?" }) },
+      outputParser: { parse: (): unknown => null },
+      component: ({ addResult }) => (
+        <button type="button" onClick={() => addResult({ dismissed: true })}>
+          Dismiss
+        </button>
+      ),
+    });
+    const messages = [
+      {
+        id: "assistant-host-tool",
+        role: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "confirmRelease",
+            state: "input-available",
+            toolCallId: "host-tool-call-1",
+            input: { question: "Ship this change?" },
+          },
+        ],
+      },
+    ] as unknown as PetrinautAiMessage[];
+
+    render(
+      <AiAssistantContents
+        interactiveTools={[hostTool]}
+        messages={messages}
+        onInteractiveToolSubmit={onInteractiveToolSubmit}
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    await waitFor(() =>
+      expect(onInteractiveToolSubmit).toHaveBeenCalledWith({
+        toolCallId: "host-tool-call-1",
+        toolName: "confirmRelease",
+        output: null,
+      }),
+    );
+  });
+
   test("rejects an interactive tool output when the host takes no answers", async () => {
     const consoleError = vi
       .spyOn(console, "error")

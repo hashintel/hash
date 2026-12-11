@@ -163,7 +163,8 @@ export const useInteractiveToolResults = (
     }
     const call = JSON.stringify([messageId, toolCallId]);
     if (answered.current.has(call)) return;
-    const output = parseOutputOf(toolName, hostTools)?.(result) ?? result;
+    const parseOutput = parseOutputOf(toolName, hostTools);
+    const output = parseOutput === undefined ? result : parseOutput(result);
     answered.current.add(call);
     try {
       await submit({ toolCallId, toolName, output });
