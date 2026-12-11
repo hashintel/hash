@@ -66,7 +66,6 @@ import {
 } from "./tools/brunch-draft-experiment-interactive-tool";
 import { BrunchExperimentFollowUp } from "./tools/brunch-experiment-follow-up";
 import {
-  approvalOptionsFor,
   type BrunchHostSave,
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
@@ -96,10 +95,7 @@ import type { VoiceWord } from "../shared/voice-words";
 import type { PetrinautAiComposerControlContext } from "./chat/ai-assistant-composer-control";
 import type { PetrinautAiMessage } from "./chat/ai-assistant-panel";
 import type { PetrinautAiAutomaticTool } from "./chat/ai-automatic-tool";
-import type {
-  PetrinautAiAssistant,
-  PetrinautAiToolApprovals,
-} from "./chat/petrinaut";
+import type { PetrinautAiAssistant } from "./chat/petrinaut";
 import type {
   InterviewBudgetLevel,
   SdcpnInitialData,
@@ -430,16 +426,9 @@ export const useBrunchAssistant = ({
     mutationApproval.coordinator,
     hostSave,
   );
-  const toolApprovals = useMemo((): PetrinautAiToolApprovals => {
-    const { coordinator } = mutationApproval;
-    return {
-      subscribe: coordinator.subscribe,
-      getPendingSnapshot: coordinator.getPendingSnapshot,
-      approvalState: (toolCallId) => coordinator.approvalState(toolCallId),
-      resolve: (toolCallId, kind) => coordinator.resolve(toolCallId, kind),
-      optionsFor: approvalOptionsFor,
-    };
-  }, [mutationApproval]);
+  // The panel's view of the gate is the coordinator itself: it is built from
+  // closures, so its methods are read unbound.
+  const toolApprovals = mutationApproval.coordinator;
   const hostSaveTool = useMemo(
     () =>
       hostSave === undefined
