@@ -58,6 +58,14 @@ properties:
         type: array
         items: { $ref: "#/$defs/answer" }
         examples: [[{ status_code: 404 }]]
+      failed:
+        description: >-
+          What a list answers when the API refuses the request and still gives a status code
+          that says it went well. Such an answer fails the collection. An answer that `absent`
+          or a table's `refused` names is no failure, although it matches.
+        type: array
+        items: { $ref: "#/$defs/answer" }
+        examples: [[{ status_code: 200, content: '"ok":false' }]]
 
   description:
     description: The description the vendor publishes of its API, and how it is read.

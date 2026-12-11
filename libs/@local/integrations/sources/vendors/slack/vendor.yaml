@@ -15,6 +15,9 @@ connection:
     cursor_param: cursor
   page_size_param: limit
   page_size: 200
+  # Slack answers a request that it refuses with the status 200 and `ok: false`.
+  failed:
+    - { status_code: 200, content: '"ok":false' }
 
 # Slack publishes no description of its API in one file. `describe.py` builds one from the two
 # files that Slack publishes for each method. A table's path is the name of its method.

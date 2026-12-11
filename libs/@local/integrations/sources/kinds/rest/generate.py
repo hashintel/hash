@@ -125,6 +125,11 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     refused = [{**answer, "action": "ignore"} for answer in table.get("refused", [])]
     if refused:
         endpoint["response_actions"] = [*endpoint.get("response_actions", []), *refused]
+    # An answer that says the request failed, whatever its status code, fails the collection.
+    # It comes after the answers to ignore, so that one of those is still no failure.
+    failed = [{**answer, "action": "fail"} for answer in settings["connection"].get("failed", [])]
+    if failed:
+        endpoint["response_actions"] = [*endpoint.get("response_actions", []), *failed]
     if "selector" in entry:
         endpoint["data_selector"] = entry["selector"]
     if params:

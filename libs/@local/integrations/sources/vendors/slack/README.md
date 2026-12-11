@@ -44,7 +44,7 @@ Slack cannot be asked what changed. `history.py` keeps a position for each chann
 - **The 30 days find what happened to a message that is already held.** A reply to a message is not in the channel's history. It only shows on the message, as its count of replies and the time of its latest reply. An edit and a reaction show on the message too, and a deleted message is no longer returned.
 - **A thread is read when its message says that its latest reply is newer than the position.** It is then read in full, and its replies are rows of `messages` that name their message by `thread_ts`. On a channel's first collection every thread is read.
 - **A row that is read again replaces the row that is held.**
-- **A request that Slack refuses fails the collection.** This holds for the requests of `history.py`.
+- **A request that Slack refuses fails the collection.** Slack refuses with the status 200 and `ok: false`. `history.py` checks its own requests, and `failed` in `vendor.yaml` names that answer for the three lists.
 
 What each version finds:
 
@@ -71,6 +71,7 @@ SLACK_TOKEN=... uv run sources.py run slack --secret-from SLACK_TOKEN
 - **The bot reads the messages of a channel only as its member.** `/invite` adds it to a channel.
 - **A scope that is added later is not on the token** until the app is installed again.
 - **`auth.test` says which scopes a token has,** in the header `x-oauth-scopes` of its answer.
+- **A token that Slack refuses, or one without a scope, fails the collection** with the request and Slack's reason, such as `invalid_auth` or `missing_scope`.
 
 ## What the run showed
 
@@ -92,6 +93,7 @@ A later collection, after a person wrote in the sandbox:
 - **A message that was written and deleted between two collections left nothing.**
 - **An edit and a reaction on messages of the last 30 days were found** by the next collection, in the 4 requests for the channels. The edited message has its new text and is marked as edited.
 - **A deleted message stayed as a row, and no later collection wrote it again.** Of the messages of the last 30 days it was the only one that the latest collection did not write. That is how its deletion can be derived after collecting.
+- **A token that Slack refuses failed the collection at its first request,** with the reason `invalid_auth`. Before `failed` was set, such a collection ended without rows and without a failure.
 
 Not tested yet:
 
@@ -99,7 +101,7 @@ Not tested yet:
 
 ## Limits
 
-- **A refused list looks like an empty one.** Slack answers a request it refuses with the status 200 and `ok: false`, as for a token without the scope. For the lists of channels, users and user groups the collection then stores no rows and reports no failure.
+- **A refused request is recognised by its text.** `failed` names the status 200 and the text `"ok":false`, as Slack writes a refusal today. Slack documents the field `ok`, and not how an answer is written.
 - **What happens to a reply is found only when its thread gets a new reply.** An edit of a reply, a reaction to it or its deletion does not show on the message, so the thread is not read again for it.
 - **What happens to a message that is older than 30 days is not found:** a reply to it, an edit, a reaction or its deletion.
 - **A deleted message is not removed.** It is a row that the last collection of its channel did not write again, within the 30 days. A reply is only written when its thread is read, so the deletion of a reply cannot be derived this way.

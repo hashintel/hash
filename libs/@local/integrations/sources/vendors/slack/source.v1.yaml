@@ -3,7 +3,7 @@ name: slack
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:7cd20ae224e962cc2f58e4a5d51b914244b224424ba3dfffdbf8a0ce2be649d2
+  vendor.yaml: sha256:d0be19c152a55cedb027c16e24405a38f2cbafc743e1bc9165e3478f06bea500
   description.json: sha256:9b618f9551578b84a1838a0269c1a2a6c1a4ef7749a3c06f0f5a0bdaee3c0e54
   inventory.json: sha256:f63b1b43a44e531853035db26500615ac5387575602674895750bf9e9048284a
 client:
@@ -24,6 +24,10 @@ resources:
     primary_key: id
     endpoint:
       path: /conversations.list
+      response_actions:
+        - status_code: 200
+          content: '"ok":false'
+          action: fail
       data_selector: channels
     columns:
       channel_email_addresses:
@@ -201,6 +205,10 @@ resources:
     primary_key: id
     endpoint:
       path: /users.list
+      response_actions:
+        - status_code: 200
+          content: '"ok":false'
+          action: fail
       data_selector: members
     columns:
       color:
@@ -290,6 +298,10 @@ resources:
     primary_key: id
     endpoint:
       path: /usergroups.list
+      response_actions:
+        - status_code: 200
+          content: '"ok":false'
+          action: fail
       data_selector: usergroups
       params:
         include_users: 'true'

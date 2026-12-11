@@ -17,6 +17,7 @@ import yaml
 from common import selection, source_file
 from common.connection import Connection
 from dlt.extract import DltResource, DltSource
+from dlt.sources.helpers.requests import Response
 from dlt.sources.rest_api import rest_api_resources
 
 type Json = dict[str, Json] | list[Json] | str | float | bool | None
@@ -220,6 +221,15 @@ def shaped(parent: DltResource, table: Mapping[str, Json], name: str, rows: Rows
     return resource
 
 
+def fail(response: Response, *_arguments: object, **_options: object) -> None:
+    """Fail the collection on an answer that the source file names as a failure.
+
+    dlt can ignore an answer or hand it to a function. It has no action of its own that fails
+    on an answer whose status code says that the request went well.
+    """
+    raise RuntimeError(f"{response.request.path_url} failed: {response.text[:200]}")
+
+
 def set_initial_value(endpoint: dict, since: str) -> None:
     """Set where the first collection starts, in every cursor of `endpoint`."""
     cursors = [endpoint.get("incremental"), *endpoint.get("params", {}).values()]
@@ -284,6 +294,10 @@ def source(path: Path, connection: Connection) -> DltSource:
                 endpoint["params"][name] = value.replace("{resources.", "{resources.fetched_")
         if since:
             set_initial_value(endpoint, since)
+        for action in endpoint.get("response_actions", []):
+            # The source file names the action, and dlt takes the function that does it.
+            if action["action"] == "fail":
+                action["action"] = fail
         lists.append({
             "name": fetched(table["name"]),
             "endpoint": endpoint,
