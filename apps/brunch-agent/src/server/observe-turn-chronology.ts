@@ -1,8 +1,8 @@
 /**
- * Per-submission chronology of model requests and argument streaming. One
+ * Per-submission chronology of model requests: time in reasoning blocks, reply
+ * text and argument streaming, tokens and the catalogue cost of each step. One
  * structured log line per settled submission tells a provider stall (no
- * observed progress) from slow generation (deltas still arriving); it does not
- * by itself separate provider failure from hidden reasoning.
+ * observed progress) from reasoning or slow generation.
  *
  * Content policy: ids, counts, durations, turn start times, provider and model
  * ids, and error classifications only — never argument text or error messages.
@@ -61,7 +61,14 @@ type TurnChronology = {
    * submission past a failed turn only to retry it.
    */
   readonly retryOf: string | null;
-  /** Milliseconds from `turn_start` to the first model event; null when none arrived. */
+  /**
+   * Milliseconds from `turn_start` to the first model event; null when none
+   * arrived. Not the HTTP response: most of Pi's providers emit their start
+   * event when the response arrives, but Bedrock's waits for the first stream
+   * event, and a request that fails before streaming has its first event only
+   * when the failure settles it. The model-call span's HTTP requests time the
+   * response itself.
+   */
   readonly timeToFirstEventMs: number | null;
   /** Milliseconds from `turn_start` to `turn`, or to settlement when no `turn` arrived. */
   readonly durationMs: number;
@@ -71,7 +78,18 @@ type TurnChronology = {
   readonly error: ClassifiedError | null;
   readonly inputTokens: number | null;
   readonly cacheReadTokens: number | null;
+  readonly cacheWriteTokens: number | null;
   readonly outputTokens: number | null;
+  /** Reasoning tokens within `outputTokens`; null when the provider reports no count. */
+  readonly reasoningTokens: number | null;
+  /** Pi's catalogue estimate for the step (USD for built-in models), not an invoiced amount. */
+  readonly costEstimateUsd: number | null;
+  /** Reasoning blocks in the step and their time, measured by {@link reasoningMsWithin}. */
+  readonly reasoningBlocks: number;
+  readonly reasoningMs: number;
+  /** Milliseconds from `turn_start` to the reply text's first and last delta; null without text. */
+  readonly firstTextDeltaMs: number | null;
+  readonly lastTextDeltaMs: number | null;
   /** Model-visible context and normalized output, without their contents. */
   readonly requestShape: RequestShape | null;
   readonly responseShape: ResponseShape | null;
@@ -89,6 +107,39 @@ export type SubmissionChronology = {
   >["outcome"];
   readonly turns: readonly TurnChronology[];
 };
+
+/** A reasoning block's start and, once it completed, its end. */
+type ReasoningBlock = {
+  readonly startedAt: number;
+  readonly completedAt: number | null;
+};
+
+/**
+ * Time inside reasoning blocks between `from` and `until`, both within one
+ * step. A block that never completed counts as running until the step ended,
+ * so inside any window that ends by then it runs to `until`. Every report of
+ * reasoning time measures through this one rule: the server's chronology line,
+ * and the run packet's whole-step and before-output figures. A step's blocks
+ * are sequential, so the sum never exceeds the window.
+ */
+export const reasoningMsWithin = (
+  blocks: readonly ReasoningBlock[],
+  from: number,
+  until: number,
+): number =>
+  Math.min(
+    until - from,
+    blocks.reduce(
+      (total, block) =>
+        total +
+        Math.max(
+          0,
+          Math.min(until, block.completedAt ?? until) -
+            Math.max(from, block.startedAt),
+        ),
+      0,
+    ),
+  );
 
 type ToolCallState = {
   toolCallId: string;
@@ -114,7 +165,18 @@ type TurnState = {
   error: ClassifiedError | null;
   inputTokens: number | null;
   cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
   outputTokens: number | null;
+  reasoningTokens: number | null;
+  costEstimateUsd: number | null;
+  /** Reasoning blocks in start order, with the content index that ends each. */
+  reasoningBlocks: {
+    contentIndex: number | undefined;
+    startedAt: number;
+    completedAt: number | null;
+  }[];
+  firstTextAt: number | null;
+  lastTextAt: number | null;
   requestShape: RequestShape | null;
   responseShape: ResponseShape | null;
   toolCalls: Map<string, ToolCallState>;
@@ -134,6 +196,8 @@ const submissionOf = (
 
 const finishTurn = (turn: TurnState, terminalAt: number): TurnChronology => {
   const endedAt = turn.endedAt ?? terminalAt;
+  const offset = (time: number | null) =>
+    time === null ? null : time - turn.startedAt;
   return {
     turnId: turn.turnId,
     purpose: turn.purpose,
@@ -150,7 +214,18 @@ const finishTurn = (turn: TurnState, terminalAt: number): TurnChronology => {
     error: turn.error,
     inputTokens: turn.inputTokens,
     cacheReadTokens: turn.cacheReadTokens,
+    cacheWriteTokens: turn.cacheWriteTokens,
     outputTokens: turn.outputTokens,
+    reasoningTokens: turn.reasoningTokens,
+    costEstimateUsd: turn.costEstimateUsd,
+    reasoningBlocks: turn.reasoningBlocks.length,
+    reasoningMs: reasoningMsWithin(
+      turn.reasoningBlocks,
+      turn.startedAt,
+      endedAt,
+    ),
+    firstTextDeltaMs: offset(turn.firstTextAt),
+    lastTextDeltaMs: offset(turn.lastTextAt),
     requestShape: turn.requestShape,
     responseShape: turn.responseShape,
     toolCalls: [...turn.toolCalls.values()].map((call) => ({
@@ -175,21 +250,21 @@ export const createTurnChronologyObserver = (
 } => {
   const submissions = new Map<string, Map<string, TurnState>>();
 
-  const turnsOf = (submissionId: string): Map<string, TurnState> => {
-    const existing = submissions.get(submissionId);
-    if (existing) return existing;
-    const created = new Map<string, TurnState>();
-    submissions.set(submissionId, created);
-    return created;
-  };
+  /** Only `turn_start` opens a submission's state; a late event finds nothing and leaves nothing. */
+  const turnOf = (
+    submissionId: string,
+    turnId: string | undefined,
+  ): TurnState | undefined =>
+    turnId === undefined
+      ? undefined
+      : submissions.get(submissionId)?.get(turnId);
 
   const markFirstEvent = (
     submissionId: string,
     turnId: string | undefined,
     at: number,
   ): TurnState | undefined => {
-    if (turnId === undefined) return undefined;
-    const turn = turnsOf(submissionId).get(turnId);
+    const turn = turnOf(submissionId, turnId);
     if (turn && turn.firstEventAt === null) turn.firstEventAt = at;
     return turn;
   };
@@ -203,7 +278,9 @@ export const createTurnChronologyObserver = (
 
       switch (event.type) {
         case "turn_start": {
-          const turns = turnsOf(submissionId);
+          const turns =
+            submissions.get(submissionId) ?? new Map<string, TurnState>();
+          submissions.set(submissionId, turns);
           if (!turns.has(event.turnId)) {
             const previousAgentTurn =
               event.purpose === "agent"
@@ -228,7 +305,13 @@ export const createTurnChronologyObserver = (
               error: null,
               inputTokens: null,
               cacheReadTokens: null,
+              cacheWriteTokens: null,
               outputTokens: null,
+              reasoningTokens: null,
+              costEstimateUsd: null,
+              reasoningBlocks: [],
+              firstTextAt: null,
+              lastTextAt: null,
               requestShape: null,
               responseShape: null,
               toolCalls: new Map(),
@@ -237,7 +320,7 @@ export const createTurnChronologyObserver = (
           return;
         }
         case "turn_request": {
-          const turn = turnsOf(submissionId).get(event.turnId);
+          const turn = turnOf(submissionId, event.turnId);
           if (!turn) return;
           turn.provider = event.request.providerId;
           turn.requestedModel = event.request.requestedModel;
@@ -264,10 +347,34 @@ export const createTurnChronologyObserver = (
           return;
         }
         case "message_start":
-        case "thinking_start":
-        case "text_delta":
           markFirstEvent(submissionId, event.turnId, at);
           return;
+        case "thinking_start": {
+          const turn = markFirstEvent(submissionId, event.turnId, at);
+          turn?.reasoningBlocks.push({
+            contentIndex: event.contentIndex,
+            startedAt: at,
+            completedAt: null,
+          });
+          return;
+        }
+        case "thinking_end": {
+          const turn = markFirstEvent(submissionId, event.turnId, at);
+          const block = turn?.reasoningBlocks.findLast(
+            (candidate) =>
+              candidate.contentIndex === event.contentIndex &&
+              candidate.completedAt === null,
+          );
+          if (block) block.completedAt = at;
+          return;
+        }
+        case "text_delta": {
+          const turn = markFirstEvent(submissionId, event.turnId, at);
+          if (!turn) return;
+          turn.firstTextAt ??= at;
+          turn.lastTextAt = at;
+          return;
+        }
         case "toolcall_delta": {
           const turn = markFirstEvent(submissionId, event.turnId, at);
           if (!turn) return;
@@ -292,7 +399,7 @@ export const createTurnChronologyObserver = (
           return;
         }
         case "turn": {
-          const turn = turnsOf(submissionId).get(event.turnId);
+          const turn = turnOf(submissionId, event.turnId);
           if (!turn) return;
           turn.endedAt = at;
           turn.isError = event.isError;
@@ -325,8 +432,19 @@ export const createTurnChronologyObserver = (
           if (usage) {
             turn.inputTokens = usage.input;
             turn.cacheReadTokens = usage.cacheRead;
+            turn.cacheWriteTokens = usage.cacheWrite;
             turn.outputTokens = usage.output;
+            turn.costEstimateUsd = usage.cost.total;
           }
+          return;
+        }
+        // Flue's `turn` usage drops Pi's reasoning count; the message it
+        // settles from still carries it.
+        case "message_end": {
+          if (event.message.role !== "assistant") return;
+          const turn = turnOf(submissionId, event.turnId);
+          if (turn)
+            turn.reasoningTokens = event.message.usage.reasoning ?? null;
           return;
         }
         case "submission_settled": {

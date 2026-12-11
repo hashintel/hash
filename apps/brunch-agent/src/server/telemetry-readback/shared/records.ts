@@ -24,9 +24,25 @@ type ToolCallChronology = TurnChronology["toolCalls"][number];
 /** A logged tool call, reduced to the fields readback reads. */
 export type LoggedToolCall = {
   readonly toolCallId: string;
+  readonly toolName: string;
   readonly firstDeltaMs: number;
   readonly lastDeltaMs: number;
   readonly argumentChars: number;
+};
+
+/**
+ * The per-step timing and cost fields a chronology line has carried since it
+ * began recording reasoning blocks. A null inside means the step had none, or
+ * the provider reported no number; it never means the line is older.
+ */
+export type LoggedStepTiming = {
+  readonly reasoningBlocks: number;
+  readonly reasoningMs: number;
+  readonly firstTextDeltaMs: number | null;
+  readonly lastTextDeltaMs: number | null;
+  readonly cacheWriteTokens: number | null;
+  readonly reasoningTokens: number | null;
+  readonly costEstimateUsd: number | null;
 };
 
 /**
@@ -51,7 +67,10 @@ export type LoggedTurnChronology = {
     readonly code: string | null;
   } | null;
   readonly inputTokens: number | null;
+  readonly cacheReadTokens: number | null;
   readonly outputTokens: number | null;
+  /** Null when the line predates these fields. */
+  readonly stepTiming: LoggedStepTiming | null;
   readonly toolCalls: readonly LoggedToolCall[];
 };
 
@@ -126,6 +145,16 @@ export type ModelCallSpan = {
   }[];
 };
 
+/** One tool call's execute_tool span, reduced to metadata. */
+export type ToolCallSpan = {
+  readonly traceId: string;
+  readonly turnId: string | null;
+  readonly toolName: string | null;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly durationMs: number;
+};
+
 /** Records read from one source, with what the read could not cover. */
 export type ReadResult<Item> = {
   readonly records: readonly Item[];
@@ -133,6 +162,12 @@ export type ReadResult<Item> = {
   readonly skipped: number;
   /** The source returned its limit, so older records in the window are missing. */
   readonly truncated: boolean;
+};
+
+/** A submission's spans, read from the traces found for it, with what the read could not cover. */
+export type SubmissionSpans = Omit<ReadResult<never>, "records"> & {
+  readonly modelCalls: readonly ModelCallSpan[];
+  readonly toolCalls: readonly ToolCallSpan[];
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -177,7 +212,11 @@ const allOf = <Item>(
 };
 
 const toToolCall = (value: unknown): LoggedToolCall | undefined => {
-  if (!isRecord(value) || typeof value.toolCallId !== "string")
+  if (
+    !isRecord(value) ||
+    typeof value.toolCallId !== "string" ||
+    typeof value.toolName !== "string"
+  )
     return undefined;
   const firstDeltaMs = numberOrNull(value.firstDeltaMs);
   const lastDeltaMs = numberOrNull(value.lastDeltaMs);
@@ -186,6 +225,7 @@ const toToolCall = (value: unknown): LoggedToolCall | undefined => {
     return undefined;
   return {
     toolCallId: value.toolCallId,
+    toolName: value.toolName,
     firstDeltaMs,
     lastDeltaMs,
     argumentChars,
@@ -199,6 +239,27 @@ const toTurnError = (value: unknown): LoggedTurnChronology["error"] =>
         code: stringOrNull(value.code),
       } satisfies Partial<Record<keyof ClassifiedError, unknown>>)
     : null;
+
+/**
+ * A line records step timing when it carries the reasoning block count and
+ * time, which the observer writes on every step since it began recording them.
+ */
+const toStepTiming = (
+  value: Readonly<Record<string, unknown>>,
+): LoggedStepTiming | null => {
+  const reasoningBlocks = numberOrNull(value.reasoningBlocks);
+  const reasoningMs = numberOrNull(value.reasoningMs);
+  if (reasoningBlocks === null || reasoningMs === null) return null;
+  return {
+    reasoningBlocks,
+    reasoningMs,
+    firstTextDeltaMs: numberOrNull(value.firstTextDeltaMs),
+    lastTextDeltaMs: numberOrNull(value.lastTextDeltaMs),
+    cacheWriteTokens: numberOrNull(value.cacheWriteTokens),
+    reasoningTokens: numberOrNull(value.reasoningTokens),
+    costEstimateUsd: numberOrNull(value.costEstimateUsd),
+  } satisfies Partial<Record<keyof TurnChronology, unknown>>;
+};
 
 /** A logged turn's fields that readback reads, or undefined when one it relies on is missing. */
 const toTurn = (value: unknown): LoggedTurnChronology | undefined => {
@@ -216,7 +277,7 @@ const toTurn = (value: unknown): LoggedTurnChronology | undefined => {
     toolCalls === undefined
   )
     return undefined;
-  return {
+  const fields = {
     turnId,
     purpose,
     provider: stringOrNull(value.provider),
@@ -230,9 +291,11 @@ const toTurn = (value: unknown): LoggedTurnChronology | undefined => {
     isError: booleanOrNull(value.isError),
     error: toTurnError(value.error),
     inputTokens: numberOrNull(value.inputTokens),
+    cacheReadTokens: numberOrNull(value.cacheReadTokens),
     outputTokens: numberOrNull(value.outputTokens),
     toolCalls,
   } satisfies Partial<Record<keyof TurnChronology, unknown>>;
+  return { ...fields, stepTiming: toStepTiming(value) };
 };
 
 /** A chronology line's fields, or undefined when they are not a chronology. */

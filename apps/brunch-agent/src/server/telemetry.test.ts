@@ -231,3 +231,26 @@ test("reads machine codes from Node, TLS, and pg errors only", () => {
   expect(errorCode(new Error("x"))).toBe(undefined);
   expect(errorCode("not an error")).toBe(undefined);
 });
+
+test("flushes the shared setup's exporters without shutting them down", async () => {
+  const shutdown = vi.fn<() => Promise<void>>(async () => undefined);
+  const flush = vi.fn<() => Promise<void>>(async () => undefined);
+  const instrumentation = createBrunchTelemetryInstrumentation(
+    { HASH_OTLP_ENDPOINT: collectorEndpoint },
+    {
+      createFlueInstrumentation: () =>
+        createOpenTelemetryInstrumentation({ content: false }),
+      registerOpenTelemetry: () =>
+        ({
+          endpoint: collectorEndpoint,
+          shutdown,
+          flush,
+        }) as unknown as OpenTelemetrySetup,
+    },
+  );
+
+  await instrumentation.flush();
+
+  expect(flush).toHaveBeenCalledOnce();
+  expect(shutdown).not.toHaveBeenCalled();
+});
