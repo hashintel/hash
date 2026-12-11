@@ -135,7 +135,8 @@ const handedMetadata = new Map<string, HostToolResultMetadata>();
 /**
  * Hands `fields` to the metadata of call `toolCallId`'s result, beside its
  * revision fields, which replace any field of theirs it names. A host tool
- * calls it before its result settles; the metadata builder takes it once.
+ * calls it before its result settles; the metadata builder takes and deletes
+ * it on every path, a call whose metadata is already built included.
  */
 export const handHostToolResultMetadata = (
   toolCallId: string,
@@ -356,13 +357,14 @@ export const createCanonicalPetrinautHostTools = (
       toolCallId: string,
       _output?: unknown,
     ): ClientToolResultMetadata | undefined => {
+      // Taken before any return, so no path leaves the call's entry behind.
+      const handedFields = handedMetadata.get(toolCallId) ?? {};
+      handedMetadata.delete(toolCallId);
       const existing = metadata.get(toolCallId);
       if (existing) return existing;
       // A handed `readBack` is dropped: the builder writes its own when the
       // call changed the document. Its `documentRevision` replaces a handed one.
-      const { readBack: _readBack, ...handed } =
-        handedMetadata.get(toolCallId) ?? {};
-      handedMetadata.delete(toolCallId);
+      const { readBack: _readBack, ...handed } = handedFields;
       const toolName = toolNames.get(toolCallId);
       // A call whose tool was never recorded counts as a possible change.
       const recorded =
