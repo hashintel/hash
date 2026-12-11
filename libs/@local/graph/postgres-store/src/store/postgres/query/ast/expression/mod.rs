@@ -619,23 +619,28 @@ impl Expression {
         self
     }
 
-    const fn unwrap(&self) -> &Self {
-        let mut current = self;
-
-        while let ExpressionKind::Grouped(inner) | ExpressionKind::Cast(inner, _) = &current.kind {
-            current = inner;
-        }
-
-        current
-    }
-
+    /// Returns the [`Constant`] of a literal, ignoring outer [`ExpressionKind::Grouped`] wrappers.
     #[must_use]
     pub const fn as_constant(&self) -> Option<&Constant> {
-        if let ExpressionKind::Constant(constant) = &self.unwrap().kind {
+        if let ExpressionKind::Constant(constant) = &self.ungrouped().kind {
             Some(constant)
         } else {
             None
         }
+    }
+
+    /// Reports whether this expression is a SQL [`Constant::Null`] literal, ignoring outer
+    /// [`ExpressionKind::Grouped`] and [`ExpressionKind::Cast`] wrappers.
+    #[must_use]
+    pub const fn is_null_constant(&self) -> bool {
+        let mut current = self;
+
+        // a cast of `NULL` is `NULL`, and a cast of any other constant is another value.
+        while let ExpressionKind::Grouped(inner) | ExpressionKind::Cast(inner, _) = &current.kind {
+            current = inner;
+        }
+
+        matches!(current.kind, ExpressionKind::Constant(Constant::Null))
     }
 
     #[must_use]
@@ -1894,5 +1899,23 @@ mod tests {
             None
         );
         assert_eq!(parameter.as_constant(), None);
+
+        assert!(Expression::from(Constant::Null).is_null_constant());
+        assert!(
+            Expression::from(Constant::Null)
+                .grouped()
+                .cast(PostgresType::Text)
+                .grouped()
+                .cast(PostgresType::Uuid)
+                .grouped()
+                .is_null_constant()
+        );
+        assert!(!Expression::from(Constant::JsonNull).is_null_constant());
+        assert!(
+            !Expression::from(Constant::JsonNull)
+                .cast(PostgresType::JsonB)
+                .is_null_constant()
+        );
+        assert!(!parameter.cast(PostgresType::Text).is_null_constant());
     }
 }
