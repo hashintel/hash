@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "extends": ["@tsconfig/bases/strictest", "@local/tsconfig/policy.json"],
   "compilerOptions": {
-    "lib": ["es2024"],
+    "lib": ["es2024", "dom"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "types": [],

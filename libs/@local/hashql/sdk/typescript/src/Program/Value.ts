@@ -324,6 +324,11 @@ type ExactInputs<R, V> =
       ? V
       : FailingInputs<R, V>;
 
+export declare namespace Inputs {
+  /** `V` when each of its entries is a value for the input of `R` it names, and otherwise a record that rejects the entries that are not. */
+  export type Exact<R, V> = ExactInputs<R, V>;
+}
+
 const isPlainRecord = (
   // oxlint-disable-next-line typescript/no-restricted-types -- handles arbitrary host input
   value: unknown,

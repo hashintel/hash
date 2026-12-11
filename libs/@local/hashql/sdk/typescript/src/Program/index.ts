@@ -79,8 +79,8 @@ export const program = <T extends Type.Any, Inputs>(
  * @category Compiling
  * @since 0.1.0
  */
-export const compile = <T extends Type.Any, Inputs>(
-  self: Program<T, Inputs>,
+export const compile = (
+  self: Program.Any,
 ): Result.Result<string, ProgramError.Construction> =>
   pipe(
     self.root,
