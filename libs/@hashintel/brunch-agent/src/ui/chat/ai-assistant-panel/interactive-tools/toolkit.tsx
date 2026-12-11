@@ -27,13 +27,14 @@ export const InteractiveToolsContext =
   createContext<readonly PetrinautAiInteractiveTool[]>(noHostTools);
 
 /**
- * Focuses a fold's trigger. Its element is read here, at the call, so a
- * callback that only passes the ref object on never depends on the element.
+ * Focuses a fold's trigger without scrolling the thread to it. Its element is
+ * read here, at the call, so a callback that only passes the ref object on
+ * never depends on the element.
  */
 const focusTrigger = (
   trigger: RefObject<HTMLButtonElement | null> | undefined,
 ) => {
-  trigger?.current?.focus();
+  trigger?.current?.focus({ preventScroll: true });
 };
 
 /**

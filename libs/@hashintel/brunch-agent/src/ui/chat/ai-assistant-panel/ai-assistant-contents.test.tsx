@@ -893,6 +893,7 @@ describe("AiAssistantContents", () => {
         if (focus === "lost") {
           deny.blur();
         }
+        const triggerFocus = vi.spyOn(trigger, "focus");
         await act(async () => {
           rerender(turn(true));
         });
@@ -904,6 +905,7 @@ describe("AiAssistantContents", () => {
         const row = inWork().getByRole("button", { name: /Not applied/u });
         expect(within(row).getByText("Denied")).toBeTruthy();
         expect(document.activeElement).toBe(trigger);
+        expect(triggerFocus).toHaveBeenCalledWith({ preventScroll: true });
 
         fireEvent.click(trigger);
         await waitFor(() =>
