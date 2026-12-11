@@ -737,6 +737,23 @@ describe("Brunch save approval card", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  test("is offered only by a host that can save", () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const names = (hostSave?: BrunchHostSave) =>
+      createBrunchMutationApprovalInteractiveTools(
+        createBrunchMutationApprovalComponents(coordinator, hostSave),
+      ).map(({ toolName }) => toolName);
+    expect(names()).not.toContain(brunchTools.appSaveNet);
+    expect(
+      names({
+        read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
+        save: vi.fn<BrunchHostSave["save"]>(),
+      }),
+    ).toContain(brunchTools.appSaveNet);
+  });
+});
+
+describe("Brunch removal approval card", () => {
   test("draws a waiting call's card only while its part carries the approval, leaving the ordinary row otherwise", () => {
     const tools = createBrunchMutationApprovalInteractiveTools(
       createBrunchMutationApprovalComponents(
@@ -799,21 +816,6 @@ describe("Brunch save approval card", () => {
         tools,
       ),
     ).not.toBeUndefined();
-  });
-
-  test("is offered only by a host that can save", () => {
-    const coordinator = createBrunchMutationApprovalCoordinator();
-    const names = (hostSave?: BrunchHostSave) =>
-      createBrunchMutationApprovalInteractiveTools(
-        createBrunchMutationApprovalComponents(coordinator, hostSave),
-      ).map(({ toolName }) => toolName);
-    expect(names()).not.toContain(brunchTools.appSaveNet);
-    expect(
-      names({
-        read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
-        save: vi.fn<BrunchHostSave["save"]>(),
-      }),
-    ).toContain(brunchTools.appSaveNet);
   });
 });
 

@@ -316,6 +316,68 @@ describe("AiAssistantContents", () => {
     expect(screen.getByText("Plain reply")).not.toBeNull();
   });
 
+  test("keeps a card's call out of the work fold while its input streams and after it errors", () => {
+    const card = definePetrinautAiInteractiveTool({
+      toolName: "draft",
+      placement: "card",
+      inputParser: { parse: (raw: unknown) => raw },
+      outputParser: { parse: (raw: unknown) => raw },
+      component: () => (
+        <section aria-label="Drafted experiment">Experiment draft</section>
+      ),
+    });
+    const draftCall = (part: Record<string, unknown>) =>
+      ({
+        id: "drafting",
+        role: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "draft",
+            toolCallId: "draft-1",
+            ...part,
+          },
+        ],
+      }) as unknown as PetrinautAiMessage;
+    const rows = () => [
+      ...document.querySelectorAll<HTMLElement>("[data-tool-status]"),
+    ];
+    const { rerender } = render(
+      <AiAssistantContents
+        interactiveTools={[card]}
+        onStop={noop}
+        onSubmit={noop}
+        status="streaming"
+        messages={[draftCall({ state: "input-streaming", input: {} })]}
+      />,
+    );
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]?.closest("[data-work-status]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Working/u })).toBeNull();
+
+    rerender(
+      <AiAssistantContents
+        interactiveTools={[card]}
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+        messages={[
+          draftCall({
+            state: "output-error",
+            input: {},
+            errorText: "Preparation failed",
+          }),
+        ]}
+      />,
+    );
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]?.closest("[data-work-status]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Activity/u })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Drafted experiment" }),
+    ).toBeNull();
+  });
+
   test("stopped work counts tools and exposes status dots, arguments and results", async () => {
     render(
       <AiAssistantContents
