@@ -44,4 +44,6 @@ The stylesheet uses three points on that axis, and no others. Each `@font-face` 
 
 Any other weight falls on one of the three: up to 410 renders at 410, from 411 to 500 at 450, and above 500 at 700.
 
+Both also have an optical size axis, which a browser sets to the font size in CSS pixels. Up to 15.5px a font is the same at every size. From 15.5px to 30px its strokes get thinner, and above 30px they keep the 30px thickness. At 30px the stem of `n` in HASH Sans is 4% thinner at 410, 3% thinner at 450 and 2% thinner at 700. In HASH Mono it is 3%, 3% and 1% thinner. Each HASH Sans glyph takes the advance width of its lighter weight, which makes a line of text up to 0.25% narrower. HASH Mono keeps its one advance width. `font-optical-sizing: none` on an element turns the axis off for it.
+
 The files of both families are in `hash-sans/`, beside the EULA.
