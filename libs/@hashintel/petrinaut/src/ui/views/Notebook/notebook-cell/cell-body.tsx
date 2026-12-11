@@ -4,6 +4,7 @@ import {
   getPlaceDynamicsEquationIds,
 } from "@hashintel/petrinaut-core";
 
+import { useEntityNames } from "../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../react/editing/use-petrinaut-mutations";
 import { arcPlaceId, placeName } from "../notebook-model";
@@ -81,12 +82,37 @@ const valueTypeOptions = [
   { value: "boolean", label: "boolean" },
 ];
 
+/**
+ * The optional free text a reader sees in place of an entity's name. An
+ * emptied field leaves the entity without a title.
+ */
+const TitleRow: React.FC<{
+  sourceId: string;
+  title: string | undefined;
+  "aria-label": string;
+  parts: BodyPartContext;
+  onCommit: (title: string | undefined) => void;
+}> = ({ sourceId, title, "aria-label": ariaLabel, parts, onCommit }) => (
+  <FieldRow label="Title" parts={parts} partId="title">
+    <PartTextField
+      sourceId={sourceId}
+      value={title ?? ""}
+      aria-label={ariaLabel}
+      onCommit={(draft) => {
+        const next = draft.trim();
+        onCommit(next === "" ? undefined : next);
+      }}
+    />
+  </FieldRow>
+);
+
 const PlaceBody: React.FC<{
   net: ActiveNetDefinition;
   place: Place;
   parts: BodyPartContext;
 }> = ({ net, place, parts }) => {
   const { updatePlace } = usePetrinautMutations();
+  const names = useEntityNames();
   const isReadOnly = useIsReadOnly();
   const composedEquationNames = getPlaceDynamicsEquationIds(place).map(
     (equationId) =>
@@ -101,11 +127,21 @@ const PlaceBody: React.FC<{
           sourceId={place.id}
           value={place.name}
           aria-label="Place name"
+          isValid={(draft) => names.accepts({ kind: "place" }, draft, place.id)}
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
           }
         />
       </FieldRow>
+      <TitleRow
+        sourceId={place.id}
+        title={place.title}
+        aria-label="Place title"
+        parts={parts}
+        onCommit={(title) =>
+          updatePlace({ placeId: place.id, update: { title } })
+        }
+      />
       <FieldRow label="Type" parts={parts} partId="type">
         <PartSelect
           aria-label="Token type"
@@ -310,6 +346,7 @@ const TransitionBody: React.FC<{
   parts: BodyPartContext;
 }> = ({ net, transition, parts }) => {
   const { updateTransition } = usePetrinautMutations();
+  const names = useEntityNames();
   return (
     <>
       <FieldRow label="Name" parts={parts} partId="name">
@@ -317,11 +354,23 @@ const TransitionBody: React.FC<{
           sourceId={transition.id}
           value={transition.name}
           aria-label="Transition name"
+          isValid={(draft) =>
+            names.accepts({ kind: "transition" }, draft, transition.id)
+          }
           onCommit={(name) =>
             updateTransition({ transitionId: transition.id, update: { name } })
           }
         />
       </FieldRow>
+      <TitleRow
+        sourceId={transition.id}
+        title={transition.title}
+        aria-label="Transition title"
+        parts={parts}
+        onCommit={(title) =>
+          updateTransition({ transitionId: transition.id, update: { title } })
+        }
+      />
 
       <span className={sectionLabelStyle}>Inputs</span>
       <ArcLines
@@ -390,6 +439,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
   parts,
 }) => {
   const { updateType, updateTypeElement } = usePetrinautMutations();
+  const names = useEntityNames();
 
   return (
     <>
@@ -398,11 +448,21 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
           sourceId={color.id}
           value={color.name}
           aria-label="Type name"
+          isValid={(draft) => names.accepts({ kind: "type" }, draft, color.id)}
           onCommit={(name) =>
             updateType({ typeId: color.id, update: { name } })
           }
         />
       </FieldRow>
+      <TitleRow
+        sourceId={color.id}
+        title={color.title}
+        aria-label="Type title"
+        parts={parts}
+        onCommit={(title) =>
+          updateType({ typeId: color.id, update: { title } })
+        }
+      />
       <FieldRow label="Display color" parts={parts} partId="display-color">
         <PartTextField
           sourceId={color.id}
@@ -417,23 +477,27 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
       {color.elements.length > 0 ? (
         <div className={arcListStyle}>
           {color.elements.map((element) => (
-            <div
-              key={element.elementId}
-              className={cx(partLineStyle, cellLineStyle)}
-            >
+            <div key={element.id} className={cx(partLineStyle, cellLineStyle)}>
               <WidgetPart
                 parts={parts}
-                partId={`field-${element.elementId}`}
+                partId={`field-${element.id}`}
                 column={0}
               >
                 <PartTextField
-                  sourceId={element.elementId}
+                  sourceId={element.id}
                   value={element.name}
                   aria-label="Field name"
+                  isValid={(draft) =>
+                    names.accepts(
+                      { kind: "typeElement", typeId: color.id },
+                      draft,
+                      element.id,
+                    )
+                  }
                   onCommit={(name) =>
                     updateTypeElement({
                       typeId: color.id,
-                      elementId: element.elementId,
+                      elementId: element.id,
                       update: { name },
                     })
                   }
@@ -442,7 +506,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
               <span>:</span>
               <WidgetPart
                 parts={parts}
-                partId={`field-${element.elementId}`}
+                partId={`field-${element.id}`}
                 column={1}
               >
                 <PartSelect
@@ -452,7 +516,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
                   onChange={(value) =>
                     updateTypeElement({
                       typeId: color.id,
-                      elementId: element.elementId,
+                      elementId: element.id,
                       update: { type: value as "real" | "integer" | "boolean" },
                     })
                   }
@@ -473,6 +537,7 @@ const ParameterBody: React.FC<{
   parts: BodyPartContext;
 }> = ({ parameter, parts }) => {
   const { updateParameter } = usePetrinautMutations();
+  const names = useEntityNames();
   return (
     <>
       <FieldRow label="Name" parts={parts} partId="name">
@@ -480,25 +545,23 @@ const ParameterBody: React.FC<{
           sourceId={parameter.id}
           value={parameter.name}
           aria-label="Parameter name"
+          isValid={(draft) =>
+            names.accepts({ kind: "parameter" }, draft, parameter.id)
+          }
           onCommit={(name) =>
             updateParameter({ parameterId: parameter.id, update: { name } })
           }
         />
       </FieldRow>
-      <FieldRow label="Variable name" parts={parts} partId="variable-name">
-        <PartTextField
-          sourceId={parameter.id}
-          value={parameter.variableName}
-          aria-label="Variable name"
-          isValid={(draft) => /^[A-Za-z_$][\w$]*$/.test(draft)}
-          onCommit={(variableName) =>
-            updateParameter({
-              parameterId: parameter.id,
-              update: { variableName },
-            })
-          }
-        />
-      </FieldRow>
+      <TitleRow
+        sourceId={parameter.id}
+        title={parameter.title}
+        aria-label="Parameter title"
+        parts={parts}
+        onCommit={(title) =>
+          updateParameter({ parameterId: parameter.id, update: { title } })
+        }
+      />
       <FieldRow label="Type" parts={parts} partId="type">
         <PartSelect
           aria-label="Parameter type"
@@ -535,6 +598,7 @@ const EquationBody: React.FC<{
   parts: BodyPartContext;
 }> = ({ net, equation, parts }) => {
   const { updateDifferentialEquation } = usePetrinautMutations();
+  const names = useEntityNames();
   return (
     <>
       <FieldRow label="Name" parts={parts} partId="name">
@@ -542,6 +606,9 @@ const EquationBody: React.FC<{
           sourceId={equation.id}
           value={equation.name}
           aria-label="Equation name"
+          isValid={(draft) =>
+            names.accepts({ kind: "differentialEquation" }, draft, equation.id)
+          }
           onCommit={(name) =>
             updateDifferentialEquation({
               equationId: equation.id,
@@ -550,6 +617,18 @@ const EquationBody: React.FC<{
           }
         />
       </FieldRow>
+      <TitleRow
+        sourceId={equation.id}
+        title={equation.title}
+        aria-label="Equation title"
+        parts={parts}
+        onCommit={(title) =>
+          updateDifferentialEquation({
+            equationId: equation.id,
+            update: { title },
+          })
+        }
+      />
       <FieldRow label="Applies to type" parts={parts} partId="type">
         <PartSelect
           aria-label="Applies to type"

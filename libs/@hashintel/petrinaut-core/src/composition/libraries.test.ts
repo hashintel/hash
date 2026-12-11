@@ -49,7 +49,7 @@ describe("resolveLibrary", () => {
       },
     ]);
     expect(iface?.parameters).toMatchObject([
-      { id: toPetrinautId("rate"), variableName: "rate" },
+      { id: toPetrinautId("rate"), name: "rate", title: "Rate" },
     ]);
   });
 
@@ -145,8 +145,8 @@ describe("resolveLibrary", () => {
     expect(typeOf(north.id)?.elements).toMatchObject([{ name: "weight" }]);
     expect(typeOf(south.id)?.elements).toMatchObject([{ name: "count" }]);
     expect(typeOf(north.id)?.id).not.toBe(typeOf(south.id)?.id);
-    expect(typeOf(north.id)?.elements[0]?.elementId).not.toBe(
-      typeOf(south.id)?.elements[0]?.elementId,
+    expect(typeOf(north.id)?.elements[0]?.id).not.toBe(
+      typeOf(south.id)?.elements[0]?.id,
     );
   });
 
@@ -171,7 +171,7 @@ describe("resolveLibrary", () => {
     const internalIds = (tank: Component): string[] => [
       ...tank.types.flatMap((type) => [
         type.id,
-        ...type.elements.map(({ elementId }) => elementId),
+        ...type.elements.map(({ id: elementId }) => elementId),
       ]),
       ...tank.differentialEquations.map(({ id }) => id),
       ...tank.transitions.map(({ id }) => id),
@@ -262,12 +262,12 @@ describe("resolveLibrary", () => {
     const library = withComponents([
       {
         ...scale!,
-        parameters: [parameter!, { ...parameter!, name: "Speed" }],
+        parameters: [parameter!, { ...parameter!, name: "speed" }],
       },
     ]);
 
     expect(resolving(library)).toThrow(
-      "has two parameters with the id `rate`: `Rate` and `Speed`.",
+      "has two parameters with the id `rate`: `rate` and `speed`.",
     );
   });
 

@@ -110,10 +110,21 @@ const makeDefinition = (): SDCPN =>
     scenarios: [
       {
         id: "scenario__peak_demand",
-        name: "Peak demand",
+        name: "PeakDemand",
+        title: "Peak demand",
         scenarioParameters: [
-          { identifier: "agents", type: "integer", default: 4 },
-          { identifier: "arrival_rate", type: "real", default: 1.5 },
+          {
+            id: "scenario-parameter-agents",
+            name: "agents",
+            type: "integer",
+            default: 4,
+          },
+          {
+            id: "scenario-parameter-arrival_rate",
+            name: "arrival_rate",
+            type: "real",
+            default: 1.5,
+          },
         ],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
@@ -122,12 +133,14 @@ const makeDefinition = (): SDCPN =>
     metrics: [
       {
         id: "metric__average_waiting_time",
-        name: "Average waiting time",
+        name: "AverageWaitingTime",
+        title: "Average waiting time",
         code: "return 1;",
       },
       {
         id: "metric__abandonment_rate",
-        name: "Abandonment rate",
+        name: "AbandonmentRate",
+        title: "Abandonment rate",
         code: "return 0;",
       },
     ],
@@ -467,20 +480,33 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     instance.mutations.addMetric({
       id: "metric__average_waiting_time",
-      name: "Average waiting time",
+      name: "AverageWaitingTime",
+      title: "Average waiting time",
       code: "return 1;",
     });
     instance.mutations.addMetric({
       id: "metric__abandonment_rate",
-      name: "Abandonment rate",
+      name: "AbandonmentRate",
+      title: "Abandonment rate",
       code: "return 0;",
     });
     instance.mutations.addScenario({
       id: "scenario__peak_demand",
-      name: "Peak demand",
+      name: "PeakDemand",
+      title: "Peak demand",
       scenarioParameters: [
-        { identifier: "agents", type: "integer", default: 4 },
-        { identifier: "arrival_rate", type: "real", default: 1.5 },
+        {
+          id: "scenario-parameter-agents",
+          name: "agents",
+          type: "integer",
+          default: 4,
+        },
+        {
+          id: "scenario-parameter-arrival_rate",
+          name: "arrival_rate",
+          type: "real",
+          default: 1.5,
+        },
       ],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },

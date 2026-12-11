@@ -258,7 +258,7 @@ class BufferEmitter {
   private layoutOf(elements: readonly HirTokenElementInfo[]): TokenSlotLayout {
     return computeTokenSlotLayout(
       elements.map((element, index) => ({
-        elementId: String(index),
+        id: String(index),
         name: element.name,
         type: element.type,
       })),
@@ -912,7 +912,7 @@ export function emitBufferKernelJs(
     for (const slot of context.outputSlots) {
       const layout = computeTokenSlotLayout(
         slot.elements.map((element, index) => ({
-          elementId: String(index),
+          id: String(index),
           name: element.name,
           type: element.type,
         })),
@@ -1158,7 +1158,7 @@ export function emitBufferDynamicsJs(
   }
   const layout = computeTokenSlotLayout(
     elements.map((element, index) => ({
-      elementId: String(index),
+      id: String(index),
       name: element.name,
       type: element.type,
     })),

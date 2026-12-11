@@ -210,7 +210,7 @@ test("petrinaut_create_scenario refuses an ad-hoc initial state and takes a per-
   const scenario = {
     editor_id: hashProcessEditorId,
     id: "rush-hour",
-    name: "Rush hour",
+    name: "RushHour",
     scenarioParameters: [],
   };
   expect(() =>
@@ -245,13 +245,18 @@ test("petrinaut_update_scenario refuses setting an ad-hoc initial state, but edi
   // A rename or a change of parameters leaves the initial state as it is.
   expect(
     update({
-      name: "Port strike",
+      name: "PortStrike",
       scenarioParameters: [
-        { type: "integer", identifier: "strike_days", default: 5 },
+        {
+          id: "scenario-parameter-strike_days",
+          type: "integer",
+          name: "strike_days",
+          default: 5,
+        },
       ],
     }),
   ).toMatchObject([
-    { toolName: "updateScenario", input: { update: { name: "Port strike" } } },
+    { toolName: "updateScenario", input: { update: { name: "PortStrike" } } },
   ]);
   expect(update({ initialState: perPlaceInitialState })).toMatchObject([
     {

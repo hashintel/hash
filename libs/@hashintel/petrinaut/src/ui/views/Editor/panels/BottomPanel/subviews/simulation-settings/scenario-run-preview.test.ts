@@ -12,7 +12,14 @@ import type {
 const scenario: Scenario = {
   id: "scenario",
   name: "Busy week",
-  scenarioParameters: [{ type: "integer", identifier: "orders", default: 5 }],
+  scenarioParameters: [
+    {
+      id: "scenario-parameter-orders",
+      type: "integer",
+      name: "orders",
+      default: 5,
+    },
+  ],
   parameterOverrides: { rate: "scenario.orders * 2" },
   initialState: { type: "per_place", content: { depot: "scenario.orders" } },
 };
@@ -21,8 +28,8 @@ const net: AdHocSynthesisContext = {
   netParameters: [
     {
       id: "rate",
-      name: "Rate",
-      variableName: "rate",
+      title: "Rate",
+      name: "rate",
       type: "real",
       defaultValue: "1",
     },
@@ -139,8 +146,8 @@ describe("scenarioRunPreview", () => {
         netParameters: [
           {
             id: "count",
-            name: "Count",
-            variableName: "count",
+            title: "Count",
+            name: "count",
             type: "integer",
             defaultValue: "1",
           },

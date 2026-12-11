@@ -1,3 +1,5 @@
+import { entityLabel } from "@hashintel/petrinaut-core";
+
 import { DEFAULT_COLORS } from "./default-colors";
 
 import type { SimulationFrameReader } from "../../../../../../../../../react/simulation/context";
@@ -31,7 +33,7 @@ export function buildMetricSeriesConfig(args: {
     series: [
       {
         seriesId: metric.id,
-        seriesName: metric.name,
+        seriesName: entityLabel(metric),
         color: DEFAULT_COLORS[0]!,
       },
     ],

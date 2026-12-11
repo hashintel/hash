@@ -80,7 +80,6 @@ const document: SDCPN = {
   fusions: [
     {
       id: "feed",
-      name: "Feed",
       members: [
         { kind: "place", placeId: "stock" },
         {

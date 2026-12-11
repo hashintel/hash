@@ -1,5 +1,7 @@
 import { use, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { entityLabel } from "@hashintel/petrinaut-core";
+
 import {
   computeBackendOf,
   type CreateExperimentInput,
@@ -39,6 +41,11 @@ const getScenario = (scenarioId: string | null): Scenario | null =>
       ) ?? null)
     : null;
 
+const scenarioLabel = (scenarioId: string | null): string | null => {
+  const scenario = getScenario(scenarioId);
+  return scenario ? entityLabel(scenario) : null;
+};
+
 const createFakeExperiment = (
   input: CreateExperimentInput,
 ): ExperimentRecord => ({
@@ -51,7 +58,7 @@ const createFakeExperiment = (
   name: input.name,
   createdAt: Date.now(),
   scenarioId: input.scenarioId,
-  scenarioName: getScenario(input.scenarioId)?.name ?? null,
+  scenarioName: scenarioLabel(input.scenarioId),
   runCount: input.runCount,
   seed: input.seed,
   clock: "time",

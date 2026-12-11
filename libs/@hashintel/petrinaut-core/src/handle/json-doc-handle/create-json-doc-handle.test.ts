@@ -33,10 +33,10 @@ const coloured = (): SDCPN => ({
   types: [
     {
       id: "t1",
-      name: "Color 1",
+      name: "Color1",
       iconSlug: "circle",
       displayColor: "#FF0000",
-      elements: [{ elementId: "e1", name: "x", type: "real" }],
+      elements: [{ id: "e1", name: "x", type: "real" }],
     },
   ],
   parameters: [],
@@ -163,7 +163,7 @@ describe("createJsonDocHandle", () => {
     handle.change((draft) => {
       draft.types.push({
         id: "t1",
-        name: "Color 1",
+        name: "Color1",
         iconSlug: "circle",
         displayColor: "#FF0000",
         elements: [],
@@ -192,10 +192,10 @@ describe("createJsonDocHandle", () => {
     handle.change((draft) => {
       draft.types.push({
         id: "t1",
-        name: "Color 1",
+        name: "Color1",
         iconSlug: "circle",
         displayColor: "#FF0000",
-        elements: [{ elementId: "e1", name: "x", type: "real" }],
+        elements: [{ id: "e1", name: "x", type: "real" }],
       });
       draft.places.push({
         id: "p1",
@@ -332,7 +332,7 @@ describe("createPetrinaut", () => {
 
     instance.mutations.addType({
       id: "t1",
-      name: "Color 1",
+      name: "Color1",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],
@@ -354,7 +354,7 @@ describe("createPetrinaut", () => {
 
     instance.mutations.addType({
       id: "t1",
-      name: "Color 1",
+      name: "Color1",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],
@@ -370,7 +370,7 @@ describe("createPetrinaut", () => {
 
     instance.mutations.addType({
       id: "t1",
-      name: "Color 1",
+      name: "Color1",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],

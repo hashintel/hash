@@ -541,7 +541,8 @@ return (
     transitions: [
       {
         id: "trans_order_supplier_a",
-        name: "Order from reliable supplier A",
+        name: "OrderFromReliableSupplierA",
+        title: "Order from reliable supplier A",
         description:
           "While supplier A is available, places purchase orders that become inbound shipments with A's lead time, cost, and low damage risk.",
         inputArcs: [
@@ -585,7 +586,8 @@ return {
       },
       {
         id: "trans_order_supplier_b",
-        name: "Order from low-cost supplier B",
+        name: "OrderFromLowCostSupplierB",
+        title: "Order from low-cost supplier B",
         description:
           "While supplier B is available, places purchase orders that become inbound shipments with B's cheaper cost but longer lead time and higher damage risk.",
         inputArcs: [
@@ -626,7 +628,8 @@ return {
       },
       {
         id: "trans_supplier_a_disrupts",
-        name: "Supplier A disruption",
+        name: "SupplierADisruption",
+        title: "Supplier A disruption",
         description:
           "Supplier A randomly goes down, stopping its order flow until it recovers.",
         inputArcs: [
@@ -655,7 +658,8 @@ return {};`,
       },
       {
         id: "trans_supplier_a_recovers",
-        name: "Supplier A recovers",
+        name: "SupplierARecovers",
+        title: "Supplier A recovers",
         description:
           "A disrupted supplier A comes back online and resumes taking orders.",
         inputArcs: [
@@ -682,7 +686,8 @@ return {};`,
       },
       {
         id: "trans_supplier_b_disrupts",
-        name: "Supplier B disruption",
+        name: "SupplierBDisruption",
+        title: "Supplier B disruption",
         description:
           "Supplier B randomly goes down, stopping its order flow until it recovers.",
         inputArcs: [
@@ -709,7 +714,8 @@ return {};`,
       },
       {
         id: "trans_supplier_b_recovers",
-        name: "Supplier B recovers",
+        name: "SupplierBRecovers",
+        title: "Supplier B recovers",
         description:
           "A disrupted supplier B comes back online and resumes taking orders.",
         inputArcs: [
@@ -736,7 +742,8 @@ return {};`,
       },
       {
         id: "trans_inbound_good",
-        name: "Inbound shipment received",
+        name: "InboundShipmentReceived",
+        title: "Inbound shipment received",
         description:
           "An arrived inbound shipment (ETA counted down to zero) whose damage risk is below the threshold is received into raw-materials stock.",
         inputArcs: [
@@ -766,7 +773,8 @@ return {};`,
       },
       {
         id: "trans_inbound_damaged",
-        name: "Inbound shipment damaged",
+        name: "InboundShipmentDamaged",
+        title: "Inbound shipment damaged",
         description:
           "The mutually exclusive receipt outcome: an arrived shipment at or above the damage threshold is written off instead of stocked.",
         inputArcs: [
@@ -795,7 +803,8 @@ return {};`,
       },
       {
         id: "trans_start_production",
-        name: "Start production batch",
+        name: "StartProductionBatch",
+        title: "Start production batch",
         description:
           "Consumes raw material on a sufficiently healthy machine to start a work-in-process batch, adding wear to the machine and inheriting quality from its condition.",
         inputArcs: [
@@ -849,7 +858,8 @@ return {
       },
       {
         id: "trans_finish_good_batch",
-        name: "Batch passes quality",
+        name: "BatchPassesQuality",
+        title: "Batch passes quality",
         description:
           "A batch whose processing is complete and whose quality is at or above the minimum becomes finished goods.",
         inputArcs: [
@@ -878,7 +888,8 @@ return {};`,
       },
       {
         id: "trans_scrap_bad_batch",
-        name: "Batch fails quality",
+        name: "BatchFailsQuality",
+        title: "Batch fails quality",
         description:
           "The competing outcome: a completed batch below the minimum quality is scrapped.",
         inputArcs: [
@@ -907,7 +918,8 @@ return {};`,
       },
       {
         id: "trans_machine_breakdown_random",
-        name: "Machine breakdown",
+        name: "MachineBreakdown",
+        title: "Machine breakdown",
         description:
           "The running machine breaks down, losing health in the process; the hazard rises with wear and poor health.",
         inputArcs: [
@@ -937,7 +949,8 @@ return { MachineDown: [{ health: Math.max(0, machine.health - 0.15), wear: machi
       },
       {
         id: "trans_machine_repair",
-        name: "Repair machine",
+        name: "RepairMachine",
+        title: "Repair machine",
         description:
           "A broken machine is repaired, restoring most of its health and removing most of its wear.",
         inputArcs: [
@@ -965,7 +978,8 @@ return { MachineUp: [{ health: Math.min(1, machine.health + 0.55), wear: Math.ma
       },
       {
         id: "trans_preventive_maintenance",
-        name: "Preventive maintenance",
+        name: "PreventiveMaintenance",
+        title: "Preventive maintenance",
         description:
           "Maintenance on the running machine boosts health and shaves off wear without taking it offline, and is more likely once wear builds up.",
         inputArcs: [
@@ -996,7 +1010,8 @@ return { MachineUp: [{ health: Math.min(1, machine.health + parameters.maintenan
       },
       {
         id: "trans_customer_demand",
-        name: "Customer demand arrives",
+        name: "CustomerDemandArrives",
+        title: "Customer demand arrives",
         description:
           "External demand source: new customer orders arrive at a constant rate, classified as VIP or standard priority.",
         inputArcs: [],
@@ -1027,7 +1042,8 @@ return {
       },
       {
         id: "trans_fulfill_open_order",
-        name: "Fulfill open order from stock",
+        name: "FulfillOpenOrderFromStock",
+        title: "Fulfill open order from stock",
         description:
           "Pairs an open order with finished-goods stock and dispatches it as an outbound shipment, favouring VIP orders.",
         inputArcs: [
@@ -1071,7 +1087,8 @@ return {
       },
       {
         id: "trans_convert_to_backorder",
-        name: "Convert aging order to backorder",
+        name: "ConvertAgingOrderToBackorder",
+        title: "Convert aging order to backorder",
         description:
           "An open order that has outlived its promised lead time while stock is empty becomes a backorder.",
         inputArcs: [
@@ -1108,7 +1125,8 @@ return { Backorders: [{ age: order.age, priority: order.priority, promised_lead_
       },
       {
         id: "trans_fulfill_backorder",
-        name: "Fulfill backorder",
+        name: "FulfillBackorder",
+        title: "Fulfill backorder",
         description:
           "Once stock is replenished, ships a waiting backorder (VIPs first), with an age surcharge on its cost.",
         inputArcs: [
@@ -1151,7 +1169,8 @@ return {
       },
       {
         id: "trans_cancel_backorder",
-        name: "Customer cancels backorder",
+        name: "CustomerCancelsBackorder",
+        title: "Customer cancels backorder",
         description:
           "A waiting customer gives up: the cancellation hazard grows with the backorder's age, and VIP customers are more patient.",
         inputArcs: [
@@ -1182,7 +1201,8 @@ return {};`,
       },
       {
         id: "trans_outbound_delivered",
-        name: "Outbound delivered",
+        name: "OutboundDelivered",
+        title: "Outbound delivered",
         description:
           "An arrived outbound shipment below the loss threshold reaches the customer.",
         inputArcs: [
@@ -1212,7 +1232,8 @@ return {};`,
       },
       {
         id: "trans_outbound_lost",
-        name: "Outbound lost or damaged",
+        name: "OutboundLostOrDamaged",
+        title: "Outbound lost or damaged",
         description:
           "The competing last-mile outcome: an arrived shipment at or above the loss threshold never reaches the customer.",
         inputArcs: [
@@ -1250,22 +1271,22 @@ return {};`,
         displayColor: "#2563eb",
         elements: [
           {
-            elementId: "ship_eta",
+            id: "ship_eta",
             name: "eta",
             type: "real",
           },
           {
-            elementId: "ship_risk",
+            id: "ship_risk",
             name: "risk_score",
             type: "real",
           },
           {
-            elementId: "ship_source",
+            id: "ship_source",
             name: "source",
             type: "integer",
           },
           {
-            elementId: "ship_cost",
+            id: "ship_cost",
             name: "cost",
             type: "real",
           },
@@ -1273,24 +1294,25 @@ return {};`,
       },
       {
         id: "type_order",
-        name: "Customer order",
+        name: "CustomerOrder",
+        title: "Customer order",
         description:
           "A customer order: its age since arrival, VIP-or-standard priority, and the lead time promised to the customer.",
         iconSlug: "clipboard",
         displayColor: "#f97316",
         elements: [
           {
-            elementId: "order_age",
+            id: "order_age",
             name: "age",
             type: "real",
           },
           {
-            elementId: "order_priority",
+            id: "order_priority",
             name: "priority",
             type: "real",
           },
           {
-            elementId: "order_promise",
+            id: "order_promise",
             name: "promised_lead_time",
             type: "real",
           },
@@ -1298,29 +1320,30 @@ return {};`,
       },
       {
         id: "type_batch",
-        name: "Production batch",
+        name: "ProductionBatch",
+        title: "Production batch",
         description:
           "A batch on the factory floor: remaining processing time, decaying quality, the supplier mix of its material, and accumulated cost.",
         iconSlug: "box",
         displayColor: "#16a34a",
         elements: [
           {
-            elementId: "batch_processing_left",
+            id: "batch_processing_left",
             name: "processing_left",
             type: "real",
           },
           {
-            elementId: "batch_quality",
+            id: "batch_quality",
             name: "quality",
             type: "real",
           },
           {
-            elementId: "batch_source_mix",
+            id: "batch_source_mix",
             name: "source_mix",
             type: "real",
           },
           {
-            elementId: "batch_cost",
+            id: "batch_cost",
             name: "cost",
             type: "real",
           },
@@ -1328,19 +1351,20 @@ return {};`,
       },
       {
         id: "type_machine",
-        name: "Factory machine",
+        name: "FactoryMachine",
+        title: "Factory machine",
         description:
           "The production machine, tracked by health (gates production and drops on breakdown) and wear (raises the breakdown hazard).",
         iconSlug: "cog",
         displayColor: "#64748b",
         elements: [
           {
-            elementId: "machine_health",
+            id: "machine_health",
             name: "health",
             type: "real",
           },
           {
-            elementId: "machine_wear",
+            id: "machine_wear",
             name: "wear",
             type: "real",
           },
@@ -1350,7 +1374,8 @@ return {};`,
     differentialEquations: [
       {
         id: "dyn_shipment_eta",
-        name: "Shipment ETA countdown",
+        name: "ShipmentETACountdown",
+        title: "Shipment ETA countdown",
         colorId: "type_shipment",
         arity: 1,
         code: `// Counts the shipment's ETA down by 1 per simulated unit of time. Dynamics
@@ -1365,7 +1390,8 @@ return {
       },
       {
         id: "dyn_order_age",
-        name: "Order aging",
+        name: "OrderAging",
+        title: "Order aging",
         colorId: "type_order",
         arity: 1,
         code: `// Every waiting order ages at a constant rate (age derivative = 1), driving
@@ -1378,7 +1404,8 @@ return {
       },
       {
         id: "dyn_batch_processing",
-        name: "Batch processing countdown",
+        name: "BatchProcessingCountdown",
+        title: "Batch processing countdown",
         colorId: "type_batch",
         arity: 1,
         code: `// While a batch is in process, processing_left counts down toward 0 and its
@@ -1396,7 +1423,8 @@ return {
       },
       {
         id: "dyn_machine_health",
-        name: "Machine health drift",
+        name: "MachineHealthDrift",
+        title: "Machine health drift",
         colorId: "type_machine",
         arity: 1,
         code: `// The running machine continuously loses a little health and gains a little
@@ -1413,309 +1441,309 @@ return {
     parameters: [
       {
         id: "param_demand_rate",
-        name: "Customer Demand Rate",
-        variableName: "demand_rate",
+        name: "demand_rate",
+        title: "Customer Demand Rate",
         type: "real",
         defaultValue: "0.55",
       },
       {
         id: "param_vip_fraction",
-        name: "VIP Order Fraction",
-        variableName: "vip_fraction",
+        name: "vip_fraction",
+        title: "VIP Order Fraction",
         type: "real",
         defaultValue: "0.12",
       },
       {
         id: "param_supplier_a_order_rate",
-        name: "Supplier A Order Rate",
-        variableName: "supplier_a_order_rate",
+        name: "supplier_a_order_rate",
+        title: "Supplier A Order Rate",
         type: "real",
         defaultValue: "0.42",
       },
       {
         id: "param_supplier_b_order_rate",
-        name: "Supplier B Order Rate",
-        variableName: "supplier_b_order_rate",
+        name: "supplier_b_order_rate",
+        title: "Supplier B Order Rate",
         type: "real",
         defaultValue: "0.28",
       },
       {
         id: "param_supplier_a_lead_time",
-        name: "Supplier A Mean Lead Time",
-        variableName: "supplier_a_lead_time",
+        name: "supplier_a_lead_time",
+        title: "Supplier A Mean Lead Time",
         type: "real",
         defaultValue: "4",
       },
       {
         id: "param_supplier_b_lead_time",
-        name: "Supplier B Mean Lead Time",
-        variableName: "supplier_b_lead_time",
+        name: "supplier_b_lead_time",
+        title: "Supplier B Mean Lead Time",
         type: "real",
         defaultValue: "7",
       },
       {
         id: "param_lead_time_cv",
-        name: "Inbound Lead Time CV",
-        variableName: "lead_time_cv",
+        name: "lead_time_cv",
+        title: "Inbound Lead Time CV",
         type: "real",
         defaultValue: "0.35",
       },
       {
         id: "param_supplier_a_disruption_rate",
-        name: "Supplier A Disruption Rate",
-        variableName: "supplier_a_disruption_rate",
+        name: "supplier_a_disruption_rate",
+        title: "Supplier A Disruption Rate",
         type: "real",
         defaultValue: "0.025",
       },
       {
         id: "param_supplier_a_repair_rate",
-        name: "Supplier A Recovery Rate",
-        variableName: "supplier_a_repair_rate",
+        name: "supplier_a_repair_rate",
+        title: "Supplier A Recovery Rate",
         type: "real",
         defaultValue: "0.18",
       },
       {
         id: "param_supplier_b_disruption_rate",
-        name: "Supplier B Disruption Rate",
-        variableName: "supplier_b_disruption_rate",
+        name: "supplier_b_disruption_rate",
+        title: "Supplier B Disruption Rate",
         type: "real",
         defaultValue: "0.015",
       },
       {
         id: "param_supplier_b_repair_rate",
-        name: "Supplier B Recovery Rate",
-        variableName: "supplier_b_repair_rate",
+        name: "supplier_b_repair_rate",
+        title: "Supplier B Recovery Rate",
         type: "real",
         defaultValue: "0.14",
       },
       {
         id: "param_supplier_a_cost",
-        name: "Supplier A Unit Cost",
-        variableName: "supplier_a_cost",
+        name: "supplier_a_cost",
+        title: "Supplier A Unit Cost",
         type: "real",
         defaultValue: "16",
       },
       {
         id: "param_supplier_b_cost",
-        name: "Supplier B Unit Cost",
-        variableName: "supplier_b_cost",
+        name: "supplier_b_cost",
+        title: "Supplier B Unit Cost",
         type: "real",
         defaultValue: "12",
       },
       {
         id: "param_supplier_a_risk_multiplier",
-        name: "Supplier A Risk Multiplier",
-        variableName: "supplier_a_risk_multiplier",
+        name: "supplier_a_risk_multiplier",
+        title: "Supplier A Risk Multiplier",
         type: "real",
         defaultValue: "0.75",
       },
       {
         id: "param_supplier_b_risk_multiplier",
-        name: "Supplier B Risk Multiplier",
-        variableName: "supplier_b_risk_multiplier",
+        name: "supplier_b_risk_multiplier",
+        title: "Supplier B Risk Multiplier",
         type: "real",
         defaultValue: "1.15",
       },
       {
         id: "param_inbound_damage_threshold",
-        name: "Inbound Damage Threshold",
-        variableName: "inbound_damage_threshold",
+        name: "inbound_damage_threshold",
+        title: "Inbound Damage Threshold",
         type: "real",
         defaultValue: "0.88",
       },
       {
         id: "param_production_rate",
-        name: "Production Start Rate",
-        variableName: "production_rate",
+        name: "production_rate",
+        title: "Production Start Rate",
         type: "real",
         defaultValue: "0.9",
       },
       {
         id: "param_production_time_mean",
-        name: "Mean Production Time",
-        variableName: "production_time_mean",
+        name: "production_time_mean",
+        title: "Mean Production Time",
         type: "real",
         defaultValue: "2.5",
       },
       {
         id: "param_production_time_sd",
-        name: "Production Time Std Dev",
-        variableName: "production_time_sd",
+        name: "production_time_sd",
+        title: "Production Time Std Dev",
         type: "real",
         defaultValue: "0.65",
       },
       {
         id: "param_production_progress_rate",
-        name: "Production Progress Rate",
-        variableName: "production_progress_rate",
+        name: "production_progress_rate",
+        title: "Production Progress Rate",
         type: "real",
         defaultValue: "1",
       },
       {
         id: "param_quality_decay_rate",
-        name: "WIP Quality Decay Rate",
-        variableName: "quality_decay_rate",
+        name: "quality_decay_rate",
+        title: "WIP Quality Decay Rate",
         type: "real",
         defaultValue: "0.01",
       },
       {
         id: "param_min_quality",
-        name: "Minimum Acceptable Quality",
-        variableName: "min_quality",
+        name: "min_quality",
+        title: "Minimum Acceptable Quality",
         type: "real",
         defaultValue: "0.72",
       },
       {
         id: "param_production_unit_cost",
-        name: "Production Unit Cost",
-        variableName: "production_unit_cost",
+        name: "production_unit_cost",
+        title: "Production Unit Cost",
         type: "real",
         defaultValue: "8",
       },
       {
         id: "param_wear_quality_penalty",
-        name: "Wear Quality Penalty",
-        variableName: "wear_quality_penalty",
+        name: "wear_quality_penalty",
+        title: "Wear Quality Penalty",
         type: "real",
         defaultValue: "0.18",
       },
       {
         id: "param_wear_per_pallet",
-        name: "Wear Per Pallet",
-        variableName: "wear_per_pallet",
+        name: "wear_per_pallet",
+        title: "Wear Per Pallet",
         type: "real",
         defaultValue: "0.012",
       },
       {
         id: "param_wear_cost_penalty",
-        name: "Wear Cost Penalty",
-        variableName: "wear_cost_penalty",
+        name: "wear_cost_penalty",
+        title: "Wear Cost Penalty",
         type: "real",
         defaultValue: "4",
       },
       {
         id: "param_min_machine_health",
-        name: "Minimum Machine Health",
-        variableName: "min_machine_health",
+        name: "min_machine_health",
+        title: "Minimum Machine Health",
         type: "real",
         defaultValue: "0.18",
       },
       {
         id: "param_machine_breakdown_rate",
-        name: "Machine Breakdown Rate",
-        variableName: "machine_breakdown_rate",
+        name: "machine_breakdown_rate",
+        title: "Machine Breakdown Rate",
         type: "real",
         defaultValue: "0.012",
       },
       {
         id: "param_machine_repair_rate",
-        name: "Machine Repair Rate",
-        variableName: "machine_repair_rate",
+        name: "machine_repair_rate",
+        title: "Machine Repair Rate",
         type: "real",
         defaultValue: "0.22",
       },
       {
         id: "param_machine_health_decay",
-        name: "Machine Health Decay",
-        variableName: "machine_health_decay",
+        name: "machine_health_decay",
+        title: "Machine Health Decay",
         type: "real",
         defaultValue: "0.006",
       },
       {
         id: "param_machine_wear_rate",
-        name: "Machine Wear Drift",
-        variableName: "machine_wear_rate",
+        name: "machine_wear_rate",
+        title: "Machine Wear Drift",
         type: "real",
         defaultValue: "0.002",
       },
       {
         id: "param_fulfillment_rate",
-        name: "Same-Day Fulfillment Rate",
-        variableName: "fulfillment_rate",
+        name: "fulfillment_rate",
+        title: "Same-Day Fulfillment Rate",
         type: "real",
         defaultValue: "1.4",
       },
       {
         id: "param_backorder_conversion_rate",
-        name: "Backorder Conversion Rate",
-        variableName: "backorder_conversion_rate",
+        name: "backorder_conversion_rate",
+        title: "Backorder Conversion Rate",
         type: "real",
         defaultValue: "1.0",
       },
       {
         id: "param_backorder_fulfillment_rate",
-        name: "Backorder Fulfillment Rate",
-        variableName: "backorder_fulfillment_rate",
+        name: "backorder_fulfillment_rate",
+        title: "Backorder Fulfillment Rate",
         type: "real",
         defaultValue: "0.75",
       },
       {
         id: "param_cancel_base_rate",
-        name: "Base Cancellation Rate",
-        variableName: "cancel_base_rate",
+        name: "cancel_base_rate",
+        title: "Base Cancellation Rate",
         type: "real",
         defaultValue: "0.015",
       },
       {
         id: "param_cancel_age_factor",
-        name: "Cancellation Age Factor",
-        variableName: "cancel_age_factor",
+        name: "cancel_age_factor",
+        title: "Cancellation Age Factor",
         type: "real",
         defaultValue: "0.006",
       },
       {
         id: "param_outbound_lead_time",
-        name: "Outbound Mean Lead Time",
-        variableName: "outbound_lead_time",
+        name: "outbound_lead_time",
+        title: "Outbound Mean Lead Time",
         type: "real",
         defaultValue: "1.2",
       },
       {
         id: "param_outbound_loss_threshold",
-        name: "Outbound Loss Threshold",
-        variableName: "outbound_loss_threshold",
+        name: "outbound_loss_threshold",
+        title: "Outbound Loss Threshold",
         type: "real",
         defaultValue: "0.96",
       },
       {
         id: "param_outbound_cost",
-        name: "Outbound Shipment Cost",
-        variableName: "outbound_cost",
+        name: "outbound_cost",
+        title: "Outbound Shipment Cost",
         type: "real",
         defaultValue: "5",
       },
       {
         id: "param_max_eta_visual",
-        name: "Visualizer Max ETA",
-        variableName: "max_eta_visual",
+        name: "max_eta_visual",
+        title: "Visualizer Max ETA",
         type: "real",
         defaultValue: "10",
       },
       {
         id: "param_maintenance_rate",
-        name: "Preventive Maintenance Rate",
-        variableName: "maintenance_rate",
+        name: "maintenance_rate",
+        title: "Preventive Maintenance Rate",
         type: "real",
         defaultValue: "0.05",
       },
       {
         id: "param_maintenance_health_boost",
-        name: "Maintenance Health Boost",
-        variableName: "maintenance_health_boost",
+        name: "maintenance_health_boost",
+        title: "Maintenance Health Boost",
         type: "real",
         defaultValue: "0.28",
       },
       {
         id: "param_initial_raw_materials",
-        name: "Initial Raw Materials",
-        variableName: "initial_raw_materials",
+        name: "initial_raw_materials",
+        title: "Initial Raw Materials",
         type: "integer",
         defaultValue: "8",
       },
       {
         id: "param_initial_finished_goods",
-        name: "Initial Finished Goods",
-        variableName: "initial_finished_goods",
+        name: "initial_finished_goods",
+        title: "Initial Finished Goods",
         type: "integer",
         defaultValue: "12",
       },
@@ -1723,7 +1751,8 @@ return {
     metrics: [
       {
         id: "metric_service_level",
-        name: "Service level",
+        name: "ServiceLevel",
+        title: "Service level",
         description:
           "Fraction of completed demand outcomes that reached the customer instead of being lost or cancelled.",
         code: `// Of all orders that reached a terminal outcome, the share that were
@@ -1736,27 +1765,31 @@ return total === 0 ? 1 : delivered / total;`,
       },
       {
         id: "metric_customer_pressure",
-        name: "Customer pressure",
+        name: "CustomerPressure",
+        title: "Customer pressure",
         description:
           "Total orders currently waiting either as open orders or backorders.",
         code: `return state.places.OpenOrders.count + state.places.Backorders.count;`,
       },
       {
         id: "metric_stock_position",
-        name: "Stock position",
+        name: "StockPosition",
+        title: "Stock position",
         description: "Finished goods inventory minus customer backorders.",
         code: `return state.places.FinishedGoods.count - state.places.Backorders.count;`,
       },
       {
         id: "metric_inbound_pipeline",
-        name: "Inbound pipeline",
+        name: "InboundPipeline",
+        title: "Inbound pipeline",
         description:
           "Number of raw-material shipments currently in transit from both suppliers.",
         code: `return state.places.InboundShipments.count;`,
       },
       {
         id: "metric_average_inbound_risk",
-        name: "Average inbound risk",
+        name: "AverageInboundRisk",
+        title: "Average inbound risk",
         description:
           "Mean risk score of shipments currently in the inbound pipeline.",
         code: `const shipments = state.places.InboundShipments.tokens;
@@ -1765,13 +1798,15 @@ return shipments.reduce((sum, s) => sum + s.risk_score, 0) / shipments.length;`,
       },
       {
         id: "metric_factory_available",
-        name: "Factory available",
+        name: "FactoryAvailable",
+        title: "Factory available",
         description: "1 when the production machine is up, 0 when it is down.",
         code: `return state.places.MachineUp.count > 0 ? 1 : 0;`,
       },
       {
         id: "metric_scrap_rate",
-        name: "Scrap fraction",
+        name: "ScrapFraction",
+        title: "Scrap fraction",
         description:
           "Share of completed production batches that failed quality inspection.",
         code: `// Scrapped batches as a share of all completed batches. "Good" counts every
@@ -1785,13 +1820,15 @@ return total === 0 ? 0 : scrap / total;`,
       },
       {
         id: "metric_supplier_outages",
-        name: "Suppliers down",
+        name: "SuppliersDown",
+        title: "Suppliers down",
         description: "How many of the two suppliers are currently disrupted.",
         code: `return state.places.SupplierADown.count + state.places.SupplierBDown.count;`,
       },
       {
         id: "metric_average_order_age",
-        name: "Average waiting order age",
+        name: "AverageWaitingOrderAge",
+        title: "Average waiting order age",
         description: "Average age in days of all unfulfilled customer orders.",
         code: `const orders = state.places.OpenOrders.tokens.concat(state.places.Backorders.tokens);
 if (orders.length === 0) return 0;
@@ -1801,28 +1838,33 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
     scenarios: [
       {
         id: "scenario_balanced_dual_source",
-        name: "Balanced dual source",
+        name: "BalancedDualSource",
+        title: "Balanced dual source",
         description:
           "Baseline: moderate demand, split sourcing between reliable Supplier A and lower-cost Supplier B, normal factory reliability.",
         scenarioParameters: [
           {
+            id: "scenario_balanced_dual_source__param__demand_multiplier",
             type: "real",
-            identifier: "demand_multiplier",
+            name: "demand_multiplier",
             default: 1,
           },
           {
+            id: "scenario_balanced_dual_source__param__a_share_bias",
             type: "ratio",
-            identifier: "a_share_bias",
+            name: "a_share_bias",
             default: 1,
           },
           {
+            id: "scenario_balanced_dual_source__param__initial_raw_materials",
             type: "integer",
-            identifier: "initial_raw_materials",
+            name: "initial_raw_materials",
             default: 8,
           },
           {
+            id: "scenario_balanced_dual_source__param__initial_finished_goods",
             type: "integer",
-            identifier: "initial_finished_goods",
+            name: "initial_finished_goods",
             default: 12,
           },
         ],
@@ -2039,28 +2081,33 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
       },
       {
         id: "scenario_demand_surge_port_congestion",
-        name: "Demand surge and port congestion",
+        name: "DemandSurgeAndPortCongestion",
+        title: "Demand surge and port congestion",
         description:
           "High demand coincides with slower, riskier inbound logistics. Useful for exploring backlog and service-level collapse.",
         scenarioParameters: [
           {
+            id: "scenario_demand_surge_port_congestion__param__demand_multiplier",
             type: "real",
-            identifier: "demand_multiplier",
+            name: "demand_multiplier",
             default: 1.8,
           },
           {
+            id: "scenario_demand_surge_port_congestion__param__lead_time_multiplier",
             type: "real",
-            identifier: "lead_time_multiplier",
+            name: "lead_time_multiplier",
             default: 1.7,
           },
           {
+            id: "scenario_demand_surge_port_congestion__param__damage_threshold",
             type: "real",
-            identifier: "damage_threshold",
+            name: "damage_threshold",
             default: 0.78,
           },
           {
+            id: "scenario_demand_surge_port_congestion__param__initial_finished_goods",
             type: "integer",
-            identifier: "initial_finished_goods",
+            name: "initial_finished_goods",
             default: 18,
           },
         ],
@@ -2277,23 +2324,27 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
       },
       {
         id: "scenario_supplier_a_outage",
-        name: "Reliable supplier outage",
+        name: "ReliableSupplierOutage",
+        title: "Reliable supplier outage",
         description:
           "Supplier A starts disrupted, forcing the network toward cheaper but slower Supplier B until A recovers.",
         scenarioParameters: [
           {
+            id: "scenario_supplier_a_outage__param__a_recovery_rate",
             type: "real",
-            identifier: "a_recovery_rate",
+            name: "a_recovery_rate",
             default: 0.08,
           },
           {
+            id: "scenario_supplier_a_outage__param__b_expedite_multiplier",
             type: "real",
-            identifier: "b_expedite_multiplier",
+            name: "b_expedite_multiplier",
             default: 1.6,
           },
           {
+            id: "scenario_supplier_a_outage__param__initial_finished_goods",
             type: "integer",
-            identifier: "initial_finished_goods",
+            name: "initial_finished_goods",
             default: 10,
           },
         ],
@@ -2487,28 +2538,33 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
       },
       {
         id: "scenario_low_cost_sourcing",
-        name: "Low-cost sourcing strategy",
+        name: "LowCostSourcingStrategy",
+        title: "Low-cost sourcing strategy",
         description:
           "Procurement leans into Supplier B. Costs fall conceptually, but longer lead times and higher risk stress service performance.",
         scenarioParameters: [
           {
+            id: "scenario_low_cost_sourcing__param__a_order_multiplier",
             type: "real",
-            identifier: "a_order_multiplier",
+            name: "a_order_multiplier",
             default: 0.35,
           },
           {
+            id: "scenario_low_cost_sourcing__param__b_order_multiplier",
             type: "real",
-            identifier: "b_order_multiplier",
+            name: "b_order_multiplier",
             default: 1.9,
           },
           {
+            id: "scenario_low_cost_sourcing__param__b_risk_multiplier",
             type: "real",
-            identifier: "b_risk_multiplier",
+            name: "b_risk_multiplier",
             default: 1.45,
           },
           {
+            id: "scenario_low_cost_sourcing__param__initial_raw_materials",
             type: "integer",
-            identifier: "initial_raw_materials",
+            name: "initial_raw_materials",
             default: 12,
           },
         ],
@@ -2717,28 +2773,33 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
       },
       {
         id: "scenario_resilience_investment",
-        name: "Resilience investment",
+        name: "ResilienceInvestment",
+        title: "Resilience investment",
         description:
           "Higher safety stock, more preventive maintenance, and faster repair/recovery rates reduce tail-risk events at the cost of extra buffer.",
         scenarioParameters: [
           {
+            id: "scenario_resilience_investment__param__initial_raw_materials",
             type: "integer",
-            identifier: "initial_raw_materials",
+            name: "initial_raw_materials",
             default: 18,
           },
           {
+            id: "scenario_resilience_investment__param__initial_finished_goods",
             type: "integer",
-            identifier: "initial_finished_goods",
+            name: "initial_finished_goods",
             default: 24,
           },
           {
+            id: "scenario_resilience_investment__param__maintenance_multiplier",
             type: "real",
-            identifier: "maintenance_multiplier",
+            name: "maintenance_multiplier",
             default: 2.2,
           },
           {
+            id: "scenario_resilience_investment__param__supplier_recovery_multiplier",
             type: "real",
-            identifier: "supplier_recovery_multiplier",
+            name: "supplier_recovery_multiplier",
             default: 1.8,
           },
         ],

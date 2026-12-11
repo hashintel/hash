@@ -10,8 +10,8 @@ describe("deriveDefaultParameterValues", () => {
     const values = deriveDefaultParameterValues([
       {
         id: "param1",
-        name: "Constructor",
-        variableName: "constructor",
+        name: "constructor",
+        title: "Constructor",
         type: "real",
         defaultValue: "3",
       },
@@ -49,8 +49,8 @@ describe("mergeParameterValues", () => {
     const merged = mergeParameterValues({ constructor: "5" }, {}, [
       {
         id: "param1",
-        name: "Constructor",
-        variableName: "constructor",
+        name: "constructor",
+        title: "Constructor",
         type: "real",
         defaultValue: "1",
       },

@@ -301,7 +301,7 @@ export function computeAdHocHighlight(
     }
     for (const name of references.parameters) {
       const parameter = context.netParameters.find(
-        (candidate) => candidate.variableName === name,
+        (candidate) => candidate.name === name,
       );
       if (parameter) {
         parameterIds.add(parameter.id);
@@ -342,7 +342,7 @@ export function computeAdHocHighlight(
     if (focused.kind === "netParameter") {
       const name = context.netParameters.find(
         (parameter) => parameter.id === focused.parameterId,
-      )?.variableName;
+      )?.name;
       return name ? (references) => references.parameters.has(name) : null;
     }
     return null;

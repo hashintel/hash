@@ -200,8 +200,8 @@ describe("tryTranslateMetric", () => {
           iconSlug: "circle",
           displayColor: "#00FF00",
           elements: [
-            { elementId: "x", name: "x", type: "real" },
-            { elementId: "status", name: "status", type: "string" },
+            { id: "x", name: "x", type: "real" },
+            { id: "status", name: "status", type: "string" },
           ],
         },
       ],

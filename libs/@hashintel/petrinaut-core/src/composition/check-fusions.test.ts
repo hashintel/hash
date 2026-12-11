@@ -65,15 +65,11 @@ const instance = (id: string, componentId: string) => ({
 describe("checkFusions", () => {
   it("accepts a place fused with ports of the same token structure", () => {
     const sdcpn = net({
-      types: [
-        color("root_part", [{ elementId: "w", name: "weight", type: "real" }]),
-      ],
+      types: [color("root_part", [{ id: "w", name: "weight", type: "real" }])],
       places: [place("buffer", { colorId: "root_part" })],
       components: [
         component("machine", {
-          types: [
-            color("part", [{ elementId: "w", name: "weight", type: "real" }]),
-          ],
+          types: [color("part", [{ id: "w", name: "weight", type: "real" }])],
           places: [place("in", { isPort: true, colorId: "part" })],
         }),
       ],
@@ -84,7 +80,6 @@ describe("checkFusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [
             { kind: "place", placeId: "buffer" },
             partIn("m1"),
@@ -107,7 +102,6 @@ describe("checkFusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [{ kind: "place", placeId: "buffer" }, partIn("m1")],
         },
       ],
@@ -122,9 +116,7 @@ describe("checkFusions", () => {
 
   it("reports token types, capacities and dynamics that disagree", () => {
     const sdcpn = net({
-      types: [
-        color("root_part", [{ elementId: "w", name: "weight", type: "real" }]),
-      ],
+      types: [color("root_part", [{ id: "w", name: "weight", type: "real" }])],
       differentialEquations: [
         {
           id: "cool",
@@ -144,9 +136,7 @@ describe("checkFusions", () => {
       ],
       components: [
         component("machine", {
-          types: [
-            color("part", [{ elementId: "n", name: "count", type: "integer" }]),
-          ],
+          types: [color("part", [{ id: "n", name: "count", type: "integer" }])],
           differentialEquations: [
             {
               id: "heat",
@@ -171,7 +161,6 @@ describe("checkFusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "Shared buffer",
           members: [{ kind: "place", placeId: "buffer" }, partIn("m1")],
         },
       ],
@@ -188,9 +177,7 @@ describe("checkFusions", () => {
     const sdcpn = net({
       components: [
         component("tank", {
-          types: [
-            color("fluid", [{ elementId: "l", name: "level", type: "real" }]),
-          ],
+          types: [color("fluid", [{ id: "l", name: "level", type: "real" }])],
           differentialEquations: [
             {
               id: "drain",
@@ -211,9 +198,7 @@ describe("checkFusions", () => {
         }),
       ],
       componentInstances: [instance("t1", "tank"), instance("t2", "tank")],
-      fusions: [
-        { id: "f1", name: "F1", members: [partIn("t1"), partIn("t2")] },
-      ],
+      fusions: [{ id: "f1", members: [partIn("t1"), partIn("t2")] }],
     });
 
     expect(
@@ -222,9 +207,7 @@ describe("checkFusions", () => {
   });
 
   describe("an equation id that two nets each define", () => {
-    const fluid = color("fluid", [
-      { elementId: "l", name: "level", type: "real" },
-    ]);
+    const fluid = color("fluid", [{ id: "l", name: "level", type: "real" }]);
     const cool = (code: string) => ({
       id: "cool",
       name: "Cool",
@@ -258,9 +241,7 @@ describe("checkFusions", () => {
           cooler("kiln", "return { level: 1 };"),
         ],
         componentInstances: [instance("b1", "bath"), instance("k1", "kiln")],
-        fusions: [
-          { id: "f1", name: "F1", members: [partIn("b1"), partIn("k1")] },
-        ],
+        fusions: [{ id: "f1", members: [partIn("b1"), partIn("k1")] }],
       });
 
       expect(errorCodes(sdcpn)).toEqual(["dynamics-conflict"]);
@@ -283,9 +264,7 @@ describe("checkFusions", () => {
           instance("b1", "bath"),
           { ...instance("l1", "bath"), component: { from: "lib", id: "bath" } },
         ],
-        fusions: [
-          { id: "f1", name: "F1", members: [partIn("b1"), partIn("l1")] },
-        ],
+        fusions: [{ id: "f1", members: [partIn("b1"), partIn("l1")] }],
       });
 
       expect(errorCodes(sdcpn, libraries)).toEqual(["dynamics-conflict"]);
@@ -301,7 +280,6 @@ describe("checkFusions", () => {
         fusions: [
           {
             id: "f1",
-            name: "F1",
             members: [{ kind: "place", placeId: "tank" }, partIn("b1")],
           },
         ],
@@ -324,7 +302,6 @@ describe("checkFusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [
             { kind: "place", placeId: "a" },
             { kind: "place", placeId: "b" },
@@ -332,7 +309,7 @@ describe("checkFusions", () => {
             partIn("m1"),
           ],
         },
-        { id: "f2", name: "F2", members: [partIn("m2")] },
+        { id: "f2", members: [partIn("m2")] },
       ],
     });
 
@@ -353,12 +330,10 @@ describe("checkFusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [{ kind: "place", placeId: "a" }, partIn("m1")],
         },
         {
           id: "f2",
-          name: "F2",
           members: [{ kind: "place", placeId: "b" }, partIn("m1")],
         },
       ],
@@ -374,17 +349,16 @@ describe("checkFusions", () => {
       ["f2", "error"],
     ]);
     expect(shared[0]?.message).toBe(
-      "m1.in is in the fusion F1 and in another fusion of this net: a place or port belongs to one fusion.",
+      "m1.in is in the fusion of a and in another fusion of this net: a place or port belongs to one fusion.",
     );
   });
 
-  it("names a fusion by its own name, not a member's", () => {
+  it("names a fusion by the place of its net that it holds", () => {
     const sdcpn = net({
       places: [place("a"), place("b")],
       fusions: [
         {
           id: "f1",
-          name: "Belt",
           members: [
             { kind: "place", placeId: "a" },
             { kind: "place", placeId: "b" },
@@ -397,7 +371,7 @@ describe("checkFusions", () => {
       checkFusions(sdcpn).find(({ code }) => code === "multiple-anchors")
         ?.message,
     ).toBe(
-      "More than one place of this net is in the fusion Belt; fuse ports into one place instead.",
+      "More than one place of this net is in the fusion of a; fuse ports into one place instead.",
     );
   });
 
@@ -411,7 +385,6 @@ describe("checkFusions", () => {
           fusions: [
             {
               id: "f1",
-              name: "F1",
               members: [{ kind: "place", placeId: "feed" }, partIn("missing")],
             },
           ],
@@ -462,7 +435,6 @@ describe("token flow through fused ports", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [portOf("s1", "out"), portOf("s2", "in")],
         },
       ],
@@ -478,12 +450,10 @@ describe("token flow through fused ports", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [portOf("s1", "in"), portOf("s2", "in")],
         },
         {
           id: "f2",
-          name: "F2",
           members: [portOf("s1", "out"), portOf("s2", "out")],
         },
       ],
@@ -511,7 +481,6 @@ describe("token flow through fused ports", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [portOf("s1", "out"), portOf("g1", "level")],
         },
       ],
@@ -543,12 +512,10 @@ describe("token flow through fused ports", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [{ kind: "place", placeId: "feed" }, portOf("s1", "in")],
         },
         {
           id: "f2",
-          name: "F2",
           members: [portOf("s1", "out"), portOf("s2", "out")],
         },
       ],
@@ -564,7 +531,6 @@ describe("token flow through fused ports", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [{ kind: "place", placeId: "feed" }, portOf("s1", "in")],
         },
       ],
@@ -588,7 +554,6 @@ describe("token flow through fused ports", () => {
             fusions: [
               {
                 id: "f1",
-                name: "F1",
                 members: [
                   { kind: "place", placeId: "feed" },
                   portOf("s1", "in"),
@@ -624,7 +589,6 @@ describe("token flow through fused ports", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [{ kind: "place", placeId: "feed" }, portOf("s1", "in")],
         },
       ],
@@ -637,9 +601,7 @@ describe("token flow through fused ports", () => {
 
   it("reports a type mismatch once, however many members disagree", () => {
     const typed = component("typed", {
-      types: [
-        color("part", [{ elementId: "w", name: "weight", type: "real" }]),
-      ],
+      types: [color("part", [{ id: "w", name: "weight", type: "real" }])],
       places: [place("in", { isPort: true, colorId: "part" })],
     });
     const sdcpn = net({
@@ -649,7 +611,6 @@ describe("token flow through fused ports", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [
             { kind: "place", placeId: "feed" },
             partIn("t1"),
@@ -675,7 +636,6 @@ describe("token flow through fused ports", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [portOf("k1", "in"), portOf("k2", "in")],
         },
       ],
@@ -728,7 +688,7 @@ describe("token flow through fused ports", () => {
         }),
       ],
       componentInstances: [instance("l1", "loop")],
-      fusions: [{ id: "f1", name: "F1", members: [portOf("l1", "pool")] }],
+      fusions: [{ id: "f1", members: [portOf("l1", "pool")] }],
     });
 
     const kinds = checkComposition(sdcpn).map(({ kind }) => kind);

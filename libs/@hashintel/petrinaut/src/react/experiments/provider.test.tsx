@@ -456,7 +456,12 @@ describe("ExperimentsProvider", () => {
                     id: "scenario",
                     name: "Scenario",
                     scenarioParameters: [
-                      { identifier: "rate", type: "real", default: 0.5 },
+                      {
+                        id: "scenario-parameter-rate",
+                        name: "rate",
+                        type: "real",
+                        default: 0.5,
+                      },
                     ],
                     parameterOverrides: {},
                     initialState: { type: "per_place", content: {} },
@@ -1890,7 +1895,12 @@ describe("ExperimentsProvider", () => {
             id: "scenario",
             name: "Scenario",
             scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
+              {
+                id: "scenario-parameter-beta",
+                type: "real",
+                name: "beta",
+                default: 0.5,
+              },
             ],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -1949,7 +1959,12 @@ describe("ExperimentsProvider", () => {
             id: "scenario",
             name: "Scenario",
             scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
+              {
+                id: "scenario-parameter-beta",
+                type: "real",
+                name: "beta",
+                default: 0.5,
+              },
             ],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -2021,7 +2036,12 @@ describe("ExperimentsProvider", () => {
             id: "scenario",
             name: "Scenario",
             scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
+              {
+                id: "scenario-parameter-beta",
+                type: "real",
+                name: "beta",
+                default: 0.5,
+              },
             ],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },

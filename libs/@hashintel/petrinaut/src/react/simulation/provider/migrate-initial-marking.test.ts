@@ -36,8 +36,8 @@ const makeSDCPN = (): SDCPN => ({
       iconSlug: "circle",
       displayColor: "#34a0fa",
       elements: [
-        { elementId: "element-1", name: "mass", type: "real" },
-        { elementId: "element-2", name: "count", type: "integer" },
+        { id: "element-1", name: "mass", type: "real" },
+        { id: "element-2", name: "count", type: "integer" },
       ],
     },
   ],
@@ -64,9 +64,7 @@ const makeSDCPN = (): SDCPN => ({
           name: "SubToken",
           iconSlug: "square",
           displayColor: "#ff0000",
-          elements: [
-            { elementId: "sub-element-1", name: "level", type: "real" },
-          ],
+          elements: [{ id: "sub-element-1", name: "level", type: "real" }],
         },
       ],
       differentialEquations: [],
@@ -83,9 +81,9 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     const after = makeSDCPN();
     // Pure addition + reorder: name-keyed records need no migration.
     after.types[0]!.elements = [
-      { elementId: "element-2", name: "count", type: "integer" },
-      { elementId: "element-1", name: "mass", type: "real" },
-      { elementId: "element-3", name: "label", type: "string" },
+      { id: "element-2", name: "count", type: "integer" },
+      { id: "element-1", name: "mass", type: "real" },
+      { id: "element-3", name: "label", type: "string" },
     ];
 
     expect(
@@ -126,21 +124,21 @@ describe("migrateInitialMarkingForTypeChanges", () => {
   it("coerces re-typed elements, falling back to defaults when coercion fails", () => {
     const before = makeSDCPN();
     before.types[0]!.elements = [
-      { elementId: "element-1", name: "mass", type: "real" },
-      { elementId: "element-2", name: "count", type: "integer" },
-      { elementId: "element-3", name: "label", type: "string" },
-      { elementId: "element-4", name: "flag", type: "integer" },
-      { elementId: "element-5", name: "id", type: "integer" },
+      { id: "element-1", name: "mass", type: "real" },
+      { id: "element-2", name: "count", type: "integer" },
+      { id: "element-3", name: "label", type: "string" },
+      { id: "element-4", name: "flag", type: "integer" },
+      { id: "element-5", name: "id", type: "integer" },
     ];
     const previousTypeElements = snapshotTypeElements(before);
 
     const after = makeSDCPN();
     after.types[0]!.elements = [
-      { elementId: "element-1", name: "mass", type: "integer" },
-      { elementId: "element-2", name: "count", type: "integer" },
-      { elementId: "element-3", name: "label", type: "integer" },
-      { elementId: "element-4", name: "flag", type: "boolean" },
-      { elementId: "element-5", name: "id", type: "uuid" },
+      { id: "element-1", name: "mass", type: "integer" },
+      { id: "element-2", name: "count", type: "integer" },
+      { id: "element-3", name: "label", type: "integer" },
+      { id: "element-4", name: "flag", type: "boolean" },
+      { id: "element-5", name: "id", type: "uuid" },
     ];
 
     const migrated = migrateInitialMarkingForTypeChanges({
@@ -170,7 +168,7 @@ describe("migrateInitialMarkingForTypeChanges", () => {
 
     const after = makeSDCPN();
     after.types[0]!.elements[1] = {
-      elementId: "element-2",
+      id: "element-2",
       name: "count",
       type: "uuid",
     };
@@ -192,7 +190,7 @@ describe("migrateInitialMarkingForTypeChanges", () => {
 
     const after = makeSDCPN();
     after.types[0]!.elements = [
-      { elementId: "element-1", name: "mass", type: "real" },
+      { id: "element-1", name: "mass", type: "real" },
     ];
 
     const migrated = migrateInitialMarkingForTypeChanges({
@@ -253,7 +251,7 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     const after = makeSDCPN();
     // Element removed, but no record ever stored a value for it.
     after.types[0]!.elements = [
-      { elementId: "element-1", name: "mass", type: "real" },
+      { id: "element-1", name: "mass", type: "real" },
     ];
 
     expect(

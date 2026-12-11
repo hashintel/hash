@@ -40,7 +40,7 @@ import type { PreparedScenarioItem } from "./compile-scenario/prepared-items";
 export type CompiledPlaceMarking = InitialPlaceMarking;
 
 export interface CompiledScenarioResult {
-  /** Resolved parameter values keyed by variable name, as the worker reads them. */
+  /** Resolved parameter values keyed by name, as the worker reads them. */
   parameterValues: Record<string, string>;
   /** Resolved initial marking keyed by place id. */
   initialState: InitialMarking;
@@ -61,7 +61,7 @@ export type ScenarioParameterValues = Record<string, number>;
 
 export interface CompileScenarioOptions {
   /**
-   * Concrete scenario parameter values keyed by scenario parameter identifier.
+   * Concrete scenario parameter values keyed by scenario parameter name.
    * When omitted, the scenario's own default values are used.
    */
   scenarioParameterValues?: ScenarioParameterValues;
@@ -155,7 +155,7 @@ export const prepareScenarioCompiler = (
   types: Color[] = [],
 ): PreparedScenarioCompiler => {
   const scenarioParameters = scenario.scenarioParameters.filter(
-    (sp) => sp.identifier.trim() !== "",
+    (sp) => sp.name.trim() !== "",
   );
 
   // A default that does not parse fails identically at every assignment, so
@@ -164,7 +164,7 @@ export const prepareScenarioCompiler = (
   const defaultErrors: ScenarioCompilationError[] = [];
   for (const param of netParameters) {
     try {
-      defaultsTemplate[param.variableName] = parseParameterValue(
+      defaultsTemplate[param.name] = parseParameterValue(
         param,
         param.defaultValue,
       );
@@ -260,21 +260,17 @@ export const prepareScenarioCompiler = (
 
     const scenarioObj: NetParameterValues = createUserKeyedRecord();
     for (const sp of scenarioParameters) {
-      const value =
-        getOwn(scenarioParameterValues, sp.identifier) ?? sp.default;
+      const value = getOwn(scenarioParameterValues, sp.name) ?? sp.default;
       if (!Number.isFinite(value)) {
         errors.push({
           source: "scenarioParameter",
-          itemId: sp.identifier,
-          message: `Scenario parameter "${sp.identifier}" must be a finite number.`,
+          itemId: sp.name,
+          message: `Scenario parameter "${sp.name}" must be a finite number.`,
         });
-        scenarioObj[sp.identifier] = decodeScenarioParameterValue(
-          sp,
-          sp.default,
-        );
+        scenarioObj[sp.name] = decodeScenarioParameterValue(sp, sp.default);
         continue;
       }
-      scenarioObj[sp.identifier] = decodeScenarioParameterValue(sp, value);
+      scenarioObj[sp.name] = decodeScenarioParameterValue(sp, value);
     }
 
     const parameters: NetParameterValues = Object.assign(
@@ -309,7 +305,7 @@ export const prepareScenarioCompiler = (
         });
         continue;
       }
-      parameters[param.variableName] = coerced.value;
+      parameters[param.name] = coerced.value;
     }
 
     return { errors, parameters, bindings };

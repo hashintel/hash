@@ -4,7 +4,10 @@
  * and graph explorer are drawn from.
  */
 
-import { getPlaceDynamicsEquationIds } from "@hashintel/petrinaut-core";
+import {
+  entityLabel,
+  getPlaceDynamicsEquationIds,
+} from "@hashintel/petrinaut-core";
 
 import type { ActiveNetDefinition } from "../../../react/document/active-net-context";
 import type {
@@ -71,15 +74,15 @@ export function cellToSelectionItem(cell: CellRef): SelectionItem {
 export function cellName(cell: NotebookCell): string {
   switch (cell.kind) {
     case "place":
-      return cell.place.name || cell.id;
+      return entityLabel(cell.place);
     case "transition":
-      return cell.transition.name || cell.id;
+      return entityLabel(cell.transition);
     case "type":
-      return cell.color.name || cell.id;
+      return entityLabel(cell.color);
     case "differentialEquation":
-      return cell.equation.name || cell.id;
+      return entityLabel(cell.equation);
     case "parameter":
-      return cell.parameter.name || cell.id;
+      return entityLabel(cell.parameter);
   }
 }
 
@@ -250,13 +253,13 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
   const placeRefs = new Map<string, NodeRef>(
     net.places.map((place) => [
       place.id,
-      { type: "place", id: place.id, name: place.name || place.id },
+      { type: "place", id: place.id, name: entityLabel(place) },
     ]),
   );
   const typeRefs = new Map<string, NodeRef>(
     net.types.map((color) => [
       color.id,
-      { type: "type", id: color.id, name: color.name || color.id },
+      { type: "type", id: color.id, name: entityLabel(color) },
     ]),
   );
   const equationRefs = new Map<string, NodeRef>(
@@ -265,7 +268,7 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
       {
         type: "differentialEquation",
         id: equation.id,
-        name: equation.name || equation.id,
+        name: entityLabel(equation),
       },
     ]),
   );
@@ -299,7 +302,7 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
     ref: {
       type: "parameter" as const,
       id: parameter.id,
-      name: parameter.name || parameter.id,
+      name: entityLabel(parameter),
     },
   }));
 
@@ -308,9 +311,7 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
     ...code: (string | undefined)[]
   ) => {
     for (const { parameter, ref } of parameterRefs) {
-      if (
-        code.some((snippet) => codeReferences(snippet, parameter.variableName))
-      ) {
+      if (code.some((snippet) => codeReferences(snippet, parameter.name))) {
         add(ref, dependent);
       }
     }
@@ -331,7 +332,7 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
     const transitionRef: NodeRef = {
       type: "transition",
       id: transition.id,
-      name: transition.name || transition.id,
+      name: entityLabel(transition),
     };
     for (const placeId of transitionInputPlaceIds(transition)) {
       add(placeRefs.get(placeId), transitionRef);
@@ -453,12 +454,12 @@ export function buildNetGraph(net: ActiveNetDefinition): NetGraph {
   const nodes: NetGraphNode[] = [
     ...net.places.map((place): NetGraphNode => ({
       id: place.id,
-      name: place.name || place.id,
+      name: entityLabel(place),
       kind: "place",
     })),
     ...net.transitions.map((transition): NetGraphNode => ({
       id: transition.id,
-      name: transition.name || transition.id,
+      name: entityLabel(transition),
       kind: "transition",
     })),
   ];

@@ -7,6 +7,7 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
@@ -37,24 +38,6 @@ const getNextAvailableColor = (existingColors: string[]): string => {
   return unusedColor ?? TYPE_COLOR_POOL[0]!;
 };
 
-/**
- * Extract the highest type number from existing type names.
- * Looks for patterns like "Type 1", "Type 2", "New Type 3", etc.
- */
-const getNextTypeNumber = (existingNames: string[]): number => {
-  let maxNumber = 0;
-  for (const name of existingNames) {
-    const match = name.match(/Type\s+(\d+)/iu);
-    if (match) {
-      const typeNumber = Number.parseInt(match[1]!, 10);
-      if (typeNumber > maxNumber) {
-        maxNumber = typeNumber;
-      }
-    }
-  }
-  return maxNumber + 1;
-};
-
 /** The Add button of a group's header. A read-only document disables it and says why. */
 const AddEntityButton: React.FC<{ label: string; onClick: () => void }> = ({
   label,
@@ -81,6 +64,7 @@ export const AddTypeAction: React.FC = () => {
     activeNet: { types },
   } = use(ActiveNetContext);
   const { addType } = usePetrinautMutations();
+  const names = useEntityNames();
   const { selectItem } = useEditorActions();
 
   return (
@@ -90,14 +74,14 @@ export const AddTypeAction: React.FC = () => {
         const id = generatePetrinautId();
         addType({
           id,
-          name: `Type ${getNextTypeNumber(types.map((type) => type.name))}`,
+          name: names.next({ kind: "type" }),
           iconSlug: "circle",
           displayColor: getNextAvailableColor(
             types.map((type) => type.displayColor),
           ),
           elements: [
             {
-              elementId: generatePetrinautId(),
+              id: generatePetrinautId(),
               name: "dimension_1",
               type: "real",
             },
@@ -112,9 +96,10 @@ export const AddTypeAction: React.FC = () => {
 /** Adds a differential equation from the tree's Differential Equations group header. */
 export const AddDifferentialEquationAction: React.FC = () => {
   const {
-    activeNet: { types, differentialEquations },
+    activeNet: { types },
   } = use(ActiveNetContext);
   const { addDifferentialEquation } = usePetrinautMutations();
+  const names = useEntityNames();
   const { selectItem } = useEditorActions();
 
   return (
@@ -124,7 +109,7 @@ export const AddDifferentialEquationAction: React.FC = () => {
         const id = generatePetrinautId();
         addDifferentialEquation({
           id,
-          name: `Equation ${differentialEquations.length + 1}`,
+          name: names.next({ kind: "differentialEquation" }),
           colorId: types.length > 0 ? types[0]!.id : null,
           code: DEFAULT_DIFFERENTIAL_EQUATION_CODE,
           arity: 1,
@@ -137,10 +122,8 @@ export const AddDifferentialEquationAction: React.FC = () => {
 
 /** Adds a global parameter from the tree's Parameters group header. */
 export const AddParameterAction: React.FC = () => {
-  const {
-    activeNet: { parameters },
-  } = use(ActiveNetContext);
   const { addParameter } = usePetrinautMutations();
+  const names = useEntityNames();
   const { selectItem } = useEditorActions();
 
   return (
@@ -150,8 +133,7 @@ export const AddParameterAction: React.FC = () => {
         const id = generatePetrinautId();
         addParameter({
           id,
-          name: `Parameter ${parameters.length + 1}`,
-          variableName: `param${parameters.length + 1}`,
+          name: names.next({ kind: "parameter" }),
           type: "real",
           defaultValue: "0",
         });

@@ -15,7 +15,7 @@ import type { Color } from "../types/sdcpn";
 type ColorElement = Color["elements"][number];
 
 const element = (name: string, type: ColorElement["type"]): ColorElement => ({
-  elementId: name,
+  id: name,
   name,
   type,
 });

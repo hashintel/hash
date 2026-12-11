@@ -155,7 +155,7 @@ describe("netColoringOf", () => {
             name: "Type",
             iconSlug: "circle",
             displayColor: "#000000",
-            elements: [{ elementId: "element", name: "value", type }],
+            elements: [{ id: "element", name: "value", type }],
           },
         ],
       });

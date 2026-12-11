@@ -1,5 +1,6 @@
 import {
   componentKey,
+  entityLabel,
   implementationsOf,
   resolveComponent,
   sameComponent,
@@ -35,28 +36,29 @@ export const implementationItems = (
 ): ImplementationItem[] => {
   const libraryName = ({ from }: ComponentReference) =>
     from === undefined ? undefined : (libraries?.get(from)?.name ?? from);
-  const item = (reference: ComponentReference, name: string) => {
+  const item = (reference: ComponentReference, label: string) => {
     const library = libraryName(reference);
     return {
       value: componentKey(reference),
-      text: library === undefined ? name : `${name}, from ${library}`,
+      text: library === undefined ? label : `${label}, from ${library}`,
       reference,
     };
   };
   const items = implementationsOf(sdcpn, iface, libraries)
     .filter(({ reference }) => accepts(reference))
-    .map(({ reference, component }) => item(reference, component.name));
+    .map(({ reference, component }) => item(reference, entityLabel(component)));
   if (
     chosen === undefined ||
     items.some(({ reference }) => sameComponent(reference, chosen))
   ) {
     return items;
   }
+  const chosenComponent = resolveComponent(sdcpn, chosen, libraries);
   return [
     ...items,
     item(
       chosen,
-      resolveComponent(sdcpn, chosen, libraries)?.name ?? "Unknown component",
+      chosenComponent ? entityLabel(chosenComponent) : "Unknown component",
     ),
   ];
 };

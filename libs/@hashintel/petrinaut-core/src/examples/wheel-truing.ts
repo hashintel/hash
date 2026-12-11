@@ -6,6 +6,7 @@ import type { Scenario, SDCPN } from "../types/sdcpn";
 const batchScenario = ({
   id,
   name,
+  title,
   description,
   wheels,
   initialRunout,
@@ -14,6 +15,7 @@ const batchScenario = ({
 }: {
   id: string;
   name: string;
+  title?: string;
   description: string;
   wheels: number;
   initialRunout: number;
@@ -30,12 +32,16 @@ const batchScenario = ({
   return {
     id,
     name,
+    ...(title === undefined ? {} : { title }),
     description,
-    scenarioParameters: variables.map(({ name: identifier, type, value }) => ({
-      type,
-      identifier,
-      default: value,
-    })),
+    scenarioParameters: variables.map(
+      ({ name: parameterName, type, value }) => ({
+        id: `${id}__param__${parameterName}`,
+        name: parameterName,
+        type,
+        default: value,
+      }),
+    ),
     parameterOverrides: {
       param__tolerance: "scenario.tolerance",
       param__max_passes: "scenario.max_passes",
@@ -658,12 +664,12 @@ return {
         displayColor: "#E67E22",
         elements: [
           {
-            elementId: "element__runout",
+            id: "element__runout",
             name: "runout",
             type: "real",
           },
           {
-            elementId: "element__passes",
+            id: "element__passes",
             name: "passes",
             type: "integer",
           },
@@ -674,29 +680,29 @@ return {
     parameters: [
       {
         id: "param__tolerance",
-        name: "Tolerance",
-        variableName: "tolerance",
+        name: "tolerance",
+        title: "Tolerance",
         type: "real",
         defaultValue: "0.5",
       },
       {
         id: "param__max_passes",
-        name: "Max Passes",
-        variableName: "max_passes",
+        name: "max_passes",
+        title: "Max Passes",
         type: "integer",
         defaultValue: "4",
       },
       {
         id: "param__correction",
-        name: "Correction",
-        variableName: "correction",
+        name: "correction",
+        title: "Correction",
         type: "real",
         defaultValue: "0.45",
       },
       {
         id: "param__spread",
-        name: "Spread",
-        variableName: "spread",
+        name: "spread",
+        title: "Spread",
         type: "real",
         defaultValue: "0.25",
       },
@@ -704,7 +710,8 @@ return {
     scenarios: [
       batchScenario({
         id: "scenario__batch_of_six",
-        name: "Batch of Six",
+        name: "BatchOfSix",
+        title: "Batch of Six",
         description:
           "Six wheels laced 3 mm out, a tolerance of 0.5 mm and at most four passes each. Run it as a Stochastic simulation to read the expected yield by step.",
         wheels: 6,
@@ -714,7 +721,8 @@ return {
       }),
       batchScenario({
         id: "scenario__tight_tolerance",
-        name: "Tight Tolerance",
+        name: "TightTolerance",
+        title: "Tight Tolerance",
         description:
           "The same batch held to 0.25 mm: most wheels use every pass, and fewer make it.",
         wheels: 6,
@@ -734,7 +742,8 @@ return done === 0 ? 0 : accepted / done;`,
       },
       {
         id: "metric__passes_per_accepted_wheel",
-        name: "Passes per accepted wheel",
+        name: "PassesPerAcceptedWheel",
+        title: "Passes per accepted wheel",
         description: "Mean number of truing passes an accepted wheel took.",
         code: `const accepted = state.places.Accepted.count;
 if (accepted === 0) return 0;

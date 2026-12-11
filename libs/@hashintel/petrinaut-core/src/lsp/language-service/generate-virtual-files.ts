@@ -240,7 +240,7 @@ function parametersDefsFile(
   extensions: PetrinautExtensionSettings,
 ): VirtualFile {
   const parametersProperties = (extensions.parameters ? sdcpn.parameters : [])
-    .map((param) => `  "${param.variableName}": ${toTsType(param.type)};`)
+    .map((param) => `  "${param.name}": ${toTsType(param.type)};`)
     .join("\n");
   return { content: `export type Parameters = {\n${parametersProperties}\n};` };
 }
@@ -683,12 +683,12 @@ export function generateVisualizerVirtualFiles(
  */
 function buildScenarioScopePrefix(
   scenarioEntries: ReadonlyArray<{
-    identifier: string;
+    name: string;
     type: ColorElementType | "ratio";
   }>,
 ): string {
   const scenarioProps = scenarioEntries
-    .map((entry) => `  "${entry.identifier}": ${toTsType(entry.type)};`)
+    .map((entry) => `  "${entry.name}": ${toTsType(entry.type)};`)
     .join("\n");
   const scenarioTypeDecl =
     scenarioProps.length > 0
@@ -732,7 +732,7 @@ export function generateScenarioSessionFiles(
   const { sessionId } = session;
 
   const commonPrefix = buildScenarioScopePrefix(
-    session.scenarioParameters.filter((p) => p.identifier.trim() !== ""),
+    session.scenarioParameters.filter((p) => p.name.trim() !== ""),
   );
 
   // Generate defs file (shared declarations for this session)
@@ -1011,7 +1011,7 @@ export function generateConstraintSessionFiles(
   if (session.space === "parameters") {
     const commonPrefix = buildScenarioScopePrefix(
       session.scenarioParameters.filter(
-        (parameter) => parameter.identifier.trim() !== "",
+        (parameter) => parameter.name.trim() !== "",
       ),
     );
     files.set(defsPath, { content: commonPrefix });
@@ -1076,7 +1076,7 @@ export function generateAdHocSessionFiles(
     state.variables
       .filter((variable) => isValidAdHocVariableName(variable.name))
       .map((variable) => ({
-        identifier: variable.name,
+        name: variable.name,
         type: variable.type,
       })),
   );

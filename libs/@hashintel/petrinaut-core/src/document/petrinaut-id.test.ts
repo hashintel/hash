@@ -90,8 +90,8 @@ const legacyNet = (): SDCPN => ({
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "weight", name: "weight", type: "real" },
-        { elementId: "tag", name: "tag", type: "uuid" },
+        { id: "weight", name: "weight", type: "real" },
+        { id: "tag", name: "tag", type: "uuid" },
       ],
     },
   ],
@@ -114,8 +114,8 @@ const legacyNet = (): SDCPN => ({
   parameters: [
     {
       id: "rate",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1",
     },
@@ -185,8 +185,8 @@ const legacyNet = (): SDCPN => ({
       parameters: [
         {
           id: "speed",
-          name: "Speed",
-          variableName: "speed",
+          name: "speed",
+          title: "Speed",
           type: "real",
           defaultValue: "1",
         },
@@ -207,7 +207,14 @@ const legacyNet = (): SDCPN => ({
     {
       id: "baseline",
       name: "Baseline",
-      scenarioParameters: [{ type: "real", identifier: "load", default: 1 }],
+      scenarioParameters: [
+        {
+          id: "scenario-parameter-load",
+          type: "real",
+          name: "load",
+          default: 1,
+        },
+      ],
       parameterOverrides: { rate: "scenario.load" },
       initialState: {
         type: "per_place",
@@ -280,8 +287,8 @@ describe("canonicalizePetrinautIds", () => {
       id: idOf("colour"),
       name: "Colour",
       elements: [
-        { elementId: idOf("weight"), name: "weight" },
-        { elementId: idOf("tag"), name: "tag" },
+        { id: idOf("weight"), name: "weight" },
+        { id: idOf("tag"), name: "tag" },
       ],
     });
     expect(canonical.differentialEquations[0]).toMatchObject({
@@ -360,14 +367,19 @@ describe("canonicalizePetrinautIds", () => {
     });
   });
 
-  it("leaves names, metadata and scenario parameter identifiers alone", () => {
+  it("leaves names and metadata alone, a scenario parameter's name included", () => {
     expect(canonical.places.map(({ name }) => name)).toEqual([
       "Waiting",
       "Done",
     ]);
     expect(canonical.transitions[0]?.metadata).toEqual({ source: "waiting" });
     expect(canonical.scenarios?.[0]?.scenarioParameters).toEqual([
-      { type: "real", identifier: "load", default: 1 },
+      {
+        type: "real",
+        id: idOf("scenario-parameter-load"),
+        name: "load",
+        default: 1,
+      },
     ]);
   });
 

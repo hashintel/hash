@@ -25,7 +25,7 @@ const describeOptimizationParameter = (
   switch (domain.kind) {
     case "continuous":
       return {
-        identifier: parameter.identifier,
+        identifier: parameter.name,
         type: "float",
         default: parameter.default,
         minimum: domain.minimum,
@@ -34,7 +34,7 @@ const describeOptimizationParameter = (
       };
     case "integer":
       return {
-        identifier: parameter.identifier,
+        identifier: parameter.name,
         type: "int",
         default: parameter.default,
         minimum: domain.minimum,
@@ -44,7 +44,7 @@ const describeOptimizationParameter = (
       };
     case "boolean":
       return {
-        identifier: parameter.identifier,
+        identifier: parameter.name,
         type: "boolean",
         default: parameter.default !== 0,
       };
@@ -59,30 +59,30 @@ const validateSuggestedOptimizationValue = (
   if (domain.kind === "boolean") {
     if (typeof value !== "boolean") {
       throw new Error(
-        `Optimization parameter "${parameter.identifier}" must be boolean`,
+        `Optimization parameter "${parameter.name}" must be boolean`,
       );
     }
     return;
   }
   if (typeof value !== "number") {
     throw new Error(
-      `Optimization parameter "${parameter.identifier}" must be numeric`,
+      `Optimization parameter "${parameter.name}" must be numeric`,
     );
   }
   if (value < domain.minimum || value > domain.maximum) {
     throw new Error(
-      `Optimization parameter "${parameter.identifier}" must be between ${domain.minimum} and ${domain.maximum}`,
+      `Optimization parameter "${parameter.name}" must be between ${domain.minimum} and ${domain.maximum}`,
     );
   }
   if (domain.kind === "integer") {
     if (!Number.isInteger(value)) {
       throw new Error(
-        `Optimization parameter "${parameter.identifier}" must be an integer`,
+        `Optimization parameter "${parameter.name}" must be an integer`,
       );
     }
     if ((value - domain.minimum) % domain.step !== 0) {
       throw new Error(
-        `Optimization parameter "${parameter.identifier}" must align with step ${domain.step} from ${domain.minimum}`,
+        `Optimization parameter "${parameter.name}" must align with step ${domain.step} from ${domain.minimum}`,
       );
     }
   }
@@ -119,7 +119,7 @@ const listOptimizedParameters = (
   scenario: Scenario,
 ): OptimizedParameter[] =>
   scenario.scenarioParameters.flatMap((parameter) => {
-    const binding = manifest.scenario.parameterBindings[parameter.identifier];
+    const binding = manifest.scenario.parameterBindings[parameter.name];
     return binding?.kind === "optimize"
       ? [{ parameter, domain: binding.domain }]
       : [];
@@ -158,11 +158,11 @@ export const resolveTrialScenarioParameterValues = (
   const scenario = getOptimizationScenario(manifest);
   const optimizedParameters = listOptimizedParameters(manifest, scenario);
   const optimizedIdentifiers = new Set(
-    optimizedParameters.map(({ parameter }) => parameter.identifier),
+    optimizedParameters.map(({ parameter }) => parameter.name),
   );
   for (const { parameter } of optimizedParameters) {
-    if (!Object.hasOwn(suggestedValues, parameter.identifier)) {
-      throw new Error(`Missing optimized parameter "${parameter.identifier}"`);
+    if (!Object.hasOwn(suggestedValues, parameter.name)) {
+      throw new Error(`Missing optimized parameter "${parameter.name}"`);
     }
   }
   for (const identifier of Object.keys(suggestedValues)) {
@@ -173,20 +173,18 @@ export const resolveTrialScenarioParameterValues = (
 
   const scenarioParameterValues: Record<string, number> = {};
   for (const parameter of scenario.scenarioParameters) {
-    const binding = manifest.scenario.parameterBindings[parameter.identifier];
+    const binding = manifest.scenario.parameterBindings[parameter.name];
     if (!binding) {
-      throw new Error(
-        `Scenario parameter "${parameter.identifier}" has no binding`,
-      );
+      throw new Error(`Scenario parameter "${parameter.name}" has no binding`);
     }
     const value =
       binding.kind === "fixed"
         ? binding.value
-        : suggestedValues[parameter.identifier]!;
+        : suggestedValues[parameter.name]!;
     if (binding.kind === "optimize") {
       validateSuggestedOptimizationValue(parameter, binding.domain, value);
     }
-    scenarioParameterValues[parameter.identifier] =
+    scenarioParameterValues[parameter.name] =
       typeof value === "boolean" ? (value ? 1 : 0) : value;
   }
   return scenarioParameterValues;
@@ -206,10 +204,9 @@ export const resolveTrialScenarioBindings = (
   const scenario = getOptimizationScenario(manifest);
   const bindings = createUserKeyedRecord<number | boolean>();
   for (const parameter of scenario.scenarioParameters) {
-    bindings[parameter.identifier] = decodeScenarioParameterValue(
+    bindings[parameter.name] = decodeScenarioParameterValue(
       parameter,
-      getOwn(scenarioParameterValues, parameter.identifier) ??
-        parameter.default,
+      getOwn(scenarioParameterValues, parameter.name) ?? parameter.default,
     );
   }
   return bindings;

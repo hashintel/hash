@@ -31,8 +31,9 @@ export type PetrinautRunCompletionReason =
 
 export type PetrinautCompiledModelParameterMetadata = {
   id: string;
+  /** What code reads the parameter by. */
   name: string;
-  variableName: string;
+  title?: string;
   type: "real" | "integer" | "boolean";
   defaultValue: string;
   valueRange: null;
@@ -46,7 +47,7 @@ export type PetrinautCompiledModelPlaceMetadata = {
     id: string;
     name: string;
     elements: {
-      elementId: string;
+      id: string;
       name: string;
       type: Color["elements"][number]["type"];
       valueRange: null;
@@ -161,7 +162,7 @@ function createMetadata(sdcpn: SDCPN): PetrinautCompiledModelMetadata {
     parameters: sdcpn.parameters.map((parameter) => ({
       id: parameter.id,
       name: parameter.name,
-      variableName: parameter.variableName,
+      ...(parameter.title === undefined ? {} : { title: parameter.title }),
       type: parameter.type,
       defaultValue: parameter.defaultValue,
       valueRange: null,
@@ -178,7 +179,7 @@ function createMetadata(sdcpn: SDCPN): PetrinautCompiledModelMetadata {
               id: color.id,
               name: color.name,
               elements: color.elements.map((element) => ({
-                elementId: element.elementId,
+                id: element.id,
                 name: element.name,
                 type: element.type,
                 valueRange: null,

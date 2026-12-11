@@ -15,8 +15,10 @@ import { problemTextStyle } from "../../../../../shared/problem-severity";
 import { useKeptState } from "../../../../../shared/use-kept-state";
 import { severityOfDiagnostic } from "../../../shared/diagnostic-severity";
 import { useCompositionProblems } from "../../../shared/use-composition-problems";
+import { useEntityNameProblems } from "../../../shared/use-entity-name-problems";
 import { CompositionDiagnostics } from "./diagnostics/composition-diagnostics";
 import { DiagnosticsGroup } from "./diagnostics/diagnostics-group";
+import { EntityNameDiagnostics } from "./diagnostics/entity-name-diagnostics";
 import {
   groupDiagnosticsByEntity,
   type EntityDiagnostics,
@@ -81,6 +83,7 @@ const DiagnosticsContent: React.FC = () => {
     errorItemId,
   } = use(SimulationContext);
   const compositionProblems = useCompositionProblems();
+  const entityNameProblems = useEntityNameProblems();
   // The collapsed entities: none at first, and kept while the tab is
   // unmounted.
   const [collapsedEntities, setCollapsedEntities] = useKeptState<Set<string>>(
@@ -122,7 +125,8 @@ const DiagnosticsContent: React.FC = () => {
   if (
     totalDiagnosticsCount === 0 &&
     !hasSimulationError &&
-    compositionProblems.length === 0
+    compositionProblems.length === 0 &&
+    entityNameProblems.length === 0
   ) {
     return (
       <div className={emptyMessageStyle}>No errors detected in your model</div>
@@ -131,6 +135,9 @@ const DiagnosticsContent: React.FC = () => {
 
   return (
     <>
+      {entityNameProblems.length > 0 && (
+        <EntityNameDiagnostics problems={entityNameProblems} />
+      )}
       {compositionProblems.length > 0 && (
         <CompositionDiagnostics problems={compositionProblems} />
       )}

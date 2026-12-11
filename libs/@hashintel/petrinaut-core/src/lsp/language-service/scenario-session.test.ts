@@ -23,13 +23,18 @@ const SDCPN = createSDCPN({
     },
   ],
   places: [{ id: "pl1", name: "Space", colorId: "c1" }],
-  parameters: [{ id: "p1", variableName: "planet_radius", type: "real" }],
+  parameters: [{ id: "p1", name: "planet_radius", type: "real" }],
 });
 
 const SESSION_DEFAULTS: Omit<ScenarioSessionData, "initialStateCode"> = {
   sessionId: "sess1",
   scenarioParameters: [
-    { identifier: "number_of_satellites", type: "integer", default: 3 },
+    {
+      id: "scenario-parameter-number_of_satellites",
+      name: "number_of_satellites",
+      type: "integer",
+      default: 3,
+    },
   ],
   parameterOverrides: {},
   initialState: {},

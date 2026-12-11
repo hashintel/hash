@@ -1,17 +1,29 @@
+import { entityLabel } from "@hashintel/petrinaut-core";
+
 import type { PreparedExperiment } from "../shared/brunch-draft-experiment-drafts";
 import type {
   PetrinautExperimentRequest,
   SDCPN,
 } from "@hashintel/petrinaut-core";
 
-const nameOfScenario = (definition: SDCPN, scenarioId: string) =>
-  definition.scenarios?.find((scenario) => scenario.id === scenarioId)?.name ||
-  scenarioId;
+/** What a reader calls `item`, or `id` when the item is gone or unnamed. */
+const labelOr = (
+  item: { name: string; title?: string } | undefined,
+  id: string,
+): string => (item && entityLabel(item)) || id;
 
-/** A metric's name in the live definition, or its id when the metric is gone or unnamed. */
+const nameOfScenario = (definition: SDCPN, scenarioId: string) =>
+  labelOr(
+    definition.scenarios?.find((scenario) => scenario.id === scenarioId),
+    scenarioId,
+  );
+
+/** What a reader calls a metric in the live definition, or its id when the metric is gone or unnamed. */
 export const nameOfMetric = (definition: SDCPN, metricId: string) =>
-  definition.metrics?.find((metric) => metric.id === metricId)?.name ||
-  metricId;
+  labelOr(
+    definition.metrics?.find((metric) => metric.id === metricId),
+    metricId,
+  );
 
 const formatNumber = (value: number) => String(value);
 

@@ -17,6 +17,7 @@ import {
   describeResolvedMember,
   equationKey,
   fusionHolds,
+  fusionLabel,
   fusionMemberIssues,
   resolveFusionMember,
   type FusionNet,
@@ -304,7 +305,9 @@ export const checkFusion = (
   pass: FusionCheckPass = fusionCheckPass(sdcpn, libraries),
 ): FusionProblem[] => {
   const problems: FusionProblem[] = [];
-  const fusionName = `the fusion ${fusion.name}`;
+  const hubLabel = fusionLabel(sdcpn, net, fusion, libraries);
+  const fusionName =
+    hubLabel === null ? "this fusion" : `the fusion of ${hubLabel}`;
   const report = (code: FusionProblemCode, message: string) =>
     problems.push({
       kind: "fusion",

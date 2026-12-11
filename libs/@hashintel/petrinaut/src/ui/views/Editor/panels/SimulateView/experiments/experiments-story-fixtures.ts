@@ -114,8 +114,18 @@ export const sweepFixtureScenario: Scenario = {
   id: toPetrinautId("scenario__seasonal_flu"),
   name: "Seasonal Flu",
   scenarioParameters: [
-    { identifier: "transmission_rate", type: "real", default: 0.3 },
-    { identifier: "recovery_days", type: "integer", default: 7 },
+    {
+      id: "scenario-parameter-transmission_rate",
+      name: "transmission_rate",
+      type: "real",
+      default: 0.3,
+    },
+    {
+      id: "scenario-parameter-recovery_days",
+      name: "recovery_days",
+      type: "integer",
+      default: 7,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },

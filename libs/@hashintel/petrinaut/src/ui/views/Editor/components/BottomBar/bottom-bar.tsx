@@ -21,6 +21,7 @@ import {
 } from "../../../../../react/state/editor-context";
 import { BOTTOM_BAR_GAP } from "../../../../shared/ui-constants";
 import { AiAssistantIcon } from "../../shared/ai-assistant-icon";
+import { useHasEntityNameProblems } from "../../shared/use-entity-name-problems";
 import { BottomBarCollapseContext } from "./collapse-context";
 import { CollapsibleGroup } from "./collapsible-group";
 import { CursorModeDropdown } from "./cursor-mode-dropdown";
@@ -122,9 +123,11 @@ export const BottomBar = ({ hasAiAssistant }: { hasAiAssistant: boolean }) => {
   const isActualMode = globalMode === "actual";
 
   // Only error-severity diagnostics block simulation — warnings and hints
-  // (e.g. HIR semantic lints) are informational.
+  // (e.g. HIR semantic lints) are informational. A name that cannot stand
+  // blocks it too: code reads an entity by its name.
   const { errorDiagnosticsCount } = use(LanguageClientContext);
-  const hasDiagnostics = errorDiagnosticsCount > 0;
+  const hasEntityNameProblems = useHasEntityNameProblems();
+  const hasDiagnostics = errorDiagnosticsCount > 0 || hasEntityNameProblems;
   const isReadOnly = useIsReadOnly();
   const composesOnly = useComposesOnly();
 

@@ -10,9 +10,9 @@ import {
   Tooltip,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { validateEntityName } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
@@ -24,6 +24,7 @@ import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { PropertyValue } from "../../property-value";
 import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { usePlacePropertiesContext } from "../context";
 import { placeTypeChange } from "./place-dynamics/compose-dynamics";
 import { PortDirectionField } from "./port-direction-field";
@@ -76,6 +77,7 @@ const typeOptionStyle = css({
 export const PlaceMainContent: React.FC = () => {
   const { place, types } = usePlacePropertiesContext();
   const { updatePlace } = usePetrinautMutations();
+  const names = useEntityNames();
   const isReadOnly = useIsReadOnly();
   const { selectItem } = useEditorActions();
   const showAnimations = useUserSettings((settings) => settings.showAnimations);
@@ -94,9 +96,19 @@ export const PlaceMainContent: React.FC = () => {
           label="Name"
           sourceId={place.id}
           sourceValue={place.name}
-          validate={validateEntityName}
+          validate={(value) =>
+            names.validate({ kind: "place" }, value, place.id)
+          }
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
+          }
+          monospace
+        />
+        <TitleField
+          sourceId={place.id}
+          sourceValue={place.title}
+          onCommit={(title) =>
+            updatePlace({ placeId: place.id, update: { title } })
           }
         />
         <DescriptionField

@@ -37,7 +37,7 @@ const item: Color = {
   name: "Item",
   iconSlug: "circle",
   displayColor: "#3366ff",
-  elements: [{ elementId: "mass", name: "mass", type: "real" }],
+  elements: [{ id: "mass", name: "mass", type: "real" }],
 };
 const part: Color = { ...item, id: "part", name: "Part" };
 

@@ -7,12 +7,12 @@ import {
   getArcEndpointKey,
   getArcEndpointPlaceId,
   type ArcEndpoint,
-  validateDisplayName,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
 import { CompositionContext } from "../../../../../../../react/document/composition-context";
 import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { Section, SectionList } from "../../../../../../shared/section";
@@ -22,6 +22,7 @@ import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { useTransitionPropertiesContext } from "../context";
 
 const emptyArcMessageStyle = css({
@@ -154,6 +155,7 @@ const ArcsSection: React.FC<{ direction: "input" | "output" }> = ({
 export const TransitionMainContent: React.FC = () => {
   const { transition } = useTransitionPropertiesContext();
   const { updateTransition } = usePetrinautMutations();
+  const names = useEntityNames();
 
   return (
     <SectionList>
@@ -162,11 +164,25 @@ export const TransitionMainContent: React.FC = () => {
           label="Name"
           sourceId={transition.id}
           sourceValue={transition.name}
-          validate={validateDisplayName}
+          validate={(value) =>
+            names.validate({ kind: "transition" }, value, transition.id)
+          }
           onCommit={(name) =>
             updateTransition({
               transitionId: transition.id,
               update: { name },
+            })
+          }
+          monospace
+        />
+
+        <TitleField
+          sourceId={transition.id}
+          sourceValue={transition.title}
+          onCommit={(title) =>
+            updateTransition({
+              transitionId: transition.id,
+              update: { title },
             })
           }
         />
