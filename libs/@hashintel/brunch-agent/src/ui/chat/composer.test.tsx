@@ -224,6 +224,60 @@ describe("Composer", () => {
     },
   );
 
+  test("Send clicked with the mouse hands focus to the text field when the reply starts", () => {
+    const { set } = renderComposer();
+    type("Model arrivals");
+    const send = sendButton();
+    act(() => send.focus());
+    fireEvent.click(send, { detail: 1 });
+    expect(document.activeElement).toBe(send);
+
+    set(viewOf({ isRunning: true }));
+    expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+    expect(document.activeElement).toBe(textField());
+  });
+
+  test("a takeover's Send clicked with the mouse hands focus to the text field when the reply starts", () => {
+    const { set } = renderComposer(viewOf(), {
+      takeover: {
+        onSubmit: vi.fn(),
+        sendable: true,
+        submitLabel: "Send answers",
+      },
+    });
+    const send = screen.getByRole("button", { name: "Send answers" });
+    act(() => send.focus());
+    fireEvent.click(send, { detail: 1 });
+
+    set(viewOf({ isRunning: true }));
+    expect(screen.queryByRole("button", { name: "Send answers" })).toBeNull();
+    expect(document.activeElement).toBe(textField());
+  });
+
+  test("Enter in the text field keeps focus there when the reply starts", () => {
+    const { set } = renderComposer();
+    type("Model arrivals");
+    act(() => textField().focus());
+    pressEnter();
+    set(viewOf({ isRunning: true }));
+    expect(document.activeElement).toBe(textField());
+  });
+
+  test("a reply that starts by itself leaves focus outside the composer where it is", () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Canvas";
+    document.body.append(outside);
+    try {
+      const { set } = renderComposer();
+      act(() => outside.focus());
+      set(viewOf({ isRunning: true }));
+      expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
   test("a reply that ends by itself leaves focus outside the composer where it is", () => {
     const outside = document.createElement("button");
     outside.textContent = "Canvas";

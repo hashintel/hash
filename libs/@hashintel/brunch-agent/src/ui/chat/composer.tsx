@@ -115,19 +115,14 @@ const ActionGlyph = ({ glyph }: { glyph: "arrowUp" | "stopFilled" }) => (
 );
 
 /**
- * Stop, while a reply runs. When it goes away holding focus, the text field
- * takes focus, if there is one; focus anywhere else stays where it is.
+ * A ref for Send or Stop: when the button goes away holding focus, the text
+ * field takes focus, if there is one; focus anywhere else stays where it is.
  */
-const StopButton = ({
-  inputRef,
-}: {
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-}) => {
-  const pending = useConversationExtras((extras) => extras.stopPending);
+const useFocusHandOver = (inputRef: RefObject<HTMLTextAreaElement | null>) =>
   // React detaches the ref before it takes the button out of the document,
   // so the cleanup still sees whether the button holds focus. The callback
   // keeps its identity, so a re-render doesn't detach it.
-  const handOverFocus = useCallback(
+  useCallback(
     (button: HTMLButtonElement | null) => () => {
       if (button?.ownerDocument.activeElement === button) {
         inputRef.current?.focus({ preventScroll: true });
@@ -135,6 +130,15 @@ const StopButton = ({
     },
     [inputRef],
   );
+
+/** Stop, while a reply runs; it hands focus to the text field as it goes. */
+const StopButton = ({
+  inputRef,
+}: {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+}) => {
+  const pending = useConversationExtras((extras) => extras.stopPending);
+  const handOverFocus = useFocusHandOver(inputRef);
   return (
     <ComposerPrimitive.Cancel asChild>
       <Button
@@ -183,6 +187,9 @@ export const Composer = ({
   const hasText = useAuiState((state) => state.composer.text.trim().length > 0);
   const takeoverActs =
     takeover !== undefined && !running && (hasText || takeover.sendable);
+  // Send goes away when a reply starts, so a click that left it focused
+  // hands focus to the text field.
+  const handOverFocus = useFocusHandOver(inputRef);
 
   const send =
     takeover === undefined ? (
@@ -192,6 +199,7 @@ export const Composer = ({
             the two types apart. */}
         <Button
           {...sendButtonProps}
+          ref={handOverFocus}
           aria-label="Send message"
           data-ai-assistant-submit={canSend || undefined}
           disabled={!canSend}
@@ -202,6 +210,7 @@ export const Composer = ({
     ) : (
       <Button
         {...sendButtonProps}
+        ref={handOverFocus}
         aria-label={
           takeoverActs
             ? (takeover.submitLabel ?? "Send message")
