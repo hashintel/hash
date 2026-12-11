@@ -14,11 +14,11 @@ export class Access
   readonly _tag = "Access" as const;
   readonly value: Node.Any;
   /** A field name, or a zero-based tuple position. */
-  readonly field: string | number;
+  readonly field: JExpr.Ident.Ident | number;
   readonly types: readonly [] = [];
   readonly [Referential.References]: readonly Referential.ReferenceId[] = [];
 
-  constructor(value: Node.Any, field: string | number) {
+  constructor(value: Node.Any, field: JExpr.Ident.Ident | number) {
     super();
 
     this.value = value;
@@ -33,6 +33,10 @@ export class Access
     _types: readonly [],
     [value]: readonly [JExpr.Expression],
   ): JExpr.Call.Call {
-    return JExpr.access(value, this.field);
+    if (typeof this.field === "number") {
+      return JExpr.access(value, this.field);
+    }
+
+    return JExpr.access(value, JExpr.Ident.compile(this.field));
   }
 }

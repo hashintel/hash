@@ -106,7 +106,7 @@ describe("emitted_package", () => {
       >
     >();
     expect(JExpr.compile(Result.getOrThrow(Expression.toJExpr(selected)))).toBe(
-      '["::kernel::special_form::if",["::kernel::special_form::input","enabled","::kernel::type::Boolean"],["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":0}]',
+      '["::kernel::special_form::if",["::kernel::special_form::input","`enabled`","::`kernel`::`type`::`Boolean`"],["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":0}]',
     );
     expect(
       Expression.toJExpr(
@@ -131,7 +131,7 @@ describe("emitted_package", () => {
     expect(
       JExpr.compile(Result.getOrThrow(Expression.toJExpr(incremented))),
     ).toBe(
-      '["increment",["::kernel::special_form::input","count","::kernel::type::Integer"]]',
+      '["increment",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"]]',
     );
   });
 
@@ -160,21 +160,26 @@ describe("emitted_package", () => {
     }>();
     expect(
       JExpr.compile(Result.getOrThrow(Expression.toJExpr(projected))),
-    ).toBe('["::kernel::special_form::access","payload","name"]');
+    ).toBe('["::kernel::special_form::access","payload","`name`"]');
     expect(receiver.pipe((value) => value)).toBe(receiver);
   });
 
   test.each([
-    "account",
-    "`+`",
-    "`https://example.com/types/entity-type/account/`",
-  ])("identifier %s", (source) => {
+    ["account", "account"],
+    ["`account`", "account"],
+    ["+", "+"],
+    [
+      "`https://example.com/types/entity-type/account/`",
+      "https://example.com/types/entity-type/account/",
+    ],
+  ])("identifier %s", (source, name) => {
     expect.hasAssertions();
     const ident = Result.getOrThrow(
       SchemaParser.decodeResult(JExpr.Ident.Schema)(source),
     );
     expectTypeOf(ident).toEqualTypeOf<JExpr.Ident.Ident>();
-    expect(JExpr.Ident.compile(ident)).toBe(source);
+    expect(ident).toStrictEqual({ value: name });
+    expect(JExpr.Ident.compile(ident)).toBe(`\`${name}\``);
   });
 });
 
@@ -232,7 +237,7 @@ describe("emitted_structural_operators", () => {
       ),
     ).toStrictEqual(Expression.toJExpr(root));
     expect(Result.getOrThrow(Program.compile(query))).toBe(
-      '{"#struct":{"count":["::kernel::special_form::input","count","::kernel::type::Integer"],"selected":["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":0}],["::kernel::special_form::input","enabled","::kernel::type::Boolean",{"#literal":true}]]}}',
+      '{"#struct":{"`count`":["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],"`selected`":["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":0}],["::kernel::special_form::input","`enabled`","::`kernel`::`type`::`Boolean`",{"#literal":true}]]}}',
     );
     expect(selected.pipe(Program.Operators.not)).toSatisfy(
       Expression.isExpression,
@@ -242,7 +247,7 @@ describe("emitted_structural_operators", () => {
     ).toStrictEqual([
       "::kernel::special_form::access",
       Result.getOrThrow(Expression.toJExpr(selected)),
-      "field",
+      "`field`",
     ]);
     const indexed = selected.$indexUnsafe(count);
     expectTypeOf<
@@ -285,10 +290,12 @@ describe("emitted_structural_constructors", () => {
     >();
     expect(Result.getOrThrow(Expression.toJExpr(root))).toMatchObject({
       "#struct": {
-        numbers: { "#type": "::kernel::type::List<::kernel::type::Integer>" },
-        named: {
+        "`numbers`": {
+          "#type": "::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>",
+        },
+        "`named`": {
           "#type":
-            "::kernel::type::Dict<::kernel::type::String, ::kernel::type::Integer>",
+            "::`kernel`::`type`::`Dict`<::`kernel`::`type`::`String`, ::`kernel`::`type`::`Integer`>",
         },
       },
     });
@@ -304,7 +311,7 @@ describe("emitted_structural_constructors", () => {
       readonly count: Type.PrimitiveInteger;
     }>();
     expect(Result.getOrThrow(Program.compile(Program.program(row)))).toBe(
-      '["::kernel::special_form::input","row",{"#struct":{"count":"::kernel::type::Integer"}},{"#struct":{"count":["::kernel::special_form::input","count","::kernel::type::Integer"]}}]',
+      '["::kernel::special_form::input","`row`",{"#struct":{"`count`":"::`kernel`::`type`::`Integer`"}},{"#struct":{"`count`":["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"]}}]',
     );
   });
 });
@@ -342,13 +349,17 @@ describe("emitted_modules", () => {
       JExpr.compile(
         Result.getOrThrow(Expression.toJExpr(twice.values.Uuid("id"))),
       ),
-    ).toBe('["again::Uuid",{"#literal":"id"}]');
+    ).toBe('["`again`::`Uuid`",{"#literal":"id"}]');
     expect(twice.values.Uuid.pipe((value) => value)).toBe(twice.values.Uuid);
     expect(
       Result.getOrThrow(
         Expression.toJExpr(twice.values.Uuid.$projectUnsafe("field")),
       ),
-    ).toStrictEqual(["::kernel::special_form::access", "again::Uuid", "field"]);
+    ).toStrictEqual([
+      "::kernel::special_form::access",
+      "`again`::`Uuid`",
+      "`field`",
+    ]);
     const notText = 1n;
     // @ts-expect-error The constructor keeps its String parameter.
     joined(notText);
@@ -376,7 +387,7 @@ describe("emitted_modules", () => {
       readonly count: Type.PrimitiveInteger;
     }>();
     expect(JExpr.compile(Result.getOrThrow(Expression.toJExpr(added)))).toBe(
-      '["::core::math::add",["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":1}]',
+      '["::`core`::`math`::`add`",["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":1}]',
     );
   });
 });
@@ -407,7 +418,7 @@ describe("emitted_module_imports", () => {
         ),
       ),
     ).toBe(
-      '["::kernel::special_form::use","::core::uuid",{"#struct":{"Uuid":"Id"}},["Id",{"#literal":"id"}]]',
+      '["::kernel::special_form::use","::`core`::`uuid`",{"#struct":{"`Uuid`":"`Id`"}},["`Id`",{"#literal":"id"}]]',
     );
     expect(
       Import.bind(Prelude.builtin.modules.math, { add: "not an identifier" }),

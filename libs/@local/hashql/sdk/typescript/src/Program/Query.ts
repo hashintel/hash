@@ -115,7 +115,7 @@ const inferred = new TAST.Syntax(JExpr.Type.infer());
  * const everything = pipe(Expression.input("axis", axes), Query.entities, Query.collect);
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(everything))),
- *   '["::graph::tail::collect",["::graph::head::entities",["::kernel::special_form::input","axis","::graph::temporal::QueryTemporalAxes"]]]',
+ *   '["::graph::tail::collect",["::graph::head::entities",["::kernel::special_form::input","`axis`","::`graph`::`temporal`::`QueryTemporalAxes`"]]]',
  * );
  * ```
  *
@@ -160,7 +160,7 @@ export const entities = <const A extends Expression.Value<QueryTemporalAxes>>(
  * );
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(enabled))),
- *   '["::graph::tail::collect",["::graph::body::filter",["entities"],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"vertex":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","vertex","enabled"],{"#literal":true}]]]]',
+ *   '["::graph::tail::collect",["::graph::body::filter",["entities"],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`vertex`":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","`vertex`","`enabled`"],{"#literal":true}]]]]',
  * );
  * ```
  *
@@ -203,7 +203,7 @@ export const filter: {
     Result.gen(function* () {
       const source = yield* Expression.toNode(graph);
       const ident = yield* pipe(
-        JExpr.Ident.decodeResult(name),
+        JExpr.Ident.makeResult({ value: name }),
         Result.mapError((cause) =>
           ProgramError.Construction.invalidParameterName(name, cause),
         ),

@@ -215,7 +215,7 @@ export interface Grammar extends $Structural.Grammar {
  * const account = Expression.Structural.struct({ name: "Ada", active: true });
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(account.active))),
- *   '["::kernel::special_form::access",{"#struct":{"name":{"#literal":"Ada"},"active":{"#literal":true}}},"active"]',
+ *   '["::kernel::special_form::access",{"#struct":{"`name`":{"#literal":"Ada"},"`active`":{"#literal":true}}},"`active`"]',
  * );
  * ```
  *
@@ -462,7 +462,7 @@ export const assume =
  * const { Expression } = Program;
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(Expression.as(2n, Number)))),
- *   '["::kernel::special_form::as",{"#literal":2},"::kernel::type::Number"]',
+ *   '["::kernel::special_form::as",{"#literal":2},"::`kernel`::`type`::`Number`"]',
  * );
  * ```
  *
@@ -599,7 +599,7 @@ type DefaultedInputs<
  * const pageSize = Expression.input("pageSize", BigInt, 10n);
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(pageSize))),
- *   '["::kernel::special_form::input","pageSize","::kernel::type::Integer",{"#literal":10}]',
+ *   '["::kernel::special_form::input","`pageSize`","::`kernel`::`type`::`Integer`",{"#literal":10}]',
  * );
  * ```
  *

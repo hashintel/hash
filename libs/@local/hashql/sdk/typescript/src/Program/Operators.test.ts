@@ -60,15 +60,15 @@ describe("operators", () => {
             "::core::cmp::eq",
             [
               "::kernel::special_form::input",
-              "count",
-              "::kernel::type::Integer",
+              "`count`",
+              "::`kernel`::`type`::`Integer`",
             ],
             JExpr.literal(1n),
           ],
           [
             "::kernel::special_form::input",
-            "enabled",
-            "::kernel::type::Boolean",
+            "`enabled`",
+            "::`kernel`::`type`::`Boolean`",
             { "#literal": true },
           ],
         ],
@@ -104,7 +104,7 @@ describe("operators", () => {
     expect(syntax(predicate.$projectUnsafe("field"))).toStrictEqual([
       "::kernel::special_form::access",
       syntax(predicate),
-      "field",
+      "`field`",
     ]);
     const indexed = predicate.$indexUnsafe(position);
     expect(syntax(indexed)).toStrictEqual([
@@ -136,19 +136,22 @@ describe("operators", () => {
     );
     expect(syntax(second.and(false))).toStrictEqual([
       "::core::bool::and",
-      "second",
+      "`second`",
       { "#literal": false },
     ]);
-    expect(syntax(second.not())).toStrictEqual(["::core::bool::not", "second"]);
+    expect(syntax(second.not())).toStrictEqual([
+      "::core::bool::not",
+      "`second`",
+    ]);
     expect(second.pipe((value) => value)).toBe(second);
     expect(syntax(second.$projectUnsafe("field"))).toStrictEqual([
       "::kernel::special_form::access",
-      "second",
-      "field",
+      "`second`",
+      "`field`",
     ]);
     expect(syntax(second.$indexUnsafe(0n))).toStrictEqual([
       "::kernel::special_form::index",
-      "second",
+      "`second`",
       JExpr.literal(0n),
     ]);
   });
@@ -163,7 +166,7 @@ describe("operators", () => {
     expect.hasAssertions();
     const number = Expression.input("number", numberType, 1);
     expect(compile(Operators.and(Operators.eq(number, 2), true))).toBe(
-      '["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::input","number","::kernel::type::Number",{"#literal":1}],{"#literal":2}],{"#literal":true}]',
+      '["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::input","`number`","::`kernel`::`type`::`Number`",{"#literal":1}],{"#literal":2}],{"#literal":true}]',
     );
   });
 
@@ -180,13 +183,13 @@ describe("operators", () => {
     expect.hasAssertions();
     const count = Expression.input("count", BigInt);
     const expected =
-      '["::core::cmp::eq",{"#struct":{"count":["::kernel::special_form::input","count","::kernel::type::Integer"]}},{"#struct":{"count":{"#literal":1}}}]';
+      '["::core::cmp::eq",{"#struct":{"`count`":["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"]}},{"#struct":{"`count`":{"#literal":1}}}]';
     expect(compile(Operators.eq({ count }, { count: 1n }))).toBe(expected);
     expect(compile(pipe({ count }, Operators.eq({ count: 1n })))).toBe(
       expected,
     );
     expect(compile(Operators.ne([count, "x"], [1n, "x"]))).toBe(
-      '["::core::cmp::ne",{"#tuple":[["::kernel::special_form::input","count","::kernel::type::Integer"],{"#literal":"x"}]},{"#tuple":[{"#literal":1},{"#literal":"x"}]}]',
+      '["::core::cmp::ne",{"#tuple":[["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],{"#literal":"x"}]},{"#tuple":[{"#literal":1},{"#literal":"x"}]}]',
     );
     // @ts-expect-error exercise an unchecked JavaScript caller
     const mapped = Operators.eq(new Map(), 1n);

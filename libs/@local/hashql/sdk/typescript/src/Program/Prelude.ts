@@ -134,7 +134,7 @@ export interface Builtin extends Scope.Scope<{
  * The built-in declarations as module, type and value tables.
  *
  * - `types` holds `Integer`, `Number`, `String`, `Boolean`, `Null`, `Unknown`, `Never` and the generic `List` and `Dict`, all under `::kernel::type`. It also holds `Uuid` at `::core::uuid::Uuid` and `EntityUuid` at `::graph::types::knowledge::entity::EntityUuid`.
- * - `values` holds the constructors `Uuid` and `EntityUuid` at the same paths as their types, `eq` at `::core::cmp::eq` and `add` at `::core::math::add`.
+ * - `values` holds the constructors `Uuid` and `EntityUuid` at the same paths as their types, `eq` at `::core::cmp::eq` and `add` at `::core::math::add`. The SDK emits a path with each name between backticks.
  * - `modules` holds `uuid` at `::core::uuid`, `entity` at `::graph::types::knowledge::entity`, `cmp` at `::core::cmp` and `math` at `::core::math`. The `::kernel::type` module that declares the primitive types is not among them.
  *
  * `List` and `Dict` accept structural shorthand as well as type expressions, so `List(String)` and `List(Prelude.builtin.types.String)` emit the same type. `eq` accepts operands of any two types, which need not match. `add` accepts Integer and Number operands, as {@link Semantic.Arithmetic | `Prelude.Arithmetic`} describes. The SDK takes these signatures on trust, and the HashQL compiler checks the emitted calls.
@@ -154,11 +154,11 @@ export interface Builtin extends Scope.Scope<{
  *
  * assert.equal(
  *   compile(Expression.input("names", types.List(String))),
- *   '["::kernel::special_form::input","names","::kernel::type::List<::kernel::type::String>"]',
+ *   '["::kernel::special_form::input","`names`","::`kernel`::`type`::`List`<::`kernel`::`type`::`String`>"]',
  * );
  * assert.equal(
  *   compile(values.add(Expression.input("offset", types.Integer), 1n)),
- *   '["::core::math::add",["::kernel::special_form::input","offset","::kernel::type::Integer"],{"#literal":1}]',
+ *   '["::`core`::`math`::`add`",["::kernel::special_form::input","`offset`","::`kernel`::`type`::`Integer`"],{"#literal":1}]',
  * );
  * ```
  *
@@ -174,7 +174,7 @@ export interface Builtin extends Scope.Scope<{
  * const result = cmp.eq(Expression.input("id", Uuid), Uuid(nil));
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(result))),
- *   `["::core::cmp::eq",["::kernel::special_form::input","id","::core::uuid::Uuid"],["::core::uuid::Uuid",{"#literal":"${nil}"}]]`,
+ *   `["::\`core\`::\`cmp\`::\`eq\`",["::kernel::special_form::input","\`id\`","::\`core\`::\`uuid\`::\`Uuid\`"],["::\`core\`::\`uuid\`::\`Uuid\`",{"#literal":"${nil}"}]]`,
  * );
  * ```
  *

@@ -51,6 +51,12 @@ const typeSteps = (type: Type, parentPrecedence: number): readonly Step[] => {
     case "Infer": {
       return ["_"];
     }
+    case "Never": {
+      return ["!"];
+    }
+    case "Unknown": {
+      return ["?"];
+    }
     case "Reference": {
       return [{ _tag: "Path", path: type.path }];
     }
@@ -125,6 +131,8 @@ interface Frame {
 const open = (type: Type): Frame => {
   switch (type._tag) {
     case "Infer":
+    case "Never":
+    case "Unknown":
     case "Reference": {
       return { type, members: [], expressions: [] };
     }
@@ -147,6 +155,12 @@ const construct = ({ type, expressions }: Frame): ExpressionType => {
   switch (type._tag) {
     case "Infer": {
       return "_";
+    }
+    case "Never": {
+      return "!";
+    }
+    case "Unknown": {
+      return "?";
     }
     case "Reference": {
       return compileType(type);

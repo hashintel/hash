@@ -21,9 +21,9 @@ const Issue = Schema.declare(SchemaIssue.isIssue);
 export const Reason = Schema.TaggedUnion({
   /** A declaration name is not a valid HashQL identifier. */
   InvalidBindingName: { name: Schema.String, cause: Issue },
-  /** A struct or struct type names a field that an earlier field already names, such as `+` after <code>\`+\`</code>. `name` is the later spelling. */
+  /** A struct or struct type names a field that an earlier field already names, such as the combining `"e\u0301"` after the precomposed `"\u00E9"`. `name` is the later spelling. */
   DuplicateStructField: { name: Schema.String },
-  /** An input record names an input that an earlier key already names, such as `+` after <code>\`+\`</code>. `name` is the later key. */
+  /** An input record names an input that an earlier key already names, such as the combining `"e\u0301"` after the precomposed `"\u00E9"`. `name` is the later key. */
   DuplicateInputName: { name: Schema.String },
   /** An imported name or alias is not a valid HashQL identifier. */
   InvalidImportName: { name: Schema.String, cause: Issue },

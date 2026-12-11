@@ -327,7 +327,7 @@ const constructorAt = <F extends Type.TypeConstructor>(
  * const syntax = Result.getOrThrow(TypeExpression.toType(pair(text, integer)));
  * assert.equal(
  *   JExpr.Type.compile(syntax),
- *   "::example::Pair<::kernel::type::String, ::kernel::type::Integer>",
+ *   "::`example`::`Pair`<::`kernel`::`type`::`String`, ::`kernel`::`type`::`Integer`>",
  * );
  *
  * const invalid = TypeExpression.constructor<Type.TypeConstructor>(path, -1);
@@ -378,11 +378,11 @@ export const constructor = <F extends Type.TypeConstructor>(
  * );
  * assert.equal(
  *   pipe(text, TypeExpression.toType, Result.getOrThrow, JExpr.Type.compile),
- *   "Text",
+ *   "`Text`",
  * );
  * assert.equal(
  *   pipe(string, TypeExpression.toType, Result.getOrThrow, JExpr.Type.compile),
- *   "::kernel::type::String",
+ *   "::`kernel`::`type`::`String`",
  * );
  * ```
  *
@@ -462,11 +462,11 @@ export type Adapted<C> = C &
  * );
  * assert.equal(
  *   pipe(localEntry(integer), TypeExpression.toType, Result.getOrThrow, JExpr.Type.compile),
- *   "Pair<::kernel::type::String, ::kernel::type::Integer>",
+ *   "`Pair`<::`kernel`::`type`::`String`, ::`kernel`::`type`::`Integer`>",
  * );
  * assert.equal(
  *   pipe(entry(integer), TypeExpression.toType, Result.getOrThrow, JExpr.Type.compile),
- *   "::collections::Pair<::kernel::type::String, ::kernel::type::Integer>",
+ *   "::`collections`::`Pair`<::`kernel`::`type`::`String`, ::`kernel`::`type`::`Integer`>",
  * );
  * ```
  *
@@ -645,8 +645,7 @@ const instance: Walk.Instance<TAST.TypeNode.Any> = {
   },
   name: (key) =>
     pipe(
-      key,
-      JExpr.Ident.decodeResult,
+      JExpr.Ident.makeResult({ value: key }),
       Result.mapError((cause) =>
         ProgramError.Construction.invalidBindingName(key, cause),
       ),
@@ -713,7 +712,7 @@ export interface Structural extends $Structural.Vocabulary<Grammar> {
    * const input = Expression.input("account", account);
    * assert.equal(
    *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(input))),
-   *   '["::kernel::special_form::input","account",{"#struct":{"name":"::kernel::type::String","location":{"#tuple":["::kernel::type::Number","::kernel::type::Number"]}}}]',
+   *   '["::kernel::special_form::input","`account`",{"#struct":{"`name`":"::`kernel`::`type`::`String`","`location`":{"#tuple":["::`kernel`::`type`::`Number`","::`kernel`::`type`::`Number`"]}}}]',
    * );
    * ```
    */

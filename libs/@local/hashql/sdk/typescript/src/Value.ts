@@ -234,7 +234,7 @@ export interface Grammar extends Structural.Grammar {
  *
  * A {@link Type.PrimitiveNumber} is a `number` or a `bigint`. HashQL takes an Integer where it expects a Number and keeps it an Integer, so a value of the type Number is either.
  *
- * A record has the names of the struct's fields as HashQL holds them: without the backticks of a quoted name, and in Unicode Normalization Form C. The type has each key as its descriptor spells it.
+ * A record has the names of the struct's fields as HashQL holds them, in Unicode Normalization Form C. TypeScript cannot normalize a key, so for a name in another form the type has the key as the descriptor spells it and the record has the normalized one.
  *
  * The empty tuple is `null` or an empty array. HashQL evaluates it to the same value as `null`, which is what a program answers. {@link Type.Tuple.Any} admits the empty tuple, so its value includes `null`. The erased {@link Type.Any} is {@link Value.Any} at any depth, because a value of a type TypeScript does not know is any value.
  *

@@ -294,7 +294,7 @@ export const dict = (
  *
  * const number = Option.getOrThrow(JExpr.Type.reference("::kernel::type::Number"));
  * const annotated = pipe(JExpr.literal(3.14), JExpr.typed(number));
- * assert.equal(JExpr.compile(annotated), '{"#literal":3.14,"#type":"::kernel::type::Number"}');
+ * assert.equal(JExpr.compile(annotated), '{"#literal":3.14,"#type":"::`kernel`::`type`::`Number`"}');
  * ```
  *
  * @category Data
@@ -397,7 +397,7 @@ export { asType as as };
  *
  * const integer = Option.getOrThrow(JExpr.Type.reference("::kernel::type::Integer"));
  * const pageSize = JExpr.input("page_size", integer, JExpr.integer(10));
- * assert.equal(JExpr.compile(pageSize), '["::kernel::special_form::input","page_size","::kernel::type::Integer",{"#literal":10}]');
+ * assert.equal(JExpr.compile(pageSize), '["::kernel::special_form::input","page_size","::`kernel`::`type`::`Integer`",{"#literal":10}]');
  * ```
  *
  * @category Expressions

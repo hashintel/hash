@@ -77,8 +77,14 @@ const serialized = pipe(
 );
 
 console.log(serialized);
-// => ["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}]
+// => ["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}]
 ```
+
+<Callout>
+
+The SDK writes every name between backticks. HashQL reads `` `revision` `` and `revision` as the same name, so the backticks change nothing about the program. Writing them everywhere means the SDK never has to decide whether a name needs them, as `+` does inside a type and a URL does everywhere.
+
+</Callout>
 
 ### Handle construction failures
 
@@ -145,13 +151,13 @@ const compile = <T extends Type.Any, I, E>(
   );
 
 console.log(compile(maybeIncrement));
-// => ["::kernel::special_form::if",["::kernel::special_form::input","enabled","::kernel::type::Boolean"],["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}],["::kernel::special_form::input","revision","::kernel::type::Integer"]]
+// => ["::kernel::special_form::if",["::kernel::special_form::input","`enabled`","::`kernel`::`type`::`Boolean`"],["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}],["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"]]
 
 console.log(compile(buildProgram(false)));
-// => ["::kernel::special_form::input","revision","::kernel::type::Integer"]
+// => ["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"]
 
 console.log(compile(buildProgram(true)));
-// => ["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}]
+// => ["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}]
 ```
 
 We can see that the conditional logic inside `Draft.program` changes the program sent to the server. As a rule of thumb, express as much logic as possible in HashQL. Use TypeScript control flow during construction when HashQL does not yet support the construct you need or when you need to make decisions based on configuration-time values.
@@ -169,7 +175,7 @@ const incrementTwice = Draft.program(revisionInputs, ($, { revision }) => {
 });
 
 console.log(compile(incrementTwice));
-// => ["::core::math::add",["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}],{"#literal":1}]
+// => ["::`core`::`math`::`add`",["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}],{"#literal":1}]
 ```
 
 The helper takes the same kind of expression as `revision` and constructs an addition each time we call it. Calling it twice produces two nested HashQL additions. Remember that the TypeScript helper runs only during construction, so the server receives those additions rather than a call to `increment`.
@@ -216,7 +222,7 @@ const summarizeTask = Draft.program({ task: taskType }, ($, { task }) => {
 
 ```ts
 console.log(compile(summarizeTask));
-// => {"#struct":{"title":["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"title"],"nextRevision":["::core::math::add",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"revision"],{"#literal":1}]}}
+// => {"#struct":{"`title`":["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`title`"],"`nextRevision`":["::`core`::`math`::`add`",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`revision`"],{"#literal":1}]}}
 ```
 
 </details>
@@ -256,7 +262,7 @@ const summarizeTaskWithAttention = Draft.program(
 
 ```ts
 console.log(compile(summarizeTaskWithAttention));
-// => {"#struct":{"title":["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"title"],"nextRevision":["::core::math::add",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"revision"],{"#literal":1}],"attention":["::kernel::special_form::if",["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"blocked"],{"#literal":true}],["::core::bool::not",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"done"]]],{"#literal":"review"},{"#literal":"clear"}]}}
+// => {"#struct":{"`title`":["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`title`"],"`nextRevision`":["::`core`::`math`::`add`",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`revision`"],{"#literal":1}],"`attention`":["::kernel::special_form::if",["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`blocked`"],{"#literal":true}],["::core::bool::not",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`done`"]]],{"#literal":"review"},{"#literal":"clear"}]}}
 ```
 
 </details>
@@ -296,7 +302,7 @@ const repeatedRevision = Draft.program(revisionInputs, ($, { revision }) => {
 });
 
 console.log(compile(repeatedRevision));
-// => {"#struct":{"nextRevision":["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}],"auditRevision":["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}]}}
+// => {"#struct":{"`nextRevision`":["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}],"`auditRevision`":["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}]}}
 ```
 
 As we can see, the expression is inserted twice. This is often sufficient and makes it easy to pass expressions around. However, it can be undesirable when a complex computation is shared across multiple parts of a program or referenced repeatedly.
@@ -316,7 +322,7 @@ const namedRevision = Draft.program(revisionInputs, ($, { revision }) => {
 });
 
 console.log(compile(namedRevision));
-// => ["::kernel::special_form::let","nextRevision",["::core::math::add",["::kernel::special_form::input","revision","::kernel::type::Integer"],{"#literal":1}],{"#struct":{"nextRevision":"nextRevision","auditRevision":"nextRevision"}}]
+// => ["::kernel::special_form::let","`nextRevision`",["::`core`::`math`::`add`",["::kernel::special_form::input","`revision`","::`kernel`::`type`::`Integer`"],{"#literal":1}],{"#struct":{"`nextRevision`":"`nextRevision`","`auditRevision`":"`nextRevision`"}}]
 ```
 
 Here, the generated program contains a `let` binding followed by references to that binding. This is how HashQL supports the reuse of complex expressions across multiple parts of a program.
@@ -360,7 +366,7 @@ const branchAttention = Draft.program({ review: Boolean }, ($, { review }) =>
 );
 
 console.log(compile(branchAttention));
-// => ["::kernel::special_form::if",["::kernel::special_form::input","review","::kernel::type::Boolean"],["::kernel::special_form::let","label",{"#literal":"review"},"label"],{"#literal":"clear"}]
+// => ["::kernel::special_form::if",["::kernel::special_form::input","`review`","::`kernel`::`type`::`Boolean`"],["::kernel::special_form::let","`label`",{"#literal":"review"},"`label`"],{"#literal":"clear"}]
 ```
 
 The `let` binding remains inside the `then` branch; it is never moved outside it. This keeps the rules for definition before use straightforward.
@@ -440,12 +446,20 @@ console.log(compile(missingLabel));
   [
     "::kernel::special_form::index",
     {
-      "#list": [{ "#literal": "review" }],
-      "#type": "::kernel::type::List<::kernel::type::String>"
+      "#list": [
+        {
+          "#literal": "review"
+        }
+      ],
+      "#type": "::`kernel`::`type`::`List`<::`kernel`::`type`::`String`>"
     },
-    { "#literal": 1 }
+    {
+      "#literal": 1
+    }
   ],
-  { "#literal": null }
+  {
+    "#literal": null
+  }
 ]
 ```
 
@@ -504,7 +518,7 @@ const reusableSummary = Draft.program(taskInputs, ($, { task }) => {
 
 ```ts
 console.log(compile(reusableSummary));
-// => ["::kernel::special_form::let","attention",["::kernel::special_form::if",["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"blocked"],{"#literal":true}],["::core::bool::not",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"done"]]],{"#literal":"review"},{"#literal":"clear"}],{"#struct":{"title":["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"title"],"nextRevision":["::core::math::add",["::kernel::special_form::access",["::kernel::special_form::input","task",{"#struct":{"title":"::kernel::type::String","revision":"::kernel::type::Integer","blocked":"::kernel::type::Boolean","done":"::kernel::type::Boolean"}}],"revision"],{"#literal":1}],"attention":"attention"}}]
+// => ["::kernel::special_form::let","`attention`",["::kernel::special_form::if",["::core::bool::and",["::core::cmp::eq",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`blocked`"],{"#literal":true}],["::core::bool::not",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`done`"]]],{"#literal":"review"},{"#literal":"clear"}],{"#struct":{"`title`":["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`title`"],"`nextRevision`":["::`core`::`math`::`add`",["::kernel::special_form::access",["::kernel::special_form::input","`task`",{"#struct":{"`title`":"::`kernel`::`type`::`String`","`revision`":"::`kernel`::`type`::`Integer`","`blocked`":"::`kernel`::`type`::`Boolean`","`done`":"::`kernel`::`type`::`Boolean`"}}],"`revision`"],{"#literal":1}],"`attention`":"`attention`"}}]
 ```
 
 </details>
