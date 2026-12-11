@@ -310,8 +310,10 @@ describe("followNameChanges", () => {
       {
         itemId: "transition-sort",
         part: "lambda",
+        cause: "ambiguous attribute",
         reason:
           "Tokens of more than one type reach this code, and `wait` is not the same attribute in each, so the code was left as it is.",
+        resolves: false,
         names: [{ from: "wait", to: "waited" }],
       },
     ]);
@@ -412,7 +414,7 @@ describe("followNameChanges", () => {
     );
   });
 
-  it("does not follow a name that named more than one entity", () => {
+  it("does not follow a name that named more than one entity, and lists the code that reads it", () => {
     const shared = createNet();
     shared.places[1]!.name = "Queue";
     const { sdcpn, effects } = rename((net) => {
@@ -422,6 +424,159 @@ describe("followNameChanges", () => {
       createNet().transitions[0]!.lambdaCode,
     );
     expect(effects.code).toBe(0);
+    // `Serve` reaches both places, and no arc says which a metric means.
+    // `Sort` takes from the first alone, which has the name still. The
+    // first place kept the name, so the code reads it and still runs.
+    expect(effects.unrewritten).toEqual(
+      [
+        ["transition-serve", "lambda"],
+        ["transition-serve", "kernel"],
+        ["metric-backlog", "code"],
+      ].map(([itemId, part]) => ({
+        itemId,
+        part,
+        cause: "shared name",
+        reason:
+          "More than one entity was named `Queue`, and the code does not say which it reads, so it was left as it is.",
+        resolves: true,
+        names: [{ from: "Queue", to: "Lobby" }],
+      })),
+    );
+  });
+
+  it("lists nothing for a shared name that no code reads", () => {
+    const shared = createNet();
+    shared.places[2]!.name = "Served";
+    const { effects } = rename((net) => {
+      net.places[2]!.name = "Served2";
+    }, shared);
+    // The lambda of `Sort` reads `Parcels`, the name the place had before
+    // it shared one, which no check of a name follows.
+    expect(effects).toEqual({ code: 0, unrewritten: [] });
+  });
+
+  it("lists the code that reads a name two parameters, two attributes or two scenario parameters shared", () => {
+    const shared = createNet();
+    shared.parameters.push({
+      id: "parameter-other",
+      name: "service_rate",
+      type: "real",
+      defaultValue: "2",
+    });
+    shared.types[0]!.elements.push({
+      id: "attribute-other",
+      name: "wait",
+      type: "real",
+    });
+    shared.scenarios![0]!.scenarioParameters.push({
+      id: "sp-other",
+      name: "arrivals",
+      type: "integer",
+      default: 1,
+    });
+    const { sdcpn, effects } = rename((net) => {
+      net.parameters[1]!.name = "service_rate2";
+      net.types[0]!.elements[1]!.name = "wait2";
+      net.scenarios![0]!.scenarioParameters[1]!.name = "arrivals2";
+    }, shared);
+
+    expect(sdcpn.differentialEquations).toEqual(
+      createNet().differentialEquations,
+    );
+    expect(effects.code).toBe(0);
+    const left = (itemId: string) =>
+      effects.unrewritten
+        .filter((code) => code.itemId === itemId)
+        .map(({ part, cause, resolves, names }) => ({
+          part,
+          cause,
+          resolves,
+          names,
+        }));
+    expect(left("equation-ageing")).toEqual([
+      {
+        part: "code",
+        cause: "shared name",
+        resolves: true,
+        names: [
+          { from: "service_rate", to: "service_rate2" },
+          { from: "wait", to: "wait2" },
+        ],
+      },
+    ]);
+    expect(left("scenario-rush")).toEqual([
+      {
+        part: "override",
+        cause: "shared name",
+        resolves: true,
+        names: [{ from: "arrivals", to: "arrivals2" }],
+      },
+      {
+        part: "initial state",
+        cause: "shared name",
+        resolves: true,
+        names: [{ from: "arrivals", to: "arrivals2" }],
+      },
+    ]);
+    // The component has a parameter of its own, which shared no name.
+    expect(left("transition-take")).toEqual([]);
+  });
+
+  it("lists the code of a transition that reaches a port of an instance whose name two instances shared", () => {
+    const shared = createNet();
+    shared.componentInstances!.push({
+      id: "instance-other",
+      name: "Desk1",
+      component: { id: "component-desk" },
+      parameterValues: {},
+      x: 0,
+      y: 0,
+    });
+    const { effects } = rename((net) => {
+      net.componentInstances![0]!.name = "Desk2";
+    }, shared);
+    // `Serve` puts into the instance that took the new name, and not into
+    // the one that kept it, so its code reads a port it no longer reaches.
+    // `Sort` reaches no instance.
+    expect(
+      effects.unrewritten.map(({ itemId, part, cause, resolves, names }) => ({
+        itemId,
+        part,
+        cause,
+        resolves,
+        names,
+      })),
+    ).toEqual([
+      {
+        itemId: "transition-serve",
+        part: "kernel",
+        cause: "shared name",
+        resolves: false,
+        names: [{ from: "Desk1::In", to: "Desk2::In" }],
+      },
+    ]);
+  });
+
+  it("lists code it cannot read that holds a shared name", () => {
+    const shared = createNet();
+    shared.places[1]!.name = "Queue";
+    shared.metrics![0]!.code = "return state.places.Queue.count + `";
+    const { effects } = rename((net) => {
+      net.places[1]!.name = "Lobby";
+    }, shared);
+    expect(
+      effects.unrewritten.filter(({ itemId }) => itemId === "metric-backlog"),
+    ).toEqual([
+      {
+        itemId: "metric-backlog",
+        part: "code",
+        cause: "unreadable",
+        reason:
+          "The code could not be read to its end, so it was left as it is.",
+        resolves: false,
+        names: [{ from: "Queue", to: "Lobby" }],
+      },
+    ]);
   });
 
   it("follows a name two places shared into the code of a transition whose arcs reach one of them", () => {
@@ -451,6 +606,13 @@ describe("followNameChanges", () => {
       createNet().transitions[0]!.lambdaCode,
     );
     expect(effects.code).toBe(1);
+    expect(
+      effects.unrewritten.map(({ itemId, part }) => [itemId, part]),
+    ).toEqual([
+      ["transition-serve", "lambda"],
+      ["transition-serve", "kernel"],
+      ["metric-backlog", "code"],
+    ]);
   });
 
   it("leaves the number of tokens of a place alone when an attribute named `count` is renamed", () => {
@@ -545,8 +707,10 @@ describe("followNameChanges", () => {
       {
         itemId: "transition-serve",
         part: "lambda",
+        cause: "unreadable",
         reason:
           "The code could not be read to its end, so it was left as it is.",
+        resolves: false,
         names: [{ from: "Queue", to: "Lobby" }],
       },
     ]);
