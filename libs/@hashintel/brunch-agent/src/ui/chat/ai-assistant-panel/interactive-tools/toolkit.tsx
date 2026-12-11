@@ -8,6 +8,7 @@ import {
 import { createContext, use, useMemo, useRef } from "react";
 
 import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-tool";
+import { isActive } from "../../thread/thread-rules";
 import { FoldTriggerContext } from "../../thread/work";
 import { ToolCallRow } from "../ai-assistant-contents/tool-call-row";
 import { getInteractiveTool, interactiveTools } from "./registry";
@@ -61,11 +62,9 @@ const InteractiveToolCall = (
         )
       : undefined;
   const definition =
-    found?.placement !== "card" &&
-    result === undefined &&
-    status.type === "complete"
-      ? undefined
-      : found;
+    found?.placement === "card" || result !== undefined || isActive(status)
+      ? found
+      : undefined;
   if (definition === undefined) {
     return <ToolCallRow {...part} />;
   }
