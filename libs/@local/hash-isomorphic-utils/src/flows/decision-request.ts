@@ -1,3 +1,5 @@
+import { isDecisionAnswer } from "./input-response-data.js";
+
 import type {
   ExternalInputRequestSignal,
   ExternalInputResponseSignal,
@@ -27,15 +29,14 @@ export const getAcceptedDecision = (
    */
   const answer: unknown = response.data;
 
-  if (typeof answer !== "object" || answer === null) {
+  if (!isDecisionAnswer(answer)) {
     return null;
   }
 
-  const { choice, comment } = answer as { choice?: unknown; comment?: unknown };
-
-  const isChoice = request.data.choices.some(({ value }) => value === choice);
+  const isChoice = request.data.choices.some(
+    ({ value }) => value === answer.choice,
+  );
   const isAssignee = request.assignees?.includes(response.resolvedBy) ?? false;
-  const hasValidComment = comment === undefined || typeof comment === "string";
 
-  return isChoice && isAssignee && hasValidComment ? response : null;
+  return isChoice && isAssignee ? response : null;
 };

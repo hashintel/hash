@@ -1288,6 +1288,8 @@ export type ExternalInputRequest<
 > = ExternalInputRequestSignal<RequestType> & {
   /** The answers given by the human, if it was a request for human input */
   answers?: string[];
+  /** The choice and comment given, if it was a request for a decision */
+  decision?: ExternalInputResponseByType["decision"];
   /** The time at which the request was resolved */
   resolvedAt?: string;
   /** The user that responded to the request (or the user whose device responded to the request) */
