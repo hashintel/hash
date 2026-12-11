@@ -18,6 +18,7 @@ import type {
 import type { OnInteractiveToolSubmit } from "../ai-assistant-contents/tool-call-words";
 
 const noHostTools: readonly PetrinautAiInteractiveTool[] = [];
+const noEntries: Toolkit = {};
 
 /** The host's interactive tools, read by their calls' toolkit entries as they draw. */
 export const InteractiveToolsContext =
@@ -96,7 +97,7 @@ export const toolkitEntryOf = ({
  */
 export const useInteractiveToolkit = (
   hostTools: readonly PetrinautAiInteractiveTool[],
-  entries: Toolkit = {},
+  entries: Toolkit = noEntries,
 ): Toolkit => {
   const placements = [
     ...Object.values(interactiveTools).map(({ toolName, placement }) => ({
