@@ -28,7 +28,8 @@ export type PetrinautAiMutationExecutor = (
   },
 ) => AiToolOutput;
 
-type PetrinautAiUiTools = {
+/** The tools of Brunch's chat, with their inputs and outputs. */
+export type PetrinautAiUiTools = {
   [Name in PetrinautAiMutationToolName]: {
     input: PetrinautAiMutationToolInput<Name>;
     output: AiToolOutput;

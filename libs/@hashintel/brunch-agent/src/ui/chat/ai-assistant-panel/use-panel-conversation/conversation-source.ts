@@ -7,7 +7,15 @@
  * (`mapMessagesForDisplay`) keeps the references of messages it leaves alone.
  */
 
-import { getToolName, isToolUIPart } from "ai";
+import {
+  getToolName,
+  isDataUIPart,
+  isFileUIPart,
+  isTextUIPart,
+  isToolUIPart,
+  type DynamicToolUIPart,
+  type ToolUIPart,
+} from "ai";
 
 import type {
   ApprovalOptionKind,
@@ -25,7 +33,7 @@ import type {
   approvalOptionsFor,
   BrunchMutationApprovalCoordinator,
 } from "../../../tools/brunch-mutation-approval";
-import type { PetrinautAiMessage } from "../types";
+import type { PetrinautAiMessage, PetrinautAiUiTools } from "../types";
 
 type ConversationNotice = ConversationView["notice"];
 
@@ -131,7 +139,7 @@ const envelopeMetadataOf = (metadata: PetrinautAiMessage["metadata"]) => {
 const isUserMessagePart = (
   part: ConversationMessagePart,
 ): part is ConversationUserMessagePart =>
-  part.type === "text" || part.type === "file" || part.type.startsWith("data-");
+  isTextUIPart(part) || isFileUIPart(part) || isDataUIPart(part);
 
 type EnvelopeCacheEntry = {
   /** A status constant or a send state, so identity compares it. */
@@ -222,7 +230,7 @@ const awaitingConsentEntryOf = (
 };
 
 const callOf = (
-  part: Extract<PetrinautAiMessage["parts"][number], { toolCallId: string }>,
+  part: ToolUIPart<PetrinautAiUiTools> | DynamicToolUIPart,
   inputs: BridgeCallInputs,
 ): ConversationCall | undefined => {
   const toolName = getToolName(part);

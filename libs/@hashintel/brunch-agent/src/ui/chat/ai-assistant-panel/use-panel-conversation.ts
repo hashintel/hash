@@ -11,6 +11,7 @@ import {
   isToolUIPart,
   lastAssistantMessageIsCompleteWithToolCalls,
   type ChatOnToolCallCallback,
+  type ChatStatus,
 } from "ai";
 import {
   use,
@@ -49,6 +50,7 @@ import { hashPetrinautPrimaryOperation } from "../../../hash/petrinaut-tools";
 import { browserToolFacts } from "../../../petrinaut/browser-executed-tools";
 import { runCheckedExperiment } from "../../../petrinaut/experiments/run-checked-experiment";
 import { withRequestInputMode } from "../../../shared/request-input-mode";
+import { messageTextOf } from "../../shared/message-text";
 import { useLatest } from "../../shared/use-latest";
 import { useTemporaryEditRefusal } from "../../temporary-editor-compat";
 import { approvalOptionsFor } from "../../tools/brunch-mutation-approval";
@@ -114,6 +116,10 @@ type RunnableStaticToolPart = Extract<
   PetrinautAiMessagePart,
   { state: "input-available" }
 > & { type: `tool-${string}` };
+
+/** A submission is in flight or its reply is streaming. */
+const isBusy = (status: ChatStatus) =>
+  status === "submitted" || status === "streaming";
 
 /**
  * The tool call IDs of the completed client tool step that a follow-up would
@@ -2678,7 +2684,7 @@ export const usePanelConversation = ({
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
   const candidateView = conversationViewOf({
     messages: displayMessages,
-    isRunning: status === "submitted" || status === "streaming",
+    isRunning: isBusy(status),
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
     noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
     failedMessageId: lastTurnFailed ? failedReplyId : null,
@@ -2703,10 +2709,7 @@ export const usePanelConversation = ({
     notice: shownError,
   });
   const bridgeHandlersRef = useLatest<BridgeHandlers>({
-    isRunning: () => {
-      const currentStatus = composerSubmissionStateRef.current.status;
-      return currentStatus === "submitted" || currentStatus === "streaming";
-    },
+    isRunning: () => isBusy(composerSubmissionStateRef.current.status),
     refuseBusySend: () => setStreamError(busySubmissionRefusal()),
     submitTypedText: (text) => submitUserText(text),
     stop: () => {
@@ -2724,9 +2727,7 @@ export const usePanelConversation = ({
       const message = composerSubmissionStateRef.current.messages.find(
         (candidate) => candidate.id === messageId && candidate.role === "user",
       );
-      const text = message?.parts
-        .flatMap((part) => (part.type === "text" ? [part.text] : []))
-        .join("\n\n");
+      const text = message && messageTextOf(message.parts);
       if (!text) return;
       void submitText({
         id: messageId,
