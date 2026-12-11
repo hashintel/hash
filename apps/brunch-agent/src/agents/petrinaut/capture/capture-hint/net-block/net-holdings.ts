@@ -1,6 +1,13 @@
+import {
+  namesReadFrom,
+  readsState,
+  withoutComments,
+} from "./net-holdings/code-reads.ts";
+
 import type { NetStructure } from "@hashintel/brunch-agent";
 
 type Net = NetStructure | NonNullable<NetStructure["components"]>[number];
+type Scenario = NonNullable<NetStructure["scenarios"]>[number];
 
 /** How many of each kind of element a net holds, components included. */
 export interface NetLayers {
@@ -9,24 +16,48 @@ export interface NetLayers {
   readonly types: number;
   readonly equations: number;
   readonly parameters: number;
+  /** Parameters that behaviour reads. */
+  readonly readParameters: number;
   readonly metrics: number;
   readonly scenarios: number;
   /** Scenarios whose initial state sets any token. */
   readonly initialStates: number;
 }
 
+/** A parameter nothing reads, or a metric that reads no state. */
+export interface IdleElement {
+  readonly kind: "parameter" | "metric";
+  /** A parameter's variable name, a scenario parameter's identifier or a metric's name. */
+  readonly name: string;
+}
+
+/** A number that sits only where nothing reads it. */
+export interface IdleNumber {
+  readonly number: number;
+  readonly in: IdleElement;
+}
+
 /** What the net holds that the hint compares the Ledger with. */
 export interface NetHoldings {
   readonly layers: NetLayers;
-  /** Every number in a parameter, guard, kernel, rate, equation, metric, capacity or initial state. */
+  /**
+   * Every number behaviour reads: written in a guard, rate, kernel,
+   * equation, capacity, initial state, component instance or a metric that
+   * reads state, or the value of a parameter one of those reads.
+   */
   readonly numbers: readonly number[];
+  /** Numbers in parameters nothing reads and in metrics that read no state. */
+  readonly idleNumbers: readonly IdleNumber[];
+  /** Variable names of parameters nothing reads, components' included. */
+  readonly idleParameters: readonly string[];
+  /** Names of metrics whose code reads no state. */
+  readonly idleMetrics: readonly string[];
   /** Element ids, components' elements included. */
   readonly ids: ReadonlySet<string>;
   /** Element names, and parameters' variable names, as words. */
   readonly names: readonly string[];
 }
 
-const commentPattern = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 const literalPattern =
   /(?<![\w.$])(?:\d[\d_]*(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?![\w.])/gi;
 const productPattern =
@@ -37,7 +68,7 @@ const productPattern =
  * product or quotient of any two written side by side (`30 * 60`).
  */
 export const numbersInCode = (code: string): number[] => {
-  const bare = code.replace(commentPattern, " ");
+  const bare = withoutComments(code);
   const literals = [...bare.matchAll(literalPattern)].map((match) =>
     Number(match[0].replaceAll("_", "")),
   );
@@ -62,10 +93,41 @@ const numbersInValue = (value: unknown): number[] => {
   return [];
 };
 
-const setsTokens = (value: unknown): boolean =>
-  numbersInValue(value).some((number) => number !== 0);
+/** The strings anywhere in a JSON value, where expressions are written. */
+const stringsInValue = (value: unknown): string[] => {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(stringsInValue);
+  if (typeof value === "object" && value !== null)
+    return Object.values(value).flatMap(stringsInValue);
+  return [];
+};
 
-const nets = (net: NetStructure): Net[] => [net, ...(net.components ?? [])];
+/**
+ * Whether an initial state may set a token: a number other than zero, a
+ * coloured place's row, or an expression that reads a parameter.
+ */
+const setsTokens = (value: unknown): boolean =>
+  numbersInValue(value).some((number) => number !== 0) ||
+  (typeof value === "object" &&
+    value !== null &&
+    Object.values(value).some(
+      (entry) => Array.isArray(entry) && entry.length > 0,
+    )) ||
+  stringsInValue(value).some(
+    (code) =>
+      namesReadFrom({ code, object: "parameters" }).size > 0 ||
+      namesReadFrom({ code, object: "scenario" }).size > 0,
+  );
+
+/**
+ * The initial state's tokens and expressions. An ad-hoc state's parameter
+ * entries and variables are left out: the scenario's overrides and
+ * parameters are derived from them.
+ */
+const initialContent = ({ initialState }: Scenario): unknown =>
+  initialState.type === "adhoc"
+    ? initialState.content.places
+    : initialState.content;
 
 /** Split a camelCase or snake_case identifier into words. */
 const identifierWords = (identifier: string): string =>
@@ -74,17 +136,129 @@ const identifierWords = (identifier: string): string =>
     .replace(/[_-]+/g, " ")
     .trim();
 
-/** What the net holds, its components included. */
+const readFrom = (
+  codes: readonly string[],
+  object: "parameters" | "scenario",
+): Set<string> =>
+  new Set(codes.flatMap((code) => [...namesReadFrom({ code, object })]));
+
+/** The code of a net or component's transitions and equations. */
+const behaviourCode = (part: Net): string[] => [
+  ...part.transitions.flatMap(({ lambdaCode, transitionKernelCode }) => [
+    lambdaCode,
+    transitionKernelCode,
+  ]),
+  ...part.differentialEquations.map(({ code }) => code),
+  ...(part.componentInstances ?? []).flatMap(({ parameterValues }) =>
+    Object.values(parameterValues),
+  ),
+];
+
+/**
+ * What the net holds, its components included. Behaviour is transition,
+ * equation and component-instance code, capacities, initial states and the
+ * code of metrics that read state; a parameter counts as read when that
+ * code names it. A parameter override sets a value but reads nothing.
+ */
 export const readNetHoldings = (net: NetStructure): NetHoldings => {
-  const all = nets(net);
+  const parts: Net[] = [net, ...(net.components ?? [])];
   const scenarios = net.scenarios ?? [];
   const metrics = net.metrics ?? [];
-  const places = all.flatMap((part) => part.places);
-  const transitions = all.flatMap((part) => part.transitions);
-  const types = all.flatMap((part) => part.types);
-  const equations = all.flatMap((part) => part.differentialEquations);
-  const parameters = all.flatMap((part) => part.parameters);
-  const instances = all.flatMap((part) => part.componentInstances ?? []);
+  const stateMetrics = metrics.filter(({ code }) => readsState(code));
+  const idleMetrics = metrics.filter(({ code }) => !readsState(code));
+  const places = parts.flatMap((part) => part.places);
+  const transitions = parts.flatMap((part) => part.transitions);
+  const types = parts.flatMap((part) => part.types);
+  const equations = parts.flatMap((part) => part.differentialEquations);
+  const parameters = parts.flatMap((part) => part.parameters);
+  const instances = parts.flatMap((part) => part.componentInstances ?? []);
+
+  // The root's parameters are read also by initial states and metrics;
+  // a component's only by its own code.
+  const rootCode = [
+    ...behaviourCode(net),
+    ...scenarios.flatMap((scenario) =>
+      stringsInValue(initialContent(scenario)),
+    ),
+    ...stateMetrics.map(({ code }) => code),
+  ];
+  const readParameters = new Set(
+    parts.flatMap((part) => {
+      const read = readFrom(
+        part === net ? rootCode : behaviourCode(part),
+        "parameters",
+      );
+      return part.parameters.filter(({ variableName }) =>
+        read.has(variableName),
+      );
+    }),
+  );
+  const readIds = new Set([...readParameters].map(({ id }) => id));
+
+  const parameterNumbers = parameters.flatMap((parameter) =>
+    numbersInCode(parameter.defaultValue).map((number) => ({
+      number,
+      read: readParameters.has(parameter),
+      name: parameter.variableName,
+    })),
+  );
+  const scenarioNumbers = scenarios.flatMap((scenario) => {
+    const overrides = Object.entries(scenario.parameterOverrides);
+    const readOverrides = overrides
+      .filter(([id]) => readIds.has(id))
+      .map(([, value]) => value);
+    const readScenario = readFrom(
+      [
+        ...rootCode,
+        ...stringsInValue(initialContent(scenario)),
+        ...readOverrides,
+      ],
+      "scenario",
+    );
+    const parameterName = (id: string): string =>
+      parameters.find((parameter) => parameter.id === id)?.variableName ?? id;
+    return [
+      ...overrides.flatMap(([id, value]) =>
+        numbersInCode(value).map((number) => ({
+          number,
+          read: readIds.has(id),
+          name: parameterName(id),
+        })),
+      ),
+      ...scenario.scenarioParameters.map(({ identifier, default: number }) => ({
+        number,
+        read: readScenario.has(identifier),
+        name: identifier,
+      })),
+    ];
+  });
+  const valueNumbers = [...parameterNumbers, ...scenarioNumbers];
+
+  const numbers = [
+    ...[
+      ...parts.flatMap(behaviourCode),
+      ...stateMetrics.map(({ code }) => code),
+    ].flatMap(numbersInCode),
+    ...places.flatMap(({ capacity }) =>
+      typeof capacity === "number" ? [capacity] : [],
+    ),
+    ...scenarios.flatMap((scenario) =>
+      numbersInValue(initialContent(scenario)),
+    ),
+    ...valueNumbers.flatMap(({ number, read }) => (read ? [number] : [])),
+  ];
+  const idleNumbers: IdleNumber[] = [
+    ...valueNumbers.flatMap(({ number, read, name }) =>
+      read ? [] : [{ number, in: { kind: "parameter" as const, name } }],
+    ),
+    ...idleMetrics.flatMap(({ code, name }) =>
+      numbersInCode(code).map((number) => ({
+        number,
+        in: { kind: "metric" as const, name },
+      })),
+    ),
+  ];
+
   const items = [
     ...places,
     ...transitions,
@@ -95,29 +269,6 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
     ...metrics,
     ...scenarios,
   ];
-  const codes = [
-    ...parameters.map(({ defaultValue }) => defaultValue),
-    ...transitions.flatMap(({ lambdaCode, transitionKernelCode }) => [
-      lambdaCode,
-      transitionKernelCode,
-    ]),
-    ...equations.map(({ code }) => code),
-    ...metrics.map(({ code }) => code),
-  ];
-  const numbers = [
-    ...codes.flatMap(numbersInCode),
-    ...places.flatMap(({ capacity }) =>
-      typeof capacity === "number" ? [capacity] : [],
-    ),
-    ...instances.flatMap(({ parameterValues }) =>
-      numbersInValue(parameterValues),
-    ),
-    ...scenarios.flatMap((scenario) => [
-      ...scenario.scenarioParameters.map(({ default: value }) => value),
-      ...numbersInValue(scenario.parameterOverrides),
-      ...numbersInValue(scenario.initialState.content),
-    ]),
-  ];
   return {
     layers: {
       places: places.length,
@@ -125,13 +276,19 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
       types: types.length,
       equations: equations.length,
       parameters: parameters.length,
+      readParameters: readParameters.size,
       metrics: metrics.length,
       scenarios: scenarios.length,
-      initialStates: scenarios.filter(({ initialState }) =>
-        setsTokens(initialState.content),
+      initialStates: scenarios.filter((scenario) =>
+        setsTokens(initialContent(scenario)),
       ).length,
     },
     numbers,
+    idleNumbers,
+    idleParameters: parameters
+      .filter((parameter) => !readParameters.has(parameter))
+      .map(({ variableName }) => variableName),
+    idleMetrics: idleMetrics.map(({ name }) => name),
     ids: new Set(items.map(({ id }) => id)),
     names: [
       ...items.map(({ name }) => name),
@@ -139,12 +296,13 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
     ].map(identifierWords),
   };
 };
+
 /** Within half a percent, so a rounded conversion (0.0167 for 1/60) still matches. */
 const near = (left: number, right: number): boolean =>
   left === right ||
   Math.abs(left - right) <= 0.005 * Math.max(Math.abs(left), Math.abs(right));
 
-/** Whether the net holds any of `candidates`. */
+/** Whether behaviour reads any of `candidates`. */
 export const holdsAny = (
   holdings: NetHoldings,
   candidates: readonly number[],
@@ -152,3 +310,12 @@ export const holdsAny = (
   candidates.some((candidate) =>
     holdings.numbers.some((number) => near(number, candidate)),
   );
+
+/** Where any of `candidates` sits unread, if it does. */
+export const idleHolderOf = (
+  holdings: NetHoldings,
+  candidates: readonly number[],
+): IdleElement | undefined =>
+  holdings.idleNumbers.find(({ number }) =>
+    candidates.some((candidate) => near(number, candidate)),
+  )?.in;
