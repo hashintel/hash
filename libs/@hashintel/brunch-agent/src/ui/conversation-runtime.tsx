@@ -10,7 +10,10 @@ import {
 } from "@assistant-ui/react";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 
-import { toThreadMessages } from "./conversation-runtime/to-thread-messages";
+import {
+  hasPendingApproval,
+  toThreadMessages,
+} from "./conversation-runtime/to-thread-messages";
 
 import type {
   ApprovalOptionKind,
@@ -32,41 +35,78 @@ const approvedByKind: Record<ApprovalOptionKind, boolean> = {
   "reject-once": false,
 };
 
-/** `toThreadMessages` gives each approval the call's id and each option its kind as id. */
+/** An approval without options is a plain decision: allow once or refuse once. */
+const plainDecision = [
+  { id: "allow-once", kind: "allow-once" },
+  { id: "reject-once", kind: "reject-once" },
+] as const;
+
+const isApprovalOptionKind = (kind: string): kind is ApprovalOptionKind =>
+  Object.hasOwn(approvedByKind, kind);
+
+/** The tool call whose converted part carries the approval with this id. */
+const toolCallWithApproval = (view: ConversationView, approvalId: string) => {
+  for (const message of toThreadMessages(view)) {
+    if (typeof message.content === "string") {
+      continue;
+    }
+    for (const part of message.content) {
+      if (
+        part.type === "tool-call" &&
+        part.toolCallId !== undefined &&
+        part.approval?.id === approvalId
+      ) {
+        return { toolCallId: part.toolCallId, approval: part.approval };
+      }
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Translates an answer the runtime accepted into the source's terms. It reads
+ * the converted part, with the converter's own rule for a pending approval:
+ * assistant-ui checks the part only for an answer given through the part, and
+ * the source may have a newer view than the part the answer was given on.
+ */
 const toApprovalResponse = (
-  calls: ConversationView["calls"],
+  view: ConversationView,
   { approvalId, approved, optionId }: RespondToToolApprovalOptions,
 ) => {
   const answeredWith =
     optionId === undefined
       ? `no option and approved: ${approved}`
       : `option "${optionId}" and approved: ${approved}`;
-  const call = calls[approvalId];
-  if (call?.status !== "awaiting-consent") {
+  const call = toolCallWithApproval(view, approvalId);
+  if (call === undefined || !hasPendingApproval(call)) {
     throw new Error(
-      `Tool call "${approvalId}" was answered with ${answeredWith}, but it is not awaiting consent; ${
+      `Tool call "${approvalId}" was answered with ${answeredWith}, but ${
         call === undefined
-          ? "it has no entry"
-          : `its status is "${call.status}"`
+          ? "no tool call carries that approval"
+          : "its approval is not pending"
       }`,
     );
   }
-  const { options } = call.approval;
+  const options = call.approval.options ?? plainDecision;
+  const offered = options.map((option) => option.id);
   const answered = optionId ?? (approved ? "allow-once" : "reject-once");
-  const kind = options.find((offered) => offered === answered);
-  if (kind === undefined) {
+  const kind = options.find((option) => option.id === answered)?.kind;
+  // assistant-ui's core takes `approved` over the option's kind when both are
+  // given and never checks a bare `approved` against the options, so both
+  // checks are made here.
+  if (kind === undefined || !isApprovalOptionKind(kind)) {
     throw new Error(
       `Tool call "${approvalId}" was answered with ${answeredWith}, ${
         optionId === undefined ? `which stands for "${answered}", ` : ""
-      }but it offers only ${JSON.stringify(options)}`,
+      }but it offers only ${JSON.stringify(offered)}`,
     );
   }
   if (approvedByKind[kind] !== approved) {
     throw new Error(
-      `Tool call "${approvalId}" was answered with ${answeredWith}, but that option decides approved: ${approvedByKind[kind]}; it offers ${JSON.stringify(options)}`,
+      `Tool call "${approvalId}" was answered with ${answeredWith}, but that option decides approved: ${approvedByKind[kind]}; it offers ${JSON.stringify(offered)}`,
     );
   }
-  return { toolCallId: approvalId, kind };
+  return { toolCallId: call.toolCallId, kind };
 };
 
 const textOf = (message: AppendMessage) =>
@@ -135,9 +175,7 @@ export const ConversationRuntimeProvider = ({
     // Read at the answer, not from this render: assistant-ui installs the
     // handler in an effect, so it can run after the source has a newer view.
     onRespondToToolApproval: (response) =>
-      actions.respondToApproval(
-        toApprovalResponse(source.getView().calls, response),
-      ),
+      actions.respondToApproval(toApprovalResponse(source.getView(), response)),
     extras,
   });
   return (
