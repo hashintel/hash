@@ -233,6 +233,8 @@ The left sidebar holds **Entities**, one tree of everything in the net, in these
 | **Differential Equations** | ODE definitions for continuous dynamics. Click **+** to create.      |
 | **Parameters**             | Global parameters available in all user code. Click **+** to create. |
 
+A token type's **⋯** menu offers **Duplicate**, which adds an editable copy of the type; see [token types](petri-net-extensions.md#typed-vs-untyped-places).
+
 A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
 Toggle the sidebar with the button in the top-left corner.
