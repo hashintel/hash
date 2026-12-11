@@ -5,7 +5,7 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
-import { summariseRun } from "./experiment-run-summary";
+import { summariseResult, summariseRun } from "./experiment-run-summary";
 
 import type {
   DistributionBin,
@@ -427,5 +427,35 @@ describe("summariseRun", () => {
           .match(/^\| \d+ \|/gmu),
       ).toEqual(["| 1 |", "| 2 |", "| 3 |", "| 4 |"]);
     });
+  });
+});
+
+describe("summariseResult", () => {
+  test("lists each metric's final value and an optimisation's objective value", () => {
+    expect(
+      summariseResult({
+        status: "complete",
+        experimentId: "experiment-1",
+        name: "Tuning",
+        runsCompleted: 12,
+        metrics: [
+          { id: "metric-1", label: "Throughput", value: 12.34567 },
+          { id: "metric-2", label: "Backlog", value: null },
+        ],
+        optimization: {
+          parameters: { rate: 0.5 },
+          objectiveValue: 0.98765,
+          stepsCompleted: 4,
+        },
+      }),
+    ).toBe(
+      [
+        "**Tuning**, 12 runs. The run finished, but its full summary could not be built; these are the final values.",
+        "",
+        "- **Throughput**: 12.35",
+        "- **Backlog**: –",
+        "- **Objective value**: 0.9877",
+      ].join("\n"),
+    );
   });
 });

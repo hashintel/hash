@@ -7,7 +7,7 @@ const packedRunFormat = "brunch.petrinaut-run/1" satisfies PackedRun["format"];
 /**
  * Why a settled run's result metadata holds no copy of the run: the copy is
  * over its byte budget (`"too-large"`), no record of the run was found
- * (`"no-record"`), or summarising or packing the run threw (`"failed"`).
+ * (`"no-record"`), or packing the run threw (`"failed"`).
  */
 const runOmittedReasonSchema = v.picklist(["too-large", "no-record", "failed"]);
 
