@@ -1,9 +1,10 @@
 //! Deduplicated SQL parameter management.
 //!
 //! The compiler allocates parameters through typed constructors on [`Parameters`]. Each distinct
-//! logical value (input binding, constant, temporal axis, etc.) is assigned a stable
-//! [`ParameterIndex`], and identical requests yield the same index. The interpreter later uses
-//! the reverse mapping to bind runtime values in the correct `$N` order.
+//! logical value (input binding, constant, temporal axis, etc.) is assigned a stable 0-based
+//! [`ParameterId`], and identical requests yield the same ID. An ID converts to the 1-based SQL
+//! position [`ParameterIndex`] it renders as (`$N`, with `N` one above the ID). The interpreter
+//! later uses the reverse mapping to bind runtime values in the correct `$N` order.
 
 use alloc::alloc::Global;
 use core::{
@@ -32,7 +33,7 @@ id::newtype!(
 
 impl Display for ParameterId {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(fmt, "${}", self.as_u32() + 1)
+        Display::fmt(&ParameterIndex::from(*self), fmt)
     }
 }
 
@@ -160,8 +161,8 @@ impl fmt::Display for TemporalAxis {
 
 /// Deduplicating parameter catalog for a compiled query.
 ///
-/// The compiler requests parameters through typed constructors. Each request returns a stable
-/// [`ParameterIndex`], and identical requests yield the same index.
+/// The compiler requests parameters through typed constructors. Each request returns a
+/// [`Parameter`] carrying a stable [`ParameterId`], and identical requests yield the same ID.
 ///
 /// The interpreter uses the reverse mapping to bind runtime values in the correct order.
 pub struct Parameters<'heap, A: Allocator = Global> {
