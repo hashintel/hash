@@ -182,6 +182,27 @@ describe("getFlowGraph", () => {
     ]);
   });
 
+  it("keeps the two review decisions fixed and connects the chosen path", () => {
+    const graph = graphOf([
+      actionStep("review", {
+        actionDefinitionId: "askAPerson",
+        pathNames: { approved: "Rejected", rejected: "Approved" },
+      }),
+      actionStep("followUp", {
+        runAfter: [{ stepId: "review", outputName: "rejected" }],
+      }),
+    ]);
+
+    expect(
+      graph.nodes.find(({ id }) => id === getStepNodeId("review"))?.data,
+    ).toMatchObject({
+      paths: [
+        { outputName: "approved", name: "Approved", connected: false },
+        { outputName: "rejected", name: "Rejected", connected: true },
+      ],
+    });
+  });
+
   it("draws a line from the port of the path a step follows, also into a collapsed box that follows another path", () => {
     const steps: StepDefinition<string>[] = [
       actionStep("check", {

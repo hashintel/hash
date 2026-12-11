@@ -5,7 +5,7 @@ import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step
 import { findStep, getStepName } from "../shared/find-step";
 import { getNameLabel } from "../shared/name-label";
 import { getStepOutputLabel } from "../shared/picked-property";
-import { getActionDefinition } from "../shared/step-display";
+import { getStepOutputNames } from "../shared/step-display";
 import { getStepsBefore } from "../shared/step-order";
 import { getFlowInputLabel } from "../shared/value-display";
 import { indexValueUses } from "../shared/value-uses";
@@ -221,16 +221,7 @@ export const getSourceOptions = ({
     ...(parent ? getEarlierSteps(parent.steps, stepId) : []),
     ...getEarlierSteps(flowDefinition.steps, parent?.stepId ?? stepId),
   ].flatMap((step): SourceOption[] => {
-    const outputNames =
-      step.kind === "for-each"
-        ? step.collect
-          ? [step.collect.as]
-          : []
-        : (getActionDefinition(step.actionDefinitionId)?.outputs.map(
-            ({ name }) => name,
-          ) ?? []);
-
-    return outputNames.flatMap((outputName): SourceOption[] => {
+    return getStepOutputNames(step).flatMap((outputName): SourceOption[] => {
       const shape = shapes.getStepOutputShape(step.stepId, outputName);
 
       return fits(shape)
