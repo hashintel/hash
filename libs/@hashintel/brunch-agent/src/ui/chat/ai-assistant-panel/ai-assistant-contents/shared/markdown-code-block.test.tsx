@@ -71,7 +71,7 @@ describe("highlighted code blocks", () => {
       span.textContent.startsWith("const"),
     );
     expect(keyword?.style.getPropertyValue("--hls-light")).toBe("#d73a49");
-    expect(keyword?.style.getPropertyValue("--hls-dark")).toBe("#f97583");
+    expect(keyword?.style.getPropertyValue("--hls-dark")).toBe("");
     expect(container.querySelector("p > code")).toBeNull();
   });
 
@@ -86,6 +86,9 @@ describe("highlighted code blocks", () => {
       ...markdownCodeTokenStyle.matchAll(/var\((?<name>--[\w-]+)\)/g),
     ].map((match) => match.groups?.name);
     expect(variablesRead.length).toBeGreaterThan(0);
+    // The code block stays light in the host's dark mode, so no colour
+    // depends on the dark condition.
+    expect(markdownCodeTokenStyle).not.toMatch(/dark/);
     for (const span of tokenSpans(container)) {
       const variablesSet = Array.from({ length: span.style.length }, (_, i) =>
         span.style.item(i),

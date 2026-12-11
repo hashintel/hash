@@ -9,7 +9,6 @@ import shellscript from "@pierre/highlights/langs/shellscript";
 import sql from "@pierre/highlights/langs/sql";
 import typescript from "@pierre/highlights/langs/typescript";
 import yaml from "@pierre/highlights/langs/yaml";
-import githubDark from "@pierre/highlights/themes/github-dark";
 import githubLight from "@pierre/highlights/themes/github-light";
 
 // Loaded only through `import()` from the code block, so none of this (the
@@ -20,7 +19,7 @@ import githubLight from "@pierre/highlights/themes/github-light";
 
 type HighlightedToken = {
   content: string;
-  /** `--hls-light` and `--hls-dark`: the token's colour in each theme. */
+  /** `--hls-light`: the token's colour in the light theme. */
   style: Record<string, string> | undefined;
 };
 
@@ -48,7 +47,7 @@ export const createCodeHighlighter = async (): Promise<HighlightCode> => {
       diff,
       markdown,
     ],
-    themes: [githubLight, githubDark],
+    themes: [githubLight],
   });
   const loadedLanguages = new Set(highlighter.getLoadedLanguages());
 
@@ -58,7 +57,7 @@ export const createCodeHighlighter = async (): Promise<HighlightCode> => {
     }
     const { tokens } = highlighter.codeToTokens(code, {
       lang: language,
-      themes: { light: "github-light", dark: "github-dark" },
+      themes: { light: "github-light" },
       defaultColor: false,
     });
     // A trailing newline yields a final empty line that `pre` doesn't draw.

@@ -72,14 +72,18 @@ export const markdownStyle = css({
     paddingLeft: "3",
     color: "neutral.s90",
   },
+  // Code blocks stay light in the host's dark mode, as the highlighter's
+  // colours are a light theme's: the design system's light values
+  // (`neutral.a30`, `neutral.s20`, and `fg.body` below), not its tokens,
+  // which follow the host.
   "& pre": {
     marginY: "2",
     overflowX: "auto",
     borderWidth: "thin",
     borderStyle: "solid",
-    borderColor: "neutral.a30",
+    borderColor: "[#0000000f]",
     borderRadius: "md",
-    backgroundColor: "neutral.s20",
+    backgroundColor: "[#f9f9f9]",
     padding: "2",
   },
   "& :not(pre) > code": {
@@ -104,8 +108,8 @@ export const markdownStyle = css({
     fontSize: "xs",
     lineHeight: "[1.5]",
     // Code that isn't highlighted (still loading, or a language the
-    // highlighter doesn't load) reads as body text.
-    color: "fg.body",
+    // highlighter doesn't load) reads as light body text.
+    color: "[#404040]",
     fontVariantLigatures: "none",
   },
   "& table": {
@@ -190,23 +194,21 @@ export const markdownVisuallyHiddenStyle = css({
 });
 
 /**
- * A highlighted token: its colours come from the theme as `--hls-light` and
- * `--hls-dark`, picked by the design system's own dark condition. Not CSS
- * `light-dark()`: Next's CSS minifier rewrites it into variables that only
- * a `color-scheme` it has seen defines, and HASH sets none.
+ * A highlighted token: its colour comes from the light theme as
+ * `--hls-light`, in the host's dark mode too, since the code block stays
+ * light.
  */
 export const markdownCodeTokenStyle = css({
   color: "[var(--hls-light)]",
-  _dark: {
-    color: "[var(--hls-dark)]",
-  },
 });
 
 /**
  * A diagram's frame, drawn like a code block. The SVG scales down to the
  * frame's width (Pele sets its `max-width`), and anything wider scrolls
- * inside the frame, so the panel never does. Pele's colours come from
- * design-system tokens, which carry their own dark values.
+ * inside the frame, so the panel never does. Like a code block, it stays
+ * light in the host's dark mode: its colours and Pele's are the design
+ * system's light values (`neutral.s00`, `s115`, `s100`, `s110`, `s20`,
+ * `s35`, `s80` and `blue.s90`), not its tokens, which follow the host.
  */
 export const markdownDiagramStyle = css({
   marginY: "2",
@@ -214,18 +216,18 @@ export const markdownDiagramStyle = css({
   overflowX: "auto",
   borderWidth: "thin",
   borderStyle: "solid",
-  borderColor: "neutral.a30",
+  borderColor: "[#0000000f]",
   borderRadius: "md",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "[#ffffff]",
   padding: "2",
-  "--pele-bg": "[{colors.neutral.s00}]",
-  "--pele-fg": "[{colors.neutral.s115}]",
-  "--pele-muted": "[{colors.neutral.s100}]",
-  "--pele-line": "[{colors.neutral.s110}]",
-  "--pele-surface": "[{colors.neutral.s20}]",
-  "--pele-surface-alt": "[{colors.neutral.s35}]",
-  "--pele-border": "[{colors.neutral.s80}]",
-  "--pele-accent": "[{colors.blue.s90}]",
+  "--pele-bg": "[#ffffff]",
+  "--pele-fg": "[#404040]",
+  "--pele-muted": "[#838383]",
+  "--pele-line": "[#646464]",
+  "--pele-surface": "[#f9f9f9]",
+  "--pele-surface-alt": "[#ececec]",
+  "--pele-border": "[#bbbbbb]",
+  "--pele-accent": "[#0090ff]",
   "& > svg": {
     display: "block",
     marginX: "auto",
@@ -235,10 +237,10 @@ export const markdownDiagramStyle = css({
   },
 });
 
-/** Before a streaming diagram first draws. */
+/** Before a streaming diagram first draws, in the frame's light grey. */
 export const markdownDiagramPlaceholderStyle = css({
   fontSize: "xs",
-  color: "neutral.s90",
+  color: "[#8d8d8d]",
 });
 
 /** Pele's message under a diagram that failed once the reply settled. */
