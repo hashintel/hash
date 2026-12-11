@@ -39,7 +39,7 @@ pub enum EqualityOperator {
     NotEqual,
 }
 
-/// SQL collation for an [`Expression::Collate`] clause.
+/// SQL collation for an [`ExpressionKind::Collate`] clause.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Collation {
     /// The `"C"` collation, comparing text by code point regardless of database locale.
