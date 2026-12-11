@@ -1,3 +1,28 @@
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
+import {
+  type Conversation,
+  type ConversationId,
+  defineExtension,
+  defineTask,
+  defineTool,
+  type Harness,
+  type InputSubmissionDraft,
+  type SubmissionId,
+  type TaskId,
+} from "@earendil-works/pi-durable";
+
+import {
+  type BrowserCallRecord,
+  type BrowserCallResult,
+  BrowserBindingDoc,
+  BrowserCallsDoc,
+  callTtlMs,
+  carriesClaim,
+  isAwaitingBrowser,
+  setNetTitleDefinition,
+  unfinishedError,
+} from "./browser-call";
+
 /**
  * Probe: the browser call as an asynchronous tool (the "start, then deliver
  * the result as a new message" loop), against `browser-call.ts`, where the
@@ -16,28 +41,7 @@
  * No tool invocation waits for the browser, so nothing holds the Harness
  * awake while the call is pending.
  */
-import { type Context, copyJson, type JsonValue } from "@earendil-works/chord";
-import {
-  type Conversation,
-  type ConversationId,
-  defineExtension,
-  defineTask,
-  defineTool,
-  type Harness,
-  type InputSubmissionDraft,
-  type SubmissionId,
-  type TaskId,
-} from "@earendil-works/pi-durable";
-
-import {
-  type BrowserCallRecord,
-  type BrowserCallResult,
-  BrowserCallsDoc,
-  callTtlMs,
-  carriesClaim,
-  setNetTitleDefinition,
-  unfinishedError,
-} from "./browser-call";
+import type { Context } from "@earendil-works/chord/context";
 
 /** The entry kind a browser call's late result or expiry is placed as. */
 export const browserResultEntryKind = "brunch.browser-result";
@@ -91,10 +95,7 @@ const BrowserCallExpiry = defineTask<
         const record = (
           await tx.doc(BrowserCallsDoc, task.input.conversationId)
         ).calls[task.input.toolCallId];
-        if (
-          record === undefined ||
-          (record.status !== "pending" && record.status !== "claimed")
-        )
+        if (record === undefined || !isAwaitingBrowser(record))
           return {
             status: "terminal",
             outcome: { status: "completed", result: "answered" },
@@ -133,6 +134,7 @@ export const setNetTitleAsyncTool = defineTool({
     await api.commit(async (tx) => {
       const { calls } = await tx.doc(BrowserCallsDoc, conversationId);
       if (calls[callId] !== undefined) return;
+      const { binding } = await tx.doc(BrowserBindingDoc, conversationId);
       const issuedAt = api.now();
       const expiresAt = issuedAt + callTtlMs;
       const task = await tx.createTask(
@@ -155,8 +157,10 @@ export const setNetTitleAsyncTool = defineTool({
         doorbell: null,
         capability: null,
         claimed: false,
+        leaseUntil: null,
         output: null,
         metadata: null,
+        binding,
       };
     }, context);
     return { output: [{ type: "text", text: browserCallStartedText(callId) }] };
