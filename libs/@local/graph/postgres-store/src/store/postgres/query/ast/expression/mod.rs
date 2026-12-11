@@ -161,7 +161,39 @@ pub struct Expression {
 }
 
 /// Convenience constructors for condition variants to avoid `Box::new()` boilerplate.
+const fn is_bool(r#type: &ExpressionType) -> bool {
+    matches!(r#type, ExpressionType::Bool)
+}
+
+const fn is_jsonb(r#type: &ExpressionType) -> bool {
+    matches!(r#type, ExpressionType::JsonB)
+}
+
+const fn is_bits(r#type: &ExpressionType) -> bool {
+    matches!(
+        r#type,
+        ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Bit
+    )
+}
+
+const fn is_array(r#type: &ExpressionType) -> bool {
+    matches!(r#type, ExpressionType::Array(_))
+}
+
+const fn is_timestamp(r#type: &ExpressionType) -> bool {
+    matches!(r#type, ExpressionType::TimestampTz)
+}
+
 impl Expression {
+    #[track_caller]
+    fn debug_assert_type(&self, operator: &'static str, accepts: fn(&ExpressionType) -> bool) {
+        debug_assert!(
+            matches!(self.info.r#type, ExpressionType::Unknown) || accepts(&self.info.r#type),
+            "`{operator}` does not take an operand of type {:?}",
+            self.info.r#type
+        );
+    }
+
     /// Builds an expression of `kind` and derives its info from the info of its operands.
     ///
     /// A column reference and a parameter say nothing about their type and get
@@ -249,8 +281,13 @@ impl Expression {
         conditions: impl IntoIterator<Item = (Self, Self)>,
         else_result: Option<Self>,
     ) -> Self {
+        let conditions: Vec<_> = conditions.into_iter().collect();
+        for (condition, _) in &conditions {
+            condition.debug_assert_type("CASE WHEN", is_bool);
+        }
+
         Self::new(ExpressionKind::CaseWhen {
-            conditions: conditions.into_iter().collect(),
+            conditions,
             else_result: else_result.map(Box::new),
         })
     }
@@ -265,6 +302,10 @@ impl Expression {
 
     #[must_use]
     pub fn all(conditions: Vec<Self>) -> Self {
+        for condition in &conditions {
+            condition.debug_assert_type("AND", is_bool);
+        }
+
         Self::new(ExpressionKind::Variadic(VariadicExpression {
             op: VariadicOperator::And,
             exprs: conditions,
@@ -273,6 +314,10 @@ impl Expression {
 
     #[must_use]
     pub fn any(conditions: Vec<Self>) -> Self {
+        for condition in &conditions {
+            condition.debug_assert_type("OR", is_bool);
+        }
+
         Self::new(ExpressionKind::Variadic(VariadicExpression {
             op: VariadicOperator::Or,
             exprs: conditions,
@@ -302,6 +347,8 @@ impl Expression {
     #[must_use]
     #[expect(clippy::should_implement_trait)]
     pub fn not(self) -> Self {
+        self.debug_assert_type("NOT", is_bool);
+
         Self::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::Not,
             expr: Box::new(self),
@@ -464,10 +511,14 @@ impl Expression {
     #[must_use]
     #[expect(clippy::should_implement_trait)]
     pub fn add(self, rhs: impl Into<Self>) -> Self {
+        let rhs = rhs.into();
+        self.debug_assert_type("+", ExpressionType::is_numeric);
+        rhs.debug_assert_type("+", ExpressionType::is_numeric);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::Add,
             left: Box::new(self),
-            right: Box::new(rhs.into()),
+            right: Box::new(rhs),
         }))
     }
 
@@ -482,51 +533,73 @@ impl Expression {
 
     #[must_use]
     pub fn multiply(self, rhs: impl Into<Self>) -> Self {
+        let rhs = rhs.into();
+        self.debug_assert_type("*", ExpressionType::is_numeric);
+        rhs.debug_assert_type("*", ExpressionType::is_numeric);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::Multiply,
             left: Box::new(self),
-            right: Box::new(rhs.into()),
+            right: Box::new(rhs),
         }))
     }
 
     #[must_use]
     pub fn divide(self, rhs: impl Into<Self>) -> Self {
+        let rhs = rhs.into();
+        self.debug_assert_type("/", ExpressionType::is_numeric);
+        rhs.debug_assert_type("/", ExpressionType::is_numeric);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::Divide,
             left: Box::new(self),
-            right: Box::new(rhs.into()),
+            right: Box::new(rhs),
         }))
     }
 
     #[must_use]
     pub fn modulo(self, rhs: impl Into<Self>) -> Self {
+        let rhs = rhs.into();
+        self.debug_assert_type("%", ExpressionType::is_numeric);
+        rhs.debug_assert_type("%", ExpressionType::is_numeric);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::Modulo,
             left: Box::new(self),
-            right: Box::new(rhs.into()),
+            right: Box::new(rhs),
         }))
     }
 
     #[must_use]
     pub fn bitwise_and(self, rhs: impl Into<Self>) -> Self {
+        let rhs = rhs.into();
+        self.debug_assert_type("&", is_bits);
+        rhs.debug_assert_type("&", is_bits);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::BitwiseAnd,
             left: Box::new(self),
-            right: Box::new(rhs.into()),
+            right: Box::new(rhs),
         }))
     }
 
     #[must_use]
     pub fn bitwise_or(self, rhs: impl Into<Self>) -> Self {
+        let rhs = rhs.into();
+        self.debug_assert_type("|", is_bits);
+        rhs.debug_assert_type("|", is_bits);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::BitwiseOr,
             left: Box::new(self),
-            right: Box::new(rhs.into()),
+            right: Box::new(rhs),
         }))
     }
 
     #[must_use]
     pub fn json_access(self, rhs: impl Into<Self>) -> Self {
+        self.debug_assert_type("->", is_jsonb);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::JsonAccess,
             left: Box::new(self),
@@ -536,6 +609,8 @@ impl Expression {
 
     #[must_use]
     pub fn json_access_as_text(self, rhs: impl Into<Self>) -> Self {
+        self.debug_assert_type("->>", is_jsonb);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::JsonAccessAsText,
             left: Box::new(self),
@@ -548,6 +623,8 @@ impl Expression {
     /// Transpiles to `<expr>->'<field>'` or `<expr>-><index>`.
     #[must_use]
     pub fn json_extract(self, key: impl Into<PathToken<'static>>) -> Self {
+        self.debug_assert_type("->", is_jsonb);
+
         Self::from(Function::JsonExtract(Box::new(self), key.into()))
     }
 
@@ -556,11 +633,15 @@ impl Expression {
     /// Transpiles to `<expr>->>'<field>'` or `<expr>->><index>`.
     #[must_use]
     pub fn json_extract_as_text(self, key: impl Into<PathToken<'static>>) -> Self {
+        self.debug_assert_type("->>", is_jsonb);
+
         Self::from(Function::JsonExtractAsText(Box::new(self), key.into()))
     }
 
     #[must_use]
     pub fn json_delete(self, rhs: impl Into<Self>) -> Self {
+        self.debug_assert_type("-", is_jsonb);
+
         Self::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::JsonDelete,
             left: Box::new(self),
@@ -578,6 +659,8 @@ impl Expression {
 
     #[must_use]
     pub fn negate(self) -> Self {
+        self.debug_assert_type("-", ExpressionType::is_numeric);
+
         Self::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::Negate,
             expr: Box::new(self),
@@ -586,6 +669,8 @@ impl Expression {
 
     #[must_use]
     pub fn bitwise_not(self) -> Self {
+        self.debug_assert_type("~", is_bits);
+
         Self::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::BitwiseNot,
             expr: Box::new(self),
@@ -691,12 +776,16 @@ impl Expression {
     /// Rounds this numeric or floating-point expression down with `floor(<self>)`.
     #[must_use]
     pub fn floor(self) -> Self {
+        self.debug_assert_type("floor", ExpressionType::is_numeric);
+
         Self::from(Function::Floor(Box::new(self)))
     }
 
     /// Truncates this numeric or floating-point expression toward zero with `trunc(<self>)`.
     #[must_use]
     pub fn trunc(self) -> Self {
+        self.debug_assert_type("trunc", ExpressionType::is_numeric);
+
         Self::from(Function::Trunc(Box::new(self)))
     }
 
@@ -716,12 +805,16 @@ impl Expression {
     /// Reads the `jsonb` type name of this expression via `jsonb_typeof(<self>)`.
     #[must_use]
     pub fn json_typeof(self) -> Self {
+        self.debug_assert_type("jsonb_typeof", is_jsonb);
+
         Self::from(Function::JsonTypeof(Box::new(self)))
     }
 
     /// Unquotes a scalar `jsonb` value as SQL `text` via `((<self>) #>> '{}'::text[])`.
     #[must_use]
     pub fn json_extract_text(self) -> Self {
+        self.debug_assert_type("#>>", is_jsonb);
+
         Self::from(Function::JsonExtractText(Box::new(self)))
     }
 
@@ -730,11 +823,15 @@ impl Expression {
     /// Transpiles to `(extract(epoch from <expr>) * 1000)::int8`.
     #[must_use]
     pub fn extract_epoch_ms(self) -> Self {
+        self.debug_assert_type("extract", is_timestamp);
+
         Self::from(Function::ExtractEpochMs(Box::new(self)))
     }
 
     #[must_use]
     pub fn array_element(self, index: NonZero<usize>) -> Self {
+        self.debug_assert_type("[]", is_array);
+
         Self::new(ExpressionKind::ArrayElement {
             expr: Box::new(self),
             index,
