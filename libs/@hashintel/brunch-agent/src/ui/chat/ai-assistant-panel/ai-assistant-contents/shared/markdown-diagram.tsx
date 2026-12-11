@@ -29,11 +29,13 @@ const pele = loadOnce<Pele>({
  * add a link to the page nor make the page fetch anything. A diagram's size
  * is capped well below Pele's own limits, which let a short source (a
  * `packet` diagram with a huge bit range) draw megabytes of SVG that would
- * stall the page: at most 500 edges, checked while parsing, and 250,000
- * characters of SVG, checked before it reaches the page. A large diagram a
- * reply would hold (a 30-node flowchart, a 20-message sequence) draws
- * 10,000 to 30,000 characters. A diagram over a cap fails with Pele's
- * message, like any diagram Pele can't draw.
+ * stall the page. Every diagram is held to 250,000 characters of SVG,
+ * checked once Pele has drawn the SVG string and before it reaches the
+ * page. Flowcharts are also held to 500 edges, checked while parsing (the
+ * only parsers that read `maxEdges`). A large diagram a reply would hold (a
+ * 40-node flowchart with labelled edges, a 20-message sequence) draws under
+ * about 50,000 characters. A diagram over a cap fails with Pele's message,
+ * like any diagram Pele can't draw.
  */
 const renderOptions: RenderOptions = {
   links: false,
