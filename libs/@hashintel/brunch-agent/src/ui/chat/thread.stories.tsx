@@ -1,3 +1,4 @@
+import { ThreadPrimitive } from "@assistant-ui/react";
 import { action, type Story, type StoryDefault } from "@lunelson/aesop";
 import { useRef, useState } from "react";
 
@@ -56,22 +57,27 @@ const toolStatusLabel = (toolName: string) =>
     error: undefined,
   })?.title;
 
-/** The thread over its composer, as the panel lays them out. */
+/**
+ * The thread over its composer, as the panel lays them out: one container,
+ * which assistant-ui's `ThreadPrimitive.Root` takes as the thread's root.
+ */
 const Chat = ({ source }: { readonly source: ConversationSource }) => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   return (
     <ConversationRuntimeProvider source={source}>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          height: "100vh",
-          maxWidth: 480,
-        }}
-      >
-        <Thread toolStatusLabel={toolStatusLabel} />
-        <Composer inputRef={inputRef} textEntry isOpen />
-      </div>
+      <ThreadPrimitive.Root asChild>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            height: "100vh",
+            maxWidth: 480,
+          }}
+        >
+          <Thread toolStatusLabel={toolStatusLabel} />
+          <Composer inputRef={inputRef} textEntry isOpen />
+        </div>
+      </ThreadPrimitive.Root>
     </ConversationRuntimeProvider>
   );
 };

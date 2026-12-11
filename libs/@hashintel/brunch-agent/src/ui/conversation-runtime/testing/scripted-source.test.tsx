@@ -439,12 +439,14 @@ describe("played through the real thread and composer", () => {
     const source = createScriptedSource(script);
     render(
       <ConversationRuntimeProvider source={source}>
-        <Thread
-          toolStatusLabel={(toolName) =>
-            toolName === "ledger_commit" ? "Record in the Ledger" : undefined
-          }
-        />
-        <Composer inputRef={createRef()} isOpen textEntry />
+        <ThreadPrimitive.Root>
+          <Thread
+            toolStatusLabel={(toolName) =>
+              toolName === "ledger_commit" ? "Record in the Ledger" : undefined
+            }
+          />
+          <Composer inputRef={createRef()} isOpen textEntry />
+        </ThreadPrimitive.Root>
       </ConversationRuntimeProvider>,
     );
     return source;
