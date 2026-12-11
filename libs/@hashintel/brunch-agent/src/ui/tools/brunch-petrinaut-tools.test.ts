@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, test, vi } from "vitest";
 
+import { brunchTools } from "@hashintel/brunch-agent";
 import {
   createJsonDocHandle,
   createPetrinaut,
@@ -11,6 +12,7 @@ import {
 import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
 import {
   createCanonicalPetrinautHostTools,
+  handHostToolResultMetadata,
   issuedCanonicalCallsFromHistory,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
   netReadOutput,
@@ -96,6 +98,69 @@ const setup = (
 };
 
 describe("canonical browser revision attribution", () => {
+  test("adds the fields a host tool handed its call to the revision fields, which keep their own values, once", () => {
+    const { adapter, tool, params } = setup();
+    adapter.mapClientToolInput({
+      toolName: "getLatestNetDefinition",
+      toolCallId: "handed",
+      input: {},
+    });
+    const output = tool("getLatestNetDefinition").execute(params({}, "handed"));
+    handHostToolResultMetadata("handed", {
+      run: { format: "test" },
+      documentRevision: { before: "forged" },
+      readBack: { forged: true },
+    });
+    const expected = {
+      documentRevision: { before: documentRevisionOf(emptyNet) },
+      run: { format: "test" },
+    };
+    expect(adapter.clientToolResultMetadataFor("handed", output)).toEqual(
+      expected,
+    );
+    // Built once per call; the handed fields aren't kept for another builder.
+    expect(adapter.clientToolResultMetadataFor("handed", output)).toEqual(
+      expected,
+    );
+    const other = setup().adapter;
+    expect(
+      other.clientToolResultMetadataFor("handed", output),
+    ).not.toHaveProperty("run");
+  });
+  test("the builder deletes a call's handed fields on every path", () => {
+    const { adapter, tool, params } = setup();
+    /** Whether `toolCallId`'s handed fields are still waiting for a builder. */
+    const waiting = (toolCallId: string) =>
+      "run" in (setup().adapter.clientToolResultMetadataFor(toolCallId) ?? {});
+
+    // A call whose metadata is built.
+    adapter.mapClientToolInput({
+      toolName: "getLatestNetDefinition",
+      toolCallId: "built",
+      input: {},
+    });
+    const output = tool("getLatestNetDefinition").execute(params({}, "built"));
+    handHostToolResultMetadata("built", { run: { format: "test" } });
+    adapter.clientToolResultMetadataFor("built", output);
+    expect(waiting("built")).toBe(false);
+
+    // A call whose metadata was built already returns it as it was.
+    handHostToolResultMetadata("built", { run: { format: "late" } });
+    expect(adapter.clientToolResultMetadataFor("built", output)).toMatchObject({
+      run: { format: "test" },
+    });
+    expect(waiting("built")).toBe(false);
+
+    // A call whose tool records no revision builds no metadata.
+    adapter.mapClientToolInput({
+      toolName: brunchTools.appSaveNet,
+      toolCallId: "save",
+      input: {},
+    });
+    handHostToolResultMetadata("save", { run: { format: "test" } });
+    expect(adapter.clientToolResultMetadataFor("save", {})).toBeUndefined();
+    expect(waiting("save")).toBe(false);
+  });
   test("returns the canonical read unchanged with the revision it observed", () => {
     const { adapter, tool, params } = setup();
     const output = tool("getLatestNetDefinition").execute(params({}, "read"));

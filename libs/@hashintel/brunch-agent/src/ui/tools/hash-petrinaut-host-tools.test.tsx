@@ -12,6 +12,7 @@ import { canonicalContent, hashProcessEditorId } from "@hashintel/brunch-agent";
 import {
   createJsonDocHandle,
   createPetrinaut,
+  createReadableStore,
   type PetrinautExperimentResult,
   petrinautExperimentRequestSchema,
   type SDCPN,
@@ -22,6 +23,8 @@ import {
   createInBandBrowserCalls,
   type InBandBrowserCallAdmission,
 } from "../../client/tools/in-band-browser-call";
+import { summariseRun } from "../../petrinaut/experiments/experiment-run-summary";
+import { packRunWithin } from "../../petrinaut/experiments/stored-experiment-run";
 import { readUserGuidePage } from "../chat/docs/user-guide";
 import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
 import {
@@ -37,11 +40,28 @@ import {
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 import { documentRevisionOf } from "./shared/document-revision";
 
+import type { ExperimentRecord } from "../../petrinaut/experiments/experiment-run-source";
 import type { FlueClient } from "@flue/sdk";
 import type {
   BrowserCallResultBody,
   ClientToolResultMetadata,
 } from "@hashintel/brunch-agent";
+
+// The real summary and packing, which a test can make throw.
+vi.mock(
+  import("../../petrinaut/experiments/experiment-run-summary"),
+  async (importOriginal) => {
+    const actual = await importOriginal();
+    return { ...actual, summariseRun: vi.fn(actual.summariseRun) };
+  },
+);
+vi.mock(
+  import("../../petrinaut/experiments/stored-experiment-run"),
+  async (importOriginal) => {
+    const actual = await importOriginal();
+    return { ...actual, packRunWithin: vi.fn(actual.packRunWithin) };
+  },
+);
 
 vi.hoisted(() => {
   window.matchMedia = (media) => ({
@@ -541,6 +561,172 @@ test("petrinaut_create_experiment runs the experiment through the editor and set
   );
   expect(result?.output).toEqual(experimentResult);
   expect(revision).toBe(before);
+});
+
+/** A settled record of `experimentResult`'s run with no metrics, named `name`. */
+const settledRecord = (name: string): ExperimentRecord => ({
+  id: "experiment-1",
+  name,
+  createdAt: 0,
+  scenarioId: "scenario-1",
+  scenarioName: "Base",
+  runCount: 2,
+  seed: 1,
+  dt: 0.1,
+  clock: "time",
+  maxTime: 10,
+  status: "complete",
+  error: null,
+  metricSpecs: [],
+  computeBackend: "cpu",
+  computeBackendFallbackReason: null,
+  simulatorLabel: "JS fixed step",
+  startedAt: 0,
+  finishedAt: 1,
+  progress: null,
+  metricFrames: [],
+  latestMetricFramesById: {},
+  parameterAxes: [],
+  sweep: null,
+  sweepBatches: [],
+  scenarioParameterValues: {},
+  constraints: [],
+  constraintPolicy: null,
+  scenario: null,
+});
+
+const completeResult: PetrinautExperimentResult = {
+  status: "complete",
+  experimentId: "experiment-1",
+  name: "Queue study",
+  runsCompleted: 2,
+  metrics: [],
+};
+
+const runComplete = async (records: readonly ExperimentRecord[]) =>
+  (
+    await runIssuedCall(
+      "petrinaut_create_experiment",
+      { editor_id: hashProcessEditorId, ...experimentRequest },
+      {
+        initial: measuredNet("return state.places.Queue.count;"),
+        editor: {
+          runExperiment: vi.fn(async () => completeResult),
+          records: createReadableStore(records),
+        },
+      },
+    )
+  ).outcome();
+
+test("a complete run with no record has no summary, and its metadata says the copy is left out for want of one", async () => {
+  const { result, failure } = await runComplete([]);
+  expect(failure).toBeUndefined();
+  expect(result?.output).toEqual(completeResult);
+  expect(result?.metadata).not.toHaveProperty("run");
+  expect(result?.metadata).toMatchObject({ runOmitted: "no-record" });
+});
+
+test("a complete run whose copy doesn't fit keeps its summary, and its metadata says the copy is left out for its size", async () => {
+  // A name alone past the copy's 64 KB limit.
+  const { result, failure } = await runComplete([
+    settledRecord("Q".repeat(70_000)),
+  ]);
+  expect(failure).toBeUndefined();
+  expect(result?.output).toMatchObject({
+    ...completeResult,
+    summary: expect.stringContaining("2 runs.") as unknown,
+  });
+  expect(result?.metadata).not.toHaveProperty("run");
+  expect(result?.metadata).toMatchObject({ runOmitted: "too-large" });
+});
+
+test("a complete run whose copy fits hands the copy and no omission", async () => {
+  const { result } = await runComplete([settledRecord("Queue study")]);
+  expect(result?.metadata).toMatchObject({
+    run: { format: "brunch.petrinaut-run/1" },
+  });
+  expect(result?.metadata).not.toHaveProperty("runOmitted");
+});
+
+test("a complete run whose summary throws returns its result with a summary of the result's fields and keeps its copy", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const failure = new Error("The summary broke.");
+  vi.mocked(summariseRun).mockImplementationOnce(() => {
+    throw failure;
+  });
+  const metrics = [{ id: "metric-1", label: "Queue length", value: 3.14159 }];
+  const { result, failure: callFailure } = await (
+    await runIssuedCall(
+      "petrinaut_create_experiment",
+      { editor_id: hashProcessEditorId, ...experimentRequest },
+      {
+        initial: measuredNet("return state.places.Queue.count;"),
+        editor: {
+          runExperiment: vi.fn(async () => ({ ...completeResult, metrics })),
+          records: createReadableStore([settledRecord("Queue study")]),
+        },
+      },
+    )
+  ).outcome();
+  expect(callFailure).toBeUndefined();
+  expect(result?.output).toEqual({
+    ...completeResult,
+    metrics,
+    summary:
+      "**Queue study**, 2 runs. The run finished, but its full summary could not be built; these are the metric values its result reports.\n\n- **Queue length**: 3.142",
+  });
+  expect(result?.metadata).toMatchObject({
+    run: { format: "brunch.petrinaut-run/1" },
+  });
+  expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+  logged.mockRestore();
+});
+
+test("a complete run whose packing throws keeps its summary, and its metadata says the copy is left out because it failed", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const failure = new Error("The packing broke.");
+  vi.mocked(packRunWithin).mockImplementationOnce(() => {
+    throw failure;
+  });
+  const { result, failure: callFailure } = await runComplete([
+    settledRecord("Queue study"),
+  ]);
+  expect(callFailure).toBeUndefined();
+  expect(result?.output).toMatchObject({
+    ...completeResult,
+    summary: expect.stringMatching(
+      /^\*\*Queue study\*\*, 2 runs\.$/u,
+    ) as unknown,
+  });
+  expect(result?.metadata).not.toHaveProperty("run");
+  expect(result?.metadata).toMatchObject({ runOmitted: "failed" });
+  expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+  logged.mockRestore();
+});
+
+test("a cancelled run's output is Petrinaut's result alone and its metadata holds no copy", async () => {
+  const cancelled: PetrinautExperimentResult = {
+    status: "cancelled",
+    experimentId: "experiment-1",
+    name: "Queue study",
+    runsCompleted: 1,
+    metrics: [],
+  };
+  const runExperiment = vi.fn(async () => cancelled);
+  const { result, failure } = await (
+    await runIssuedCall(
+      "petrinaut_create_experiment",
+      { editor_id: hashProcessEditorId, ...experimentRequest },
+      {
+        initial: measuredNet("return state.places.Queue.count;"),
+        editor: { runExperiment },
+      },
+    )
+  ).outcome();
+  expect(failure).toBeUndefined();
+  expect(result?.output).toEqual(cancelled);
+  expect(result?.metadata).not.toHaveProperty("run");
+  expect(result?.metadata).toHaveProperty("documentRevision");
 });
 
 test("petrinaut_create_experiment starts nothing when a metric doesn't compile and settles with the errors", async () => {
