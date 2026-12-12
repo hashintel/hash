@@ -76,6 +76,7 @@ const blockNetViews = createNetViewTracker();
 const trailingNetBlock = createTrailingNetBlock({
   agentNames: new Set(["block-projection-contract"]),
   blockFor: (conversation) => blockNetViews.view(conversation)?.block,
+  forget: blockNetViews.forget,
 });
 const fauxBlockModel = faux.getModel("faux-small-block");
 if (!fauxBlockModel) throw new Error("The faux provider has no block model.");

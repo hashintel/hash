@@ -87,6 +87,7 @@ beforeAll(async () => {
   const trailingNetBlock = createTrailingNetBlock({
     agentNames: new Set([HashAgent.agentName]),
     blockFor: (conversation) => netViews.view(conversation)?.block,
+    forget: netViews.forget,
   });
   const stopInstrument = instrument({
     key: Symbol.for("brunch.test.trailing-net-block"),
@@ -338,6 +339,91 @@ test("a call naming the page's editor is issued as a change against the revision
   expect(
     JSON.stringify(finalRequest?.filter(({ role }) => role === "toolResult")),
   ).not.toContain("netAfterChanges");
+});
+
+test("the next submission's first request carries the block rebuilt from history, though no record was held between submissions, and its change is issued against that view's revision", async () => {
+  const output = { applied: true, title: "Added place Queue" };
+  const { instanceId, issuedBinding } = await createPlaceAfterRead(
+    hashProcessEditorId,
+    async ({ instanceId: id, binding }) => {
+      const issued = await claimed(id, "p1", binding);
+      expect(
+        settleBrowserCall({
+          agentName: hashAgent.agentName,
+          instanceId: id,
+          toolCallId: "p1",
+          capability: issued.capability,
+          binding: issued.binding,
+          toolName,
+          canonicalInput: issued.input,
+          output,
+          metadata: {
+            documentRevision: { before: "r1", after: "r2" },
+            readBack,
+          },
+        }),
+      ).toBe("settled");
+      return issued;
+    },
+  );
+  const conversation = { agentName: hashAgent.agentName, instanceId };
+  expect(
+    netViews.view(conversation),
+    "no record is held once the submission has ended",
+  ).toBeUndefined();
+
+  let firstRequest: Message[] | undefined;
+  steps.push(
+    (context) => {
+      firstRequest = context.messages;
+      return fauxAssistantMessage(
+        [
+          fauxToolCall(
+            toolName,
+            { editor_id: hashProcessEditorId, ...secondPlace },
+            { id: "p2" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      );
+    },
+    () => fauxAssistantMessage([fauxText("Done.")]),
+  );
+  const router = createAgentRouter(hashAgent);
+  const client = createFlueClient({
+    url: `http://flue.test/${instanceId}`,
+    fetch: async (input, init) =>
+      router.fetch(input instanceof Request ? input : new Request(input, init)),
+  });
+  const receipt = await client.send({
+    message: { kind: "user", body: "Add a buffer." },
+  });
+  const secondChange = await claimed(instanceId, "p2", issuedBinding);
+  expect(
+    settleBrowserCall({
+      agentName: hashAgent.agentName,
+      instanceId,
+      toolCallId: "p2",
+      capability: secondChange.capability,
+      binding: secondChange.binding,
+      toolName,
+      canonicalInput: secondChange.input,
+      output,
+      metadata: {
+        documentRevision: { before: "r2", after: "r3" },
+        readBack: secondReadBack,
+      },
+    }),
+  ).toBe("settled");
+  await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
+
+  expect(
+    netBlocks(firstRequest),
+    "the first request of a submission that made no change of its own carries the previous submission's latest read-back",
+  ).toEqual([netBlockText(readBack)]);
+  expect(firstRequest?.at(-1)?.role).toBe("system");
+  expect(secondChange.expectedRevision).toBe("r2");
+  expect(netViews.view(conversation)).toBeUndefined();
 });
 
 test("a call naming another editor is not started and never issued", async () => {

@@ -47,10 +47,11 @@ type RequestScope = {
  * revision.
  *
  * A request that summarises the conversation for compaction carries the
- * read-back this process's latest agent request in that conversation
- * carried, worded for the summariser, or none when that request carried
- * none. A compaction that runs before any agent request in this
- * process carries none. Compaction projects each summarised slice before its
+ * read-back the latest agent request of its submission carried, worded for
+ * the summariser, or none when that request carried none. A compaction that
+ * runs before any agent request of its submission carries none; Flue runs one
+ * only when it resumes a submission whose stored response already overflowed
+ * the context window. Compaction projects each summarised slice before its
  * summary request, so `blockFor` then names the last slice's view, not the
  * one the agent last saw. A summary request on a model that does not take the
  * block goes out without it: nothing expects a revision from a summary.
@@ -61,13 +62,21 @@ type RequestScope = {
  * and the task's child session, whose submission carries the parent's
  * identity with a `taskId`, names none, so a task's own requests get no
  * block.
+ *
+ * A conversation's remembered block, and its record of the view (`forget`),
+ * are held while one of its submissions runs. When the last one ends,
+ * resolving or throwing, both are dropped. The next submission's first
+ * request projects the conversation again before any change can be proposed.
  */
 export const createTrailingNetBlock = ({
   agentNames,
   blockFor,
+  forget,
 }: {
   agentNames: ReadonlySet<string>;
   blockFor: (conversation: NetViewKey) => NetBlock | undefined;
+  /** Drops the conversation's record of the view, once its last running submission ends. */
+  forget: (conversation: NetViewKey) => void;
 }) => {
   const storage = new AsyncLocalStorage<RequestScope>();
   /**
@@ -77,10 +86,34 @@ export const createTrailingNetBlock = ({
    * has none, so its ID goes when the throw passes the model operation.
    */
   const purposes = new Map<string, RequestPurpose>();
-  /** The block each conversation's latest agent step in this process carried, `undefined` when it carried none. */
+  /** The block each running conversation's latest agent step carried, `undefined` when it carried none. */
   const latestAgentBlocks = new Map<string, NetBlock | undefined>();
+  /**
+   * Running `agent` operations per conversation. Flue nests a session's
+   * `prompt` operation inside its submission's, both naming the conversation.
+   */
+  const running = new Map<string, number>();
   const conversationKey = ({ agentName, instanceId }: NetViewKey) =>
     JSON.stringify([agentName, instanceId]);
+
+  const inSubmission = async <T>(
+    conversation: NetViewKey,
+    next: () => Promise<T>,
+  ): Promise<T> => {
+    const key = conversationKey(conversation);
+    running.set(key, (running.get(key) ?? 0) + 1);
+    try {
+      return await next();
+    } finally {
+      const remaining = (running.get(key) ?? 1) - 1;
+      if (remaining > 0) running.set(key, remaining);
+      else {
+        running.delete(key);
+        latestAgentBlocks.delete(key);
+        forget(conversation);
+      }
+    }
+  };
 
   const observe = (observation: FlueObservation): void => {
     if (observation.type === "turn_request")
@@ -93,18 +126,18 @@ export const createTrailingNetBlock = ({
     switch (operation.type) {
       case "agent": {
         const { agentName, instanceId, taskId } = context;
+        const conversation =
+          taskId === undefined &&
+          agentName !== undefined &&
+          instanceId !== undefined &&
+          agentNames.has(agentName)
+            ? { agentName, instanceId }
+            : undefined;
         return storage.run(
-          {
-            conversation:
-              taskId === undefined &&
-              agentName !== undefined &&
-              instanceId !== undefined &&
-              agentNames.has(agentName)
-                ? { agentName, instanceId }
-                : undefined,
-            turnId: undefined,
-          },
-          next,
+          { conversation, turnId: undefined },
+          conversation === undefined
+            ? next
+            : () => inSubmission(conversation, next),
         );
       }
       case "task":

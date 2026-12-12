@@ -19,8 +19,10 @@ export type NetViewKey = {
  * Process-local: what each conversation's latest model request shows the
  * model of the net, as the context projection decided it. The freshness guard
  * expects that view's revision, and the provider wrapper appends its trailing
- * block. Every proposal is preceded by a model request in the same process,
- * whose projection records the view first.
+ * block. Every proposal is preceded by a model request of the same
+ * submission, whose projection records the view first. A conversation's
+ * record is held while one of its submissions runs and forgotten when the
+ * last one ends.
  */
 export const createNetViewTracker = () => {
   const views = new Map<string, Map<string, NetShown>>();
@@ -32,6 +34,13 @@ export const createNetViewTracker = () => {
     },
     view: ({ agentName, instanceId }: NetViewKey): NetShown | undefined =>
       views.get(agentName)?.get(instanceId),
+    forget: ({ agentName, instanceId }: NetViewKey): void => {
+      const instances = views.get(agentName);
+      instances?.delete(instanceId);
+      if (instances?.size === 0) views.delete(agentName);
+    },
+    /** Whether any conversation of `agentName` has a record. */
+    holds: (agentName: string): boolean => views.has(agentName),
   };
 };
 

@@ -187,6 +187,7 @@ instrument({
 const trailingNetBlock = createTrailingNetBlock({
   agentNames: mountedAgentNames,
   blockFor: (conversation) => netViews.view(conversation)?.block,
+  forget: netViews.forget,
 });
 instrument({
   key: Symbol.for("brunch.trailing-net-block"),

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import {
   type Api,
   fauxAssistantMessage,
@@ -32,6 +34,8 @@ const flagged = {
 
 /** Views a test moved on after a request, by instance ID, as compaction's slice projections move the tracker's. */
 const movedViews = new Map<string, string>();
+/** Instances whose record the wrapper dropped, in order. */
+const forgotten: string[] = [];
 /** Instances whose agent's latest request carries no block. */
 const noView = new Set(["no-view"]);
 const block = createTrailingNetBlock({
@@ -46,6 +50,7 @@ const block = createTrailingNetBlock({
       model: "openai/gpt-6.1-sol",
     };
   },
+  forget: ({ instanceId }) => forgotten.push(instanceId),
 });
 const provider = block.wrap(faux.provider);
 
@@ -62,6 +67,26 @@ type Scope = {
    */
   inTask?: "child" | "direct";
 };
+
+const submissionOperation = {
+  type: "agent",
+  operationId: "submission",
+  operationKind: "prompt",
+} as const;
+
+/** Runs `run` inside one submission of the conversation, as Flue runs a mounted agent's. */
+const inSubmission = <T>(
+  { agentName = "mounted", instanceId = "conversation" }: Scope,
+  run: () => Promise<T>,
+): Promise<T> =>
+  block.interceptor(submissionOperation, { agentName, instanceId }, run);
+
+/** Set while a test's requests run inside a submission it opened. */
+const openSubmission = new AsyncLocalStorage<true>();
+
+/** Runs `run` with every request in it inside one submission of the conversation. */
+const submission = <T>(scope: Scope, run: () => Promise<T>) =>
+  inSubmission(scope, () => openSubmission.run(true, run));
 
 /** Runs `send` as one model request, scoped and observed as Flue scopes it. */
 const inRequest = async <T>(
@@ -95,18 +120,17 @@ const inRequest = async <T>(
       { agentName, instanceId, taskId: "task" },
       call,
     );
-  const result = await block.interceptor(
-    { type: "agent", operationId: "submission", operationKind: "prompt" },
-    { agentName, instanceId },
-    () =>
-      inTask === undefined
-        ? call()
-        : block.interceptor(
-            { type: "task", taskId: "task" },
-            { agentName, instanceId },
-            inTask === "child" ? inTaskChild : call,
-          ),
-  );
+  const inScope = () =>
+    inTask === undefined
+      ? call()
+      : block.interceptor(
+          { type: "task", taskId: "task" },
+          { agentName, instanceId },
+          inTask === "child" ? inTaskChild : call,
+        );
+  const result = await (openSubmission.getStore()
+    ? inScope()
+    : inSubmission({ agentName, instanceId }, inScope));
   observed("turn");
   return result;
 };
@@ -163,45 +187,50 @@ test("no block without a view, in a task, or for another agent", async () => {
 
 test("a summary request ends with the block the agent's latest request carried, not the view since", async () => {
   const instanceId = "summarised";
-  await request({ instanceId });
-  movedViews.set(instanceId, "<net of a summarised slice>");
-  for (const purpose of ["compaction", "compaction_prefix"]) {
-    // eslint-disable-next-line no-await-in-loop -- Each request reads the context the faux provider saw last.
-    const messages = await request({ instanceId, purpose });
-    expect(roles(messages)).toEqual(["system", "user", "system(net)"]);
-    expect(messages.at(-1)).toMatchObject({
-      sections: { net: "For the summariser: <net of mounted/summarised>" },
+  await submission({ instanceId }, async () => {
+    await request({ instanceId });
+    movedViews.set(instanceId, "<net of a summarised slice>");
+    for (const purpose of ["compaction", "compaction_prefix"]) {
+      // eslint-disable-next-line no-await-in-loop -- Each request reads the context the faux provider saw last.
+      const messages = await request({ instanceId, purpose });
+      expect(roles(messages)).toEqual(["system", "user", "system(net)"]);
+      expect(messages.at(-1)).toMatchObject({
+        sections: { net: "For the summariser: <net of mounted/summarised>" },
+      });
+    }
+    // The next agent step carries the moved view, and so does a summary after it.
+    await request({ instanceId });
+    expect(
+      (await request({ instanceId, purpose: "compaction" })).at(-1),
+    ).toMatchObject({
+      sections: { net: "For the summariser: <net of a summarised slice>" },
     });
-  }
-  // The next agent step carries the moved view, and so does a summary after it.
-  await request({ instanceId });
-  expect(
-    (await request({ instanceId, purpose: "compaction" })).at(-1),
-  ).toMatchObject({
-    sections: { net: "For the summariser: <net of a summarised slice>" },
   });
 });
 
 test("a summary request carries no block when the agent's latest request carried none", async () => {
-  await request({ instanceId: "no-view" });
-  expect(
-    roles(await request({ instanceId: "no-view", purpose: "compaction" })),
-  ).toEqual(["system", "user"]);
+  await submission({ instanceId: "no-view" }, async () => {
+    await request({ instanceId: "no-view" });
+    expect(
+      roles(await request({ instanceId: "no-view", purpose: "compaction" })),
+    ).toEqual(["system", "user"]);
+  });
 });
 
 test("a summary request carries no block when the agent's latest request carried none after an earlier one carried a block", async () => {
   const instanceId = "view-then-none";
-  expect(roles(await request({ instanceId }))).toEqual([
-    "system",
-    "user",
-    "system(net)",
-  ]);
-  noView.add(instanceId);
-  expect(roles(await request({ instanceId }))).toEqual(["system", "user"]);
-  expect(roles(await request({ instanceId, purpose: "compaction" }))).toEqual([
-    "system",
-    "user",
-  ]);
+  await submission({ instanceId }, async () => {
+    expect(roles(await request({ instanceId }))).toEqual([
+      "system",
+      "user",
+      "system(net)",
+    ]);
+    noView.add(instanceId);
+    expect(roles(await request({ instanceId }))).toEqual(["system", "user"]);
+    expect(roles(await request({ instanceId, purpose: "compaction" }))).toEqual(
+      ["system", "user"],
+    );
+  });
 });
 
 test("a summary request with no agent step before it in its conversation carries no block", async () => {
@@ -211,26 +240,94 @@ test("a summary request with no agent step before it in its conversation carries
 });
 
 test("a summary request to a model that does not take the block goes out without it", async () => {
-  await request({ instanceId: "unflagged-summary" });
-  expect(
-    roles(
-      await request({
-        instanceId: "unflagged-summary",
-        purpose: "compaction",
-        model: unflagged,
-      }),
-    ),
-  ).toEqual(["system", "user"]);
+  await submission({ instanceId: "unflagged-summary" }, async () => {
+    await request({ instanceId: "unflagged-summary" });
+    expect(
+      roles(
+        await request({
+          instanceId: "unflagged-summary",
+          purpose: "compaction",
+          model: unflagged,
+        }),
+      ),
+    ).toEqual(["system", "user"]);
+  });
 });
 
 test("a summary request carries its own conversation's block", async () => {
-  await request({ instanceId: "first" });
-  await request({ instanceId: "second" });
-  expect(
-    (await request({ instanceId: "first", purpose: "compaction" })).at(-1),
-  ).toMatchObject({
-    sections: { net: "For the summariser: <net of mounted/first>" },
+  await submission({ instanceId: "first" }, async () => {
+    await request({ instanceId: "first" });
+    await submission({ instanceId: "second" }, () =>
+      request({ instanceId: "second" }),
+    );
+    expect(
+      (await request({ instanceId: "first", purpose: "compaction" })).at(-1),
+    ).toMatchObject({
+      sections: { net: "For the summariser: <net of mounted/first>" },
+    });
   });
+});
+
+test("when a submission resolves, its conversation's record is dropped and a later summary request carries no block", async () => {
+  const instanceId = "resolved";
+  await submission({ instanceId }, () => request({ instanceId }));
+  expect(forgotten.at(-1)).toBe(instanceId);
+  expect(roles(await request({ instanceId, purpose: "compaction" }))).toEqual([
+    "system",
+    "user",
+  ]);
+});
+
+test("when a submission throws, its conversation's record is dropped and a later summary request carries no block", async () => {
+  const instanceId = "thrown-submission";
+  await expect(
+    submission({ instanceId }, async () => {
+      await request({ instanceId });
+      throw new Error("The submission failed.");
+    }),
+  ).rejects.toThrow("The submission failed.");
+  expect(forgotten.at(-1)).toBe(instanceId);
+  expect(roles(await request({ instanceId, purpose: "compaction" }))).toEqual([
+    "system",
+    "user",
+  ]);
+});
+
+test("a record is dropped only when the conversation's last running submission ends, and another conversation's is untouched", async () => {
+  const forgottenBefore = forgotten.length;
+  await submission({ instanceId: "kept" }, async () => {
+    await request({ instanceId: "kept" });
+    // Flue nests the session's operation in the submission's, both naming the conversation.
+    await submission({ instanceId: "kept" }, () =>
+      request({ instanceId: "kept" }),
+    );
+    await submission({ instanceId: "other" }, () =>
+      request({ instanceId: "other" }),
+    );
+    expect(forgotten.slice(forgottenBefore)).toEqual(["other"]);
+    expect(
+      (await request({ instanceId: "kept", purpose: "compaction" })).at(-1),
+    ).toMatchObject({
+      sections: { net: "For the summariser: <net of mounted/kept>" },
+    });
+  });
+  expect(forgotten.slice(forgottenBefore)).toEqual(["other", "kept"]);
+});
+
+test("a task's child operation ending drops nothing of its parent's", async () => {
+  const instanceId = "parent";
+  const forgottenBefore = forgotten.length;
+  await submission({ instanceId }, async () => {
+    await request({ instanceId });
+    await request({ instanceId, inTask: "child" });
+    expect(forgotten.slice(forgottenBefore)).toEqual([]);
+    expect(
+      (await request({ instanceId, purpose: "compaction" })).at(-1),
+    ).toMatchObject({
+      sections: { net: "For the summariser: <net of mounted/parent>" },
+    });
+  });
+  expect(forgotten.slice(forgottenBefore)).toEqual([instanceId]);
 });
 
 test("a request outside any Flue operation gets no block", async () => {

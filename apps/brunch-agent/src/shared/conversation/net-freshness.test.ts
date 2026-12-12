@@ -83,6 +83,25 @@ test("the tracker holds the latest view each conversation was shown, apart per a
   expect(tracker.view(petrinaut)).toBe(second);
 });
 
+test("a forgotten conversation has no record, another keeps its own, and an agent with none left holds nothing", () => {
+  const tracker = createNetViewTracker();
+  const first = { agentName: "petrinaut", instanceId: "first" };
+  const second = { agentName: "petrinaut", instanceId: "second" };
+  const view = shownBy([read("read", "r1")]);
+  tracker.observe(first, view);
+  tracker.observe(second, view);
+  tracker.forget(first);
+  expect(tracker.view(first)).toBeUndefined();
+  expect(tracker.view(second)).toBe(view);
+  expect(tracker.holds("petrinaut")).toBe(true);
+  tracker.forget(second);
+  expect(tracker.holds("petrinaut")).toBe(false);
+  // With no view, a change is refused rather than throwing.
+  expect(expectedNetRevision(tracker.view(first))).toEqual({
+    refusal: noNetViewRefusal,
+  });
+});
+
 test("a change is expected at the revision of the view the model was shown", () => {
   for (const carrier of ["trailingBlock", "toolResult"] as const) {
     expect(
