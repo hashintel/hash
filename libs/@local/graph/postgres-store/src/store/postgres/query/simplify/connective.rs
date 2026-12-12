@@ -1,6 +1,6 @@
 use super::{
     Simplifier,
-    analysis::{are_complementary, is_deterministic, is_total},
+    analysis::{are_complementary, is_deterministic, is_removable, is_total},
 };
 use crate::store::postgres::query::{
     Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType, PostgresType,
@@ -16,11 +16,10 @@ struct Factoring {
     second_rest: Vec<Expression>,
 }
 
-/// A boolean connective under the three-valued logic of Postgres.
+/// Boolean connective under Postgres three-valued logic.
 ///
-/// Every rewrite of `AND` has a mirror image for `OR`. [`Self::reduce`] is written once in terms of
-/// the connective's identity, its annihilator and its [dual](Self::dual), and the comments spell
-/// each rule for `AND`.
+/// Every `AND` rewrite mirrors an `OR` rewrite by swapping identity, annihilator, and
+/// [`Self::dual`]. Comments below illustrate each rule using `AND`.
 #[derive(Copy, Clone)]
 pub(super) enum Connective {
     And,
@@ -28,7 +27,7 @@ pub(super) enum Connective {
 }
 
 impl Connective {
-    /// The connective that distributes over this one.
+    /// Returns the dual connective (`AND` ↔ `OR`).
     const fn dual(self) -> Self {
         match self {
             Self::And => Self::Or,
@@ -43,12 +42,12 @@ impl Connective {
         }
     }
 
-    /// The operand that leaves the result to the other operands: `x AND TRUE` is `x`.
+    /// Returns the identity constant (`TRUE` for `AND`, `FALSE` for `OR`).
     const fn identity(self) -> bool {
         matches!(self, Self::And)
     }
 
-    /// The operand that decides the result alone: `x AND FALSE` is `FALSE`.
+    /// Returns the annihilator constant (`FALSE` for `AND`, `TRUE` for `OR`).
     const fn annihilator(self) -> bool {
         !self.identity()
     }
@@ -60,7 +59,7 @@ impl Connective {
         }
     }
 
-    /// Returns the operands of `expression` if it is an application of this connective.
+    /// Returns the child operands if `expression` uses this connective.
     fn operands(self, expression: &Expression) -> Option<&[Expression]> {
         if let &ExpressionKind::Variadic(VariadicExpression { op, ref exprs }) = &expression.kind
             && op == self.operator()
@@ -71,8 +70,7 @@ impl Connective {
         }
     }
 
-    /// Appends the operands of `operand` to `leaves` after flattening nested applications of this
-    /// connective.
+    /// Flattens nested applications of this connective into `leaves`.
     fn flatten(self, operand: Expression, leaves: &mut Vec<Expression>) {
         match operand.into_ungrouped() {
             Expression {
@@ -87,9 +85,9 @@ impl Connective {
         }
     }
 
-    /// Reports whether `leaf` adds anything to `terms`.
+    /// Reports whether `leaf` contributes a new term to `terms`.
     ///
-    /// The identity and a deterministic expression that is already a term add nothing.
+    /// Drops the identity constant and deterministic duplicates already present in `terms`.
     fn admits(self, terms: &[Expression], leaf: &Expression) -> bool {
         leaf.as_constant() != Some(&Constant::Boolean(self.identity()))
             && (!is_deterministic(leaf) || !terms.contains(leaf))
@@ -121,14 +119,13 @@ impl Connective {
         })
     }
 
-    /// Finds a term that another term makes redundant.
+    /// Finds a term made redundant by another term (absorption).
     ///
     /// ```sql
-    /// x AND (x OR y)  →  x
+    /// x AND (x OR y) => x
     /// ```
     ///
-    /// The term that stays has to be deterministic, because it stands for both occurrences. Every
-    /// operand that leaves has to be error-free.
+    /// The kept operands must be deterministic, and every dropped operand must be removable.
     fn absorbed(self, terms: &[Expression]) -> Option<usize> {
         let dual = self.dual();
 
@@ -149,7 +146,7 @@ impl Connective {
                         .all(|operand| operands.contains(operand))
                     && operands
                         .iter()
-                        .all(|operand| absorber_operands.contains(operand) || is_total(operand))
+                        .all(|operand| absorber_operands.contains(operand) || is_removable(operand))
                 {
                     return Some(index);
                 }
@@ -159,13 +156,13 @@ impl Connective {
         None
     }
 
-    /// Finds a term that holds the complement of another term, and returns its other operands.
+    /// Finds a term containing the complement of another term and returns its remaining operands.
     ///
     /// ```sql
-    /// x AND (NOT x OR y)  →  x AND y
+    /// x AND (NOT x OR y) => x AND y
     /// ```
     ///
-    /// `x` has to be non-null and deterministic.
+    /// `x` must be non-null and deterministic.
     fn resolved(self, terms: &[Expression]) -> Option<(usize, Vec<Expression>)> {
         let dual = self.dual();
 
@@ -195,13 +192,11 @@ impl Connective {
         None
     }
 
-    /// Finds two terms with common operands.
+    /// Finds two dual terms that share at least one deterministic, error-free operand.
     ///
     /// ```sql
-    /// (x OR y) AND (x OR z)  →  x OR (y AND z)
+    /// (x OR y) AND (x OR z) => x OR (y AND z)
     /// ```
-    ///
-    /// `x` has to be deterministic and error-free.
     fn factoring(self, terms: &[Expression]) -> Option<Factoring> {
         let dual = self.dual();
 
@@ -278,13 +273,12 @@ impl Connective {
         loop {
             // x AND FALSE => FALSE
             // x AND NOT x => FALSE, for a non-null x
-            //
-            // the result replaces every term, and each of them has to be error-free.
+            // collapsing to the annihilator drops every term, so all terms must be removable.
             let has_annihilator = terms
                 .iter()
                 .any(|term| term.as_constant() == Some(&Constant::Boolean(self.annihilator())));
 
-            if (has_annihilator || Self::has_complement(&terms)) && terms.iter().all(is_total) {
+            if (has_annihilator || Self::has_complement(&terms)) && terms.iter().all(is_removable) {
                 return Constant::Boolean(self.annihilator()).into();
             }
 
@@ -326,8 +320,8 @@ impl Connective {
             return Constant::Boolean(self.identity()).into();
         };
 
-        // an operand of `AND` is `bool` to Postgres. A lone `NULL` or parameter has lost that
-        // context, and the cast states the type again.
+        // `AND`/`OR` gave a bare `NULL` or parameter its `bool` type; re-attach `::bool` now that
+        // the connective is gone.
         if only.info.r#type != ExpressionType::Unknown {
             only
         } else if only.is_null_constant() {

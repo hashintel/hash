@@ -1,7 +1,10 @@
 use core::num::NonZero;
 use std::collections::HashMap;
 
-use super::{Parenthesizer, Simplifier, analysis::is_total};
+use super::{
+    Parenthesizer, Simplifier,
+    analysis::{is_removable, is_total},
+};
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, Collation, ColumnReference, CommonTableExpression, Constant,
     Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _,
@@ -653,7 +656,15 @@ fn error_free_casts_and_operators() {
     ));
     assert!(is_total(&text_column));
 
-    // a window call is total where its function and its window definition are.
+    // an aggregate and a set-returning function can be total, and neither is removable.
+    let count = Expression::from(Function::Count(None));
+    let unnest = Expression::from(Function::Unnest(vec![untyped_parameter(1)]));
+    assert!(is_total(&count) && !is_removable(&count));
+    assert!(is_total(&unnest) && !is_removable(&unnest));
+    assert!(is_removable(&Expression::from(Function::RowNumber)));
+    assert_simplified_sql(count.is_null(), "count(*) IS NULL");
+
+    // window calls are total when their function and window definition are.
     assert!(is_total(
         &Expression::from(Function::RowNumber).window(
             WindowDefinition::builder()
@@ -935,8 +946,8 @@ fn case_when_trailing_else_and_boolean_collapses() {
 
 #[test]
 fn cast_peepholes_and_uuid_round_trips() {
-    // A parameter and a `NULL` retain their explicit casts. A text constant states its own type
-    // and loses a cast to `text`.
+    // parameters and `NULL` keep explicit casts; text constants already emit `::text` and drop
+    // redundant casts.
     assert_simplified_sql(
         typed_parameter(1, PostgresType::Uuid, ExpressionNullability::NonNull)
             .cast(PostgresType::Uuid),
@@ -1029,7 +1040,7 @@ fn cast_peepholes_and_uuid_round_trips() {
             .cast(PostgresType::Text),
         "'550e8400-e29b-41d4-a716-446655440000'::text",
     );
-    // A text constant in the format of a `uuid` round-trips through `(('uuid'::uuid)::text)`.
+    // canonical uuid text constants round-trip through `(('uuid'::uuid)::text)`.
     assert_simplified_sql(
         Expression::from(text(SAMPLE_UUID))
             .cast(PostgresType::Uuid)
@@ -1764,7 +1775,7 @@ fn collate_coalesce_and_polymorphic_json_text_preservation() {
         "to_jsonb('foo'::text)",
     );
 
-    // Polymorphic JSON builders take the text constants of a folded `jsonb_typeof` as they are.
+    // polymorphic JSON builders accept folded `jsonb_typeof` text constants directly.
     let text_column = Expression::typed_column(
         Table::OntologyIds.name().into(),
         &OntologyIds::BaseUrl,

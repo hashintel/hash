@@ -38,7 +38,7 @@ pub use self::{
         Collation, ColumnName, ColumnReference, CommonTableExpression, Constant, Correlation,
         EmptyVecError, EqualityOperator, Expression, ExpressionInfo, ExpressionKind,
         ExpressionNullability, ExpressionType, Fold, FromItem, FromItemFunctionBuilder,
-        FromItemJoinBuilder, FromItemSubqueryBuilder, FromItemTableBuilder, Function,
+        FromItemJoinBuilder, FromItemSubqueryBuilder, FromItemTableBuilder, Function, FunctionKind,
         GroupByClause, GroupingElement, Identifier, JoinType, Materialization, NonEmptyVec,
         NonFinitePercentage, NullsOrder, OnConflict, OrderByClause, ParameterIndex,
         SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectList,

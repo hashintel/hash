@@ -3,13 +3,11 @@ use crate::store::postgres::query::{
     Expression, ExpressionType, ast::expression::derive::result_type,
 };
 
-/// The type Postgres resolves the results of a `CASE` or the arguments of a `COALESCE` to.
+/// Common SQL type resolved across `CASE` branches or `COALESCE` arguments.
 ///
-/// A rewrite that removes a branch must leave the expression with this type. [`Self::coerce`] casts
-/// what remains where the removed branch was the one that decided it.
-///
-/// The type is undetermined when it is [`ExpressionType::Unknown`], and nothing is cast in that
-/// case.
+/// Rewrites that drop a branch must preserve this type. [`Self::coerce`] casts a surviving branch
+/// when the dropped branch was the one that determined it. [`ExpressionType::Unknown`] leaves the
+/// type undetermined and performs no cast.
 #[derive(PartialEq, Eq)]
 pub(super) struct CommonType(ExpressionType);
 
@@ -19,9 +17,7 @@ impl CommonType {
         Self(result_type(branches))
     }
 
-    /// Joins this type with the type `enclosing` that an enclosing `CASE` resolved to.
-    ///
-    /// An undetermined `enclosing` leaves this type as it is.
+    /// Joins this type with `enclosing`, keeping `self` when `enclosing` is unknown.
     pub(super) fn within(self, enclosing: Self) -> Self {
         match (self, enclosing) {
             (local, Self(ExpressionType::Unknown)) => local,
@@ -29,12 +25,12 @@ impl CommonType {
         }
     }
 
-    /// The type that no branch determines.
+    /// Returns an undetermined [`CommonType`].
     pub(super) const fn undetermined() -> Self {
         Self(ExpressionType::Unknown)
     }
 
-    /// Casts `expression` to this type unless it has the type already.
+    /// Casts `expression` to this type unless it already has it.
     pub(super) fn coerce(&self, expression: Expression) -> Expression {
         let Some(target) = self.0.to_postgres_type() else {
             return expression;

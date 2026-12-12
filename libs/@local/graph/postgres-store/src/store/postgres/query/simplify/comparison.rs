@@ -7,10 +7,10 @@ use crate::store::postgres::query::{
     BinaryOperator, Collation, Constant, Expression, ExpressionKind, PostgresType,
 };
 
-/// An integer between `i128::MIN` and `u128::MAX`, the range of the integer [`Constant`]s.
+/// Signed or unsigned integer constant spanning `i128::MIN..=u128::MAX`.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum IntegerConstant {
-    /// An integer below zero by its magnitude, where the larger magnitude is the lesser integer.
+    /// Negative integer stored by reversed magnitude so larger magnitudes sort smaller.
     Negative(Reverse<NonZero<u128>>),
     NonNegative(u128),
 }
@@ -32,7 +32,7 @@ impl IntegerConstant {
         }
     }
 
-    /// Reports whether `T` holds this integer.
+    /// Reports whether this integer fits in `T`.
     fn fits<T: TryFrom<i128> + TryFrom<u128>>(self) -> bool {
         match self {
             Self::Negative(Reverse(magnitude)) => 0_i128
@@ -43,14 +43,14 @@ impl IntegerConstant {
     }
 }
 
-/// A text constant and the collation that a `COLLATE` around it states.
+/// Static text constant paired with its outermost `COLLATE` clause, if any.
 struct TextConstant {
     value: &'static str,
     collation: Option<Collation>,
 }
 
 impl TextConstant {
-    /// Returns the text constant `expression` evaluates to, looking through casts to `text`.
+    /// Extracts the text constant from `expression`, looking through `text` casts and `COLLATE`.
     fn of(mut expression: &Expression) -> Option<Self> {
         let mut collation = None;
 
@@ -58,7 +58,7 @@ impl TextConstant {
         | ExpressionKind::Cast(inner, PostgresType::Text)
         | ExpressionKind::Collate(inner, _) = &expression.kind
         {
-            // the outermost `COLLATE` is the one that applies.
+            // outermost `COLLATE` wins.
             if let ExpressionKind::Collate(_, stated) = &expression.kind {
                 collation = collation.or(Some(*stated));
             }
@@ -76,17 +76,17 @@ impl TextConstant {
         }
     }
 
-    /// Returns the order of `self` and `other`, if a collation that either states decides it.
+    /// Compares `self` and `other` if either carries an explicit collation.
     fn ordering(&self, other: &Self) -> Option<Ordering> {
         match self.collation.or(other.collation)? {
-            // `"C"` orders text by the bytes of its encoding, as `str` does for UTF-8.
+            // `"C"` collation compares UTF-8 byte order, matching Rust's `str::cmp`.
             // - https://www.postgresql.org/docs/current/collation.html#COLLATION-MANAGING-STANDARD
             Collation::C => Some(self.value.cmp(other.value)),
         }
     }
 }
 
-/// A [`BinaryOperator`] that compares its operands.
+/// Comparison subset of [`BinaryOperator`].
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub(super) enum Comparison {
     Equal,
@@ -125,7 +125,7 @@ impl Comparison {
         }
     }
 
-    /// Returns the result of this comparison for operands in the given `ordering`.
+    /// Returns whether this comparison holds for `ordering`.
     pub(super) const fn holds(self, ordering: Ordering) -> bool {
         match self {
             Self::Equal => ordering.is_eq(),
@@ -137,9 +137,7 @@ impl Comparison {
         }
     }
 
-    /// Returns the integer constant `expression` evaluates to.
-    ///
-    /// A cast is looked through if the integer fits its target type.
+    /// Extracts an [`IntegerConstant`] from `expression`, looking through valid integer casts.
     fn integer(expression: &Expression) -> Option<IntegerConstant> {
         let (constant, target) =
             if let ExpressionKind::Cast(inner, target) = &expression.ungrouped().kind {
@@ -160,7 +158,7 @@ impl Comparison {
         fits.then_some(integer)
     }
 
-    /// Evaluates this comparison if `left` and `right` are constants it can decide.
+    /// Evaluates this comparison statically when both operands are supported constants.
     pub(super) fn evaluate(self, left: &Expression, right: &Expression) -> Option<bool> {
         // TRUE = FALSE => FALSE
         if let (Some(&Constant::Boolean(left)), Some(&Constant::Boolean(right))) =
@@ -171,18 +169,14 @@ impl Comparison {
 
         if let (Some(left), Some(right)) = (TextConstant::of(left), TextConstant::of(right)) {
             // 'a' = 'b' => FALSE
-            //
-            // two texts are equal exactly when their bytes are, under every deterministic
-            // collation.
+            // deterministic collations compare strings equal iff their bytes match.
             // - https://www.postgresql.org/docs/current/collation.html#COLLATION-NONDETERMINISTIC
             if matches!(self, Self::Equal | Self::NotEqual) {
                 return Some((left.value == right.value) == (self == Self::Equal));
             }
 
             // 'a' COLLATE "C" < 'b' => TRUE
-            //
-            // the order of two texts depends on their collation, and is decided where one is
-            // stated.
+            // text ordering depends on collation, so only fold when a collation is explicit.
             return left.ordering(&right).map(|ordering| self.holds(ordering));
         }
 

@@ -204,9 +204,11 @@ fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Expression
     }
 }
 
-/// Resolves the type of the results of a `CASE` or of the arguments of a `COALESCE`.
+/// Resolves the common type across `CASE` branches or `COALESCE` arguments.
 ///
-/// A result that [is SQL unknown](Expression::is_sql_unknown) takes the type of the others, and results that are all unknown resolve to `text`. The others resolve to their [join](ExpressionType::join).
+/// Arguments for which [`Expression::is_sql_unknown`] holds adopt the type of the remaining
+/// branches, or default to `text` when every branch is unknown. Remaining branches combine via
+/// [`ExpressionType::join`].
 pub(crate) fn result_type<'expression>(
     results: impl IntoIterator<Item = &'expression Expression>,
 ) -> ExpressionType {
@@ -882,7 +884,7 @@ mod tests {
                 .r#type,
             ExpressionType::Int4
         );
-        // an expression of an unknown type that is neither a literal nor a parameter does not.
+        // other expressions of unknown type remain unknown.
         let untyped_sum = Expression::new(ExpressionKind::Binary(BinaryExpression {
             op: BinaryOperator::Add,
             left: Box::new(non_null(ExpressionType::TimestampTz)),

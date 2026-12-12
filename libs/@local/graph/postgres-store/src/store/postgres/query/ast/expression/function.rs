@@ -4,19 +4,34 @@ use hash_graph_store::filter::PathToken;
 
 use crate::store::postgres::query::{Expression, OrderByClause, PostgresType, Transpile};
 
-/// How far the result of a function depends on more than its arguments.
+/// Postgres function volatility category.
 ///
-/// These are the volatility categories of Postgres.
+/// Classifies whether a function's result can vary across calls with identical arguments.
 ///
 /// See <https://www.postgresql.org/docs/current/xfunc-volatility.html>.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Volatility {
-    /// The same arguments give the same result forever.
+    /// Always returns the same result for the same arguments.
     Immutable,
-    /// The same arguments give the same result for all rows within one statement.
+    /// Returns the same result for the same arguments within a single statement.
     Stable,
-    /// The same arguments can give another result at every call.
+    /// May return a different result on every call, even within one statement.
     Volatile,
+}
+
+/// Postgres function kind classifying input scope and output cardinality.
+///
+/// Mirrors `pg_proc.prokind` and `pg_proc.proretset`.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum FunctionKind {
+    /// Returns one value per input row.
+    Scalar,
+    /// Combines a group of rows into one value.
+    Aggregate,
+    /// Computes one value per row over its window frame.
+    Window,
+    /// Returns zero or more rows per call.
+    SetReturning,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -207,9 +222,68 @@ pub enum Function {
 }
 
 impl Function {
-    /// Returns the volatility category of the function.
+    /// Returns the kind of the function.
+    #[must_use]
+    pub const fn kind(&self) -> FunctionKind {
+        match self {
+            Self::Min(_)
+            | Self::Max(_)
+            | Self::Count(_)
+            | Self::JsonAgg(_)
+            | Self::ArrayAgg { .. }
+            | Self::JsonObjectAgg { .. } => FunctionKind::Aggregate,
+
+            Self::RowNumber => FunctionKind::Window,
+
+            Self::Unnest(_)
+            | Self::JsonArrayElements(_)
+            | Self::JsonArrayElementsText(_)
+            | Self::JsonEach(_) => FunctionKind::SetReturning,
+
+            Self::JsonExtractText(_)
+            | Self::JsonExtractAsText(..)
+            | Self::JsonExtract(..)
+            | Self::JsonExtractPath(_)
+            | Self::JsonSet { .. }
+            | Self::JsonContains(..)
+            | Self::JsonTypeof(_)
+            | Self::JsonScalar(_)
+            | Self::JsonBuildArray(_)
+            | Self::JsonBuildObject(_)
+            | Self::JsonPathQueryFirst(..)
+            | Self::JsonPathQueryArray(..)
+            | Self::ArrayLiteral { .. }
+            | Self::ToJson(_)
+            | Self::Coalesce(..)
+            | Self::Lower(_)
+            | Self::Upper(_)
+            | Self::LowerInc(_)
+            | Self::UpperInc(_)
+            | Self::LowerInf(_)
+            | Self::UpperInf(_)
+            | Self::ExtractEpochMs(_)
+            | Self::BinaryQuantize(_)
+            | Self::ArrayPositions(..)
+            | Self::Ln(_)
+            | Self::Floor(_)
+            | Self::Trunc(_)
+            | Self::PgInputIsValid(..)
+            | Self::Md5(_)
+            | Self::Btrim(_)
+            | Self::CharLength(_)
+            | Self::ConcatWs { .. }
+            | Self::Substring { .. }
+            | Self::StringToArray(..)
+            | Self::RegexpReplace { .. }
+            | Self::L2Normalize(_)
+            | Self::Subvector { .. }
+            | Self::Now => FunctionKind::Scalar,
+        }
+    }
+
+    /// Returns this function's Postgres [`Volatility`] category.
     ///
-    /// The category of each function is the one `pg_proc.provolatile` records for it.
+    /// Matches `pg_proc.provolatile` for built-in functions.
     #[must_use]
     #[expect(
         clippy::match_same_arms,
@@ -256,7 +330,7 @@ impl Function {
             | Self::L2Normalize(_)
             | Self::Subvector { .. } => Volatility::Immutable,
 
-            // `ARRAY[...]` and `COALESCE` are syntax and call no function.
+            // `ARRAY[...]` and `COALESCE` are SQL syntax rather than function calls.
             Self::ArrayLiteral { .. } | Self::Coalesce(..) => Volatility::Immutable,
 
             Self::JsonAgg(_)

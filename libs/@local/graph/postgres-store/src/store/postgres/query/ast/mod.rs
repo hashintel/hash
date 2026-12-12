@@ -31,7 +31,7 @@ pub use self::{
     expression::{
         BinaryExpression, BinaryOperator, Collation, Constant, EqualityOperator, Expression,
         ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Function,
-        TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
+        FunctionKind, TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
         VariadicOperator, Volatility, WindowDefinition,
     },
     fold::Fold,
