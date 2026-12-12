@@ -159,6 +159,13 @@ impl Comparison {
     }
 
     /// Evaluates this comparison statically when both operands are supported constants.
+    ///
+    /// ```sql
+    /// TRUE = FALSE          => FALSE
+    /// 'a' = 'b'             => FALSE  -- equality under any deterministic collation
+    /// 'a' COLLATE "C" < 'b' => TRUE   -- ordering only when a collation is explicit
+    /// 1 < 2                 => TRUE   -- integers, including valid int4/int8/numeric casts
+    /// ```
     pub(super) fn evaluate(self, left: &Expression, right: &Expression) -> Option<bool> {
         // TRUE = FALSE => FALSE
         if let (Some(&Constant::Boolean(left)), Some(&Constant::Boolean(right))) =

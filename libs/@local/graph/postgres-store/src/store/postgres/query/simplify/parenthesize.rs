@@ -222,6 +222,7 @@ impl Parenthesizer {
         Self::group_generic_left(target, chains)
     }
 
+    /// Parenthesizes functions that transpile as infix JSON operators (`->`, `->>`, `#>>`).
     #[expect(
         clippy::wildcard_enum_match_arm,
         reason = "every other function delimits its arguments"
@@ -430,6 +431,7 @@ impl Parenthesizer {
         }))
     }
 
+    /// Parenthesizes `NOT`, keeping `NOT (x IS NULL)` aligned with its `x IS NOT NULL` rendering.
     fn fold_not(&mut self, inner: Expression) -> Expression {
         match inner.into_ungrouped() {
             Expression {

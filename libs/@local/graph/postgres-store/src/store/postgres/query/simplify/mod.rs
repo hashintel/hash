@@ -28,50 +28,126 @@
 //!
 //! # Rewrites
 //!
-//! Each rule for `AND` has a mirror image for `OR`, swapping the two connectives and `TRUE` with
-//! `FALSE`.
-//!
 //! ## Connectives
 //!
-//! - **Flattening**: `(x AND y) AND z` → `x AND y AND z`
-//! - **Identity**: `x AND TRUE` → `x`
-//! - **Idempotence**: `x AND x` → `x`, for a deterministic `x`
-//! - **Annihilator**: `x AND FALSE` → `FALSE`, for a removable `x`
-//! - **Complement**: `x AND NOT x` → `FALSE`, for a non-null `x` and removable operands
-//! - **Absorption**: `x AND (x OR y)` → `x`, for a deterministic `x` and a removable `y`
-//! - **Resolution**: `x AND (NOT x OR y)` → `x AND y`, for a non-null, deterministic `x`
-//! - **Factoring**: `(x OR y) AND (x OR z)` → `x OR (y AND z)`, for a deterministic, error-free `x`
+//! Each rule for `AND` mirrors `OR` by swapping the two connectives and `TRUE`/`FALSE`.
+//!
+//! ```sql
+//! (x AND y) AND z        => x AND y AND z     -- flattening
+//! x AND TRUE             => x                 -- identity
+//! x AND x                => x                 -- idempotence (deterministic x)
+//! x AND FALSE            => FALSE             -- annihilator (removable terms)
+//! x AND NOT x            => FALSE             -- complement (non-null x, removable terms)
+//! x AND (x OR y)         => x                 -- absorption (deterministic x, removable y)
+//! x AND (NOT x OR y)     => x AND y           -- resolution (non-null, deterministic x)
+//! (x OR y) AND (x OR z)  => x OR (y AND z)    -- factoring (deterministic, error-free x)
+//! ```
 //!
 //! ## `CASE`
 //!
-//! - **Dead arms**: an arm whose condition is `FALSE` or `NULL` is removed, along with any arm
-//!   after a `TRUE` condition
-//! - **Nested `ELSE`**: `CASE WHEN a THEN x ELSE CASE WHEN b THEN y END END` → `CASE WHEN a THEN x
-//!   WHEN b THEN y END`
-//! - **Nested `THEN`**: `CASE WHEN a THEN CASE WHEN b THEN x END END` → `CASE WHEN a AND b THEN x
-//!   END`, for an error-free `b`
-//! - **Equal results**: `CASE WHEN a THEN x WHEN b THEN x END` → `CASE WHEN a OR b THEN x END`, for
-//!   an error-free `b`, and trailing arms matching the `ELSE` result are removed
-//! - **Boolean results**: `CASE WHEN c THEN TRUE ELSE FALSE END` → `c` for a non-null `c`, and
-//!   `COALESCE(c, FALSE)` otherwise
+//! ```sql
+//! -- Dead arms (FALSE, NULL, and anything after TRUE):
+//! CASE
+//!   WHEN FALSE THEN x
+//!   WHEN NULL THEN y
+//!   WHEN TRUE THEN z
+//!   WHEN w THEN k
+//! END
+//! -- => z
+//!
+//! -- Nested ELSE:
+//! CASE
+//!   WHEN a THEN x
+//!   ELSE CASE
+//!     WHEN b THEN y
+//!   END
+//! END
+//! -- =>
+//! CASE
+//!   WHEN a THEN x
+//!   WHEN b THEN y
+//! END
+//!
+//! -- Nested THEN (error-free b):
+//! CASE
+//!   WHEN a THEN CASE
+//!     WHEN b THEN x
+//!   END
+//! END
+//! -- =>
+//! CASE
+//!   WHEN a AND b THEN x
+//! END
+//!
+//! -- Adjacent equal results (error-free b):
+//! CASE
+//!   WHEN a THEN x
+//!   WHEN b THEN x
+//! END
+//! -- =>
+//! CASE
+//!   WHEN a OR b THEN x
+//! END
+//!
+//! -- Trailing arm matching ELSE (removable b):
+//! CASE
+//!   WHEN a THEN x
+//!   WHEN b THEN y
+//!   ELSE y
+//! END
+//! -- =>
+//! CASE
+//!   WHEN a THEN x
+//!   ELSE y
+//! END
+//!
+//! -- Boolean results:
+//! CASE
+//!   WHEN c THEN TRUE
+//!   ELSE FALSE
+//! END
+//! -- => c                   (non-null c)
+//! -- => COALESCE(c, FALSE)  (nullable c)
+//! ```
 //!
 //! ## Operators and functions
 //!
-//! - **Constant folding**: `NOT TRUE` → `FALSE`, `1 < 2` → `TRUE`, `'a' = 'b'` → `FALSE`, `'a'
-//!   COLLATE "C" < 'b'` → `TRUE`, `NULL IS NULL` → `TRUE`, `NULL = x` → `NULL`
-//! - **Double negation**: `NOT NOT x` → `x`
-//! - **Boolean comparisons**: `x = TRUE` → `x`, `x = FALSE` → `NOT x`
-//! - **Null tests**: `x IS NULL` → `FALSE` for a non-null, removable `x`, and `x IS NOT FALSE` →
-//!   `x` for a non-null `x`
-//! - **`COALESCE`**: `COALESCE(NULL, y)` → `y`, `COALESCE(x, NULL)` → `x`, `COALESCE(x, x)` → `x`,
-//!   and `COALESCE(x, y)` → `x` for a non-null `x`
-//! - **Casts**: `x::t` → `x` when `x` already has type `t`, `(NULL::s)::t` → `NULL::t`, and
-//!   `(x::text)::uuid` → `x` for a `uuid`
-//! - **JSON**: `to_jsonb(x)` → `x` for a `jsonb`, `to_jsonb(x) #>> '{}'` → `x` for a `text`, and
-//!   `jsonb_typeof(to_jsonb(x))` → `'number'` for a non-null integer
-//! - **Concatenation**: `(x || y) || z` → `x || y || z`
+//! ```sql
+//! -- Constant folding & null propagation:
+//! NOT TRUE                     => FALSE
+//! 1 < 2                        => TRUE
+//! 'a' = 'b'                    => FALSE
+//! 'a' COLLATE "C" < 'b'        => TRUE       -- explicit collation
+//! NULL IS NULL                 => TRUE
+//! NULL = x                     => NULL::bool -- removable operands
 //!
-//! A `WHERE TRUE` clause is removed.
+//! -- Booleans & null tests:
+//! NOT NOT x                    => x
+//! x = TRUE                     => x
+//! x = FALSE                    => NOT x
+//! x IS NULL                    => FALSE      -- non-null, removable x
+//! x IS NOT FALSE               => x          -- non-null x
+//!
+//! -- COALESCE:
+//! COALESCE(NULL, y)            => y          -- removable NULL
+//! COALESCE(x, NULL)            => x          -- removable NULL
+//! COALESCE(x, x)               => x          -- deterministic x
+//! COALESCE(x, y)               => x          -- non-null x
+//!
+//! -- Casts:
+//! x::t                         => x          -- x already has type t
+//! (NULL::s)::t                 => NULL::t
+//! (x::text)::uuid              => x          -- x is uuid
+//! (x::uuid)::text              => x          -- x is canonical uuid text
+//!
+//! -- JSON & concatenation:
+//! to_jsonb(x)                  => x          -- x is jsonb
+//! to_jsonb(x) #>> '{}'         => x          -- x is text
+//! jsonb_typeof(to_jsonb(x))    => 'number'   -- non-null, removable integer
+//! (x || y) || z                => x || y || z
+//! ```
+//!
+//! A vacuous `WHERE TRUE` clause is also dropped from `SELECT` statements.
 //!
 //! # Types
 //!
@@ -197,6 +273,16 @@ impl Simplifier {
         }))
     }
 
+    /// Simplifies redundant and round-trip casts.
+    ///
+    /// ```sql
+    /// (NULL::s)::t     => NULL::t
+    /// x::t             => x        -- when `x` already has type `t`
+    /// (x::text)::uuid  => x        -- when `x` is `uuid`
+    /// (x::uuid)::text  => x        -- when `x` is canonical UUID `text`
+    /// ```
+    ///
+    /// Explicit casts on bare parameters and `NULL` literals are kept intact.
     fn simplify_cast(inner: Expression, target: PostgresType) -> Expression {
         let inner = inner.into_ungrouped();
 
@@ -257,6 +343,14 @@ impl Simplifier {
         }
     }
 
+    /// Simplifies boolean negation.
+    ///
+    /// ```sql
+    /// NOT TRUE   => FALSE
+    /// NOT FALSE  => TRUE
+    /// NOT NULL   => NULL::bool  -- removable NULL
+    /// NOT NOT x  => x           -- preserving `bool` type
+    /// ```
     fn simplify_not(inner: Expression) -> Expression {
         let inner = inner.into_ungrouped();
 
@@ -282,6 +376,14 @@ impl Simplifier {
         Self::unary(UnaryOperator::Not, inner)
     }
 
+    /// Simplifies `IS NOT FALSE` predicates.
+    ///
+    /// ```sql
+    /// TRUE IS NOT FALSE   => TRUE
+    /// FALSE IS NOT FALSE  => FALSE
+    /// NULL IS NOT FALSE   => TRUE   -- removable NULL
+    /// x IS NOT FALSE      => x      -- non-null `bool`
+    /// ```
     fn simplify_is_not_false(inner: Expression) -> Expression {
         // TRUE IS NOT FALSE => TRUE
         if let Some(&Constant::Boolean(value)) = inner.as_constant() {
@@ -304,6 +406,12 @@ impl Simplifier {
         Self::unary(UnaryOperator::IsNotFalse, inner)
     }
 
+    /// Simplifies unary operators, including `IS NULL`.
+    ///
+    /// ```sql
+    /// NULL IS NULL  => TRUE   -- removable NULL
+    /// x IS NULL     => FALSE  -- non-null, removable x
+    /// ```
     fn simplify_unary(UnaryExpression { op, expr }: UnaryExpression) -> Expression {
         let inner = expr.into_ungrouped();
 
@@ -324,6 +432,15 @@ impl Simplifier {
         }
     }
 
+    /// Simplifies comparison operators on constants, `NULL`s, and booleans.
+    ///
+    /// ```sql
+    /// NULL <op> x  => NULL::bool  -- removable operands
+    /// x = TRUE     => x           -- bool x
+    /// x = FALSE    => NOT x       -- bool x
+    /// x != TRUE    => NOT x       -- bool x
+    /// x != FALSE   => x           -- bool x
+    /// ```
     fn simplify_binary(BinaryExpression { op, left, right }: BinaryExpression) -> Expression {
         let (left, right) = (left.into_ungrouped(), right.into_ungrouped());
 
@@ -361,6 +478,15 @@ impl Simplifier {
         Self::binary(op, left, right)
     }
 
+    /// Simplifies `COALESCE` while preserving the resolved common type.
+    ///
+    /// ```sql
+    /// COALESCE(NULL, y)           => y               -- removable NULL
+    /// COALESCE(x, y)              => x               -- non-null x
+    /// COALESCE(x, NULL)           => x               -- removable NULL
+    /// COALESCE(x, x)              => x               -- deterministic x
+    /// COALESCE(COALESCE(x, y), z) => COALESCE(x, y)  -- non-null y or deterministic y = z
+    /// ```
     fn simplify_coalesce(primary: Expression, fallback: Expression) -> Expression {
         let (primary, fallback) = (primary.into_ungrouped(), fallback.into_ungrouped());
         let common_type = CommonType::of([&primary, &fallback]);
@@ -396,6 +522,12 @@ impl Simplifier {
         primary.coalesce(fallback)
     }
 
+    /// Simplifies `to_jsonb` on `jsonb` and `NULL` inputs.
+    ///
+    /// ```sql
+    /// to_jsonb(x)    => x            -- x is already jsonb
+    /// to_jsonb(NULL) => NULL::jsonb
+    /// ```
     fn simplify_to_json(inner: Expression) -> Expression {
         // to_jsonb(x) => x
         if inner.info.r#type == ExpressionType::JsonB {
@@ -410,6 +542,14 @@ impl Simplifier {
         Function::ToJson(Box::new(inner)).into()
     }
 
+    /// Simplifies `(<inner>) #>> '{}'::text[]` on null literals and `to_jsonb` inputs.
+    ///
+    /// ```sql
+    /// NULL #>> '{}'          => NULL::text
+    /// 'null'::jsonb #>> '{}' => NULL::text
+    /// to_jsonb(x) #>> '{}'   => x           -- x is text
+    /// to_jsonb(x) #>> '{}'   => x::text     -- x is uuid
+    /// ```
     fn simplify_json_extract_text(inner: Expression) -> Expression {
         // NULL #>> '{}' => NULL::text
         // 'null'::jsonb #>> '{}' => NULL::text
@@ -434,6 +574,13 @@ impl Simplifier {
         inner.json_extract_text()
     }
 
+    /// Simplifies `jsonb_typeof` on literals and known `to_jsonb` inputs.
+    ///
+    /// ```sql
+    /// jsonb_typeof('null'::jsonb) => 'null'
+    /// jsonb_typeof(NULL)          => NULL::text
+    /// jsonb_typeof(to_jsonb(x))   => 'boolean' | 'number' | 'string' -- non-null, removable
+    /// ```
     #[expect(
         clippy::wildcard_enum_match_arm,
         reason = "`jsonb_typeof` is known for the listed types alone"
@@ -486,6 +633,11 @@ impl Simplifier {
         }
     }
 
+    /// Flattens nested `||` concatenation expressions.
+    ///
+    /// ```sql
+    /// (x || y) || z => x || y || z
+    /// ```
     fn simplify_concatenate(operands: Vec<Expression>) -> Expression {
         let mut flattened = Vec::with_capacity(operands.len());
 

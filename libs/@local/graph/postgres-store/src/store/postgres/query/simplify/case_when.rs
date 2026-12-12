@@ -53,8 +53,19 @@ impl Case {
     /// Flattens nested `CASE` expressions in the `ELSE` branch into this `CASE`.
     ///
     /// ```sql
-    /// CASE WHEN a THEN x ELSE CASE WHEN b THEN y ELSE z END END
-    /// => CASE WHEN a THEN x WHEN b THEN y ELSE z END
+    /// CASE
+    ///   WHEN a THEN x
+    ///   ELSE CASE
+    ///     WHEN b THEN y
+    ///     ELSE z
+    ///   END
+    /// END
+    /// -- =>
+    /// CASE
+    ///   WHEN a THEN x
+    ///   WHEN b THEN y
+    ///   ELSE z
+    /// END
     /// ```
     fn flatten_else(&mut self) {
         while let Some(else_result) = self.else_result.take() {
@@ -79,6 +90,42 @@ impl Case {
     }
 
     /// Drops unreachable arms and merges adjacent arms that share the same result.
+    ///
+    /// ```sql
+    /// -- Drop arms that can never match (FALSE, NULL, or duplicate deterministic c):
+    /// CASE
+    ///   WHEN FALSE THEN x
+    ///   WHEN NULL THEN x
+    ///   WHEN c THEN a
+    ///   WHEN c THEN b
+    /// END
+    /// -- =>
+    /// CASE
+    ///   WHEN c THEN a
+    /// END
+    ///
+    /// -- Turn an always-matching arm (TRUE, or NOT c after non-null deterministic c) into ELSE:
+    /// CASE
+    ///   WHEN c THEN x
+    ///   WHEN NOT c THEN y
+    ///   WHEN d THEN z
+    /// END
+    /// -- =>
+    /// CASE
+    ///   WHEN c THEN x
+    ///   ELSE y
+    /// END
+    ///
+    /// -- Merge adjacent arms with the same deterministic result (error-free b):
+    /// CASE
+    ///   WHEN a THEN x
+    ///   WHEN b THEN x
+    /// END
+    /// -- =>
+    /// CASE
+    ///   WHEN a OR b THEN x
+    /// END
+    /// ```
     fn prune_arms(&mut self) {
         let arms = core::mem::take(&mut self.arms);
         let mut seen: Vec<Expression> = Vec::with_capacity(arms.len());
@@ -145,7 +192,27 @@ impl Case {
     /// Drops trailing arms whose result matches the `ELSE` branch.
     ///
     /// ```sql
-    /// CASE WHEN a THEN x WHEN b THEN y ELSE y END => CASE WHEN a THEN x ELSE y END
+    /// -- Drop trailing arms matching ELSE (removable b):
+    /// CASE
+    ///   WHEN a THEN x
+    ///   WHEN b THEN y
+    ///   ELSE y
+    /// END
+    /// -- =>
+    /// CASE
+    ///   WHEN a THEN x
+    ///   ELSE y
+    /// END
+    ///
+    /// -- Drop redundant typed ELSE NULL when a surviving arm pins the same type:
+    /// CASE
+    ///   WHEN a THEN x::t
+    ///   ELSE NULL::t
+    /// END
+    /// -- =>
+    /// CASE
+    ///   WHEN a THEN x::t
+    /// END
     /// ```
     ///
     /// The dropped condition is no longer evaluated and must be removable.
@@ -178,6 +245,33 @@ impl Case {
     }
 
     /// Rewrites a boolean-only `CASE` into an equivalent boolean expression.
+    ///
+    /// ```sql
+    /// CASE
+    ///   WHEN c THEN TRUE
+    ///   ELSE FALSE
+    /// END
+    /// -- => c                   (non-null c)
+    /// -- => COALESCE(c, FALSE)  (nullable c)
+    ///
+    /// CASE
+    ///   WHEN c THEN FALSE
+    ///   ELSE TRUE
+    /// END
+    /// -- => NOT c               (non-null c)
+    ///
+    /// CASE
+    ///   WHEN c THEN TRUE
+    ///   WHEN NOT c THEN FALSE
+    /// END
+    /// -- => c                   (deterministic c)
+    ///
+    /// CASE
+    ///   WHEN c THEN FALSE
+    ///   WHEN NOT c THEN TRUE
+    /// END
+    /// -- => NOT c               (deterministic c)
+    /// ```
     fn as_boolean(&self) -> Option<Expression> {
         if let [(condition, then_result)] = self.arms.as_slice()
             && let Some(else_result) = &self.else_result
@@ -226,6 +320,24 @@ impl Case {
     }
 
     /// Rewrites this `CASE` into its simplest equivalent [`Expression`].
+    ///
+    /// ```sql
+    /// CASE
+    ///   ELSE x
+    /// END
+    /// -- => x
+    ///
+    /// -- Error-free b:
+    /// CASE
+    ///   WHEN a THEN CASE
+    ///     WHEN b THEN x
+    ///   END
+    /// END
+    /// -- =>
+    /// CASE
+    ///   WHEN a AND b THEN x
+    /// END
+    /// ```
     ///
     /// `enclosing` carries the common type of any outer `CASE` whose sole result was this one.
     pub(super) fn simplify(mut self, enclosing: CommonType) -> Expression {
