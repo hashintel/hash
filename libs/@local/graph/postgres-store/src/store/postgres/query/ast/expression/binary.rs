@@ -52,14 +52,10 @@ pub enum BinaryOperator {
     JsonAccess,
     /// `<lhs> ->> <rhs>`
     JsonAccessAsText,
-    /// `<lhs> - <rhs>`
-    JsonDelete,
 
     // domain-specific
-    /// `<lhs> @> <rhs>::TIMESTAMPTZ`
-    TimeIntervalContainsTimestamp,
     /// `<lhs> @> <rhs>`
-    ArrayContains,
+    Contains,
     /// `<lhs> && <rhs>`
     Overlap,
     /// `<lhs> <~> <rhs>`
@@ -80,7 +76,7 @@ impl BinaryOperator {
             Self::In => OperatorName::In,
             Self::RegexMatch => OperatorName::RegexMatch,
             Self::Add => OperatorName::Add,
-            Self::Subtract | Self::JsonDelete => OperatorName::Subtract,
+            Self::Subtract => OperatorName::Subtract,
             Self::Multiply => OperatorName::Multiply,
             Self::Divide => OperatorName::Divide,
             Self::Modulo => OperatorName::Modulo,
@@ -88,7 +84,7 @@ impl BinaryOperator {
             Self::BitwiseOr => OperatorName::BitwiseOr,
             Self::JsonAccess => OperatorName::JsonAccess,
             Self::JsonAccessAsText => OperatorName::JsonAccessAsText,
-            Self::TimeIntervalContainsTimestamp | Self::ArrayContains => OperatorName::Contains,
+            Self::Contains => OperatorName::Contains,
             Self::Overlap => OperatorName::Overlap,
             Self::HammingDistance => OperatorName::HammingDistance,
         }
@@ -104,13 +100,6 @@ impl BinaryOperator {
         left: &ExpressionType,
         right: &ExpressionType,
     ) -> Option<&'static Operator> {
-        let right = if self == Self::TimeIntervalContainsTimestamp {
-            // `TimeIntervalContainsTimestamp` transpiles with `::TIMESTAMPTZ` on its right operand.
-            &ExpressionType::TimestampTz
-        } else {
-            right
-        };
-
         ExpressionType::resolve_operator(self.name(), left, right)
     }
 
@@ -125,7 +114,7 @@ impl BinaryOperator {
             Self::In => " = ANY(",
             Self::RegexMatch => " ~ ",
             Self::Add => " + ",
-            Self::Subtract | Self::JsonDelete => " - ",
+            Self::Subtract => " - ",
             Self::Multiply => " * ",
             Self::Divide => " / ",
             Self::Modulo => " % ",
@@ -133,7 +122,7 @@ impl BinaryOperator {
             Self::BitwiseOr => " | ",
             Self::JsonAccess => " -> ",
             Self::JsonAccessAsText => " ->> ",
-            Self::TimeIntervalContainsTimestamp | Self::ArrayContains => " @> ",
+            Self::Contains => " @> ",
             Self::Overlap => " && ",
             Self::HammingDistance => " <~> ",
         };
@@ -143,7 +132,6 @@ impl BinaryOperator {
     fn transpile_post(self, fmt: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::In => fmt.write_char(')'),
-            Self::TimeIntervalContainsTimestamp => fmt.write_str("::TIMESTAMPTZ"),
             Self::Equal
             | Self::NotEqual
             | Self::Greater
@@ -159,8 +147,7 @@ impl BinaryOperator {
             | Self::BitwiseOr
             | Self::JsonAccess
             | Self::JsonAccessAsText
-            | Self::JsonDelete
-            | Self::ArrayContains
+            | Self::Contains
             | Self::Overlap
             | Self::RegexMatch
             | Self::HammingDistance => Ok(()),

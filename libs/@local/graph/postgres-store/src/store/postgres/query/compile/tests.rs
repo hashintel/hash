@@ -108,7 +108,7 @@ fn simple_expression() {
         FROM "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_0_0"
         INNER JOIN "data_types" AS "data_types_0_1_0"
           ON "data_types_0_1_0"."ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("data_types_0_1_0"."schema"->>'$id' = $2)
         "#,
         &[
@@ -138,7 +138,7 @@ fn limited_temporal() {
         SELECT *
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_temporal_metadata_0_0_0"."entity_uuid" = $3)
         "#,
@@ -213,7 +213,7 @@ fn specific_version() {
         FROM "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_0_0"
         INNER JOIN "ontology_ids" AS "ontology_ids_0_1_0"
           ON "ontology_ids_0_1_0"."ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND (("ontology_ids_0_1_0"."base_url" = $2) AND ("ontology_ids_0_1_0"."version" = $3))
         "#,
         &[
@@ -252,7 +252,7 @@ fn latest_version() {
         FROM "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_0_0"
         INNER JOIN "ontology_ids" AS "ontology_ids_0_1_0"
           ON "ontology_ids_0_1_0"."ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("ontology_ids_0_1_0"."version" = "ontology_ids_0_1_0"."latest_version")
         "#,
         &[&pinned_timestamp],
@@ -287,7 +287,7 @@ fn not_latest_version() {
         FROM "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_0_0"
         INNER JOIN "ontology_ids" AS "ontology_ids_0_1_0"
           ON "ontology_ids_0_1_0"."ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("ontology_ids_0_1_0"."version" != "ontology_ids_0_1_0"."latest_version")
         "#,
         &[&pinned_timestamp],
@@ -325,10 +325,10 @@ fn property_type_by_referenced_data_types() {
           ON "property_type_constrains_values_on_0_1_0"."source_property_type_ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_2_0"
           ON "ontology_temporal_metadata_0_2_0"."ontology_id" = "property_type_constrains_values_on_0_1_0"."target_data_type_ontology_id"
-         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "data_types" AS "data_types_0_3_0"
           ON "data_types_0_3_0"."ontology_id" = "ontology_temporal_metadata_0_2_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("data_types_0_3_0"."schema"->>'title' = $2)
         "#,
         &[&pinned_timestamp, &"Text"],
@@ -373,17 +373,17 @@ fn property_type_by_referenced_data_types() {
           ON "property_type_constrains_values_on_0_1_0"."source_property_type_ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_2_0"
           ON "ontology_temporal_metadata_0_2_0"."ontology_id" = "property_type_constrains_values_on_0_1_0"."target_data_type_ontology_id"
-         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "data_types" AS "data_types_0_3_0"
           ON "data_types_0_3_0"."ontology_id" = "ontology_temporal_metadata_0_2_0"."ontology_id"
         LEFT OUTER JOIN "property_type_constrains_values_on" AS "property_type_constrains_values_on_1_1_0"
           ON "property_type_constrains_values_on_1_1_0"."source_property_type_ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_1_2_0"
           ON "ontology_temporal_metadata_1_2_0"."ontology_id" = "property_type_constrains_values_on_1_1_0"."target_data_type_ontology_id"
-         AND "ontology_temporal_metadata_1_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_1_2_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "ontology_ids" AS "ontology_ids_1_3_0"
           ON "ontology_ids_1_3_0"."ontology_id" = "ontology_temporal_metadata_1_2_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("data_types_0_3_0"."schema"->>'title' = $2)
           AND (("ontology_ids_1_3_0"."base_url" = $3) AND ("ontology_ids_1_3_0"."version" = $4))
         "#,
@@ -427,10 +427,10 @@ fn property_type_by_referenced_property_types() {
           ON "property_type_constrains_properties_on_0_1_0"."source_property_type_ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_2_0"
           ON "ontology_temporal_metadata_0_2_0"."ontology_id" = "property_type_constrains_properties_on_0_1_0"."target_property_type_ontology_id"
-         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "property_types" AS "property_types_0_3_0"
           ON "property_types_0_3_0"."ontology_id" = "ontology_temporal_metadata_0_2_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("property_types_0_3_0"."schema"->>'title' = $2)
         "#,
         &[&pinned_timestamp, &"Text"],
@@ -469,10 +469,10 @@ fn entity_type_by_referenced_property_types() {
          AND "entity_type_constrains_properties_on_0_1_0"."inheritance_depth" <= 0
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_2_0"
           ON "ontology_temporal_metadata_0_2_0"."ontology_id" = "entity_type_constrains_properties_on_0_1_0"."target_property_type_ontology_id"
-         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "property_types" AS "property_types_0_3_0"
           ON "property_types_0_3_0"."ontology_id" = "ontology_temporal_metadata_0_2_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("property_types_0_3_0"."schema"->>'title' = $2)
         "#,
         &[&pinned_timestamp, &"Name"],
@@ -517,16 +517,16 @@ fn entity_type_by_referenced_link_types() {
          AND "entity_type_constrains_links_on_0_1_0"."inheritance_depth" <= 0
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_2_0"
           ON "ontology_temporal_metadata_0_2_0"."ontology_id" = "entity_type_constrains_links_on_0_1_0"."target_entity_type_ontology_id"
-         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "entity_type_constrains_links_on" AS "entity_type_constrains_links_on_0_3_0"
           ON "entity_type_constrains_links_on_0_3_0"."source_entity_type_ontology_id" = "ontology_temporal_metadata_0_2_0"."ontology_id"
          AND "entity_type_constrains_links_on_0_3_0"."inheritance_depth" <= 0
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_4_0"
           ON "ontology_temporal_metadata_0_4_0"."ontology_id" = "entity_type_constrains_links_on_0_3_0"."target_entity_type_ontology_id"
-         AND "ontology_temporal_metadata_0_4_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_4_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "entity_types" AS "entity_types_0_5_0"
           ON "entity_types_0_5_0"."ontology_id" = "ontology_temporal_metadata_0_4_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_types_0_5_0"."schema"->>'title' = $2)
         "#,
         &[&pinned_timestamp, &"Friend Of"],
@@ -568,10 +568,10 @@ fn entity_type_by_inheritance() {
          AND "entity_type_inherits_from_0_1_0"."depth" <= 0
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_2_0"
           ON "ontology_temporal_metadata_0_2_0"."ontology_id" = "entity_type_inherits_from_0_1_0"."target_entity_type_ontology_id"
-         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "ontology_ids" AS "ontology_ids_0_3_0"
           ON "ontology_ids_0_3_0"."ontology_id" = "ontology_temporal_metadata_0_2_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("ontology_ids_0_3_0"."base_url" = $2)
         "#,
         &[
@@ -604,7 +604,7 @@ fn entity_simple_query() {
         SELECT *
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_temporal_metadata_0_0_0"."entity_uuid" = $3)
         "#,
@@ -643,7 +643,7 @@ fn filter_entity_by_created_by_id() {
           ON "entity_ids_0_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
          AND "entity_ids_0_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_ids_0_1_0"."created_by_id" = $3)
         "#,
@@ -674,7 +674,7 @@ fn sort_entity_by_created_at_transaction_time() {
         INNER JOIN "entity_ids" AS "entity_ids_0_1_0"
           ON "entity_ids_0_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
          AND "entity_ids_0_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
-        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
         ORDER BY "entity_ids_0_1_0"."created_at_transaction_time" DESC NULLS FIRST
         "#,
@@ -717,7 +717,7 @@ fn entity_with_manual_selection() {
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
         INNER JOIN "entity_editions" AS "entity_editions_0_1_0"
           ON "entity_editions_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
-        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_temporal_metadata_0_0_0"."draft_id" = $3)
         ORDER BY "entity_temporal_metadata_0_0_0"."entity_uuid" ASC, "entity_temporal_metadata_0_0_0"."decision_time" DESC NULLS LAST
@@ -758,7 +758,7 @@ fn entity_property_query() {
         INNER JOIN "entity_editions" AS "entity_editions_0_1_0"
           ON "entity_editions_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $2::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($2::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $3)
           AND (jsonb_path_query_first("entity_editions_0_1_0"."properties", (($1::text)::jsonpath)) = $4)
         "#,
@@ -793,7 +793,7 @@ fn entity_property_null_query() {
         INNER JOIN "entity_editions" AS "entity_editions_0_1_0"
           ON "entity_editions_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $2::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($2::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $3)
           AND (jsonb_path_query_first("entity_editions_0_1_0"."properties", (($1::text)::jsonpath)) IS NOT NULL)
         "#,
@@ -842,7 +842,7 @@ fn entity_outgoing_link_query() {
           ON "entity_temporal_metadata_0_2_0"."web_id" = "entity_has_left_entity_0_1_0"."web_id"
          AND "entity_temporal_metadata_0_2_0"."entity_uuid" = "entity_has_left_entity_0_1_0"."entity_uuid"
          AND "entity_temporal_metadata_0_2_0"."draft_id" IS NULL
-         AND "entity_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "entity_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
          AND "entity_temporal_metadata_0_2_0"."decision_time" && $2
         LEFT OUTER JOIN "entity_has_right_entity" AS "entity_has_right_entity_0_3_0"
           ON "entity_has_right_entity_0_3_0"."web_id" = "entity_temporal_metadata_0_2_0"."web_id"
@@ -851,10 +851,10 @@ fn entity_outgoing_link_query() {
           ON "entity_temporal_metadata_0_4_0"."web_id" = "entity_has_right_entity_0_3_0"."right_web_id"
          AND "entity_temporal_metadata_0_4_0"."entity_uuid" = "entity_has_right_entity_0_3_0"."right_entity_uuid"
          AND "entity_temporal_metadata_0_4_0"."draft_id" IS NULL
-         AND "entity_temporal_metadata_0_4_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "entity_temporal_metadata_0_4_0"."transaction_time" @> ($1::timestamptz)
          AND "entity_temporal_metadata_0_4_0"."decision_time" && $2
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_temporal_metadata_0_4_0"."entity_edition_id" = $3)
         "#,
@@ -954,7 +954,7 @@ fn entity_incoming_link_query() {
           ON "entity_temporal_metadata_0_2_0"."web_id" = "entity_has_right_entity_0_1_0"."web_id"
          AND "entity_temporal_metadata_0_2_0"."entity_uuid" = "entity_has_right_entity_0_1_0"."entity_uuid"
          AND "entity_temporal_metadata_0_2_0"."draft_id" IS NULL
-         AND "entity_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "entity_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
          AND "entity_temporal_metadata_0_2_0"."decision_time" && $2
         LEFT OUTER JOIN "entity_has_left_entity" AS "entity_has_left_entity_0_3_0"
           ON "entity_has_left_entity_0_3_0"."web_id" = "entity_temporal_metadata_0_2_0"."web_id"
@@ -963,10 +963,10 @@ fn entity_incoming_link_query() {
           ON "entity_temporal_metadata_0_4_0"."web_id" = "entity_has_left_entity_0_3_0"."left_web_id"
          AND "entity_temporal_metadata_0_4_0"."entity_uuid" = "entity_has_left_entity_0_3_0"."left_entity_uuid"
          AND "entity_temporal_metadata_0_4_0"."draft_id" IS NULL
-         AND "entity_temporal_metadata_0_4_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "entity_temporal_metadata_0_4_0"."transaction_time" @> ($1::timestamptz)
          AND "entity_temporal_metadata_0_4_0"."decision_time" && $2
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_temporal_metadata_0_4_0"."entity_edition_id" = $3)
         "#,
@@ -1052,7 +1052,7 @@ fn link_entity_left_right_id() {
           ON "entity_has_right_entity_0_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
          AND "entity_has_right_entity_0_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND (("entity_has_left_entity_0_1_0"."left_entity_uuid" = $3) AND ("entity_has_left_entity_0_1_0"."left_web_id" = $4) AND ("entity_has_right_entity_0_1_0"."right_entity_uuid" = $5) AND ("entity_has_right_entity_0_1_0"."right_web_id" = $6))
         "#,
@@ -1125,7 +1125,7 @@ fn two_linked_entities() {
           ON "entity_has_right_entity_1_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
          AND "entity_has_right_entity_1_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_has_right_entity_0_1_0"."right_entity_uuid" = $3)
           AND ("entity_has_right_entity_1_1_0"."right_entity_uuid" = $4)
@@ -1154,7 +1154,7 @@ fn two_linked_entities() {
           ON "entity_has_right_entity_0_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
          AND "entity_has_right_entity_0_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND (("entity_has_right_entity_0_1_0"."right_entity_uuid" = $3) AND ("entity_has_right_entity_0_1_0"."right_entity_uuid" = $4))
         "#,
@@ -1227,14 +1227,14 @@ fn filter_left_and_right() {
           ON "entity_temporal_metadata_0_2_0"."web_id" = "entity_has_left_entity_0_1_0"."left_web_id"
          AND "entity_temporal_metadata_0_2_0"."entity_uuid" = "entity_has_left_entity_0_1_0"."left_entity_uuid"
          AND "entity_temporal_metadata_0_2_0"."draft_id" IS NULL
-         AND "entity_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "entity_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
          AND "entity_temporal_metadata_0_2_0"."decision_time" && $2
         LEFT OUTER JOIN "entity_is_of_type" AS "entity_is_of_type_0_3_0"
           ON "entity_is_of_type_0_3_0"."entity_edition_id" = "entity_temporal_metadata_0_2_0"."entity_edition_id"
          AND "entity_is_of_type_0_3_0"."inheritance_depth" <= 0
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_4_0"
           ON "ontology_temporal_metadata_0_4_0"."ontology_id" = "entity_is_of_type_0_3_0"."entity_type_ontology_id"
-         AND "ontology_temporal_metadata_0_4_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_4_0"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "ontology_ids" AS "ontology_ids_0_5_0"
           ON "ontology_ids_0_5_0"."ontology_id" = "ontology_temporal_metadata_0_4_0"."ontology_id"
         LEFT OUTER JOIN "entity_has_right_entity" AS "entity_has_right_entity_0_1_0"
@@ -1244,18 +1244,18 @@ fn filter_left_and_right() {
           ON "entity_temporal_metadata_0_2_1"."web_id" = "entity_has_right_entity_0_1_0"."right_web_id"
          AND "entity_temporal_metadata_0_2_1"."entity_uuid" = "entity_has_right_entity_0_1_0"."right_entity_uuid"
          AND "entity_temporal_metadata_0_2_1"."draft_id" IS NULL
-         AND "entity_temporal_metadata_0_2_1"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "entity_temporal_metadata_0_2_1"."transaction_time" @> ($1::timestamptz)
          AND "entity_temporal_metadata_0_2_1"."decision_time" && $2
         LEFT OUTER JOIN "entity_is_of_type" AS "entity_is_of_type_0_3_1"
           ON "entity_is_of_type_0_3_1"."entity_edition_id" = "entity_temporal_metadata_0_2_1"."entity_edition_id"
          AND "entity_is_of_type_0_3_1"."inheritance_depth" <= 0
         LEFT OUTER JOIN "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_4_1"
           ON "ontology_temporal_metadata_0_4_1"."ontology_id" = "entity_is_of_type_0_3_1"."entity_type_ontology_id"
-         AND "ontology_temporal_metadata_0_4_1"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "ontology_temporal_metadata_0_4_1"."transaction_time" @> ($1::timestamptz)
         LEFT OUTER JOIN "ontology_ids" AS "ontology_ids_0_5_1"
           ON "ontology_ids_0_5_1"."ontology_id" = "ontology_temporal_metadata_0_4_1"."ontology_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND (("ontology_ids_0_5_0"."base_url" = $3) AND ("ontology_ids_0_5_1"."base_url" = $4))
         "#,
@@ -1288,7 +1288,7 @@ fn filter_entity_by_type_versioned_url() {
         INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_1_0"
           ON "entity_edition_cache_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_edition_cache_0_1_0"."versioned_urls" @> ARRAY[$3]::text[])
         "#,
@@ -1326,7 +1326,7 @@ fn filter_entity_by_any_type_versioned_url() {
         INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_1_0"
           ON "entity_edition_cache_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_edition_cache_0_1_0"."versioned_urls" && ARRAY[$3, $4]::text[])
         "#,
@@ -1365,7 +1365,7 @@ fn filter_entity_by_all_type_versioned_url() {
         INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_1_0"
           ON "entity_edition_cache_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_edition_cache_0_1_0"."versioned_urls" @> ARRAY[$3, $4]::text[])
         "#,
@@ -1439,12 +1439,12 @@ fn filter_entity_own_and_linked_type_stay_separate() {
           ON "entity_temporal_metadata_0_2_0"."web_id" = "entity_has_right_entity_0_1_0"."right_web_id"
          AND "entity_temporal_metadata_0_2_0"."entity_uuid" = "entity_has_right_entity_0_1_0"."right_entity_uuid"
          AND "entity_temporal_metadata_0_2_0"."draft_id" IS NULL
-         AND "entity_temporal_metadata_0_2_0"."transaction_time" @> $1::TIMESTAMPTZ
+         AND "entity_temporal_metadata_0_2_0"."transaction_time" @> ($1::timestamptz)
          AND "entity_temporal_metadata_0_2_0"."decision_time" && $2
         LEFT OUTER JOIN "entity_edition_cache" AS "entity_edition_cache_0_3_0"
           ON "entity_edition_cache_0_3_0"."entity_edition_id" = "entity_temporal_metadata_0_2_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND (("entity_edition_cache_0_1_0"."versioned_urls" @> ARRAY[$3]::text[]) AND ("entity_edition_cache_0_3_0"."versioned_urls" @> ARRAY[$4]::text[]))
         "#,
@@ -1492,7 +1492,7 @@ fn filter_entity_by_no_type_versioned_url() {
         INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_1_0"
           ON "entity_edition_cache_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND (NOT("entity_edition_cache_0_1_0"."versioned_urls" && ARRAY[$3, $4]::text[]))
         "#,
@@ -1570,7 +1570,7 @@ fn filter_entity_by_type_versioned_url_not_equal() {
         INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_1_0"
           ON "entity_edition_cache_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND (NOT("entity_edition_cache_0_1_0"."versioned_urls" @> ARRAY[$3]::text[]))
         "#,
@@ -1602,7 +1602,7 @@ fn filter_entity_by_type_base_url() {
         INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_1_0"
           ON "entity_edition_cache_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_edition_cache_0_1_0"."base_urls" @> ARRAY[$3]::text[])
         "#,
@@ -1932,7 +1932,7 @@ fn semantic_ordering_production_shape() {
           ON "entity_embeddings_0_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
          AND "entity_embeddings_0_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_embeddings_0_1_0"."property" IS NULL)
         ORDER BY "entity_embeddings_0_1_0"."embedding_bits" <~> binary_quantize(($3::vector)) ASC
@@ -2025,7 +2025,7 @@ fn sort_by_label_and_type_title() {
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
         INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_1_0"
           ON "entity_edition_cache_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
-        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
         ORDER BY ("entity_edition_cache_0_1_0"."labels")[1] ASC NULLS LAST, ("entity_edition_cache_0_1_0"."type_titles")[1] DESC NULLS LAST
         "#,
@@ -2084,7 +2084,7 @@ mod predefined {
         FROM "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_0_0"
         INNER JOIN "ontology_ids" AS "ontology_ids_0_1_0"
           ON "ontology_ids_0_1_0"."ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND (("ontology_ids_0_1_0"."base_url" = $2) AND ("ontology_ids_0_1_0"."version" = $3))
         "#,
             &[&pinned_timestamp, &url.base_url, &url.version],
@@ -2112,7 +2112,7 @@ mod predefined {
         SELECT *
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND (("entity_temporal_metadata_0_0_0"."web_id" = $3) AND ("entity_temporal_metadata_0_0_0"."entity_uuid" = $4))
         "#,
@@ -2166,7 +2166,7 @@ mod predefined {
             SELECT *
             FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
             WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
               AND (ROW("entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."web_id") = ANY(SELECT "unnest_0_0_0"."elem_1", "unnest_0_0_0"."elem_2" FROM UNNEST(($3::uuid[]), ($4::uuid[])) AS "unnest_0_0_0"("elem_1", "elem_2")))
             "#,
@@ -2216,7 +2216,7 @@ mod predefined {
             SELECT *
             FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
             WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
               AND (ROW("entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."web_id") = ANY(SELECT "unnest_0_0_0"."elem_1", "unnest_0_0_0"."elem_2" FROM UNNEST(($3::uuid[]), ($4::uuid[])) AS "unnest_0_0_0"("elem_1", "elem_2")))
             "#,
@@ -2265,7 +2265,7 @@ mod predefined {
             SELECT *
             FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
             WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
               AND (ROW("entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."web_id") = ANY(SELECT "unnest_0_0_0"."elem_1", "unnest_0_0_0"."elem_2" FROM UNNEST(($3::uuid[]), ($4::uuid[])) AS "unnest_0_0_0"("elem_1", "elem_2")))
             "#,
@@ -2302,7 +2302,7 @@ mod predefined {
             SELECT *
             FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
             WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
               AND (("entity_temporal_metadata_0_0_0"."entity_uuid" = $3) AND ("entity_temporal_metadata_0_0_0"."web_id" = $4))
             "#,
@@ -2364,7 +2364,7 @@ mod predefined {
             FROM "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_0_0"
             INNER JOIN "ontology_ids" AS "ontology_ids_0_1_0"
               ON "ontology_ids_0_1_0"."ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
-            WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+            WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND (("ontology_ids_0_1_0"."version" = "ontology_ids_0_1_0"."latest_version") AND ("ontology_ids_0_1_0"."base_url" = $2))
             "#,
             &[
@@ -2427,7 +2427,7 @@ mod predefined {
                 ON "entity_ids_0_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
                 AND "entity_ids_0_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
             WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
               AND (((("entity_ids_0_1_0"."created_by_id" = $3) AND ("entity_temporal_metadata_0_0_0"."web_id" = $4)) OR (("entity_ids_0_1_0"."created_by_id" = $5) AND ("entity_temporal_metadata_0_0_0"."web_id" = $6))))
             "#,
@@ -2468,7 +2468,7 @@ mod predefined {
             r#"
             SELECT *
             FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
-            WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+            WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
               AND (((ROW("entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."web_id") = ANY(SELECT "unnest_0_0_0"."elem_1", "unnest_0_0_0"."elem_2" FROM UNNEST(($3::uuid[]), ($4::uuid[])) AS "unnest_0_0_0"("elem_1", "elem_2"))) OR (ROW("entity_temporal_metadata_0_0_0"."draft_id", "entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."web_id") = ANY(SELECT "unnest_0_0_1"."elem_1", "unnest_0_0_1"."elem_2", "unnest_0_0_1"."elem_3" FROM UNNEST(($5::uuid[]), ($6::uuid[]), ($7::uuid[])) AS "unnest_0_0_1"("elem_1", "elem_2", "elem_3")))))
             "#,
@@ -2540,7 +2540,7 @@ mod predefined {
             r#"
             SELECT *
             FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
-            WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+            WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
               AND (ROW("entity_temporal_metadata_0_0_0"."draft_id", "entity_temporal_metadata_0_0_0"."entity_edition_id", "entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."web_id") = ANY(SELECT "unnest_0_0_0"."elem_1", "unnest_0_0_0"."elem_2", "unnest_0_0_0"."elem_3", "unnest_0_0_0"."elem_4" FROM UNNEST(($3::uuid[]), ($4::uuid[]), ($5::uuid[]), ($6::uuid[])) AS "unnest_0_0_0"("elem_1", "elem_2", "elem_3", "elem_4")))
             "#,
@@ -2595,7 +2595,7 @@ mod predefined {
                 ON "entity_ids_0_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
                 AND "entity_ids_0_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
             WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+              AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
               AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
               AND (ROW("entity_ids_0_1_0"."created_at_transaction_time", "entity_ids_0_1_0"."created_by_id") = ANY(SELECT "unnest_0_0_0"."elem_1", "unnest_0_0_0"."elem_2" FROM UNNEST(($3::timestamptz[]), ($4::uuid[])) AS "unnest_0_0_0"("elem_1", "elem_2")))
             "#,
@@ -3276,7 +3276,7 @@ fn entity_cursor_pagination() {
         SELECT DISTINCT ON("entity_temporal_metadata_0_0_0"."entity_uuid") *, "entity_temporal_metadata_0_0_0"."entity_uuid"
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
         WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $2::TIMESTAMPTZ)
+          AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($2::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $3)
           AND ("entity_temporal_metadata_0_0_0"."entity_uuid" > $1)
         ORDER BY "entity_temporal_metadata_0_0_0"."entity_uuid" ASC
@@ -3321,7 +3321,7 @@ fn fetch_keys_then_hydrate_entity_query() {
         r#"
         WITH "roots" AS MATERIALIZED (SELECT "entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."decision_time", "entity_temporal_metadata_0_0_0"."entity_edition_id"
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
-        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_temporal_metadata_0_0_0"."draft_id" = $3)),
         "limited" AS (SELECT *
@@ -3378,7 +3378,7 @@ fn filter_joined_tables_stay_out_of_the_key_projection() {
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
         INNER JOIN "entity_editions" AS "entity_editions_0_1_0"
           ON "entity_editions_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
-        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
           AND ("entity_editions_0_1_0"."archived" = $3)),
         "limited" AS (SELECT *
@@ -3420,7 +3420,7 @@ fn keys_first_omits_the_fence() {
         r#"
         WITH "roots" AS (SELECT "entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."entity_edition_id"
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
-        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)),
         "limited" AS (SELECT *
         FROM "roots"
@@ -3559,7 +3559,7 @@ fn fetch_keys_then_hydrate_sorts_across_joins() {
         INNER JOIN "entity_ids" AS "entity_ids_0_1_0"
           ON "entity_ids_0_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
          AND "entity_ids_0_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
-        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)),
         "limited" AS (SELECT *
         FROM "roots"
@@ -3603,7 +3603,7 @@ fn fetch_keys_then_hydrate_with_cursor() {
         r#"
         WITH "roots" AS MATERIALIZED (SELECT "entity_temporal_metadata_0_0_0"."entity_uuid", "entity_temporal_metadata_0_0_0"."entity_edition_id"
         FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
-        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> $2::TIMESTAMPTZ)
+        WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($2::timestamptz))
           AND ("entity_temporal_metadata_0_0_0"."decision_time" && $3)
           AND ("entity_temporal_metadata_0_0_0"."entity_uuid" > $1)),
         "limited" AS (SELECT *
@@ -3655,7 +3655,7 @@ fn fetch_keys_then_hydrate_carries_existing_ctes() {
         FROM "ontology_temporal_metadata" AS "ontology_temporal_metadata_0_0_0"
         INNER JOIN "ontology_ids" AS "ontology_ids_0_1_0"
           ON "ontology_ids_0_1_0"."ontology_id" = "ontology_temporal_metadata_0_0_0"."ontology_id"
-        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+        WHERE ("ontology_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
           AND ("ontology_ids_0_1_0"."version" = "ontology_ids_0_1_0"."latest_version")),
         "limited" AS (SELECT *
         FROM "roots"

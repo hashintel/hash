@@ -117,9 +117,7 @@ impl Comparison {
             | BinaryOperator::BitwiseOr
             | BinaryOperator::JsonAccess
             | BinaryOperator::JsonAccessAsText
-            | BinaryOperator::JsonDelete
-            | BinaryOperator::TimeIntervalContainsTimestamp
-            | BinaryOperator::ArrayContains
+            | BinaryOperator::Contains
             | BinaryOperator::Overlap
             | BinaryOperator::HammingDistance => None,
         }

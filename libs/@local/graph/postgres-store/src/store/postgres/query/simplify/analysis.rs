@@ -212,15 +212,11 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
             BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => {}
 
-            // `jsonb - text` errors on JSON scalars, and `jsonb - integer` errors on non-arrays.
-            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSONB-OP-TABLE
-            BinaryOperator::JsonDelete => return ControlFlow::Break(()),
-
             // `@>` and `&&` accept any two arrays, ranges, or `jsonb` values.
             // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE
             // - https://www.postgresql.org/docs/current/functions-range.html#RANGE-OPERATORS-TABLE
             // - https://www.postgresql.org/docs/current/datatype-json.html#JSON-CONTAINMENT
-            BinaryOperator::ArrayContains | BinaryOperator::Overlap => {}
+            BinaryOperator::Contains | BinaryOperator::Overlap => {}
 
             // `&` and `|` accept any two integers, but error on bit strings of mismatched length.
             // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-OP-TABLE
@@ -242,10 +238,6 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             // `~` errors on invalid regular expressions.
             // - https://www.postgresql.org/docs/current/functions-matching.html#FUNCTIONS-POSIX-REGEXP
             BinaryOperator::RegexMatch => return ControlFlow::Break(()),
-
-            // transpiles to `<lhs> @> <rhs>::TIMESTAMPTZ`, which errors on invalid timestamps.
-            // - https://www.postgresql.org/docs/current/datatype-datetime.html#DATATYPE-DATETIME-INPUT
-            BinaryOperator::TimeIntervalContainsTimestamp => return ControlFlow::Break(()),
 
             // pgvector's `<~>` errors on bit strings of mismatched length.
             // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/bitvec.c

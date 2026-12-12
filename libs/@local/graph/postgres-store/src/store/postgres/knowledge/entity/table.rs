@@ -1150,7 +1150,7 @@ mod tests {
                 FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
                 INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_1_0" ON "entity_edition_cache_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
                 WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-                  AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+                  AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
                   AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
                   AND ((NOT("entity_temporal_metadata_0_0_0"."web_id" = ANY($3)))
                   AND (NOT("entity_edition_cache_0_1_0"."base_urls" @> ARRAY[$4]::text[])))"#,
@@ -1235,7 +1235,7 @@ mod tests {
                 FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
                 INNER JOIN "entity_editions" AS "entity_editions_0_1_0" ON "entity_editions_0_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
                 WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-                  AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $2::TIMESTAMPTZ)
+                  AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($2::timestamptz))
                   AND ("entity_temporal_metadata_0_0_0"."decision_time" && $3)
                   AND ((jsonb_path_query_first("entity_editions_0_1_0"."properties", (($1::text)::jsonpath)) IS NOT NULL)
                   AND (jsonb_path_query_first("entity_editions_0_1_0"."properties", (($4::text)::jsonpath)) IS NULL)
@@ -1350,7 +1350,7 @@ mod tests {
                 INNER JOIN "entity_edition_cache" AS "entity_edition_cache_1_1_0" ON "entity_edition_cache_1_1_0"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
                 INNER JOIN "entity_ids" AS "entity_ids_2_1_0" ON "entity_ids_2_1_0"."web_id" = "entity_temporal_metadata_0_0_0"."web_id" AND "entity_ids_2_1_0"."entity_uuid" = "entity_temporal_metadata_0_0_0"."entity_uuid"
                 WHERE ("entity_temporal_metadata_0_0_0"."draft_id" IS NULL)
-                  AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> $1::TIMESTAMPTZ)
+                  AND ("entity_temporal_metadata_0_0_0"."transaction_time" @> ($1::timestamptz))
                   AND ("entity_temporal_metadata_0_0_0"."decision_time" && $2)
                   AND (("entity_temporal_metadata_0_0_0"."web_id" = ANY($3))
                   AND ("entity_editions_0_1_0"."archived" != $4))
@@ -1363,15 +1363,15 @@ mod tests {
                 INNER JOIN "entity_edition_cache" AS "entity_edition_cache_2_1_0" ON "entity_edition_cache_2_1_0"."entity_edition_id" = "limited"."entity_edition_id"
                 INNER JOIN "entity_editions" AS "entity_editions_2_1_0" ON "entity_editions_2_1_0"."entity_edition_id" = "limited"."entity_edition_id"
                 LEFT OUTER JOIN "entity_has_left_entity" AS "entity_has_left_entity_2_1_0" ON "entity_has_left_entity_2_1_0"."web_id" = "limited"."web_id" AND "entity_has_left_entity_2_1_0"."entity_uuid" = "limited"."entity_uuid"
-                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_0" ON "entity_temporal_metadata_2_2_0"."web_id" = "entity_has_left_entity_2_1_0"."left_web_id" AND "entity_temporal_metadata_2_2_0"."entity_uuid" = "entity_has_left_entity_2_1_0"."left_entity_uuid" AND "entity_temporal_metadata_2_2_0"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_0"."transaction_time" @> $1::TIMESTAMPTZ AND "entity_temporal_metadata_2_2_0"."decision_time" && $2
+                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_0" ON "entity_temporal_metadata_2_2_0"."web_id" = "entity_has_left_entity_2_1_0"."left_web_id" AND "entity_temporal_metadata_2_2_0"."entity_uuid" = "entity_has_left_entity_2_1_0"."left_entity_uuid" AND "entity_temporal_metadata_2_2_0"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_0"."transaction_time" @> ($1::timestamptz) AND "entity_temporal_metadata_2_2_0"."decision_time" && $2
                 LEFT OUTER JOIN "entity_edition_cache" AS "entity_edition_cache_2_3_0" ON "entity_edition_cache_2_3_0"."entity_edition_id" = "entity_temporal_metadata_2_2_0"."entity_edition_id"
                 LEFT OUTER JOIN "entity_has_right_entity" AS "entity_has_right_entity_2_1_0" ON "entity_has_right_entity_2_1_0"."web_id" = "limited"."web_id" AND "entity_has_right_entity_2_1_0"."entity_uuid" = "limited"."entity_uuid"
-                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_1" ON "entity_temporal_metadata_2_2_1"."web_id" = "entity_has_right_entity_2_1_0"."right_web_id" AND "entity_temporal_metadata_2_2_1"."entity_uuid" = "entity_has_right_entity_2_1_0"."right_entity_uuid" AND "entity_temporal_metadata_2_2_1"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_1"."transaction_time" @> $1::TIMESTAMPTZ AND "entity_temporal_metadata_2_2_1"."decision_time" && $2
-                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_2" ON "entity_temporal_metadata_2_2_2"."web_id" = "entity_has_right_entity_2_1_0"."right_web_id" AND "entity_temporal_metadata_2_2_2"."entity_uuid" = "entity_has_right_entity_2_1_0"."right_entity_uuid" AND "entity_temporal_metadata_2_2_2"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_2"."transaction_time" @> $1::TIMESTAMPTZ AND "entity_temporal_metadata_2_2_2"."decision_time" && $2
+                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_1" ON "entity_temporal_metadata_2_2_1"."web_id" = "entity_has_right_entity_2_1_0"."right_web_id" AND "entity_temporal_metadata_2_2_1"."entity_uuid" = "entity_has_right_entity_2_1_0"."right_entity_uuid" AND "entity_temporal_metadata_2_2_1"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_1"."transaction_time" @> ($1::timestamptz) AND "entity_temporal_metadata_2_2_1"."decision_time" && $2
+                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_2" ON "entity_temporal_metadata_2_2_2"."web_id" = "entity_has_right_entity_2_1_0"."right_web_id" AND "entity_temporal_metadata_2_2_2"."entity_uuid" = "entity_has_right_entity_2_1_0"."right_entity_uuid" AND "entity_temporal_metadata_2_2_2"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_2"."transaction_time" @> ($1::timestamptz) AND "entity_temporal_metadata_2_2_2"."decision_time" && $2
                 LEFT OUTER JOIN "entity_edition_cache" AS "entity_edition_cache_2_3_1" ON "entity_edition_cache_2_3_1"."entity_edition_id" = "entity_temporal_metadata_2_2_2"."entity_edition_id"
-                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_3" ON "entity_temporal_metadata_2_2_3"."web_id" = "entity_has_right_entity_2_1_0"."right_web_id" AND "entity_temporal_metadata_2_2_3"."entity_uuid" = "entity_has_right_entity_2_1_0"."right_entity_uuid" AND "entity_temporal_metadata_2_2_3"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_3"."transaction_time" @> $1::TIMESTAMPTZ AND "entity_temporal_metadata_2_2_3"."decision_time" && $2
+                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_3" ON "entity_temporal_metadata_2_2_3"."web_id" = "entity_has_right_entity_2_1_0"."right_web_id" AND "entity_temporal_metadata_2_2_3"."entity_uuid" = "entity_has_right_entity_2_1_0"."right_entity_uuid" AND "entity_temporal_metadata_2_2_3"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_3"."transaction_time" @> ($1::timestamptz) AND "entity_temporal_metadata_2_2_3"."decision_time" && $2
                 LEFT OUTER JOIN "entity_edition_cache" AS "entity_edition_cache_2_3_2" ON "entity_edition_cache_2_3_2"."entity_edition_id" = "entity_temporal_metadata_2_2_3"."entity_edition_id"
-                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_4" ON "entity_temporal_metadata_2_2_4"."web_id" = "entity_has_right_entity_2_1_0"."right_web_id" AND "entity_temporal_metadata_2_2_4"."entity_uuid" = "entity_has_right_entity_2_1_0"."right_entity_uuid" AND "entity_temporal_metadata_2_2_4"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_4"."transaction_time" @> $1::TIMESTAMPTZ AND "entity_temporal_metadata_2_2_4"."decision_time" && $2
+                LEFT OUTER JOIN "entity_temporal_metadata" AS "entity_temporal_metadata_2_2_4" ON "entity_temporal_metadata_2_2_4"."web_id" = "entity_has_right_entity_2_1_0"."right_web_id" AND "entity_temporal_metadata_2_2_4"."entity_uuid" = "entity_has_right_entity_2_1_0"."right_entity_uuid" AND "entity_temporal_metadata_2_2_4"."draft_id" IS NULL AND "entity_temporal_metadata_2_2_4"."transaction_time" @> ($1::timestamptz) AND "entity_temporal_metadata_2_2_4"."decision_time" && $2
                 LEFT OUTER JOIN "entity_edition_cache" AS "entity_edition_cache_2_3_3" ON "entity_edition_cache_2_3_3"."entity_edition_id" = "entity_temporal_metadata_2_2_4"."entity_edition_id"
                 ORDER BY "limited"."created_at_decision_time" DESC, "limited"."entity_uuid" DESC LIMIT 500"#,
             ),

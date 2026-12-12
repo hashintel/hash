@@ -101,10 +101,8 @@ fn binary(
         // missing key yields `NULL`.
         BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => missing(strict),
         BinaryOperator::RegexMatch
-        | BinaryOperator::TimeIntervalContainsTimestamp
-        | BinaryOperator::ArrayContains
+        | BinaryOperator::Contains
         | BinaryOperator::Overlap
-        | BinaryOperator::JsonDelete
         | BinaryOperator::Add
         | BinaryOperator::Subtract
         | BinaryOperator::Multiply

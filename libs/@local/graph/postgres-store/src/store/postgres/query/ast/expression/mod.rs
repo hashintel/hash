@@ -476,13 +476,16 @@ impl Expression {
         )))
     }
 
+    /// Tests whether this `tstzrange` contains the timestamp `rhs`.
+    ///
+    /// ```sql
+    /// <self> @> (<rhs>::timestamptz)
+    /// ```
     #[must_use]
     pub fn time_interval_contains_timestamp(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression::new(
-            BinaryOperator::TimeIntervalContainsTimestamp,
-            Box::new(self),
-            Box::new(rhs.into()),
-        )))
+        // `tstzrange @> $n` resolves to range containment (`range_contains`); the cast selects
+        // element containment (`range_contains_elem`).
+        self.contains(rhs.into().cast(PostgresType::TimestampTz))
     }
 
     #[must_use]
@@ -495,9 +498,9 @@ impl Expression {
     }
 
     #[must_use]
-    pub fn array_contains(self, rhs: impl Into<Self>) -> Self {
+    pub fn contains(self, rhs: impl Into<Self>) -> Self {
         Self::new(ExpressionKind::Binary(BinaryExpression::new(
-            BinaryOperator::ArrayContains,
+            BinaryOperator::Contains,
             Box::new(self),
             Box::new(rhs.into()),
         )))
@@ -652,17 +655,6 @@ impl Expression {
         self.debug_assert_type("->>", is_jsonb);
 
         Self::from(Function::JsonExtractAsText(Box::new(self), key.into()))
-    }
-
-    #[must_use]
-    pub fn json_delete(self, rhs: impl Into<Self>) -> Self {
-        self.debug_assert_type("-", is_jsonb);
-
-        Self::new(ExpressionKind::Binary(BinaryExpression::new(
-            BinaryOperator::JsonDelete,
-            Box::new(self),
-            Box::new(rhs.into()),
-        )))
     }
 
     #[must_use]

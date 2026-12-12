@@ -48,13 +48,10 @@ impl Precedence {
             | BinaryOperator::BitwiseOr
             | BinaryOperator::JsonAccess
             | BinaryOperator::JsonAccessAsText
-            | BinaryOperator::TimeIntervalContainsTimestamp
-            | BinaryOperator::ArrayContains
+            | BinaryOperator::Contains
             | BinaryOperator::Overlap
             | BinaryOperator::HammingDistance => Self::GenericOperator,
-            BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::JsonDelete => {
-                Self::Additive
-            }
+            BinaryOperator::Add | BinaryOperator::Subtract => Self::Additive,
             BinaryOperator::Multiply | BinaryOperator::Divide | BinaryOperator::Modulo => {
                 Self::Multiplicative
             }
@@ -302,20 +299,12 @@ impl Parenthesizer {
                 Self::group_if(*left, |precedence| precedence <= Precedence::Comparison),
                 Self::group_if(*right, |precedence| precedence <= Precedence::Comparison),
             ),
-            BinaryOperator::TimeIntervalContainsTimestamp => {
-                let chains = Self::chains_left(&left, op);
-
-                (
-                    Self::group_generic_left(*left, chains),
-                    Self::group_if(*right, |precedence| precedence < Precedence::Typecast),
-                )
-            }
             BinaryOperator::RegexMatch
             | BinaryOperator::BitwiseAnd
             | BinaryOperator::BitwiseOr
             | BinaryOperator::JsonAccess
             | BinaryOperator::JsonAccessAsText
-            | BinaryOperator::ArrayContains
+            | BinaryOperator::Contains
             | BinaryOperator::Overlap
             | BinaryOperator::HammingDistance => {
                 let chains = Self::chains_left(&left, op);
@@ -329,7 +318,7 @@ impl Parenthesizer {
             }
             // remaining arithmetic operators are left-associative: `a - b - c` parses as `(a - b) -
             // c`.
-            BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::JsonDelete => (
+            BinaryOperator::Add | BinaryOperator::Subtract => (
                 Self::group_if(*left, |precedence| precedence < Precedence::Additive),
                 Self::group_if(*right, |precedence| precedence <= Precedence::Additive),
             ),
