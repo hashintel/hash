@@ -67,7 +67,7 @@ pub enum BinaryOperator {
 }
 
 impl BinaryOperator {
-    /// Returns the [`OperatorName`] used to resolve this operator.
+    /// [`OperatorName`] used to resolve this operator.
     #[must_use]
     pub const fn name(self) -> OperatorName {
         match self {
@@ -210,10 +210,12 @@ impl BinaryExpression {
 impl Transpile for BinaryExpression {
     fn transpile(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         self.left.transpile(fmt)?;
+
         // a cast turns the left row constructor into a `record` value.
         if self.is_row_wise() {
             fmt.write_str("::record")?;
         }
+
         // `ANY((SELECT ...))` reads the parenthesized `SELECT` as the set of its rows. a cast to
         // `anyarray` keeps it a scalar subquery, and Postgres adds no conversion for it.
         // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME

@@ -34,10 +34,9 @@ impl Transpile for NullsOrder {
     }
 }
 
-/// One `ORDER BY` key: `expression [ ASC | DESC ] [ NULLS { FIRST | LAST } ]` (gram.y:
-/// `sortby`).
+/// One `ORDER BY` key (`expression [ ASC | DESC ] [ NULLS { FIRST | LAST } ]`).
 ///
-/// The `USING operator` form is not representable yet.
+/// Corresponds to Postgres `gram.y`'s `sortby`. The `USING operator` form is not represented.
 #[derive(Debug, Clone, PartialEq, bon::Builder)]
 #[builder(derive(Debug, Clone, Into))]
 pub struct SortBy {
@@ -95,8 +94,8 @@ impl Transpile for SortBy {
 pub struct OrderByClause {
     /// The `sortby` list of the clause.
     ///
-    /// Accepts a single [`SortBy`] or a ready-made [`NonEmptyVec`]; parse a [`Vec`] beforehand
-    /// via `NonEmptyVec::try_from`.
+    /// Accepts a single [`SortBy`] or a ready-made [`NonEmptyVec`]. Convert a [`Vec`] beforehand
+    /// via [`NonEmptyVec::try_from`].
     #[builder(into)]
     pub sort_by: NonEmptyVec<SortBy>,
 }
@@ -130,9 +129,10 @@ impl Transpile for OrderByClause {
 mod tests {
     use hash_graph_store::data_type::DataTypeQueryPath;
 
-    use super::*;
+    use super::{NullsOrder, OrderByClause, SortBy, SortDirection};
     use crate::store::postgres::query::{
-        Alias, Constant, PostgresQueryPath as _, test_helper::trim_whitespace,
+        Alias, Constant, Expression, NonEmptyVec, PostgresQueryPath as _, Transpile as _,
+        test_helper::trim_whitespace,
     };
 
     fn column(path: &DataTypeQueryPath, number: usize) -> Expression {

@@ -147,7 +147,7 @@ impl Case {
 
             // CASE ... WHEN TRUE THEN x ... END => CASE ... ELSE x END
             // CASE WHEN c THEN x WHEN NOT c THEN y ... END => CASE WHEN c THEN x ELSE y END
-            // for a non-null `c`, reaching the second arm means `c` is `FALSE`, so `NOT c` is
+            // for a non-null `c`, reaching the second arm means `c` is `FALSE` and `NOT c` is
             // always `TRUE`.
             let is_always_taken = condition.as_constant() == Some(&Constant::Boolean(true))
                 || seen.iter().any(|earlier| {
@@ -169,7 +169,7 @@ impl Case {
             seen.push(condition.clone());
 
             // CASE WHEN a THEN x WHEN b THEN x ... => CASE WHEN a OR b THEN x ...
-            // `b` now runs on rows where it was skipped before, so it must be error-free.
+            // `b` now runs on rows where it was skipped before and must be error-free.
             if let Some((previous_condition, previous_result)) = self.arms.last_mut()
                 && *previous_result == result
                 && is_deterministic(&result)
@@ -348,7 +348,8 @@ impl Case {
         self.flatten_else();
 
         let result_type = self.result_type().within(enclosing);
-        // no cast restores an undetermined result type, so the remaining results must resolve it.
+        // no cast restores an undetermined result type; the remaining results must resolve it.
+        // TODO: seems insane to me to clone here
         let unpruned = result_type.is_undetermined().then(|| self.clone());
 
         self.prune_arms();
@@ -368,7 +369,7 @@ impl Case {
         }
 
         // CASE WHEN a THEN CASE WHEN b THEN x END END => CASE WHEN a AND b THEN x END
-        // `b` now runs even when `a` is `FALSE` or `NULL`, so it must be error-free.
+        // `b` now runs even when `a` is `FALSE` or `NULL` and must be error-free.
         if self.else_result.is_none()
             && let [(outer_condition, outer_result)] = self.arms.as_slice()
             && let ExpressionKind::CaseWhen {

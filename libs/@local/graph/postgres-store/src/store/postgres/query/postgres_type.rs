@@ -6,11 +6,12 @@ use crate::store::postgres::query::Transpile;
 
 /// The Postgres type a value is stored as.
 ///
-/// This is the storage-level counterpart to the semantic
-/// [`ParameterType`](hash_graph_store::filter::ParameterType): one variant per Postgres type
-/// the schema uses, transpiling to the type's SQL name in casts. Built-in names are taken
-/// from [`postgres_types::Type`] so the transpiled SQL always matches the wire library.
-/// Extension and user-defined types carry their catalog name.
+/// Storage-level counterpart to the semantic [`ParameterType`]: one variant per Postgres type the
+/// schema uses, transpiling to the type's SQL name in casts. Built-in names come from
+/// [`postgres_types::Type`] so the transpiled SQL matches the wire library. Extension and
+/// user-defined types carry their catalog name.
+///
+/// [`ParameterType`]: hash_graph_store::filter::ParameterType
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PostgresType {
     Array(Box<Self>),

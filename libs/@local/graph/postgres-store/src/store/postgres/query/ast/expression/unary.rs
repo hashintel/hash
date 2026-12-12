@@ -26,17 +26,6 @@ pub struct UnaryExpression {
     pub expr: Box<Expression>,
 }
 
-impl UnaryExpression {
-    // `IS NULL` on a row tests its fields, while `IS NOT DISTINCT FROM NULL` tests the row itself.
-    // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-PRED-TABLE
-    const fn is_row(operand: &Expression) -> bool {
-        matches!(
-            operand.info.r#type,
-            ExpressionType::Row(_) | ExpressionType::Continuation
-        )
-    }
-}
-
 impl Transpile for UnaryExpression {
     fn transpile(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         match self.op {
@@ -48,7 +37,7 @@ impl Transpile for UnaryExpression {
                 }) => {
                     expr.transpile(fmt)?;
 
-                    if Self::is_row(expr) {
+                    if expr.info.r#type.is_row() {
                         fmt.write_str(" IS DISTINCT FROM NULL")
                     } else {
                         fmt.write_str(" IS NOT NULL")
@@ -68,7 +57,10 @@ impl Transpile for UnaryExpression {
             UnaryOperator::IsNull => {
                 self.expr.transpile(fmt)?;
 
-                if Self::is_row(&self.expr) {
+                // `IS NULL` on a row tests its fields, while `IS NOT DISTINCT FROM NULL` tests the
+                // row itself.
+                // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-PRED-TABLE
+                if self.expr.info.r#type.is_row() {
                     fmt.write_str(" IS NOT DISTINCT FROM NULL")
                 } else {
                     fmt.write_str(" IS NULL")

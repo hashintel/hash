@@ -76,7 +76,10 @@ fn is_infallible_argument(operand: &Expression, argument: CatalogType) -> bool {
     // an untyped `NULL` takes the argument type.
     // - https://www.postgresql.org/docs/current/typeconv-oper.html
     let is_untyped = operand.is_sql_unknown();
+
+    // the type is passed as-is if it matches the argument type.
     let is_argument_type = r#type.to_catalog_type() == Some(argument);
+
     // a composite value is passed as `record` unchanged.
     // - https://www.postgresql.org/docs/current/datatype-pseudo.html
     let is_record = argument.scalar == ScalarType::Record
@@ -85,6 +88,7 @@ fn is_infallible_argument(operand: &Expression, argument: CatalogType) -> bool {
             r#type,
             ExpressionType::Row(_) | ExpressionType::Continuation
         );
+
     // Postgres converts every other operand to the argument type first.
     // - https://www.postgresql.org/docs/current/typeconv-oper.html
     let converts = ExpressionType::from(argument)
@@ -287,7 +291,7 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
     )]
     fn visit_binary_expression(&mut self, binary: &'ast BinaryExpression) -> Self::Result {
         let is_integer = |operand: &Expression| operand.info.r#type.is_integer();
-        let is_row = |operand: &Expression| matches!(operand.info.r#type, ExpressionType::Row(_));
+        let is_row = |operand: &Expression| operand.info.r#type.is_row();
 
         // Postgres converts each operand to the argument type of the resolved operator, such as
         // `numeric` to `float8` in `numeric = float8`, which overflows.
@@ -426,10 +430,7 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-FUNC-TABLE
             // - https://www.postgresql.org/docs/current/datatype-numeric.html#DATATYPE-NUMERIC-DECIMAL
             Function::Floor(argument) => {
-                if !matches!(
-                    argument.info.r#type,
-                    ExpressionType::Float8 | ExpressionType::Int4 | ExpressionType::Int8
-                ) {
+                if !argument.info.r#type.is_limited_precision() {
                     return ControlFlow::Break(());
                 }
             }
@@ -481,6 +482,7 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                         ExpressionType::Array(_) | ExpressionType::Unknown
                     )
                 };
+
                 let is_rectangular = match &**elements {
                     [] => true,
                     [element] => is_scalar(element),
@@ -491,6 +493,7 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                                 .all(|element| is_scalar(element) && !element.is_sql_unknown())
                     }
                 };
+
                 let casts_infallibly = elements
                     .iter()
                     .all(|element| is_infallible_cast(element, element_type));

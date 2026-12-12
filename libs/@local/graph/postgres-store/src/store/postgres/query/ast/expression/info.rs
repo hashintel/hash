@@ -42,7 +42,7 @@ pub enum TextFormat {
 }
 
 impl TextFormat {
-    /// Returns the matching [`TextFormat`] for `value`, or `None` if it has no known format.
+    /// Classifies `value` into a known [`TextFormat`], or `None` if none matches.
     ///
     /// # Example
     ///
@@ -147,7 +147,7 @@ pub enum ExpressionType {
 }
 
 impl ExpressionType {
-    /// Text without a known format.
+    /// Text without a known format or stated collation.
     pub const TEXT: Self = Self::Text {
         format: None,
         collation: None,
@@ -167,21 +167,36 @@ impl ExpressionType {
         }
     }
 
-    /// Returns `true` for `int4` and `int8`.
+    /// Reports whether this type is a [`Self::Row`] or [`Self::Continuation`].
+    #[inline]
+    #[must_use]
+    pub const fn is_row(&self) -> bool {
+        matches!(self, Self::Row(_) | Self::Continuation)
+    }
+
+    /// Reports whether this type is `int4` or `int8`.
     #[inline]
     #[must_use]
     pub const fn is_integer(&self) -> bool {
         matches!(self, Self::Int4 | Self::Int8)
     }
 
-    /// Returns `true` for `int4`, `int8`, `float8` and `numeric`.
+    /// Reports whether this type is a fixed-width number (`int4`, `int8`, or `float8`).
+    #[inline]
+    #[must_use]
+    pub const fn is_limited_precision(&self) -> bool {
+        // TODO: better anme
+        matches!(self, Self::Int4 | Self::Int8 | Self::Float8)
+    }
+
+    /// Reports whether this type is `int4`, `int8`, `float8`, or `numeric`.
     #[inline]
     #[must_use]
     pub const fn is_numeric(&self) -> bool {
         matches!(self, Self::Int4 | Self::Int8 | Self::Float8 | Self::Numeric)
     }
 
-    /// Returns `true` for [`Self::Row`], [`Self::Continuation`], and [`Self::Array`].
+    /// Reports whether this type is [`Self::Row`], [`Self::Continuation`], or [`Self::Array`].
     ///
     /// Comparing two non-null values of these types can still yield `NULL` when their inner fields
     /// or elements contain `NULL`.
@@ -191,29 +206,39 @@ impl ExpressionType {
         matches!(self, Self::Row(_) | Self::Continuation | Self::Array(_))
     }
 
-    /// Returns `false` if this type is or contains [`Self::Unknown`].
+    /// Reports whether this type contains no [`Self::Unknown`].
     #[inline]
     #[must_use]
-    #[expect(
-        clippy::wildcard_enum_match_arm,
-        reason = "every other type has no element or field types"
-    )]
     pub fn is_known(&self) -> bool {
         match self {
             Self::Unknown => false,
             Self::Array(element) => element.is_known(),
             Self::Row(fields) => fields.iter().all(Self::is_known),
-            _ => true,
+            Self::Untyped
+            | Self::Bool
+            | Self::Int4
+            | Self::Int8
+            | Self::Float8
+            | Self::Numeric
+            | Self::Text { .. }
+            | Self::Uuid
+            | Self::TimestampTz
+            | Self::TstzRange
+            | Self::JsonB
+            | Self::JsonPath
+            | Self::Vector { .. }
+            | Self::Bit { .. }
+            | Self::EntityEdgeKind
+            | Self::EdgeDirection
+            | Self::PrincipalType
+            | Self::PolicyEffect
+            | Self::Continuation => true,
         }
     }
 
-    /// Returns the [`Collation`] stated for this type, looking through [`Self::Array`].
+    /// [`Collation`] stated for this type, looking through [`Self::Array`].
     #[inline]
     #[must_use]
-    #[expect(
-        clippy::wildcard_enum_match_arm,
-        reason = "`text` is the only collatable type"
-    )]
     pub const fn collation(&self) -> Option<Collation> {
         let mut element = self;
 
@@ -221,21 +246,37 @@ impl ExpressionType {
             element = inner;
         }
 
-        match *element {
-            Self::Text { collation, .. } => collation,
-            _ => None,
+        match element {
+            &Self::Text { collation, .. } => collation,
+            Self::Unknown
+            | Self::Untyped
+            | Self::Array(_)
+            | Self::Bool
+            | Self::Int4
+            | Self::Int8
+            | Self::Float8
+            | Self::Numeric
+            | Self::Uuid
+            | Self::TimestampTz
+            | Self::TstzRange
+            | Self::JsonB
+            | Self::JsonPath
+            | Self::Vector { .. }
+            | Self::Bit { .. }
+            | Self::EntityEdgeKind
+            | Self::EdgeDirection
+            | Self::PrincipalType
+            | Self::PolicyEffect
+            | Self::Continuation
+            | Self::Row(_) => None,
         }
     }
 
-    /// Returns this type with `collation` stated, looking through [`Self::Array`].
+    /// Attaches `collation` to this type, looking through [`Self::Array`].
     ///
     /// Leaves a type that is not collatable unchanged.
     #[inline]
     #[must_use]
-    #[expect(
-        clippy::wildcard_enum_match_arm,
-        reason = "`text` is the only collatable type"
-    )]
     pub fn with_collation(self, collation: Collation) -> Self {
         match self {
             Self::Array(element) => Self::Array(Box::new(element.with_collation(collation))),
@@ -246,11 +287,30 @@ impl ExpressionType {
                 format,
                 collation: Some(collation),
             },
-            other => other,
+            Self::Unknown
+            | Self::Untyped
+            | Self::Bool
+            | Self::Int4
+            | Self::Int8
+            | Self::Float8
+            | Self::Numeric
+            | Self::Uuid
+            | Self::TimestampTz
+            | Self::TstzRange
+            | Self::JsonB
+            | Self::JsonPath
+            | Self::Vector { .. }
+            | Self::Bit { .. }
+            | Self::EntityEdgeKind
+            | Self::EdgeDirection
+            | Self::PrincipalType
+            | Self::PolicyEffect
+            | Self::Continuation
+            | Self::Row(_) => self,
         }
     }
 
-    /// Returns the least upper bound of `self` and `other`.
+    /// Computes the least upper bound of `self` and `other`.
     ///
     /// Matches the common type Postgres chooses for `CASE` branches or arithmetic operands. Types
     /// form a join-semilattice with [`Self::Unknown`] at the top: formatted text sits below
@@ -313,9 +373,9 @@ impl ExpressionType {
         }
     }
 
-    /// Returns the corresponding [`PostgresType`], discarding any [`TextFormat`].
+    /// Corresponding [`PostgresType`], discarding any [`TextFormat`] or [`Collation`].
     ///
-    /// Returns `None` for [`Self::Unknown`], [`Self::Untyped`], [`Self::Row`], [`Self::Bit`]
+    /// Yields `None` for [`Self::Unknown`], [`Self::Untyped`], [`Self::Row`], [`Self::Bit`]
     /// without a width, and arrays whose element type has no [`PostgresType`].
     #[inline]
     #[must_use]
@@ -344,10 +404,10 @@ impl ExpressionType {
         })
     }
 
-    /// Returns the corresponding [`CatalogType`].
+    /// Corresponding [`CatalogType`].
     ///
-    /// Maps [`Self::Row`] to [`ScalarType::Record`] and discards any [`TextFormat`], vector
-    /// dimensions, bit width, and row field types. Returns `None` for [`Self::Unknown`],
+    /// Maps [`Self::Row`] to [`ScalarType::Record`] and discards any [`TextFormat`], [`Collation`],
+    /// vector dimensions, bit width, and row field types. Yields `None` for [`Self::Unknown`],
     /// [`Self::Untyped`], and arrays of either.
     #[inline]
     #[must_use]
@@ -494,7 +554,7 @@ pub enum ExpressionNullability {
 }
 
 impl ExpressionNullability {
-    /// Returns the nullability of a strict operation (`NULL` if either operand is `NULL`).
+    /// Nullability of a strict operation (`NULL` if either operand is `NULL`).
     #[inline]
     #[must_use]
     pub const fn propagate(self, other: Self) -> Self {
@@ -505,7 +565,7 @@ impl ExpressionNullability {
         }
     }
 
-    /// Returns the nullability of `COALESCE(<self>, <fallback>)`.
+    /// Nullability of `COALESCE(<self>, <fallback>)`.
     #[inline]
     #[must_use]
     pub const fn coalesce(self, fallback: Self) -> Self {
@@ -518,7 +578,7 @@ impl ExpressionNullability {
         }
     }
 
-    /// Returns the least upper bound of `self` and `other`.
+    /// Least upper bound of `self` and `other`.
     ///
     /// Applies to expressions that pick one operand (such as `CASE`) as well as `AND` and `OR`,
     /// where `NULL AND FALSE` is `FALSE` while `NULL AND TRUE` is `NULL`.
@@ -532,7 +592,7 @@ impl ExpressionNullability {
         }
     }
 
-    /// Returns the greatest lower bound of `self` and `other`, or `self` if they conflict.
+    /// Greatest lower bound of `self` and `other`, or `self` if they conflict.
     ///
     /// Combines two nullability facts about the same expression. [`Self::NonNull`] and
     /// [`Self::Null`] have no common lower bound. In that case `self` is kept.

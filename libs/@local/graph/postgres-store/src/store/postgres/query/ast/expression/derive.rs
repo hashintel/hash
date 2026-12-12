@@ -297,12 +297,33 @@ fn function(function: &Function) -> ExpressionInfo {
             argument.info.r#type.clone(),
             ExpressionNullability::Nullable,
         ),
-        // `->` returns `json` rather than `jsonb` for a `json` target.
+
         Function::JsonExtract(target, _) => {
-            let r#type = if target.info.r#type == ExpressionType::JsonB {
-                ExpressionType::JsonB
-            } else {
+            // `->` returns `json` rather than `jsonb` for a `json` target (which we currently don't
+            // support)
+            let r#type = match target.info.r#type {
+                ExpressionType::JsonB => ExpressionType::JsonB,
                 ExpressionType::Unknown
+                | ExpressionType::Untyped
+                | ExpressionType::Array(_)
+                | ExpressionType::Bool
+                | ExpressionType::Int4
+                | ExpressionType::Int8
+                | ExpressionType::Float8
+                | ExpressionType::Numeric
+                | ExpressionType::Text { .. }
+                | ExpressionType::Uuid
+                | ExpressionType::TimestampTz
+                | ExpressionType::TstzRange
+                | ExpressionType::JsonPath
+                | ExpressionType::Vector { .. }
+                | ExpressionType::Bit { .. }
+                | ExpressionType::EntityEdgeKind
+                | ExpressionType::EdgeDirection
+                | ExpressionType::PrincipalType
+                | ExpressionType::PolicyEffect
+                | ExpressionType::Continuation
+                | ExpressionType::Row(_) => ExpressionType::Unknown,
             };
 
             ExpressionInfo::new(r#type, ExpressionNullability::Nullable)
@@ -434,6 +455,7 @@ fn cast(inner: &Expression, target: &PostgresType) -> ExpressionInfo {
         }
         (r#type, _) => r#type,
     };
+
     let r#type = collated(r#type, [inner]);
 
     // casting a `jsonb` value (or an unknown value that might be `jsonb`) to a scalar type turns
@@ -475,8 +497,8 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
         } => case_when(conditions, else_result.as_deref()),
 
         ExpressionKind::Grouped(inner) => inner.info.clone(),
-        ExpressionKind::Collate(inner, collation) => ExpressionInfo::new(
-            inner.info.r#type.clone().with_collation(*collation),
+        &ExpressionKind::Collate(ref inner, collation) => ExpressionInfo::new(
+            inner.info.r#type.clone().with_collation(collation),
             inner.info.nullability,
         ),
         ExpressionKind::Cast(inner, target) => cast(inner, target),

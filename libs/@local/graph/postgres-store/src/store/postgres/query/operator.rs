@@ -113,7 +113,7 @@ impl OperatorName {
     const NAMES: [&str; mem::variant_count::<Self>()] =
         array::from_fn(const |index| Self::ALL[index].as_str());
 
-    /// Returns the SQL operator symbol, using `"= ANY"` for [`Self::In`].
+    /// SQL operator symbol, using `"= ANY"` for [`Self::In`].
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -190,7 +190,7 @@ impl ScalarType {
     const NAMES: [&str; mem::variant_count::<Self>()] =
         array::from_fn(const |index| Self::ALL[index].name());
 
-    /// Returns this type's `pg_type.typname`.
+    /// This type's `pg_type.typname`.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -487,7 +487,7 @@ impl Operator {
         OPERATORS.get(index)
     }
 
-    /// Returns the single result type shared by all overloads of `name`, if every overload agrees.
+    /// Single result type shared by all overloads of `name`, if every overload agrees.
     ///
     /// Returns `None` when the result type depends on the operands, as for [`OperatorName::Add`].
     ///

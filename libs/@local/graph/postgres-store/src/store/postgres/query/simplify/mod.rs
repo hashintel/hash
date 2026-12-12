@@ -520,7 +520,7 @@ impl Simplifier {
     fn simplify_coalesce(primary: Expression, fallback: Expression) -> Expression {
         let (primary, fallback) = (primary.into_ungrouped(), fallback.into_ungrouped());
         let common_type = CommonType::of([&primary, &fallback]);
-        // no cast restores an undetermined common type, so the kept argument must resolve it.
+        // no cast restores an undetermined common type; the kept argument must resolve it.
         let keeps_type = |kept: &Expression, dropped: &Expression| {
             !common_type.is_undetermined() || CommonType::resolves([kept], [dropped])
         };

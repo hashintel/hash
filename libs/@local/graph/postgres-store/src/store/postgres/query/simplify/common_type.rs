@@ -26,7 +26,7 @@ impl CommonType {
         }
     }
 
-    /// Returns an undetermined [`CommonType`].
+    /// Undetermined [`CommonType`] whose concrete SQL type is unknown.
     pub(super) const fn undetermined() -> Self {
         Self(ExpressionType::Unknown)
     }
@@ -36,11 +36,11 @@ impl CommonType {
         !self.0.is_known()
     }
 
-    /// Reports whether `kept` resolve to the same common type without `dropped`.
+    /// Reports whether `kept` still resolves to the same common type without `dropped`.
     ///
     /// Postgres resolves the common type from the types of its inputs alone. An untyped `NULL`
-    /// adopts the type of the others. Any other dropped branch needs a kept branch of its type,
-    /// which for a type that is not known is the same expression.
+    /// adopts the type of the others. Any other dropped branch requires a kept branch of the same
+    /// type (or, for an unknown type, an equal expression).
     pub(super) fn resolves<'branch>(
         kept: impl IntoIterator<Item = &'branch Expression, IntoIter: Clone>,
         dropped: impl IntoIterator<Item = &'branch Expression>,
