@@ -269,7 +269,7 @@ impl Expression {
     /// ($<index>::<type>)
     /// ```
     #[must_use]
-    pub fn typed_parameter(
+    pub fn parameter(
         index: ParameterIndex,
         r#type: PostgresType,
         nullability: ExpressionNullability,
@@ -696,7 +696,7 @@ impl Expression {
         self
     }
 
-    /// Returns the [`Constant`] of a literal, ignoring outer [`ExpressionKind::Grouped`] wrappers.
+    /// Extracts the [`Constant`] of a literal, ignoring outer [`ExpressionKind::Grouped`] wrappers.
     #[must_use]
     pub const fn as_constant(&self) -> Option<&Constant> {
         if let ExpressionKind::Constant(constant) = &self.ungrouped().kind {
@@ -1096,7 +1096,7 @@ mod tests {
             param!($index, PostgresType::Text)
         };
         ($index:expr, $type:expr) => {
-            Expression::typed_parameter(
+            Expression::parameter(
                 ParameterIndex::from_usize(const { NonZero::new($index).unwrap() }),
                 $type,
                 ExpressionNullability::Nullable,

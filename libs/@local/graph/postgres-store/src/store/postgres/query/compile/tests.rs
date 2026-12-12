@@ -3875,7 +3875,7 @@ mod cursor_condition {
     };
 
     fn param(index: usize) -> Expression {
-        Expression::typed_parameter(
+        Expression::parameter(
             ParameterIndex::new(index).expect("should be non-zero"),
             PostgresType::Uuid,
             ExpressionNullability::Nullable,

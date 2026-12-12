@@ -76,7 +76,7 @@ pub trait PostgresRecord: QueryRecord + QueryRecordDecode<Output = Self> {
 
 /// An absolute path inside of a query pointing to an attribute.
 pub trait PostgresQueryPath: Sized {
-    /// Returns a list of [`Relation`]s required to traverse this path.
+    /// Lists the [`Relation`]s required to traverse this path.
     fn relations(&self) -> Vec<Relation>;
 
     /// The [`Column`] where this path ends.
@@ -164,7 +164,6 @@ impl<'s> QueryRecordDecode for EntityQuerySorting<'s> {
     }
 }
 
-/// Returns the Postgres type a cursor `field` encodes to.
 const fn cursor_type(field: &CursorField<'_>) -> PostgresType {
     match field {
         CursorField::Bool(_) => PostgresType::Bool,

@@ -50,6 +50,7 @@ fn resolve_expression<A: Allocator + Clone>(
         PropertyFilterExpression::Parameter { parameter } => Some(match parameter {
             &Parameter::Boolean(bool) => unit.parameters.push(bool, PostgresType::Bool),
             Parameter::Decimal(decimal) => {
+                // quirk of `ToSql` from `Real`, which serializes through `f64`/`f32`.
                 unit.parameters.push(decimal.clone(), PostgresType::Float8)
             }
             Parameter::Text(text) => unit

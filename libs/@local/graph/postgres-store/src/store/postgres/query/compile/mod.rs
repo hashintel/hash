@@ -108,23 +108,22 @@ pub enum StatementShape {
     /// One flat `SELECT` over all joins.
     #[default]
     SinglePass,
-    /// The keys-first split with the planner left free.
+    /// Keys-first split with inlinable CTEs.
     ///
-    /// The CTEs stay inlinable, so the planner may serve the ordering demand from an index
-    /// and abort early. A misestimated filter can still bait it into an ordered scan that
-    /// never fills the limit.
+    /// Keeping the CTEs inlinable lets the planner serve ordering from an index and stop early,
+    /// though a misestimated filter can still bait it into an ordered scan that never fills the
+    /// limit.
     KeysFirst,
-    /// The keys-first split behind a `MATERIALIZED` fence.
+    /// Keys-first split with a `MATERIALIZED` key CTE.
     ///
-    /// The materialization fences the planner: the key query is planned without the outer
-    /// ordering demand, which prevents ordered-pipeline bets built on unreliable row
-    /// estimates. In exchange the whole filtered set is computed, no matter how early an
-    /// index could have stopped.
+    /// Materialization isolates the key query from outer ordering demand, preventing
+    /// ordered-pipeline bets built on unreliable row estimates at the cost of computing the whole
+    /// filtered key set.
     FencedKeysFirst,
 }
 
 impl StatementShape {
-    /// The value the shape is recorded under as `statement.shape`.
+    /// Value recorded under the `statement.shape` tracing attribute.
     const fn as_str(self) -> &'static str {
         match self {
             Self::SinglePass => "single_pass",
@@ -133,7 +132,7 @@ impl StatementShape {
         }
     }
 
-    /// The fence the shape puts on the key query's plan.
+    /// CTE materialization directive for the key query.
     const fn materialization(self) -> Option<Materialization> {
         match self {
             Self::SinglePass | Self::KeysFirst => None,
@@ -142,41 +141,43 @@ impl StatementShape {
     }
 }
 
-/// Why a keys-first [`StatementShape`] degraded to a single-pass statement.
+/// Reason a keys-first [`StatementShape`] fell back to a single-pass statement.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum ShapeFallback {
-    /// Without a limit the planner never bets on an ordered pipeline, so there is nothing to
-    /// fence off.
+    /// Unbounded query without a `LIMIT` has no ordered-pipeline cutoff to isolate.
     Unlimited,
-    /// Without sort keys there is no ordering demand to fence off.
+    /// Query without sort keys has no ordering demand to isolate.
     Unsorted,
-    /// An asterisk select cannot be split into key and hydration columns.
+    /// Asterisk select cannot be split into key and hydration columns.
     AsteriskSelect,
-    /// A subquery expression may reference tables invisibly to the classifier.
+    /// Subquery expression may reference tables invisibly to the classifier.
     OpaqueExpression,
-    /// A fanning-out join inside the key query would eat into `LIMIT n` with duplicates.
+    /// Fanning-out join inside the key query would consume `LIMIT n` with duplicates.
     ToManyKeyJoin,
-    /// A right or full outer join generates rows its left side never had, which neither side of
-    /// the split can carry: in the key query they hold `NULL` keys that no hydration join
-    /// matches, and in the hydration statement they are rows the page never selected.
+    /// Right or full outer join generates rows absent from its left side.
+    ///
+    /// Neither side of the split can carry those rows: in the key query they produce `NULL` keys
+    /// that no hydration join matches, and in the hydration statement they are rows the page never
+    /// selected.
     GeneratingJoin,
-    /// The statement reads nothing from the key query, leaving the CTE without columns.
+    /// Statement reads no columns from the key query, leaving the CTE empty.
     NoKeyColumns,
-    /// A carried CTE already uses one of the names the split reserves for its own CTEs.
+    /// Existing CTE already uses a name reserved by the split.
     CteNameCollision,
-    /// Two key columns claim the same output name, which leaves every reference to it
-    /// ambiguous. Prefixing a shared column name with its table can land on a name another
-    /// column already carries unprefixed.
+    /// Two key columns claim the same output name.
+    ///
+    /// Prefixing a shared column name with its table can collide with another column that already
+    /// uses that name unprefixed.
     KeyColumnNameCollision,
 }
 
 impl ShapeFallback {
-    /// Logs the degradation, warning for the reasons that lose a shape the caller opted into.
+    /// Logs the fallback, warning when it drops a shape the caller opted into.
     fn log(self) {
         match self {
-            // Unpaged statements have nothing to split, and fanning-out joins are structural
-            // for whole query families (link queries filter through one on every request) —
-            // neither is an anomaly worth a warning.
+            // unpaged statements have nothing to split, and fanning-out joins are structural for
+            // whole query families (link queries filter through one on every request); neither is
+            // worth a warning.
             Self::Unlimited | Self::Unsorted | Self::ToManyKeyJoin => {
                 tracing::debug!(fallback = ?self, "compiling a single-pass statement");
             }
@@ -192,9 +193,10 @@ impl ShapeFallback {
     }
 }
 
-/// A join collected during compilation. The `FROM` tree is assembled from these records in
-/// [`SelectCompiler::compile`], so the compiler can reuse joins and allocate fresh alias
-/// numbers without reading a statement tree back.
+/// Join collected during compilation.
+///
+/// [`SelectCompiler::compile`] assembles the `FROM` tree from these records, allowing join reuse
+/// and alias allocation without re-parsing the statement tree.
 struct CompiledJoin {
     table: Table,
     alias: Alias,
@@ -202,14 +204,13 @@ struct CompiledJoin {
     conditions: Vec<Expression>,
     /// Whether any relation using this join can fan out the driving rows.
     ///
-    /// Unlike [`CompilerArtifacts::has_to_many_join`], which is tracked per relation, this
-    /// marks the individual joins so they can be classified separately.
+    /// Unlike [`CompilerArtifacts::has_to_many_join`], which is tracked per relation, this marks
+    /// individual joins for separate classification.
     to_many: bool,
 }
 
 impl CompiledJoin {
-    /// The `FROM` item this join scans, aliased as [`table`](Self::table) at
-    /// [`alias`](Self::alias).
+    /// The `FROM` item scanned by this join, aliased as [`Self::table`] at [`Self::alias`].
     fn source_item(&self) -> FromItem<'static> {
         FromItem::table(self.table)
             .alias(self.table.aliased_name(self.alias))
@@ -642,7 +643,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             )
                             .aliased(alias),
                         ),
-                        Expression::typed_parameter(
+                        Expression::parameter(
                             transaction_time_index,
                             PostgresType::TimestampTz,
                             ExpressionNullability::Nullable,
@@ -657,7 +658,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             )
                             .aliased(alias),
                         ),
-                        Expression::typed_parameter(
+                        Expression::parameter(
                             transaction_time_index,
                             PostgresType::TstzRange,
                             ExpressionNullability::Nullable,
@@ -696,7 +697,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             ))
                             .aliased(alias),
                         ),
-                        Expression::typed_parameter(
+                        Expression::parameter(
                             pinned_time_index,
                             PostgresType::TimestampTz,
                             ExpressionNullability::Nullable,
@@ -709,7 +710,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             ))
                             .aliased(alias),
                         ),
-                        Expression::typed_parameter(
+                        Expression::parameter(
                             variable_time_index,
                             PostgresType::TstzRange,
                             ExpressionNullability::Nullable,
@@ -1509,7 +1510,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 Expression::from(Function::JsonPathQueryFirst(
                     Box::new(column_expression),
                     Box::new(Expression::new(ExpressionKind::Cast(
-                        Box::new(Expression::typed_parameter(
+                        Box::new(Expression::parameter(
                             index,
                             PostgresType::Text,
                             ExpressionNullability::Nullable,
@@ -1544,7 +1545,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             Expression::from(Function::JsonTypeof(Box::new(
                                 SCALAR_PROPERTY.column(&ScalarProperty::Value),
                             )))
-                            .r#in(Expression::typed_parameter(
+                            .r#in(Expression::parameter(
                                 index,
                                 PostgresType::Array(Box::new(PostgresType::Text)),
                                 ExpressionNullability::Nullable,
@@ -1603,14 +1604,13 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             .parameters
             .push(SqlParameter::Borrowed(parameter));
 
-        Expression::typed_parameter(index, r#type, ExpressionNullability::Nullable)
+        Expression::parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
-    /// Binds one owned value, typically a whole array, as a single statement parameter declared
-    /// as `type`.
+    /// Binds one owned value (such as a compiled array) as a parameter declared as `type`.
     ///
-    /// The borrowed twin is [`Self::add_parameter`]. The owned form exists for values built
-    /// during compilation itself, which have no caller-owned home to borrow from.
+    /// Borrowed counterpart: [`Self::add_parameter`]. Used for values synthesized during
+    /// compilation that have no caller-owned storage to borrow from.
     pub fn add_owned_parameter(
         &mut self,
         parameter: Box<dyn ToSql + Sync + Send>,
@@ -1624,7 +1624,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             .parameters
             .push(SqlParameter::Owned(parameter));
 
-        Expression::typed_parameter(index, r#type, ExpressionNullability::Nullable)
+        Expression::parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
     /// Binds `parameter` and declares it as the Postgres type its value encodes to.
@@ -1684,7 +1684,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
         };
 
         (
-            Expression::typed_parameter(index, r#type, ExpressionNullability::Nullable),
+            Expression::parameter(index, r#type, ExpressionNullability::Nullable),
             parameter_type,
         )
     }
@@ -1822,7 +1822,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
         };
 
         (
-            Expression::typed_parameter(
+            Expression::parameter(
                 index,
                 PostgresType::Array(Box::new(PostgresType::Uuid)),
                 ExpressionNullability::Nullable,
@@ -2052,7 +2052,7 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
         );
     }
 
-    /// Returns the `text[]` of protected property keys to remove, if masking is configured.
+    /// The `text[]` of protected property keys to remove, if masking is configured.
     fn property_keys_to_remove(&mut self) -> Option<Expression> {
         // Build masking expression lazily on first use
         if self.property_keys_to_remove.is_none()
@@ -2166,7 +2166,7 @@ mod collector_tests {
 
     fn subquery() -> SelectStatement {
         SimpleSelect::builder()
-            .selects(vec![SelectExpression::new(Expression::typed_parameter(
+            .selects(vec![SelectExpression::new(Expression::parameter(
                 ParameterIndex::MIN,
                 PostgresType::Text,
                 ExpressionNullability::Nullable,

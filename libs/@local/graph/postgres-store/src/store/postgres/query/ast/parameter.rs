@@ -46,7 +46,7 @@ impl ParameterIndex {
         Self(index)
     }
 
-    /// Returns the 1-based index as a [`NonZero<usize>`].
+    /// The 1-based index as a [`NonZero<usize>`].
     #[inline]
     #[must_use]
     pub const fn get(self) -> NonZero<usize> {
@@ -132,14 +132,14 @@ impl ParameterIndex {
         *self = self.minus(amount);
     }
 
-    /// Returns the next parameter index in sequence, or `None` if already at [`Self::MAX`].
+    /// Next parameter index in sequence, or `None` if already at [`Self::MAX`].
     #[inline]
     #[must_use]
     pub const fn next(self) -> Option<Self> {
         self.checked_add(1)
     }
 
-    /// Returns the previous parameter index in sequence, or `None` if already at [`Self::MIN`].
+    /// Previous parameter index in sequence, or `None` if already at [`Self::MIN`].
     #[inline]
     #[must_use]
     pub const fn prev(self) -> Option<Self> {
@@ -205,8 +205,9 @@ impl TryFrom<usize> for ParameterIndex {
 
 /// Query parameter declared with its type (`($<index>::<type>)`).
 ///
-/// Postgres takes the type of a parameter from its first reference in the statement. Printing the
-/// cast with every reference declares that type, so the parameter never depends on its context.
+/// Postgres infers a parameter's type from its first occurrence in a statement. Printing the cast
+/// on every occurrence declares that type explicitly and keeps the parameter independent of
+/// surrounding context.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Parameter {
     pub index: ParameterIndex,

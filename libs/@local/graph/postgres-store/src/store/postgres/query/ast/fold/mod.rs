@@ -114,7 +114,7 @@ where
 ///     expression.try_fold(&mut ShiftParameters { offset })
 /// }
 ///
-/// let parameter = Expression::typed_parameter(
+/// let parameter = Expression::parameter(
 ///     ParameterIndex::MIN,
 ///     PostgresType::Int4,
 ///     ExpressionNullability::NonNull,

@@ -54,7 +54,7 @@ macro_rules! try_ok {
 ///
 /// let subquery = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(Expression::typed_parameter(
+///         .selects(vec![SelectExpression::new(Expression::parameter(
 ///             ParameterIndex::MIN,
 ///             PostgresType::Uuid,
 ///             ExpressionNullability::NonNull,

@@ -34,6 +34,7 @@ pub enum FunctionKind {
     SetReturning,
 }
 
+/// Built-in or extension SQL function call.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Function {
     Min(Box<Expression>),
@@ -44,7 +45,7 @@ pub enum Function {
     /// Extracts a JSON field or array element, keeping the `jsonb` type.
     ///
     /// Transpiles to `<expr>->'field'` or `<expr>->index`. The text-returning counterpart is
-    /// [`JsonExtractAsText`](Self::JsonExtractAsText).
+    /// [`Self::JsonExtractAsText`].
     JsonExtract(Box<Expression>, PathToken<'static>),
     JsonExtractPath(Vec<Expression>),
     /// Replaces a JSON value at a `text[]` path, creating the final entry if absent.
@@ -78,9 +79,8 @@ pub enum Function {
     },
     /// Converts any SQL value to jsonb.
     ///
-    /// Transpiles to `to_jsonb(<expr>)` in PostgreSQL. Passes through jsonb
-    /// values unchanged; wraps text, uuid, integer, boolean, etc. as jsonb
-    /// scalars.
+    /// Transpiles to `to_jsonb(<expr>)` in PostgreSQL. Passes `jsonb` values through unchanged and
+    /// wraps `text`, `uuid`, integer, `boolean`, and other scalars as `jsonb` scalars.
     ToJson(Box<Expression>),
     /// Returns the first non-NULL argument.
     ///
@@ -127,9 +127,8 @@ pub enum Function {
     },
     /// Aggregates key-value pairs into one `jsonb` object.
     ///
-    /// Transpiles to `jsonb_object_agg(<key>, <value>)`. Aggregating zero rows reads SQL
-    /// `NULL`, so restricting the aggregated set is the surrounding statement's WHERE clause's
-    /// job.
+    /// Transpiles to `jsonb_object_agg(<key>, <value>)`. Aggregating zero rows returns SQL `NULL`.
+    /// Restrict the input rows in the enclosing `WHERE` clause when needed.
     JsonObjectAgg {
         key: Box<Expression>,
         value: Box<Expression>,
@@ -222,7 +221,7 @@ pub enum Function {
 }
 
 impl Function {
-    /// Returns the kind of the function.
+    /// Postgres [`FunctionKind`] classifying this call's input scope and cardinality.
     #[must_use]
     pub const fn kind(&self) -> FunctionKind {
         match self {
@@ -281,7 +280,7 @@ impl Function {
         }
     }
 
-    /// Returns this function's Postgres [`Volatility`] category.
+    /// Postgres [`Volatility`] category for this call.
     ///
     /// Matches `pg_proc.provolatile` for built-in functions.
     #[must_use]
@@ -706,7 +705,7 @@ mod tests {
             param!($index, PostgresType::Text)
         };
         ($index:expr, $type:expr) => {
-            Expression::typed_parameter(
+            Expression::parameter(
                 ParameterIndex::from_usize(const { NonZero::new($index).unwrap() }),
                 $type,
                 ExpressionNullability::Nullable,

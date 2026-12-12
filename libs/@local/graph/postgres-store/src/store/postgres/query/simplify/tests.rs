@@ -39,7 +39,7 @@ fn typed_parameter(
     r#type: PostgresType,
     nullability: ExpressionNullability,
 ) -> Expression {
-    Expression::typed_parameter(parameter_index(index), r#type, nullability)
+    Expression::parameter(parameter_index(index), r#type, nullability)
 }
 
 fn non_null_bool(index: usize) -> Expression {

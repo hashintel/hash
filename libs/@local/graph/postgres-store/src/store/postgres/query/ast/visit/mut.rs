@@ -54,7 +54,7 @@ macro_rules! try_ok {
 /// }
 ///
 /// let parameter = |index| {
-///     Expression::typed_parameter(
+///     Expression::parameter(
 ///         ParameterIndex::new(index).expect("non-zero"),
 ///         PostgresType::Uuid,
 ///         ExpressionNullability::NonNull,

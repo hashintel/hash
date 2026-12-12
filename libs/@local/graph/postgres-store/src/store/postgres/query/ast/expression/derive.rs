@@ -1145,8 +1145,8 @@ mod tests {
     }
 
     #[test]
-    fn typed_parameter_cast() {
-        let mut parameter = Expression::typed_parameter(
+    fn parameter_cast() {
+        let mut parameter = Expression::parameter(
             ParameterIndex::MIN,
             PostgresType::Bool,
             ExpressionNullability::NonNull,

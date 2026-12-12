@@ -1,11 +1,12 @@
 //! Grafts actor-specific authorization onto compiled queries at runtime.
 //!
-//! The compilation pipeline produces actor-agnostic queries. This module patches
-//! them with two kinds of runtime conditions:
+//! The compilation pipeline produces actor-agnostic queries. This module patches them with runtime
+//! conditions:
 //!
-//! - **Policy** ([`policy`]): permit/forbid admission conditions added to WHERE
-//! - **Protection** ([`protection`]): property masking applied inside the `entity_editions` LATERAL
-//!   subquery
+//! - **Policy** ([`policy`]): permit and forbid admission conditions added to `WHERE`.
+//! - **Protection** ([`protection`]): property masking applied inside the `entity_editions`
+//!   `LATERAL` subquery.
+
 use alloc::borrow::Cow;
 use core::{alloc::Allocator, mem};
 
@@ -90,7 +91,7 @@ fn find_from_by_name<'from, 'id>(
     }
 }
 
-/// Removes `keys` from the per-property metadata, which lives under `value`.
+/// Removes `keys` from the per-property metadata stored under `value`.
 ///
 /// ```sql
 /// jsonb_set(<metadata>, $path, COALESCE(<metadata>->'value', jsonb_build_object()) - <keys>)

@@ -170,7 +170,7 @@ pub(crate) fn first_label(cache: Aliased<EntityEditionCache>) -> Expression {
         .array_element(nz!(1))
 }
 
-/// Returns the `uuid[]` type a bound identity array is declared as.
+/// The `uuid[]` [`PostgresType`] for bound identity arrays.
 pub(crate) fn uuid_array() -> PostgresType {
     PostgresType::Array(Box::new(PostgresType::Uuid))
 }
@@ -246,7 +246,7 @@ impl DatabaseColumn<'_> for Mapping {
 /// # SQL
 ///
 /// ```sql
-/// unnest(<types>::uuid[]) WITH ORDINALITY AS mapping(ontology_id, ordinality)
+/// unnest(<types>) WITH ORDINALITY AS mapping(ontology_id, ordinality)
 /// ```
 pub(crate) fn type_mapping(types: Expression) -> FromItem<'static> {
     FromItem::function(Function::Unnest(vec![types]))

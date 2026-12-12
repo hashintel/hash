@@ -1,15 +1,13 @@
 //! Peephole rewrites over compiled filters.
 //!
-//! A peephole here is a filter shape whose direct compilation would be wrong or wasteful: an
-//! equality on an array-backed column would compare arrays where the filter means containment, a
-//! `version = "latest"` equality would bind the text `"latest"` against an int8 column, and a
-//! disjunction of identity tuples plans as one index-scan branch per tuple. [`PeepholeOptimizer`]
-//! recognizes those shapes and compiles the rewrite, and every other filter compiles as written.
+//! Certain filter shapes compile poorly or with wrong semantics if lowered directly: equality on an
+//! array-backed column means containment rather than whole-array equality, `version = "latest"`
+//! compares against a text sentinel instead of an `int8` version, and a disjunction of identity
+//! tuples plans as one index-scan branch per tuple. [`PeepholeOptimizer`] recognizes these shapes
+//! and compiles specialized rewrites. Every other filter compiles directly.
 //!
-//! [`PeepholeOptimizer::recognize`] yields at most one [`Peephole`] per filter, so no filter is
-//! rewritten twice, and a filter classified as a plain equality is one no rewrite claims.
-
-mod tuple;
+//! [`PeepholeOptimizer::recognize`] yields at most one [`Peephole`] per filter, preventing double
+//! rewrites and leaving plain equalities untouched.
 
 use error_stack::Report;
 use hash_graph_store::filter::{
@@ -25,6 +23,8 @@ use crate::store::postgres::query::{
     postgres_type::PostgresType,
     table::{DatabaseColumn as _, FilterColumn as _, OntologyIds},
 };
+
+mod tuple;
 
 /// Orientation-normalizes an equality's operands into its path and its parameter.
 ///
@@ -57,11 +57,10 @@ const fn equality_halves<'params, 'filter, R: QueryRecord>(
 
 /// Flattens a group's children through redundant connective boundaries.
 ///
-/// A child sharing the group's connective contributes its own children in its place, and a group
-/// of the opposite connective holding exactly one member contributes that member (`All([x])`,
-/// `Any([x])` and `x` decide alike). Both expansions shrink the tree, so the walk reaches their
-/// fixed point in one pass. An empty group keeps its identity (`All([])` holds, `Any([])`
-/// refuses) and stays a child.
+/// A child sharing the group's connective contributes its own children in its place, and a
+/// singleton group of the opposite connective contributes its sole member (`All([x])`, `Any([x])`,
+/// and `x` are equivalent). Both expansions shrink the tree and reach a fixed point in one pass. An
+/// empty group keeps its identity (`All([])` holds, `Any([])` fails) and stays a child.
 fn flattened_children<'params, 'filter, R: QueryRecord>(
     group: FilterGroup,
     children: &'params [Filter<'filter, R>],
@@ -88,30 +87,32 @@ fn flattened_children<'params, 'filter, R: QueryRecord>(
 
 /// One rewritable filter shape, decomposed into the operands its rewrite uses.
 enum Peephole<'params, 'filter, R: QueryRecord> {
-    /// An equality or inequality pinning the ontology `version` column to the text `"latest"`,
-    /// compiled as a comparison against the partition-wide maximum version.
+    /// Equality or inequality pinning the ontology `version` column to `"latest"`.
+    ///
+    /// Compiled as a comparison against the partition-wide maximum version.
     LatestOntologyVersion {
         path: &'params R::QueryPath<'filter>,
         operator: EqualityOperator,
     },
-    /// An equality or membership over a materialized text-array column, compiled as an array
-    /// predicate, because a direct comparison would compare whole arrays where the filter means
-    /// containment.
+    /// Equality or membership over a materialized text-array column.
+    ///
+    /// Compiled as an array containment or overlap predicate instead of whole-array equality.
     ArrayContainment {
         path: &'params R::QueryPath<'filter>,
         parameter: &'params Parameter<'filter>,
         operator: EqualityOperator,
     },
-    /// An `All` group where every child pins a plain scalar column to a parameter: a candidate
-    /// for row-membership bundling when its `Any`-group siblings share the column set.
+    /// `All` group where every child pins a plain scalar column to a parameter.
+    ///
+    /// Candidate for row-membership bundling when sibling members of an `Any` group share the same
+    /// column set.
     ColumnTuple(Vec<(&'params R::QueryPath<'filter>, &'params Parameter<'filter>)>),
 }
 
-/// The peephole pass over one compiler.
+/// Peephole rewrite pass over one [`SelectCompiler`].
 ///
-/// A rewrite resolves joins and binds parameters through the compiler it borrows, so a rewritten
-/// filter leaves the same artifacts behind as a plain one, and a filter no rewrite claims
-/// compiles as written.
+/// Rewrites resolve joins and bind parameters through the borrowed compiler, leaving the same
+/// compiler artifacts as plain lowering while letting unclaimed filters compile directly.
 pub(super) struct PeepholeOptimizer<'compiler, 'params, 'query: 'params, R: QueryRecord> {
     compiler: &'compiler mut SelectCompiler<'params, 'query, R>,
 }
@@ -217,16 +218,13 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
         None
     }
 
-    /// Decomposes an equality filter pinning a plain scalar column to a parameter: the unit
-    /// [`Peephole::ColumnTuple`] builds on.
+    /// Decomposes a plain scalar column equality for [`Peephole::ColumnTuple`].
     ///
-    /// `None` when [`recognize`](Self::recognize) claims the filter (a rewritten filter must
-    /// never be rebuilt as the direct equality whose meaning the rewrite exists to change), when
-    /// the path reaches into a JSON document rather than a whole column, when the column is
-    /// array-backed (an equality there means containment and belongs to the array predicates),
-    /// and when the column carries a column hook (the tuple forms build their column references
-    /// directly, which would silently skip the hook's rewrite). A refused group compiles
-    /// through [`SelectCompiler::compile_filter`], which handles all four.
+    /// Returns `None` when [`Self::recognize`] claims the filter (preventing a rewritten filter
+    /// from being rebuilt as a direct equality), when the path reaches into a JSON document rather
+    /// than a whole column, when the column is array-backed, or when the column carries a column
+    /// hook. A refused group compiles through [`SelectCompiler::compile_filter`], which handles all
+    /// four cases.
     fn plain_column_equality<'filter: 'query>(
         &self,
         filter: &'params Filter<'filter, R>,
@@ -252,11 +250,11 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
         .then_some((path, parameter))
     }
 
-    /// Rewrites a filter whose shape stands alone, or returns `None` for the plain compile.
+    /// Rewrites a standalone filter shape, or returns `None` for plain compilation.
     ///
     /// [`Peephole::ColumnTuple`] returns `None` here: a lone tuple gains nothing over its own
-    /// conjunction, and tuples fuse only among the siblings of an `Any` group, in
-    /// [`compile_group`](Self::compile_group).
+    /// conjunction, and tuples fuse only among siblings of an `Any` group in
+    /// [`Self::compile_group`].
     pub(super) fn try_filter<'filter: 'query>(
         &mut self,
         filter: &'params Filter<'filter, R>,
@@ -276,22 +274,22 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
                 let alias = self.compiler.add_join_statements(path);
                 let column = path.terminating_column().0.aliased(alias);
 
-                // A lone filter has a single parameter, so the group connective is irrelevant.
+                // a lone filter has one parameter; the group connective is irrelevant.
                 Some(self.array_predicate(column, &[parameter], operator, FilterGroup::All))
             }
             Peephole::ColumnTuple(_) => None,
         }
     }
 
-    /// Compiles the filters of an `All`/`Any` group, fusing siblings that share a backing
-    /// shape into one predicate: equality filters backed by the same materialized array
-    /// column collapse into a single array predicate, and, in an `Any` group only,
-    /// column-equality `All` tuples over one aliased table collapse into a single
-    /// row-membership predicate over unnested arrays.
+    /// Compiles an `All`/`Any` filter group, fusing compatible siblings into one predicate.
     ///
-    /// Bundles are keyed on the *aliased* column or column set: paths terminating in the
-    /// same column through different join chains (e.g. an entity's own types vs. a linked
-    /// entity's types) resolve to different aliases and stay separate predicates.
+    /// Equality filters backed by the same materialized array column collapse into a single array
+    /// predicate. In an `Any` group, column-equality `All` tuples over one aliased table collapse
+    /// into a single row-membership predicate over unnested arrays.
+    ///
+    /// Bundles are keyed on the *aliased* column or column set: paths terminating in the same
+    /// column through different join chains (such as an entity's own types vs. a linked entity's
+    /// types) resolve to different aliases and stay separate predicates.
     pub(super) fn compile_group<'filter: 'query>(
         &mut self,
         filters: &'params [Filter<'filter, R>],
@@ -361,8 +359,7 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
         Ok(expressions)
     }
 
-    /// Compiles equality filters backed by one materialized array column into a single
-    /// array predicate.
+    /// Compiles equality filters on one materialized array column into a single array predicate.
     fn array_predicate<'filter: 'query>(
         &mut self,
         column: ColumnReference<'static>,
@@ -382,7 +379,7 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
             element_type: PostgresType::Text,
         });
 
-        // For a single value `@>` and `&&` coincide, so the group connective is irrelevant.
+        // for a single value `@>` and `&&` coincide; the group connective is irrelevant.
         if parameters.len() == 1 {
             let contains = Expression::contains(column_reference, array);
 
@@ -406,7 +403,7 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
         (func)(column_reference, array)
     }
 
-    /// Compiles the `path` to a condition, which is searching for the latest version.
+    /// Compiles `path` into a condition matching the latest ontology version.
     // Warning: This adds a CTE to the statement, which shadows the `ontology_ids` table.
     //          The CTE list is a plain push: two `version == "latest"` filters in one
     //          statement emit this CTE twice under one name, and Postgres rejects the

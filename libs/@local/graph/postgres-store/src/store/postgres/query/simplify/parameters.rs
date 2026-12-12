@@ -90,7 +90,7 @@ impl VisitorMut for RenumberParameters<'_> {
 /// };
 ///
 /// let parameter = |index| {
-///     Expression::typed_parameter(
+///     Expression::parameter(
 ///         ParameterIndex::new(index).expect("non-zero"),
 ///         PostgresType::Int4,
 ///         ExpressionNullability::NonNull,
