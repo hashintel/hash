@@ -133,6 +133,30 @@ describe("rewriteCodeReferences", () => {
     expect(rewrite(code)).toBe(code);
   });
 
+  it("renames a local once where the function around its own takes it too", () => {
+    expect(
+      rewriteCodeReferences(
+        "return ({ Queue }) => ({ Queue }) => Queue.length;",
+        { places },
+      ),
+    ).toEqual({
+      code: "return ({ Backlog }) => ({ Backlog }) => Backlog.length;",
+      count: 3,
+      read: true,
+    });
+  });
+
+  it("finds the pattern a closing brace ends among braces that close nothing", () => {
+    expect(rewrite("} } const { rate } = parameters; return rate;")).toBe(
+      "} } const { arrival_rate: rate } = parameters; return rate;",
+    );
+    expect(
+      rewrite("const { rate } = parameters; } = parameters; return rate;"),
+    ).toBe(
+      "const { arrival_rate: rate } = parameters; } = parameters; return rate;",
+    );
+  });
+
   it("renames the keys of a pattern that takes names off input or parameters", () => {
     expect(
       rewrite("const { Queue, Served } = input; return Queue.count;"),
@@ -294,10 +318,95 @@ describe("rewriteCodeReferences in JSX", () => {
     expect(rewriteJsx(code)).toEqual({ code, count: 0, read: false });
   });
 
+  it("reads elements 200 deep inside one another, and leaves deeper code as it is", () => {
+    const nested = (depth: number) =>
+      `return ${"<g>".repeat(depth)}{input.Queue.count}${"</g>".repeat(depth)};`;
+
+    expect(rewriteJsx(nested(200))).toEqual({
+      code: nested(200).replace("Queue", "Backlog"),
+      count: 1,
+      read: true,
+    });
+    for (const depth of [201, 20_000]) {
+      const code = nested(depth);
+      expect(rewriteJsx(code)).toEqual({ code, count: 0, read: false });
+    }
+    // An element in the expression of another, which nests as deep.
+    const inExpressions = `return ${"<g>{".repeat(20_000)}input.Queue${"}</g>".repeat(20_000)};`;
+    expect(rewriteJsx(inExpressions).read).toBe(false);
+  });
+
   it("reads no element in code that is not JSX", () => {
     // A type argument after an operator, which a kernel may hold.
     expect(
       rewrite("const first = <Token>input.Queue[0]; return first.waitTime;"),
     ).toBe("const first = <Token>input.Backlog[0]; return first.wait_time;");
   });
+});
+
+describe("rewriteCodeReferences on long code", () => {
+  /** Far above what each takes, and far below what reading the code once per bracket took. */
+  const timeLimit = 5_000;
+  const repeats = 20_000;
+  const renames = { places: new Map([["x", "y"]]) };
+
+  it(
+    "finds no pattern in closing braces that close nothing",
+    () => {
+      const code = "} = input ".repeat(repeats);
+
+      expect(rewriteCodeReferences(code, renames)).toEqual({
+        code,
+        count: 0,
+        read: true,
+      });
+    },
+    timeLimit,
+  );
+
+  it(
+    "finds the end of each function in a chain of them",
+    () => {
+      const code = `${"(a) => ".repeat(repeats)}input.x`;
+
+      expect(rewriteCodeReferences(code, renames)).toEqual({
+        code: `${"(a) => ".repeat(repeats)}input.y`,
+        count: 1,
+        read: true,
+      });
+    },
+    timeLimit,
+  );
+
+  it(
+    "reads the parameters of functions that stand in the parameters of others",
+    () => {
+      const functions = `${"(a = ".repeat(repeats)}0${") => 0".repeat(repeats)}`;
+      const patterns = `${"({ a = ".repeat(repeats)}0${" }) => 0".repeat(repeats)}`;
+
+      for (const code of [functions, patterns]) {
+        expect(rewriteCodeReferences(`${code}; input.x`, renames)).toEqual({
+          code: `${code}; input.y`,
+          count: 1,
+          read: true,
+        });
+      }
+    },
+    timeLimit,
+  );
+
+  it(
+    "renames a local once, however many functions around it take it",
+    () => {
+      const reads = "x, ".repeat(repeats);
+      const code = `${"({ x }) => ".repeat(repeats)}[${reads}x]`;
+
+      expect(rewriteCodeReferences(code, renames)).toEqual({
+        code: `${"({ y }) => ".repeat(repeats)}[${"y, ".repeat(repeats)}y]`,
+        count: 2 * repeats + 1,
+        read: true,
+      });
+    },
+    timeLimit,
+  );
 });
