@@ -26,6 +26,7 @@ import {
   sdcpnInitialDataSchema,
 } from "@hashintel/brunch-agent";
 
+import { brunchEnv } from "../../env.ts";
 import {
   selectChatModelSpecifier,
   selectChatThinking,
@@ -41,10 +42,13 @@ import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
+import { useCommitCheck } from "./commit-check.ts";
 import { useGuidance } from "./guidance.ts";
 
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
+
+const commitCheckEnabled = process.env[brunchEnv.commitCheck] !== "false";
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -144,6 +148,7 @@ export function PetrinautAgent({ id }: AgentProps) {
   if (initialData)
     useTool(createQueryBasisTool({ browser: initialData, history }));
   useTool(ping);
+  if (commitCheckEnabled) useCommitCheck(history);
 
   return system;
 }
