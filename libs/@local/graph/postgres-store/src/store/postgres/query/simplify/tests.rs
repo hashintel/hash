@@ -849,7 +849,7 @@ fn error_free_subqueries() {
     let column_aggregate = aggregate(Function::Count(Some(Box::new(column()))));
     assert!(is_total(&column_aggregate) && !is_removable(&column_aggregate));
 
-    // `TABLESAMPLE` can raise, and selects the same rows for every scan only with `REPEATABLE`.
+    // `TABLESAMPLE` selects the same rows for every scan only with `REPEATABLE`.
     let sample = |repeatable_seed: Option<i64>| {
         exists(
             select_one()
@@ -857,8 +857,8 @@ fn error_free_subqueries() {
                     FromItem::table(Table::OntologyIds)
                         .tablesample(TableSample {
                             method: SamplingMethod::Bernoulli {
-                                percentage: SamplePercentage::try_from(150.0)
-                                    .expect("should be finite"),
+                                percentage: SamplePercentage::try_from(50.0)
+                                    .expect("should be in range"),
                             },
                             repeatable_seed,
                         })
@@ -867,8 +867,8 @@ fn error_free_subqueries() {
                 .build(),
         )
     };
-    assert!(!is_total(&sample(None)) && !is_deterministic(&sample(None)));
-    assert!(!is_total(&sample(Some(7))) && is_deterministic(&sample(Some(7))));
+    assert!(is_removable(&sample(None)) && !is_deterministic(&sample(None)));
+    assert!(is_removable(&sample(Some(7))) && is_deterministic(&sample(Some(7))));
 }
 
 #[test]

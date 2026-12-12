@@ -40,7 +40,7 @@ pub use self::{
         ExpressionNullability, ExpressionType, Fold, FromItem, FromItemFunctionBuilder,
         FromItemJoinBuilder, FromItemSubqueryBuilder, FromItemTableBuilder, Function, FunctionKind,
         GroupByClause, GroupingElement, Identifier, JoinType, Materialization, NonEmptyVec,
-        NonFinitePercentage, NullsOrder, OnConflict, OrderByClause, ParameterIndex,
+        NullsOrder, OnConflict, OrderByClause, ParameterIndex, PercentageOutOfRange,
         SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectList,
         SelectQuantifier, SelectStatement, SetOperator, SetQuantifier, SimpleSelect, SortBy,
         SortDirection, Statement, TableName, TableReference, TableSample, TextFormat, TextLiteral,
