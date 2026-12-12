@@ -378,6 +378,49 @@ describe("normalizeEntityNames", () => {
     expect(sdcpn.places[0]).not.toHaveProperty("title");
   });
 
+  it("drops a title that is no text, and reports no name change for it", () => {
+    const document = net({
+      places: [
+        place("place-queue", "Queue", { title: { text: "Queue" } as never }),
+        place("place-served", "Served", { title: "Served customers" }),
+      ],
+      transitions: [
+        transition("transition-serve", "Serve", { title: 7 as never }),
+      ],
+      components: [
+        component("component-desk", "Desk", { title: ["Desk"] as never }),
+      ],
+    });
+
+    const { sdcpn, nameChanges } = normalizeEntityNames(document);
+
+    expect(sdcpn.places[0]).toEqual(place("place-queue", "Queue"));
+    expect(sdcpn.places[1]).toBe(document.places[1]);
+    expect(sdcpn.transitions[0]).not.toHaveProperty("title");
+    expect(sdcpn.components![0]).not.toHaveProperty("title");
+    expect(nameChanges).toBeNull();
+    // The document it was given keeps what it came with.
+    expect(document.places[0]!.title).toEqual({ text: "Queue" });
+  });
+
+  it("gives an entity whose title is no text its former name as the title", () => {
+    const { sdcpn, nameChanges } = normalizeEntityNames(
+      net({
+        places: [
+          place("place-queue", "waiting line", { title: 7 as never }),
+          place("place-served", "Served", { title: null as never }),
+        ],
+      }),
+    );
+
+    expect(sdcpn.places[0]).toMatchObject({
+      name: "WaitingLine",
+      title: "waiting line",
+    });
+    expect(sdcpn.places[1]).not.toHaveProperty("title");
+    expect(nameChanges?.renamed.map(({ id }) => id)).toEqual(["place-queue"]);
+  });
+
   it("leaves the document it was given as it is, and its result open to edits", () => {
     const document = olderNet();
     const before = JSON.stringify(document);

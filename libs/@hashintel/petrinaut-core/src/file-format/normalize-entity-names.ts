@@ -129,6 +129,17 @@ const namespacesOf = (sdcpn: SDCPN): Namespace[] => [
 const textOf = (name: unknown): string =>
   typeof name === "string" ? name : "";
 
+/**
+ * Whether the entity came with something other than text where its title
+ * is. A host object can hold anything there too, and a title is shown as
+ * text wherever the entity is listed.
+ */
+const hasTitleThatIsNoText = ({
+  entity,
+  titled,
+}: Pick<Entry, "entity" | "titled">): boolean =>
+  titled && entity.title !== undefined && typeof entity.title !== "string";
+
 /** The name each entity of each namespace takes, in the order of `namespacesOf`. */
 const settledNames = (sdcpn: SDCPN): string[][] =>
   namespacesOf(sdcpn).map(({ entries }) =>
@@ -152,16 +163,23 @@ const { produce } = new Immer({ autoFreeze: false });
  * name the entity came with becomes its `title`, where the kind has one and
  * the entity has none. Code that read the former name is rewritten.
  *
- * Returns `document` itself, and null, where no name changes.
+ * A `title` that is no text is dropped, whether the name changes or not.
+ *
+ * Returns `document` itself where nothing changes, and null where no name
+ * does.
  */
 export const normalizeEntityNames = <Document extends SDCPN>(
   document: Document,
 ): { sdcpn: Document; nameChanges: EntityNameChanges | null } => {
   const names = settledNames(document);
-  const changes = namespacesOf(document).some(({ entries }, scope) =>
+  const namespaces = namespacesOf(document);
+  const changes = namespaces.some(({ entries }, scope) =>
     entries.some(({ entity }, index) => entity.name !== names[scope]![index]),
   );
-  if (!changes) {
+  if (
+    !changes &&
+    !namespaces.some(({ entries }) => entries.some(hasTitleThatIsNoText))
+  ) {
     return { sdcpn: document, nameChanges: null };
   }
 
@@ -172,6 +190,10 @@ export const normalizeEntityNames = <Document extends SDCPN>(
     namespacesOf(draft as SDCPN).forEach(
       ({ componentId, ownerId, entries }, scope) => {
         entries.forEach(({ kind, entity, titled }, index) => {
+          if (hasTitleThatIsNoText({ entity, titled })) {
+            // eslint-disable-next-line no-param-reassign -- the entity of a draft
+            delete entity.title;
+          }
           const from = textOf(entity.name);
           const to = names[scope]![index]!;
           if (entity.name === to) {
@@ -202,5 +224,5 @@ export const normalizeEntityNames = <Document extends SDCPN>(
     );
     unrewritten = followNameChanges(draft as SDCPN, namesBefore).unrewritten;
   });
-  return { sdcpn, nameChanges: { renamed, unrewritten } };
+  return { sdcpn, nameChanges: changes ? { renamed, unrewritten } : null };
 };
