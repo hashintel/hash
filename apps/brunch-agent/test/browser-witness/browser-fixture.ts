@@ -37,7 +37,7 @@ const websiteDist = resolve(
   "../../../petrinaut-website/dist",
 );
 
-/** Test environment, a fresh SQLite file, no telemetry, no commit check and no network beyond loopback. */
+/** Test environment, a fresh SQLite file, no telemetry, no commit check, no capture hint and no network beyond loopback. */
 export const prepareWitnessProcess = (name: string) => {
   const output = mkdtempSync(join(tmpdir(), `${name}-`));
   process.env.NODE_ENV = "test";
@@ -45,6 +45,8 @@ export const prepareWitnessProcess = (name: string) => {
   delete process.env.BRUNCH_CHAT_MODEL;
   // Scripted turns here end without a commit; the commit check has its own test.
   process.env.BRUNCH_COMMIT_CHECK = "false";
+  // The capture hint has its own test; off here, so no run asks TypeSafe.
+  process.env.BRUNCH_CAPTURE_HINT = "off";
   delete process.env.HASH_OTLP_ENDPOINT;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (input, init) => {
