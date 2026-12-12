@@ -2335,7 +2335,7 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
             [(Constant::Boolean(true).into(), ln_numeric())],
             Some(Constant::U32(1).into()),
         ),
-        "CASE WHEN TRUE THEN ln((2::numeric)) ELSE 1 END",
+        "CASE WHEN FALSE THEN 1 ELSE ln((2::numeric)) END",
     );
     let non_null_column = || Expression {
         info: ExpressionInfo::new(ExpressionType::Unknown, ExpressionNullability::NonNull),
@@ -2356,6 +2356,20 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
         ),
         r#"CASE WHEN FALSE THEN "entity_ids"."web_id" ELSE ln((2::numeric)) END"#,
     );
+    // the other arms are still pruned.
+    let pruned = Simplifier::simplify_expression(Expression::case_when(
+        [
+            (Constant::Boolean(false).into(), untyped_column()),
+            (nullable_bool(1), Constant::U32(1).into()),
+            (nullable_bool(1), Constant::U32(2).into()),
+        ],
+        Some(Constant::U32(3).into()),
+    ));
+    assert_eq!(
+        pruned.transpile_to_string(),
+        r#"CASE WHEN FALSE THEN "entity_ids"."web_id" WHEN ($1::bool) THEN 1 ELSE 3 END"#
+    );
+    assert_eq!(Simplifier::simplify_expression(pruned.clone()), pruned);
     // the same expression has the same type.
     assert_simplified_sql(
         Expression::case_when(
@@ -2382,7 +2396,7 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
             [(Constant::Boolean(true).into(), untyped_column())],
             Some(Expression::from(Constant::Null).cast(PostgresType::Uuid)),
         ),
-        r#"CASE WHEN TRUE THEN "entity_ids"."web_id" ELSE (NULL::uuid) END"#,
+        r#"CASE WHEN FALSE THEN (NULL::uuid) ELSE "entity_ids"."web_id" END"#,
     );
 }
 

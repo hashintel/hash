@@ -10,7 +10,6 @@ use crate::store::postgres::query::{Constant, Expression, ExpressionKind, Expres
 ///
 /// An omitted `ELSE` and an untyped `ELSE NULL` are equivalent. Both are stored as `None` in
 /// [`Self::else_result`].
-#[derive(Clone)]
 pub(super) struct Case {
     arms: Vec<(Expression, Expression)>,
     else_result: Option<Expression>,
@@ -130,11 +129,11 @@ impl Case {
     ///   WHEN a OR b THEN x
     /// END
     /// ```
-    fn prune_arms(&mut self) {
-        let arms = core::mem::take(&mut self.arms);
+    fn prune_arms(&mut self, dropped: &mut Vec<Expression>) {
+        let mut arms = core::mem::take(&mut self.arms).into_iter();
         let mut seen: Vec<Expression> = Vec::with_capacity(arms.len());
 
-        for (condition, result) in arms {
+        while let Some((condition, result)) = arms.next() {
             let (condition, result) = (condition.into_ungrouped(), result.into_ungrouped());
 
             // CASE WHEN FALSE THEN x ... => CASE ...
@@ -142,6 +141,7 @@ impl Case {
             if condition.as_constant() == Some(&Constant::Boolean(false))
                 || condition.is_null_constant()
             {
+                dropped.push(result);
                 continue;
             }
 
@@ -157,12 +157,16 @@ impl Case {
                 });
 
             if is_always_taken {
+                dropped.extend(arms.map(|(_, result)| result));
+                dropped.extend(self.else_result.take());
+
                 self.replace_else(result);
                 return;
             }
 
             // CASE WHEN c THEN x WHEN c THEN y ... => CASE WHEN c THEN x ...
             if is_deterministic(&condition) && seen.contains(&condition) {
+                dropped.push(result);
                 continue;
             }
 
@@ -180,6 +184,9 @@ impl Case {
                 // if `either` folds to `TRUE`, this arm always wins and becomes the `ELSE` branch.
                 if either.as_constant() == Some(&Constant::Boolean(true)) {
                     self.arms.pop();
+
+                    dropped.extend(arms.map(|(_, result)| result));
+                    dropped.extend(self.else_result.take());
 
                     self.replace_else(result);
                     return;
@@ -220,7 +227,7 @@ impl Case {
     /// ```
     ///
     /// The dropped condition is no longer evaluated and must be removable.
-    fn prune_trailing_arms(&mut self) {
+    fn prune_trailing_arms(&mut self, dropped: &mut Vec<Expression>) {
         while let Some((condition, result)) = self.arms.last() {
             let is_else_result = self.else_result.as_ref() == Some(result)
                 || (result.is_null_constant()
@@ -233,7 +240,7 @@ impl Case {
                 break;
             }
 
-            self.arms.pop();
+            dropped.extend(self.arms.pop().map(|(_, result)| result));
         }
 
         // `ELSE NULL::<type>` only pins the type; drop it if a remaining arm already has that type.
@@ -244,7 +251,39 @@ impl Case {
                 .iter()
                 .any(|(_, result)| result.info.r#type == else_result.info.r#type)
         {
-            self.else_result = None;
+            dropped.extend(self.else_result.take());
+        }
+    }
+
+    /// Keeps each `dropped` result that the remaining results do not resolve.
+    ///
+    /// ```sql
+    /// -- x of unknown type:
+    /// CASE
+    ///   WHEN TRUE THEN x
+    ///   ELSE 1
+    /// END
+    /// -- =>
+    /// CASE
+    ///   WHEN FALSE THEN 1
+    ///   ELSE x
+    /// END
+    /// ```
+    fn keep_unresolved(&mut self, dropped: impl IntoIterator<Item = Expression>) {
+        let mut kept = 0;
+
+        for result in dropped {
+            if CommonType::resolves(self.results(), [&result]) {
+                continue;
+            }
+
+            // the result of a `WHEN FALSE` arm takes part in the common type and is never
+            // evaluated.
+            // - https://www.postgresql.org/docs/current/typeconv-union-case.html
+            // - https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-CASE
+            self.arms
+                .insert(kept, (Constant::Boolean(false).into(), result));
+            kept += 1;
         }
     }
 
@@ -348,17 +387,14 @@ impl Case {
         self.flatten_else();
 
         let result_type = self.result_type().within(enclosing);
+
+        let mut dropped = Vec::new();
+        self.prune_arms(&mut dropped);
+        self.prune_trailing_arms(&mut dropped);
+
         // no cast restores an undetermined result type; the remaining results must resolve it.
-        // TODO: seems insane to me to clone here
-        let unpruned = result_type.is_undetermined().then(|| self.clone());
-
-        self.prune_arms();
-        self.prune_trailing_arms();
-
-        if let Some(unpruned) = unpruned
-            && !CommonType::resolves(self.results(), unpruned.results())
-        {
-            return Expression::case_when(unpruned.arms, unpruned.else_result);
+        if result_type.is_undetermined() {
+            self.keep_unresolved(dropped);
         }
 
         // CASE ELSE x END => x
