@@ -2,9 +2,10 @@
  * The patched Flue/Pi runtime contracts Brunch relies on, exercised through a
  * real in-process Flue runtime and agent loop with a scripted model: native
  * tool-schema authority, and model-only context projection with exact
- * compaction slices. No provider is called.
+ * compaction slices and the trailing net block. No provider is called.
  */
 import {
+  type Api,
   type AssistantMessage,
   fauxAssistantMessage,
   fauxProvider,
@@ -13,16 +14,21 @@ import {
   getCurrentTools,
   type JsonObject,
   type Message,
+  type Model,
+  type Provider,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import {
+  type AgentProps,
   type ContextProjectionEntry,
   defineTool,
+  instrument,
   type ToolInputSchema,
   useContextProjection,
   useModel,
   useTool,
 } from "@flue/runtime";
+import { resolveModel } from "@flue/runtime/internal";
 import { start } from "@flue/runtime/node";
 import { createAgentRouter } from "@flue/runtime/routing";
 import { createFlueClient, type FlueConversationSnapshot } from "@flue/sdk";
@@ -31,13 +37,20 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   brunchTools,
   draftPetrinautExperimentInputSchema,
+  type NetStructure,
   zOfferAnswersInput,
 } from "@hashintel/brunch-agent";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { createOfferAnswersTool } from "../src/agents/shared/offer-answers.ts";
-import { createBrunchContextProjection } from "../src/shared/context-projection.ts";
+import { createTrailingNetBlock } from "../src/server/trailing-net-block.ts";
+import {
+  createBrunchContextProjection,
+  type NetBlockReader,
+  netBlockText,
+} from "../src/shared/context-projection.ts";
 import { browserResultEnvelope } from "../src/shared/conversation/browser-tool-executor.ts";
+import { createNetViewTracker } from "../src/shared/conversation/net-freshness.ts";
 import { createDraftExperimentTool } from "../src/shared/petrinaut-tools/draft-experiment.ts";
 
 type Step = (context: TranscriptContext) => AssistantMessage;
@@ -46,10 +59,42 @@ type Step = (context: TranscriptContext) => AssistantMessage;
 // long user message overflow on an otherwise successful reply.
 const faux = fauxProvider({
   provider: "faux",
-  models: [{ id: "faux-1" }, { id: "faux-small", contextWindow: 1_000 }],
+  models: [
+    { id: "faux-1" },
+    { id: "faux-small", contextWindow: 1_000 },
+    { id: "faux-small-block", contextWindow: 1_000 },
+  ],
 });
 const modelSpecifier = "faux/faux-1";
 const smallModelSpecifier = "faux/faux-small";
+const blockModelSpecifier = "faux/faux-small-block";
+
+// As the server does, for the block agent only: its model is an OpenAI
+// Responses model that accepts system messages mid-conversation, so the net
+// after a change rides in a trailing block that the provider wrapper places.
+const blockNetViews = createNetViewTracker();
+const trailingNetBlock = createTrailingNetBlock({
+  agentNames: new Set(["block-projection-contract"]),
+  blockFor: (conversation) => blockNetViews.view(conversation)?.block,
+});
+const fauxBlockModel = faux.getModel("faux-small-block");
+if (!fauxBlockModel) throw new Error("The faux provider has no block model.");
+const blockModel = {
+  ...fauxBlockModel,
+  api: "openai-responses",
+  compat: { supportsMidConvoSystemMessages: true },
+} as Model<Api>;
+const providerWithBlockModel: Provider = {
+  ...faux.provider,
+  getModels: () =>
+    faux.provider
+      .getModels()
+      .map((model) =>
+        `${model.provider}/${model.id}` === blockModelSpecifier
+          ? blockModel
+          : model,
+      ),
+};
 
 /** Every request the model received, with the scripted reply it produced. */
 const requests: { context: TranscriptContext; summary: boolean }[] = [];
@@ -57,6 +102,9 @@ const steps: Step[] = [];
 /** Projector invocations, counted when each summary request arrives. */
 const projectorCalls: (readonly ContextProjectionEntry[])[] = [];
 const projectorCallsAtSummary: number[] = [];
+/** The block agent's projected views, and the latest when each summary request arrived. */
+const blockViews: (string | undefined)[] = [];
+const blockViewsAtSummary: (string | undefined)[] = [];
 
 faux.setResponses(
   Array.from({ length: 80 }, () => (context: TranscriptContext) => {
@@ -66,6 +114,7 @@ faux.setResponses(
     requests.push({ context: structuredClone(context), summary });
     if (summary) {
       projectorCallsAtSummary.push(projectorCalls.length);
+      blockViewsAtSummary.push(blockViews.at(-1));
       return fauxAssistantMessage("Summary: an earlier guide read.");
     }
     const step = steps.shift();
@@ -257,16 +306,15 @@ NativeContractAgent.agentName = "native-contract";
 
 const instructions = "Projection contract agent.";
 const sidecar = { observation: { binding: "private-binding" } };
+/** Numbers each place added, so each change's read-back can be told apart. */
+let placesAdded = 0;
+const nextPlaceReadBack = () => {
+  placesAdded += 1;
+  return { places: [`queue-readback-${placesAdded}`] };
+};
 
-function ProjectionContractAgent() {
-  useModel(smallModelSpecifier, {
-    compaction: { reserveTokens: 1, keepRecentTokens: 1 },
-  });
-  useContextProjection(
-    createBrunchContextProjection({
-      observe: (entries) => projectorCalls.push(entries),
-    }),
-  );
+/** The tools both projection contract agents mount. */
+const useProjectionContractTools = () => {
   useTool(
     defineTool({
       name: "readPetrinautDoc",
@@ -280,8 +328,8 @@ function ProjectionContractAgent() {
       }),
     }),
   );
-  // A document change carrying its read-back, and a later net read that makes
-  // the read-back redundant: Brunch's projection depends on which entries it sees.
+  // Document changes carrying their read-back, and a net read: which
+  // read-backs Brunch's projection shows depends on which entries it sees.
   useTool(
     defineTool({
       name: "addPlace",
@@ -293,7 +341,7 @@ function ProjectionContractAgent() {
           metadata: {
             ...sidecar,
             documentRevision: { before: "r1", after: "r2" },
-            readBack: { places: ["queue-readback"] },
+            readBack: nextPlaceReadBack(),
           },
         }),
       }),
@@ -313,9 +361,43 @@ function ProjectionContractAgent() {
       }),
     }),
   );
+};
+
+function ProjectionContractAgent() {
+  useModel(smallModelSpecifier, {
+    compaction: { reserveTokens: 1, keepRecentTokens: 1 },
+  });
+  useContextProjection(
+    createBrunchContextProjection({
+      observe: (entries) => projectorCalls.push(entries),
+    }),
+  );
+  useProjectionContractTools();
   return instructions;
 }
 ProjectionContractAgent.agentName = "projection-contract";
+
+/** The same agent on a model that accepts system messages mid-conversation. */
+function BlockProjectionContractAgent({ id }: AgentProps) {
+  useModel(blockModelSpecifier, {
+    compaction: { reserveTokens: 1, keepRecentTokens: 1 },
+  });
+  useContextProjection(
+    createBrunchContextProjection({
+      chatModel: () => resolveModel(blockModelSpecifier),
+      observe: (_entries, net) => {
+        blockViews.push(net.block?.text);
+        blockNetViews.observe(
+          { agentName: BlockProjectionContractAgent.agentName, instanceId: id },
+          net,
+        );
+      },
+    }),
+  );
+  useProjectionContractTools();
+  return instructions;
+}
+BlockProjectionContractAgent.agentName = "block-projection-contract";
 
 /** Holds a tool batch open so a second message joins at its turn boundary. */
 let releaseHold: (() => void) | undefined;
@@ -375,12 +457,22 @@ beforeAll(async () => {
     agents: [
       NativeContractAgent,
       ProjectionContractAgent,
+      BlockProjectionContractAgent,
       JoinContractAgent,
       ResourceContractAgent,
     ],
-    providers: [faux.provider],
+    providers: [trailingNetBlock.wrap(providerWithBlockModel)],
   });
-  stopRuntime = () => flue.stop();
+  const stopInstrument = instrument({
+    key: Symbol.for("brunch.test.trailing-net-block"),
+    observe: trailingNetBlock.observe,
+    interceptor: trailingNetBlock.interceptor,
+    dispose() {},
+  });
+  stopRuntime = async () => {
+    await flue.stop();
+    await stopInstrument();
+  };
 });
 afterAll(async () => {
   await stopRuntime();
@@ -742,40 +834,55 @@ describe("model-only context projection", () => {
     const { client, speak } = conversation(ProjectionContractAgent);
     projectorCalls.length = 0;
     projectorCallsAtSummary.length = 0;
+    placesAdded = 0;
     const firstRequest = requests.length;
     let afterChange: string | undefined;
+    let firstAfterSecondChange: string | undefined;
+    let secondAfterSecondChange: string | undefined;
     let afterRead: string | undefined;
+    let lastChangeAfterRead: string | undefined;
     steps.push(
       () => call("add-1", "addPlace", {}),
       (context) => {
         afterChange = resultText(context, "add-1");
+        return call("add-2", "addPlace", {});
+      },
+      (context) => {
+        firstAfterSecondChange = resultText(context, "add-1");
+        secondAfterSecondChange = resultText(context, "add-2");
         return fauxAssistantMessage([fauxText("Added.")]);
       },
     );
-    await speak("Add a queue.");
+    await speak("Add two places.");
     steps.push(
       () => call("read-1", "getLatestNetDefinition", {}),
       (context) => {
         afterRead = resultText(context, "add-1");
+        lastChangeAfterRead = resultText(context, "add-2");
         return fauxAssistantMessage([fauxText("Read.")]);
       },
     );
     await speak("Read the net.");
 
-    // The whole context shows the change's read-back only until a later read.
-    expect(afterChange).toContain("queue-readback");
+    // On a model without the trailing block, only the latest change shows
+    // its read-back, and none does after a later net read.
+    expect(afterChange).toContain("queue-readback-1");
+    expect(firstAfterSecondChange).toBe(JSON.stringify("added"));
+    expect(secondAfterSecondChange).toContain("queue-readback-2");
     expect(afterRead).toBe(JSON.stringify("added"));
-    // Four agent requests, then summarization only: the successful reply
+    expect(lastChangeAfterRead).toBe(JSON.stringify("added"));
+    // Five agent requests, then summarization only: the successful reply
     // that overflowed is compacted after, never re-requested.
     const turnRequests = requests.slice(firstRequest);
-    expect(turnRequests.slice(0, 4).map(({ summary }) => summary)).toEqual([
+    expect(turnRequests.slice(0, 5).map(({ summary }) => summary)).toEqual([
+      false,
       false,
       false,
       false,
       false,
     ]);
-    expect(turnRequests.length).toBeGreaterThan(4);
-    expect(turnRequests.slice(4).every(({ summary }) => summary)).toBe(true);
+    expect(turnRequests.length).toBeGreaterThan(5);
+    expect(turnRequests.slice(5).every(({ summary }) => summary)).toBe(true);
     const atSummary = projectorCallsAtSummary[0];
     expect(atSummary).toBeDefined();
     // Planning projects the whole context; the summary and turn-prefix inputs
@@ -797,18 +904,19 @@ describe("model-only context projection", () => {
     );
     expect(summarized.length + prefix.length).toBeLessThan(whole.length);
 
-    // The summarized slice ends before the read, so its own projection keeps
-    // the change's read-back that the whole context had already dropped.
+    // The summarized slice ends with the first turn, so its own projection
+    // shows the second change's read-back that the whole context had dropped.
     const changeResultId = wholeEntries?.find(
       ({ message }) =>
-        message.role === "toolResult" && message.toolCallId === "add-1",
+        message.role === "toolResult" && message.toolCallId === "add-2",
     )?.id;
     expect(changeResultId).toBeDefined();
     expect(summarized).toContain(changeResultId);
     const summaryPrompt = JSON.stringify(
-      turnRequests.slice(4).map(({ context }) => context.messages),
+      turnRequests.slice(5).map(({ context }) => context.messages),
     );
-    expect(summaryPrompt).toContain("queue-readback");
+    expect(summaryPrompt).toContain("queue-readback-2");
+    expect(summaryPrompt).not.toContain("queue-readback-1");
     expect(summaryPrompt).not.toContain("private-binding");
     expect(summaryPrompt).not.toContain("brunchBrowserResult");
 
@@ -847,6 +955,92 @@ describe("model-only context projection", () => {
 
     const recorded = toolPart(await client.history(), "add-1");
     expect(JSON.stringify(recorded?.output)).toContain("private-binding");
-    expect(JSON.stringify(recorded?.output)).toContain("queue-readback");
+    expect(JSON.stringify(recorded?.output)).toContain("queue-readback-1");
+  });
+
+  test("on an OpenAI Responses model that accepts system messages mid-conversation, each agent request ends with the latest change's read-back and a summary request with the one the agent's latest request carried", async () => {
+    const { client, speak } = conversation(BlockProjectionContractAgent);
+    placesAdded = 0;
+    const firstRequest = requests.length;
+    const firstSummary = blockViewsAtSummary.length;
+    steps.push(
+      () => call("add-1", "addPlace", {}),
+      () => call("add-2", "addPlace", {}),
+      reply("Added."),
+      reply("Noted."),
+      reply("Again."),
+    );
+    await speak("Add two places.");
+    // The reply to a long message overflows the window, inside its turn: the
+    // turn-prefix slice, projected last, holds no change.
+    await speak(`Note this. ${"Long. ".repeat(1_000)}`);
+    await speak("Again.");
+
+    const netSections = (messages: Message[]) =>
+      messages.flatMap((message, index) =>
+        message.role === "system" && message.sections?.net !== undefined
+          ? [{ index, net: message.sections.net }]
+          : [],
+      );
+    const blocks = (messages: Message[]) =>
+      netSections(messages).map(({ index, net }) => ({
+        last: index === messages.length - 1,
+        net,
+      }));
+    const turnRequests = requests.slice(firstRequest);
+    const agentRequests = turnRequests.filter(({ summary }) => !summary);
+    const summaryRequests = turnRequests.filter(({ summary }) => summary);
+    expect(turnRequests.map(({ summary }) => summary).slice(0, 4)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(agentRequests).toHaveLength(5);
+    expect(summaryRequests.length).toBeGreaterThan(0);
+    const readBack = (place: number, reader: NetBlockReader = "agent") =>
+      netBlockText(
+        { places: [`queue-readback-${place}`] } as unknown as NetStructure,
+        { reader },
+      );
+    // Before any change, after each change, at the next turn's start, then
+    // after the compaction, whose summary holds the net.
+    expect(
+      agentRequests.map(({ context }) => blocks(context.messages)),
+    ).toEqual([
+      [],
+      [{ last: true, net: readBack(1) }],
+      [{ last: true, net: readBack(2) }],
+      [{ last: true, net: readBack(2) }],
+      [],
+    ]);
+    // Each summary request ends with the read-back the agent's latest request
+    // carried, addressed to the summariser, though the slice projected last
+    // showed none.
+    expect(blockViewsAtSummary.slice(firstSummary)).not.toContain(readBack(2));
+    for (const { context } of summaryRequests) {
+      expect(blocks(context.messages)).toEqual([
+        { last: true, net: readBack(2, "summariser") },
+      ]);
+      expect(blocks(context.messages)[0]?.net).toContain(
+        "Your summary should record its current state",
+      );
+      expect(context.messages[0]).toMatchObject({ role: "system" });
+      expect(JSON.stringify(context.messages[0])).toContain(
+        "context summarization assistant",
+      );
+      expect(JSON.stringify(context.messages.at(-2))).toContain(
+        "<conversation>",
+      );
+    }
+    // Every change result is bare in every request.
+    const changeTexts = agentRequests.flatMap(({ context }) =>
+      ["add-1", "add-2"].flatMap((id) => resultText(context, id) ?? []),
+    );
+    expect(new Set(changeTexts)).toEqual(new Set([JSON.stringify("added")]));
+    // One block at most per request shows none was kept; nor does history.
+    expect(JSON.stringify(await client.history())).not.toContain(
+      "<net_after_changes>",
+    );
   });
 });

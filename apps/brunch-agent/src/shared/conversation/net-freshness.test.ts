@@ -1,3 +1,4 @@
+import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
 import { expect, test } from "vitest";
 
 import { createBrunchContextProjection } from "../context-projection";
@@ -7,228 +8,140 @@ import {
   noNetViewRefusal,
 } from "./net-freshness";
 
+import type { NetCarrier, NetShown } from "../context-projection";
 import type { ContextProjectionEntry } from "@flue/runtime";
-import type { FlueConversationSnapshot } from "@flue/sdk";
 
 type Revision = { before?: string; after?: string };
-
-const envelope = (
-  output: unknown,
-  documentRevision: Revision,
-  readBack?: object,
-) => ({
-  brunchBrowserResult: true,
-  output,
-  metadata: {
-    documentRevision,
-    ...(readBack === undefined ? {} : { readBack }),
-  },
-});
 
 const resultEntry = (
   toolCallId: string,
   toolName: string,
-  output: unknown,
-  isError = false,
+  documentRevision: Revision,
+  readBack?: object,
 ): ContextProjectionEntry => ({
   id: `entry-${toolCallId}`,
   message: {
     role: "toolResult",
     toolCallId,
     toolName,
-    isError,
-    content: [{ type: "text", text: JSON.stringify(output) }],
+    isError: false,
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          brunchBrowserResult: true,
+          output: { id: toolCallId },
+          metadata: {
+            documentRevision,
+            ...(readBack === undefined ? {} : { readBack }),
+          },
+        }),
+      },
+    ],
   },
 });
 
-const callsEntry = (...ids: string[]): ContextProjectionEntry =>
-  ({
-    id: `calls-${ids.join("-")}`,
-    message: {
-      role: "assistant",
-      content: ids.map((id) => ({
-        type: "toolCall",
-        id,
-        name: "addPlace",
-        arguments: {},
-      })),
+const read = (toolCallId: string, before: string) =>
+  resultEntry(toolCallId, "getLatestNetDefinition", { before });
+const change = (toolCallId: string, before: string, after: string) =>
+  resultEntry(
+    toolCallId,
+    "addPlace",
+    { before, after },
+    { places: [toolCallId] },
+  );
+
+/** What the projection records for these entries, with the given carrier. */
+const shownBy = (
+  entries: readonly ContextProjectionEntry[],
+  netCarrier: NetCarrier = "trailingBlock",
+): NetShown => {
+  let recorded: NetShown | undefined;
+  createBrunchContextProjection({
+    chatModel: () =>
+      netCarrier === "trailingBlock"
+        ? OPENAI_MODELS["gpt-6.1-sol"]
+        : OPENAI_MODELS["gpt-4o"],
+    observe: (_entries, net) => {
+      recorded = net;
     },
-  }) as unknown as ContextProjectionEntry;
+  })(entries);
+  if (!recorded) throw new Error("The projection recorded nothing.");
+  return recorded;
+};
 
-const snapshot = (
-  parts: {
-    toolCallId: string;
-    toolName: string;
-    state?: string;
-    revision?: Revision;
-    readBack?: object;
-  }[],
-): FlueConversationSnapshot =>
-  ({
-    messages: [
-      {
-        id: "a1",
-        role: "assistant",
-        purpose: "assistant",
-        parts: parts.map(
-          ({ toolCallId, toolName, state, revision, readBack }) => ({
-            type: "dynamic-tool",
-            toolCallId,
-            toolName,
-            state: state ?? "output-available",
-            input: {},
-            ...(revision === undefined
-              ? {}
-              : { output: envelope({}, revision, readBack) }),
-          }),
-        ),
-      },
-    ],
-  }) as unknown as FlueConversationSnapshot;
-
-test("the tracker records only successful net results the model's context holds", () => {
+test("the tracker holds the latest view each conversation was shown, apart per agent", () => {
   const tracker = createNetViewTracker();
-  tracker.observe("conversation", [
-    resultEntry("read", "getLatestNetDefinition", {}),
-    resultEntry("outline", "readNetOutline", {}),
-    resultEntry("place", "addPlace", {}),
-    resultEntry("failed", "addArc", {}, true),
-    resultEntry("ledger", "ledger_commit", {}),
-    resultEntry("diagnostics", "getNetCompilationErrors", {}),
-  ]);
-  expect([...(tracker.view("conversation") ?? [])]).toEqual([
-    "read",
-    "outline",
-    "place",
-  ]);
-  expect(tracker.view("another")).toBeUndefined();
+  const petrinaut = { agentName: "petrinaut", instanceId: "conversation" };
+  const hash = { agentName: "hash", instanceId: "conversation" };
+  const first = shownBy([read("read", "r1")]);
+  tracker.observe(petrinaut, first);
+  expect(tracker.view(petrinaut)).toBe(first);
+  expect(tracker.view(hash)).toBeUndefined();
+  const second = shownBy([read("read", "r1"), change("place", "r1", "r2")]);
+  tracker.observe(petrinaut, second);
+  expect(tracker.view(petrinaut)).toBe(second);
 });
 
-test("a change is expected at the revision of the latest net result the model can see", () => {
-  const history = snapshot([
-    {
-      toolCallId: "read",
-      toolName: "getLatestNetDefinition",
-      revision: { before: "r1" },
-    },
-    {
-      toolCallId: "place",
-      toolName: "addPlace",
-      revision: { before: "r1", after: "r2" },
-      readBack: { places: ["p1"] },
-    },
-    { toolCallId: "next", toolName: "addArc", state: "input-available" },
-  ]);
-  expect(
-    expectedNetRevision(history, "next", new Set(["read", "place"])),
-  ).toEqual({
-    revision: "r2",
-  });
-  // A result from the same proposal is not yet in the model's context.
-  expect(expectedNetRevision(history, "next", new Set(["read"]))).toEqual({
-    revision: "r1",
-  });
+test("a change is expected at the revision of the view the model was shown", () => {
+  for (const carrier of ["trailingBlock", "toolResult"] as const) {
+    expect(
+      expectedNetRevision(
+        shownBy([read("read", "r1"), change("place", "r1", "r2")], carrier),
+      ),
+    ).toEqual({ revision: "r2" });
+    expect(
+      expectedNetRevision(
+        shownBy([change("place", "r1", "r2"), read("read", "r3")], carrier),
+      ),
+    ).toEqual({ revision: "r3" });
+  }
 });
 
 test("a change that left the document unchanged does not count as a view of the net", () => {
-  const history = snapshot([
-    {
-      toolCallId: "read",
-      toolName: "getLatestNetDefinition",
-      revision: { before: "r1" },
-    },
-    {
-      toolCallId: "no-op",
-      toolName: "updatePlace",
-      revision: { before: "r1" },
-    },
-    { toolCallId: "next", toolName: "addPlace", state: "input-available" },
-  ]);
-  // The read was compacted away; only the unchanged result is left.
-  expect(expectedNetRevision(history, "next", new Set(["no-op"]))).toEqual({
+  const unchanged = resultEntry("no-op", "updatePlace", { before: "r1" });
+  expect(expectedNetRevision(shownBy([unchanged]))).toEqual({
     refusal: noNetViewRefusal,
   });
-  expect(
-    expectedNetRevision(history, "next", new Set(["read", "no-op"])),
-  ).toEqual({ revision: "r1" });
+  expect(expectedNetRevision(shownBy([read("read", "r1"), unchanged]))).toEqual(
+    { revision: "r1" },
+  );
+});
+
+test("a read that reported no revision falls back to the latest earlier net result's", () => {
+  const unrevised = resultEntry("unrevised", "getLatestNetDefinition", {});
+  for (const carrier of ["trailingBlock", "toolResult"] as const) {
+    expect(
+      expectedNetRevision(
+        shownBy([change("place", "r1", "r2"), unrevised], carrier),
+      ),
+    ).toEqual({ revision: "r2" });
+    expect(
+      expectedNetRevision(shownBy([read("read", "r1"), unrevised], carrier)),
+    ).toEqual({ revision: "r1" });
+    expect(expectedNetRevision(shownBy([unrevised], carrier))).toEqual({
+      refusal: noNetViewRefusal,
+    });
+  }
+  // The read is still the view: no read-back is shown after it.
+  expect(shownBy([change("place", "r1", "r2"), unrevised]).block).toBe(
+    undefined,
+  );
 });
 
 test("a change without its read-back does not count as a view of the net", () => {
   // A website build that predates the read-back still reports the revision.
-  const history = snapshot([
-    {
-      toolCallId: "place",
-      toolName: "addPlace",
-      revision: { before: "r1", after: "r2" },
-    },
-    { toolCallId: "next", toolName: "addArc", state: "input-available" },
-  ]);
-  expect(expectedNetRevision(history, "next", new Set(["place"]))).toEqual({
+  const bare = resultEntry("place", "addPlace", { before: "r1", after: "r2" });
+  expect(expectedNetRevision(shownBy([bare]))).toEqual({
     refusal: noNetViewRefusal,
   });
 });
 
-test("a change with no net result left in context is refused before it is issued", () => {
-  const history = snapshot([
-    {
-      toolCallId: "read",
-      toolName: "getLatestNetDefinition",
-      revision: { before: "r1" },
-    },
-    { toolCallId: "next", toolName: "addPlace", state: "input-available" },
-  ]);
-  expect(expectedNetRevision(history, "next", new Set())).toEqual({
+test("a change with no view of the net in context is refused before it is issued", () => {
+  expect(expectedNetRevision(shownBy([]))).toEqual({
     refusal: noNetViewRefusal,
   });
-  expect(expectedNetRevision(history, "next", undefined)).toEqual({
+  expect(expectedNetRevision(undefined)).toEqual({
     refusal: noNetViewRefusal,
   });
-  expect(() => expectedNetRevision(history, "absent", new Set())).toThrow(
-    /does not contain browser call absent/u,
-  );
-});
-
-test("only the latest change shows the read-back, and a later net read supersedes it", () => {
-  const observed: string[][] = [];
-  const project = createBrunchContextProjection({
-    observe: (entries) => observed.push(entries.map(({ id }) => id)),
-  });
-  const place = resultEntry(
-    "place",
-    "addPlace",
-    envelope({ id: "p1" }, { before: "r1", after: "r2" }, { places: ["p1"] }),
-  );
-  const arc = resultEntry(
-    "arc",
-    "addArc",
-    envelope(
-      { id: "a1" },
-      { before: "r2", after: "r3" },
-      { places: ["p1"], arcs: ["a1"] },
-    ),
-  );
-  const texts = (entries: readonly ContextProjectionEntry[]) =>
-    entries.flatMap(({ message }) =>
-      message.role === "toolResult"
-        ? message.content.flatMap((part) =>
-            part.type === "text" ? [JSON.parse(part.text) as unknown] : [],
-          )
-        : [],
-    );
-  const input = [callsEntry("place", "arc"), place, arc];
-  expect(texts(project(input))).toEqual([
-    { id: "p1" },
-    { output: { id: "a1" }, netAfterChanges: { places: ["p1"], arcs: ["a1"] } },
-  ]);
-  expect(observed.at(-1)).toEqual(input.map(({ id }) => id));
-  const read = resultEntry(
-    "read",
-    "readNetStructure",
-    envelope({ definition: {} }, { before: "r3" }),
-  );
-  expect(texts(project([...input, read]))).toEqual([
-    { id: "p1" },
-    { id: "a1" },
-    { definition: {} },
-  ]);
 });
