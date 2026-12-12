@@ -7,7 +7,10 @@ use hashql_core::{
     r#type::{
         TypeId,
         environment::Environment,
-        kind::{Apply, Generic, OpaqueType, PrimitiveType, StructType, TupleType, TypeKind},
+        kind::{
+            Apply, Generic, IntrinsicType, OpaqueType, PrimitiveType, StructType, TupleType,
+            TypeKind,
+        },
     },
 };
 use hashql_mir::interpret::value::{self, Value};
@@ -24,17 +27,14 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-/// Type-directed JSON deserializer that converts column values into interpreter
-/// [`Value`]s.
+/// Type-directed JSON deserializer producing interpreter [`Value`]s.
 ///
-/// Walks the HashQL type tree to determine how each JSON node should be
-/// interpreted: primitives map directly, structs expect JSON objects with
-/// matching keys, tuples expect arrays of the correct length, unions try each
-/// variant in order, and opaque types wrap their inner representation.
+/// Interprets each JSON value according to its HashQL type, including primitives, structs, tuples,
+/// unions, lists, dicts, and opaque wrappers.
 ///
-/// When the type is unknown ([`Param`], [`Infer`], [`Unknown`]), falls back to
-/// a structural decoder that uses JSON shape alone: objects become structs or
-/// dicts, arrays become lists, etc.
+/// When the static type is unresolved ([`Param`], [`Infer`], or [`Unknown`]), decoding infers
+/// runtime values from JSON shape. Arrays decode as lists, and objects decode as structs when every
+/// key is a base URL or as dicts otherwise.
 ///
 /// [`Value`]: hashql_mir::interpret::value::Value
 /// [`Param`]: hashql_core::type::kind::TypeKind::Param
@@ -101,16 +101,11 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
             JsonValueRef::Object(map) => {
                 if !map.keys().all(|key| {
                     // Mirrors the implementation of `BaseUrl` parse validation.
-                    if key.len() < 2048
-                        && let Ok(url) = url::Url::parse(key)
-                        && matches!(url.scheme(), "http" | "https")
-                        && !url.cannot_be_a_base()
+                    key.len() < 2048
                         && key.ends_with('/')
-                    {
-                        true
-                    } else {
-                        false
-                    }
+                        && url::Url::parse(key).is_ok_and(|url| {
+                            matches!(url.scheme(), "http" | "https") && !url.cannot_be_a_base()
+                        })
                 }) {
                     let mut dict = value::Dict::new();
 
@@ -175,22 +170,205 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
         }
     }
 
+    fn decode_primitive(
+        &self,
+        type_id: TypeId,
+        primitive_type: PrimitiveType,
+        value: JsonValueRef<'_>,
+    ) -> Result<Value<'heap, A>, DecodeError<'heap>>
+    where
+        A: Clone,
+    {
+        match primitive_type {
+            PrimitiveType::Number if let JsonValueRef::Number(number) = value => {
+                if let Some(integer) = number.as_i128() {
+                    return Ok(Value::Integer(value::Int::from(integer)));
+                }
+
+                number.as_f64().map(From::from).map(Value::Number).ok_or(
+                    DecodeError::NumberOutOfRange {
+                        expected: Some(type_id),
+                    },
+                )
+            }
+            PrimitiveType::Integer
+                if let JsonValueRef::Number(number) = value
+                    && let Some(integer) = number.as_i128() =>
+            {
+                Ok(Value::Integer(value::Int::from(integer)))
+            }
+            PrimitiveType::String if let JsonValueRef::String(string) = value => Ok(Value::String(
+                value::Str::from(Rc::from_in(string, self.alloc.clone())),
+            )),
+            PrimitiveType::Null if value == JsonValueRef::Null => Ok(Value::Unit),
+            PrimitiveType::Boolean if let JsonValueRef::Bool(boolean) = value => {
+                Ok(Value::Integer(value::Int::from(boolean)))
+            }
+            PrimitiveType::Number
+            | PrimitiveType::Integer
+            | PrimitiveType::String
+            | PrimitiveType::Null
+            | PrimitiveType::Boolean => Err(DecodeError::type_mismatch(type_id, value)),
+        }
+    }
+
+    fn decode_struct(
+        &self,
+        type_id: TypeId,
+        StructType { fields }: &StructType<'heap>,
+        value: JsonValueRef<'_>,
+    ) -> Result<Value<'heap, A>, DecodeError<'heap>>
+    where
+        A: Clone,
+    {
+        let JsonValueRef::Object(object) = value else {
+            return Err(DecodeError::type_mismatch(type_id, value));
+        };
+
+        if object.len() != fields.len() {
+            return Err(DecodeError::StructLengthMismatch {
+                expected: type_id,
+                expected_length: fields.len(),
+                received_length: object.len(),
+            });
+        }
+
+        // do this before so that we don't allocate if we don't need to
+        for field in fields.iter() {
+            if !object.contains_key(field.name.as_str()) {
+                return Err(DecodeError::MissingField {
+                    expected: type_id,
+                    field: field.name,
+                });
+            }
+        }
+
+        let names: Vec<_, A> = fields
+            .iter()
+            .map(|field| field.name)
+            .collect_in(self.alloc.clone());
+        let names = self.interner.symbols.intern_slice(&names);
+
+        // SAFETY: This Rc is fresh and unshared. The mutable borrow ends after `write_with`
+        // initializes every slot with Unit. Its closure cannot panic, permitting `assume_init` over
+        // the whole slice.
+        // (`UniqueRc` would be ideal here, but it doesn't have methods to alloc a slice)
+        let mut values = unsafe {
+            let mut values = Rc::new_uninit_slice_in(object.len(), self.alloc.clone());
+            Rc::get_mut_unchecked(&mut values).write_with(|_| Value::Unit);
+            values.assume_init()
+        };
+
+        // SAFETY: The Rc remains unshared. This is its only slice borrow, and the Rc is
+        // not accessed again until the field replacements end.
+        let values_mut = unsafe { Rc::get_mut_unchecked(&mut values) };
+
+        // The struct is closed. The length check and per-field check above establish a bijection
+        // between JSON keys and type fields. The position lookup cannot fail.
+        for (name, value) in object {
+            let field = fields
+                .iter()
+                .position(|field| field.name.as_str() == name)
+                .unwrap_or_else(|| unreachable!());
+
+            values_mut[field] = self.decode(fields[field].value, value.into())?;
+        }
+
+        value::Struct::new(names, values).map(Value::Struct).ok_or(
+            DecodeError::MalformedConstruction {
+                expected: Some(type_id),
+            },
+        )
+    }
+
+    fn decode_tuple(
+        &self,
+        type_id: TypeId,
+        TupleType { fields }: &TupleType<'heap>,
+        value: JsonValueRef<'_>,
+    ) -> Result<Value<'heap, A>, DecodeError<'heap>>
+    where
+        A: Clone,
+    {
+        if fields.is_empty() {
+            return match value {
+                JsonValueRef::Null | JsonValueRef::Array([]) => Ok(Value::Unit),
+                JsonValueRef::Array(array) => Err(DecodeError::TupleLengthMismatch {
+                    expected: type_id,
+                    expected_length: 0,
+                    received_length: array.len(),
+                }),
+                JsonValueRef::Bool(_)
+                | JsonValueRef::Number(_)
+                | JsonValueRef::String(_)
+                | JsonValueRef::Object(_) => Err(DecodeError::type_mismatch(type_id, value)),
+            };
+        }
+
+        let JsonValueRef::Array(array) = value else {
+            return Err(DecodeError::type_mismatch(type_id, value));
+        };
+
+        if array.len() != fields.len() {
+            return Err(DecodeError::TupleLengthMismatch {
+                expected: type_id,
+                expected_length: fields.len(),
+                received_length: array.len(),
+            });
+        }
+
+        let mut values = Rc::new_uninit_slice_in(array.len(), self.alloc.clone());
+        let mut guard = DropGuard::new(
+            // SAFETY: This fresh Rc has no other strong or weak pointers. The guard holds its only
+            // slice borrow, which ends before the Rc is accessed again.
+            (0, unsafe { Rc::get_mut_unchecked(&mut values) }),
+            |(written, values)| {
+                // SAFETY: Each slot below `written` contains one initialized Value. No slot
+                // has been moved or dropped, and the Rc still owns MaybeUninit elements.
+                // Dropping this prefix releases each initialized value exactly once.
+                unsafe {
+                    values[..written].assume_init_drop();
+                }
+            },
+        );
+
+        for (element, &field) in array.iter().zip(*fields) {
+            let value = self.decode(field, element.into())?;
+
+            let index = guard.0;
+            guard.1[index].write(value);
+            guard.0 += 1;
+        }
+
+        debug_assert_eq!(guard.0, array.len());
+        DropGuard::dismiss(guard);
+
+        // SAFETY: The checked equal lengths make the zip cover every slot. Each iteration
+        // initialized one slot, and dismissing the guard preserved those values while
+        // ending its borrow. The Rc can now own the initialized slice and its destructors.
+        let values = unsafe { values.assume_init() };
+        value::Tuple::new(values)
+            .map(Value::Tuple)
+            .ok_or(DecodeError::MalformedConstruction {
+                expected: Some(type_id),
+            })
+    }
+
     /// Deserializes a JSON value into a typed [`Value`] guided by `type_id`.
     ///
-    /// Recursively walks the type tree: opaque types wrap their inner
-    /// representation, structs expect JSON objects with matching keys, tuples
-    /// expect arrays of the correct length, unions try each variant in
-    /// declaration order, and primitives require exact JSON kind matches.
+    /// Empty tuples decode from either `null` or an empty array as [`Value::Unit`]. Under `Number`,
+    /// exact integers representable by [`serde_json::Number`] (`i64::MIN..=u64::MAX`, or wider with
+    /// `serde_json`'s `arbitrary_precision` feature) outside the exact IEEE 754 `f64` integer range
+    /// (`-(1 << 53)..=(1 << 53)`) decode as [`Value::Integer`] rather than rounding.
     ///
     /// # Errors
     ///
-    /// Returns a [`DecodeError`] when the JSON shape does not match the
-    /// expected type (wrong kind, missing fields, length mismatches, etc.)
-    /// or when an unrepresentable type (intersection, closure, never)
-    /// reaches the decoder.
+    /// Returns a [`DecodeError`] when the JSON shape does not match `type_id` or when an
+    /// unrepresentable type (intersection, closure, or never) reaches the decoder.
     ///
     /// [`Value`]: hashql_mir::interpret::value::Value
-    #[expect(clippy::too_many_lines)]
+    /// [`Value::Unit`]: hashql_mir::interpret::value::Value::Unit
+    /// [`Value::Integer`]: hashql_mir::interpret::value::Value::Integer
     pub fn decode(
         &self,
         type_id: TypeId,
@@ -210,186 +388,11 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
                     Rc::new_in(value, self.alloc.clone()),
                 )))
             }
-            TypeKind::Primitive(primitive_type) => match (primitive_type, value) {
-                (PrimitiveType::Number, JsonValueRef::Number(number)) => {
-                    number.as_f64().map(From::from).map(Value::Number).ok_or(
-                        DecodeError::NumberOutOfRange {
-                            expected: Some(type_id),
-                        },
-                    )
-                }
-                (PrimitiveType::Integer, JsonValueRef::Number(number))
-                    if let Some(value) = number.as_i128() =>
-                {
-                    Ok(Value::Integer(value::Int::from(value)))
-                }
-                (PrimitiveType::String, JsonValueRef::String(string)) => {
-                    let value = value::Str::from(Rc::from_in(string, self.alloc.clone()));
-                    Ok(Value::String(value))
-                }
-                (PrimitiveType::Null, JsonValueRef::Null) => Ok(Value::Unit),
-                (PrimitiveType::Boolean, JsonValueRef::Bool(value)) => {
-                    Ok(Value::Integer(value::Int::from(value)))
-                }
-                (
-                    PrimitiveType::Number,
-                    JsonValueRef::Null
-                    | JsonValueRef::Bool(_)
-                    | JsonValueRef::String(_)
-                    | JsonValueRef::Array(_)
-                    | JsonValueRef::Object(_),
-                )
-                | (
-                    PrimitiveType::Integer,
-                    JsonValueRef::Null
-                    | JsonValueRef::Bool(_)
-                    | JsonValueRef::Number(_)
-                    | JsonValueRef::String(_)
-                    | JsonValueRef::Array(_)
-                    | JsonValueRef::Object(_),
-                )
-                | (
-                    PrimitiveType::String,
-                    JsonValueRef::Null
-                    | JsonValueRef::Bool(_)
-                    | JsonValueRef::Number(_)
-                    | JsonValueRef::Array(_)
-                    | JsonValueRef::Object(_),
-                )
-                | (
-                    PrimitiveType::Null,
-                    JsonValueRef::Bool(_)
-                    | JsonValueRef::Number(_)
-                    | JsonValueRef::String(_)
-                    | JsonValueRef::Array(_)
-                    | JsonValueRef::Object(_),
-                )
-                | (
-                    PrimitiveType::Boolean,
-                    JsonValueRef::Null
-                    | JsonValueRef::Number(_)
-                    | JsonValueRef::String(_)
-                    | JsonValueRef::Array(_)
-                    | JsonValueRef::Object(_),
-                ) => Err(DecodeError::TypeMismatch {
-                    expected: type_id,
-                    received: JsonValueKind::from(value),
-                }),
-            },
-            TypeKind::Struct(StructType { fields }) => {
-                let JsonValueRef::Object(object) = value else {
-                    return Err(DecodeError::TypeMismatch {
-                        expected: type_id,
-                        received: JsonValueKind::from(value),
-                    });
-                };
-
-                if object.len() != fields.len() {
-                    return Err(DecodeError::StructLengthMismatch {
-                        expected: type_id,
-                        expected_length: fields.len(),
-                        received_length: object.len(),
-                    });
-                }
-
-                for field in fields.iter() {
-                    if !object.contains_key(field.name.as_str()) {
-                        return Err(DecodeError::MissingField {
-                            expected: type_id,
-                            field: field.name,
-                        });
-                    }
-                }
-
-                let names: Vec<_, A> = fields
-                    .iter()
-                    .map(|field| field.name)
-                    .collect_in(self.alloc.clone());
-                let names = self.interner.symbols.intern_slice(&names);
-
-                // SAFETY: This Rc is fresh and unshared. The mutable borrow ends after `write_with`
-                // initializes every slot with Unit. Its closure cannot panic, permitting
-                // `assume_init` over the whole slice.
-                let mut values = unsafe {
-                    let mut values = Rc::new_uninit_slice_in(object.len(), self.alloc.clone());
-                    Rc::get_mut_unchecked(&mut values).write_with(|_| Value::Unit);
-                    values.assume_init()
-                };
-
-                // SAFETY: The Rc remains unshared. This is its only slice borrow, and the Rc is
-                // not accessed again until the field replacements end.
-                let values_mut = unsafe { Rc::get_mut_unchecked(&mut values) };
-
-                // We assume the struct is closed. The length check and per-field check above
-                // guarantee a bijection between JSON keys and type fields, so the
-                // position lookup cannot fail.
-                for (name, value) in object {
-                    let field = fields
-                        .iter()
-                        .position(|field| field.name.as_str() == name)
-                        .unwrap_or_else(|| unreachable!());
-
-                    values_mut[field] = self.decode(fields[field].value, value.into())?;
-                }
-
-                value::Struct::new(names, values).map(Value::Struct).ok_or(
-                    DecodeError::MalformedConstruction {
-                        expected: Some(type_id),
-                    },
-                )
+            &TypeKind::Primitive(primitive_type) => {
+                self.decode_primitive(type_id, primitive_type, value)
             }
-            TypeKind::Tuple(TupleType { fields }) => {
-                let JsonValueRef::Array(array) = value else {
-                    return Err(DecodeError::TypeMismatch {
-                        expected: type_id,
-                        received: JsonValueKind::from(value),
-                    });
-                };
-
-                if array.len() != fields.len() {
-                    return Err(DecodeError::TupleLengthMismatch {
-                        expected: type_id,
-                        expected_length: fields.len(),
-                        received_length: array.len(),
-                    });
-                }
-
-                let mut values = Rc::new_uninit_slice_in(array.len(), self.alloc.clone());
-                let mut guard = DropGuard::new(
-                    // SAFETY: This fresh Rc has no other strong or weak pointers. The guard holds
-                    // its only slice borrow, which ends before the Rc is accessed again.
-                    (0, unsafe { Rc::get_mut_unchecked(&mut values) }),
-                    |(written, values)| {
-                        // SAFETY: Each slot below `written` contains one initialized Value. No slot
-                        // has been moved or dropped, and the Rc still owns MaybeUninit elements.
-                        // Dropping this prefix releases each initialized value exactly once.
-                        unsafe {
-                            values[..written].assume_init_drop();
-                        }
-                    },
-                );
-
-                for (element, &field) in array.iter().zip(fields) {
-                    let value = self.decode(field, element.into())?;
-
-                    let index = guard.0;
-                    guard.1[index].write(value);
-                    guard.0 += 1;
-                }
-
-                debug_assert_eq!(guard.0, array.len());
-                DropGuard::dismiss(guard);
-
-                // SAFETY: The checked equal lengths make the zip cover every slot. Each iteration
-                // initialized one slot, and dismissing the guard preserved those values while
-                // ending its borrow. The Rc can now own the initialized slice and its destructors.
-                let values = unsafe { values.assume_init() };
-                value::Tuple::new(values).map(Value::Tuple).ok_or(
-                    DecodeError::MalformedConstruction {
-                        expected: Some(type_id),
-                    },
-                )
-            }
+            TypeKind::Struct(struct_type) => self.decode_struct(type_id, struct_type, value),
+            TypeKind::Tuple(tuple_type) => self.decode_tuple(type_id, tuple_type, value),
 
             TypeKind::Union(union_type) => {
                 // Go through *each variant* and try to find the first one that matches
@@ -405,65 +408,53 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
                 })
             }
 
-            TypeKind::Intrinsic(hashql_core::r#type::kind::IntrinsicType::List(list)) => {
+            TypeKind::Intrinsic(IntrinsicType::List(list)) => {
                 let JsonValueRef::Array(array) = value else {
-                    return Err(DecodeError::TypeMismatch {
-                        expected: type_id,
-                        received: JsonValueKind::from(value),
-                    });
+                    return Err(DecodeError::type_mismatch(type_id, value));
                 };
 
                 let mut output = value::List::new();
-
                 for element in array {
                     output.push_back(self.decode(list.element, element.into())?);
                 }
-
                 Ok(Value::List(output))
             }
-            TypeKind::Intrinsic(hashql_core::r#type::kind::IntrinsicType::Dict(dict)) => {
+            TypeKind::Intrinsic(IntrinsicType::Dict(dict)) => {
                 let JsonValueRef::Object(object) = value else {
-                    return Err(DecodeError::TypeMismatch {
-                        expected: type_id,
-                        received: JsonValueKind::from(value),
-                    });
+                    return Err(DecodeError::type_mismatch(type_id, value));
                 };
 
                 let mut output = value::Dict::new();
-
                 for (key, value) in object {
                     output.insert(
                         self.decode(dict.key, JsonValueRef::String(key))?,
                         self.decode(dict.value, value.into())?,
                     );
                 }
-
                 Ok(Value::Dict(output))
             }
 
             TypeKind::Intersection(_) => Err(DecodeError::IntersectionType { type_id }),
-
-            &TypeKind::Apply(Apply {
-                base,
-                substitutions: _,
-            })
-            | &TypeKind::Generic(Generic { base, arguments: _ }) => self.decode(base, value),
+            &TypeKind::Apply(Apply { base, .. }) | &TypeKind::Generic(Generic { base, .. }) => {
+                self.decode(base, value)
+            }
             TypeKind::Closure(_) => Err(DecodeError::ClosureType { type_id }),
             TypeKind::Never => Err(DecodeError::NeverType { type_id }),
-
-            // We're flying free here, issue a warning, and just try to deserialize using the
-            // old tactics
-            // TODO: issue a warning
+            // fall back to structural JSON decoding when the static type is unresolved.
+            // TODO: emit a diagnostic for unresolved types.
             TypeKind::Param(_) | TypeKind::Infer(_) | TypeKind::Unknown => {
                 self.decode_unknown(value)
             }
         }
     }
 
-    /// Deserializes a column value into the expected type, or returns an error.
+    /// Deserializes a column value into the expected type.
     ///
-    /// The `column` parameter is only used for error reporting;
-    /// it identifies which result column failed to deserialize.
+    /// Identifies the column in the returned [`BridgeError::ValueDeserialization`] on failure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BridgeError::ValueDeserialization`] when [`Self::decode`] rejects the value.
     pub(crate) fn try_decode(
         &self,
         r#type: TypeId,

@@ -1,12 +1,10 @@
-//! Continuation state for resuming interpreter execution after a database
-//! round-trip.
+//! Continuation state for resuming interpreter execution after a database round-trip.
 //!
-//! When a compiled query returns continuation columns (target block, locals,
-//! values), they arrive as flat nullable fields in the result row. This module
-//! provides [`PartialPostgresState`] for accumulating those fields during
-//! hydration, and [`PostgresState`] for the validated, decoded form that can
-//! be flushed into a [`CallStack`] to resume interpretation at the correct
-//! basic block with the correct local variable bindings.
+//! When a compiled query returns continuation columns (target block, locals, values), they arrive
+//! as flat nullable fields in the result row. [`PartialPostgresState`] accumulates those fields
+//! during hydration. [`PostgresState`] holds the validated, decoded form and flushes it into a
+//! [`CallStack`] to resume interpretation at the target basic block with the decoded local
+//! bindings.
 //!
 //! [`CallStack`]: hashql_mir::interpret::CallStack
 
@@ -20,7 +18,12 @@ use hashql_mir::{
 };
 use tokio_postgres::Row;
 
-use super::{Indexed, codec::decode::Decoder, error::BridgeError, partial::Optional};
+use super::{
+    Indexed,
+    codec::{JsonValueRef, decode::Decoder},
+    error::BridgeError,
+    partial::Optional,
+};
 use crate::{
     orchestrator::partial::Hydrated,
     postgres::{ColumnDescriptor, ContinuationField},
@@ -43,7 +46,7 @@ pub(crate) struct PartialPostgresState<A: Allocator> {
 
     target: Optional<BasicBlockId>,
     locals: Optional<Vec<Local, A>>,
-    values: Optional<Vec<serde_json::Value>>,
+    values: Optional<Vec<Option<serde_json::Value>>>,
 }
 
 impl<A: Allocator> PartialPostgresState<A> {
@@ -118,12 +121,12 @@ impl<A: Allocator> PartialPostgresState<A> {
                 }
             }
             ContinuationField::Values => {
-                let values: Option<Vec<serde_json::Value>> =
-                    row.try_get(column.index)
-                        .map_err(|error| BridgeError::RowHydration {
-                            column,
-                            source: error,
-                        })?;
+                let values: Option<Vec<Option<serde_json::Value>>> = row
+                    .try_get(column.index)
+                    .map_err(|error| BridgeError::RowHydration {
+                        column,
+                        source: error,
+                    })?;
 
                 match values {
                     Some(values) => {
@@ -185,8 +188,11 @@ impl<A: Allocator> PartialPostgresState<A> {
 
         for (local, value) in locals.into_iter().zip(values) {
             let r#type = body.local_decls[local].r#type;
+            let json = value
+                .as_ref()
+                .map_or(JsonValueRef::Null, JsonValueRef::from);
 
-            let value = decoder.decode(r#type, (&value).into()).map_err(|source| {
+            let value = decoder.decode(r#type, json).map_err(|source| {
                 BridgeError::ContinuationDeserialization {
                     body: self.body,
                     local,
@@ -208,11 +214,10 @@ impl<A: Allocator> PartialPostgresState<A> {
 
 /// Validated continuation state ready to be applied to a [`CallStack`].
 ///
-/// Contains the target [`BasicBlockId`] to jump to and the decoded local
-/// variable bindings. Call [`flush`](Self::flush) to write these into the
-/// callstack's current frame, advancing execution to the continuation point.
+/// Contains the target [`BasicBlockId`] to jump to and the decoded local variable bindings. Call [`flush`](Self::flush) to write these into the callstack's current frame, advancing execution to the continuation point.
 ///
 /// [`CallStack`]: hashql_mir::interpret::CallStack
+#[derive(Debug)]
 pub(crate) struct PostgresState<'heap, A: Allocator> {
     pub body: DefId,
     pub island: IslandId,
@@ -222,8 +227,11 @@ pub(crate) struct PostgresState<'heap, A: Allocator> {
 }
 
 impl<'heap, A: Allocator> PostgresState<'heap, A> {
-    /// Writes the continuation state into `callstack`, setting the current
-    /// block to the target and populating locals with the decoded values.
+    /// Applies this continuation's target block and decoded locals to `callstack`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RuntimeError`] if `callstack` has no active frame.
     pub(crate) fn flush<'ctx, E>(
         &self,
         callstack: &mut CallStack<'ctx, 'heap, A>,
@@ -245,5 +253,196 @@ impl<'heap, A: Allocator> PostgresState<'heap, A> {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::alloc::Global;
+    use core::assert_matches;
+
+    use hashql_core::{heap::Heap, r#type::environment::Environment};
+    use hashql_mir::{
+        body::{basic_block::BasicBlockId, local::Local},
+        builder::body,
+        def::DefId,
+        intern::Interner,
+        interpret::{
+            CallStack,
+            value::{Int, Value},
+        },
+        pass::execution::IslandId,
+    };
+
+    use super::PartialPostgresState;
+    use crate::orchestrator::{codec::decode::Decoder, error::BridgeError, partial::Optional};
+
+    #[test]
+    fn finish_null_target() {
+        let heap = Heap::new();
+        let mir_interner = Interner::new(&heap);
+        let env = Environment::new(&heap);
+
+        let body = body!(mir_interner, env; fn@0/2 -> Bool {
+            decl env: (), vertex: (), flag: Bool;
+
+            bb0() {
+                flag = load true;
+                return flag;
+            }
+        });
+
+        let eval_interner: crate::intern::Interner<'_> = mir_interner.into();
+        let decoder = Decoder::new(&env, &eval_interner, Global);
+
+        let mut partial = PartialPostgresState::new(DefId::new(0), IslandId::new(0));
+        partial.target = Optional::Null(());
+        partial.locals = Optional::Null(());
+        partial.values = Optional::Null(());
+
+        let finished = partial
+            .finish_in(&decoder, &body, Global)
+            .expect("null target should succeed");
+        assert_matches!(finished, None);
+    }
+
+    #[test]
+    fn finish_skipped_target() {
+        let heap = Heap::new();
+        let mir_interner = Interner::new(&heap);
+        let env = Environment::new(&heap);
+
+        let body = body!(mir_interner, env; fn@0/2 -> Bool {
+            decl env: (), vertex: (), flag: Bool;
+
+            bb0() {
+                flag = load true;
+                return flag;
+            }
+        });
+
+        let eval_interner: crate::intern::Interner<'_> = mir_interner.into();
+        let decoder = Decoder::new(&env, &eval_interner, Global);
+
+        let partial = PartialPostgresState::new(DefId::new(0), IslandId::new(0));
+        assert_matches!(
+            partial.finish_in(&decoder, &body, Global),
+            Err(BridgeError::IncompleteContinuation {
+                field: "target",
+                ..
+            })
+        );
+    }
+
+    #[test]
+    fn finish_live_out_local() {
+        let heap = Heap::new();
+        let mir_interner = Interner::new(&heap);
+        let env = Environment::new(&heap);
+
+        let body = body!(mir_interner, env; fn@0/2 -> Bool {
+            decl env: (), vertex: (), transferred: Int, result: Bool;
+
+            bb0() {
+                goto bb1(42);
+            },
+            bb1(transferred) {
+                result = load true;
+                return result;
+            }
+        });
+
+        let eval_interner: crate::intern::Interner<'_> = mir_interner.into();
+        let decoder = Decoder::new(&env, &eval_interner, Global);
+
+        let transferred_local = Local::new(2);
+        let mut partial = PartialPostgresState::new(DefId::new(0), IslandId::new(0));
+        partial.target = Optional::Value(BasicBlockId::new(1));
+        partial.locals = Optional::Value(vec![transferred_local]);
+        partial.values = Optional::Value(vec![Some(serde_json::json!(42))]);
+
+        let state = partial
+            .finish_in(&decoder, &body, Global)
+            .expect("valid continuation should decode")
+            .expect("non-null target should produce state");
+
+        let Ok(mut callstack) =
+            CallStack::new_in(&body, [Ok::<_, !>(Value::Unit), Ok(Value::Unit)], Global);
+
+        state
+            .flush::<!>(&mut callstack)
+            .expect("flushing continuation state should succeed");
+
+        assert_eq!(
+            callstack
+                .current_block::<!>()
+                .expect("callstack should have a current block"),
+            BasicBlockId::new(1),
+        );
+        assert_eq!(
+            *callstack
+                .locals::<!, Global>()
+                .expect("callstack should have locals")
+                .local::<!>(transferred_local)
+                .expect("transferred local should exist"),
+            Value::Integer(Int::from(42_i128)),
+        );
+    }
+
+    #[test]
+    fn finish_null_value_element() {
+        let heap = Heap::new();
+        let mir_interner = Interner::new(&heap);
+        let env = Environment::new(&heap);
+
+        let body = body!(mir_interner, env; fn@0/2 -> Bool {
+            decl env: (), vertex: (), missing_unknown: ?, missing_unit: (), result: Bool;
+
+            bb0() {
+                goto bb1((), ());
+            },
+            bb1(missing_unknown, missing_unit) {
+                result = load true;
+                return result;
+            }
+        });
+
+        let eval_interner: crate::intern::Interner<'_> = mir_interner.into();
+        let decoder = Decoder::new(&env, &eval_interner, Global);
+
+        let unknown_local = Local::new(2);
+        let unit_local = Local::new(3);
+        let mut partial = PartialPostgresState::new(DefId::new(0), IslandId::new(0));
+        partial.target = Optional::Value(BasicBlockId::new(1));
+        partial.locals = Optional::Value(vec![unknown_local, unit_local]);
+        partial.values = Optional::Value(vec![None, None]);
+
+        let state = partial
+            .finish_in(&decoder, &body, Global)
+            .expect("SQL null array elements should decode")
+            .expect("non-null target should produce state");
+
+        let Ok(mut callstack) =
+            CallStack::new_in(&body, [Ok::<_, !>(Value::Unit), Ok(Value::Unit)], Global);
+
+        state
+            .flush::<!>(&mut callstack)
+            .expect("flushing continuation state should succeed");
+
+        let locals = callstack
+            .locals::<!, Global>()
+            .expect("callstack should have locals");
+        assert_eq!(
+            *locals
+                .local::<!>(unknown_local)
+                .expect("unknown local should exist"),
+            Value::Unit,
+        );
+        assert_eq!(
+            *locals
+                .local::<!>(unit_local)
+                .expect("unit local should exist"),
+            Value::Unit,
+        );
     }
 }

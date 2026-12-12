@@ -70,6 +70,100 @@ fn primitive_number() {
 }
 
 #[test]
+fn primitive_number_large_integer() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let types = TypeBuilder::synthetic(&env);
+    let decoder = decoder(&env, &interner);
+
+    let max_safe = 1_i64 << 53;
+    let beyond_f64 = serde_json::Number::from(max_safe + 1);
+    let result = decoder
+        .decode(types.number(), JsonValueRef::Number(&beyond_f64))
+        .expect("should decode integer above 2^53");
+    assert_eq!(
+        result,
+        Value::Integer(value::Int::from(i128::from(max_safe) + 1))
+    );
+
+    let negative_beyond_f64 = serde_json::Number::from(-(max_safe + 1));
+    let result = decoder
+        .decode(types.number(), JsonValueRef::Number(&negative_beyond_f64))
+        .expect("should decode integer below -2^53");
+    assert_eq!(
+        result,
+        Value::Integer(value::Int::from(-(i128::from(max_safe) + 1)))
+    );
+
+    let max_u64 = serde_json::Number::from(u64::MAX);
+    let result = decoder
+        .decode(types.number(), JsonValueRef::Number(&max_u64))
+        .expect("should decode u64::MAX");
+    assert_eq!(
+        result,
+        Value::Integer(value::Int::from(i128::from(u64::MAX)))
+    );
+
+    let min_i64 = serde_json::Number::from(i64::MIN);
+    let result = decoder
+        .decode(types.number(), JsonValueRef::Number(&min_i64))
+        .expect("should decode i64::MIN");
+    assert_eq!(
+        result,
+        Value::Integer(value::Int::from(i128::from(i64::MIN)))
+    );
+
+    for boundary in [max_safe, -max_safe] {
+        let exact_boundary = serde_json::Number::from(boundary);
+        let result = decoder
+            .decode(types.number(), JsonValueRef::Number(&exact_boundary))
+            .expect("should decode +/- 2^53 as number");
+        assert_eq!(
+            result,
+            Value::Number(value::Num::from(
+                exact_boundary.as_f64().expect("exact f64")
+            ))
+        );
+    }
+}
+
+#[test]
+fn tuple_empty_unit() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let types = TypeBuilder::synthetic(&env);
+    let decoder = decoder(&env, &interner);
+
+    let unit_tuple = types.tuple([] as [TypeId; 0]);
+
+    let from_null = decoder
+        .decode(unit_tuple, JsonValueRef::Null)
+        .expect("should decode JSON null as Unit");
+    assert_eq!(from_null, Value::Unit);
+
+    let from_empty_array = decoder
+        .decode(unit_tuple, JsonValueRef::Array(&[]))
+        .expect("should decode empty JSON array as Unit");
+    assert_eq!(from_empty_array, Value::Unit);
+
+    let non_empty_array = [serde_json::Value::Number(1.into())];
+    assert_matches!(
+        decoder.decode(unit_tuple, JsonValueRef::Array(&non_empty_array)),
+        Err(DecodeError::TupleLengthMismatch {
+            expected_length: 0,
+            received_length: 1,
+            ..
+        })
+    );
+    assert_matches!(
+        decoder.decode(unit_tuple, JsonValueRef::String("not-a-tuple")),
+        Err(DecodeError::TypeMismatch { .. })
+    );
+}
+
+#[test]
 fn primitive_boolean_true() {
     let heap = Heap::new();
     let env = Environment::new(&heap);
