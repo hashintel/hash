@@ -5,14 +5,24 @@
  */
 import assert from "node:assert/strict";
 
-import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai";
+import {
+  fauxAssistantMessage,
+  fauxText,
+  type JsonObject,
+} from "@earendil-works/pi-ai";
 
+import { brunchTools } from "@hashintel/brunch-agent";
 import { toPetrinautId, type SDCPN } from "@hashintel/petrinaut-core";
 
 import {
+  dockedQuestionsOf,
   submitPersonaBrowserTurn,
   type PersonaAllowedEdit,
 } from "../../evals/persona/browser-turn.ts";
+import {
+  resolvePersonaIntent,
+  type PersonaIntent,
+} from "../../evals/persona/shared/docked-answers.ts";
 import {
   isAppliedChange,
   netCalls,
@@ -76,6 +86,92 @@ const personaAdmission = async () => {
   process.stdout.write(
     `Persona endpoint: ${new URL(first.session.url).pathname.split("/")[2]}\n`,
   );
+  await page.context().close();
+};
+
+/**
+ * A `say` resolved against the questions the conversation docked drives the
+ * real dock: a pick clicks its option, the message is typed (even when it
+ * reads like an option's label), and the panel composes the one message.
+ */
+const dockedAnswers = async () => {
+  const page = await fixture.openAssistant();
+  page.setDefaultTimeout(5_000);
+  const offer = (id: string, questions: JsonObject[]) =>
+    toolCall(brunchTools.offerAnswers, { questions }, id);
+  faux.setResponses([
+    offer("offer-three", [
+      {
+        kind: "choose",
+        label: "Depth",
+        text: "How much depth?",
+        options: [
+          { label: "Quick", value: "Quick: only what is essential." },
+          { label: "Standard", value: "Standard: the main decision." },
+        ],
+      },
+      { kind: "open", label: "Decision", text: "What are you deciding?" },
+      { kind: "confirm", label: "Scope", text: "Is it the inbound lane?" },
+    ]),
+    fauxAssistantMessage([fauxText("Three things to check.")]),
+    offer("offer-one", [
+      {
+        kind: "choose",
+        label: "Shifts",
+        text: "How many shifts?",
+        options: [{ label: "One" }, { label: "Two" }],
+      },
+    ]),
+    fauxAssistantMessage([fauxText("One more.")]),
+    fauxAssistantMessage([fauxText("Thanks.")]),
+  ]);
+  /** One `say` as the launcher sends it: resolved once, against what is docked. */
+  const say = async (
+    previous: Awaited<ReturnType<typeof submitPersonaBrowserTurn>>,
+    intent: PersonaIntent,
+  ) => {
+    const resolved = resolvePersonaIntent(
+      dockedQuestionsOf(previous.snapshot),
+      intent,
+    );
+    let sent: string | undefined;
+    const result = await submitPersonaBrowserTurn(page, resolved.submission, {
+      session: previous.session,
+      signal: AbortSignal.timeout(30_000),
+      onAdmission: async (_session, _receipt, text) => {
+        sent = text;
+      },
+    });
+    return { result, resolved, sent };
+  };
+
+  const opening = await submitPersonaBrowserTurn(page, "We run a desk.", {
+    signal: AbortSignal.timeout(30_000),
+  });
+  assert.deepEqual(
+    dockedQuestionsOf(opening.snapshot).map(({ label }) => label),
+    ["Depth", "Decision", "Scope"],
+  );
+  const several = await say(opening, {
+    kind: "say",
+    message: "Quick",
+    pick: ["yes", "Thorough"],
+  });
+  assert.deepEqual(several.resolved.unmatchedPicks, ["Thorough"]);
+  assert.deepEqual(several.resolved.unanswered, ["Decision"]);
+  assert.equal(
+    several.sent,
+    "1. Depth: Quick\n3. Scope: Yes\n\nNot answered yet: Decision.",
+    "The message must be typed into the first question, never clicked as its option, and the pick must click Yes",
+  );
+
+  const one = await say(several.result, { kind: "say", pick: ["two"] });
+  assert.equal(
+    one.sent,
+    "Two",
+    "A pick must click the one docked question's option",
+  );
+  assert.equal(one.result.reply.text, "Thanks.");
   await page.context().close();
 };
 
@@ -206,6 +302,7 @@ const staleApprovalAfterDisconnect = async () => {
 try {
   for (const witness of [
     personaAdmission,
+    dockedAnswers,
     currentApproval,
     staleApprovalAfterDisconnect,
   ]) {

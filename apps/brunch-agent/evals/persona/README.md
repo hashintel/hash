@@ -44,13 +44,19 @@ Use at most one of `--agent`, `--agent-command`, or `--script`:
 {
   "steps": [
     { "type": "open" },
-    { "type": "say", "message": "We run two shifts, 40 hours each." },
+    {
+      "type": "say",
+      "message": "We run two shifts, 40 hours each.",
+      "pick": ["Quick"]
+    },
     { "type": "end", "reason": "Smoke complete" }
   ]
 }
 ```
 
-  Supported step types are `open` (sends the case's opening; requires `--case` and may appear only as the first step), `say` (`message`, nonblank), and `end` (optional `reason`; may appear only as the final step). `--case` may be omitted when the script has no `open` step (when supplied with a script that has no `open` step, the case metadata is recorded without requiring `open`); `--objective` is rejected with `--script`. The launcher snapshots the validated preflight script under `<run>/script-<hash>.json` and verifies its SHA-256 before step 1. The runner sends each step in order over the browser bridge without reading or adapting to Brunch's replies. If any step fails, the run stops immediately, logs `script-step-failed` in `bridge-log.jsonl`, writes the run packet, and exits non-zero.
+  Supported step types are `open` (sends the case's opening; requires `--case` and may appear only as the first step), `say` (a nonblank `message`, a `pick` list of option labels, or both), and `end` (optional `reason`; may appear only as the final step).
+
+  A `say` answers whatever is docked on the composer when it is sent (see [Questions docked on the composer](#questions-docked-on-the-composer)), by the rules given there. The runner keeps nothing between steps: the launcher reads the docked questions from the conversation before each `say`, so a continuation script on resume answers the questions the interrupted run's last reply left docked. A `say` that cannot be sent (its message has no question left, or it answers no question) fails its step. `--case` may be omitted when the script has no `open` step (when supplied with a script that has no `open` step, the case metadata is recorded without requiring `open`); `--objective` is rejected with `--script`. The launcher snapshots the validated preflight script under `<run>/script-<hash>.json` and verifies its SHA-256 before step 1. The runner sends each step in order over the browser bridge without reading or adapting to Brunch's replies. If any step fails, the run stops immediately, logs `script-step-failed` in `bridge-log.jsonl`, writes the run packet, and exits non-zero.
 
 - With none of those options (`external` driver), the launcher prints the launch prompt and the helper path. Start any agent yourself, in any terminal, and give it that prompt.
 
@@ -75,17 +81,20 @@ persona rpc '{"type":"get_state"}'   # one raw record in, JSONL records out
 
 The persona starts the conversation itself with `open`, which sends the case's opening exactly as written, so the opening exchange is in its own context and the time before its second message is its own. The bridge refuses `say` until `open` has been admitted, and refuses `open` after that and on resume. `open` and `say` block until Brunch has completely finished, including browser-tool continuations; a turn can take several minutes. Interrupting the command (or a shell-tool timeout) stops Brunch's turn. Errors go to stderr with exit status 1, and the persona is told never to resend a failed message: it may already have been admitted.
 
-The helper speaks a Pi-style JSONL protocol to the bridge. Commands are `{ "id"?, "type", ... }` records: `open`, `prompt` (with `message`), `answer` (with `answers`), `get_state`, `get_transcript` and `end` (with optional `reason`). Each command gets one `response` record with `success` and `data` or `error`. An accepted `open` or `prompt` is followed by `turn_start`, `assistant_message` and `turn_settled` events (`replied`, `failed` or `aborted`). Records are framed on LF only. New interaction types are added as new command and event types.
+The helper speaks a Pi-style JSONL protocol to the bridge. Commands are `{ "id"?, "type", ... }` records: `open`, `prompt` (with `message`, `pick` or both), `answer` (with `answers`), `get_state`, `get_transcript` and `end` (with optional `reason`). Each command gets one `response` record with `success` and `data` or `error`. An accepted `open` or `prompt` is followed by `turn_start`, `assistant_message` and `turn_settled` events (`replied`, `failed` or `aborted`). Records are framed on LF only. New interaction types are added as new command and event types.
 
 ### Questions docked on the composer
 
 When a reply offers quick answers, the panel docks its questions on the composer one at a time, and the composer's Send moves to the next question rather than sending. So the persona gets the whole set at once and answers it at once:
 
 - The `assistant_message` event carries `questions`: each question's label, wording and kind, with its options (label and fuller value) or its value fields. The helper prints them as a numbered list after the reply.
-- `answer` (with `answers`, one string per question in order) drives the dock as a person would: it clicks the option an answer names by its label, types any other answer, presses Send between questions, and sends them all from the last. A blank answer skips its question with the dock's arrow. The number of answers must match the number of docked questions.
-- `say` still answers a single docked question, since the composer's text is that question's answer. With several docked it is refused before anything is typed.
+- Before each `say` or `answer`, the launcher reads what is docked from the conversation (the questions its latest completed reply offered), never from a copy, and resolves the persona's words against them once: each docked question gets a click on one of its options, typed text, or a skip. The browser then drives the dock as a person would, presses Send between questions and sends them all from the last; it matches no labels itself, and it refuses when the panel shows a different number of questions from the conversation. Brunch receives the one message the panel composes, for example `1. Decision and success: We run two shifts, 40 hours each.` and `3. Session depth: Quick: …`, followed by `Not answered yet: Shipment scope.`
+- `answer` (with `answers`, one string per question in order): an answer equal to one of its question's option labels (ignoring case and outer spaces) clicks that option, any other is typed, and a blank one skips its question. The number of answers must match the number of docked questions. So an answer that is exactly an option's label is always a click, never typed text.
+- `prompt` (`say`), with a `message`, a `pick` list or both, is the same for any number of docked questions: each question one of whose option labels a `pick` names (ignoring case; the first in `pick` order) gets that option clicked, the message is typed into the first question no pick took, and the rest are skipped. With one question docked, a matching pick clicks its option; with none docked, the message is sent as typed. A message is never matched against option labels, so a scripted message equal to a label is typed. It fails before anything is typed when every question took a pick and there is a message left, or when it answers no question.
+- **A pick that names no option of any docked question is a warning, not a failure:** Brunch writes its option labels anew each run, so a script's picks are preferences. The launcher prints `Warning: pick "…" matched no option of the docked questions.`, the step goes on with the rest, `turn_start` carries `unmatchedPicks`, and the admitted utterance's record in `bridge-log.jsonl` lists them.
+- `turn_start` carries `unanswered`, the labels of the docked questions the turn skipped, and the helper prints `You left unanswered: …` before Brunch's reply, so a persona that used `say` with several docked learns which it left out.
 
-`bridge-log.jsonl` records the text Brunch received, which for `answer` is the one message the panel composed.
+`bridge-log.jsonl` records the text Brunch received, which with questions docked is the one message the panel composed.
 
 ## Stopping
 

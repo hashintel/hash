@@ -32,7 +32,7 @@ import { writeRunPacket } from "../petrinaut/run-packet.ts";
 import { openPersonaBrowserBridge } from "./browser-bridge.ts";
 import {
   PersonaBrowserTurnError,
-  offeredQuestionsOf,
+  dockedQuestionsOf,
   personaConversationClient,
   submitPersonaBrowserTurn,
 } from "./browser-turn.ts";
@@ -45,6 +45,7 @@ import {
   appendScriptStepFailed,
 } from "./launch/bridge-log.ts";
 import { writePersonaBrief, writePersonaResumeBrief } from "./launch/brief.ts";
+import { resolveAgainstConversation } from "./launch/docked-intent.ts";
 import {
   assertExclusiveDriverModes,
   personaAgentPresets,
@@ -664,11 +665,21 @@ const launchPersona = async ({
         if (lifecycle.stoppedByLimit)
           throw new Error("Message limit reached; the run is stopping.");
         await verifyGuidanceResume(manifest, host.guidance);
+        // An intent meets the questions docked now, read from the conversation.
+        const current = session;
+        const resolved = await resolveAgainstConversation(utterance, {
+          history:
+            current === undefined
+              ? undefined
+              : () => sessionClient(current).history(),
+          warn: report,
+        });
+        const { unanswered, unmatchedPicks } = resolved;
         let logged = false;
         try {
           const result = await submitPersonaBrowserTurn(
             personaPage,
-            utterance,
+            resolved.submission,
             {
               session,
               signal: AbortSignal.any([turn.signal, stop.signal]),
@@ -682,7 +693,7 @@ const launchPersona = async ({
                 if (logged) return;
                 logged = true;
                 // Brunch has the utterance; a failed log write must not read as unadmitted.
-                turn.admitted(sent);
+                turn.admitted({ sent, unanswered, unmatchedPicks });
                 if (firstAdmission) {
                   // Retained even if the reply fails; resume needs the identity.
                   await writeFile(
@@ -696,6 +707,7 @@ const launchPersona = async ({
                   message: sent,
                   submissionId: receipt.submissionId,
                   personaDriver: effectiveDriver,
+                  ...(unmatchedPicks.length > 0 ? { unmatchedPicks } : {}),
                 });
               },
             },
@@ -723,10 +735,7 @@ const launchPersona = async ({
           return {
             text: result.reply.text,
             submissionIds: result.submissionIds,
-            questions: offeredQuestionsOf(
-              result.snapshot,
-              result.submissionIds,
-            ),
+            questions: dockedQuestionsOf(result.snapshot),
           };
         } catch (error) {
           if (error instanceof PersonaBrowserTurnError)
