@@ -697,12 +697,20 @@ mod tests {
 
     use super::Function;
     use crate::store::postgres::query::{
-        Expression, ExpressionKind, Fold, ParameterIndex, PostgresType, Transpile as _,
+        Expression, ExpressionKind, ExpressionNullability, Fold, ParameterIndex, PostgresType,
+        Transpile as _,
     };
 
     macro_rules! param {
         ($index:expr) => {
-            const { ParameterIndex::from_usize(NonZero::new($index).unwrap()).into_expr() }
+            param!($index, PostgresType::Text)
+        };
+        ($index:expr, $type:expr) => {
+            Expression::typed_parameter(
+                ParameterIndex::from_usize(const { NonZero::new($index).unwrap() }),
+                $type,
+                ExpressionNullability::Nullable,
+            )
         };
     }
 
@@ -715,8 +723,8 @@ mod tests {
         });
         let mut parameters = Vec::new();
         let visited: ControlFlow<()> = expression.visit(&mut |child| {
-            if let ExpressionKind::Parameter(index) = child.kind {
-                parameters.push(index.as_usize());
+            if let ExpressionKind::Parameter(parameter) = &child.kind {
+                parameters.push(parameter.index.as_usize());
             }
 
             ControlFlow::Continue(())
@@ -725,14 +733,17 @@ mod tests {
         assert_eq!(parameters, [1, 2, 3]);
 
         let rewritten: ControlFlow<()> = expression.visit_mut(&mut |child| {
-            if let ExpressionKind::Parameter(index) = &mut child.kind {
-                index.increment_by(3);
+            if let ExpressionKind::Parameter(parameter) = &mut child.kind {
+                parameter.index.increment_by(3);
             }
 
             ControlFlow::Continue(())
         });
         assert_eq!(rewritten, ControlFlow::Continue(()));
-        assert_eq!(expression.transpile_to_string(), "jsonb_set($4, $5, $6)");
+        assert_eq!(
+            expression.transpile_to_string(),
+            "jsonb_set(($4::text), ($5::text), ($6::text))"
+        );
     }
 
     #[test]
@@ -749,14 +760,16 @@ mod tests {
         }
 
         let expression = Expression::all(vec![
-            param!(1).floor().equal(param!(2).trunc()),
+            param!(1, PostgresType::Float8)
+                .floor()
+                .equal(param!(2, PostgresType::Float8).trunc()),
             param!(3).pg_input_is_valid(PostgresType::Float8),
         ]);
 
         let mut parameters = Vec::new();
         let visited: ControlFlow<()> = expression.visit(&mut |child| {
-            if let ExpressionKind::Parameter(index) = child.kind {
-                parameters.push(index.as_usize());
+            if let ExpressionKind::Parameter(parameter) = &child.kind {
+                parameters.push(parameter.index.as_usize());
             }
 
             ControlFlow::Continue(())
@@ -767,7 +780,8 @@ mod tests {
         let folded = expression.fold(&mut IncrementParameters);
         assert_eq!(
             folded.transpile_to_string(),
-            "(floor($2) = trunc($3)) AND (pg_input_is_valid($4, 'float8'))"
+            "(floor(($2::float8)) = trunc(($3::float8))) AND (pg_input_is_valid(($4::text), \
+             'float8'))"
         );
     }
 }

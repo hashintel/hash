@@ -8,7 +8,7 @@
 //! snapshot or on a caller's own connection, and its own module doc names which.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, ColumnName, Correlation, Expression, FromItem, Function, ParameterIndex, PostgresType,
+    Aliased, ColumnName, Correlation, Expression, FromItem, Function, PostgresType,
     SelectExpression, SelectStatement, SimpleSelect, Table,
     table::{DatabaseColumn, EntityEditions, EntityTemporalMetadata},
 };
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::{
     id::ArchivedEntityId,
-    sql::{Axes, current_identity_join, edition_conjunction, uuid_array},
+    sql::{Axes, current_identity_join, edition_conjunction},
     vocabulary::Requests,
 };
 
@@ -52,17 +52,11 @@ pub(crate) const REQUEST: Correlation<Request> = Correlation::new("request");
 /// ```sql
 /// unnest(<web_ids>::uuid[], <entity_uuids>::uuid[]) AS request(web_id, entity_uuid)
 /// ```
-pub(crate) fn request_pair(
-    web_ids: ParameterIndex,
-    entity_uuids: ParameterIndex,
-) -> FromItem<'static> {
-    FromItem::function(Function::Unnest(vec![
-        Expression::from(web_ids).cast(uuid_array()),
-        Expression::from(entity_uuids).cast(uuid_array()),
-    ]))
-    .alias(REQUEST)
-    .column_aliases(vec![Request::WebId.name(), Request::EntityUuid.name()])
-    .build()
+pub(crate) fn request_pair(web_ids: Expression, entity_uuids: Expression) -> FromItem<'static> {
+    FromItem::function(Function::Unnest(vec![web_ids, entity_uuids]))
+        .alias(REQUEST)
+        .column_aliases(vec![Request::WebId.name(), Request::EntityUuid.name()])
+        .build()
 }
 
 /// Splits requested identities into the store's paired uuid arrays.
@@ -102,9 +96,9 @@ pub(crate) fn request_arrays<I: Iterator<Item = ArchivedEntityId>>(
 ///  AND NOT edition.archived
 /// ```
 pub(crate) fn requests(
-    axes: Axes,
-    web_ids: ParameterIndex,
-    entity_uuids: ParameterIndex,
+    axes: &Axes,
+    web_ids: Expression,
+    entity_uuids: Expression,
 ) -> SelectStatement {
     const META: Aliased<EntityTemporalMetadata> =
         Aliased::of(Table::EntityTemporalMetadata, "meta");

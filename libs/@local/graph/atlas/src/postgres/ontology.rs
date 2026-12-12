@@ -62,7 +62,7 @@ pub(crate) async fn ontology<'t>(
     const INHERITS: Correlation<EntityTypeInheritsFrom> = Correlation::new("inherits");
 
     let mut binder = Binder::default();
-    let types_placeholder = binder.bind(&types);
+    let types_placeholder = binder.bind(&types, uuid_array());
 
     let source = INHERITS.column(&EntityTypeInheritsFrom::SourceEntityTypeOntologyId);
     let target = INHERITS.column(&EntityTypeInheritsFrom::TargetEntityTypeOntologyId);
@@ -90,9 +90,7 @@ pub(crate) async fn ontology<'t>(
                         INHERITS
                             .column(&EntityTypeInheritsFrom::Depth)
                             .equal(Constant::U32(0)),
-                        source
-                            .clone()
-                            .r#in(Expression::from(types_placeholder).cast(uuid_array())),
+                        source.clone().r#in(types_placeholder),
                     ])
                 }),
         )
@@ -166,7 +164,7 @@ pub(crate) async fn ontology_icons<'t>(
     const ICON: Correlation<NearestIcon> = Correlation::new("icon");
 
     let mut binder = Binder::default();
-    let types_placeholder = binder.bind(&types);
+    let types_placeholder = binder.bind(&types, uuid_array());
 
     // SELECT icon.value
     let mut select = SelectList::default();

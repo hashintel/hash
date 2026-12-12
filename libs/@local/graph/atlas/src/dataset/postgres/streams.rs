@@ -27,7 +27,7 @@ use crate::{
         LINK_ENTITY_TYPE_BASE_URL, corpus,
         id::ArchivedEntityId,
         node_types::ontology_rows,
-        sql::{AttachmentVocabulary, Axes},
+        sql::{AttachmentVocabulary, Axes, uuid_array},
         vector::{PgVector, normalized_prefix},
         vocabulary::{CorpusTable, Links, Scope, TypeRows},
     },
@@ -88,8 +88,8 @@ pub(super) fn node_statement<'params>(
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
-    let types_placeholder = binder.bind(types);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     // SELECT
     //     scope.web_id,
@@ -112,7 +112,7 @@ pub(super) fn node_statement<'params>(
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(corpus::scope(axes_points, link_root)),
+                    .statement(corpus::scope(&axes_points, link_root)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::TypeRows)
                     .statement(corpus::type_rows::<Scope>(types_placeholder)),
@@ -254,9 +254,9 @@ pub(super) fn edge_statement<'params>(
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
     let attachments = AttachmentVocabulary::bind(&mut binder);
-    let types_placeholder = binder.bind(types);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     // SELECT
     //     links.web_id,
@@ -287,10 +287,10 @@ pub(super) fn edge_statement<'params>(
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(corpus::scope(axes_points, link_root)),
+                    .statement(corpus::scope(&axes_points, link_root)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::Links)
-                    .statement(corpus::links(axes_points, attachments)),
+                    .statement(corpus::links(&axes_points, &attachments)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::TypeRows)
                     .statement(corpus::type_rows::<Links>(types_placeholder)),

@@ -377,7 +377,7 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
         let array = Expression::from(Function::ArrayLiteral {
             elements: parameters
                 .iter()
-                .map(|parameter| self.compiler.compile_parameter(parameter).0.into())
+                .map(|parameter| self.compiler.compile_parameter(parameter).0)
                 .collect(),
             element_type: PostgresType::Text,
         });

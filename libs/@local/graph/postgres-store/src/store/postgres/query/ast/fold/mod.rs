@@ -22,7 +22,7 @@
 use core::ops::{ControlFlow, FromResidual, Try};
 
 use crate::store::postgres::query::{
-    ParameterIndex,
+    Parameter, ParameterIndex,
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
         ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
@@ -90,7 +90,8 @@ where
 /// use core::convert::Infallible;
 ///
 /// use hash_graph_postgres_store::store::postgres::query::{
-///     Constant, Expression, Fold, ParameterIndex, Transpile as _,
+///     Constant, Expression, ExpressionNullability, Fold, ParameterIndex, PostgresType,
+///     Transpile as _,
 /// };
 ///
 /// #[derive(Debug, PartialEq, Eq)]
@@ -113,9 +114,15 @@ where
 ///     expression.try_fold(&mut ShiftParameters { offset })
 /// }
 ///
+/// let parameter = Expression::typed_parameter(
+///     ParameterIndex::MIN,
+///     PostgresType::Int4,
+///     ExpressionNullability::NonNull,
+/// );
+///
 /// assert_eq!(
-///     shift(ParameterIndex::MIN.into_expr().equal(Constant::U32(5)), 2)?.transpile_to_string(),
-///     "$3 = 5"
+///     shift(parameter.equal(Constant::U32(5)), 2)?.transpile_to_string(),
+///     "($3::int4) = 5"
 /// );
 /// # Ok::<_, ParameterOverflowError>(())
 /// ```
@@ -686,8 +693,11 @@ where
         ExpressionKind::ColumnReference(column) => {
             ExpressionKind::ColumnReference(folder.fold_column_reference(column)?)
         }
-        ExpressionKind::Parameter(index) => {
-            ExpressionKind::Parameter(folder.fold_parameter(index)?)
+        ExpressionKind::Parameter(Parameter { index, r#type }) => {
+            ExpressionKind::Parameter(Parameter {
+                index: folder.fold_parameter(index)?,
+                r#type,
+            })
         }
         ExpressionKind::Constant(constant) => {
             ExpressionKind::Constant(folder.fold_constant(constant)?)

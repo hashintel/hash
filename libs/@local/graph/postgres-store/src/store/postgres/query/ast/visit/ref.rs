@@ -3,7 +3,7 @@
 use core::ops::Try;
 
 use crate::store::postgres::query::{
-    ParameterIndex,
+    Parameter, ParameterIndex,
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
         ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
@@ -34,8 +34,8 @@ macro_rules! try_ok {
 ///
 /// ```rust
 /// use hash_graph_postgres_store::store::postgres::query::{
-///     Expression, FromItem, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
-///     Table, TableName, Visitor,
+///     Expression, ExpressionNullability, FromItem, ParameterIndex, PostgresType,
+///     SelectExpression, SelectStatement, SimpleSelect, Table, TableName, Visitor,
 /// };
 ///
 /// #[derive(Default)]
@@ -54,9 +54,11 @@ macro_rules! try_ok {
 ///
 /// let subquery = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(
-///             ParameterIndex::new(1).expect("non-zero"),
-///         )])
+///         .selects(vec![SelectExpression::new(Expression::typed_parameter(
+///             ParameterIndex::MIN,
+///             PostgresType::Uuid,
+///             ExpressionNullability::NonNull,
+///         ))])
 ///         .from(
 ///             FromItem::table(Table::OntologyIds)
 ///                 .alias("inner_ids")
@@ -619,7 +621,7 @@ where
 {
     match &expression.kind {
         ExpressionKind::ColumnReference(column) => visitor.visit_column_reference(column),
-        ExpressionKind::Parameter(index) => visitor.visit_parameter(index),
+        ExpressionKind::Parameter(Parameter { index, r#type: _ }) => visitor.visit_parameter(index),
         ExpressionKind::Constant(constant) => visitor.visit_constant(constant),
         ExpressionKind::Function(function) => visitor.visit_function(function),
         ExpressionKind::Window(target, window) => {

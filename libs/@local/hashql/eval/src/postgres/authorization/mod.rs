@@ -11,7 +11,7 @@ use core::{alloc::Allocator, mem};
 
 use hash_graph_authorization::policies::PolicyComponents;
 use hash_graph_postgres_store::store::postgres::query::{
-    Expression, FromItem, Function, ParameterIndex, SelectExpression, Table, TableName,
+    Constant, Expression, FromItem, Function, PostgresType, SelectExpression, Table, TableName,
     table::{self, DatabaseColumn as _},
 };
 use hash_graph_store::filter::{PathToken, protection::PropertyProtectionFilterConfig};
@@ -22,6 +22,7 @@ use self::{
 };
 use super::{
     PatchPreparedQueryLayer,
+    parameters::AuxiliaryParameters,
     prepared::{PatchContext, PatchPreparedQuery},
 };
 
@@ -87,6 +88,33 @@ fn find_from_by_name<'from, 'id>(
         }
         FromItem::Table { .. } | FromItem::Subquery { .. } | FromItem::Function { .. } => None,
     }
+}
+
+/// Removes `keys` from the per-property metadata, which lives under `value`.
+///
+/// ```sql
+/// jsonb_set(<metadata>, $path, COALESCE(<metadata>->'value', jsonb_build_object()) - <keys>)
+/// ```
+fn remove_metadata_keys<A: Allocator + Clone>(
+    parameters: &mut AuxiliaryParameters<A>,
+    metadata: Expression,
+    keys: Expression,
+) -> Expression {
+    let values = Expression::from(Function::JsonExtract(
+        Box::new(metadata.clone()),
+        PathToken::Field(Cow::Borrowed("value")),
+    ))
+    .coalesce(Function::JsonBuildObject(Vec::new()));
+    let path = parameters.push(
+        ["value"].as_slice(),
+        PostgresType::Array(Box::new(PostgresType::Text)),
+    );
+
+    Expression::from(Function::JsonSet {
+        target: Box::new(metadata),
+        path: Box::new(path),
+        value: Box::new(values.subtract(keys)),
+    })
 }
 
 /// Patch layer that grafts actor-specific authorization onto a compiled query.
@@ -215,22 +243,14 @@ impl<A: Allocator + Clone, S: Allocator> PatchPreparedQueryLayer<A, S>
             let is_metadata =
                 alias.as_ref() == table::EntityEditions::PropertyMetadata.name().as_str();
             if alias.as_ref() == table::EntityEditions::Properties.name().as_str() || is_metadata {
-                let base = mem::replace(expression, ParameterIndex::MIN.into_expr());
+                let base = mem::replace(expression, Constant::Null.into());
 
                 *expression = if is_metadata {
-                    // `property_metadata` has some indirection. values live under `value`.
-                    let values = Expression::from(Function::JsonExtract(
-                        Box::new(base.clone()),
-                        PathToken::Field(Cow::Borrowed("value")),
-                    ))
-                    .coalesce(Function::JsonBuildObject(Vec::new()));
-
-                    let path = query.auxiliary_parameters.push(["value"].as_slice());
-                    Expression::from(Function::JsonSet {
-                        target: Box::new(base),
-                        path: Box::new(path.into_expr()),
-                        value: Box::new(values.subtract(keys_to_remove.clone())),
-                    })
+                    remove_metadata_keys(
+                        &mut query.auxiliary_parameters,
+                        base,
+                        keys_to_remove.clone(),
+                    )
                 } else {
                     // Group the subtraction so subsequent operators bind to its result.
                     base.subtract(keys_to_remove.clone()).grouped()

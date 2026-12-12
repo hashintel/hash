@@ -8,7 +8,7 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, CommonTableExpression, Constant, Expression, FromItem,
-    NonEmptyVec, ParameterIndex, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
+    NonEmptyVec, PostgresType, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
     WithClause,
     table::{EntityEditionCache, OntologyIds},
 };
@@ -16,7 +16,7 @@ use tokio_postgres::{Row, types::ToSql};
 
 use super::{
     LINK_ENTITY_TYPE_BASE_URL, corpus,
-    sql::{AttachmentVocabulary, Axes, MAPPING, Mapping, first_label, type_mapping},
+    sql::{AttachmentVocabulary, Axes, MAPPING, Mapping, first_label, type_mapping, uuid_array},
     vocabulary::{CorpusTable, Links, Scope},
 };
 use crate::{
@@ -63,7 +63,7 @@ fn representative_joins(
     from: FromItem<'static>,
     cache: Aliased<EntityEditionCache>,
     representative_type: Aliased<OntologyIds>,
-    types: ParameterIndex,
+    types: Expression,
 ) -> FromItem<'static> {
     // LEFT JOIN ontology_ids AS representative_type
     //   ON representative_type.base_url = (cache.base_urls)[1]
@@ -122,8 +122,8 @@ pub(crate) fn node_legend_statement<'params>(
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
-    let types_placeholder = binder.bind(types);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     // SELECT (cache.labels)[1], mapping.ordinality - 1
     let mut select = SelectList::default();
@@ -138,7 +138,7 @@ pub(crate) fn node_legend_statement<'params>(
             WithClause::builder().common_table_expressions(
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(corpus::scope(axes_points, link_root)),
+                    .statement(corpus::scope(&axes_points, link_root)),
             )
         })
         .select_clause(
@@ -199,9 +199,9 @@ pub(crate) fn edge_legend_statement<'params>(
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
     let attachments = AttachmentVocabulary::bind(&mut binder);
-    let types_placeholder = binder.bind(types);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     // SELECT (cache.labels)[1], mapping.ordinality - 1
     let mut select = SelectList::default();
@@ -216,10 +216,10 @@ pub(crate) fn edge_legend_statement<'params>(
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(corpus::scope(axes_points, link_root)),
+                    .statement(corpus::scope(&axes_points, link_root)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::Links)
-                    .statement(corpus::links(axes_points, attachments)),
+                    .statement(corpus::links(&axes_points, &attachments)),
             ]))
         })
         .select_clause(

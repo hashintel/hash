@@ -37,7 +37,7 @@ pub use self::{
     fold::Fold,
     identifier::Identifier,
     non_empty::{EmptyVecError, NonEmptyVec},
-    parameter::{ParameterIndex, ZeroParameterIndexError},
+    parameter::{Parameter, ParameterIndex, ZeroParameterIndexError},
     set_quantifier::SetQuantifier,
     statement::{
         OnConflict, SelectClause, SelectQuantifier, SelectStatement, SetOperator, SimpleSelect,

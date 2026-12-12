@@ -13,7 +13,7 @@ use core::{
 };
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Expression, ExpressionKind, ParameterIndex, PostgresType,
+    Expression, ExpressionNullability, ParameterIndex, PostgresType,
 };
 use hashql_core::{
     collections::{FastHashMap, fast_hash_map_in},
@@ -43,13 +43,6 @@ impl From<ParameterId> for ParameterIndex {
     #[inline]
     fn from(value: ParameterId) -> Self {
         Self::new(value.as_usize() + 1).unwrap_or_else(|| unreachable!("provably non-zero"))
-    }
-}
-
-impl From<ParameterId> for Expression {
-    #[inline]
-    fn from(value: ParameterId) -> Self {
-        ParameterIndex::from(value).into_expr()
     }
 }
 
@@ -85,10 +78,11 @@ pub struct Parameter {
 impl Parameter {
     #[must_use]
     pub fn to_expr(self) -> Expression {
-        Expression::new(ExpressionKind::Cast(
-            Box::new(self.index.into()),
+        Expression::typed_parameter(
+            self.index.into(),
             PostgresType::from(self.kind),
-        ))
+            ExpressionNullability::Nullable,
+        )
     }
 }
 
@@ -281,8 +275,12 @@ impl<A: Allocator> AuxiliaryParameters<A> {
         }
     }
 
-    /// Pushes a value and returns its 1-based parameter index (`$N`).
-    pub(crate) fn push(&mut self, value: impl ToSql + Sync + 'static) -> ParameterIndex
+    /// Pushes a value and returns its parameter (`$N`) declared as `type`.
+    pub(crate) fn push(
+        &mut self,
+        value: impl ToSql + Sync + 'static,
+        r#type: PostgresType,
+    ) -> Expression
     where
         A: Clone,
     {
@@ -293,7 +291,7 @@ impl<A: Allocator> AuxiliaryParameters<A> {
 
         self.parameters.push(Box::new_in(value, alloc));
 
-        index
+        Expression::typed_parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
     /// Returns the number of auxiliary parameters allocated.

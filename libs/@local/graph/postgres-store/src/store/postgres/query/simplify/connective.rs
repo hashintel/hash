@@ -3,8 +3,8 @@ use super::{
     analysis::{are_complementary, is_deterministic, is_removable, is_total},
 };
 use crate::store::postgres::query::{
-    Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType, PostgresType,
-    VariadicExpression, VariadicOperator,
+    Constant, Expression, ExpressionKind, ExpressionNullability, PostgresType, VariadicExpression,
+    VariadicOperator,
 };
 
 /// Two terms of a [`Connective`] that share operands of its dual.
@@ -272,7 +272,6 @@ impl Connective {
         for operand in operands {
             self.flatten(operand, &mut leaves);
         }
-        let had_siblings = leaves.len() > 1;
 
         // x AND TRUE => x
         // x AND x => x
@@ -333,14 +332,10 @@ impl Connective {
             return Constant::Boolean(self.identity()).into();
         };
 
-        // `AND`/`OR` gave a bare `NULL` or parameter its `bool` type; re-attach `::bool` now that
-        // the connective is gone.
-        if only.info.r#type != ExpressionType::Untyped {
-            only
-        } else if only.is_null_constant() {
+        // `AND`/`OR` gave a bare `NULL` its `bool` type; re-attach `::bool` now that the connective
+        // is gone.
+        if only.is_sql_unknown() {
             Simplifier::simplify_cast(only, PostgresType::Bool)
-        } else if had_siblings && matches!(only.kind, ExpressionKind::Parameter(_)) {
-            only.cast(PostgresType::Bool)
         } else {
             only
         }

@@ -6,13 +6,13 @@ use super::{
     analysis::{is_deterministic, is_removable, is_total},
 };
 use crate::store::postgres::query::{
-    BinaryOperator, Collation, ColumnReference, CommonTableExpression, Constant, Expression,
-    ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _, FromItem,
-    Function, JoinType, OrderByClause, ParameterIndex, PostgresType, SamplePercentage,
-    SamplingMethod, SelectClause, SelectExpression, SelectStatement, SimpleSelect, SortBy,
-    SortDirection, Statement, Table, TableSample, TextFormat, TextLiteral, Transpile as _,
-    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, WindowDefinition,
-    WithClause,
+    BinaryOperator, Collation, ColumnName, ColumnReference, CommonTableExpression, Constant,
+    Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _,
+    FromItem, Function, Identifier, JoinType, OrderByClause, ParameterIndex, PostgresType,
+    SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectStatement,
+    SimpleSelect, SortBy, SortDirection, Statement, Table, TableSample, TextFormat, TextLiteral,
+    Transpile as _, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
+    WindowDefinition, WithClause,
     table::{EntityEditionCache, EntityEditions, EntityIds, OntologyIds},
 };
 
@@ -22,8 +22,12 @@ fn parameter_index(index: usize) -> ParameterIndex {
     ParameterIndex::from_usize(NonZero::new(index).expect("test parameter index is non-zero"))
 }
 
-fn untyped_parameter(index: usize) -> Expression {
-    parameter_index(index).into_expr()
+/// Column of unknown type, as an operand every operator accepts.
+fn operand(index: usize) -> Expression {
+    Expression::from(ColumnReference {
+        correlation: None,
+        name: ColumnName::from(Identifier::from(format!("c{index}"))),
+    })
 }
 
 const fn text(value: &'static str) -> Constant {
@@ -38,17 +42,6 @@ fn typed_parameter(
     Expression::typed_parameter(parameter_index(index), r#type, nullability)
 }
 
-fn bare_parameter(
-    index: usize,
-    r#type: ExpressionType,
-    nullability: ExpressionNullability,
-) -> Expression {
-    Expression {
-        kind: ExpressionKind::Parameter(parameter_index(index)),
-        info: ExpressionInfo::new(r#type, nullability),
-    }
-}
-
 fn non_null_bool(index: usize) -> Expression {
     typed_parameter(index, PostgresType::Bool, ExpressionNullability::NonNull)
 }
@@ -58,7 +51,11 @@ fn nullable_bool(index: usize) -> Expression {
 }
 
 fn cast_bool(index: usize) -> Expression {
-    untyped_parameter(index).cast(PostgresType::Bool)
+    typed_parameter(index, PostgresType::Bool, ExpressionNullability::Nullable)
+}
+
+fn text_parameter(index: usize) -> Expression {
+    typed_parameter(index, PostgresType::Text, ExpressionNullability::Nullable)
 }
 
 #[track_caller]
@@ -149,9 +146,9 @@ fn evaluate(expression: &Expression, environment: &Environment) -> RuntimeValue 
         ExpressionKind::Grouped(inner)
         | ExpressionKind::Collate(inner, _)
         | ExpressionKind::Cast(inner, _) => evaluate(inner, environment),
-        ExpressionKind::Parameter(index) => environment
+        ExpressionKind::Parameter(parameter) => environment
             .parameters
-            .get(index)
+            .get(&parameter.index)
             .cloned()
             .unwrap_or(RuntimeValue::Null),
         ExpressionKind::ColumnReference(column) => environment
@@ -347,9 +344,9 @@ fn statement_nested_cte() {
         .select_clause(
             SimpleSelect::builder()
                 .selects(vec![SelectExpression::new(
-                    untyped_parameter(1)
+                    operand(1)
                         .grouped()
-                        .subtract(untyped_parameter(2).add(Constant::U32(3))),
+                        .subtract(operand(2).add(Constant::U32(3))),
                 )])
                 .where_clause(Expression::all(vec![
                     Expression::from(Constant::Boolean(true)),
@@ -360,7 +357,7 @@ fn statement_nested_cte() {
         .order_by(
             OrderByClause::builder().sort_by(
                 SortBy::builder()
-                    .expression(untyped_parameter(1).grouped())
+                    .expression(operand(1).grouped())
                     .direction(SortDirection::Ascending),
             ),
         )
@@ -368,8 +365,8 @@ fn statement_nested_cte() {
 
     assert_eq!(
         Simplifier::simplify_select_statement(outer).transpile_to_string(),
-        "WITH \"cte\" AS (SELECT 1\nFROM \"ontology_ids\")\nSELECT $1 - ($2 + 3)\nWHERE \
-         ($1::bool)\nORDER BY $1 ASC"
+        "WITH \"cte\" AS (SELECT 1\nFROM \"ontology_ids\")\nSELECT \"c1\" - (\"c2\" + 3)\nWHERE \
+         ($1::bool)\nORDER BY \"c1\" ASC"
     );
 }
 
@@ -377,10 +374,7 @@ fn statement_nested_cte() {
 fn fold_non_null_override() {
     let native = typed_parameter(1, PostgresType::Uuid, ExpressionNullability::NonNull);
     let coerced = Expression::case_when(
-        [(
-            untyped_parameter(2).pg_input_is_valid(PostgresType::Uuid),
-            untyped_parameter(2),
-        )],
+        [(operand(2).pg_input_is_valid(PostgresType::Uuid), operand(2))],
         None,
     )
     .grouped()
@@ -438,13 +432,6 @@ fn typed_conjunction_and_disjunction_identities() {
     );
     assert_simplified_sql(
         Simplifier::conjunction([
-            Expression::from(Constant::Boolean(true)),
-            untyped_parameter(1),
-        ]),
-        "($1::bool)",
-    );
-    assert_simplified_sql(
-        Simplifier::conjunction([
             Expression::from(Constant::Null),
             Expression::from(Constant::Boolean(true)),
         ]),
@@ -471,8 +458,7 @@ fn boolean_flattening_and_deduplication() {
 
 #[test]
 fn concatenate_grouping() {
-    let jsonb =
-        |index| bare_parameter(index, ExpressionType::JsonB, ExpressionNullability::NonNull);
+    let jsonb = |index| typed_parameter(index, PostgresType::JsonB, ExpressionNullability::NonNull);
 
     // `(x || y) || z` and `x || y || z` are the same parse.
     assert_simplified_sql(
@@ -480,13 +466,13 @@ fn concatenate_grouping() {
             .concatenate(jsonb(2))
             .grouped()
             .concatenate(jsonb(3)),
-        "$1 || $2 || $3",
+        "($1::jsonb) || ($2::jsonb) || ($3::jsonb)",
     );
     // `{"a": 1} || ({"b": 2} || [])` is an array of two objects, `{"a": 1} || {"b": 2} || []`
     // an array of one.
     assert_simplified_sql(
         jsonb(1).concatenate(jsonb(2).concatenate(jsonb(3)).grouped()),
-        "$1 || ($2 || $3)",
+        "($1::jsonb) || (($2::jsonb) || ($3::jsonb))",
     );
 }
 
@@ -502,16 +488,16 @@ fn boolean_annihilator_error_barrier() {
         "TRUE",
     );
 
-    let fallible_cast = untyped_parameter(1)
+    let fallible_cast = text_parameter(1)
         .cast(PostgresType::Uuid)
-        .equal(untyped_parameter(2).cast(PostgresType::Uuid));
+        .equal(text_parameter(2).cast(PostgresType::Uuid));
     assert_simplified_sql(
         Expression::all(vec![fallible_cast.clone(), Constant::Boolean(false).into()]),
-        "(($1::uuid) = ($2::uuid)) AND (FALSE)",
+        "((($1::text)::uuid) = (($2::text)::uuid)) AND (FALSE)",
     );
     assert_simplified_sql(
         Expression::any(vec![fallible_cast, Constant::Boolean(true).into()]),
-        "((($1::uuid) = ($2::uuid)) OR (TRUE))",
+        "(((($1::text)::uuid) = (($2::text)::uuid)) OR (TRUE))",
     );
 }
 
@@ -570,7 +556,7 @@ fn boolean_absorption_and_complement_resolution() {
     assert_simplified_sql(absorbed_or, "($1::bool)");
 
     // Absorption retains a fallible sibling `Y` so runtime evaluation errors survive.
-    let fallible = untyped_parameter(2)
+    let fallible = text_parameter(2)
         .cast(PostgresType::Int4)
         .equal(Constant::U32(0));
     assert_simplified_sql(
@@ -578,7 +564,7 @@ fn boolean_absorption_and_complement_resolution() {
             first.clone(),
             Expression::any(vec![first.clone(), fallible]),
         ]),
-        "(($1::bool)) AND (((($1::bool)) OR (($2::int4) = 0)))",
+        "(($1::bool)) AND (((($1::bool)) OR ((($2::text)::int4) = 0)))",
     );
 
     // `A AND (NOT A OR B) -> A AND B` when `A` is `NonNull`, preserved when `A` is `Nullable`.
@@ -634,17 +620,49 @@ fn boolean_distributive_factoring() {
     );
 
     // Fallible common factor is not extracted across branches.
-    let fallible_factor = untyped_parameter(3)
+    let fallible_factor = text_parameter(3)
         .cast(PostgresType::Uuid)
-        .equal(untyped_parameter(4).cast(PostgresType::Uuid));
+        .equal(text_parameter(4).cast(PostgresType::Uuid));
     assert_simplified_sql(
         Expression::any(vec![
             Expression::all(vec![branch_a, fallible_factor.clone()]),
             Expression::all(vec![branch_b, fallible_factor]),
         ]),
-        "(((($1::bool)) AND (($3::uuid) = ($4::uuid))) OR ((($2::bool)) AND (($3::uuid) = \
-         ($4::uuid))))",
+        "(((($1::bool)) AND ((($3::text)::uuid) = (($4::text)::uuid))) OR ((($2::bool)) AND \
+         ((($3::text)::uuid) = (($4::text)::uuid))))",
     );
+}
+
+#[test]
+fn error_free_parameter_casts() {
+    assert!(is_total(&typed_parameter(
+        1,
+        PostgresType::Uuid,
+        ExpressionNullability::Nullable
+    )));
+    assert!(!is_total(&text_parameter(1).cast(PostgresType::Uuid)));
+    let vector = PostgresType::Vector {
+        dimensions: Some(3),
+    };
+    assert!(!is_total(&typed_parameter(
+        1,
+        vector.clone(),
+        ExpressionNullability::Nullable
+    )));
+    assert!(!is_total(&typed_parameter(
+        1,
+        PostgresType::Array(Box::new(vector)),
+        ExpressionNullability::Nullable
+    )));
+    let timestamp = typed_parameter(
+        2,
+        PostgresType::TimestampTz,
+        ExpressionNullability::Nullable,
+    );
+    assert!(is_total(&operand(1).contains(timestamp)));
+    assert!(!is_total(
+        &operand(1).contains(text_parameter(2).cast(PostgresType::TimestampTz))
+    ));
 }
 
 #[test]
@@ -659,7 +677,11 @@ fn error_free_casts_and_operators() {
     assert!(is_total(
         &Expression::from(Constant::Null).cast(PostgresType::Uuid)
     ));
-    assert!(is_total(&untyped_parameter(1).cast(PostgresType::Text)));
+    assert!(is_total(&typed_parameter(
+        1,
+        PostgresType::Text,
+        ExpressionNullability::Nullable
+    )));
     assert!(is_total(
         &integer_parameter.clone().cast(PostgresType::Int4)
     ));
@@ -713,7 +735,7 @@ fn error_free_casts_and_operators() {
 
     // an aggregate and a set-returning function can be total, and neither is removable.
     let count = Expression::from(Function::Count(None));
-    let unnest = Expression::from(Function::Unnest(vec![untyped_parameter(1)]));
+    let unnest = Expression::from(Function::Unnest(vec![operand(1)]));
     assert!(is_total(&count) && !is_removable(&count));
     assert!(is_total(&unnest) && !is_removable(&unnest));
     assert!(is_removable(&Expression::from(Function::RowNumber)));
@@ -735,7 +757,6 @@ fn error_free_casts_and_operators() {
         )
     ));
 
-    assert!(!is_total(&untyped_parameter(1).cast(PostgresType::Uuid)));
     assert!(!is_total(&integer_parameter.clone().add(Constant::U32(1))));
     assert!(!is_total(
         &integer_parameter.clone().subtract(Constant::U32(1))
@@ -750,70 +771,63 @@ fn error_free_casts_and_operators() {
         &integer_parameter.clone().modulo(Constant::U32(2))
     ));
     assert!(!is_total(&integer_parameter.negate()));
-    assert!(!is_total(&untyped_parameter(1).regex_match(text("a"))));
-    assert!(!is_total(
-        &untyped_parameter(1).time_interval_contains_timestamp(untyped_parameter(2))
-    ));
+    assert!(!is_total(&operand(1).regex_match(text("a"))));
     assert!(!is_total(&Expression::hamming_distance(
-        untyped_parameter(1),
-        untyped_parameter(2),
+        operand(1),
+        operand(2),
     )));
 }
 
 #[test]
 fn error_free_partial_functions() {
     assert!(!is_total(&Expression::from(Function::Ln(Box::new(
-        untyped_parameter(1)
+        operand(1)
     )))));
     assert!(!is_total(&Expression::from(Function::Substring {
-        string: Box::new(untyped_parameter(1)),
+        string: Box::new(operand(1)),
         start: Box::new(Constant::U32(1).into()),
     })));
     assert!(!is_total(&Expression::from(Function::RegexpReplace {
-        string: Box::new(untyped_parameter(1)),
+        string: Box::new(operand(1)),
         pattern: Box::new(text("a").into()),
         replacement: Box::new(text("b").into()),
     })));
     assert!(!is_total(&Expression::json_build_object([(
-        untyped_parameter(1),
-        untyped_parameter(2),
+        operand(1),
+        operand(2),
     )])));
     assert!(!is_total(&Expression::from(Function::JsonSet {
-        target: Box::new(untyped_parameter(1)),
-        path: Box::new(untyped_parameter(2)),
-        value: Box::new(untyped_parameter(3)),
+        target: Box::new(operand(1)),
+        path: Box::new(operand(2)),
+        value: Box::new(operand(3)),
     })));
     assert!(!is_total(&Expression::from(Function::JsonPathQueryFirst(
-        Box::new(untyped_parameter(1)),
-        Box::new(untyped_parameter(2)),
+        Box::new(operand(1)),
+        Box::new(operand(2)),
     ))));
     assert!(!is_total(&Expression::from(Function::JsonPathQueryArray(
-        Box::new(untyped_parameter(1)),
-        Box::new(untyped_parameter(2)),
+        Box::new(operand(1)),
+        Box::new(operand(2)),
     ))));
     assert!(!is_total(
         &typed_parameter(1, PostgresType::TimestampTz, ExpressionNullability::NonNull)
             .extract_epoch_ms()
     ));
-    assert!(!is_total(&Expression::binary_quantize(untyped_parameter(
-        1
-    ))));
+    assert!(!is_total(&Expression::binary_quantize(operand(1))));
     assert!(!is_total(&Expression::from(Function::L2Normalize(
-        Box::new(untyped_parameter(1))
+        Box::new(operand(1))
     ))));
     assert!(!is_total(&Expression::from(Function::Subvector {
-        vector: Box::new(untyped_parameter(1)),
+        vector: Box::new(operand(1)),
         start: 1,
         count: 3,
     })));
 
-    assert!(is_total(
-        &untyped_parameter(1).pg_input_is_valid(PostgresType::Uuid)
-    ));
+    assert!(is_total(&operand(1).pg_input_is_valid(PostgresType::Uuid)));
     assert!(!is_total(
-        &untyped_parameter(1).pg_input_is_valid(PostgresType::Vector { dimensions: None })
+        &operand(1).pg_input_is_valid(PostgresType::Vector { dimensions: None })
     ));
-    assert!(!is_total(&untyped_parameter(1).pg_input_is_valid(
+    assert!(!is_total(&operand(1).pg_input_is_valid(
         PostgresType::Array(Box::new(PostgresType::Vector {
             dimensions: Some(3)
         }))
@@ -892,12 +906,12 @@ fn error_free_subqueries() {
     // a set-returning function in the `FROM` of a subquery decides the rows of the subquery.
     assert!(is_removable(&exists(
         select_one()
-            .from(FromItem::function(Function::Unnest(vec![untyped_parameter(1)])).build())
+            .from(FromItem::function(Function::Unnest(vec![operand(1)])).build())
             .build()
     )));
     assert!(!is_total(&exists(
         select_one()
-            .from(FromItem::function(Function::JsonEach(Box::new(untyped_parameter(1)))).build())
+            .from(FromItem::function(Function::JsonEach(Box::new(operand(1)))).build())
             .build()
     )));
 
@@ -1053,17 +1067,14 @@ fn case_when_flattening_and_guard_protection() {
 
     // `guarded_cast` outer `::int4` stays outside the `CASE` and never enters `THEN`.
     let guarded_int = Expression::case_when(
-        [(
-            untyped_parameter(1).pg_input_is_valid(PostgresType::Int4),
-            untyped_parameter(1),
-        )],
+        [(operand(1).pg_input_is_valid(PostgresType::Int4), operand(1))],
         None,
     )
     .grouped()
     .cast(PostgresType::Int4);
     assert_simplified_sql(
         guarded_int,
-        "(CASE WHEN pg_input_is_valid($1, 'int4') THEN $1 END::int4)",
+        r#"(CASE WHEN pg_input_is_valid("c1", 'int4') THEN "c1" END::int4)"#,
     );
 }
 
@@ -1085,7 +1096,7 @@ fn case_when_trailing_else_and_boolean_collapses() {
     );
 
     // Keep trailing arm matching `ELSE` when condition can raise a runtime error.
-    let fallible = untyped_parameter(2)
+    let fallible = text_parameter(2)
         .cast(PostgresType::Int4)
         .greater(Constant::U32(0));
     assert_simplified_sql(
@@ -1093,7 +1104,7 @@ fn case_when_trailing_else_and_boolean_collapses() {
             [(fallible, Expression::from(Constant::U32(0)))],
             Some(Expression::from(Constant::U32(0))),
         ),
-        "CASE WHEN ($2::int4) > 0 THEN 0 ELSE 0 END",
+        "CASE WHEN (($2::text)::int4) > 0 THEN 0 ELSE 0 END",
     );
 
     let true_else_false_nullable = Expression::case_when(
@@ -1172,8 +1183,7 @@ fn cast_peepholes_and_uuid_round_trips() {
         "'foo'::text",
     );
     assert_simplified_sql(
-        untyped_parameter(1)
-            .cast(PostgresType::Text)
+        typed_parameter(1, PostgresType::Text, ExpressionNullability::Nullable)
             .grouped()
             .cast(PostgresType::Text),
         "($1::text)",
@@ -1197,18 +1207,10 @@ fn cast_peepholes_and_uuid_round_trips() {
         r#""entity_ids"."web_id""#,
     );
     assert_simplified_sql(
-        untyped_parameter(1)
-            .cast(PostgresType::Uuid)
+        typed_parameter(1, PostgresType::Uuid, ExpressionNullability::Nullable)
             .cast(PostgresType::Text)
             .cast(PostgresType::Uuid),
         "($1::uuid)",
-    );
-    // Bare parameter with stated `Uuid` type must not lose all casts in `($1::text)::uuid`.
-    assert_simplified_sql(
-        bare_parameter(1, ExpressionType::Uuid, ExpressionNullability::NonNull)
-            .cast(PostgresType::Text)
-            .cast(PostgresType::Uuid),
-        "(($1::text)::uuid)",
     );
 
     let formatted_uuid_text = Expression::from(text(SAMPLE_UUID)).cast(PostgresType::Text);
@@ -1379,13 +1381,12 @@ fn coalesce_type_and_nullability() {
     assert_simplified_sql(
         Expression::from(Constant::Null)
             .cast(PostgresType::Uuid)
-            .coalesce(untyped_parameter(1)),
+            .coalesce(typed_parameter(
+                1,
+                PostgresType::Uuid,
+                ExpressionNullability::Nullable,
+            )),
         "($1::uuid)",
-    );
-    assert_simplified_sql(
-        bare_parameter(1, ExpressionType::Untyped, ExpressionNullability::NonNull)
-            .coalesce(Expression::from(text("fallback")).cast(PostgresType::Text)),
-        "($1::text)",
     );
     assert_simplified_sql(
         typed_parameter(1, PostgresType::Numeric, ExpressionNullability::NonNull)
@@ -1434,9 +1435,9 @@ fn unary_not_is_null_and_is_not_false_peepholes() {
     assert_simplified_sql(Expression::from(Constant::Boolean(false)).not(), "TRUE");
     assert_simplified_sql(Expression::from(Constant::Null).not(), "(NULL::bool)");
 
-    // `NOT (NOT x)` retains `::bool` on bare parameters and untyped expressions, and strips it on
-    // concrete boolean expressions.
-    assert_simplified_sql(untyped_parameter(1).not().not(), "($1::bool)");
+    // `NOT (NOT x)` retains `::bool` on expressions of unknown type, and strips it on concrete
+    // boolean expressions.
+    assert_simplified_sql(operand(1).not().not(), r#"("c1"::bool)"#);
     assert_simplified_sql(nullable_bool(1).not().not(), "($1::bool)");
     let archived = Expression::typed_column(
         Table::EntityEditions.name().into(),
@@ -1610,13 +1611,13 @@ fn binary_integer_range_bounds() {
 
 #[test]
 fn parenthesize_precedence_and_associativity() {
-    let first = untyped_parameter(1);
-    let second = untyped_parameter(2);
-    let third = untyped_parameter(3);
+    let first = operand(1);
+    let second = operand(2);
+    let third = operand(3);
 
     assert_parenthesized_sql(
         first.clone().subtract(second.clone().add(third.clone())),
-        "$1 - ($2 + $3)",
+        r#""c1" - ("c2" + "c3")"#,
     );
     assert_parenthesized_sql(
         first
@@ -1625,23 +1626,23 @@ fn parenthesize_precedence_and_associativity() {
             .subtract(second.clone())
             .grouped()
             .add(third.clone()),
-        "$1 - $2 + $3",
+        r#""c1" - "c2" + "c3""#,
     );
     assert_parenthesized_sql(
         first.clone().divide(second.clone().multiply(third.clone())),
-        "$1 / ($2 * $3)",
+        r#""c1" / ("c2" * "c3")"#,
     );
     assert_parenthesized_sql(
         first.clone().add(second.clone()).collate(Collation::C),
-        "(($1 + $2) COLLATE \"C\")",
+        r#"(("c1" + "c2") COLLATE "C")"#,
     );
     assert_parenthesized_sql(
         first.clone().add(second.clone()).cast(PostgresType::Int8),
-        "(($1 + $2)::int8)",
+        r#"(("c1" + "c2")::int8)"#,
     );
     assert_parenthesized_sql(
         first.clone().negate().cast(PostgresType::Int8),
-        "((-($1))::int8)",
+        r#"((-("c1"))::int8)"#,
     );
 
     // Generic operators (`%left Op`) and bitwise operators.
@@ -1650,36 +1651,35 @@ fn parenthesize_precedence_and_associativity() {
             .clone()
             .bitwise_or(second.clone())
             .bitwise_and(third.clone()),
-        "($1 | $2) & $3",
+        r#"("c1" | "c2") & "c3""#,
     );
     assert_parenthesized_sql(
         first
             .clone()
             .bitwise_and(second.clone().bitwise_or(third.clone())),
-        "$1 & ($2 | $3)",
+        r#""c1" & ("c2" | "c3")"#,
     );
     assert_parenthesized_sql(
         first.clone().bitwise_not().add(second.clone()),
-        "(~($1)) + $2",
+        r#"(~("c1")) + "c2""#,
     );
     assert_parenthesized_sql(
         first
             .clone()
             .json_extract("outer")
             .json_extract_as_text("inner"),
-        "$1->'outer'->>'inner'",
+        r#""c1"->'outer'->>'inner'"#,
     );
-    let jsonb =
-        |index| bare_parameter(index, ExpressionType::JsonB, ExpressionNullability::NonNull);
+    let jsonb = |index| typed_parameter(index, PostgresType::JsonB, ExpressionNullability::NonNull);
     assert_parenthesized_sql(
         jsonb(1).concatenate(jsonb(2)).json_extract("key"),
-        "($1 || $2)->'key'",
+        "(($1::jsonb) || ($2::jsonb))->'key'",
     );
     assert_parenthesized_sql(
         first
             .clone()
-            .time_interval_contains_timestamp(second.clone().add(third)),
-        "$1 @> (($2 + $3)::timestamptz)",
+            .contains(second.clone().add(third).cast(PostgresType::TimestampTz)),
+        r#""c1" @> (("c2" + "c3")::timestamptz)"#,
     );
 
     // `%nonassoc` comparisons, `IS NULL`, `IS NOT NULL`, `NOT`, and `= ANY(...)`.
@@ -1688,19 +1688,19 @@ fn parenthesize_precedence_and_associativity() {
             .clone()
             .equal(second.clone())
             .equal(Constant::Boolean(true)),
-        "($1 = $2) = TRUE",
+        r#"("c1" = "c2") = TRUE"#,
     );
     assert_parenthesized_sql(
         first.clone().equal(second.clone()).is_null(),
-        "($1 = $2) IS NULL",
+        r#"("c1" = "c2") IS NULL"#,
     );
     assert_parenthesized_sql(
         first.clone().equal(second.clone()).is_not_null(),
-        "($1 = $2) IS NOT NULL",
+        r#"("c1" = "c2") IS NOT NULL"#,
     );
     assert_parenthesized_sql(
         first.clone().not().equal(Constant::Boolean(false)),
-        "(NOT($1)) = FALSE",
+        r#"(NOT("c1")) = FALSE"#,
     );
     let direct_types = Expression::typed_column(
         Table::EntityEditionCache.name().into(),
@@ -1709,11 +1709,11 @@ fn parenthesize_precedence_and_associativity() {
     );
     assert_parenthesized_sql(
         first.clone().r#in(direct_types.grouped()),
-        r#"$1 = ANY("entity_edition_cache"."direct_types")"#,
+        r#""c1" = ANY("entity_edition_cache"."direct_types")"#,
     );
     assert_parenthesized_sql(
         first.ends_with(second.equal(text("x"))),
-        "right($1, length(($2 = 'x'::text))) = ($2 = 'x'::text)",
+        r#"right("c1", length(("c2" = 'x'::text))) = ("c2" = 'x'::text)"#,
     );
 }
 
@@ -1731,10 +1731,10 @@ fn parenthesize_self_delimited_forms_and_scalar_subqueries() {
     assert_parenthesized_sql(scalar_select().equal(Constant::U32(1)), "(SELECT 1) = 1");
     assert_parenthesized_sql(
         Expression::new(ExpressionKind::FieldAccess {
-            expr: Box::new(untyped_parameter(1).grouped()),
+            expr: Box::new(operand(1).grouped()),
             field: "filter".into(),
         }),
-        r#"($1)."filter""#,
+        r#"("c1")."filter""#,
     );
     assert_parenthesized_sql(
         Expression::new(ExpressionKind::FieldAccess {
@@ -1744,14 +1744,14 @@ fn parenthesize_self_delimited_forms_and_scalar_subqueries() {
         r#"((SELECT 1))."filter""#,
     );
     assert_parenthesized_sql(
-        untyped_parameter(1)
+        operand(1)
             .grouped()
             .array_element(NonZero::new(1).expect("non-zero index")),
-        "($1)[1]",
+        r#"("c1")[1]"#,
     );
     assert_parenthesized_sql(
-        untyped_parameter(1).grouped().json_extract_text(),
-        "(($1) #>> '{}'::text[])",
+        operand(1).grouped().json_extract_text(),
+        r#"(("c1") #>> '{}'::text[])"#,
     );
 
     let statement = Statement::from(SelectClause::from(
@@ -1767,14 +1767,14 @@ fn parenthesize_self_delimited_forms_and_scalar_subqueries() {
         SimpleSelect::builder()
             .selects(vec![SelectExpression::new(
                 Parenthesizer
-                    .fold_expression(untyped_parameter(1).grouped())
+                    .fold_expression(operand(1).grouped())
                     .unwrap_or_else(|never| match never {}),
             )])
             .build(),
     );
     assert_eq!(
         Parenthesizer::parenthesize_select_statement(select_statement).transpile_to_string(),
-        "SELECT $1"
+        r#"SELECT "c1""#
     );
 }
 
@@ -1847,7 +1847,7 @@ fn case_when_collapsed_type_promotion() {
     );
     assert_simplified_sql(
         Expression::from(Function::ToJson(Box::new(Expression::case_when(
-            [(Constant::Boolean(true).into(), untyped_parameter(1))],
+            [(Constant::Boolean(true).into(), text_parameter(1))],
             Some(Expression::from(text("bar")).cast(PostgresType::Text)),
         )))),
         "to_jsonb(($1::text))",
@@ -1891,7 +1891,10 @@ fn case_when_surviving_type_preservation() {
     assert_simplified_sql(
         Expression::case_when(
             [
-                (flag_first, untyped_parameter(2)),
+                (
+                    flag_first,
+                    typed_parameter(2, PostgresType::Uuid, ExpressionNullability::Nullable),
+                ),
                 (
                     flag_third,
                     Expression::from(Constant::Null).cast(PostgresType::Uuid),
@@ -1924,12 +1927,8 @@ fn collate_coalesce_and_polymorphic_json_text_preservation() {
         "to_jsonb(((NULL COLLATE \"C\")::text))",
     );
     assert_simplified_sql(
-        to_json(
-            untyped_parameter(1)
-                .collate(Collation::C)
-                .cast(PostgresType::Text),
-        ),
-        "to_jsonb((($1 COLLATE \"C\")::text))",
+        to_json(operand(1).collate(Collation::C).cast(PostgresType::Text)),
+        r#"to_jsonb((("c1" COLLATE "C")::text))"#,
     );
     assert_simplified_sql(
         Expression::from(text("foo"))
@@ -2003,9 +2002,7 @@ fn error_free_partial_bitwise_and_array_operations() {
     ));
     assert!(!is_total(&bit_left.clone().bitwise_and(bit_right.clone())));
     assert!(!is_total(&bit_left.bitwise_or(bit_right)));
-    assert!(!is_total(
-        &untyped_parameter(1).bitwise_and(untyped_parameter(2))
-    ));
+    assert!(!is_total(&operand(1).bitwise_and(operand(2))));
 
     assert!(!is_total(&Expression::from(Function::ArrayPositions(
         Box::new(array_parameter.clone()),
@@ -2017,7 +2014,7 @@ fn error_free_partial_bitwise_and_array_operations() {
         element_type: PostgresType::Int4,
     })));
     assert!(is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![untyped_parameter(1)],
+        elements: vec![operand(1)],
         element_type: PostgresType::Text,
     })));
     assert!(is_total(&Expression::from(Function::ArrayLiteral {
@@ -2030,7 +2027,7 @@ fn error_free_partial_bitwise_and_array_operations() {
         element_type: PostgresType::Int8,
     })));
     assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![untyped_parameter(1)],
+        elements: vec![text_parameter(1)],
         element_type: PostgresType::Int4,
     })));
     assert!(!is_total(&Expression::from(Function::ArrayLiteral {
@@ -2042,7 +2039,7 @@ fn error_free_partial_bitwise_and_array_operations() {
         element_type: PostgresType::Int4,
     })));
     assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![untyped_parameter(1), untyped_parameter(2)],
+        elements: vec![operand(1), operand(2)],
         element_type: PostgresType::Int4,
     })));
     assert!(!is_total(&Expression::from(Function::ArrayLiteral {
@@ -2060,7 +2057,7 @@ fn error_free_partial_bitwise_and_array_operations() {
         &text_parameter.clone().concatenate(text_parameter.clone())
     ));
     assert!(!is_total(&text_array.clone().concatenate(text_array)));
-    assert!(!is_total(&text_parameter.concatenate(untyped_parameter(2))));
+    assert!(!is_total(&text_parameter.concatenate(operand(2))));
 }
 
 #[test]
@@ -2138,19 +2135,19 @@ fn compact_dropped_parameters() {
 fn compact_statement_parameters() {
     let subquery = SelectStatement::from(
         SimpleSelect::builder()
-            .selects(vec![SelectExpression::new(untyped_parameter(3))])
+            .selects(vec![SelectExpression::new(text_parameter(3))])
             .from(FromItem::table(Table::OntologyIds).build())
             .build(),
     );
     let select = || {
         SelectStatement::from(
             SimpleSelect::builder()
-                .selects(vec![SelectExpression::new(untyped_parameter(7))])
+                .selects(vec![SelectExpression::new(text_parameter(7))])
                 .where_clause(Expression::exists(subquery.clone()))
                 .build(),
         )
     };
-    let expected = "SELECT $2\nWHERE EXISTS (SELECT $1\nFROM \"ontology_ids\")";
+    let expected = "SELECT ($2::text)\nWHERE EXISTS (SELECT ($1::text)\nFROM \"ontology_ids\")";
 
     let mut select_statement = select();
     let retained = ParameterCompactor::compact_select_statement(&mut select_statement);

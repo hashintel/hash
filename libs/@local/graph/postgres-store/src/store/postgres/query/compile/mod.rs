@@ -26,10 +26,10 @@ use super::{
     ast::{ColumnName, ColumnReference, JoinType, Materialization, TableName, TableReference},
 };
 use crate::store::postgres::query::{
-    Alias, Column, CommonTableExpression, Correlation, Expression, ExpressionKind, FromItem,
-    Function, Identifier, NonEmptyVec, Nullability, NullsOrder, OrderByClause, PostgresQueryPath,
-    PostgresRecord, SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy,
-    SortDirection, Table, Transpile as _, WithClause,
+    Alias, Column, CommonTableExpression, Correlation, Expression, ExpressionKind,
+    ExpressionNullability, FromItem, Function, Identifier, NonEmptyVec, Nullability, NullsOrder,
+    OrderByClause, PostgresQueryPath, PostgresRecord, SelectExpression, SelectQuantifier,
+    SelectStatement, SimpleSelect, SortBy, SortDirection, Table, Transpile as _, WithClause,
     postgres_type::PostgresType,
     table::{
         DatabaseColumn, EntityEditions, EntityEmbeddings, EntityTemporalMetadata,
@@ -635,14 +635,18 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             let transaction_time_index = self.time_index(temporal_axes, TimeAxis::TransactionTime);
             match temporal_axes {
                 QueryTemporalAxes::DecisionTime { .. } => {
-                    vec![Expression::time_interval_contains_timestamp(
+                    vec![Expression::contains(
                         Expression::from(
                             Column::OntologyTemporalMetadata(
                                 OntologyTemporalMetadata::TransactionTime,
                             )
                             .aliased(alias),
                         ),
-                        transaction_time_index.into_expr(),
+                        Expression::typed_parameter(
+                            transaction_time_index,
+                            PostgresType::TimestampTz,
+                            ExpressionNullability::Nullable,
+                        ),
                     )]
                 }
                 QueryTemporalAxes::TransactionTime { .. } => {
@@ -653,7 +657,11 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             )
                             .aliased(alias),
                         ),
-                        transaction_time_index.into_expr(),
+                        Expression::typed_parameter(
+                            transaction_time_index,
+                            PostgresType::TstzRange,
+                            ExpressionNullability::Nullable,
+                        ),
                     )]
                 }
             }
@@ -681,14 +689,18 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 // Adds the pinned timestamp condition, so for the projected decision time, we use
                 // the transaction time and vice versa.
                 conditions.extend([
-                    Expression::time_interval_contains_timestamp(
+                    Expression::contains(
                         Expression::from(
                             Column::EntityTemporalMetadata(EntityTemporalMetadata::from_time_axis(
                                 pinned_axis,
                             ))
                             .aliased(alias),
                         ),
-                        pinned_time_index.into_expr(),
+                        Expression::typed_parameter(
+                            pinned_time_index,
+                            PostgresType::TimestampTz,
+                            ExpressionNullability::Nullable,
+                        ),
                     ),
                     Expression::overlap(
                         Expression::from(
@@ -697,7 +709,11 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             ))
                             .aliased(alias),
                         ),
-                        variable_time_index.into_expr(),
+                        Expression::typed_parameter(
+                            variable_time_index,
+                            PostgresType::TstzRange,
+                            ExpressionNullability::Nullable,
+                        ),
                     ),
                 ]);
             }
@@ -1493,10 +1509,11 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 Expression::from(Function::JsonPathQueryFirst(
                     Box::new(column_expression),
                     Box::new(Expression::new(ExpressionKind::Cast(
-                        Box::new(Expression::new(ExpressionKind::Cast(
-                            Box::new(index.into_expr()),
+                        Box::new(Expression::typed_parameter(
+                            index,
                             PostgresType::Text,
-                        ))),
+                            ExpressionNullability::Nullable,
+                        )),
                         PostgresType::JsonPath,
                     ))),
                 ))
@@ -1527,11 +1544,11 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             Expression::from(Function::JsonTypeof(Box::new(
                                 SCALAR_PROPERTY.column(&ScalarProperty::Value),
                             )))
-                            .r#in(
-                                index
-                                    .into_expr()
-                                    .cast(PostgresType::Array(Box::new(PostgresType::Text))),
-                            ),
+                            .r#in(Expression::typed_parameter(
+                                index,
+                                PostgresType::Array(Box::new(PostgresType::Text)),
+                                ExpressionNullability::Nullable,
+                            )),
                         )
                         .build()
                         .into(),
@@ -1572,7 +1589,12 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
         }
     }
 
-    pub fn add_parameter(&mut self, parameter: &'p (dyn ToSql + Sync)) -> ParameterIndex {
+    /// Binds `parameter` as a statement parameter declared as `type`.
+    pub fn add_parameter(
+        &mut self,
+        parameter: &'p (dyn ToSql + Sync),
+        r#type: PostgresType,
+    ) -> Expression {
         let index = ParameterIndex::new(self.artifacts.parameters.len() + 1).unwrap_or_else(|| {
             unreachable!("after pushing a parameter the index is guaranteed to be non-zero")
         });
@@ -1581,17 +1603,19 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             .parameters
             .push(SqlParameter::Borrowed(parameter));
 
-        index
+        Expression::typed_parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
-    /// Binds one owned value, typically a whole array, as a single statement parameter.
+    /// Binds one owned value, typically a whole array, as a single statement parameter declared
+    /// as `type`.
     ///
     /// The borrowed twin is [`Self::add_parameter`]. The owned form exists for values built
     /// during compilation itself, which have no caller-owned home to borrow from.
     pub fn add_owned_parameter(
         &mut self,
         parameter: Box<dyn ToSql + Sync + Send>,
-    ) -> ParameterIndex {
+        r#type: PostgresType,
+    ) -> Expression {
         let index = ParameterIndex::new(self.artifacts.parameters.len() + 1).unwrap_or_else(|| {
             unreachable!("after pushing a parameter the index is guaranteed to be non-zero")
         });
@@ -1600,62 +1624,69 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             .parameters
             .push(SqlParameter::Owned(parameter));
 
-        index
+        Expression::typed_parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
+    /// Binds `parameter` and declares it as the Postgres type its value encodes to.
     #[instrument(level = "debug", skip_all)]
     pub fn compile_parameter<'f: 'p>(
         &mut self,
         parameter: &'p Parameter<'f>,
-    ) -> (ParameterIndex, ParameterType) {
+    ) -> (Expression, ParameterType) {
         let index = ParameterIndex::new(self.artifacts.parameters.len() + 1).unwrap_or_else(|| {
             unreachable!("after pushing a parameter the index is guaranteed to be non-zero")
         });
 
-        let parameter_type = match parameter {
+        let (parameter_type, r#type) = match parameter {
             Parameter::Decimal(number) => {
                 self.artifacts
                     .parameters
                     .push(SqlParameter::Borrowed(number));
-                ParameterType::Decimal
+                (ParameterType::Decimal, PostgresType::Float8)
             }
             Parameter::Text(text) => {
                 self.artifacts.parameters.push(SqlParameter::Borrowed(text));
-                ParameterType::Text
+                (ParameterType::Text, PostgresType::Text)
             }
             Parameter::Boolean(bool) => {
                 self.artifacts.parameters.push(SqlParameter::Borrowed(bool));
-                ParameterType::Boolean
+                (ParameterType::Boolean, PostgresType::Bool)
             }
             Parameter::Vector(vector) => {
                 self.artifacts
                     .parameters
                     .push(SqlParameter::Borrowed(vector));
-                ParameterType::Vector(Box::new(ParameterType::Decimal))
+                (
+                    ParameterType::Vector(Box::new(ParameterType::Decimal)),
+                    PostgresType::Vector { dimensions: None },
+                )
             }
             Parameter::Any(json) => {
                 self.artifacts.parameters.push(SqlParameter::Borrowed(json));
-                ParameterType::Any
+                (ParameterType::Any, PostgresType::JsonB)
             }
             Parameter::Uuid(uuid) => {
                 self.artifacts.parameters.push(SqlParameter::Borrowed(uuid));
-                ParameterType::Uuid
+                (ParameterType::Uuid, PostgresType::Uuid)
             }
             Parameter::OntologyTypeVersion(version) => {
                 self.artifacts
                     .parameters
                     .push(SqlParameter::Borrowed(&**version));
-                ParameterType::OntologyTypeVersion
+                (ParameterType::OntologyTypeVersion, PostgresType::Int8)
             }
             Parameter::Timestamp(timestamp) => {
                 self.artifacts
                     .parameters
                     .push(SqlParameter::Borrowed(timestamp));
-                ParameterType::Timestamp
+                (ParameterType::Timestamp, PostgresType::TimestampTz)
             }
         };
 
-        (index, parameter_type)
+        (
+            Expression::typed_parameter(index, r#type, ExpressionNullability::Nullable),
+            parameter_type,
+        )
     }
 
     /// Compiles a [`FilterExpression`] to an [`Expression`] and its parameter type.
@@ -1690,8 +1721,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                     SelectCompilerError::PendingParameterConversion
                 );
 
-                let (index, parameter_type) = self.compile_parameter(parameter);
-                (index.into_expr(), parameter_type)
+                self.compile_parameter(parameter)
             }
         })
     }
@@ -1738,9 +1768,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 (self.compile_path_column(path), parameter_type)
             }
             FilterExpressionList::ParameterList { parameters } => {
-                let (index, parameter_type) = self.compile_parameter_list(parameters);
-
-                (index.into_expr(), parameter_type)
+                self.compile_parameter_list(parameters)
             }
         }
     }
@@ -1749,7 +1777,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
     pub fn compile_parameter_list<'f: 'p>(
         &mut self,
         parameters: &'p ParameterList<'f>,
-    ) -> (ParameterIndex, ParameterType) {
+    ) -> (Expression, ParameterType) {
         let index = ParameterIndex::new(self.artifacts.parameters.len() + 1).unwrap_or_else(|| {
             unreachable!("after pushing a parameter the index is guaranteed to be non-zero")
         });
@@ -1793,7 +1821,14 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             }
         };
 
-        (index, parameter_type)
+        (
+            Expression::typed_parameter(
+                index,
+                PostgresType::Array(Box::new(PostgresType::Uuid)),
+                ExpressionNullability::Nullable,
+            ),
+            parameter_type,
+        )
     }
 
     /// Joins a chain of [`Relation`]s and returns the table name of the last joined table.
@@ -1969,7 +2004,9 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
 
         let rank = Expression::hamming_distance(
             Expression::from(bits_column.aliased(alias)),
-            Expression::binary_quantize(self.add_parameter(embedding).into()),
+            Expression::binary_quantize(
+                self.add_parameter(embedding, PostgresType::Vector { dimensions: None }),
+            ),
         );
 
         self.sort_by.insert(
@@ -2033,7 +2070,7 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
                         conditions: vec![(
                             condition,
                             Expression::from(Function::ArrayLiteral {
-                                elements: vec![self.compile_parameter(property_url).0.into()],
+                                elements: vec![self.compile_parameter(property_url).0],
                                 element_type: PostgresType::Text,
                             }),
                         )],
@@ -2080,7 +2117,10 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
 
         Expression::from(Function::JsonSet {
             target: Box::new(column),
-            path: Box::new(compiler.add_parameter(&VALUE_PATH).into()),
+            path: Box::new(compiler.add_parameter(
+                &VALUE_PATH,
+                PostgresType::Array(Box::new(PostgresType::Text)),
+            )),
             value: Box::new(values.subtract(keys)),
         })
     }
@@ -2104,7 +2144,10 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
         let property_column =
             Expression::from(Column::EntityEmbeddings(EntityEmbeddings::Property).aliased(alias));
         let property_condition = match property {
-            Some(property) => Expression::equal(property_column, self.add_parameter(property)),
+            Some(property) => Expression::equal(
+                property_column,
+                self.add_parameter(property, PostgresType::Text),
+            ),
             None => Expression::is_null(property_column),
         };
         self.conditions.push(property_condition);
@@ -2117,14 +2160,17 @@ mod collector_tests {
 
     use super::{KeyColumns, collect_referenced_tables};
     use crate::store::postgres::query::{
-        Expression, ExpressionKind, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
+        Expression, ExpressionKind, ExpressionNullability, ParameterIndex, PostgresType,
+        SelectExpression, SelectStatement, SimpleSelect,
     };
 
     fn subquery() -> SelectStatement {
         SimpleSelect::builder()
-            .selects(vec![SelectExpression::new(
-                ParameterIndex::new(1).expect("non-zero"),
-            )])
+            .selects(vec![SelectExpression::new(Expression::typed_parameter(
+                ParameterIndex::MIN,
+                PostgresType::Text,
+                ExpressionNullability::Nullable,
+            ))])
             .build()
             .into()
     }

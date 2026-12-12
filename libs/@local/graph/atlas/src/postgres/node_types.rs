@@ -18,7 +18,7 @@ use super::{
     corpus,
     id::ArchivedEntityId,
     requests::requests,
-    sql::Axes,
+    sql::{Axes, uuid_array},
     vocabulary::{CorpusTable, Requests, TypeRows},
 };
 use crate::{
@@ -60,9 +60,9 @@ pub(crate) fn node_type_statement<'params>(
 ) -> BoundStatement<'params, NodeTypeColumns> {
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let types_placeholder = binder.bind(types);
-    let web_ids = binder.bind(web_ids);
-    let entity_uuids = binder.bind(entity_uuids);
+    let types_placeholder = binder.bind(types, uuid_array());
+    let web_ids = binder.bind(web_ids, uuid_array());
+    let entity_uuids = binder.bind(entity_uuids, uuid_array());
 
     let mut select = SelectList::default();
     let columns = NodeTypeColumns {
@@ -87,7 +87,7 @@ pub(crate) fn node_type_statement<'params>(
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Requests)
-                    .statement(requests(axes_points, web_ids, entity_uuids)),
+                    .statement(requests(&axes_points, web_ids, entity_uuids)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::TypeRows)
                     .statement(corpus::type_rows::<Requests>(types_placeholder)),

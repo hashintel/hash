@@ -17,16 +17,16 @@ SELECT "requests"."web_id", "requests"."entity_uuid", EXISTS (SELECT
 FROM "entity_is_of_type" AS "is_link"
 INNER JOIN "ontology_ids" AS "link_type"
   ON "link_type"."ontology_id" = "is_link"."entity_type_ontology_id"
- AND "link_type"."base_url" = $3
+ AND "link_type"."base_url" = ($3::text)
 WHERE "is_link"."entity_edition_id" = "requests"."entity_edition_id"), "left_edge"."target_web_id", "left_edge"."target_entity_uuid", "right_edge"."target_web_id", "right_edge"."target_entity_uuid"
 FROM "requests"
 LEFT OUTER JOIN "entity_edge" AS "left_edge"
   ON "left_edge"."source_web_id" = "requests"."web_id"
  AND "left_edge"."source_entity_uuid" = "requests"."entity_uuid"
- AND "left_edge"."kind" = $4
- AND "left_edge"."direction" = $6
+ AND "left_edge"."kind" = ($4::entity_edge_kind)
+ AND "left_edge"."direction" = ($6::edge_direction)
 LEFT OUTER JOIN "entity_edge" AS "right_edge"
   ON "right_edge"."source_web_id" = "requests"."web_id"
  AND "right_edge"."source_entity_uuid" = "requests"."entity_uuid"
- AND "right_edge"."kind" = $5
- AND "right_edge"."direction" = $6
+ AND "right_edge"."kind" = ($5::entity_edge_kind)
+ AND "right_edge"."direction" = ($6::edge_direction)

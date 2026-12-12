@@ -2,15 +2,15 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, CommonTableExpression, Constant, Correlation,
-    Expression, FromItem, Function, JoinType, NonEmptyVec, ParameterIndex, PostgresType,
-    SelectExpression, SelectList, SelectStatement, SimpleSelect, SortBy, Table, WithClause,
+    Expression, FromItem, Function, JoinType, NonEmptyVec, PostgresType, SelectExpression,
+    SelectList, SelectStatement, SimpleSelect, SortBy, Table, WithClause,
     table::{DatabaseColumn, EntityTypes, OntologyIds, OntologyTemporalMetadata},
 };
 use tokio_postgres::{Row, Transaction, types::ToSql};
 use uuid::Uuid;
 
 use super::{
-    super::sql::{MAPPING, Mapping, json_field, json_text, type_mapping},
+    super::sql::{MAPPING, Mapping, json_field, json_text, type_mapping, uuid_array},
     DESCRIPTION_KEY, ID_KEY, OwnedAssociation, RelationFacts, TITLE_KEY, fact_at,
 };
 use crate::dataset::TemporalAxes;
@@ -255,7 +255,7 @@ const RELATIONS: Correlation<Relation> = Correlation::new("relations");
 const MATCHED: Correlation<Matched> = Correlation::new("matched");
 
 /// Builds the `current_types` table: the latest current version of every entity type.
-fn current_types(transaction_point: ParameterIndex) -> SelectStatement {
+fn current_types(transaction_point: Expression) -> SelectStatement {
     const TYPES: Aliased<EntityTypes> = Aliased::of(Table::EntityTypes, "types");
     const IDS: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "ids");
     const META: Aliased<OntologyTemporalMetadata> =
@@ -325,7 +325,7 @@ fn current_types(transaction_point: ParameterIndex) -> SelectStatement {
                                 META.column(&OntologyTemporalMetadata::OntologyId)
                                     .equal(TYPES.column(&EntityTypes::OntologyId)),
                                 META.column(&OntologyTemporalMetadata::TransactionTime)
-                                    .time_interval_contains_timestamp(transaction_point),
+                                    .contains(transaction_point),
                             ],
                         )
                 }),
@@ -341,7 +341,7 @@ fn current_types(transaction_point: ParameterIndex) -> SelectStatement {
 }
 
 /// Builds the `relations` table: the type table with each type's ordinality and base id.
-fn relations(types: ParameterIndex) -> SelectStatement {
+fn relations(types: Expression) -> SelectStatement {
     const IDS: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "ids");
 
     SelectStatement::builder()
@@ -376,7 +376,7 @@ fn relations(types: ParameterIndex) -> SelectStatement {
 /// remainder is exactly a version suffix. A source constraining more than one version
 /// contributes the newest, which the version-descending ordering under the DISTINCT pair
 /// selects.
-fn matched(version_suffix: ParameterIndex) -> SelectStatement {
+fn matched(version_suffix: Expression) -> SelectStatement {
     const SOURCE: Correlation<CurrentType> = Correlation::new("source");
     const CONSTRAINT_ENTRY: Correlation<ConstraintEntry> = Correlation::new("constraint_entry");
 
@@ -493,10 +493,7 @@ fn matched(version_suffix: ParameterIndex) -> SelectStatement {
 }
 
 /// Builds the `targets` lateral: the constraint's references resolved to latest-current prose.
-fn targets(
-    trailing_version_suffix: ParameterIndex,
-    version_erasure: ParameterIndex,
-) -> SelectStatement {
+fn targets(trailing_version_suffix: &Expression, version_erasure: &Expression) -> SelectStatement {
     const ELEMENTS: Correlation<ReferenceValue> = Correlation::new("reference");
     const REFERENCE: Correlation<ReferenceBase> = Correlation::new("reference");
     const TARGET: Aliased<CurrentType> = CURRENT_TYPES.renames("target");
@@ -505,8 +502,8 @@ fn targets(
     let reference_base = || {
         Expression::from(Function::RegexpReplace {
             string: Box::new(json_text(ELEMENTS.column(&ReferenceValue::Value), REF_KEY)),
-            pattern: Box::new(trailing_version_suffix.into()),
-            replacement: Box::new(version_erasure.into()),
+            pattern: Box::new(trailing_version_suffix.clone()),
+            replacement: Box::new(version_erasure.clone()),
         })
     };
 
@@ -627,11 +624,11 @@ fn association_statement<'params>(
     const TARGETS: Correlation<Targets> = Correlation::new("targets");
 
     let mut binder = Binder::default();
-    let types_placeholder = binder.bind(types);
-    let transaction_point = binder.bind(transaction_time);
-    let version_suffix = binder.bind(&VERSION_SUFFIX);
-    let trailing_version_suffix = binder.bind(&TRAILING_VERSION_SUFFIX);
-    let version_erasure = binder.bind(&VERSION_ERASURE);
+    let types_placeholder = binder.bind(types, uuid_array());
+    let transaction_point = binder.bind(transaction_time, PostgresType::TimestampTz);
+    let version_suffix = binder.bind(&VERSION_SUFFIX, PostgresType::Text);
+    let trailing_version_suffix = binder.bind(&TRAILING_VERSION_SUFFIX, PostgresType::Text);
+    let version_erasure = binder.bind(&VERSION_ERASURE, PostgresType::Text);
 
     // SELECT matched.<the source and constraint columns>, targets.<the aggregated targets>
     let mut select = SelectList::default();
@@ -675,7 +672,7 @@ fn association_statement<'params>(
                     // FROM matched
                     // LEFT JOIN LATERAL (<targets>) AS targets ON TRUE
                     FromItem::table(MATCHED).build().left_join_on(
-                        FromItem::subquery(targets(trailing_version_suffix, version_erasure))
+                        FromItem::subquery(targets(&trailing_version_suffix, &version_erasure))
                             .alias(TARGETS)
                             .lateral(true),
                         Vec::<Expression>::new(),

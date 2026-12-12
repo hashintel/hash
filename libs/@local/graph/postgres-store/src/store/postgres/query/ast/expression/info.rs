@@ -99,7 +99,7 @@ impl Operand {
 pub enum ExpressionType {
     /// Type could not be determined statically from the expression or its operands.
     Unknown,
-    /// Uncast `NULL` literal or uncast parameter (`$n`).
+    /// Uncast `NULL` literal.
     ///
     /// Postgres infers a concrete type from the surrounding operator or clause. This differs from
     /// [`Self::Unknown`], where the expression has a concrete SQL type that the AST does not track.
@@ -459,11 +459,6 @@ impl ExpressionInfo {
     /// Conservative default (`Unknown`, `Nullable`) when neither type nor nullability is known.
     pub const UNKNOWN: Self = Self {
         r#type: ExpressionType::Unknown,
-        nullability: ExpressionNullability::Nullable,
-    };
-    /// Default info (`Untyped`, `Nullable`) for an uncast parameter (`$n`).
-    pub const UNTYPED: Self = Self {
-        r#type: ExpressionType::Untyped,
         nullability: ExpressionNullability::Nullable,
     };
 

@@ -3,7 +3,7 @@
 use core::ops::Try;
 
 use crate::store::postgres::query::{
-    ParameterIndex,
+    Parameter, ParameterIndex,
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
         ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
@@ -35,8 +35,8 @@ macro_rules! try_ok {
 ///
 /// ```rust
 /// use hash_graph_postgres_store::store::postgres::query::{
-///     Expression, FromItem, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
-///     Table, Transpile as _, VisitorMut,
+///     Expression, ExpressionNullability, FromItem, ParameterIndex, PostgresType,
+///     SelectExpression, SelectStatement, SimpleSelect, Table, Transpile as _, VisitorMut,
 /// };
 ///
 /// struct ShiftParameters {
@@ -53,19 +53,22 @@ macro_rules! try_ok {
 ///     }
 /// }
 ///
+/// let parameter = |index| {
+///     Expression::typed_parameter(
+///         ParameterIndex::new(index).expect("non-zero"),
+///         PostgresType::Uuid,
+///         ExpressionNullability::NonNull,
+///     )
+/// };
 /// let subquery = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(
-///             ParameterIndex::new(2).expect("non-zero"),
-///         )])
+///         .selects(vec![SelectExpression::new(parameter(2))])
 ///         .from(FromItem::table(Table::OntologyIds).build())
 ///         .build(),
 /// );
 /// let statement = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(
-///             ParameterIndex::new(1).expect("non-zero"),
-///         )])
+///         .selects(vec![SelectExpression::new(parameter(1))])
 ///         .where_clause(Expression::exists(subquery))
 ///         .build(),
 /// );
@@ -78,7 +81,7 @@ macro_rules! try_ok {
 ///
 /// assert_eq!(
 ///     shift_parameters(statement, 5).transpile_to_string(),
-///     "SELECT $6\nWHERE EXISTS (SELECT $7\nFROM \"ontology_ids\")"
+///     "SELECT ($6::uuid)\nWHERE EXISTS (SELECT ($7::uuid)\nFROM \"ontology_ids\")"
 /// );
 /// ```
 pub trait VisitorMut {
@@ -605,7 +608,7 @@ where
 {
     match &mut expression.kind {
         ExpressionKind::ColumnReference(column) => visitor.visit_column_reference(column),
-        ExpressionKind::Parameter(index) => visitor.visit_parameter(index),
+        ExpressionKind::Parameter(Parameter { index, r#type: _ }) => visitor.visit_parameter(index),
         ExpressionKind::Constant(constant) => visitor.visit_constant(constant),
         ExpressionKind::Function(function) => visitor.visit_function(function),
         ExpressionKind::Window(target, window) => {

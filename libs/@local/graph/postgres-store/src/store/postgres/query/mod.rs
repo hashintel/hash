@@ -41,7 +41,7 @@ pub use self::{
         ExpressionNullability, ExpressionType, Fold, FromItem, FromItemFunctionBuilder,
         FromItemJoinBuilder, FromItemSubqueryBuilder, FromItemTableBuilder, Function, FunctionKind,
         GroupByClause, GroupingElement, Identifier, JoinType, Materialization, NonEmptyVec,
-        NullsOrder, OnConflict, OrderByClause, ParameterIndex, PercentageOutOfRange,
+        NullsOrder, OnConflict, OrderByClause, Parameter, ParameterIndex, PercentageOutOfRange,
         SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectList,
         SelectQuantifier, SelectStatement, SetOperator, SetQuantifier, SimpleSelect, SortBy,
         SortDirection, Statement, TableName, TableReference, TableSample, TextFormat, TextLiteral,
@@ -164,6 +164,20 @@ impl<'s> QueryRecordDecode for EntityQuerySorting<'s> {
     }
 }
 
+/// Returns the Postgres type a cursor `field` encodes to.
+const fn cursor_type(field: &CursorField<'_>) -> PostgresType {
+    match field {
+        CursorField::Bool(_) => PostgresType::Bool,
+        CursorField::I32(_) => PostgresType::Int4,
+        CursorField::F64(_) => PostgresType::Float8,
+        CursorField::String(_) => PostgresType::Text,
+        CursorField::Timestamp(_) => PostgresType::TimestampTz,
+        CursorField::TimeInterval(_) => PostgresType::TstzRange,
+        CursorField::Json(_) => PostgresType::JsonB,
+        CursorField::Uuid(_) => PostgresType::Uuid,
+    }
+}
+
 impl<'s, 'e> PostgresSorting<'s, Entity> for EntityQuerySorting<'e>
 where
     'e: 's,
@@ -190,12 +204,12 @@ where
                 .zip(&cursor.values)
                 .map(|(sorting_record, parameter)| {
                     let expression = (*parameter != CursorField::Json(PropertyValue::Null))
-                        .then(|| compiler.add_parameter(parameter));
+                        .then(|| compiler.add_parameter(parameter, cursor_type(parameter)));
 
                     compiler.add_cursor_selection(
                         &sorting_record.path,
                         identity,
-                        expression.map(Into::into),
+                        expression,
                         sorting_record.ordering,
                         sorting_record.nulls,
                     )

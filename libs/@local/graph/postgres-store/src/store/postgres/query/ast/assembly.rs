@@ -33,8 +33,8 @@ use tokio_postgres::types::ToSql;
 
 use super::ParameterIndex;
 use crate::store::postgres::query::{
-    ColumnReference, Expression, FromItem, JoinType, SelectExpression, SelectStatement, TableName,
-    TableReference, Transpile as _,
+    ColumnReference, Expression, ExpressionNullability, FromItem, JoinType, PostgresType,
+    SelectExpression, SelectStatement, TableName, TableReference, Transpile as _,
     table::{Alias, DatabaseColumn, Table},
 };
 
@@ -50,12 +50,14 @@ pub struct Binder<'params> {
 }
 
 impl<'params> Binder<'params> {
-    /// Binds `value` as the next parameter and returns its parameter index.
-    pub fn bind(&mut self, value: &'params (dyn ToSql + Sync)) -> ParameterIndex {
+    /// Binds `value` as the next parameter and returns the placeholder declared as `type`.
+    pub fn bind(&mut self, value: &'params (dyn ToSql + Sync), r#type: PostgresType) -> Expression {
         self.parameters.push(value);
 
-        ParameterIndex::new(self.parameters.len())
-            .unwrap_or_else(|| unreachable!("after a push the length is always non-zero"))
+        let index = ParameterIndex::new(self.parameters.len())
+            .unwrap_or_else(|| unreachable!("after a push the length is always non-zero"));
+
+        Expression::typed_parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
     /// Returns the bound parameters, in placeholder order.
@@ -388,7 +390,7 @@ impl<C> From<AliasedCorrelation<C>> for TableName<'static> {
 mod tests {
     use super::{Aliased, Binder, SelectList};
     use crate::store::postgres::query::{
-        Expression, Transpile as _,
+        PostgresType, Transpile as _,
         table::{EntityEmbeddings, EntityTemporalMetadata, Table},
     };
 
@@ -397,11 +399,11 @@ mod tests {
     fn placeholders_number_in_bind_order() {
         let mut binder = Binder::default();
 
-        let first = binder.bind(&1_i32);
-        let second = binder.bind(&2_i32);
+        let first = binder.bind(&1_i32, PostgresType::Int4);
+        let second = binder.bind(&2_i32, PostgresType::Int4);
 
-        assert_eq!(Expression::from(first).transpile_to_string(), "$1");
-        assert_eq!(Expression::from(second).transpile_to_string(), "$2");
+        assert_eq!(first.transpile_to_string(), "($1::int4)");
+        assert_eq!(second.transpile_to_string(), "($2::int4)");
         assert_eq!(binder.into_parameters().len(), 2);
     }
 

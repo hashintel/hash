@@ -10,7 +10,7 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, Correlation, Expression, FromItem, Function,
-    ParameterIndex, PostgresType, SelectList, SelectStatement, SimpleSelect, Table,
+    PostgresType, SelectList, SelectStatement, SimpleSelect, Table,
     table::{DatabaseColumn, EntityEditionCache, EntityTypes, OntologyIds},
 };
 use tokio_postgres::{Row, types::ToSql};
@@ -56,13 +56,11 @@ const EDITION_REQUEST: Correlation<EditionRequest> = Correlation::new("request")
 /// ```sql
 /// unnest(<edition_ids>::uuid[]) AS request(entity_edition_id)
 /// ```
-fn edition_requests(edition_ids: ParameterIndex) -> FromItem<'static> {
-    FromItem::function(Function::Unnest(vec![
-        Expression::from(edition_ids).cast(uuid_array()),
-    ]))
-    .alias(EDITION_REQUEST)
-    .column_aliases(vec![EditionRequest::EntityEditionId.name()])
-    .build()
+fn edition_requests(edition_ids: Expression) -> FromItem<'static> {
+    FromItem::function(Function::Unnest(vec![edition_ids]))
+        .alias(EDITION_REQUEST)
+        .column_aliases(vec![EditionRequest::EntityEditionId.name()])
+        .build()
 }
 
 /// The output columns of the edition-display statement.
@@ -111,7 +109,7 @@ pub(crate) fn edition_display_statement(
     const ICON: Correlation<NearestIcon> = Correlation::new("icon");
 
     let mut binder = Binder::default();
-    let edition_ids = binder.bind(edition_ids);
+    let edition_ids = binder.bind(edition_ids, uuid_array());
 
     // SELECT request.entity_edition_id, (cache.labels)[1], representative_type.ontology_id,
     //        icon.value

@@ -18,7 +18,7 @@ WHERE ("embedding"."property" IS NULL) AND (NOT(EXISTS (SELECT
 FROM "entity_is_of_type" AS "is_link"
 INNER JOIN "ontology_ids" AS "link_type"
   ON "link_type"."ontology_id" = "is_link"."entity_type_ontology_id"
- AND "link_type"."base_url" = $3
+ AND "link_type"."base_url" = ($3::text)
 WHERE "is_link"."entity_edition_id" = "meta"."entity_edition_id"))))
 SELECT ("cache"."labels")[1], "mapping"."ordinality" - 1
 FROM "scope"

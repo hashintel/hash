@@ -1,7 +1,10 @@
-use core::{error::Error, fmt, num::NonZero};
+use core::{
+    error::Error,
+    fmt::{self, Write as _},
+    num::NonZero,
+};
 
-use super::{Expression, ExpressionInfo, ExpressionKind};
-use crate::store::postgres::query::Transpile;
+use crate::store::postgres::query::{PostgresType, Transpile};
 
 /// Error returned when converting `0` into a [`ParameterIndex`].
 #[derive(Debug, PartialEq, Eq)]
@@ -55,16 +58,6 @@ impl ParameterIndex {
     #[must_use]
     pub const fn as_usize(self) -> usize {
         self.0.get()
-    }
-
-    /// Converts this parameter index into an untyped [`ExpressionKind::Parameter`] expression.
-    #[inline]
-    #[must_use]
-    pub const fn into_expr(self) -> Expression {
-        Expression {
-            kind: ExpressionKind::Parameter(self),
-            info: ExpressionInfo::UNTYPED,
-        }
     }
 
     /// Adds `amount` to this parameter index, returning `None` on overflow past [`Self::MAX`].
@@ -210,8 +203,22 @@ impl TryFrom<usize> for ParameterIndex {
     }
 }
 
-impl From<ParameterIndex> for Expression {
-    fn from(index: ParameterIndex) -> Self {
-        index.into_expr()
+/// Query parameter declared with its type (`($<index>::<type>)`).
+///
+/// Postgres takes the type of a parameter from its first reference in the statement. Printing the
+/// cast with every reference declares that type, so the parameter never depends on its context.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Parameter {
+    pub index: ParameterIndex,
+    pub r#type: PostgresType,
+}
+
+impl Transpile for Parameter {
+    fn transpile(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt.write_char('(')?;
+        self.index.transpile(fmt)?;
+        fmt.write_str("::")?;
+        self.r#type.transpile(fmt)?;
+        fmt.write_char(')')
     }
 }

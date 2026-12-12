@@ -4,9 +4,9 @@ use core::ops::ControlFlow;
 
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, ColumnReference, Constant, Expression, ExpressionKind,
-    ExpressionNullability, ExpressionType, FromItem, Function, FunctionKind, PostgresType,
-    SelectStatement, TableSample, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
-    VariadicOperator, Visitor, Volatility, visit,
+    ExpressionNullability, ExpressionType, FromItem, Function, FunctionKind, Parameter,
+    PostgresType, SelectStatement, TableSample, TextLiteral, UnaryExpression, UnaryOperator,
+    VariadicExpression, VariadicOperator, Visitor, Volatility, visit,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
@@ -44,6 +44,19 @@ fn is_infallible_conversion(source: &ExpressionType, target: &PostgresType) -> b
 
     // any of those always succeeds.
     is_text_target || is_own_type || is_total_conversion || is_elementwise
+}
+
+const fn has_dimensions(mut target: &PostgresType) -> bool {
+    while let PostgresType::Array(element) = target {
+        target = element;
+    }
+
+    matches!(
+        target,
+        PostgresType::Vector {
+            dimensions: Some(_)
+        }
+    )
 }
 
 /// Reports whether casting `operand` to `target` is guaranteed not to raise an error.
@@ -90,11 +103,19 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                 }
             }
 
-            // columns, parameters, and constants just read values the statement already has.
+            // columns and constants just read values the statement already has.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-EXPRESSIONS-COLUMN-REFS
-            ExpressionKind::ColumnReference(_)
-            | ExpressionKind::Parameter(_)
-            | ExpressionKind::Constant(_) => {}
+            ExpressionKind::ColumnReference(_) | ExpressionKind::Constant(_) => {}
+
+            // a parameter arrives as its declared type, but a `vector` dimension is checked
+            // against the bound value.
+            // - https://www.postgresql.org/docs/current/sql-prepare.html
+            // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/vector.c
+            ExpressionKind::Parameter(Parameter { index: _, r#type }) => {
+                if has_dimensions(r#type) {
+                    return ControlFlow::Break(());
+                }
+            }
 
             // handled by `visit_function`, `visit_unary_expression`, and `visit_binary_expression`.
             ExpressionKind::Function(_) | ExpressionKind::Unary(_) | ExpressionKind::Binary(_) => {}
@@ -557,16 +578,6 @@ impl<'ast> Visitor<'ast> for QueryDeterministicVisitor {
     }
 }
 
-/// Strips outer [`ExpressionKind::Grouped`] and [`ExpressionKind::Collate`] wrappers.
-const fn decolate(mut expression: &Expression) -> &Expression {
-    while let ExpressionKind::Grouped(inner) | ExpressionKind::Collate(inner, _) = &expression.kind
-    {
-        expression = inner;
-    }
-
-    expression
-}
-
 /// Reports whether evaluating `expression` is guaranteed not to raise an error.
 ///
 /// Conservative: returns `false` for scalar subqueries and for any operator, function, or cast not
@@ -617,17 +628,6 @@ pub(super) fn are_complementary(first: &Expression, second: &Expression) -> bool
     };
 
     negates(first, second) || negates(second, first)
-}
-
-/// Reports whether an explicit cast on `expression` must be preserved.
-///
-/// Parameters and `NULL` literals rely on their cast to tell Postgres their type, even when
-/// [`Expression::info`] already records it.
-pub(super) const fn requires_explicit_cast(expression: &Expression) -> bool {
-    matches!(
-        decolate(expression).kind,
-        ExpressionKind::Parameter(_) | ExpressionKind::Constant(Constant::Null)
-    )
 }
 
 /// Reports whether `expression` is the JSON `null` literal.

@@ -419,10 +419,10 @@ mod tests {
     use core::num::NonZero;
 
     use crate::store::postgres::query::{
-        BinaryExpression, BinaryOperator, Collation, Constant, Expression, ExpressionInfo,
-        ExpressionKind, ExpressionNullability, ExpressionType, Fold, Function, JoinType,
-        ParameterIndex, PostgresType, Table, TextFormat, TextLiteral, Transpile as _,
-        table::EntityIds,
+        BinaryExpression, BinaryOperator, Collation, ColumnName, ColumnReference, Constant,
+        Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold,
+        Function, Identifier, JoinType, ParameterIndex, PostgresType, Table, TextFormat,
+        TextLiteral, Transpile as _, table::EntityIds,
     };
 
     const UUID: TextLiteral =
@@ -431,9 +431,16 @@ mod tests {
 
     fn operand(r#type: ExpressionType, nullability: ExpressionNullability) -> Expression {
         Expression {
-            kind: ExpressionKind::Parameter(ParameterIndex::MIN),
+            kind: ExpressionKind::ColumnReference(ColumnReference {
+                correlation: None,
+                name: ColumnName::from(Identifier::from("operand")),
+            }),
             info: ExpressionInfo::new(r#type, nullability),
         }
+    }
+
+    fn untyped() -> Expression {
+        operand(ExpressionType::Untyped, ExpressionNullability::Nullable)
     }
 
     fn non_null(r#type: ExpressionType) -> Expression {
@@ -551,7 +558,7 @@ mod tests {
             ExpressionNullability::NonNull,
         );
         assert_info(
-            &non_null_text().equal(ParameterIndex::MIN.into_expr()),
+            &non_null_text().equal(untyped()),
             ExpressionType::Bool,
             ExpressionNullability::Nullable,
         );
@@ -647,7 +654,7 @@ mod tests {
         let jsonb = || non_null(ExpressionType::JsonB);
 
         // Postgres reads an untyped key as `text`, and a key of a type it knows may be `int4`.
-        let untyped = jsonb().json_access(ParameterIndex::MIN.into_expr());
+        let untyped = jsonb().json_access(untyped());
         assert_eq!(operator_function(&untyped), Some("jsonb_object_field"));
 
         let unknown = jsonb().json_access(non_null(ExpressionType::Unknown));
@@ -660,9 +667,9 @@ mod tests {
     }
 
     #[test]
-    fn operator_time_interval_cast() {
-        let contains = non_null(ExpressionType::TstzRange)
-            .time_interval_contains_timestamp(ParameterIndex::MIN.into_expr());
+    fn operator_range_contains_element() {
+        let contains =
+            non_null(ExpressionType::TstzRange).contains(non_null(ExpressionType::TimestampTz));
 
         assert_eq!(operator_function(&contains), Some("range_contains_elem"));
     }
@@ -771,10 +778,7 @@ mod tests {
             ExpressionNullability::Null,
         );
         assert_eq!(
-            nullable_bool()
-                .coalesce(ParameterIndex::MIN.into_expr())
-                .info
-                .r#type,
+            nullable_bool().coalesce(untyped()).info.r#type,
             ExpressionType::Bool
         );
     }
@@ -866,7 +870,7 @@ mod tests {
             .r#type,
             ExpressionType::Numeric
         );
-        // an untyped parameter takes the type of the other argument.
+        // an untyped operand takes the type of the other argument.
         assert_eq!(
             operand(ExpressionType::Untyped, ExpressionNullability::Null)
                 .coalesce(non_null(ExpressionType::Int4))
@@ -1016,8 +1020,8 @@ mod tests {
             ExpressionNullability::NonNull,
         );
         assert_eq!(
-            ParameterIndex::MIN.into_expr().collate(Collation::C).info,
-            ExpressionInfo::UNTYPED
+            untyped().collate(Collation::C).info,
+            ExpressionInfo::new(ExpressionType::Untyped, ExpressionNullability::Nullable)
         );
     }
 

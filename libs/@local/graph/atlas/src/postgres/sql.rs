@@ -21,7 +21,7 @@ use alloc::borrow::Cow;
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, ColumnName, Correlation, Expression, FromItem, Function, NonEmptyVec,
-    ParameterIndex, PostgresType, SelectExpression, SelectStatement, SimpleSelect, SortBy,
+    PostgresType, SelectExpression, SelectStatement, SimpleSelect, SortBy,
     table::{
         DatabaseColumn, EntityEditionCache, EntityEditions, EntityTemporalMetadata, EntityTypes,
     },
@@ -37,20 +37,20 @@ use crate::{dataset::TemporalAxes, math::nz};
 ///
 /// One bind per axis, shared by every fragment of the statement. The statement carries the axes
 /// once however many conditions cite them.
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug)]
 pub(crate) struct Axes {
     /// The transaction-time point.
-    pub transaction_time: ParameterIndex,
+    pub transaction_time: Expression,
     /// The decision-time point.
-    pub decision_time: ParameterIndex,
+    pub decision_time: Expression,
 }
 
 impl Axes {
     /// Binds both axis points.
     pub(crate) fn bind<'params>(binder: &mut Binder<'params>, axes: &'params TemporalAxes) -> Self {
         Self {
-            transaction_time: binder.bind(&axes.transaction_time),
-            decision_time: binder.bind(&axes.decision_time),
+            transaction_time: binder.bind(&axes.transaction_time, PostgresType::TimestampTz),
+            decision_time: binder.bind(&axes.decision_time, PostgresType::TimestampTz),
         }
     }
 }
@@ -60,23 +60,29 @@ impl Axes {
 /// The statement binds the values as parameters of the store's own enum types. It compares the
 /// `kind` and `direction` columns against values the wire protocol type-checks instead of against
 /// quoted literals a schema migration can silently strand.
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug)]
 pub(crate) struct AttachmentVocabulary {
     /// The `has-left-entity` edge kind.
-    pub has_left: ParameterIndex,
+    pub has_left: Expression,
     /// The `has-right-entity` edge kind.
-    pub has_right: ParameterIndex,
+    pub has_right: Expression,
     /// The `outgoing` edge direction.
-    pub outgoing: ParameterIndex,
+    pub outgoing: Expression,
 }
 
 impl AttachmentVocabulary {
     /// Binds the three discriminants.
     pub(crate) fn bind(binder: &mut Binder<'_>) -> Self {
         Self {
-            has_left: binder.bind(&EntityTraversalEdgeKind::HasLeftEntity),
-            has_right: binder.bind(&EntityTraversalEdgeKind::HasRightEntity),
-            outgoing: binder.bind(&EdgeDirection::Outgoing),
+            has_left: binder.bind(
+                &EntityTraversalEdgeKind::HasLeftEntity,
+                PostgresType::EntityEdgeKind,
+            ),
+            has_right: binder.bind(
+                &EntityTraversalEdgeKind::HasRightEntity,
+                PostgresType::EntityEdgeKind,
+            ),
+            outgoing: binder.bind(&EdgeDirection::Outgoing, PostgresType::EdgeDirection),
         }
     }
 }
@@ -92,14 +98,14 @@ impl AttachmentVocabulary {
 /// ```
 pub(crate) fn time_axis_conjunction(
     meta: Aliased<EntityTemporalMetadata>,
-    axes: Axes,
+    axes: &Axes,
 ) -> [Expression; 3] {
     [
         meta.column(&EntityTemporalMetadata::DraftId).is_null(),
         meta.column(&EntityTemporalMetadata::TransactionTime)
-            .time_interval_contains_timestamp(axes.transaction_time),
+            .contains(axes.transaction_time.clone()),
         meta.column(&EntityTemporalMetadata::DecisionTime)
-            .time_interval_contains_timestamp(axes.decision_time),
+            .contains(axes.decision_time.clone()),
     ]
 }
 
@@ -119,7 +125,7 @@ pub(crate) fn time_axis_conjunction(
 /// ```
 pub(crate) fn current_identity_join(
     meta: Aliased<EntityTemporalMetadata>,
-    axes: Axes,
+    axes: &Axes,
     web_id: impl Into<Expression>,
     entity_uuid: impl Into<Expression>,
 ) -> Vec<Expression> {
@@ -164,7 +170,7 @@ pub(crate) fn first_label(cache: Aliased<EntityEditionCache>) -> Expression {
         .array_element(nz!(1))
 }
 
-/// Returns the `uuid[]` cast type where a bound identity array needs an explicit annotation.
+/// Returns the `uuid[]` type a bound identity array is declared as.
 pub(crate) fn uuid_array() -> PostgresType {
     PostgresType::Array(Box::new(PostgresType::Uuid))
 }
@@ -242,14 +248,12 @@ impl DatabaseColumn<'_> for Mapping {
 /// ```sql
 /// unnest(<types>::uuid[]) WITH ORDINALITY AS mapping(ontology_id, ordinality)
 /// ```
-pub(crate) fn type_mapping(types: ParameterIndex) -> FromItem<'static> {
-    FromItem::function(Function::Unnest(vec![
-        Expression::from(types).cast(uuid_array()),
-    ]))
-    .with_ordinality(true)
-    .alias(MAPPING)
-    .column_aliases(vec![Mapping::OntologyId.name(), Mapping::Ordinality.name()])
-    .build()
+pub(crate) fn type_mapping(types: Expression) -> FromItem<'static> {
+    FromItem::function(Function::Unnest(vec![types]))
+        .with_ordinality(true)
+        .alias(MAPPING)
+        .column_aliases(vec![Mapping::OntologyId.name(), Mapping::Ordinality.name()])
+        .build()
 }
 
 /// The columns of the unnested `allOf` entries the nearest-icon lateral resolves through.

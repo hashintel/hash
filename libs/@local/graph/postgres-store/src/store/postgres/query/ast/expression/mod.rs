@@ -7,8 +7,8 @@ use core::{
 use hash_graph_store::filter::PathToken;
 
 use super::{
-    ColumnName, ColumnReference, Fold, JoinType, ParameterIndex, TableReference, Visitor,
-    VisitorMut, fold::Absurd, visit,
+    ColumnName, ColumnReference, Fold, JoinType, Parameter, ParameterIndex, TableReference,
+    Visitor, VisitorMut, fold::Absurd, visit,
 };
 use crate::store::postgres::query::{
     SelectStatement, Transpile, postgres_type::PostgresType, table::DatabaseColumn,
@@ -60,8 +60,8 @@ impl Transpile for Collation {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExpressionKind {
     ColumnReference(ColumnReference<'static>),
-    /// Bound query parameter transpiled as a placeholder (such as `$1`).
-    Parameter(ParameterIndex),
+    /// Bound query parameter transpiled as a placeholder with its type (such as `($1::uuid)`).
+    Parameter(Parameter),
     /// Literal value transpiled directly into SQL.
     ///
     /// Never construct a [`Constant`] from untrusted user input. Bind parameters instead to prevent
@@ -201,17 +201,11 @@ impl Expression {
 
     /// Builds an expression of `kind` and derives its [`Self::info`] from its operands.
     ///
-    /// Column references and parameters carry no operand types, defaulting to
-    /// [`ExpressionInfo::UNKNOWN`] and [`ExpressionInfo::UNTYPED`]. Use [`Self::typed_column`] or
-    /// [`Self::typed_parameter`] to supply their type and nullability.
+    /// Column references carry no operand types, defaulting to [`ExpressionInfo::UNKNOWN`]. Use
+    /// [`Self::typed_column`] to supply their type and nullability.
     #[must_use]
     pub fn new(kind: ExpressionKind) -> Self {
-        let default_info = if matches!(kind, ExpressionKind::Parameter(_)) {
-            ExpressionInfo::UNTYPED
-        } else {
-            ExpressionInfo::UNKNOWN
-        };
-        let info = derive::derive(&kind).unwrap_or(default_info);
+        let info = derive::derive(&kind).unwrap_or(ExpressionInfo::UNKNOWN);
 
         Self { kind, info }
     }
@@ -269,7 +263,7 @@ impl Expression {
         }
     }
 
-    /// References parameter `index` with an explicit cast to `type` and known `nullability`.
+    /// References parameter `index` declared as `type` with known `nullability`.
     ///
     /// ```sql
     /// ($<index>::<type>)
@@ -280,12 +274,10 @@ impl Expression {
         r#type: PostgresType,
         nullability: ExpressionNullability,
     ) -> Self {
-        let parameter = Self {
-            kind: ExpressionKind::Parameter(index),
+        Self {
             info: ExpressionInfo::new(ExpressionType::from(&r#type), nullability),
-        };
-
-        parameter.cast(r#type)
+            kind: ExpressionKind::Parameter(Parameter { index, r#type }),
+        }
     }
 
     /// Selects the result of the first condition that holds.
@@ -476,18 +468,6 @@ impl Expression {
         )))
     }
 
-    /// Tests whether this `tstzrange` contains the timestamp `rhs`.
-    ///
-    /// ```sql
-    /// <self> @> (<rhs>::timestamptz)
-    /// ```
-    #[must_use]
-    pub fn time_interval_contains_timestamp(self, rhs: impl Into<Self>) -> Self {
-        // `tstzrange @> $n` resolves to range containment (`range_contains`); the cast selects
-        // element containment (`range_contains_elem`).
-        self.contains(rhs.into().cast(PostgresType::TimestampTz))
-    }
-
     #[must_use]
     pub fn overlap(self, rhs: impl Into<Self>) -> Self {
         Self::new(ExpressionKind::Binary(BinaryExpression::new(
@@ -517,14 +497,9 @@ impl Expression {
     }
 
     /// Reduces a vector expression to one bit per dimension.
-    ///
-    /// Casts the argument to `vector` because `binary_quantize` is overloaded per vector type and
-    /// rejects untyped parameters.
     #[must_use]
     pub fn binary_quantize(expression: Self) -> Self {
-        Self::from(Function::BinaryQuantize(Box::new(
-            expression.cast(PostgresType::Vector { dimensions: None }),
-        )))
+        Self::from(Function::BinaryQuantize(Box::new(expression)))
     }
 
     #[must_use]
@@ -748,22 +723,11 @@ impl Expression {
 
     /// Reports whether Postgres must infer this expression's type from its context.
     ///
-    /// True for untyped `NULL` literals and untyped parameters, looking through
-    /// [`ExpressionKind::Grouped`] and [`ExpressionKind::Collate`] wrappers.
+    /// True for untyped `NULL` literals, looking through [`ExpressionKind::Grouped`] and
+    /// [`ExpressionKind::Collate`] wrappers.
     #[must_use]
     pub const fn is_sql_unknown(&self) -> bool {
-        let mut current = self;
-
-        while let ExpressionKind::Grouped(inner) | ExpressionKind::Collate(inner, _) = &current.kind
-        {
-            current = inner;
-        }
-
-        matches!(
-            (&current.kind, &current.info.r#type),
-            (ExpressionKind::Constant(Constant::Null), _)
-                | (ExpressionKind::Parameter(_), ExpressionType::Untyped)
-        )
+        matches!(self.info.r#type, ExpressionType::Untyped)
     }
 
     #[must_use]
@@ -1005,7 +969,7 @@ impl Transpile for Expression {
                 fmt.write_char(']')
             }
             ExpressionKind::ColumnReference(column) => column.transpile(fmt),
-            ExpressionKind::Parameter(index) => index.transpile(fmt),
+            ExpressionKind::Parameter(parameter) => parameter.transpile(fmt),
             ExpressionKind::Constant(constant) => constant.transpile(fmt),
             ExpressionKind::Function(function) => function.transpile(fmt),
             ExpressionKind::Window(expression, window) => {
@@ -1129,7 +1093,14 @@ mod tests {
 
     macro_rules! param {
         ($index:expr) => {
-            const { ParameterIndex::from_usize(NonZero::new($index).unwrap()).into_expr() }
+            param!($index, PostgresType::Text)
+        };
+        ($index:expr, $type:expr) => {
+            Expression::typed_parameter(
+                ParameterIndex::from_usize(const { NonZero::new($index).unwrap() }),
+                $type,
+                ExpressionNullability::Nullable,
+            )
         };
     }
 
@@ -1144,7 +1115,7 @@ mod tests {
         assert_eq!(Expression::conjunction(vec![]), None);
         assert_eq!(Expression::disjunction(vec![]), None);
 
-        let condition = param!(1);
+        let condition = param!(1, PostgresType::Bool);
         assert_eq!(
             Expression::conjunction(vec![condition.clone()]),
             Some(condition.clone())
@@ -1153,20 +1124,20 @@ mod tests {
             Expression::disjunction(vec![condition.clone()])
                 .expect("a lone condition should fold to itself")
                 .transpile_to_string(),
-            "$1"
+            "($1::bool)"
         );
 
         assert_eq!(
-            Expression::conjunction(vec![condition.clone(), param!(2)])
+            Expression::conjunction(vec![condition.clone(), param!(2, PostgresType::Bool)])
                 .expect("two conditions should fold to an `AND` expression")
                 .transpile_to_string(),
-            "($1) AND ($2)"
+            "(($1::bool)) AND (($2::bool))"
         );
         assert_eq!(
-            Expression::disjunction(vec![condition, param!(2)])
+            Expression::disjunction(vec![condition, param!(2, PostgresType::Bool)])
                 .expect("two conditions should fold to an `OR` expression")
                 .transpile_to_string(),
-            "(($1) OR ($2))"
+            "((($1::bool)) OR (($2::bool)))"
         );
     }
 
@@ -1212,7 +1183,7 @@ mod tests {
                 WindowDefinition::builder().partition_by(param!(1)).build(),
             ))
             .transpile_to_string(),
-            "row_number() OVER (PARTITION BY $1)"
+            "row_number() OVER (PARTITION BY ($1::text))"
         );
     }
 
@@ -1232,7 +1203,7 @@ mod tests {
                 ),
             })
             .transpile_to_string(),
-            "array_agg($1 ORDER BY $1 ASC)"
+            "array_agg(($1::text) ORDER BY ($1::text) ASC)"
         );
     }
 
@@ -1244,7 +1215,7 @@ mod tests {
                 order_by: None,
             })
             .transpile_to_string(),
-            "array_agg($1)"
+            "array_agg(($1::text))"
         );
     }
 
@@ -1262,7 +1233,7 @@ mod tests {
                 dimensions: Some(512),
             })
             .transpile_to_string(),
-            "(l2_normalize(subvector($1, 1, 512))::vector(512))"
+            "(l2_normalize(subvector(($1::text), 1, 512))::vector(512))"
         );
     }
 
@@ -1271,12 +1242,12 @@ mod tests {
         assert_eq!(
             Expression::from(Function::JsonArrayElements(Box::new(param!(1))))
                 .transpile_to_string(),
-            "jsonb_array_elements($1)"
+            "jsonb_array_elements(($1::text))"
         );
         assert_eq!(
             Expression::from(Function::JsonArrayElementsText(Box::new(param!(1))))
                 .transpile_to_string(),
-            "jsonb_array_elements_text($1)"
+            "jsonb_array_elements_text(($1::text))"
         );
     }
 
@@ -1284,7 +1255,7 @@ mod tests {
     fn transpile_json_typeof() {
         assert_eq!(
             Expression::from(Function::JsonTypeof(Box::new(param!(1)))).transpile_to_string(),
-            "jsonb_typeof($1)"
+            "jsonb_typeof(($1::text))"
         );
     }
 
@@ -1296,7 +1267,7 @@ mod tests {
                 Box::new(param!(2)),
             ))
             .transpile_to_string(),
-            "jsonb_path_query_array($1, $2)"
+            "jsonb_path_query_array(($1::text), ($2::text))"
         );
     }
 
@@ -1308,7 +1279,7 @@ mod tests {
                 value: Box::new(param!(2)),
             })
             .transpile_to_string(),
-            "jsonb_object_agg($1, $2)"
+            "jsonb_object_agg(($1::text), ($2::text))"
         );
     }
 
@@ -1325,11 +1296,11 @@ mod tests {
                     .build(),
             ))
             .transpile_to_string(),
-            "count(*) OVER (PARTITION BY $1, $2)"
+            "count(*) OVER (PARTITION BY ($1::text), ($2::text))"
         );
         assert_eq!(
             Expression::from(Function::Count(Some(Box::new(param!(1))))).transpile_to_string(),
-            "count($1)"
+            "count(($1::text))"
         );
     }
 
@@ -1337,18 +1308,18 @@ mod tests {
     fn transpile_text_functions() {
         assert_eq!(
             Expression::from(Function::Ln(Box::new(param!(1)))).transpile_to_string(),
-            "ln($1)"
+            "ln(($1::text))"
         );
         assert_eq!(
             Expression::from(Function::Md5(Box::new(param!(1)))).transpile_to_string(),
-            "md5($1)"
+            "md5(($1::text))"
         );
         assert_eq!(
             Expression::from(Function::CharLength(Box::new(Expression::from(
                 Function::Btrim(Box::new(param!(1)))
             ))))
             .transpile_to_string(),
-            "char_length(btrim($1))"
+            "char_length(btrim(($1::text)))"
         );
         assert_eq!(
             Expression::from(Function::ConcatWs {
@@ -1356,18 +1327,18 @@ mod tests {
                 expressions: vec![param!(2), param!(3)],
             })
             .transpile_to_string(),
-            "concat_ws($1, $2, $3)"
+            "concat_ws(($1::text), ($2::text), ($3::text))"
         );
         assert_eq!(
             Expression::from(Function::Substring {
                 string: Box::new(param!(1)),
                 start: Box::new(Expression::add(
-                    param!(2),
+                    param!(2, PostgresType::Int4),
                     Expression::from(Constant::U32(1)),
                 )),
             })
             .transpile_to_string(),
-            "substring($1 FROM $2 + 1)"
+            "substring(($1::text) FROM ($2::int4) + 1)"
         );
         assert_eq!(
             Expression::from(Function::RegexpReplace {
@@ -1376,7 +1347,7 @@ mod tests {
                 replacement: Box::new(param!(3)),
             })
             .transpile_to_string(),
-            "regexp_replace($1, $2, $3)"
+            "regexp_replace(($1::text), ($2::text), ($3::text))"
         );
         assert_eq!(
             Expression::from(Function::StringToArray(
@@ -1385,7 +1356,7 @@ mod tests {
             ))
             .array_element(nz!(3))
             .transpile_to_string(),
-            "(string_to_array($1, $2))[3]"
+            "(string_to_array(($1::text), ($2::text)))[3]"
         );
     }
 
@@ -1393,7 +1364,7 @@ mod tests {
     fn transpile_regex_match() {
         assert_eq!(
             Expression::regex_match(param!(1), param!(2)).transpile_to_string(),
-            "$1 ~ $2"
+            "($1::text) ~ ($2::text)"
         );
     }
 
@@ -1406,7 +1377,7 @@ mod tests {
                 upper: Box::new(param!(2)),
             })
             .transpile_to_string(),
-            "($1)[1:$2]"
+            "(($1::text))[1:($2::text)]"
         );
     }
 
@@ -1418,7 +1389,7 @@ mod tests {
                 PathToken::Field(Cow::Borrowed("allOf")),
             ))
             .transpile_to_string(),
-            "$1->'allOf'"
+            "($1::text)->'allOf'"
         );
     }
 
@@ -1487,7 +1458,7 @@ mod tests {
         );
         assert_eq!(
             subtract_expr.transpile_to_string(),
-            "$1 - ARRAY[$2, $3]::text[]"
+            "($1::text) - ARRAY[($2::text), ($3::text)]::text[]"
         );
     }
 
@@ -1503,7 +1474,7 @@ mod tests {
         });
         assert_eq!(
             concat_expr.transpile_to_string(),
-            "ARRAY[$1]::text[] || ARRAY[$2]::text[]"
+            "ARRAY[($1::text)]::text[] || ARRAY[($2::text)]::text[]"
         );
     }
 
@@ -1537,7 +1508,7 @@ mod tests {
     fn transpile_json_agg() {
         assert_eq!(
             Expression::from(Function::JsonAgg(Box::new(param!(1)))).transpile_to_string(),
-            "jsonb_agg($1)"
+            "jsonb_agg(($1::text))"
         );
     }
 
@@ -1546,7 +1517,7 @@ mod tests {
         assert_eq!(
             Expression::from(Function::Unnest(vec![param!(1), param!(2), param!(3),]))
                 .transpile_to_string(),
-            "UNNEST($1, $2, $3)"
+            "UNNEST(($1::text), ($2::text), ($3::text))"
         );
     }
 
@@ -1558,7 +1529,7 @@ mod tests {
                 field: ColumnName::from(Identifier::from("filter")),
             })
             .transpile_to_string(),
-            r#"($1)."filter""#
+            r#"(($1::text))."filter""#
         );
     }
 
@@ -1570,27 +1541,29 @@ mod tests {
                 expr: Box::new(param!(1)),
             }))
             .transpile_to_string(),
-            "$1 IS NOT FALSE"
+            "($1::text) IS NOT FALSE"
         );
     }
 
     #[test]
     fn transpile_cast_types() {
         assert_eq!(
-            param!(1).cast(PostgresType::JsonB).transpile_to_string(),
+            param!(1, PostgresType::JsonB).transpile_to_string(),
             "($1::jsonb)"
         );
         assert_eq!(
-            param!(1).cast(PostgresType::Numeric).transpile_to_string(),
+            param!(1, PostgresType::Numeric).transpile_to_string(),
             "($1::numeric)"
         );
         assert_eq!(
             param!(1).cast(PostgresType::Int4).transpile_to_string(),
-            "($1::int4)"
+            "(($1::text)::int4)"
         );
         assert_eq!(
-            param!(1).cast(PostgresType::Int8).transpile_to_string(),
-            "($1::int8)"
+            param!(1, PostgresType::Int4)
+                .cast(PostgresType::Int8)
+                .transpile_to_string(),
+            "(($1::int4)::int8)"
         );
     }
 
@@ -1627,7 +1600,7 @@ mod tests {
         );
         assert_eq!(
             Expression::new(ExpressionKind::Row(vec![param!(1)])).transpile_to_string(),
-            "ROW($1)"
+            "ROW(($1::text))"
         );
         assert_eq!(
             Expression::new(ExpressionKind::Row(vec![
@@ -1635,7 +1608,7 @@ mod tests {
                 Expression::from(Constant::from(42_u32)),
             ]))
             .transpile_to_string(),
-            "ROW($1, 42)"
+            "ROW(($1::text), 42)"
         );
     }
 
@@ -1688,7 +1661,7 @@ mod tests {
                     convert: None,
                 },
             )]),
-            r#""data_types_0_1_0"."schema"->>'$id' = $1"#,
+            r#""data_types_0_1_0"."schema"->>'$id' = ($1::text)"#,
             &[&"https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"],
         );
 
@@ -1715,7 +1688,7 @@ mod tests {
                     },
                 ),
             ]),
-            r#"("ontology_ids_0_1_0"."base_url" = $1) AND ("ontology_ids_0_1_0"."version" = $2)"#,
+            r#"("ontology_ids_0_1_0"."base_url" = ($1::text)) AND ("ontology_ids_0_1_0"."version" = ($2::float8))"#,
             &[
                 &"https://blockprotocol.org/@blockprotocol/types/data-type/text/",
                 &Real::from_natural(1, 1),
@@ -1737,7 +1710,7 @@ mod tests {
                     convert: None,
                 },
             )]),
-            r#""data_types_0_1_0"."schema"->>'$id' = $1"#,
+            r#""data_types_0_1_0"."schema"->>'$id' = ($1::text)"#,
             &[&"https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"],
         );
 
@@ -1764,7 +1737,7 @@ mod tests {
                     },
                 ),
             ]),
-            r#"(("ontology_ids_0_1_0"."base_url" = $1) OR ("ontology_ids_0_1_0"."version" = $2))"#,
+            r#"(("ontology_ids_0_1_0"."base_url" = ($1::text)) OR ("ontology_ids_0_1_0"."version" = ($2::float8)))"#,
             &[
                 &"https://blockprotocol.org/@blockprotocol/types/data-type/text/",
                 &Real::from_natural(1, 1),
@@ -1786,7 +1759,7 @@ mod tests {
                     convert: None,
                 },
             ))),
-            r#"NOT("data_types_0_1_0"."schema"->>'$id' = $1)"#,
+            r#"NOT("data_types_0_1_0"."schema"->>'$id' = ($1::text))"#,
             &[&"https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"],
         );
     }
@@ -1803,7 +1776,7 @@ mod tests {
                     convert: None,
                 },
             ),
-            r#"starts_with("data_types_0_1_0"."schema"->>'title', $1)"#,
+            r#"starts_with("data_types_0_1_0"."schema"->>'title', ($1::text))"#,
             &[&"foo"],
         );
     }
@@ -1820,7 +1793,7 @@ mod tests {
                     convert: None,
                 },
             ),
-            r#"right("data_types_0_1_0"."schema"->>'title', length($1)) = $1"#,
+            r#"right("data_types_0_1_0"."schema"->>'title', length(($1::text))) = ($1::text)"#,
             &[&"bar"],
         );
     }
@@ -1837,7 +1810,7 @@ mod tests {
                     convert: None,
                 },
             ),
-            r#"strpos("data_types_0_1_0"."schema"->>'title', $1) > 0"#,
+            r#"strpos("data_types_0_1_0"."schema"->>'title', ($1::text)) > 0"#,
             &[&"baz"],
         );
     }
@@ -1862,23 +1835,37 @@ mod tests {
     fn transpile_collate_and_functions() {
         assert_eq!(
             param!(1).collate(Collation::C).transpile_to_string(),
-            r#"($1 COLLATE "C")"#
+            r#"(($1::text) COLLATE "C")"#
         );
-        assert_eq!(param!(1).floor().transpile_to_string(), "floor($1)");
-        assert_eq!(param!(1).trunc().transpile_to_string(), "trunc($1)");
+        assert_eq!(
+            param!(1, PostgresType::Float8)
+                .floor()
+                .transpile_to_string(),
+            "floor(($1::float8))"
+        );
+        assert_eq!(
+            param!(1, PostgresType::Numeric)
+                .trunc()
+                .transpile_to_string(),
+            "trunc(($1::numeric))"
+        );
         assert_eq!(
             param!(1)
                 .pg_input_is_valid(PostgresType::Uuid)
                 .transpile_to_string(),
-            "pg_input_is_valid($1, 'uuid')"
+            "pg_input_is_valid(($1::text), 'uuid')"
         );
         assert_eq!(
-            param!(1).json_typeof().transpile_to_string(),
-            "jsonb_typeof($1)"
+            param!(1, PostgresType::JsonB)
+                .json_typeof()
+                .transpile_to_string(),
+            "jsonb_typeof(($1::jsonb))"
         );
         assert_eq!(
-            param!(1).json_extract_text().transpile_to_string(),
-            "(($1) #>> '{}'::text[])"
+            param!(1, PostgresType::JsonB)
+                .json_extract_text()
+                .transpile_to_string(),
+            "((($1::jsonb)) #>> '{}'::text[])"
         );
     }
 
@@ -1918,7 +1905,9 @@ mod tests {
             param!(1)
                 .collate(Collation::C)
                 .equal(Expression::from(Constant::Text(ALPHA))),
-            param!(2).floor().equal(param!(3).trunc()),
+            param!(2, PostgresType::Float8)
+                .floor()
+                .equal(param!(3, PostgresType::Float8).trunc()),
             param!(4).pg_input_is_valid(PostgresType::Numeric),
         ]);
 
@@ -1931,8 +1920,8 @@ mod tests {
         let Ok(()) = ParameterOffset(10).visit_expression(&mut expression);
         assert_eq!(
             expression.transpile_to_string(),
-            "(($11 COLLATE \"C\") = 'alpha'::text) AND (floor($12) = trunc($13)) AND \
-             (pg_input_is_valid($14, 'numeric'))"
+            "((($11::text) COLLATE \"C\") = 'alpha'::text) AND (floor(($12::float8)) = \
+             trunc(($13::float8))) AND (pg_input_is_valid(($14::text), 'numeric'))"
         );
     }
 
@@ -1947,8 +1936,8 @@ mod tests {
             fn fold_expression(&mut self, expression: Expression) -> Result<Expression, !> {
                 let Ok(expression) = fold::walk_expression(self, expression);
 
-                if let ExpressionKind::Parameter(index) = expression.kind {
-                    let signed = i128::try_from(index.as_usize())
+                if let ExpressionKind::Parameter(parameter) = &expression.kind {
+                    let signed = i128::try_from(parameter.index.as_usize())
                         .expect("parameter index should fit into `i128`");
 
                     Ok(Expression::from(Constant::I128(-signed)))

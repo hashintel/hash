@@ -150,11 +150,10 @@
 //!
 //! # Types
 //!
-//! Postgres infers the type of bare parameters and `NULL` literals from their surrounding
-//! expression. When a rewrite removes that context, it inserts an explicit cast (for example,
-//! `$1 AND TRUE` becomes `$1::bool`). `CASE` branches and `COALESCE` arguments resolve to a single
-//! common type, and any surviving branch is cast to that type if the branch that determined it was
-//! eliminated.
+//! Postgres infers the type of `NULL` literals from their surrounding expression. When a rewrite
+//! removes that context, it inserts an explicit cast (for example, `NULL AND TRUE` becomes
+//! `NULL::bool`). `CASE` branches and `COALESCE` arguments resolve to a single common type, and any
+//! surviving branch is cast to that type if the branch that determined it was eliminated.
 //!
 //! # Parameters
 //!
@@ -182,10 +181,7 @@ mod parenthesize;
 mod tests;
 
 use self::{
-    analysis::{
-        is_deterministic, is_json_null_literal, is_removable, is_removable_null,
-        requires_explicit_cast,
-    },
+    analysis::{is_deterministic, is_json_null_literal, is_removable, is_removable_null},
     case_when::Case,
     common_type::CommonType,
     comparison::Comparison,
@@ -293,13 +289,9 @@ impl Simplifier {
     /// (x::uuid)::text  => x        -- when `x` is canonical UUID `text`
     /// ```
     ///
-    /// Explicit casts on bare parameters and `NULL` literals are kept intact.
+    /// Explicit casts on `NULL` literals are kept intact.
     fn simplify_cast(inner: Expression, target: PostgresType) -> Expression {
         let inner = inner.into_ungrouped();
-
-        if requires_explicit_cast(&inner) {
-            return inner.cast(target);
-        }
 
         // (NULL::s)::t => NULL::t
         if inner.is_null_constant() {
@@ -333,7 +325,7 @@ impl Simplifier {
                 )
             );
 
-            if (is_uuid_through_text || is_text_through_uuid) && !requires_explicit_cast(nested) {
+            if is_uuid_through_text || is_text_through_uuid {
                 return nested.clone();
             }
         }
@@ -345,9 +337,7 @@ impl Simplifier {
     fn ensure_bool(expression: Expression) -> Expression {
         let expression = expression.into_ungrouped();
 
-        if expression.info.r#type == ExpressionType::Bool
-            && !matches!(expression.kind, ExpressionKind::Parameter(_))
-        {
+        if expression.info.r#type == ExpressionType::Bool {
             expression
         } else {
             Self::simplify_cast(expression, PostgresType::Bool)
@@ -409,7 +399,6 @@ impl Simplifier {
         // x IS NOT FALSE => x
         if inner.info.nullability == ExpressionNullability::NonNull
             && inner.info.r#type == ExpressionType::Bool
-            && !matches!(inner.kind, ExpressionKind::Parameter(_))
         {
             return inner;
         }
