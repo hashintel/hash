@@ -657,6 +657,35 @@ fn error_free_casts_and_operators() {
     ));
     assert!(is_total(&text_column));
 
+    // a cast into a type that holds every value of the source type is total.
+    for (source, target) in [
+        (PostgresType::Int4, PostgresType::Int8),
+        (PostgresType::Int4, PostgresType::Float8),
+        (PostgresType::Int4, PostgresType::Numeric),
+        (PostgresType::Int8, PostgresType::Float8),
+        (PostgresType::Int8, PostgresType::Numeric),
+        (PostgresType::Float8, PostgresType::Numeric),
+        (PostgresType::Bool, PostgresType::Int4),
+        (PostgresType::Int4, PostgresType::Bool),
+    ] {
+        let cast =
+            typed_parameter(1, source.clone(), ExpressionNullability::NonNull).cast(target.clone());
+        assert!(is_total(&cast), "{source:?} -> {target:?}");
+    }
+    for (source, target) in [
+        (PostgresType::Int8, PostgresType::Int4),
+        (PostgresType::Float8, PostgresType::Int4),
+        (PostgresType::Float8, PostgresType::Int8),
+        (PostgresType::Numeric, PostgresType::Int4),
+        (PostgresType::Numeric, PostgresType::Int8),
+        (PostgresType::Numeric, PostgresType::Float8),
+        (PostgresType::JsonB, PostgresType::Int4),
+    ] {
+        let cast =
+            typed_parameter(1, source.clone(), ExpressionNullability::NonNull).cast(target.clone());
+        assert!(!is_total(&cast), "{source:?} -> {target:?}");
+    }
+
     // an aggregate and a set-returning function can be total, and neither is removable.
     let count = Expression::from(Function::Count(None));
     let unnest = Expression::from(Function::Unnest(vec![untyped_parameter(1)]));
@@ -1969,13 +1998,17 @@ fn error_free_partial_bitwise_and_array_operations() {
         element_type: PostgresType::Int4,
     })));
     // the trailing `::<type>[]` casts every element.
+    assert!(is_total(&Expression::from(Function::ArrayLiteral {
+        elements: vec![integer_left.clone(), integer_right.clone()],
+        element_type: PostgresType::Int8,
+    })));
     assert!(!is_total(&Expression::from(Function::ArrayLiteral {
         elements: vec![untyped_parameter(1)],
         element_type: PostgresType::Int4,
     })));
     assert!(!is_total(&Expression::from(Function::ArrayLiteral {
         elements: vec![integer_left, integer_right],
-        element_type: PostgresType::Int8,
+        element_type: PostgresType::Int4,
     })));
     assert!(!is_total(&Expression::from(Function::ArrayLiteral {
         elements: vec![array_parameter.clone(), array_parameter],
