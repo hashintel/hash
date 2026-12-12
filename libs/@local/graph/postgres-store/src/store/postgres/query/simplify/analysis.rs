@@ -3,9 +3,10 @@
 use core::ops::ControlFlow;
 
 use crate::store::postgres::query::{
-    BinaryExpression, BinaryOperator, Constant, Expression, ExpressionKind, ExpressionNullability,
-    ExpressionType, Function, FunctionKind, PostgresType, SelectStatement, TextLiteral,
-    UnaryExpression, UnaryOperator, Visitor, Volatility, visit,
+    BinaryExpression, BinaryOperator, ColumnReference, Constant, Expression, ExpressionKind,
+    ExpressionNullability, ExpressionType, FromItem, Function, FunctionKind, PostgresType,
+    SelectStatement, TableSample, TextLiteral, UnaryExpression, UnaryOperator, Visitor, Volatility,
+    visit,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
@@ -356,28 +357,80 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
 
         visit::r#ref::walk_function(self, function)
     }
+
+    fn visit_from_item<'id>(&mut self, from_item: &'ast FromItem<'id>) -> Self::Result {
+        // `TABLESAMPLE` raises for a percentage outside of 0 to 100 once the scan starts; treated
+        // conservatively without inspecting the percentage.
+        // - https://www.postgresql.org/docs/current/sql-select.html#SQL-FROM
+        if matches!(
+            from_item,
+            FromItem::Table {
+                tablesample: Some(_),
+                ..
+            }
+        ) {
+            return ControlFlow::Break(());
+        }
+
+        visit::r#ref::walk_from_item(self, from_item)
+    }
+}
+
+/// Visitor that stops at the first column reference.
+struct ColumnReferenceVisitor;
+
+impl<'ast> Visitor<'ast> for ColumnReferenceVisitor {
+    type Result = ControlFlow<()>;
+
+    fn visit_column_reference<'id>(&mut self, _: &'ast ColumnReference<'id>) -> Self::Result {
+        ControlFlow::Break(())
+    }
 }
 
 /// Visitor that stops at the first aggregate or set-returning function in the enclosing query.
-struct QueryCardinalityVisitor;
+struct QueryCardinalityVisitor {
+    subquery_depth: usize,
+}
 
 impl<'ast> Visitor<'ast> for QueryCardinalityVisitor {
     type Result = ControlFlow<()>;
 
-    fn visit_select_statement(&mut self, _: &'ast SelectStatement) -> Self::Result {
-        // functions inside a subquery only affect the subquery's own row count.
-        ControlFlow::Continue(())
+    fn visit_select_statement(&mut self, select: &'ast SelectStatement) -> Self::Result {
+        self.subquery_depth += 1;
+        let result = visit::r#ref::walk_select_statement(self, select);
+        self.subquery_depth -= 1;
+
+        result
     }
 
+    #[expect(
+        clippy::match_same_arms,
+        reason = "every arm states the grounds of its own answer"
+    )]
     fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
         match function.kind() {
             // aggregates collapse rows per group and set-returning functions expand rows, so
-            // dropping either changes row count.
+            // dropping either changes row count. an aggregate called as a window function, such as
+            // `count(*) OVER ()`, keeps the row count and is treated conservatively.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
             // - https://www.postgresql.org/docs/current/xfunc-sql.html#XFUNC-SQL-FUNCTIONS-RETURNING-SET
-            FunctionKind::Aggregate | FunctionKind::SetReturning => {
+            FunctionKind::Aggregate | FunctionKind::SetReturning if self.subquery_depth == 0 => {
                 return ControlFlow::Break(());
             }
+
+            // an aggregate in a subquery whose arguments contain only outer columns belongs to the
+            // nearest of those outer queries, which can be the enclosing query. columns are not
+            // resolved to their query; any aggregate over a column is treated conservatively.
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
+            FunctionKind::Aggregate => {
+                if ColumnReferenceVisitor.visit_function(function).is_break() {
+                    return ControlFlow::Break(());
+                }
+            }
+
+            // set-returning functions inside a subquery only affect the subquery's own row count.
+            // - https://www.postgresql.org/docs/current/xfunc-sql.html#XFUNC-SQL-FUNCTIONS-RETURNING-SET
+            FunctionKind::SetReturning => {}
 
             // scalar and window functions produce one value per row without changing row count.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS
@@ -441,6 +494,25 @@ impl<'ast> Visitor<'ast> for QueryDeterministicVisitor {
 
         visit::r#ref::walk_function(self, function)
     }
+
+    fn visit_from_item<'id>(&mut self, from_item: &'ast FromItem<'id>) -> Self::Result {
+        // `TABLESAMPLE` without `REPEATABLE` draws a new random sample for every scan of the table.
+        // - https://www.postgresql.org/docs/current/sql-select.html#SQL-FROM
+        if matches!(
+            from_item,
+            FromItem::Table {
+                tablesample: Some(TableSample {
+                    repeatable_seed: None,
+                    ..
+                }),
+                ..
+            }
+        ) {
+            return ControlFlow::Break(());
+        }
+
+        visit::r#ref::walk_from_item(self, from_item)
+    }
 }
 
 /// Strips outer [`ExpressionKind::Grouped`] and [`ExpressionKind::Collate`] wrappers.
@@ -469,7 +541,7 @@ pub(super) fn is_total(expression: &Expression) -> bool {
 /// belonging to the enclosing query.
 pub(super) fn is_removable(expression: &Expression) -> bool {
     is_total(expression)
-        && QueryCardinalityVisitor
+        && QueryCardinalityVisitor { subquery_depth: 0 }
             .visit_expression(expression)
             .is_continue()
 }
@@ -482,7 +554,8 @@ pub(super) fn is_removable_null(expression: &Expression) -> bool {
 
 /// Reports whether repeated evaluation of `expression` within a row yields the same value.
 ///
-/// Returns `false` for [`Volatility::Volatile`] functions and scalar subqueries.
+/// Returns `false` for [`Volatility::Volatile`] functions, scalar subqueries, and `TABLESAMPLE`
+/// without `REPEATABLE`.
 pub(super) fn is_deterministic(expression: &Expression) -> bool {
     QueryDeterministicVisitor
         .visit_expression(expression)

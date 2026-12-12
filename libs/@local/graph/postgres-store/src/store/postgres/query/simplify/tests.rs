@@ -3,15 +3,16 @@ use std::collections::HashMap;
 
 use super::{
     Parenthesizer, Simplifier,
-    analysis::{is_removable, is_total},
+    analysis::{is_deterministic, is_removable, is_total},
 };
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, Collation, ColumnReference, CommonTableExpression, Constant,
     Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _,
-    FromItem, Function, JoinType, OrderByClause, ParameterIndex, PostgresType, SelectClause,
-    SelectExpression, SelectStatement, SimpleSelect, SortBy, SortDirection, Statement, Table,
-    TextFormat, TextLiteral, Transpile as _, UnaryExpression, UnaryOperator, VariadicExpression,
-    VariadicOperator, WindowDefinition, WithClause,
+    FromItem, Function, JoinType, OrderByClause, ParameterIndex, PostgresType, SamplePercentage,
+    SamplingMethod, SelectClause, SelectExpression, SelectStatement, SimpleSelect, SortBy,
+    SortDirection, Statement, Table, TableSample, TextFormat, TextLiteral, Transpile as _,
+    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, WindowDefinition,
+    WithClause,
     table::{EntityEditionCache, EntityEditions, EntityIds, OntologyIds},
 };
 
@@ -751,6 +752,123 @@ fn error_free_partial_functions() {
         start: 1,
         count: 3,
     })));
+}
+
+#[test]
+fn error_free_subqueries() {
+    let column = || {
+        Expression::typed_column(
+            Table::OntologyIds.name().into(),
+            &OntologyIds::BaseUrl,
+            JoinType::Inner,
+        )
+    };
+    let integer_parameter = typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
+    let select_one =
+        || SimpleSelect::builder().selects(vec![SelectExpression::new(Constant::U32(1))]);
+    let exists = |select: SimpleSelect| Expression::exists(SelectStatement::from(select));
+
+    // a scalar subquery is neither total nor deterministic, whatever its statement is.
+    let scalar = Expression::new(ExpressionKind::Select(Box::new(SelectStatement::from(
+        select_one().build(),
+    ))));
+    assert!(!is_total(&scalar) && !is_deterministic(&scalar));
+
+    // `EXISTS` is total where every clause of its statement is.
+    let total = exists(
+        select_one()
+            .from(FromItem::table(Table::OntologyIds).build())
+            .where_clause(column().is_null())
+            .build(),
+    );
+    assert!(is_removable(&total) && is_deterministic(&total));
+    assert_simplified_sql(
+        Expression::all(vec![total, Constant::Boolean(false).into()]),
+        "FALSE",
+    );
+
+    let partial_where = exists(
+        select_one()
+            .where_clause(
+                integer_parameter
+                    .clone()
+                    .add(Constant::U32(1))
+                    .equal(Constant::U32(2)),
+            )
+            .build(),
+    );
+    assert!(!is_total(&partial_where));
+    assert_simplified_sql(
+        Expression::all(vec![partial_where, Constant::Boolean(false).into()]),
+        "(EXISTS (SELECT 1\nWHERE ($1::int4) + 1 = 2)) AND (FALSE)",
+    );
+
+    assert!(!is_total(&exists(
+        SimpleSelect::builder()
+            .selects(vec![SelectExpression::new(
+                integer_parameter.clone().divide(Constant::U32(2))
+            )])
+            .build()
+    )));
+    assert!(!is_total(&Expression::exists(
+        SelectStatement::builder()
+            .select_clause(select_one().build())
+            .order_by(
+                OrderByClause::builder().sort_by(
+                    SortBy::builder()
+                        .expression(integer_parameter.negate())
+                        .direction(SortDirection::Ascending)
+                ),
+            )
+            .build()
+    )));
+
+    // a set-returning function in the `FROM` of a subquery decides the rows of the subquery.
+    assert!(is_removable(&exists(
+        select_one()
+            .from(FromItem::function(Function::Unnest(vec![untyped_parameter(1)])).build())
+            .build()
+    )));
+    assert!(!is_total(&exists(
+        select_one()
+            .from(FromItem::function(Function::JsonEach(Box::new(untyped_parameter(1)))).build())
+            .build()
+    )));
+
+    // an aggregate in a subquery that references no column belongs to the subquery. one that
+    // references a column can belong to the query of the visited expression.
+    let aggregate = |function: Function| {
+        exists(
+            SimpleSelect::builder()
+                .selects(vec![SelectExpression::new(function)])
+                .from(FromItem::table(Table::OntologyIds).build())
+                .build(),
+        )
+    };
+    assert!(is_removable(&aggregate(Function::Count(None))));
+    let column_aggregate = aggregate(Function::Count(Some(Box::new(column()))));
+    assert!(is_total(&column_aggregate) && !is_removable(&column_aggregate));
+
+    // `TABLESAMPLE` can raise, and selects the same rows for every scan only with `REPEATABLE`.
+    let sample = |repeatable_seed: Option<i64>| {
+        exists(
+            select_one()
+                .from(
+                    FromItem::table(Table::OntologyIds)
+                        .tablesample(TableSample {
+                            method: SamplingMethod::Bernoulli {
+                                percentage: SamplePercentage::try_from(150.0)
+                                    .expect("should be finite"),
+                            },
+                            repeatable_seed,
+                        })
+                        .build(),
+                )
+                .build(),
+        )
+    };
+    assert!(!is_total(&sample(None)) && !is_deterministic(&sample(None)));
+    assert!(!is_total(&sample(Some(7))) && is_deterministic(&sample(Some(7))));
 }
 
 #[test]
