@@ -56,6 +56,15 @@
         "hash-graph-migrations"
       ]
     },
+    "test:integration:bless": {
+      "dependsOn": [
+        "hash-graph-migrations#start:migrate:up"
+      ],
+      "cache": false,
+      "affectedBy": [
+        "hash-graph-migrations"
+      ]
+    },
     "test:unit": {
       "dependsOn": [],
       "env": [

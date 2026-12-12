@@ -12,6 +12,20 @@
       ],
       "dependsOn": ["^manifest", "hash-graph-migrations#start:migrate:up"]
     },
+    "test:integration:bless": {
+      "cache": false,
+      "command": [
+        "env",
+        "BLESS=1",
+        "cargo",
+        "test",
+        "-p",
+        "hash-graph-postgres-store",
+        "--test",
+        "operator"
+      ],
+      "dependsOn": ["hash-graph-migrations#start:migrate:up"]
+    },
     "doc:dependency-diagram": {
       "command": [
         "cargo",
