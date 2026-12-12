@@ -17,8 +17,8 @@ INNER JOIN "entity_is_of_type" AS "is_of_type"
 INNER JOIN "entity_temporal_metadata" AS "temporal"
   ON "temporal"."entity_edition_id" = "is_of_type"."entity_edition_id"
  AND "temporal"."draft_id" IS NULL
- AND "temporal"."transaction_time" @> $2::TIMESTAMPTZ
- AND "temporal"."decision_time" @> $3::TIMESTAMPTZ
+ AND "temporal"."transaction_time" @> ($2::timestamptz)
+ AND "temporal"."decision_time" @> ($3::timestamptz)
 INNER JOIN "entity_editions" AS "edition"
   ON "edition"."entity_edition_id" = "is_of_type"."entity_edition_id"
  AND NOT("edition"."archived")), "raw_examples" AS (SELECT "links"."ordinality", "links"."relation_id", "links"."web_id", "links"."entity_uuid", "left_edge"."target_web_id" AS "source_web_id", "left_edge"."target_entity_uuid" AS "source_entity_uuid", "right_edge"."target_web_id" AS "target_web_id", "right_edge"."target_entity_uuid" AS "target_entity_uuid", ("source_cache"."labels")[1] AS "source_label", ("target_cache"."labels")[1] AS "target_label", COALESCE((("source_cache"."base_urls")[1:"source_cache"."direct_types"])[1], $9) AS "source_direct_type", "source_cache"."base_urls" AS "source_type_closure", md5(concat_ws($8, "links"."relation_id", "links"."web_id", "links"."entity_uuid", "left_edge"."target_web_id", "left_edge"."target_entity_uuid", "right_edge"."target_web_id", "right_edge"."target_entity_uuid")) AS "stable_hash"
@@ -37,14 +37,14 @@ INNER JOIN "entity_temporal_metadata" AS "source_meta"
   ON "source_meta"."web_id" = "left_edge"."target_web_id"
  AND "source_meta"."entity_uuid" = "left_edge"."target_entity_uuid"
  AND "source_meta"."draft_id" IS NULL
- AND "source_meta"."transaction_time" @> $2::TIMESTAMPTZ
- AND "source_meta"."decision_time" @> $3::TIMESTAMPTZ
+ AND "source_meta"."transaction_time" @> ($2::timestamptz)
+ AND "source_meta"."decision_time" @> ($3::timestamptz)
 INNER JOIN "entity_temporal_metadata" AS "target_meta"
   ON "target_meta"."web_id" = "right_edge"."target_web_id"
  AND "target_meta"."entity_uuid" = "right_edge"."target_entity_uuid"
  AND "target_meta"."draft_id" IS NULL
- AND "target_meta"."transaction_time" @> $2::TIMESTAMPTZ
- AND "target_meta"."decision_time" @> $3::TIMESTAMPTZ
+ AND "target_meta"."transaction_time" @> ($2::timestamptz)
+ AND "target_meta"."decision_time" @> ($3::timestamptz)
 INNER JOIN "entity_edition_cache" AS "source_cache"
   ON "source_cache"."entity_edition_id" = "source_meta"."entity_edition_id"
 INNER JOIN "entity_edition_cache" AS "target_cache"

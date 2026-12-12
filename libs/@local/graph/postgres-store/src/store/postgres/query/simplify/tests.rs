@@ -1717,7 +1717,7 @@ fn parenthesize_precedence_and_associativity() {
         first
             .clone()
             .time_interval_contains_timestamp(second.clone().add(third)),
-        "$1 @> ($2 + $3)::TIMESTAMPTZ",
+        "$1 @> (($2 + $3)::timestamptz)",
     );
 
     // `%nonassoc` comparisons, `IS NULL`, `IS NOT NULL`, `NOT`, and `= ANY(...)`.

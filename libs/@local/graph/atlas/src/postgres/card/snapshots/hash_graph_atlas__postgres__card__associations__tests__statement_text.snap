@@ -8,7 +8,7 @@ INNER JOIN "ontology_ids" AS "ids"
   ON "ids"."ontology_id" = "types"."ontology_id"
 INNER JOIN "ontology_temporal_metadata" AS "meta"
   ON "meta"."ontology_id" = "types"."ontology_id"
- AND "meta"."transaction_time" @> $2::TIMESTAMPTZ
+ AND "meta"."transaction_time" @> ($2::timestamptz)
 ORDER BY "ids"."base_url" ASC, "ids"."version" DESC), "relations" AS (SELECT "mapping"."ordinality", "ids"."base_url" AS "base_url"
 FROM UNNEST(($1::uuid[])) WITH ORDINALITY AS "mapping"("ontology_id", "ordinality")
 INNER JOIN "ontology_ids" AS "ids"

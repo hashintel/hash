@@ -9,8 +9,8 @@ INNER JOIN "entity_temporal_metadata" AS "meta"
   ON "meta"."web_id" = "embedding"."web_id"
  AND "meta"."entity_uuid" = "embedding"."entity_uuid"
  AND "meta"."draft_id" IS NULL
- AND "meta"."transaction_time" @> $1::TIMESTAMPTZ
- AND "meta"."decision_time" @> $2::TIMESTAMPTZ
+ AND "meta"."transaction_time" @> ($1::timestamptz)
+ AND "meta"."decision_time" @> ($2::timestamptz)
 INNER JOIN "entity_editions" AS "edition"
   ON "edition"."entity_edition_id" = "meta"."entity_edition_id"
  AND NOT("edition"."archived")
@@ -36,8 +36,8 @@ INNER JOIN "entity_temporal_metadata" AS "meta"
   ON "meta"."web_id" = "left_edge"."source_web_id"
  AND "meta"."entity_uuid" = "left_edge"."source_entity_uuid"
  AND "meta"."draft_id" IS NULL
- AND "meta"."transaction_time" @> $1::TIMESTAMPTZ
- AND "meta"."decision_time" @> $2::TIMESTAMPTZ
+ AND "meta"."transaction_time" @> ($1::timestamptz)
+ AND "meta"."decision_time" @> ($2::timestamptz)
 INNER JOIN "entity_editions" AS "edition"
   ON "edition"."entity_edition_id" = "meta"."entity_edition_id"
  AND NOT("edition"."archived")

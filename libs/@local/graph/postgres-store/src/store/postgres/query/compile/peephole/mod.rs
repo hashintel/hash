@@ -384,7 +384,7 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
 
         // For a single value `@>` and `&&` coincide, so the group connective is irrelevant.
         if parameters.len() == 1 {
-            let contains = Expression::array_contains(column_reference, array);
+            let contains = Expression::contains(column_reference, array);
 
             return match operator {
                 EqualityOperator::Equal => contains,
@@ -393,13 +393,13 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
         }
 
         let func: fn(Expression, Expression) -> Expression = match (group, operator) {
-            (FilterGroup::All, EqualityOperator::Equal) => Expression::array_contains,
+            (FilterGroup::All, EqualityOperator::Equal) => Expression::contains,
             (FilterGroup::All, EqualityOperator::NotEqual) => {
                 |lhs, rhs| Expression::overlap(lhs, rhs).not()
             }
             (FilterGroup::Any, EqualityOperator::Equal) => Expression::overlap,
             (FilterGroup::Any, EqualityOperator::NotEqual) => {
-                |lhs, rhs| Expression::array_contains(lhs, rhs).not()
+                |lhs, rhs| Expression::contains(lhs, rhs).not()
             }
         };
 
