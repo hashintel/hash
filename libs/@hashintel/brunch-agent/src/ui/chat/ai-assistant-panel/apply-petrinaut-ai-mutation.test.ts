@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { z } from "zod";
 
 import {
   createJsonDocHandle,
@@ -521,38 +520,42 @@ describe("a create whose ID the net already holds", () => {
     instance.dispose();
   });
 
-  test("is refused when an element holds the ID of a type element being added", () => {
+  test("does not refuse a type element whose ID an element of another type holds", () => {
     const instance = createPetrinaut({
       document: createJsonDocHandle({ initial: definition }),
     });
 
+    for (const [id, name] of [
+      ["vehicle", "Vehicle"],
+      ["cargo", "Cargo"],
+    ] as const) {
+      expect(
+        run(instance, {
+          toolName: "addType",
+          input: {
+            id,
+            name,
+            iconSlug: "circle",
+            displayColor: "#1E90FF",
+            elements: [],
+          },
+        }),
+      ).toEqual(expect.objectContaining({ applied: true }));
+    }
+    for (const type of instance.definition.get().types) {
+      expect(
+        run(instance, {
+          toolName: "addTypeElement",
+          input: {
+            typeId: type.id,
+            element: { elementId: "count", name: "count", type: "real" },
+          },
+        }),
+      ).toEqual(expect.objectContaining({ applied: true }));
+    }
     expect(
-      run(instance, {
-        toolName: "addType",
-        input: {
-          id: "vehicle",
-          name: "Vehicle",
-          iconSlug: "circle",
-          displayColor: "#1E90FF",
-          elements: [],
-        },
-      }),
-    ).toEqual(expect.objectContaining({ applied: true }));
-    const [type] = instance.definition.get().types;
-    expect(
-      run(instance, {
-        toolName: "addTypeElement",
-        input: {
-          typeId: type!.id,
-          element: { elementId: "crew", name: "load", type: "real" },
-        },
-      }),
-    ).toEqual({
-      applied: false,
-      reason:
-        'Not added: the ID "crew" already belongs to a place. Give the new element a different ID.',
-    });
-    expect(instance.definition.get().types[0]?.elements).toEqual([]);
+      instance.definition.get().types.map(({ elements }) => elements.length),
+    ).toEqual([1, 1]);
 
     instance.dispose();
   });
@@ -588,18 +591,12 @@ describe("a create whose ID the net already holds", () => {
     instance.dispose();
   });
 
-  test("checks the add tools whose input carries the new element's own ID, and no others", () => {
+  test("checks the add tools whose input carries a top-level ID, and no others", () => {
     const addTools = Object.entries(mutationActionInputSchemas).filter(
       ([toolName]) => toolName.startsWith("add"),
     );
-    const carriesId = (schema: (typeof addTools)[number][1]) => {
-      const shape: Record<string, unknown> = schema.shape;
-      return (
-        Object.hasOwn(shape, "id") ||
-        (shape.element instanceof z.ZodObject &&
-          Object.hasOwn(shape.element.shape, "elementId"))
-      );
-    };
+    const carriesId = (schema: (typeof addTools)[number][1]) =>
+      Object.hasOwn(schema.shape, "id");
 
     expect({
       checked: addTools
@@ -613,7 +610,6 @@ describe("a create whose ID the net already holds", () => {
         "addPlace",
         "addTransition",
         "addType",
-        "addTypeElement",
         "addDifferentialEquation",
         "addParameter",
         "addScenario",
@@ -622,7 +618,7 @@ describe("a create whose ID the net already holds", () => {
         "addComponentInstance",
         "addFusion",
       ],
-      unchecked: ["addArc", "addFusionMember"],
+      unchecked: ["addArc", "addTypeElement", "addFusionMember"],
     });
   });
 });

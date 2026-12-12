@@ -31,21 +31,17 @@ type PetrinautAiMutationCall = Extract<
  * already hold it. Petrinaut stores the ID a create supplies without checking
  * it against the net, so two elements could share one ID and every later
  * reference would name both. A refusal by Petrinaut itself would surface as a
- * refused edit below. A create's own ID is its top-level `id`, or for a type
- * element its `elementId`. IDs nested inside a create, such as a type's
- * elements when the type is created or a component's contents, are not
- * checked.
+ * refused edit below. The check covers the `add` tools whose input carries a
+ * top-level `id`. A type element is not checked, whether added on its own or
+ * with its type: it is addressed within its type, so two types may each hold
+ * an element with the same ID. IDs nested in other creates, such as a
+ * component's contents, are not checked either.
  */
 const duplicateIdReason = (
   { toolName, input }: PetrinautAiMutationCall,
   definition: SDCPN,
 ): string | undefined => {
-  const id =
-    "id" in input
-      ? input.id
-      : "element" in input
-        ? input.element.elementId
-        : undefined;
+  const id = "id" in input ? input.id : undefined;
   if (!toolName.startsWith("add") || typeof id !== "string") {
     return undefined;
   }
