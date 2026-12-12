@@ -63,18 +63,26 @@ type RequestScope = {
  * identity with a `taskId`, names none, so a task's own requests get no
  * block.
  *
- * A conversation's remembered block, and its record of the view (`forget`),
- * are held while one of its submissions runs. When the last one ends,
- * resolving or throwing, both are dropped. The next submission's first
- * request projects the conversation again before any change can be proposed.
+ * A conversation's record of the view is kept only while one of its
+ * submissions runs: the first to start opens it (`open`), and when the last
+ * one ends, resolving or throwing, the record and the remembered block are
+ * dropped (`forget`). A projection Flue runs outside a submission, such as
+ * when it records an aborted one, records nothing. The next submission's
+ * first request projects the conversation again before any change can be
+ * proposed. An attempt Flue has abandoned without settling, a hung one past
+ * its deadline whose operation never ends, keeps its conversation's record,
+ * as the process keeps that attempt's own state.
  */
 export const createTrailingNetBlock = ({
   agentNames,
   blockFor,
+  open,
   forget,
 }: {
   agentNames: ReadonlySet<string>;
   blockFor: (conversation: NetViewKey) => NetBlock | undefined;
+  /** Lets the conversation record its view, once its first submission starts. */
+  open: (conversation: NetViewKey) => void;
   /** Drops the conversation's record of the view, once its last running submission ends. */
   forget: (conversation: NetViewKey) => void;
 }) => {
@@ -101,7 +109,9 @@ export const createTrailingNetBlock = ({
     next: () => Promise<T>,
   ): Promise<T> => {
     const key = conversationKey(conversation);
-    running.set(key, (running.get(key) ?? 0) + 1);
+    const started = running.get(key) ?? 0;
+    if (started === 0) open(conversation);
+    running.set(key, started + 1);
     try {
       return await next();
     } finally {

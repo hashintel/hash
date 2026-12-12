@@ -70,10 +70,11 @@ const shownBy = (
   return recorded;
 };
 
-test("the tracker holds the latest view each conversation was shown, apart per agent", () => {
+test("an open conversation's tracker holds the latest view it was shown, apart per agent", () => {
   const tracker = createNetViewTracker();
   const petrinaut = { agentName: "petrinaut", instanceId: "conversation" };
   const hash = { agentName: "hash", instanceId: "conversation" };
+  tracker.open(petrinaut);
   const first = shownBy([read("read", "r1")]);
   tracker.observe(petrinaut, first);
   expect(tracker.view(petrinaut)).toBe(first);
@@ -83,23 +84,35 @@ test("the tracker holds the latest view each conversation was shown, apart per a
   expect(tracker.view(petrinaut)).toBe(second);
 });
 
-test("a forgotten conversation has no record, another keeps its own, and an agent with none left holds nothing", () => {
+test("a view observed for a conversation that is not open is not stored", () => {
+  const tracker = createNetViewTracker();
+  const conversation = { agentName: "petrinaut", instanceId: "closed" };
+  tracker.observe(conversation, shownBy([read("read", "r1")]));
+  expect(tracker.view(conversation)).toBeUndefined();
+});
+
+test("a forgotten conversation has no record and stores no further view, and another keeps its own", () => {
   const tracker = createNetViewTracker();
   const first = { agentName: "petrinaut", instanceId: "first" };
   const second = { agentName: "petrinaut", instanceId: "second" };
   const view = shownBy([read("read", "r1")]);
+  tracker.open(first);
+  tracker.open(second);
   tracker.observe(first, view);
   tracker.observe(second, view);
   tracker.forget(first);
   expect(tracker.view(first)).toBeUndefined();
   expect(tracker.view(second)).toBe(view);
-  expect(tracker.holds("petrinaut")).toBe(true);
-  tracker.forget(second);
-  expect(tracker.holds("petrinaut")).toBe(false);
-  // With no view, a change is refused rather than throwing.
-  expect(expectedNetRevision(tracker.view(first))).toEqual({
-    refusal: noNetViewRefusal,
-  });
+  tracker.observe(first, view);
+  expect(
+    tracker.view(first),
+    "a view observed after the conversation was forgotten is not stored",
+  ).toBeUndefined();
+  expect(tracker.view(second)).toBe(view);
+  expect(
+    expectedNetRevision(tracker.view(first)),
+    "with no view, a change is refused rather than throwing",
+  ).toEqual({ refusal: noNetViewRefusal });
 });
 
 test("a change is expected at the revision of the view the model was shown", () => {

@@ -20,27 +20,37 @@ export type NetViewKey = {
  * model of the net, as the context projection decided it. The freshness guard
  * expects that view's revision, and the provider wrapper appends its trailing
  * block. Every proposal is preceded by a model request of the same
- * submission, whose projection records the view first. A conversation's
- * record is held while one of its submissions runs and forgotten when the
- * last one ends.
+ * submission, whose projection records the view first.
+ *
+ * A view is recorded only while one of the conversation's submissions runs:
+ * the provider wrapper opens the conversation when its first submission
+ * starts and forgets it when the last one ends. A projection Flue runs
+ * outside a submission, such as when it records an aborted one, records
+ * nothing. An agent mounted without the wrapper's interceptor records no view,
+ * so every change it proposes is refused.
  */
 export const createNetViewTracker = () => {
-  const views = new Map<string, Map<string, NetShown>>();
+  const views = new Map<string, Map<string, NetShown | undefined>>();
   return {
-    observe: ({ agentName, instanceId }: NetViewKey, net: NetShown): void => {
-      const instances = views.get(agentName) ?? new Map<string, NetShown>();
-      instances.set(instanceId, net);
+    /** Lets the conversation's projections record its view. */
+    open: ({ agentName, instanceId }: NetViewKey): void => {
+      const instances =
+        views.get(agentName) ?? new Map<string, NetShown | undefined>();
+      if (!instances.has(instanceId)) instances.set(instanceId, undefined);
       views.set(agentName, instances);
+    },
+    observe: ({ agentName, instanceId }: NetViewKey, net: NetShown): void => {
+      const instances = views.get(agentName);
+      if (instances?.has(instanceId)) instances.set(instanceId, net);
     },
     view: ({ agentName, instanceId }: NetViewKey): NetShown | undefined =>
       views.get(agentName)?.get(instanceId),
+    /** Drops the conversation's view and records none until it is opened again. */
     forget: ({ agentName, instanceId }: NetViewKey): void => {
       const instances = views.get(agentName);
       instances?.delete(instanceId);
       if (instances?.size === 0) views.delete(agentName);
     },
-    /** Whether any conversation of `agentName` has a record. */
-    holds: (agentName: string): boolean => views.has(agentName),
   };
 };
 

@@ -22,7 +22,6 @@ import {
   type AgentProps,
   type ContextProjectionEntry,
   defineTool,
-  instrument,
   type ToolInputSchema,
   useContextProjection,
   useModel,
@@ -43,7 +42,7 @@ import {
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { createOfferAnswersTool } from "../src/agents/shared/offer-answers.ts";
-import { createTrailingNetBlock } from "../src/server/trailing-net-block.ts";
+import { installTrailingNetBlock } from "../src/server/trailing-net-block-instrument.ts";
 import {
   createBrunchContextProjection,
   type NetBlockReader,
@@ -73,11 +72,6 @@ const blockModelSpecifier = "faux/faux-small-block";
 // Responses model that accepts system messages mid-conversation, so the net
 // after a change rides in a trailing block that the provider wrapper places.
 const blockNetViews = createNetViewTracker();
-const trailingNetBlock = createTrailingNetBlock({
-  agentNames: new Set(["block-projection-contract"]),
-  blockFor: (conversation) => blockNetViews.view(conversation)?.block,
-  forget: blockNetViews.forget,
-});
 const fauxBlockModel = faux.getModel("faux-small-block");
 if (!fauxBlockModel) throw new Error("The faux provider has no block model.");
 const blockModel = {
@@ -454,6 +448,11 @@ ResourceContractAgent.agentName = "resource-contract";
 
 let stopRuntime: () => Promise<void> = async () => {};
 beforeAll(async () => {
+  const { provider, stop: stopInstrument } = installTrailingNetBlock({
+    agentNames: new Set(["block-projection-contract"]),
+    tracker: blockNetViews,
+    provider: providerWithBlockModel,
+  });
   const flue = await start({
     agents: [
       NativeContractAgent,
@@ -462,13 +461,7 @@ beforeAll(async () => {
       JoinContractAgent,
       ResourceContractAgent,
     ],
-    providers: [trailingNetBlock.wrap(providerWithBlockModel)],
-  });
-  const stopInstrument = instrument({
-    key: Symbol.for("brunch.test.trailing-net-block"),
-    observe: trailingNetBlock.observe,
-    interceptor: trailingNetBlock.interceptor,
-    dispose() {},
+    providers: [provider],
   });
   stopRuntime = async () => {
     await flue.stop();

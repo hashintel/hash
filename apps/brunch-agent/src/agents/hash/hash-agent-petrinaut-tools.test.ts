@@ -18,7 +18,6 @@ import {
   type Provider,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { instrument } from "@flue/runtime";
 import { start } from "@flue/runtime/node";
 import { createAgentRouter } from "@flue/runtime/routing";
 import { createFlueClient } from "@flue/sdk";
@@ -30,7 +29,7 @@ import {
   hashProcessEditorId,
 } from "@hashintel/brunch-agent";
 
-import { createTrailingNetBlock } from "../../server/trailing-net-block.ts";
+import { installTrailingNetBlock } from "../../server/trailing-net-block-instrument.ts";
 import { netBlockText } from "../../shared/context-projection.ts";
 import {
   claimBrowserCall,
@@ -84,17 +83,6 @@ beforeAll(async () => {
   // As the server does: the net after a change rides in a trailing block on
   // an OpenAI Responses model whose catalogue entry accepts system messages
   // mid-conversation.
-  const trailingNetBlock = createTrailingNetBlock({
-    agentNames: new Set([HashAgent.agentName]),
-    blockFor: (conversation) => netViews.view(conversation)?.block,
-    forget: netViews.forget,
-  });
-  const stopInstrument = instrument({
-    key: Symbol.for("brunch.test.trailing-net-block"),
-    observe: trailingNetBlock.observe,
-    interceptor: trailingNetBlock.interceptor,
-    dispose() {},
-  });
   const flaggedFaux: Provider = {
     ...faux.provider,
     getModels: () => [
@@ -105,10 +93,12 @@ beforeAll(async () => {
       } as Model<Api>,
     ],
   };
-  const flue = await start({
-    agents: [HashAgent],
-    providers: [trailingNetBlock.wrap(flaggedFaux)],
+  const { provider, stop: stopInstrument } = installTrailingNetBlock({
+    agentNames: new Set([HashAgent.agentName]),
+    tracker: netViews,
+    provider: flaggedFaux,
   });
+  const flue = await start({ agents: [HashAgent], providers: [provider] });
   stopRuntime = async () => {
     await flue.stop();
     await stopInstrument();
@@ -423,6 +413,82 @@ test("the next submission's first request carries the block rebuilt from history
   ).toEqual([netBlockText(readBack)]);
   expect(firstRequest?.at(-1)?.role).toBe("system");
   expect(secondChange.expectedRevision).toBe("r2");
+  expect(netViews.view(conversation)).toBeUndefined();
+});
+
+test("an aborted submission leaves no record of the view, and the next submission's first request still carries the block", async () => {
+  const output = { applied: true, title: "Added place Queue" };
+  let instanceId = "";
+  await expect(
+    createPlaceAfterRead(
+      hashProcessEditorId,
+      async ({ instanceId: id, binding }) => {
+        instanceId = id;
+        const issued = await claimed(id, "p1", binding);
+        expect(
+          settleBrowserCall({
+            agentName: hashAgent.agentName,
+            instanceId: id,
+            toolCallId: "p1",
+            capability: issued.capability,
+            binding: issued.binding,
+            toolName,
+            canonicalInput: issued.input,
+            output,
+            metadata: {
+              documentRevision: { before: "r1", after: "r2" },
+              readBack,
+            },
+          }),
+        ).toBe("settled");
+        // The user stops the submission while its next change waits on the browser.
+        await claimed(id, "p2", binding);
+        const router = createAgentRouter(hashAgent);
+        const { aborted } = await createFlueClient({
+          url: `http://flue.test/${id}`,
+          fetch: async (input, init) =>
+            router.fetch(
+              input instanceof Request ? input : new Request(input, init),
+            ),
+        }).abort();
+        expect(aborted).toBe(true);
+        return issued;
+      },
+      () =>
+        fauxAssistantMessage(
+          [
+            fauxToolCall(
+              toolName,
+              { editor_id: hashProcessEditorId, ...secondPlace },
+              { id: "p2" },
+            ),
+          ],
+          { stopReason: "toolUse" },
+        ),
+    ),
+  ).rejects.toThrow("Submission was aborted.");
+  const conversation = { agentName: hashAgent.agentName, instanceId };
+  expect(
+    netViews.view(conversation),
+    "recording the aborted submission leaves no record of the view",
+  ).toBeUndefined();
+
+  let firstRequest: Message[] | undefined;
+  steps.push((context) => {
+    firstRequest = context.messages;
+    return fauxAssistantMessage([fauxText("Done.")]);
+  });
+  const router = createAgentRouter(hashAgent);
+  const client = createFlueClient({
+    url: `http://flue.test/${instanceId}`,
+    fetch: async (input, init) =>
+      router.fetch(input instanceof Request ? input : new Request(input, init)),
+  });
+  const receipt = await client.send({
+    message: { kind: "user", body: "Carry on." },
+  });
+  await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
+  expect(netBlocks(firstRequest)).toEqual([netBlockText(readBack)]);
   expect(netViews.view(conversation)).toBeUndefined();
 });
 

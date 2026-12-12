@@ -12,8 +12,10 @@ import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { expect, test } from "vitest";
 
+import { createNetViewTracker } from "../shared/conversation/net-freshness.ts";
 import { createTrailingNetBlock } from "./trailing-net-block.ts";
 
+import type { NetShown } from "../shared/context-projection.ts";
 import type { FlueObservation } from "@flue/runtime";
 
 const faux = fauxProvider({ provider: "faux", models: [{ id: "faux-1" }] });
@@ -50,6 +52,7 @@ const block = createTrailingNetBlock({
       model: "openai/gpt-6.1-sol",
     };
   },
+  open: () => {},
   forget: ({ instanceId }) => forgotten.push(instanceId),
 });
 const provider = block.wrap(faux.provider);
@@ -328,6 +331,66 @@ test("a task's child operation ending drops nothing of its parent's", async () =
     });
   });
   expect(forgotten.slice(forgottenBefore)).toEqual([instanceId]);
+});
+
+test("a view observed after the conversation's last submission settled leaves no record and no block", async () => {
+  const tracker = createNetViewTracker();
+  const paired = createTrailingNetBlock({
+    agentNames: new Set(["mounted"]),
+    blockFor: (conversation) => tracker.view(conversation)?.block,
+    open: tracker.open,
+    forget: tracker.forget,
+  });
+  const pairedProvider = paired.wrap(faux.provider);
+  const conversation = { agentName: "mounted", instanceId: "settled" };
+  const shown: NetShown = {
+    shown: undefined,
+    block: {
+      text: "<net after the change>",
+      summaryText: () => "For the summariser: <net after the change>",
+      model: "openai/gpt-6.1-sol",
+    },
+  };
+  const pairedRequest = async (purpose: string) => {
+    turns += 1;
+    const turnId = `turn-${turns}`;
+    paired.observe({
+      type: "turn_request",
+      turnId,
+      purpose,
+    } as unknown as FlueObservation);
+    await paired.interceptor(
+      { type: "model", turnId },
+      { ...conversation, turnId },
+      () => pairedProvider.streamSimple(flagged, leadContext()).result(),
+    );
+    paired.observe({ type: "turn", turnId } as unknown as FlueObservation);
+    return seen.at(-1) ?? [];
+  };
+  const inPairedSubmission = <T>(run: () => Promise<T>) =>
+    paired.interceptor(submissionOperation, conversation, run);
+
+  await inPairedSubmission(async () => {
+    tracker.observe(conversation, shown);
+    expect(roles(await pairedRequest("agent"))).toEqual([
+      "system",
+      "user",
+      "system(net)",
+    ]);
+  });
+  // As Flue rebuilds the context when it records an aborted submission.
+  tracker.observe(conversation, shown);
+  expect(tracker.view(conversation)).toBeUndefined();
+  await inPairedSubmission(async () => {
+    expect(roles(await pairedRequest("compaction"))).toEqual([
+      "system",
+      "user",
+    ]);
+    expect(
+      tracker.view(conversation),
+      "the next submission starts with no record",
+    ).toBeUndefined();
+  });
 });
 
 test("a request outside any Flue operation gets no block", async () => {

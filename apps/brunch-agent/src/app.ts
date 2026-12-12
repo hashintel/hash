@@ -187,6 +187,7 @@ instrument({
 const trailingNetBlock = createTrailingNetBlock({
   agentNames: mountedAgentNames,
   blockFor: (conversation) => netViews.view(conversation)?.block,
+  open: netViews.open,
   forget: netViews.forget,
 });
 instrument({
