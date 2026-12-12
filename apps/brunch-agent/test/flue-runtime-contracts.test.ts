@@ -46,6 +46,7 @@ import { createOfferAnswersTool } from "../src/agents/shared/offer-answers.ts";
 import { createTrailingNetBlock } from "../src/server/trailing-net-block.ts";
 import {
   createBrunchContextProjection,
+  type NetBlockReader,
   netBlockText,
 } from "../src/shared/context-projection.ts";
 import { browserResultEnvelope } from "../src/shared/conversation/browser-tool-executor.ts";
@@ -997,10 +998,11 @@ describe("model-only context projection", () => {
     ]);
     expect(agentRequests).toHaveLength(5);
     expect(summaryRequests.length).toBeGreaterThan(0);
-    const readBack = (place: number) =>
-      netBlockText({
-        places: [`queue-readback-${place}`],
-      } as unknown as NetStructure);
+    const readBack = (place: number, reader: NetBlockReader = "agent") =>
+      netBlockText(
+        { places: [`queue-readback-${place}`] } as unknown as NetStructure,
+        { reader },
+      );
     // Before any change, after each change, at the next turn's start, then
     // after the compaction, whose summary holds the net.
     expect(
@@ -1013,12 +1015,16 @@ describe("model-only context projection", () => {
       [],
     ]);
     // Each summary request ends with the read-back the agent's latest request
-    // carried, though the slice projected last showed none.
+    // carried, addressed to the summariser, though the slice projected last
+    // showed none.
     expect(blockViewsAtSummary.slice(firstSummary)).not.toContain(readBack(2));
     for (const { context } of summaryRequests) {
       expect(blocks(context.messages)).toEqual([
-        { last: true, net: readBack(2) },
+        { last: true, net: readBack(2, "summariser") },
       ]);
+      expect(blocks(context.messages)[0]?.net).toContain(
+        "Your summary should record its current state",
+      );
       expect(context.messages[0]).toMatchObject({ role: "system" });
       expect(JSON.stringify(context.messages[0])).toContain(
         "context summarization assistant",

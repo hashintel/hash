@@ -411,6 +411,39 @@ test("in the trailing block, every change result is bare and the block carries t
   expect(blockOf([user("u1")])).toBeUndefined();
 });
 
+test("the block for the agent introduces the net as after its latest change", () => {
+  expect(blockText("a2")).toBe(
+    [
+      "<net_after_changes>",
+      "netAfterChanges: the net as it stands after your latest change.",
+      '{"places":["a2"]}',
+      "</net_after_changes>",
+    ].join("\n"),
+  );
+});
+
+test("the block for a summary request asks the summariser to record the net's current state", () => {
+  const readBack = { places: ["a2"] } as unknown as NetStructure;
+  expect(netBlockText(readBack, { reader: "summariser" })).toBe(
+    [
+      "<net_after_changes>",
+      "netAfterChanges: the Petri net as it stands now, after the assistant's latest change, which may be later than the conversation above. Your summary should record its current state: which places, transitions, types, parameters and equations it has, and what is still unfinished.",
+      '{"places":["a2"]}',
+      "</net_after_changes>",
+    ].join("\n"),
+  );
+  let summaryText: (() => string) | undefined;
+  createBrunchContextProjection({
+    chatModel: () => modelFor("trailingBlock"),
+    observe: (_entries, net) => {
+      summaryText = net.block?.summaryText;
+    },
+  })([user("u1"), calls(), change("a2")]);
+  expect(summaryText?.()).toBe(
+    netBlockText(readBack, { reader: "summariser" }),
+  );
+});
+
 test("with the trailing block, no entry's text changes from one request to the next", () => {
   const conversation: ContextProjectionEntry[][] = [
     [user("u1")],

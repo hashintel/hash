@@ -83,14 +83,26 @@ const shownNetViewOf = (
 /** Pi's name for the system-prompt section that carries the trailing block. */
 export const netSectionName = "net";
 
+/** Who reads the trailing block: the agent, or the model summarising its conversation for compaction. */
+export type NetBlockReader = "agent" | "summariser";
+
+const netBlockLeads: Record<NetBlockReader, string> = {
+  agent: "netAfterChanges: the net as it stands after your latest change.",
+  summariser:
+    "netAfterChanges: the Petri net as it stands now, after the assistant's latest change, which may be later than the conversation above. Your summary should record its current state: which places, transitions, types, parameters and equations it has, and what is still unfinished.",
+};
+
 /**
  * The trailing block's text: the net read back after the latest change,
- * byte-identical for the same read-back.
+ * introduced for its reader, byte-identical for the same read-back and reader.
  */
-export const netBlockText = (readBack: NetStructure): string =>
+export const netBlockText = (
+  readBack: NetStructure,
+  { reader = "agent" }: { reader?: NetBlockReader } = {},
+): string =>
   [
     "<net_after_changes>",
-    "netAfterChanges: the net as it stands after your latest change.",
+    netBlockLeads[reader],
     JSON.stringify(readBack),
     "</net_after_changes>",
   ].join("\n");
@@ -118,9 +130,14 @@ export const netCarrierOf = ({ api, compat }: Model<Api>): NetCarrier =>
     ? "trailingBlock"
     : "toolResult";
 
-/** The trailing block's text and the model, as `provider/id`, it was chosen for. */
+/**
+ * The trailing block's text for the agent, its text for a summary request,
+ * rendered when one needs it, and the model, as `provider/id`, it was chosen
+ * for.
+ */
 export type NetBlock = {
   readonly text: string;
+  readonly summaryText: () => string;
   readonly model: string;
 };
 
@@ -258,6 +275,8 @@ export const createBrunchContextProjection =
         inBlock && readBack !== undefined
           ? {
               text: netBlockText(readBack),
+              summaryText: () =>
+                netBlockText(readBack, { reader: "summariser" }),
               model: `${model.provider}/${model.id}`,
             }
           : undefined,

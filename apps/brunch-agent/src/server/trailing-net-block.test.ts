@@ -32,16 +32,20 @@ const flagged = {
 
 /** Views a test moved on after a request, by instance ID, as compaction's slice projections move the tracker's. */
 const movedViews = new Map<string, string>();
+/** Instances whose agent's latest request carries no block. */
+const noView = new Set(["no-view"]);
 const block = createTrailingNetBlock({
   agentNames: new Set(["mounted"]),
-  blockFor: ({ agentName, instanceId }) =>
-    instanceId === "no-view"
-      ? undefined
-      : {
-          text:
-            movedViews.get(instanceId) ?? `<net of ${agentName}/${instanceId}>`,
-          model: "openai/gpt-6.1-sol",
-        },
+  blockFor: ({ agentName, instanceId }) => {
+    if (noView.has(instanceId)) return undefined;
+    const net =
+      movedViews.get(instanceId) ?? `<net of ${agentName}/${instanceId}>`;
+    return {
+      text: net,
+      summaryText: () => `For the summariser: ${net}`,
+      model: "openai/gpt-6.1-sol",
+    };
+  },
 });
 const provider = block.wrap(faux.provider);
 
@@ -166,14 +170,16 @@ test("a summary request ends with the block the agent's latest request carried, 
     const messages = await request({ instanceId, purpose });
     expect(roles(messages)).toEqual(["system", "user", "system(net)"]);
     expect(messages.at(-1)).toMatchObject({
-      sections: { net: "<net of mounted/summarised>" },
+      sections: { net: "For the summariser: <net of mounted/summarised>" },
     });
   }
   // The next agent step carries the moved view, and so does a summary after it.
   await request({ instanceId });
   expect(
     (await request({ instanceId, purpose: "compaction" })).at(-1),
-  ).toMatchObject({ sections: { net: "<net of a summarised slice>" } });
+  ).toMatchObject({
+    sections: { net: "For the summariser: <net of a summarised slice>" },
+  });
 });
 
 test("a summary request carries no block when the agent's latest request carried none", async () => {
@@ -181,6 +187,21 @@ test("a summary request carries no block when the agent's latest request carried
   expect(
     roles(await request({ instanceId: "no-view", purpose: "compaction" })),
   ).toEqual(["system", "user"]);
+});
+
+test("a summary request carries no block when the agent's latest request carried none after an earlier one carried a block", async () => {
+  const instanceId = "view-then-none";
+  expect(roles(await request({ instanceId }))).toEqual([
+    "system",
+    "user",
+    "system(net)",
+  ]);
+  noView.add(instanceId);
+  expect(roles(await request({ instanceId }))).toEqual(["system", "user"]);
+  expect(roles(await request({ instanceId, purpose: "compaction" }))).toEqual([
+    "system",
+    "user",
+  ]);
 });
 
 test("a summary request with no agent step before it in its conversation carries no block", async () => {
@@ -207,7 +228,9 @@ test("a summary request carries its own conversation's block", async () => {
   await request({ instanceId: "second" });
   expect(
     (await request({ instanceId: "first", purpose: "compaction" })).at(-1),
-  ).toMatchObject({ sections: { net: "<net of mounted/first>" } });
+  ).toMatchObject({
+    sections: { net: "For the summariser: <net of mounted/first>" },
+  });
 });
 
 test("a request outside any Flue operation gets no block", async () => {

@@ -16,7 +16,7 @@ import type {
   LlmTurnPurpose,
 } from "@flue/runtime";
 
-/** Which model requests get a block: an agent's own step, or a summary of its conversation for compaction. */
+/** What a model request is: an agent's own step, or a summary of its conversation for compaction. */
 type RequestPurpose = "agent" | "summary";
 
 const requestPurposeOf = (purpose: LlmTurnPurpose): RequestPurpose => {
@@ -47,11 +47,13 @@ type RequestScope = {
  * revision.
  *
  * A request that summarises the conversation for compaction carries the
- * block the agent's latest own request carried, or none when that request
- * carried none. Compaction projects each summarised slice before its summary
- * request, so `blockFor` then names the last slice's view, not the one the
- * agent last saw. A summary request on a model that does not take the block
- * goes out without it: nothing expects a revision from a summary.
+ * read-back this process's latest agent request in that conversation
+ * carried, worded for the summariser, or none when that request carried
+ * none. A compaction that runs before any agent request in this
+ * process carries none. Compaction projects each summarised slice before its
+ * summary request, so `blockFor` then names the last slice's view, not the
+ * one the agent last saw. A summary request on a model that does not take the
+ * block goes out without it: nothing expects a revision from a summary.
  *
  * Scope follows Flue's operations: a mounted agent's submission names the
  * conversation, and a model request's `turn_request` purpose says whether it
@@ -69,14 +71,13 @@ export const createTrailingNetBlock = ({
 }) => {
   const storage = new AsyncLocalStorage<RequestScope>();
   /**
-   * Model requests, by turn ID, that are an agent's own conversation step or
-   * a summary for compaction. Flue emits `turn` when the request's response
-   * ends, also in error; a request that throws before its stream reaches the
-   * agent loop has none, so its ID goes when the throw passes the model
-   * operation.
+   * The purpose of every model request, by turn ID, from its `turn_request`
+   * to its `turn`. Flue emits `turn` when the request's response ends, also
+   * in error; a request that throws before its stream reaches the agent loop
+   * has none, so its ID goes when the throw passes the model operation.
    */
   const purposes = new Map<string, RequestPurpose>();
-  /** The block each conversation's latest agent step carried, `undefined` when it carried none. */
+  /** The block each conversation's latest agent step in this process carried, `undefined` when it carried none. */
   const latestAgentBlocks = new Map<string, NetBlock | undefined>();
   const conversationKey = ({ agentName, instanceId }: NetViewKey) =>
     JSON.stringify([agentName, instanceId]);
@@ -146,7 +147,7 @@ export const createTrailingNetBlock = ({
       }
       case "summary":
         return netCarrierOf(model) === "trailingBlock"
-          ? latestAgentBlocks.get(key)?.text
+          ? latestAgentBlocks.get(key)?.summaryText()
           : undefined;
       case undefined:
         return undefined;
