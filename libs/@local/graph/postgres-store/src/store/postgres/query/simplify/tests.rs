@@ -2,7 +2,7 @@ use core::num::NonZero;
 use std::collections::HashMap;
 
 use super::{
-    Parenthesizer, Simplifier,
+    ParameterCompactor, Parenthesizer, Simplifier,
     analysis::{is_deterministic, is_removable, is_total},
 };
 use crate::store::postgres::query::{
@@ -752,6 +752,18 @@ fn error_free_partial_functions() {
         start: 1,
         count: 3,
     })));
+
+    assert!(is_total(
+        &untyped_parameter(1).pg_input_is_valid(PostgresType::Uuid)
+    ));
+    assert!(!is_total(
+        &untyped_parameter(1).pg_input_is_valid(PostgresType::Vector { dimensions: None })
+    ));
+    assert!(!is_total(&untyped_parameter(1).pg_input_is_valid(
+        PostgresType::Array(Box::new(PostgresType::Vector {
+            dimensions: Some(3)
+        }))
+    )));
 }
 
 #[test]
@@ -1950,9 +1962,18 @@ fn error_free_partial_bitwise_and_array_operations() {
     })));
     assert!(is_total(&Expression::from(Function::ArrayLiteral {
         elements: vec![untyped_parameter(1)],
-        element_type: PostgresType::Int4,
+        element_type: PostgresType::Text,
     })));
     assert!(is_total(&Expression::from(Function::ArrayLiteral {
+        elements: vec![integer_left.clone(), integer_left.clone()],
+        element_type: PostgresType::Int4,
+    })));
+    // the trailing `::<type>[]` casts every element.
+    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
+        elements: vec![untyped_parameter(1)],
+        element_type: PostgresType::Int4,
+    })));
+    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
         elements: vec![integer_left, integer_right],
         element_type: PostgresType::Int8,
     })));
@@ -1968,6 +1989,25 @@ fn error_free_partial_bitwise_and_array_operations() {
         elements: vec![Constant::U32(1).into(), Constant::U32(2).into()],
         element_type: PostgresType::Array(Box::new(PostgresType::Int4)),
     })));
+
+    let text_parameter = typed_parameter(1, PostgresType::Text, ExpressionNullability::NonNull);
+    let text_array = typed_parameter(
+        2,
+        PostgresType::Array(Box::new(PostgresType::Text)),
+        ExpressionNullability::NonNull,
+    );
+    assert!(is_total(&Expression::concatenate(vec![
+        text_parameter.clone(),
+        text_parameter.clone(),
+    ])));
+    assert!(!is_total(&Expression::concatenate(vec![
+        text_array.clone(),
+        text_array,
+    ])));
+    assert!(!is_total(&Expression::concatenate(vec![
+        text_parameter,
+        untyped_parameter(2),
+    ])));
 }
 
 #[test]
@@ -2006,4 +2046,75 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
         ),
         r#""entity_ids"."web_id""#,
     );
+}
+
+#[test]
+fn compact_dropped_parameters() {
+    let parameter =
+        |index| typed_parameter(index, PostgresType::Int4, ExpressionNullability::NonNull);
+    let dropped = |index| {
+        Expression::any(vec![
+            Constant::Boolean(true).into(),
+            parameter(index).equal(Constant::U32(1)),
+        ])
+    };
+
+    let mut expression = Simplifier::simplify_expression(Expression::all(vec![
+        dropped(1),
+        parameter(4).equal(parameter(2)),
+        dropped(3),
+        parameter(2).equal(Constant::U32(2)),
+    ]));
+    assert_eq!(
+        expression.transpile_to_string(),
+        "(($4::int4) = ($2::int4)) AND (($2::int4) = 2)"
+    );
+
+    let retained = ParameterCompactor::compact_expression(&mut expression);
+    assert_eq!(
+        expression.transpile_to_string(),
+        "(($2::int4) = ($1::int4)) AND (($1::int4) = 2)"
+    );
+    assert_eq!(
+        retained.retain(["a", "b", "c", "d"]).collect::<Vec<_>>(),
+        ["b", "d"]
+    );
+}
+
+#[test]
+fn compact_statement_parameters() {
+    let subquery = SelectStatement::from(
+        SimpleSelect::builder()
+            .selects(vec![SelectExpression::new(untyped_parameter(3))])
+            .from(FromItem::table(Table::OntologyIds).build())
+            .build(),
+    );
+    let select = || {
+        SelectStatement::from(
+            SimpleSelect::builder()
+                .selects(vec![SelectExpression::new(untyped_parameter(7))])
+                .where_clause(Expression::exists(subquery.clone()))
+                .build(),
+        )
+    };
+    let expected = "SELECT $2\nWHERE EXISTS (SELECT $1\nFROM \"ontology_ids\")";
+
+    let mut select_statement = select();
+    let retained = ParameterCompactor::compact_select_statement(&mut select_statement);
+    assert_eq!(select_statement.transpile_to_string(), expected);
+    assert_eq!(retained.retain(1..=8).collect::<Vec<_>>(), [3, 7]);
+
+    let mut statement = Statement::Select(select());
+    let retained = ParameterCompactor::compact_statement(&mut statement);
+    assert_eq!(statement.transpile_to_string(), expected);
+    assert_eq!(retained.retain(1..=8).collect::<Vec<_>>(), [3, 7]);
+
+    // already-compact parameters keep their indices.
+    let retained = ParameterCompactor::compact_statement(&mut statement);
+    assert_eq!(statement.transpile_to_string(), expected);
+    assert_eq!(retained.retain(["a", "b"]).collect::<Vec<_>>(), ["a", "b"]);
+
+    let mut constant = Expression::from(Constant::Boolean(true));
+    let retained = ParameterCompactor::compact_expression(&mut constant);
+    assert_eq!(retained.retain(["a", "b"]).count(), 0);
 }

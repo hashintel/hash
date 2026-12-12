@@ -156,6 +156,14 @@
 //! `$1 AND TRUE` becomes `$1::bool`). `CASE` branches and `COALESCE` arguments resolve to a single
 //! common type, and any surviving branch is cast to that type if the branch that determined it was
 //! eliminated.
+//!
+//! # Parameters
+//!
+//! Simplification can drop an operand along with the last reference to a parameter, leaving gaps in
+//! the placeholder numbering. [`ParameterCompactor`] renumbers the surviving placeholders to
+//! `$1..=$n` and returns [`RetainedParameters`] so the caller can filter its bound values with
+//! [`RetainedParameters::retain`]. Keeping compaction separate means [`Simplifier`] never needs
+//! to see or carry the bound values.
 
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, Constant, Expression, ExpressionKind, ExpressionNullability,
@@ -169,11 +177,11 @@ mod case_when;
 mod common_type;
 mod comparison;
 mod connective;
+mod parameters;
 mod parenthesize;
 #[cfg(test)]
 mod tests;
 
-pub use self::parenthesize::Parenthesizer;
 use self::{
     analysis::{
         is_deterministic, is_json_null_literal, is_removable, is_removable_null,
@@ -183,6 +191,10 @@ use self::{
     common_type::CommonType,
     comparison::Comparison,
     connective::Connective,
+};
+pub use self::{
+    parameters::{ParameterCompactor, RetainedParameters},
+    parenthesize::Parenthesizer,
 };
 
 const fn text(value: &'static str) -> Constant {

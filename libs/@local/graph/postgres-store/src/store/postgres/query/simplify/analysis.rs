@@ -5,11 +5,27 @@ use core::ops::ControlFlow;
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, ColumnReference, Constant, Expression, ExpressionKind,
     ExpressionNullability, ExpressionType, FromItem, Function, FunctionKind, PostgresType,
-    SelectStatement, TableSample, TextLiteral, UnaryExpression, UnaryOperator, Visitor, Volatility,
-    visit,
+    SelectStatement, TableSample, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
+    VariadicOperator, Visitor, Volatility, visit,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
+
+/// Reports whether casting `operand` to `target` is guaranteed not to raise an error.
+fn is_infallible_cast(operand: &Expression, target: &PostgresType) -> bool {
+    // `NULL` casts always yield `NULL`.
+    // - ISO/IEC 9075:1992, 6.10 <cast specification>, General Rule 2 a
+    let is_null = operand.is_null_constant();
+    // every type can cast to `text` (falling back to its output function).
+    // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
+    let is_text_target = *target == PostgresType::Text;
+    // casting to the operand's own type is a no-op.
+    // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
+    let is_own_type = operand.info.r#type.to_postgres_type().as_ref() == Some(target);
+
+    // any of those always succeeds.
+    is_null || is_text_target || is_own_type
+}
 
 /// Visitor that stops at the first node whose evaluation can raise an error.
 ///
@@ -41,19 +57,7 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             ExpressionKind::Window(..) => {}
 
             ExpressionKind::Cast(inner, target) => {
-                // `NULL` casts always yield `NULL`
-                // - ISO/IEC 9075:1992, 6.10 <cast specification>, General Rule 2 a
-                let is_null = inner.is_null_constant();
-                // every type can cast to `text` (falling back to its output function)
-                // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
-                let is_text_target = *target == PostgresType::Text;
-                // casting to the operand's own type is a no-op
-                // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
-                let is_own_type = inner.info.r#type.to_postgres_type().as_ref() == Some(target);
-                // any of those always succeeds
-                let infallible = is_null || is_text_target || is_own_type;
-
-                if !infallible {
+                if !is_infallible_cast(inner, target) {
                     return ControlFlow::Break(());
                 }
             }
@@ -67,12 +71,33 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             // handled by `visit_function`, `visit_unary_expression`, and `visit_binary_expression`.
             ExpressionKind::Function(_) | ExpressionKind::Unary(_) | ExpressionKind::Binary(_) => {}
 
-            // `AND` and `OR` accept any combination of `TRUE`, `FALSE`, and `NULL`; `||` accepts
-            // any pair of `text` or `jsonb` values.
+            // `AND` and `OR` accept any combination of `TRUE`, `FALSE`, and `NULL`.
             // - https://www.postgresql.org/docs/current/functions-logical.html
+            ExpressionKind::Variadic(VariadicExpression {
+                op: VariadicOperator::And | VariadicOperator::Or,
+                ..
+            }) => {}
+
+            // `||` accepts any pair of `text` or `jsonb` values, but errors on arrays of
+            // incompatible dimensions; operands of unknown type are treated conservatively.
             // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSONB-OP-TABLE
-            ExpressionKind::Variadic(_) => {}
+            // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE
+            ExpressionKind::Variadic(VariadicExpression {
+                op: VariadicOperator::Concatenate,
+                exprs,
+            }) => {
+                let is_array_or_unknown = |operand: &Expression| {
+                    matches!(
+                        operand.info.r#type,
+                        ExpressionType::Array(_) | ExpressionType::Unknown
+                    )
+                };
+
+                if exprs.iter().any(is_array_or_unknown) {
+                    return ControlFlow::Break(());
+                }
+            }
 
             // `CASE` evaluates to the first matching arm, `ELSE`, or `NULL`.
             // - https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-CASE
@@ -242,9 +267,19 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             Function::Floor(_) | Function::Trunc(_) => {}
 
             // `pg_input_is_valid` returns `FALSE` on invalid input for built-in types (soft
-            // errors).
+            // errors); pgvector's `vector` input function errors instead.
             // - https://www.postgresql.org/docs/current/functions-info.html#FUNCTIONS-INFO-VALIDITY
-            Function::PgInputIsValid(..) => {}
+            // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/vector.c
+            Function::PgInputIsValid(_, target) => {
+                let mut element = target;
+                while let PostgresType::Array(inner) = element {
+                    element = inner;
+                }
+
+                if matches!(element, PostgresType::Vector { .. }) {
+                    return ControlFlow::Break(());
+                }
+            }
 
             // `md5`, `btrim`, `char_length`, and `string_to_array` accept any string; `concat_ws`
             // accepts any types and skips `NULL`s.
@@ -260,7 +295,7 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             Function::Now => {}
 
             // `ARRAY[...]` errors if nested arrays have mismatched dimensions; single-element and
-            // known non-array literals are safe.
+            // known non-array literals are safe. the trailing `::<type>[]` casts every element.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-ARRAY-CONSTRUCTORS
             Function::ArrayLiteral {
                 elements,
@@ -274,8 +309,11 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                                 ExpressionType::Array(_) | ExpressionType::Unknown
                             )
                         }));
+                let casts_infallibly = elements
+                    .iter()
+                    .all(|element| is_infallible_cast(element, element_type));
 
-                if !is_rectangular {
+                if !(is_rectangular && casts_infallibly) {
                     return ControlFlow::Break(());
                 }
             }

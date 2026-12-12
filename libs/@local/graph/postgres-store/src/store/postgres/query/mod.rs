@@ -51,7 +51,7 @@ pub use self::{
     compile::{Distinctness, SelectCompiler, SelectCompilerError, StatementShape},
     nullability::Nullability,
     postgres_type::PostgresType,
-    simplify::{Parenthesizer, Simplifier},
+    simplify::{ParameterCompactor, Parenthesizer, RetainedParameters, Simplifier},
     table::{
         Alias, Column, DatabaseColumn, ForeignKeyReference, JsonField, ReferenceTable, Relation,
         Table,
