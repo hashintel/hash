@@ -10,6 +10,7 @@
     // Library Features
     const_array,
     const_closures,
+    const_cmp,
     const_trait_impl,
     extend_one,
     smart_pointer_try_map,

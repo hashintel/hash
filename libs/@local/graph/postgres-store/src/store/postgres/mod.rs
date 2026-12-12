@@ -142,7 +142,7 @@ impl SemanticSearchSettings {
     /// A scan stops once its list is exhausted, so the list must hold the whole pool; the
     /// iterative scan resumes the walk beyond the setting's upper bound.
     #[must_use]
-    pub fn ef_search(&self, candidate_pool: usize) -> usize {
+    pub const fn ef_search(&self, candidate_pool: usize) -> usize {
         candidate_pool
             .max(self.minimum_ef_search)
             .clamp(*HNSW_EF_SEARCH_RANGE.start(), *HNSW_EF_SEARCH_RANGE.end())

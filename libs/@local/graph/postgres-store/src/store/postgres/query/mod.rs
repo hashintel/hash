@@ -26,6 +26,7 @@ mod data_type;
 mod entity;
 mod entity_type;
 mod nullability;
+mod operator;
 pub mod postgres_type;
 mod property_type;
 pub(crate) mod rows;
@@ -50,6 +51,7 @@ pub use self::{
     },
     compile::{Distinctness, SelectCompiler, SelectCompilerError, StatementShape},
     nullability::Nullability,
+    operator::{CatalogType, Operator, OperatorName, ScalarType},
     postgres_type::PostgresType,
     simplify::{ParameterCompactor, Parenthesizer, RetainedParameters, Simplifier},
     table::{
