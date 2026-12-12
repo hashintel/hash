@@ -2,9 +2,9 @@ import type { NoulQuestion } from "@typesafe-ai/sdk";
 
 /**
  * The words Jev is asked in, and the words the hint shows for what it says.
- * The message-level questions and the process cues keep the wording they
- * were measured with; a statement or phrase is what the hint shows when Jev
- * says yes.
+ * The cutoffs in `jevCutoffs` hold for this wording of the message-level
+ * questions and the process cues; a statement or phrase is what the hint
+ * shows when Jev says yes.
  */
 
 /** How Jev may use the preceding turn. */

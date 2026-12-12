@@ -153,9 +153,24 @@ const projectCommentSignal = (
   };
 };
 
+/** A signal whose attributes are the host's own record; the model reads its body alone. */
+const withoutSignalAttributes = (
+  entry: ContextProjectionEntry,
+): ContextProjectionEntry => {
+  if (entry.message.role !== "signal" || entry.message.attributes === undefined)
+    return entry;
+  const { attributes: _attributes, ...message } = entry.message;
+  return { ...entry, message };
+};
+
 export type BrunchContextProjectionOptions = {
   /** Receives exactly the canonical entries of the model's next request. */
   observe?: (entries: readonly ContextProjectionEntry[]) => void;
+  /**
+   * Signal types whose attributes record how the host made the signal.
+   * History keeps them; the model's request leaves them out.
+   */
+  hostRecordSignalTypes?: ReadonlySet<string>;
 };
 
 /**
@@ -172,7 +187,9 @@ export const createBrunchContextProjection =
         case "user":
           return projectUserBody(entry);
         case "signal":
-          return projectCommentSignal(entry);
+          return options.hostRecordSignalTypes?.has(entry.message.type)
+            ? withoutSignalAttributes(entry)
+            : projectCommentSignal(entry);
         default:
           return projectInBandBrowserResult(
             entry,

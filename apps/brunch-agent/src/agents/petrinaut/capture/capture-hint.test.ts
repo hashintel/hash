@@ -396,6 +396,86 @@ describe("runCaptureHint", () => {
     expect(appended).toEqual([]);
   });
 
+  const jevMessage = "The pump starts at 3.5 m. Nights are quiet.";
+  const slowHistory = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return seededHistory;
+  };
+
+  test.each([
+    ["ignores the abort", (async () => new Promise(() => {})) as AskJev],
+    [
+      "stops at the abort",
+      ((_request, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () =>
+            reject(new JevFailure("aborted")),
+          );
+        })) as AskJev,
+    ],
+  ])(
+    "a slow read before Jev and a Jev that %s still append the parsed hint",
+    async (_case, askJev) => {
+      const { appended, context } = envelope();
+      await runCaptureHint({
+        ...context,
+        signal: new AbortController().signal,
+        timeoutMs: 400,
+        build: (signal, endsAt) =>
+          buildCaptureHint({
+            userText: jevMessage,
+            readHistory: slowHistory,
+            signal,
+            endsAt,
+            askJev,
+          }),
+      });
+      const parsed = await buildCaptureHint({
+        userText: jevMessage,
+        readHistory: async () => seededHistory,
+        signal: new AbortController().signal,
+      });
+      expect(appended).toHaveLength(1);
+      expect(appended).toMatchObject([
+        {
+          body: parsed?.body,
+          attributes: { mode: "parse", reason: "timeout" },
+        },
+      ]);
+    },
+  );
+
+  const runWithReason = async (reason: string) => {
+    const { log, context } = envelope();
+    await runCaptureHint({
+      ...context,
+      signal: new AbortController().signal,
+      build: async () => ({
+        ...hint,
+        attributes: { mode: "parse", reason, "jev-ms": "5" },
+      }),
+    });
+    return log;
+  };
+
+  test.each(["missing-key", "http-401", "http-429"])(
+    "Jev's reason %s is also logged as a warning",
+    async (reason) => {
+      const log = await runWithReason(reason);
+      expect(log.info).toHaveBeenCalledOnce();
+      expect(log.warn).toHaveBeenCalledWith(expect.any(String), { reason });
+    },
+  );
+
+  test.each(["http-500", "timeout"])(
+    "Jev's reason %s is not logged as a warning",
+    async (reason) => {
+      const log = await runWithReason(reason);
+      expect(log.info).toHaveBeenCalledOnce();
+      expect(log.warn).not.toHaveBeenCalled();
+    },
+  );
+
   test("no hint to build appends nothing and logs nothing", async () => {
     const { appended, log, context } = envelope();
     await runCaptureHint({
