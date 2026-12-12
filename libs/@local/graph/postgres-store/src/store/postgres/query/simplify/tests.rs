@@ -208,7 +208,6 @@ fn evaluate(expression: &Expression, environment: &Environment) -> RuntimeValue 
                     accumulated.or(evaluate(item, environment).as_truth())
                 }),
             ),
-            VariadicOperator::Concatenate => panic!("concatenate unsupported in 3VL evaluator"),
         },
         ExpressionKind::Function(Function::Coalesce(primary, fallback)) => {
             let primary_value = evaluate(primary, environment);
@@ -471,60 +470,23 @@ fn boolean_flattening_and_deduplication() {
 }
 
 #[test]
-fn concatenate_flattening() {
-    let first = typed_parameter(1, PostgresType::Text, ExpressionNullability::NonNull);
-    let second = typed_parameter(2, PostgresType::Text, ExpressionNullability::NonNull);
-    let third = typed_parameter(3, PostgresType::Text, ExpressionNullability::NonNull);
-
-    let nested = Expression::concatenate(vec![
-        first,
-        Expression::concatenate(vec![second, third]).grouped(),
-    ]);
-    assert_simplified_sql(nested, "(($1::text) || ($2::text) || ($3::text))");
-}
-
-#[test]
-fn concatenate_flattening_grouping() {
-    const TEXT: ExpressionType = ExpressionType::TEXT;
-    const JSONB: ExpressionType = ExpressionType::JsonB;
-    const INT4: ExpressionType = ExpressionType::Int4;
-
-    let operand = |index, r#type| bare_parameter(index, r#type, ExpressionNullability::NonNull);
-    let left_nested = |[first, second, third]: [ExpressionType; 3]| {
-        Expression::concatenate(vec![
-            Expression::concatenate(vec![operand(1, first), operand(2, second)]),
-            operand(3, third),
-        ])
-    };
-    let right_nested = |[first, second, third]: [ExpressionType; 3]| {
-        Expression::concatenate(vec![
-            operand(1, first),
-            Expression::concatenate(vec![operand(2, second), operand(3, third)]),
-        ])
-    };
+fn concatenate_grouping() {
+    let jsonb =
+        |index| bare_parameter(index, ExpressionType::JsonB, ExpressionNullability::NonNull);
 
     // `(x || y) || z` and `x || y || z` are the same parse.
-    assert_simplified_sql(left_nested([JSONB, JSONB, JSONB]), "($1 || $2 || $3)");
-
+    assert_simplified_sql(
+        jsonb(1)
+            .concatenate(jsonb(2))
+            .grouped()
+            .concatenate(jsonb(3)),
+        "$1 || $2 || $3",
+    );
     // `{"a": 1} || ({"b": 2} || [])` is an array of two objects, `{"a": 1} || {"b": 2} || []`
     // an array of one.
-    assert_simplified_sql(right_nested([JSONB, JSONB, JSONB]), "($1 || ($2 || $3))");
-    // the text of the merged object differs from the text of both objects.
-    assert_simplified_sql(right_nested([TEXT, JSONB, JSONB]), "($1 || ($2 || $3))");
-    // Postgres has no `int4 || int4`.
-    assert_simplified_sql(right_nested([INT4, INT4, TEXT]), "($1 || ($2 || $3))");
     assert_simplified_sql(
-        right_nested([TEXT, ExpressionType::Unknown, TEXT]),
-        "($1 || ($2 || $3))",
-    );
-
-    assert_simplified_sql(right_nested([INT4, TEXT, INT4]), "($1 || $2 || $3)");
-    assert_simplified_sql(
-        Expression::concatenate(vec![
-            untyped_parameter(1),
-            Expression::concatenate(vec![untyped_parameter(2), untyped_parameter(3)]),
-        ]),
-        "($1 || $2 || $3)",
+        jsonb(1).concatenate(jsonb(2).concatenate(jsonb(3)).grouped()),
+        "$1 || ($2 || $3)",
     );
 }
 
@@ -1710,7 +1672,7 @@ fn parenthesize_precedence_and_associativity() {
     let jsonb =
         |index| bare_parameter(index, ExpressionType::JsonB, ExpressionNullability::NonNull);
     assert_parenthesized_sql(
-        Expression::concatenate(vec![jsonb(1), jsonb(2)]).json_extract("key"),
+        jsonb(1).concatenate(jsonb(2)).json_extract("key"),
         "($1 || $2)->'key'",
     );
     assert_parenthesized_sql(
@@ -2094,18 +2056,11 @@ fn error_free_partial_bitwise_and_array_operations() {
         PostgresType::Array(Box::new(PostgresType::Text)),
         ExpressionNullability::NonNull,
     );
-    assert!(is_total(&Expression::concatenate(vec![
-        text_parameter.clone(),
-        text_parameter.clone(),
-    ])));
-    assert!(!is_total(&Expression::concatenate(vec![
-        text_array.clone(),
-        text_array,
-    ])));
-    assert!(!is_total(&Expression::concatenate(vec![
-        text_parameter,
-        untyped_parameter(2),
-    ])));
+    assert!(is_total(
+        &text_parameter.clone().concatenate(text_parameter.clone())
+    ));
+    assert!(!is_total(&text_array.clone().concatenate(text_array)));
+    assert!(!is_total(&text_parameter.concatenate(untyped_parameter(2))));
 }
 
 #[test]

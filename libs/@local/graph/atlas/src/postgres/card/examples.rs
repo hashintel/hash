@@ -615,14 +615,13 @@ fn ranked_examples(
     // md5(relation_id::text || <separator> || source_direct_type): hashing the relation and
     // subgroup ids interleaves subgroups in an order that is deterministic yet uncorrelated
     // with subgroup names.
-    let subgroup_shuffle =
-        Expression::from(Function::Md5(Box::new(Expression::concatenate(vec![
-            STRATIFIED_EXAMPLES
-                .column(&Example::RelationId)
-                .cast(PostgresType::Text),
-            field_separator.into(),
-            STRATIFIED_EXAMPLES.column(&Example::SourceDirectType),
-        ]))));
+    let subgroup_shuffle = Expression::from(Function::Md5(Box::new(
+        STRATIFIED_EXAMPLES
+            .column(&Example::RelationId)
+            .cast(PostgresType::Text)
+            .concatenate(field_separator)
+            .concatenate(STRATIFIED_EXAMPLES.column(&Example::SourceDirectType)),
+    )));
 
     // row_number() OVER (
     //     PARTITION BY ordinality

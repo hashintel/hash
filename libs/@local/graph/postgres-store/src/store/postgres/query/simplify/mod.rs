@@ -140,12 +140,10 @@
 //! (x::text)::uuid              => x          -- x is uuid
 //! (x::uuid)::text              => x          -- x is canonical uuid text
 //!
-//! -- JSON & concatenation:
+//! -- JSON:
 //! to_jsonb(x)                  => x          -- x is jsonb
 //! to_jsonb(x) #>> '{}'         => x          -- x is text
 //! jsonb_typeof(to_jsonb(x))    => 'number'   -- non-null, removable integer
-//! (x || y) || z                => x || y || z
-//! x || (y || z)                => x || y || z -- text concatenation
 //! ```
 //!
 //! A vacuous `WHERE TRUE` clause is also dropped from `SELECT` statements.
@@ -168,9 +166,9 @@
 
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, Constant, Expression, ExpressionKind, ExpressionNullability,
-    ExpressionType, Fold, Function, Operator, OperatorName, PostgresType, SelectStatement,
-    SimpleSelect, Statement, TextFormat, TextLiteral, UnaryExpression, UnaryOperator,
-    VariadicExpression, VariadicOperator, ast::expression::derive::concatenation_type, fold,
+    ExpressionType, Fold, Function, PostgresType, SelectStatement, SimpleSelect, Statement,
+    TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
+    fold,
 };
 
 mod analysis;
@@ -653,86 +651,10 @@ impl Simplifier {
         }
     }
 
-    /// Reports whether `<left> || (<nested>)` and `<left> || <nested>` yield the same value.
-    ///
-    /// Postgres parses the flattened form as `(<left> || <nested[0]>) || ...`. Regrouping is safe
-    /// only when every `||` in both forms is text concatenation, which is associative. `jsonb` and
-    /// array concatenation are not.
-    fn is_associative_concatenation(left: &[Expression], nested: &[Expression]) -> bool {
-        // we have no way to determine the associativity of an operator, so we hard-code the ones
-        // that conservatively are correct.
-
-        // `pg_proc.proname` of the `||` overloads that concatenate the text of both operands.
-        const fn is_text_concatenation(operator: Option<&Operator>) -> bool {
-            matches!(
-                operator,
-                Some(Operator {
-                    function: "textcat" | "textanycat" | "anytextcat",
-                    ..
-                })
-            )
-        }
-
-        fn types(operands: &[Expression]) -> impl Iterator<Item = &ExpressionType> {
-            operands.iter().map(|operand| &operand.info.r#type)
-        }
-
-        let left_type = concatenation_type(left);
-        let nested_type = concatenation_type(nested);
-
-        let grouped = ExpressionType::resolve_concatenation(types(nested)).chain([
-            ExpressionType::resolve_operator(OperatorName::Concatenate, &left_type, &nested_type),
-        ]);
-        let flattened = ExpressionType::resolve_concatenation(
-            core::iter::once(&left_type).chain(types(nested)),
-        );
-
-        grouped.chain(flattened).all(is_text_concatenation)
-    }
-
-    /// Flattens nested `||` concatenation expressions.
-    ///
-    /// ```sql
-    /// (x || y) || z => x || y || z
-    /// x || (y || z) => x || y || z -- text concatenation
-    /// ```
-    fn simplify_concatenate(operands: Vec<Expression>) -> Expression {
-        let mut flattened: Vec<Expression> = Vec::with_capacity(operands.len());
-
-        for operand in operands {
-            match operand.into_ungrouped() {
-                // (x || y) || z => x || y || z
-                // x || (y || z) => x || y || z
-                Expression {
-                    kind:
-                        ExpressionKind::Variadic(VariadicExpression {
-                            op: VariadicOperator::Concatenate,
-                            exprs,
-                        }),
-                    ..
-                } if flattened.is_empty()
-                    || Self::is_associative_concatenation(&flattened, &exprs) =>
-                {
-                    flattened.extend(exprs);
-                }
-                operand => flattened.push(operand),
-            }
-        }
-
-        if flattened.len() == 1
-            && let Some(only) = flattened.pop()
-        {
-            return only;
-        }
-
-        Expression::concatenate(flattened)
-    }
-
     fn simplify_variadic(VariadicExpression { op, exprs }: VariadicExpression) -> Expression {
         match op {
             VariadicOperator::And => Connective::And.reduce(exprs),
             VariadicOperator::Or => Connective::Or.reduce(exprs),
-            VariadicOperator::Concatenate => Self::simplify_concatenate(exprs),
         }
     }
 

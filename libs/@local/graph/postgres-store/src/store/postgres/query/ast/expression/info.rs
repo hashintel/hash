@@ -304,31 +304,6 @@ impl ExpressionType {
             right.to_operand()?.catalog_type(),
         )
     }
-
-    /// Resolves each `||` in `<first> || <second> || ...` from left to right.
-    ///
-    /// Postgres parses the chain as `(<first> || <second>) || ...`: the result type of each step is
-    /// the left operand of the next. Yields one item per operand after the first. Once a step fails
-    /// to resolve, its item and every later item is `None`.
-    pub fn resolve_concatenation<'types>(
-        operands: impl IntoIterator<Item = &'types Self>,
-    ) -> impl Iterator<Item = Option<&'static Operator>> {
-        let mut operands = operands.into_iter();
-        let mut left = operands.next().and_then(Self::to_operand);
-
-        operands.map(move |right| {
-            let operator = left.zip(right.to_operand()).and_then(|(left, right)| {
-                Operator::resolve(
-                    OperatorName::Concatenate,
-                    left.catalog_type(),
-                    right.catalog_type(),
-                )
-            });
-            left = operator.map(|operator| Operand::Typed(operator.result));
-
-            operator
-        })
-    }
 }
 
 impl From<CatalogType> for ExpressionType {

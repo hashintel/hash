@@ -117,6 +117,7 @@ impl Comparison {
             | BinaryOperator::BitwiseOr
             | BinaryOperator::JsonAccess
             | BinaryOperator::JsonAccessAsText
+            | BinaryOperator::Concatenate
             | BinaryOperator::Contains
             | BinaryOperator::Overlap
             | BinaryOperator::HammingDistance => None,

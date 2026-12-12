@@ -658,11 +658,12 @@ impl Expression {
     }
 
     #[must_use]
-    pub fn concatenate(exprs: Vec<Self>) -> Self {
-        Self::new(ExpressionKind::Variadic(VariadicExpression {
-            op: VariadicOperator::Concatenate,
-            exprs,
-        }))
+    pub fn concatenate(self, rhs: impl Into<Self>) -> Self {
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Concatenate,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
@@ -1492,19 +1493,17 @@ mod tests {
 
     #[test]
     fn transpile_concatenate() {
-        let concat_expr = Expression::concatenate(vec![
-            Expression::from(Function::ArrayLiteral {
-                elements: vec![param!(1)],
-                element_type: PostgresType::Text,
-            }),
-            Expression::from(Function::ArrayLiteral {
-                elements: vec![param!(2)],
-                element_type: PostgresType::Text,
-            }),
-        ]);
+        let concat_expr = Expression::from(Function::ArrayLiteral {
+            elements: vec![param!(1)],
+            element_type: PostgresType::Text,
+        })
+        .concatenate(Function::ArrayLiteral {
+            elements: vec![param!(2)],
+            element_type: PostgresType::Text,
+        });
         assert_eq!(
             concat_expr.transpile_to_string(),
-            "(ARRAY[$1]::text[] || ARRAY[$2]::text[])"
+            "ARRAY[$1]::text[] || ARRAY[$2]::text[]"
         );
     }
 

@@ -48,6 +48,7 @@ impl Precedence {
             | BinaryOperator::BitwiseOr
             | BinaryOperator::JsonAccess
             | BinaryOperator::JsonAccessAsText
+            | BinaryOperator::Concatenate
             | BinaryOperator::Contains
             | BinaryOperator::Overlap
             | BinaryOperator::HammingDistance => Self::GenericOperator,
@@ -186,6 +187,7 @@ impl Parenthesizer {
                 (parent, child),
                 (BinaryOperator::BitwiseAnd, BinaryOperator::BitwiseAnd)
                     | (BinaryOperator::BitwiseOr, BinaryOperator::BitwiseOr)
+                    | (BinaryOperator::Concatenate, BinaryOperator::Concatenate)
                     | (
                         BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText,
                         BinaryOperator::JsonAccess
@@ -263,14 +265,6 @@ impl Parenthesizer {
             VariadicOperator::And | VariadicOperator::Or => {
                 exprs.into_iter().map(Self::strip_group).collect()
             }
-            VariadicOperator::Concatenate => exprs
-                .into_iter()
-                .map(|operand| {
-                    Self::group_if(operand, |precedence| {
-                        precedence <= Precedence::GenericOperator
-                    })
-                })
-                .collect(),
         };
 
         VariadicExpression { op, exprs }
@@ -304,6 +298,7 @@ impl Parenthesizer {
             | BinaryOperator::BitwiseOr
             | BinaryOperator::JsonAccess
             | BinaryOperator::JsonAccessAsText
+            | BinaryOperator::Concatenate
             | BinaryOperator::Contains
             | BinaryOperator::Overlap
             | BinaryOperator::HammingDistance => {

@@ -106,29 +106,6 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                 ..
             }) => {}
 
-            // `||` accepts any pair of `text` or `jsonb` values, but errors on arrays of
-            // incompatible dimensions; operands of unknown type are treated conservatively.
-            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
-            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSONB-OP-TABLE
-            // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE
-            ExpressionKind::Variadic(VariadicExpression {
-                op: VariadicOperator::Concatenate,
-                exprs,
-            }) => {
-                let is_array_or_unknown = |operand: &Expression| {
-                    matches!(
-                        operand.info.r#type,
-                        ExpressionType::Array(_)
-                            | ExpressionType::Unknown
-                            | ExpressionType::Untyped
-                    )
-                };
-
-                if exprs.iter().any(is_array_or_unknown) {
-                    return ControlFlow::Break(());
-                }
-            }
-
             // `CASE` evaluates to the first matching arm, `ELSE`, or `NULL`.
             // - https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-CASE
             ExpressionKind::CaseWhen { .. } => {}
@@ -211,6 +188,26 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             // `->` and `->>` return `NULL` instead of erroring on missing keys or indices.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
             BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => {}
+
+            // `||` accepts any pair of `text` or `jsonb` values, but errors on arrays of
+            // incompatible dimensions; operands of unknown type are treated conservatively.
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSONB-OP-TABLE
+            // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE
+            BinaryOperator::Concatenate => {
+                let is_array_or_unknown = |operand: &Expression| {
+                    matches!(
+                        operand.info.r#type,
+                        ExpressionType::Array(_)
+                            | ExpressionType::Unknown
+                            | ExpressionType::Untyped
+                    )
+                };
+
+                if is_array_or_unknown(&binary.left) || is_array_or_unknown(&binary.right) {
+                    return ControlFlow::Break(());
+                }
+            }
 
             // `@>` and `&&` accept any two arrays, ranges, or `jsonb` values.
             // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE

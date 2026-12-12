@@ -53,6 +53,10 @@ pub enum BinaryOperator {
     /// `<lhs> ->> <rhs>`
     JsonAccessAsText,
 
+    // concatenation
+    /// `<lhs> || <rhs>`
+    Concatenate,
+
     // domain-specific
     /// `<lhs> @> <rhs>`
     Contains,
@@ -84,6 +88,7 @@ impl BinaryOperator {
             Self::BitwiseOr => OperatorName::BitwiseOr,
             Self::JsonAccess => OperatorName::JsonAccess,
             Self::JsonAccessAsText => OperatorName::JsonAccessAsText,
+            Self::Concatenate => OperatorName::Concatenate,
             Self::Contains => OperatorName::Contains,
             Self::Overlap => OperatorName::Overlap,
             Self::HammingDistance => OperatorName::HammingDistance,
@@ -122,6 +127,7 @@ impl BinaryOperator {
             Self::BitwiseOr => " | ",
             Self::JsonAccess => " -> ",
             Self::JsonAccessAsText => " ->> ",
+            Self::Concatenate => " || ",
             Self::Contains => " @> ",
             Self::Overlap => " && ",
             Self::HammingDistance => " <~> ",
@@ -147,6 +153,7 @@ impl BinaryOperator {
             | Self::BitwiseOr
             | Self::JsonAccess
             | Self::JsonAccessAsText
+            | Self::Concatenate
             | Self::Contains
             | Self::Overlap
             | Self::RegexMatch

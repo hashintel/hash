@@ -199,15 +199,14 @@ impl<A: Allocator + Clone> ProtectionTranslationUnit<'_, A> {
             };
         }
 
-        let cases: Vec<_> = config
+        // (CASE ... || CASE ... || ...)
+        let keys_to_remove = config
             .property_filters()
             .iter()
             .map(|(property_url, filter)| lower_property_filter(self, property_url.clone(), filter))
-            .collect();
+            .reduce(Expression::concatenate)
+            .map(Expression::grouped);
 
-        // array_cat(CASE ..., CASE ..., ...)
-        ProtectionTranslation {
-            keys_to_remove: Some(Expression::concatenate(cases)),
-        }
+        ProtectionTranslation { keys_to_remove }
     }
 }

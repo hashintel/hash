@@ -2021,29 +2021,30 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
         if self.property_keys_to_remove.is_none()
             && let Some(filter) = self.property_protection_filter
         {
-            self.property_keys_to_remove = Some(Expression::concatenate(
-                filter
-                    .iter()
-                    .map(|(property_url, filter)| {
-                        // Compile the condition - this will bind all necessary parameters
-                        let condition = self.compile_filter(filter).expect("filter should compile");
+            // `-` binds tighter than `||`: without the parentheses `col - a || b` parses as
+            // `(col - a) || b`.
+            self.property_keys_to_remove = filter
+                .iter()
+                .map(|(property_url, filter)| {
+                    // Compile the condition - this will bind all necessary parameters
+                    let condition = self.compile_filter(filter).expect("filter should compile");
 
-                        Expression::new(ExpressionKind::CaseWhen {
-                            conditions: vec![(
-                                condition,
-                                Expression::from(Function::ArrayLiteral {
-                                    elements: vec![self.compile_parameter(property_url).0.into()],
-                                    element_type: PostgresType::Text,
-                                }),
-                            )],
-                            else_result: Some(Box::new(Expression::from(Function::ArrayLiteral {
-                                elements: vec![],
+                    Expression::new(ExpressionKind::CaseWhen {
+                        conditions: vec![(
+                            condition,
+                            Expression::from(Function::ArrayLiteral {
+                                elements: vec![self.compile_parameter(property_url).0.into()],
                                 element_type: PostgresType::Text,
-                            }))),
-                        })
+                            }),
+                        )],
+                        else_result: Some(Box::new(Expression::from(Function::ArrayLiteral {
+                            elements: vec![],
+                            element_type: PostgresType::Text,
+                        }))),
                     })
-                    .collect(),
-            ));
+                })
+                .reduce(Expression::concatenate)
+                .map(Expression::grouped);
         }
 
         self.property_keys_to_remove.clone()

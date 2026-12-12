@@ -5,16 +5,6 @@ use super::{
 };
 use crate::store::postgres::query::Operator;
 
-fn nullability_of_all<'expression>(
-    expressions: impl IntoIterator<Item = &'expression Expression>,
-) -> ExpressionNullability {
-    expressions
-        .into_iter()
-        .fold(ExpressionNullability::NonNull, |nullability, expression| {
-            nullability.propagate(expression.info.nullability)
-        })
-}
-
 // Postgres types an integer literal as the first of `int4`, `int8`, or `numeric` that fits.
 fn integer(value: i128) -> ExpressionType {
     if i32::try_from(value).is_ok() {
@@ -100,6 +90,28 @@ fn binary(
         }
         // missing key yields `NULL`.
         BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => missing(strict),
+        BinaryOperator::Concatenate => match operator {
+            // `array_cat` ignores a `NULL` array operand, yielding `NULL` only when both operands
+            // are `NULL`.
+            Some(Operator {
+                function: "array_cat",
+                ..
+            }) => left.info.nullability.coalesce(right.info.nullability),
+            // a `NULL` array counts as empty and a `NULL` element is stored in the array.
+            Some(Operator {
+                function: "array_append" | "array_prepend",
+                ..
+            }) => ExpressionNullability::NonNull,
+            // every other form of `||` yields `NULL` when either operand is `NULL`.
+            Some(_) => strict,
+            // no form of `||` produces `NULL` when both operands are non-null.
+            None => match strict {
+                ExpressionNullability::NonNull => ExpressionNullability::NonNull,
+                ExpressionNullability::Nullable | ExpressionNullability::Null => {
+                    ExpressionNullability::Nullable
+                }
+            },
+        },
         BinaryOperator::RegexMatch
         | BinaryOperator::Contains
         | BinaryOperator::Overlap
@@ -139,66 +151,6 @@ fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Expression
 
             ExpressionInfo::new(ExpressionType::Bool, nullability)
         }
-        VariadicOperator::Concatenate => {
-            // due to it's variadic nature we do not consult the catalog for operator resolution,
-            // but instead rely on `ExpressionType::resolve_concatenation` to determine the result
-            // type.
-            let r#type = concatenation_type(exprs);
-
-            let is_array = |expression: &Expression| {
-                matches!(expression.info.r#type, ExpressionType::Array(_))
-            };
-            let is_scalar = |expression: &Expression| {
-                matches!(
-                    expression.info.r#type,
-                    ExpressionType::Text { .. } | ExpressionType::JsonB
-                )
-            };
-
-            let nullability = if exprs.iter().all(is_scalar) {
-                // for `text` and `jsonb`, `||` yields `NULL` when any operand is `NULL`.
-                nullability_of_all(exprs)
-            } else if exprs.iter().all(is_array) {
-                // `array_cat` ignores `NULL` array operands, yielding `NULL` only when all operands
-                // are `NULL`.
-                exprs
-                    .iter()
-                    .map(|expression| expression.info.nullability)
-                    .reduce(ExpressionNullability::coalesce)
-                    .unwrap_or(ExpressionNullability::Nullable)
-            } else {
-                // mixed or unknown operands may concatenate an element onto an array, where a
-                // `NULL` element produces a non-null array containing `NULL`. no form of `||`
-                // produces `NULL` when all operands are non-null.
-                match nullability_of_all(exprs) {
-                    ExpressionNullability::NonNull => ExpressionNullability::NonNull,
-                    ExpressionNullability::Nullable | ExpressionNullability::Null => {
-                        ExpressionNullability::Nullable
-                    }
-                }
-            };
-
-            ExpressionInfo::new(r#type, nullability)
-        }
-    }
-}
-
-/// Resolves the result type of `<first> || <second> || ...`.
-///
-/// Returns [`ExpressionType::Unknown`] when any step of
-/// [`ExpressionType::resolve_concatenation`] fails to resolve.
-pub(crate) fn concatenation_type(operands: &[Expression]) -> ExpressionType {
-    match operands {
-        // a single operand transpiles to `(<operand>)` with no operator and keeps its own type.
-        [operand] => operand.info.r#type.clone(),
-        _ => ExpressionType::resolve_concatenation(
-            operands.iter().map(|operand| &operand.info.r#type),
-        )
-        .last()
-        .flatten()
-        .map_or(ExpressionType::Unknown, |operator| {
-            ExpressionType::from(operator.result)
-        }),
     }
 }
 
@@ -577,9 +529,7 @@ mod tests {
             uuid_text
         );
         assert_eq!(
-            Expression::concatenate(vec![printed.clone(), printed])
-                .info
-                .r#type,
+            printed.clone().concatenate(printed).info.r#type,
             ExpressionType::TEXT
         );
         assert_eq!(
@@ -949,39 +899,31 @@ mod tests {
 
     #[test]
     fn concatenate_type() {
-        let r#type = |operands: Vec<ExpressionType>| {
-            Expression::concatenate(operands.into_iter().map(non_null).collect())
-                .info
-                .r#type
-        };
+        let concatenate = |left, right| non_null(left).concatenate(non_null(right));
         let text_array = ExpressionType::Array(Box::new(ExpressionType::TEXT));
-        let uuid_text = ExpressionType::Text {
-            format: Some(TextFormat::Uuid),
-        };
 
         // `(int4 || text) || text[]` prepends the concatenated text to the array.
         assert_eq!(
-            r#type(vec![
-                ExpressionType::Int4,
-                ExpressionType::TEXT,
-                text_array.clone()
-            ]),
+            concatenate(ExpressionType::Int4, ExpressionType::TEXT)
+                .concatenate(non_null(text_array.clone()))
+                .info
+                .r#type,
             text_array
         );
         // Postgres has no `int4 || int4`.
         assert_eq!(
-            r#type(vec![
-                ExpressionType::Int4,
-                ExpressionType::Int4,
-                ExpressionType::TEXT
-            ]),
+            concatenate(ExpressionType::Int4, ExpressionType::Int4)
+                .concatenate(non_null(ExpressionType::TEXT))
+                .info
+                .r#type,
             ExpressionType::Unknown
         );
         assert_eq!(
-            r#type(vec![ExpressionType::Untyped, ExpressionType::Int4]),
+            concatenate(ExpressionType::Untyped, ExpressionType::Int4)
+                .info
+                .r#type,
             ExpressionType::TEXT
         );
-        assert_eq!(r#type(vec![uuid_text.clone()]), uuid_text);
     }
 
     #[test]
@@ -993,59 +935,73 @@ mod tests {
             )
         };
         let nullability =
-            |operands: Vec<Expression>| Expression::concatenate(operands).info.nullability;
+            |left: Expression, right: Expression| left.concatenate(right).info.nullability;
 
+        // `array_cat`
         assert_eq!(
-            nullability(vec![
+            nullability(
                 array(ExpressionNullability::Null),
                 array(ExpressionNullability::NonNull),
-            ]),
+            ),
             ExpressionNullability::NonNull
         );
         assert_eq!(
-            nullability(vec![
+            nullability(
                 array(ExpressionNullability::Null),
                 array(ExpressionNullability::Nullable),
-            ]),
+            ),
             ExpressionNullability::Nullable
         );
         assert_eq!(
-            nullability(vec![
+            nullability(
                 array(ExpressionNullability::Null),
                 array(ExpressionNullability::Null),
-            ]),
+            ),
             ExpressionNullability::Null
         );
+
+        // `array_append` and `array_prepend`
         assert_eq!(
-            nullability(vec![
+            nullability(
                 array(ExpressionNullability::Null),
                 null().cast(PostgresType::Int4),
-            ]),
-            ExpressionNullability::Nullable
-        );
-        assert_eq!(
-            nullability(vec![non_null(ExpressionType::Unknown), null()]),
-            ExpressionNullability::Nullable
-        );
-        assert_eq!(
-            nullability(vec![
-                non_null(ExpressionType::Unknown),
-                non_null(ExpressionType::Unknown),
-            ]),
+            ),
             ExpressionNullability::NonNull
         );
         assert_eq!(
-            nullability(vec![
+            nullability(
+                null().cast(PostgresType::Int4),
+                array(ExpressionNullability::Nullable),
+            ),
+            ExpressionNullability::NonNull
+        );
+
+        // unresolved
+        assert_eq!(
+            nullability(non_null(ExpressionType::Unknown), null()),
+            ExpressionNullability::Nullable
+        );
+        assert_eq!(
+            nullability(
+                non_null(ExpressionType::Unknown),
+                non_null(ExpressionType::Unknown),
+            ),
+            ExpressionNullability::NonNull
+        );
+
+        // `textcat` and `anytextcat`
+        assert_eq!(
+            nullability(
                 non_null(ExpressionType::TEXT),
                 null().cast(PostgresType::Text),
-            ]),
+            ),
             ExpressionNullability::Null
         );
         assert_eq!(
-            nullability(vec![
+            nullability(
                 non_null(ExpressionType::JsonB),
                 non_null(ExpressionType::TEXT),
-            ]),
+            ),
             ExpressionNullability::NonNull
         );
     }
