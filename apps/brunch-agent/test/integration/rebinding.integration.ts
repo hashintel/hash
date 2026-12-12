@@ -40,6 +40,8 @@ process.env.BRUNCH_DB_KIND = "sqlite";
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
 // Scripted turns here end without a commit; the commit check has its own test.
 process.env.BRUNCH_COMMIT_CHECK = "false";
+// The capture hint has its own test; off here, so no run asks TypeSafe.
+process.env.BRUNCH_CAPTURE_HINT = "off";
 process.env.BRUNCH_STEP_A_ACCOUNTING = "";
 delete process.env.HASH_OTLP_ENDPOINT;
 

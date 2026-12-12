@@ -1,11 +1,14 @@
 /**
  * The capture hint through the real built Flue mount with a local scripted
- * model; no provider calls. Spawned by `capture-hint.test.ts` with
- * `BRUNCH_CAPTURE_HINT` set to `parse`, to `jev` or off, since the built
- * application reads the switch when it loads. With `jev`, a local HTTP
- * server stands in for TypeSafe, reached through the SDK's own base-URL
- * variable, and `CAPTURE_HINT_JEV_REPLY` says how it answers: `answer`,
- * `slow` (after 2 s) or `error` (HTTP 500). Each run prints a digest of its
+ * model; no provider calls. Spawned by `capture-hint.test.ts` once for each
+ * setting of `BRUNCH_CAPTURE_HINT` it covers, unset included, since the
+ * built application reads the switch when it loads. A local HTTP server
+ * stands in for TypeSafe, reached through the SDK's own base-URL variable,
+ * so no run reaches TypeSafe. `CAPTURE_HINT_TYPESAFE_KEY=set` gives the
+ * application a key; otherwise any key in the environment is removed.
+ * `CAPTURE_HINT_EXPECT` names the mode the setting and key should give
+ * (`off`, `parse` or `jev`), and `CAPTURE_HINT_JEV_REPLY` says how the
+ * stand-in answers: `answer`, `slow` (after 2 s) or `error` (HTTP 500). Each run prints a digest of its
  * model requests with any hint taken out, so the wrapper can show that the
  * hint is the only difference between the runs. A later turn reads a net
  * through the browser-call routes, settled here as the browser would, so the
@@ -55,8 +58,12 @@ import { loadBuiltBrunchApplication } from "../load-built-application.ts";
 
 import type { AddressInfo } from "node:net";
 
-const hintMode = process.env.BRUNCH_CAPTURE_HINT;
-const hintOn = hintMode === "parse" || hintMode === "jev";
+const hintMode = process.env.CAPTURE_HINT_EXPECT;
+assert.ok(
+  hintMode === "off" || hintMode === "parse" || hintMode === "jev",
+  `CAPTURE_HINT_EXPECT should be off, parse or jev, not ${hintMode}.`,
+);
+const hintOn = hintMode !== "off";
 const jevReply = process.env.CAPTURE_HINT_JEV_REPLY ?? "answer";
 const jevAnswers = hintMode === "jev" && jevReply === "answer";
 const typesafeKey = "test-typesafe-key";
@@ -123,14 +130,14 @@ const typesafe = createServer((request, response) => {
     else reply();
   });
 });
-if (hintMode === "jev") {
-  await new Promise<void>((resolve) => {
-    typesafe.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = typesafe.address() as AddressInfo;
-  process.env.TYPESAFE_BASE_URL = `http://127.0.0.1:${port}`;
+await new Promise<void>((resolve) => {
+  typesafe.listen(0, "127.0.0.1", resolve);
+});
+const { port } = typesafe.address() as AddressInfo;
+process.env.TYPESAFE_BASE_URL = `http://127.0.0.1:${port}`;
+if (process.env.CAPTURE_HINT_TYPESAFE_KEY === "set")
   process.env.TYPESAFE_API_KEY = typesafeKey;
-}
+else delete process.env.TYPESAFE_API_KEY;
 
 const directory = mkdtempSync(join(tmpdir(), "brunch-capture-hint-"));
 process.env.NODE_ENV = "test";
@@ -417,6 +424,7 @@ try {
     const record = firstTurn.messages[personIndex + 1]?.signal?.attributes;
     if (hintMode === "parse") {
       assert.equal(record, undefined, "A parse hint carries no record.");
+      assert.equal(jevReceived.length, 0, "Jev was not asked.");
     } else if (jevAnswers) {
       assert.ok(
         textOf(hint).includes(
@@ -592,6 +600,12 @@ try {
     );
   }
 
+  assert.equal(
+    jevReceived.length > 0,
+    hintMode === "jev",
+    `Jev is asked only in jev mode; it was asked ${jevReceived.length} times in ${hintMode} mode.`,
+  );
+  process.stdout.write(`CAPTURE_HINT_MODE ${hintMode}\n`);
   const digest = createHash("sha256")
     .update(JSON.stringify(requests.map(withoutHint)))
     .digest("hex");

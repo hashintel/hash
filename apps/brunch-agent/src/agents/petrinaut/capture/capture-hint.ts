@@ -33,6 +33,25 @@ export const captureHintSignalType = "brunch.capture-hint";
 export { createTypeSafeJev } from "./capture-hint/jev-client.ts";
 export type { AskJev } from "./capture-hint/jev-pointers.ts";
 
+/** Whether the hint runs, and whether it asks Jev. */
+export type CaptureHintMode = "off" | "parse" | "jev";
+
+/**
+ * `off`, `parse` and `jev` choose themselves. Any other setting, or none,
+ * asks Jev when a TypeSafe key is set and gives the parsed hint when not.
+ */
+export const selectCaptureHintMode = ({
+  setting,
+  typesafeApiKey,
+}: {
+  readonly setting: string | undefined;
+  readonly typesafeApiKey: string | undefined;
+}): CaptureHintMode => {
+  if (setting === "off" || setting === "parse" || setting === "jev")
+    return setting;
+  return (typesafeApiKey?.trim() ?? "") === "" ? "parse" : "jev";
+};
+
 /** How long the hint may take before the turn goes on without it. */
 const captureHintTimeoutMs = 2000;
 

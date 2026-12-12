@@ -42,7 +42,11 @@ import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
-import { createTypeSafeJev, useCaptureHint } from "./capture/capture-hint.ts";
+import {
+  createTypeSafeJev,
+  selectCaptureHintMode,
+  useCaptureHint,
+} from "./capture/capture-hint.ts";
 import { useCommitCheck } from "./commit-check.ts";
 import { useGuidance } from "./guidance.ts";
 
@@ -50,9 +54,11 @@ const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
 
 const commitCheckEnabled = process.env[brunchEnv.commitCheck] !== "false";
-const captureHintMode = process.env[brunchEnv.captureHint];
-const captureHintEnabled =
-  captureHintMode === "parse" || captureHintMode === "jev";
+const captureHintMode = selectCaptureHintMode({
+  setting: process.env[brunchEnv.captureHint],
+  typesafeApiKey: process.env[brunchEnv.typesafeApiKey],
+});
+const captureHintEnabled = captureHintMode !== "off";
 const askJev =
   captureHintMode === "jev"
     ? createTypeSafeJev(process.env[brunchEnv.typesafeApiKey])
