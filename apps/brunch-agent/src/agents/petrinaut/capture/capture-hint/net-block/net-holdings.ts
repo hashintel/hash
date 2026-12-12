@@ -1,5 +1,7 @@
 import {
+  mayRead,
   namesReadFrom,
+  type NamesRead,
   readsState,
   withoutComments,
 } from "./net-holdings/code-reads.ts";
@@ -113,10 +115,11 @@ const setsTokens = (value: unknown): boolean =>
     Object.values(value).some(
       (entry) => Array.isArray(entry) && entry.length > 0,
     )) ||
-  stringsInValue(value).some(
-    (code) =>
-      namesReadFrom({ code, object: "parameters" }).size > 0 ||
-      namesReadFrom({ code, object: "scenario" }).size > 0,
+  stringsInValue(value).some((code) =>
+    (["parameters", "scenario"] as const).some((object) => {
+      const read = namesReadFrom({ code, object });
+      return read.whole || read.names.size > 0;
+    }),
   );
 
 /**
@@ -139,8 +142,13 @@ const identifierWords = (identifier: string): string =>
 const readFrom = (
   codes: readonly string[],
   object: "parameters" | "scenario",
-): Set<string> =>
-  new Set(codes.flatMap((code) => [...namesReadFrom({ code, object })]));
+): NamesRead => {
+  const reads = codes.map((code) => namesReadFrom({ code, object }));
+  return {
+    names: new Set(reads.flatMap(({ names }) => [...names])),
+    whole: reads.some(({ whole }) => whole),
+  };
+};
 
 /** The code of a net or component's transitions and equations. */
 const behaviourCode = (part: Net): string[] => [
@@ -158,7 +166,7 @@ const behaviourCode = (part: Net): string[] => [
  * What the net holds, its components included. Behaviour is transition,
  * equation and component-instance code, capacities, initial states and the
  * code of metrics that read state; a parameter counts as read when that
- * code names it. A parameter override sets a value but reads nothing.
+ * code names it, or uses the parameters whole. A parameter override sets a value but reads nothing.
  */
 export const readNetHoldings = (net: NetStructure): NetHoldings => {
   const parts: Net[] = [net, ...(net.components ?? [])];
@@ -189,7 +197,7 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
         "parameters",
       );
       return part.parameters.filter(({ variableName }) =>
-        read.has(variableName),
+        mayRead(read, variableName),
       );
     }),
   );
@@ -227,7 +235,7 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
       ),
       ...scenario.scenarioParameters.map(({ identifier, default: number }) => ({
         number,
-        read: readScenario.has(identifier),
+        read: mayRead(readScenario, identifier),
         name: identifier,
       })),
     ];
