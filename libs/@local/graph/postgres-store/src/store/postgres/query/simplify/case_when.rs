@@ -129,6 +129,8 @@ impl Case {
     ///   WHEN a OR b THEN x
     /// END
     /// ```
+    ///
+    /// Pushes the result expression of each eliminated arm or `ELSE` branch onto `dropped`.
     fn prune_arms(&mut self, dropped: &mut Vec<Expression>) {
         let mut arms = core::mem::take(&mut self.arms).into_iter();
         let mut seen: Vec<Expression> = Vec::with_capacity(arms.len());
@@ -226,7 +228,8 @@ impl Case {
     /// END
     /// ```
     ///
-    /// The dropped condition is no longer evaluated and must be removable.
+    /// Each dropped condition is no longer evaluated and must be removable. Pushes eliminated
+    /// result expressions onto `dropped`.
     fn prune_trailing_arms(&mut self, dropped: &mut Vec<Expression>) {
         while let Some((condition, result)) = self.arms.last() {
             let is_else_result = self.else_result.as_ref() == Some(result)
@@ -255,7 +258,10 @@ impl Case {
         }
     }
 
-    /// Keeps each `dropped` result that the remaining results do not resolve.
+    /// Re-inserts each `dropped` result needed to preserve an undetermined common type.
+    ///
+    /// Wraps each unresolved result in a leading `WHEN FALSE` arm so Postgres still includes its
+    /// type when resolving the `CASE` without ever evaluating it:
     ///
     /// ```sql
     /// -- x of unknown type:

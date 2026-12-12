@@ -172,6 +172,7 @@ impl<'heap> Visitor<'heap> for TypeInference<'_, '_, '_, 'heap> {
         let id = match literal {
             Primitive::Null => builder.null(),
             Primitive::Boolean(_) => builder.boolean(),
+            // integer literals outside `i128` widen to `Number`.
             Primitive::Integer(integer) if integer.as_i128().is_some() => builder.integer(),
             Primitive::Float(_) | Primitive::Integer(_) => builder.number(),
             Primitive::String(_) => builder.string(),
