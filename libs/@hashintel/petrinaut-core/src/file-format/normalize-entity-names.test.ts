@@ -262,7 +262,7 @@ describe("normalizeEntityNames", () => {
         reason:
           "More than one entity was named `Queue`, and the code does not say which it reads, so it was left as it is.",
         resolves: true,
-        names: [{ from: "Queue", to: "Queue2" }],
+        names: [{ from: "Queue", to: ["Queue2"] }],
       },
     ]);
   });
@@ -293,19 +293,14 @@ describe("normalizeEntityNames", () => {
     ]);
     expect(sdcpn.transitions[0]!.lambdaCode).toBe(lambdaCode);
     expect(
-      nameChanges!.unrewritten.map(({ cause, resolves, names }) => ({
-        cause,
-        resolves,
-        names,
-      })),
+      nameChanges!.unrewritten.map(
+        ({ itemId: _itemId, part: _part, reason: _reason, ...rest }) => rest,
+      ),
     ).toEqual([
       {
         cause: "shared name",
         resolves: false,
-        names: [
-          { from: "waiting line", to: "WaitingLine" },
-          { from: "waiting line", to: "WaitingLine2" },
-        ],
+        names: [{ from: "waiting line", to: ["WaitingLine", "WaitingLine2"] }],
       },
     ]);
   });
@@ -378,6 +373,73 @@ describe("normalizeEntityNames", () => {
     expect(sdcpn.places[0]).not.toHaveProperty("title");
   });
 
+  it("drops a title that is no text, and reports no name change for it", () => {
+    const document = net({
+      places: [
+        place("place-queue", "Queue", { title: { text: "Queue" } as never }),
+        place("place-served", "Served", { title: "Served customers" }),
+      ],
+      transitions: [
+        transition("transition-serve", "Serve", { title: 7 as never }),
+      ],
+      components: [
+        component("component-desk", "Desk", { title: ["Desk"] as never }),
+      ],
+    });
+
+    const { sdcpn, nameChanges } = normalizeEntityNames(document);
+
+    expect(sdcpn.places[0]).toEqual(place("place-queue", "Queue"));
+    expect(sdcpn.places[1]).toBe(document.places[1]);
+    expect(sdcpn.transitions[0]).not.toHaveProperty("title");
+    expect(sdcpn.components![0]).not.toHaveProperty("title");
+    expect(nameChanges).toBeNull();
+    // The document it was given keeps what it came with.
+    expect(document.places[0]!.title).toEqual({ text: "Queue" });
+  });
+
+  it("gives an entity whose title is no text its former name as the title", () => {
+    const { sdcpn, nameChanges } = normalizeEntityNames(
+      net({
+        places: [
+          place("place-queue", "waiting line", { title: 7 as never }),
+          place("place-served", "Served", { title: null as never }),
+        ],
+      }),
+    );
+
+    expect(sdcpn.places[0]).toMatchObject({
+      name: "WaitingLine",
+      title: "waiting line",
+    });
+    expect(sdcpn.places[1]).not.toHaveProperty("title");
+    expect(nameChanges?.renamed.map(({ id }) => id)).toEqual(["place-queue"]);
+  });
+
+  it("gives every metric that reads a shared name the one list of the names that took its place", () => {
+    const { nameChanges } = normalizeEntityNames(
+      net({
+        places: [
+          place("place-queue", "waiting line"),
+          place("place-queue-2", "waiting line"),
+        ],
+        metrics: ["Backlog", "Waiting"].map((name) => ({
+          id: `metric-${name}`,
+          name,
+          code: 'return state.places["waiting line"].count;',
+        })),
+      }),
+    );
+
+    const lists = nameChanges!.unrewritten.map(({ names }) => names);
+    expect(lists).toEqual([
+      [{ from: "waiting line", to: ["WaitingLine", "WaitingLine2"] }],
+      [{ from: "waiting line", to: ["WaitingLine", "WaitingLine2"] }],
+    ]);
+    // One list, however many pieces of code read the name.
+    expect(lists[1]![0]!.to).toBe(lists[0]![0]!.to);
+  });
+
   it("leaves the document it was given as it is, and its result open to edits", () => {
     const document = olderNet();
     const before = JSON.stringify(document);
@@ -399,4 +461,146 @@ describe("normalizeEntityNames", () => {
     expect(again.sdcpn).toBe(sdcpn);
     expect(again.nameChanges).toBeNull();
   });
+});
+
+/**
+ * Nets of a megabyte or less that hold thousands of names. Settling the
+ * names of a net reads it a fixed number of times, so each of these is done
+ * well within the time a test has. A step that goes through one list once
+ * for every entry of another takes many seconds on them, and the test fails
+ * on its time limit.
+ */
+describe("normalizeEntityNames on a net of thousands of names", () => {
+  const timeLimit = 5_000;
+  const each = <Item>(count: number, item: (index: number) => Item): Item[] =>
+    Array.from({ length: count }, (_, index) => item(index));
+
+  it(
+    "numbers the places that share one name",
+    () => {
+      const { sdcpn } = normalizeEntityNames(
+        net({
+          places: each(20_000, (index) => place(`place-${index}`, "Queue")),
+        }),
+      );
+
+      expect(sdcpn.places.at(-1)!.name).toBe("Queue20000");
+    },
+    timeLimit,
+  );
+
+  it(
+    "follows renamed places into the transitions that reach them",
+    () => {
+      const count = 12_000;
+      const { sdcpn } = normalizeEntityNames(
+        net({
+          places: [
+            // Two places that share a name: each transition then reads the
+            // places through a view of its own.
+            place("place-shared-1", "shared name"),
+            place("place-shared-2", "shared name"),
+            ...each(count, (index) =>
+              place(`place-${index}`, `legacy place ${index}`),
+            ),
+          ],
+          transitions: each(count, (index) =>
+            transition(`transition-${index}`, `Transition${index}`, {
+              inputArcs: [
+                { placeId: `place-${index}`, weight: 1, type: "standard" },
+                { placeId: "place-shared-2", weight: 1, type: "standard" },
+              ],
+              lambdaCode: `return input["legacy place ${index}"].count > input["shared name"].count;`,
+            }),
+          ),
+        }),
+      );
+
+      expect(sdcpn.transitions.at(-1)!.lambdaCode).toBe(
+        `return input.LegacyPlace${count - 1}.count > input.SharedName2.count;`,
+      );
+    },
+    timeLimit,
+  );
+
+  it(
+    "reads the code of each metric once, however many parameters shared a name",
+    () => {
+      const count = 2_000;
+      const { nameChanges } = normalizeEntityNames(
+        net({
+          parameters: each(count * 2, (index) => ({
+            id: `parameter-${index}`,
+            name: `rate_${Math.floor(index / 2)}_x`,
+            type: "real",
+            defaultValue: "1",
+          })),
+          metrics: each(count, (index) => ({
+            id: `metric-${index}`,
+            name: `Metric${index}`,
+            code: `return parameters.rate_${index}_x;`,
+          })),
+        }),
+      );
+
+      expect(nameChanges!.unrewritten.map(({ names }) => names).at(-1)).toEqual(
+        [
+          {
+            from: `rate_${count - 1}_x`,
+            to: [`rate_${count - 1}_x_2`],
+          },
+        ],
+      );
+      expect(nameChanges!.unrewritten).toHaveLength(count);
+    },
+    timeLimit,
+  );
+
+  it(
+    "follows the ports of instances into the transitions that reach them",
+    () => {
+      const count = 2_500;
+      const { sdcpn } = normalizeEntityNames(
+        net({
+          components: [
+            component("component-stage", "Stage", {
+              places: each(count, (index) =>
+                place(`port-${index}`, `legacy port ${index}`, {
+                  isPort: true,
+                }),
+              ),
+            }),
+          ],
+          componentInstances: each(count, (index) => ({
+            id: `instance-${index}`,
+            name: `legacy instance ${index}`,
+            component: { id: "component-stage" },
+            parameterValues: {},
+            x: 0,
+            y: 0,
+          })),
+          transitions: each(count, (index) =>
+            transition(`transition-${index}`, `Transition${index}`, {
+              outputArcs: [
+                {
+                  endpoint: {
+                    kind: "componentPort",
+                    componentInstanceId: `instance-${index}`,
+                    portPlaceId: `port-${index}`,
+                  },
+                  weight: 1,
+                },
+              ],
+              transitionKernelCode: `return { "legacy instance ${index}::legacy port ${index}": [{}] };`,
+            }),
+          ),
+        }),
+      );
+
+      expect(sdcpn.transitions.at(-1)!.transitionKernelCode).toBe(
+        `return { "LegacyInstance${count - 1}::LegacyPort${count - 1}": [{}] };`,
+      );
+    },
+    timeLimit,
+  );
 });

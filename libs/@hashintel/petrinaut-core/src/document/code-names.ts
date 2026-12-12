@@ -15,17 +15,18 @@
  */
 import { Immer } from "immer";
 
-import { getArcEndpoint, getArcEndpointKey } from "./arc-endpoints";
+import { getArcEndpoint } from "./arc-endpoints";
 import {
   canReadCode,
-  renameMaps,
   rewriteCodeReferences,
   type CodeRenames,
+  type NameLookup,
 } from "./rewrite-code-references";
 
 import type {
   AdHocPlaceState,
   AdHocScenarioState,
+  ArcEndpoint,
   Color,
   Component,
   ComponentInstance,
@@ -85,24 +86,33 @@ export type UnrewrittenCode = {
   /** The entity that carries the code. */
   itemId: ID;
   part: CodePart;
-  /**
-   * Why the code was left. It cannot be read to its end, or tokens of
-   * several types reach it and a name is not the same attribute in each, or
-   * a name it reads was the name of more than one entity.
-   */
-  cause: "unreadable" | "ambiguous attribute" | "shared name";
   /** The cause as a sentence. */
   reason: string;
   /**
-   * Whether every name listed still names something the code reaches. True
-   * only for a shared name that one of the entities kept: the code then
-   * runs as written and reads that entity, so no check of the net reports
-   * it.
+   * The names the code holds that changed, each with the names that took
+   * its place: one for a renamed entity, and one per entity for a name that
+   * more than one entity had.
    */
-  resolves: boolean;
-  /** The names the code holds that changed, with the name each has now. */
-  names: { from: string; to: string }[];
-};
+  names: { from: string; to: readonly string[] }[];
+} & (
+  | {
+      /**
+       * The code cannot be read to its end, or tokens of several types reach
+       * it and a name is not the same attribute in each.
+       */
+      cause: "unreadable" | "ambiguous attribute";
+    }
+  | {
+      /** A name the code reads was the name of more than one entity. */
+      cause: "shared name";
+      /**
+       * Whether every name listed still names something the code reaches,
+       * because one of the entities kept it. The code then runs as written
+       * and reads that entity, so no check of the net reports it.
+       */
+      resolves: boolean;
+    }
+);
 
 /** What a change of names did to the code of a document. */
 export type NameChangeEffects = {
@@ -240,32 +250,49 @@ const renamesOf = (
 
 /** What became of a former name that more than one entity had. */
 type SharedName = {
-  /** The names that took its place. */
+  /** The names that took its place, each once. */
   taken: readonly string[];
   /** Whether one of the entities has the name still. */
   kept: boolean;
 };
 
+/** A shared name while the entities that had it are still being read. */
+type NotedSharedName = { taken: Set<string>; kept: boolean };
+
 /** Notes in `shared` that an entity that had the shared name `was` has `now`. */
 const noteSharedName = (
-  shared: Map<string, SharedName>,
+  shared: Map<string, NotedSharedName>,
   was: string,
   now: string,
 ): void => {
-  const { taken, kept } = shared.get(was) ?? { taken: [], kept: false };
-  shared.set(
-    was,
-    now === was
-      ? { taken, kept: true }
-      : { taken: taken.includes(now) ? taken : [...taken, now], kept },
-  );
+  let noted = shared.get(was);
+  if (noted === undefined) {
+    noted = { taken: new Set(), kept: false };
+    shared.set(was, noted);
+  }
+  if (now === was) {
+    noted.kept = true;
+  } else {
+    noted.taken.add(now);
+  }
 };
 
-/** `shared` without the names every entity kept, which leave code as it was. */
+/**
+ * `shared` without the names every entity kept, which leave code as it was.
+ * The names that took the place of each are listed here once, and every
+ * piece of code that reads the name is given that one list.
+ */
 const changedSharedNames = (
-  shared: ReadonlyMap<string, SharedName>,
-): Map<string, SharedName> =>
-  new Map([...shared].filter(([, { taken }]) => taken.length > 0));
+  shared: ReadonlyMap<string, NotedSharedName>,
+): Map<string, SharedName> => {
+  const changed = new Map<string, SharedName>();
+  for (const [name, { taken, kept }] of shared) {
+    if (taken.size > 0) {
+      changed.set(name, { taken: [...taken], kept });
+    }
+  }
+  return changed;
+};
 
 /**
  * The former names of `entities` that more than one entity had and one of
@@ -276,7 +303,7 @@ const sharedNamesOf = (
   before: NamesById | undefined,
   entities: readonly Named[] | undefined,
 ): Map<string, SharedName> => {
-  const shared = new Map<string, SharedName>();
+  const shared = new Map<string, NotedSharedName>();
   for (const { was, now, followed } of namesThenAndNow(
     before,
     entities,
@@ -304,36 +331,104 @@ type SharedNames = {
 };
 
 /**
- * The names of `shared` that `reads` finds, each once per name that took its
- * place, and whether each of them is a name an entity kept.
+ * The attribute renames a piece of code may apply, the names it is unsure
+ * of, and the names two attributes shared.
  */
-const sharedNamesFound = (
-  shared: SharedNames,
-  reads: (kind: keyof CodeRenames, name: string) => boolean,
-): { names: { from: string; to: string }[]; kept: boolean } => {
-  const found = codeNameKinds.flatMap((kind) =>
-    [...(shared[kind] ?? [])].filter(([name]) => reads(kind, name)),
-  );
-  return {
-    names: found.flatMap(([name, { taken }]) =>
-      taken.map((to) => ({ from: name, to })),
-    ),
-    kept: found.every(([, { kept }]) => kept),
-  };
+type AttributeRenames = {
+  renames: ReadonlyMap<string, string>;
+  unsure: ReadonlyMap<string, string>;
+  shared: ReadonlyMap<string, SharedName>;
 };
 
-/** Whether `code` reads the net by `name`, as a rename of that kind would find it. */
-const readsName = (
+/** A shared former name found in a piece of code, with what became of it. */
+type FoundSharedName = readonly [name: string, SharedName];
+
+/** A shared name as a piece of code left as it is lists it. */
+const asListedName = ([
+  from,
+  { taken },
+]: FoundSharedName): UnrewrittenCode["names"][number] => ({ from, to: taken });
+
+/**
+ * The texts in `code` that can be a name: each word, and what follows each
+ * quote up to the next of its kind or the end of the line. A name is looked
+ * for among these where the code is not read token by token, so the search
+ * is a pass over the code, however many names there are to find.
+ */
+const possibleNamesIn = (code: string): Set<string> =>
+  new Set([
+    ...Array.from(
+      code.matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/gu),
+      ([word]) => word,
+    ),
+    ...Array.from(
+      code.matchAll(/(["'`])(?=(.*?)(?:\1|$))/gmu),
+      ([, , quoted]) => quoted ?? "",
+    ),
+  ]);
+
+/** The names of `shared` among `possible`, whether code reads the net by them or not. */
+const sharedNamesIn = (
+  possible: ReadonlySet<string>,
+  shared: SharedNames,
+): FoundSharedName[] => {
+  const found: FoundSharedName[] = [];
+  for (const kind of codeNameKinds) {
+    const names = shared[kind];
+    if (names === undefined || names.size === 0) {
+      continue;
+    }
+    for (const name of possible) {
+      const noted = names.get(name);
+      if (noted !== undefined) {
+        found.push([name, noted]);
+      }
+    }
+  }
+  return found;
+};
+
+/**
+ * The names of `shared` that `code` reads the net by, each where a rename of
+ * its kind would find it. The code is read once for all of them, however
+ * many there are.
+ *
+ * `renames` says which kinds of name the code can read at all. A kind it
+ * has is looked up here too, so `parameters.rate` reads a parameter and is
+ * not taken for a token attribute of that name.
+ */
+const sharedNamesRead = (
   code: string,
-  kind: keyof CodeRenames,
-  name: string,
+  renames: CodeRenames,
+  shared: SharedNames,
   jsx: boolean,
-): boolean =>
-  rewriteCodeReferences(
-    code,
-    { [kind]: new Map([[name, `${name}_`]]) },
-    { jsx },
-  ).count > 0;
+): FoundSharedName[] => {
+  /** The names the code asked for, kind after kind. */
+  const found: Map<string, SharedName>[] = [];
+  const asked: CodeRenames = {};
+  for (const kind of codeNameKinds) {
+    const names = shared[kind];
+    if (names === undefined && renames[kind] === undefined) {
+      continue;
+    }
+    const read = new Map<string, SharedName>();
+    found.push(read);
+    asked[kind] = {
+      size: names?.size ?? 0,
+      get: (name) => {
+        const noted = names?.get(name);
+        if (noted === undefined) {
+          return undefined;
+        }
+        read.set(name, noted);
+        // Any other name would do: the code asked for this one.
+        return `${name}_`;
+      },
+    };
+  }
+  rewriteCodeReferences(code, asked, { jsx });
+  return found.flatMap((read) => [...read]);
+};
 
 const hasRenames = (
   before: NamesById | undefined,
@@ -366,20 +461,45 @@ const readsAttribute = (code: string, name: string): boolean => {
   ).test(code);
 };
 
-/** The names of `renames` that `code` holds, with the name each has now. */
+/**
+ * `renames` with `added` over it. Neither is copied, so a lookup made for
+ * each transition of a net costs what it adds and no more.
+ */
+const withRenames = (
+  renames: ReadonlyMap<string, string>,
+  added: ReadonlyMap<string, string>,
+): NameLookup => {
+  if (added.size === 0) {
+    return renames;
+  }
+  let size = renames.size;
+  for (const name of added.keys()) {
+    if (!renames.has(name)) {
+      size += 1;
+    }
+  }
+  return { size, get: (name) => added.get(name) ?? renames.get(name) };
+};
+
+/** The names of `renames` among `possible`, with the name each has now. */
 const namesIn = (
-  code: string,
+  possible: ReadonlySet<string>,
   renames: CodeRenames,
-): { from: string; to: string }[] => {
+): UnrewrittenCode["names"] => {
   const found = new Map<string, string>();
-  for (const map of renameMaps(renames)) {
-    for (const [former, renamed] of map) {
-      if (code.includes(former)) {
-        found.set(former, renamed);
+  for (const kind of codeNameKinds) {
+    const lookup = renames[kind];
+    if (lookup === undefined || lookup.size === 0) {
+      continue;
+    }
+    for (const name of possible) {
+      const renamed = lookup.get(name);
+      if (renamed !== undefined) {
+        found.set(name, renamed);
       }
     }
   }
-  return [...found].map(([from, to]) => ({ from, to }));
+  return [...found].map(([from, to]) => ({ from, to: [to] }));
 };
 
 /**
@@ -472,6 +592,20 @@ export const followNameChanges = (
       ? componentsById.get(instance.component.id)
       : undefined;
 
+  /** The renames of the attributes of each token type, worked out once. */
+  const renamesByType = new Map<ID, ReadonlyMap<string, string>>();
+  const renamesOfType = (type: Color): ReadonlyMap<string, string> => {
+    let renames = renamesByType.get(type.id);
+    if (renames === undefined) {
+      renames = renamesOf(before.attributes.get(type.id), type.elements);
+      renamesByType.set(type.id, renames);
+    }
+    return renames;
+  };
+
+  /** What `attributeRenames` found for token types, by their ids in order. */
+  const attributeRenamesByTypes = new Map<string, AttributeRenames>();
+
   /**
    * The attribute renames code may apply, given the token types whose
    * tokens reach it. A name is left out, and listed as unsure, where one of
@@ -480,20 +614,18 @@ export const followNameChanges = (
    * has the names two attributes of one of the types had, kept where each
    * of those types has an attribute of the name still.
    */
-  const attributeRenames = (
-    types: Iterable<Color>,
-  ): {
-    renames: Map<string, string>;
-    unsure: Map<string, string>;
-    shared: Map<string, SharedName>;
-  } => {
+  const attributeRenames = (types: Iterable<Color>): AttributeRenames => {
     const met = [...new Set(types)];
+    // Many pieces of code are reached by tokens of the same types, and the
+    // answer for those types is worked out once.
+    const key = JSON.stringify(met.map(({ id }) => id));
+    const known = attributeRenamesByTypes.get(key);
+    if (known !== undefined) {
+      return known;
+    }
     const renames = new Map<string, string>();
     for (const type of met) {
-      for (const [was, now] of renamesOf(
-        before.attributes.get(type.id),
-        type.elements,
-      )) {
+      for (const [was, now] of renamesOfType(type)) {
         if (!renames.has(was)) {
           renames.set(was, now);
         }
@@ -529,7 +661,9 @@ export const followNameChanges = (
         }
       }
     }
-    return { renames, unsure, shared };
+    const found = { renames, unsure, shared };
+    attributeRenamesByTypes.set(key, found);
+    return found;
   };
 
   const typeOfPlace = (place: Place | undefined): Color | undefined =>
@@ -551,16 +685,18 @@ export const followNameChanges = (
     }: { unsure?: ReadonlyMap<string, string>; shared?: SharedNames } = {},
   ): string => {
     const jsx = part === "visualizer";
-    for (const [name, now] of unsure ?? []) {
-      if (readsAttribute(code, name)) {
-        effects.unrewritten.push({
-          itemId,
-          part,
-          cause: "ambiguous attribute",
-          reason: ambiguous(name),
-          resolves: false,
-          names: [{ from: name, to: now }],
-        });
+    if (unsure !== undefined && unsure.size > 0) {
+      for (const name of possibleNamesIn(code)) {
+        const now = unsure.get(name);
+        if (now !== undefined && readsAttribute(code, name)) {
+          effects.unrewritten.push({
+            itemId,
+            part,
+            cause: "ambiguous attribute",
+            reason: ambiguous(name),
+            names: [{ from: name, to: [now] }],
+          });
+        }
       }
     }
     const rewritten = rewriteCodeReferences(code, renames, { jsx });
@@ -570,9 +706,10 @@ export const followNameChanges = (
     // With no rename to carry the code was not read, and a shared name is
     // looked for in it all the same.
     if (!rewritten.read || (mayReadShared && !canReadCode(code, { jsx }))) {
+      const possible = possibleNamesIn(code);
       const names = [
-        ...namesIn(code, renames),
-        ...sharedNamesFound(shared, (_kind, name) => code.includes(name)).names,
+        ...namesIn(possible, renames),
+        ...sharedNamesIn(possible, shared).map(asListedName),
       ];
       // Code that holds none of the names loses nothing by staying as it is.
       if (names.length > 0) {
@@ -581,25 +718,22 @@ export const followNameChanges = (
           part,
           cause: "unreadable",
           reason: unreadable,
-          resolves: false,
           names,
         });
       }
       return code;
     }
-    const sharedRead = sharedNamesFound(shared, (kind, name) =>
-      readsName(code, kind, name, jsx),
-    );
-    if (sharedRead.names.length > 0) {
+    const sharedRead = mayReadShared
+      ? sharedNamesRead(code, renames, shared, jsx)
+      : [];
+    if (sharedRead.length > 0) {
       effects.unrewritten.push({
         itemId,
         part,
         cause: "shared name",
-        reason: sharedName([
-          ...new Set(sharedRead.names.map(({ from }) => from)),
-        ]),
-        resolves: sharedRead.kept,
-        names: sharedRead.names,
+        reason: sharedName([...new Set(sharedRead.map(([name]) => name))]),
+        resolves: sharedRead.every(([, { kept }]) => kept),
+        names: sharedRead.map(asListedName),
       });
     }
     if (rewritten.count > 0) {
@@ -609,70 +743,86 @@ export const followNameChanges = (
   };
 
   /**
+   * The places of each component by id, with the name each had and has. A
+   * component is read once, however many arcs reach its instances.
+   */
+  const placesByComponent = new Map<
+    ID,
+    {
+      byId: ReadonlyMap<ID, Place>;
+      names: ReturnType<typeof namesThenAndNow>;
+    }
+  >();
+  const placesOf = (component: Component) => {
+    let places = placesByComponent.get(component.id);
+    if (places === undefined) {
+      places = {
+        byId: new Map(component.places.map((place) => [place.id, place])),
+        names: namesThenAndNow(
+          before.nets.get(component.id)?.places,
+          component.places,
+        ),
+      };
+      placesByComponent.set(component.id, places);
+    }
+    return places;
+  };
+
+  /**
    * What the code of a net reads by a name, with the name each has now.
-   * `shared` has the former names it reads that more than one entity had,
-   * and `sharedPorts` the ports that had one, by the endpoint of an arc.
+   * `shared` has the former names it reads that more than one entity had.
+   *
+   * `portNames` gives the name a port of an instance had and has, written
+   * `<instance>::<port>`. Only the code of a transition whose arc reaches
+   * the port reads that name, so it is worked out for an arc, and not for
+   * every place of every instance. `shared` says the instance or the port
+   * had a name another had too, and `followed` that neither of the two
+   * names that changed was such a name.
    */
   const renamesOfNet = (netId: ID | null, net: Net) => {
     const former = before.nets.get(netId);
-    const places = renamesOf(former?.places, net.places);
-    const sharedPortNames = new Map<string, SharedName>();
-    const sharedPorts = new Map<string, { was: string; now: string }>();
+    const instancesById = new Map(
+      (net.componentInstances ?? []).map((instance) => [instance.id, instance]),
+    );
     const instances = namesThenAndNow(
       former?.componentInstances,
       net.componentInstances,
     );
-    for (const instance of net.componentInstances ?? []) {
-      const component = componentOf(instance);
-      const instanceNames = instances.get(instance.id);
-      if (component === undefined || instanceNames === undefined) {
-        continue;
+    const portNames = (
+      endpoint: Extract<ArcEndpoint, { kind: "componentPort" }>,
+    ):
+      | { was: string; now: string; followed: boolean; shared: boolean }
+      | undefined => {
+      const instance = instancesById.get(endpoint.componentInstanceId);
+      const component = instance && componentOf(instance);
+      const instanceNames = instances.get(endpoint.componentInstanceId);
+      const port =
+        component && placesOf(component).names.get(endpoint.portPlaceId);
+      if (instanceNames === undefined || port === undefined) {
+        return undefined;
       }
-      const ports = namesThenAndNow(
-        before.nets.get(component.id)?.places,
-        component.places,
-      );
-      for (const [portPlaceId, port] of ports) {
-        const was = `${instanceNames.was}${scopeSeparator}${port.was}`;
-        const now = `${instanceNames.now}${scopeSeparator}${port.now}`;
-        const followed =
+      return {
+        was: `${instanceNames.was}${scopeSeparator}${port.was}`,
+        now: `${instanceNames.now}${scopeSeparator}${port.now}`,
+        followed:
           (instanceNames.followed || instanceNames.was === instanceNames.now) &&
-          (port.followed || port.was === port.now);
-        if (was !== now && followed) {
-          places.set(was, now);
-        } else if (!instanceNames.followed || !port.followed) {
-          // The port had a name another port had too, and may have it still.
-          noteSharedName(sharedPortNames, was, now);
-          sharedPorts.set(
-            getArcEndpointKey({
-              kind: "componentPort",
-              componentInstanceId: instance.id,
-              portPlaceId,
-            }),
-            { was, now },
-          );
-        }
-      }
-    }
+          (port.followed || port.was === port.now),
+        shared: !instanceNames.followed || !port.followed,
+      };
+    };
     return {
-      places,
+      places: renamesOf(former?.places, net.places),
       parameters: renamesOf(former?.parameters, net.parameters),
       shared: {
-        places: new Map([
-          ...sharedNamesOf(former?.places, net.places),
-          ...changedSharedNames(sharedPortNames),
-        ]),
+        places: sharedNamesOf(former?.places, net.places),
         parameters: sharedNamesOf(former?.parameters, net.parameters),
       },
-      sharedPorts,
+      portNames,
     };
   };
 
   for (const [netId, net] of nets) {
-    const { places, parameters, shared, sharedPorts } = renamesOfNet(
-      netId,
-      net,
-    );
+    const { places, parameters, shared, portNames } = renamesOfNet(netId, net);
     const placesById = new Map(net.places.map((place) => [place.id, place]));
     const instancesById = new Map(
       (net.componentInstances ?? []).map((instance) => [instance.id, instance]),
@@ -687,7 +837,7 @@ export const followNameChanges = (
       const instance = instancesById.get(endpoint.componentInstanceId);
       const component = instance && componentOf(instance);
       return typeOfPlace(
-        component?.places.find(({ id }) => id === endpoint.portPlaceId),
+        component && placesOf(component).byId.get(endpoint.portPlaceId),
       );
     };
 
@@ -706,41 +856,46 @@ export const followNameChanges = (
     }
 
     /**
-     * What the code of a transition reads its places by. A former name that
-     * two places of the net shared is followed here where the arcs of the
-     * transition reach one of the two alone: its code can mean no other.
-     * `shared` has the names its arcs leave open: one that several of the
-     * places it reaches had, and one of a port whose name was not followed.
-     * Such a name is kept where the transition reaches the one that has it
-     * still.
+     * What the code of a transition reads its places by: the places of the
+     * net, and each port its arcs reach as `<instance>::<port>`. A former
+     * name that two places of the net shared is followed here where the
+     * arcs of the transition reach one of the two alone: its code can mean
+     * no other. `shared` has the names its arcs leave open: one that
+     * several of the places it reaches had, and one of a port whose name
+     * was not followed. Such a name is kept where the transition reaches
+     * the one that has it still.
      */
     const placesReadBy = (
       transition: Transition,
     ): {
-      renames: ReadonlyMap<string, string>;
+      renames: NameLookup;
       shared: ReadonlyMap<string, SharedName>;
     } => {
-      const open = new Map<string, SharedName>();
+      const open = new Map<string, NotedSharedName>();
+      const settled = new Map<string, string>();
       const reachedByFormerName = new Map<string, Set<ID>>();
-      if (sharedFormerNames.size > 0 || sharedPorts.size > 0) {
-        for (const arc of [...transition.inputArcs, ...transition.outputArcs]) {
-          const endpoint = getArcEndpoint(arc);
-          if (endpoint.kind !== "place") {
-            const port = sharedPorts.get(getArcEndpointKey(endpoint));
-            if (port !== undefined) {
-              noteSharedName(open, port.was, port.now);
-            }
+      for (const arc of [...transition.inputArcs, ...transition.outputArcs]) {
+        const endpoint = getArcEndpoint(arc);
+        if (endpoint.kind !== "place") {
+          const port = portNames(endpoint);
+          if (port === undefined) {
             continue;
           }
-          const names = sharedFormerNames.get(endpoint.placeId);
-          if (names !== undefined) {
-            const reached = reachedByFormerName.get(names.was) ?? new Set<ID>();
-            reached.add(endpoint.placeId);
-            reachedByFormerName.set(names.was, reached);
+          if (port.was !== port.now && port.followed) {
+            settled.set(port.was, port.now);
+          } else if (port.shared) {
+            // The port had a name another port had too, and may have it still.
+            noteSharedName(open, port.was, port.now);
           }
+          continue;
+        }
+        const names = sharedFormerNames.get(endpoint.placeId);
+        if (names !== undefined) {
+          const reached = reachedByFormerName.get(names.was) ?? new Set<ID>();
+          reached.add(endpoint.placeId);
+          reachedByFormerName.set(names.was, reached);
         }
       }
-      const settled = new Map(places);
       for (const [was, reached] of reachedByFormerName) {
         for (const id of reached) {
           const now = sharedFormerNames.get(id)?.now;
@@ -754,7 +909,10 @@ export const followNameChanges = (
           }
         }
       }
-      return { renames: settled, shared: changedSharedNames(open) };
+      return {
+        renames: withRenames(places, settled),
+        shared: changedSharedNames(open),
+      };
     };
 
     for (const place of net.places) {
@@ -966,10 +1124,7 @@ export const followNameChanges = (
         if (type === undefined || placeState.kind !== "coloured") {
           continue;
         }
-        const attributes = renamesOf(
-          before.attributes.get(type.id),
-          type.elements,
-        );
+        const attributes = renamesOfType(type);
         rekeyColumns(placeState, "sharedColumns", attributes);
         rekeyColumns(placeState, "retainedSharedColumns", attributes);
       }
