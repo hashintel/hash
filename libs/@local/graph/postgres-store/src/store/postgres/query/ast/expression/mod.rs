@@ -33,6 +33,7 @@ pub use self::{
     window::WindowDefinition,
 };
 
+/// Equality comparison operator (`=` or `!=`).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum EqualityOperator {
     Equal,
@@ -59,10 +60,12 @@ impl Transpile for Collation {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExpressionKind {
     ColumnReference(ColumnReference<'static>),
-    /// A parameter are transpiled as a placeholder, e.g. `$1`, in order to prevent SQL injection.
+    /// Bound query parameter transpiled as a placeholder (such as `$1`).
     Parameter(ParameterIndex),
-    /// [`Constant`]s are directly transpiled into the SQL query. Caution has to be taken to
-    /// prevent SQL injection and no user input should ever be used as a [`Constant`].
+    /// Literal value transpiled directly into SQL.
+    ///
+    /// Never construct a [`Constant`] from untrusted user input. Bind parameters instead to prevent
+    /// SQL injection.
     Constant(Constant),
     Function(Function),
     Window(Box<Expression>, WindowDefinition),
@@ -115,8 +118,8 @@ pub enum ExpressionKind {
     Select(Box<SelectStatement>),
     /// Subquery existence test.
     ///
-    /// Transpiles to `EXISTS (SELECT ...)`, which is true when the subquery delivers at least
-    /// one row. Negate with [`not`](Expression::not) for `NOT(EXISTS (...))`.
+    /// Transpiles to `EXISTS (SELECT ...)`, which is true when the subquery delivers at least one
+    /// row. Negate with [`Expression::not`] for `NOT(EXISTS (...))`.
     Exists(Box<SelectStatement>),
     /// Conditional expression.
     ///
@@ -146,21 +149,20 @@ pub enum ExpressionKind {
 /// A compiled expression in Postgres.
 ///
 /// This type unifies both value expressions and boolean conditions. In SQL, conditions are
-/// boolean-valued expressions — there is no fundamental distinction between a "condition" and
-/// an "expression". This allows natural composition, e.g. negating any boolean expression.
+/// boolean-valued expressions: there is no fundamental distinction between a "condition" and an
+/// "expression", which allows natural composition such as negating any boolean expression.
 ///
-/// Every expression carries its type and its nullability in [`info`](Self::info). The
-/// constructors derive both from the info of the operands. Nothing compares the info with
-/// [`kind`](Self::kind) afterwards, and an info that claims more than holds can produce wrong SQL.
-/// Code that changes an expression in place assigns the info of that expression and of every
-/// expression that contains it, by hand or through [`recompute_info`](Self::recompute_info).
+/// Every expression tracks its static type and nullability in [`Self::info`], derived from its
+/// operands at construction. Downstream passes trust [`Self::info`] without re-checking
+/// [`Self::kind`], and stale or overly narrow info can produce wrong SQL. Any in-place mutation
+/// must update [`Self::info`] on the modified node and its ancestors, either directly or via
+/// [`Self::recompute_info`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expression {
     pub kind: ExpressionKind,
     pub info: ExpressionInfo,
 }
 
-/// Convenience constructors for condition variants to avoid `Box::new()` boilerplate.
 const fn is_bool(r#type: &ExpressionType) -> bool {
     matches!(r#type, ExpressionType::Bool)
 }
@@ -188,37 +190,49 @@ impl Expression {
     #[track_caller]
     fn debug_assert_type(&self, operator: &'static str, accepts: fn(&ExpressionType) -> bool) {
         debug_assert!(
-            matches!(self.info.r#type, ExpressionType::Unknown) || accepts(&self.info.r#type),
+            matches!(
+                self.info.r#type,
+                ExpressionType::Unknown | ExpressionType::Untyped
+            ) || accepts(&self.info.r#type),
             "`{operator}` does not take an operand of type {:?}",
             self.info.r#type
         );
     }
 
-    /// Builds an expression of `kind` and derives its info from the info of its operands.
+    /// Builds an expression of `kind` and derives its [`Self::info`] from its operands.
     ///
-    /// A column reference and a parameter say nothing about their type and get
-    /// [`ExpressionInfo::UNKNOWN`]. Use [`typed_column`](Self::typed_column) and
-    /// [`typed_parameter`](Self::typed_parameter) to state it.
+    /// Column references and parameters carry no operand types, defaulting to
+    /// [`ExpressionInfo::UNKNOWN`] and [`ExpressionInfo::UNTYPED`]. Use [`Self::typed_column`] or
+    /// [`Self::typed_parameter`] to supply their type and nullability.
     #[must_use]
     pub fn new(kind: ExpressionKind) -> Self {
-        let info = derive::derive(&kind).unwrap_or(ExpressionInfo::UNKNOWN);
+        let default_info = if matches!(kind, ExpressionKind::Parameter(_)) {
+            ExpressionInfo::UNTYPED
+        } else {
+            ExpressionInfo::UNKNOWN
+        };
+        let info = derive::derive(&kind).unwrap_or(default_info);
 
         Self { kind, info }
     }
 
-    /// Derives the info of this expression again from its kind and the info of its operands.
+    /// Recomputes [`Self::info`] from [`Self::kind`] and its operands' info.
     ///
-    /// The info of a column reference and of a parameter is stated where the expression is built,
-    /// and this method leaves it as it is.
+    /// Re-resolves [`BinaryExpression::operator`] first for binary expressions. Leaves column
+    /// references and parameters unchanged because their info is supplied at construction.
     pub fn recompute_info(&mut self) {
+        if let ExpressionKind::Binary(binary) = &mut self.kind {
+            binary.operator = binary
+                .op
+                .resolve(&binary.left.info.r#type, &binary.right.info.r#type);
+        }
+
         if let Some(info) = derive::derive(&self.kind) {
             self.info = info;
         }
     }
 
-    /// References the column `name` of the table that `correlation` names.
-    ///
-    /// Transpiles to `<correlation>.<name>`.
+    /// References column `name` on table `correlation` (`<correlation>.<name>`).
     #[must_use]
     pub fn column(
         correlation: TableReference<'static>,
@@ -230,11 +244,10 @@ impl Expression {
         })
     }
 
-    /// References `column` of the table that `correlation` names, with the type and the
-    /// nullability that the schema gives the column.
+    /// References `column` on `correlation` with its schema type and join-adjusted nullability.
     ///
-    /// `join_type` is the join through which the statement reads the table. A join that pads the
-    /// table's side with `NULL` makes each of its columns nullable.
+    /// `join_type` specifies how the query joins the table. An outer join that can pad this side
+    /// with `NULL` widens the column's nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn typed_column<C>(
         correlation: TableReference<'static>,
@@ -360,20 +373,20 @@ impl Expression {
 
     #[must_use]
     pub fn equal(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Equal,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Equal,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn not_equal(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::NotEqual,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::NotEqual,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
@@ -405,29 +418,29 @@ impl Expression {
 
     #[must_use]
     pub fn less(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Less,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Less,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn less_or_equal(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::LessOrEqual,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::LessOrEqual,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn greater(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Greater,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Greater,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     /// Creates an `expression OVER ( window_definition )` window function call.
@@ -438,72 +451,72 @@ impl Expression {
 
     #[must_use]
     pub fn greater_or_equal(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::GreaterOrEqual,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::GreaterOrEqual,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn r#in(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::In,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::In,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn regex_match(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::RegexMatch,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::RegexMatch,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn time_interval_contains_timestamp(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::TimeIntervalContainsTimestamp,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::TimeIntervalContainsTimestamp,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn overlap(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Overlap,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Overlap,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn array_contains(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::ArrayContains,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::ArrayContains,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     /// Hamming distance between two `bit` expressions of equal width.
     #[must_use]
     pub fn hamming_distance(lhs: Self, rhs: Self) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::HammingDistance,
-            left: Box::new(lhs),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::HammingDistance,
+            Box::new(lhs),
+            Box::new(rhs),
+        )))
     }
 
     /// Reduces a vector expression to one bit per dimension.
     ///
-    /// The argument is pinned to `vector`: `binary_quantize` is overloaded per vector type, so an
-    /// untyped parameter fails Postgres' overload resolution.
+    /// Casts the argument to `vector` because `binary_quantize` is overloaded per vector type and
+    /// rejects untyped parameters.
     #[must_use]
     pub fn binary_quantize(expression: Self) -> Self {
         Self::from(Function::BinaryQuantize(Box::new(
@@ -518,20 +531,20 @@ impl Expression {
         self.debug_assert_type("+", ExpressionType::is_numeric);
         rhs.debug_assert_type("+", ExpressionType::is_numeric);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Add,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Add,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
     pub fn subtract(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Subtract,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Subtract,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
@@ -540,11 +553,11 @@ impl Expression {
         self.debug_assert_type("*", ExpressionType::is_numeric);
         rhs.debug_assert_type("*", ExpressionType::is_numeric);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Multiply,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Multiply,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
@@ -553,11 +566,11 @@ impl Expression {
         self.debug_assert_type("/", ExpressionType::is_numeric);
         rhs.debug_assert_type("/", ExpressionType::is_numeric);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Divide,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Divide,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
@@ -566,11 +579,11 @@ impl Expression {
         self.debug_assert_type("%", ExpressionType::is_numeric);
         rhs.debug_assert_type("%", ExpressionType::is_numeric);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Modulo,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Modulo,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
@@ -579,11 +592,11 @@ impl Expression {
         self.debug_assert_type("&", is_bits);
         rhs.debug_assert_type("&", is_bits);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::BitwiseAnd,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::BitwiseAnd,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
@@ -592,33 +605,33 @@ impl Expression {
         self.debug_assert_type("|", is_bits);
         rhs.debug_assert_type("|", is_bits);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::BitwiseOr,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::BitwiseOr,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
     pub fn json_access(self, rhs: impl Into<Self>) -> Self {
         self.debug_assert_type("->", is_jsonb);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::JsonAccess,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::JsonAccess,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn json_access_as_text(self, rhs: impl Into<Self>) -> Self {
         self.debug_assert_type("->>", is_jsonb);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::JsonAccessAsText,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::JsonAccessAsText,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     /// Reads a field or an array element of a JSON value, keeping the `jsonb` type.
@@ -645,11 +658,11 @@ impl Expression {
     pub fn json_delete(self, rhs: impl Into<Self>) -> Self {
         self.debug_assert_type("-", is_jsonb);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::JsonDelete,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::JsonDelete,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
@@ -725,8 +738,9 @@ impl Expression {
         }
     }
 
-    /// Reports whether this expression is a SQL [`Constant::Null`] literal, ignoring outer
-    /// [`ExpressionKind::Grouped`] and [`ExpressionKind::Cast`] wrappers.
+    /// Reports whether this expression is a SQL [`Constant::Null`] literal.
+    ///
+    /// Looks through outer [`ExpressionKind::Grouped`] and [`ExpressionKind::Cast`] wrappers.
     #[must_use]
     pub const fn is_null_constant(&self) -> bool {
         let mut current = self;
@@ -755,7 +769,7 @@ impl Expression {
         matches!(
             (&current.kind, &current.info.r#type),
             (ExpressionKind::Constant(Constant::Null), _)
-                | (ExpressionKind::Parameter(_), ExpressionType::Unknown)
+                | (ExpressionKind::Parameter(_), ExpressionType::Untyped)
         )
     }
 
@@ -870,31 +884,13 @@ impl Expression {
     }
 }
 
-impl From<ColumnReference<'static>> for Expression {
-    fn from(value: ColumnReference<'static>) -> Self {
-        Self::new(ExpressionKind::ColumnReference(value))
-    }
-}
-
-impl From<Function> for Expression {
-    fn from(value: Function) -> Self {
-        Self::new(ExpressionKind::Function(value))
-    }
-}
-
-impl From<Constant> for Expression {
-    fn from(value: Constant) -> Self {
-        Self::new(ExpressionKind::Constant(value))
-    }
-}
-
 /// Expression-local closure traversal.
 ///
-/// [`visit`](Self::visit) and [`visit_mut`](Self::visit_mut) run in pre-order (visiting an
-/// expression before its children) and stop at [`ExpressionKind::Select`] and
-/// [`ExpressionKind::Exists`] subquery boundaries. A caller with no answer for tables inside a
-/// subquery matches on either variant and returns [`ControlFlow::Break`]. For traversal that
-/// crosses into subqueries and statement clauses, implement [`Visitor`] or [`VisitorMut`].
+/// [`Self::visit`] and [`Self::visit_mut`] run in pre-order (visiting an expression before its
+/// children) and stop at [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] subquery
+/// boundaries. A caller with no answer for tables inside a subquery matches on either variant and
+/// returns [`ControlFlow::Break`]. For traversal that crosses into subqueries and statement
+/// clauses, implement [`Visitor`] or [`VisitorMut`].
 impl Expression {
     /// Visits this expression and nested sub-expressions in pre-order, stopping at subqueries.
     pub fn visit<B>(&self, visitor: &mut impl FnMut(&Self) -> ControlFlow<B>) -> ControlFlow<B> {
@@ -970,6 +966,24 @@ impl Expression {
     }
 }
 
+impl From<ColumnReference<'static>> for Expression {
+    fn from(value: ColumnReference<'static>) -> Self {
+        Self::new(ExpressionKind::ColumnReference(value))
+    }
+}
+
+impl From<Function> for Expression {
+    fn from(value: Function) -> Self {
+        Self::new(ExpressionKind::Function(value))
+    }
+}
+
+impl From<Constant> for Expression {
+    fn from(value: Constant) -> Self {
+        Self::new(ExpressionKind::Constant(value))
+    }
+}
+
 impl Transpile for Expression {
     #[expect(
         clippy::too_many_lines,
@@ -977,7 +991,6 @@ impl Transpile for Expression {
     )]
     fn transpile(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         match &self.kind {
-            // --- Value expressions ---
             ExpressionKind::FieldAccess { expr, field } => {
                 fmt.write_char('(')?;
                 expr.transpile(fmt)?;
@@ -1091,6 +1104,7 @@ impl Transpile for Expression {
     }
 }
 
+/// [`Display`] adapter for any [`Transpile`] value.
 pub struct Transpiler<'t, T>(pub &'t T);
 impl<T> Display for Transpiler<'_, T>
 where

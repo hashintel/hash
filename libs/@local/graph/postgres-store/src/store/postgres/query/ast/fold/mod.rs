@@ -13,10 +13,11 @@
 //! [`ExpressionKind::Exists`] through [`Fold::fold_select_statement`], as the visitors do. For
 //! expression-local folding that stops at subquery boundaries, override `fold_select_statement` to
 //! return the statement unchanged. Whole-statement folds observe the SQL scoping rules listed in
-//! [`visit`](super::visit#subquery-descent-and-scoping).
+//! [`visit`].
 //!
 //! [`Visitor`]: super::Visitor
 //! [`VisitorMut`]: super::VisitorMut
+//! [`visit`]: super::visit#subquery-descent-and-scoping
 
 use core::ops::{ControlFlow, FromResidual, Try};
 
@@ -31,6 +32,7 @@ use crate::store::postgres::query::{
     },
 };
 
+/// Uninhabited type proving that an infallible [`Fold`] never short-circuits.
 pub impl(self) trait Absurd {
     fn absurd(self) -> !;
 }
@@ -1013,7 +1015,12 @@ where
 /// Folds the left and right operands of `binary` using `folder`.
 pub fn walk_binary_expression<F>(
     folder: &mut F,
-    BinaryExpression { op, left, right }: BinaryExpression,
+    BinaryExpression {
+        op,
+        left,
+        right,
+        operator,
+    }: BinaryExpression,
 ) -> F::Output<BinaryExpression>
 where
     F: Fold + ?Sized,
@@ -1021,7 +1028,12 @@ where
     let left = try_map_box(folder, left, Fold::fold_expression)?;
     let right = try_map_box(folder, right, Fold::fold_expression)?;
 
-    Try::from_output(BinaryExpression { op, left, right })
+    Try::from_output(BinaryExpression {
+        op,
+        left,
+        right,
+        operator,
+    })
 }
 
 /// Folds the operand of `unary` using `folder`.

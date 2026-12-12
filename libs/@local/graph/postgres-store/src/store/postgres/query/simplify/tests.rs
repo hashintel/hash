@@ -6,9 +6,9 @@ use super::{
     analysis::{is_deterministic, is_removable, is_total},
 };
 use crate::store::postgres::query::{
-    BinaryExpression, BinaryOperator, Collation, ColumnReference, CommonTableExpression, Constant,
-    Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _,
-    FromItem, Function, JoinType, OrderByClause, ParameterIndex, PostgresType, SamplePercentage,
+    BinaryOperator, Collation, ColumnReference, CommonTableExpression, Constant, Expression,
+    ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _, FromItem,
+    Function, JoinType, OrderByClause, ParameterIndex, PostgresType, SamplePercentage,
     SamplingMethod, SelectClause, SelectExpression, SelectStatement, SimpleSelect, SortBy,
     SortDirection, Statement, Table, TableSample, TextFormat, TextLiteral, Transpile as _,
     UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, WindowDefinition,
@@ -182,9 +182,10 @@ fn evaluate(expression: &Expression, environment: &Environment) -> RuntimeValue 
                 panic!("unsupported unary operator in 3VL evaluator: {op:?}")
             }
         },
-        ExpressionKind::Binary(BinaryExpression { op, left, right }) => {
-            let left_value = evaluate(left, environment);
-            let right_value = evaluate(right, environment);
+        ExpressionKind::Binary(binary) => {
+            let op = binary.op;
+            let left_value = evaluate(&binary.left, environment);
+            let right_value = evaluate(&binary.right, environment);
             if left_value == RuntimeValue::Null || right_value == RuntimeValue::Null {
                 return RuntimeValue::Null;
             }
@@ -1375,7 +1376,7 @@ fn coalesce_type_and_nullability() {
         "($1::uuid)",
     );
     assert_simplified_sql(
-        bare_parameter(1, ExpressionType::Unknown, ExpressionNullability::NonNull)
+        bare_parameter(1, ExpressionType::Untyped, ExpressionNullability::NonNull)
             .coalesce(Expression::from(text("fallback")).cast(PostgresType::Text)),
         "($1::text)",
     );

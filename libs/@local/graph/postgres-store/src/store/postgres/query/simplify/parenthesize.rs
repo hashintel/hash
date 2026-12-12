@@ -280,7 +280,12 @@ impl Parenthesizer {
     }
 
     fn parenthesize_binary(
-        BinaryExpression { op, left, right }: BinaryExpression,
+        BinaryExpression {
+            op,
+            left,
+            right,
+            operator,
+        }: BinaryExpression,
     ) -> BinaryExpression {
         let (left, right) = match op {
             BinaryOperator::In => (
@@ -336,10 +341,12 @@ impl Parenthesizer {
             ),
         };
 
+        // grouping an operand keeps its type, and with it the resolved operator.
         BinaryExpression {
             op,
             left: Box::new(left),
             right: Box::new(right),
+            operator,
         }
     }
 

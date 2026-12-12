@@ -1,4 +1,4 @@
-use crate::store::postgres::query::{Nullability, PostgresType};
+use crate::store::postgres::query::{CatalogType, Nullability, PostgresType, ScalarType};
 
 // branch free version lowers to vectorized SIMD comparisons here
 const fn is_uuid(bytes: &[u8]) -> bool {
@@ -26,19 +26,19 @@ const fn is_uuid(bytes: &[u8]) -> bool {
     ok
 }
 
-/// A format that a text value is known to have.
+/// Known canonical format of a `text` value.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum TextFormat {
-    /// A UUID the way Postgres prints one.
+    /// Canonical lowercase hyphenated UUID as formatted by Postgres.
     ///
-    /// The value has 32 lowercase hexadecimal digits in groups of 8, 4, 4, 4 and 12, separated by
-    /// hyphens. A `uuid` cast to `text` has this format, and a cast of such text to `uuid` cannot
-    /// fail.
+    /// Contains 32 lowercase hexadecimal digits in groups of 8, 4, 4, 4, and 12 separated by
+    /// hyphens. A `uuid` cast to `text` always has this format, and casting such text back to
+    /// `uuid` cannot fail.
     Uuid,
 }
 
 impl TextFormat {
-    /// Returns the format that `value` has.
+    /// Returns the matching [`TextFormat`] for `value`, or `None` if it has no known format.
     ///
     /// # Example
     ///
@@ -70,18 +70,22 @@ impl TextFormat {
     }
 }
 
-/// The type an [`Expression`] evaluates to.
+/// Static SQL type tracked for an [`Expression`].
 ///
-/// A [`PostgresType`] is what a cast or a column definition can spell.
-/// [`Unknown`](Self::Unknown), the format of [`Text`](Self::Text) and [`Row`](Self::Row) have no
-/// such spelling. Every other variant corresponds to the [`PostgresType`] variant of the same
-/// name.
+/// Extends [`PostgresType`] with types that cannot be written directly in a SQL cast or column
+/// definition: [`Self::Unknown`], [`Self::Untyped`], [`Self::Row`], and the optional [`TextFormat`]
+/// on [`Self::Text`]. Every other variant matches the [`PostgresType`] variant of the same name.
 ///
 /// [`Expression`]: super::Expression
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExpressionType {
-    /// A type that nobody stated and that the expression's operands do not determine.
+    /// Type could not be determined statically from the expression or its operands.
     Unknown,
+    /// Uncast `NULL` literal or uncast parameter (`$n`).
+    ///
+    /// Postgres infers a concrete type from the surrounding operator or clause. This differs from
+    /// [`Self::Unknown`], where the expression has a concrete SQL type that the AST does not track.
+    Untyped,
     Array(Box<Self>),
     Bool,
     Int4,
@@ -89,7 +93,7 @@ pub enum ExpressionType {
     Float8,
     Numeric,
     Text {
-        /// The format every value of the expression has, if one is known.
+        /// Canonical format guaranteed for every non-null value, if known.
         format: Option<TextFormat>,
     },
     Uuid,
@@ -106,7 +110,7 @@ pub enum ExpressionType {
     PrincipalType,
     PolicyEffect,
     Continuation,
-    /// An anonymous row with the types of its fields in order.
+    /// Anonymous composite row (`ROW(...)`) with field types in positional order.
     Row(Box<[Self]>),
 }
 
@@ -142,11 +146,10 @@ impl ExpressionType {
         matches!(self, Self::Int4 | Self::Int8 | Self::Float8 | Self::Numeric)
     }
 
-    /// Returns `true` for a type whose values contain other values: a row, a `continuation` or an
-    /// array.
+    /// Returns `true` for [`Self::Row`], [`Self::Continuation`], and [`Self::Array`].
     ///
-    /// A comparison of two such values that are not `NULL` can still evaluate to `NULL`, because
-    /// it compares the contained values.
+    /// Comparing two non-null values of these types can still yield `NULL` when their inner fields
+    /// or elements contain `NULL`.
     #[inline]
     #[must_use]
     pub const fn is_composite(&self) -> bool {
@@ -168,8 +171,7 @@ impl ExpressionType {
 
         match (self, other) {
             (Self::Text { format: _ }, Self::Text { format: _ }) => {
-                // `self == other` just proved that the formats are different, therefore we must
-                // unset it.
+                // `self == other` already ruled out matching formats; drop to unformatted `text`.
                 Self::Text { format: None }
             }
             // numeric types widen rightward in this order: int4 -> int8 -> numeric -> float8.
@@ -187,13 +189,13 @@ impl ExpressionType {
 
     /// Returns the corresponding [`PostgresType`], discarding any [`TextFormat`].
     ///
-    /// Returns `None` for [`Self::Unknown`], [`Self::Row`], and arrays whose element type has no
-    /// [`PostgresType`].
+    /// Returns `None` for [`Self::Unknown`], [`Self::Untyped`], [`Self::Row`], and arrays whose
+    /// element type has no [`PostgresType`].
     #[inline]
     #[must_use]
     pub fn to_postgres_type(&self) -> Option<PostgresType> {
         Some(match *self {
-            Self::Unknown | Self::Row(_) => return None,
+            Self::Unknown | Self::Untyped | Self::Row(_) => return None,
             Self::Array(ref element) => PostgresType::Array(Box::new(element.to_postgres_type()?)),
             Self::Bool => PostgresType::Bool,
             Self::Int4 => PostgresType::Int4,
@@ -214,6 +216,81 @@ impl ExpressionType {
             Self::PolicyEffect => PostgresType::PolicyEffect,
             Self::Continuation => PostgresType::Continuation,
         })
+    }
+
+    /// Returns the corresponding [`CatalogType`].
+    ///
+    /// Maps [`Self::Row`] to [`ScalarType::Record`] and discards any [`TextFormat`], vector
+    /// dimensions, and row field types. Returns `None` for [`Self::Unknown`], [`Self::Untyped`],
+    /// and arrays of either.
+    #[inline]
+    #[must_use]
+    pub fn to_catalog_type(&self) -> Option<CatalogType> {
+        let mut scalar = self;
+        let mut array = false;
+
+        // Postgres array types erase dimensionality: nested `Array` wrappers map to the array entry
+        // of the innermost element type.
+        while let Self::Array(element) = scalar {
+            scalar = element;
+            array = true;
+        }
+
+        let scalar = match *scalar {
+            Self::Unknown | Self::Untyped | Self::Array(_) => return None,
+            Self::Bool => ScalarType::Bool,
+            Self::Int4 => ScalarType::Int4,
+            Self::Int8 => ScalarType::Int8,
+            Self::Float8 => ScalarType::Float8,
+            Self::Numeric => ScalarType::Numeric,
+            Self::Text { .. } => ScalarType::Text,
+            Self::Uuid => ScalarType::Uuid,
+            Self::TimestampTz => ScalarType::TimestampTz,
+            Self::TstzRange => ScalarType::TstzRange,
+            Self::JsonB => ScalarType::JsonB,
+            Self::JsonPath => ScalarType::JsonPath,
+            Self::Vector { .. } => ScalarType::Vector,
+            Self::Bit => ScalarType::Bit,
+            Self::EntityEdgeKind => ScalarType::EntityEdgeKind,
+            Self::EdgeDirection => ScalarType::EdgeDirection,
+            Self::PrincipalType => ScalarType::PrincipalType,
+            Self::PolicyEffect => ScalarType::PolicyEffect,
+            Self::Continuation => ScalarType::Continuation,
+            Self::Row(_) => ScalarType::Record,
+        };
+
+        Some(CatalogType { scalar, array })
+    }
+}
+
+impl From<CatalogType> for ExpressionType {
+    #[inline]
+    fn from(CatalogType { scalar, array }: CatalogType) -> Self {
+        let scalar = match scalar {
+            ScalarType::Bool => Self::Bool,
+            ScalarType::Int4 => Self::Int4,
+            ScalarType::Int8 => Self::Int8,
+            ScalarType::Float8 => Self::Float8,
+            ScalarType::Numeric => Self::Numeric,
+            ScalarType::Text => Self::TEXT,
+            ScalarType::Uuid => Self::Uuid,
+            ScalarType::TimestampTz => Self::TimestampTz,
+            ScalarType::TstzRange => Self::TstzRange,
+            ScalarType::JsonB => Self::JsonB,
+            ScalarType::JsonPath => Self::JsonPath,
+            ScalarType::Vector => Self::Vector { dimensions: None },
+            ScalarType::Bit => Self::Bit,
+            ScalarType::EntityEdgeKind => Self::EntityEdgeKind,
+            ScalarType::EdgeDirection => Self::EdgeDirection,
+            ScalarType::PrincipalType => Self::PrincipalType,
+            ScalarType::PolicyEffect => Self::PolicyEffect,
+            ScalarType::Continuation => Self::Continuation,
+            // `ExpressionType` has no variant for `varbit` or `interval`, and `record` carries no
+            // field types.
+            ScalarType::VarBit | ScalarType::Interval | ScalarType::Record => return Self::Unknown,
+        };
+
+        if array { Self::array(scalar) } else { scalar }
     }
 }
 
@@ -244,14 +321,13 @@ impl From<&PostgresType> for ExpressionType {
     }
 }
 
-/// Whether an [`Expression`] evaluates to SQL `NULL`.
+/// Static nullability tracked for an [`Expression`].
 ///
-/// [`Nullability`] says whether a schema column can hold `NULL`. An expression can also be `NULL`
-/// for every row, which [`Null`](Self::Null) says. [`Nullable`](Self::Nullable) claims nothing
-/// and is the answer for an expression that nothing is known about.
+/// Extends column [`Nullability`] with [`Self::Null`] for expressions known to evaluate to `NULL`
+/// on every row. [`Self::Nullable`] is the conservative default when neither guarantee holds.
 ///
-/// The variants form a join-semilattice under [`join`](Self::join). [`Nullable`](Self::Nullable)
-/// is the top, and [`NonNull`](Self::NonNull) and [`Null`](Self::Null) are incomparable below it.
+/// The variants form a join-semilattice under [`Self::join`] with [`Self::Nullable`] at the top and
+/// [`Self::NonNull`] and [`Self::Null`] incomparable below it.
 ///
 /// [`Expression`]: super::Expression
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -265,7 +341,7 @@ pub enum ExpressionNullability {
 }
 
 impl ExpressionNullability {
-    /// Returns the nullability of an operation that is `NULL` exactly when an operand is.
+    /// Returns the nullability of a strict operation (`NULL` if either operand is `NULL`).
     #[inline]
     #[must_use]
     pub const fn propagate(self, other: Self) -> Self {
@@ -327,7 +403,7 @@ impl From<Nullability> for ExpressionNullability {
     }
 }
 
-/// The type and the nullability of an [`Expression`].
+/// Static type and nullability tracked for an [`Expression`].
 ///
 /// [`Expression`]: super::Expression
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -337,9 +413,14 @@ pub struct ExpressionInfo {
 }
 
 impl ExpressionInfo {
-    /// The info of an expression that nothing is known about.
+    /// Conservative default (`Unknown`, `Nullable`) when neither type nor nullability is known.
     pub const UNKNOWN: Self = Self {
         r#type: ExpressionType::Unknown,
+        nullability: ExpressionNullability::Nullable,
+    };
+    /// Default info (`Untyped`, `Nullable`) for an uncast parameter (`$n`).
+    pub const UNTYPED: Self = Self {
+        r#type: ExpressionType::Untyped,
         nullability: ExpressionNullability::Nullable,
     };
 

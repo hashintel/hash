@@ -679,7 +679,12 @@ where
 /// Walks the left and right operands of `binary` mutably using `visitor`.
 pub fn walk_binary_expression<V>(
     visitor: &mut V,
-    BinaryExpression { op: _, left, right }: &mut BinaryExpression,
+    BinaryExpression {
+        op: _,
+        left,
+        right,
+        operator: _,
+    }: &mut BinaryExpression,
 ) -> V::Result
 where
     V: VisitorMut + ?Sized,

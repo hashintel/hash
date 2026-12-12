@@ -253,7 +253,7 @@ fn ordering_disjoint_types() {
 
 #[test]
 fn equality_untyped_null() {
-    let null = || Expression::from(Constant::Null).add(Constant::U32(1));
+    let null = || parameter(1, ExpressionType::Untyped, ExpressionNullability::Null);
 
     let equal = equality(EqualityOperator::Equal, entity_uuid(), null());
     assert_eq!(equal.info.nullability, ExpressionNullability::Null);

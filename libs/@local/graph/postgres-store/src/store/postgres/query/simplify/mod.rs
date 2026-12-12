@@ -278,11 +278,11 @@ impl Simplifier {
     }
 
     fn binary(op: BinaryOperator, left: Expression, right: Expression) -> Expression {
-        Expression::new(ExpressionKind::Binary(BinaryExpression {
+        Expression::new(ExpressionKind::Binary(BinaryExpression::new(
             op,
-            left: Box::new(left),
-            right: Box::new(right),
-        }))
+            Box::new(left),
+            Box::new(right),
+        )))
     }
 
     /// Simplifies redundant and round-trip casts.
@@ -322,7 +322,7 @@ impl Simplifier {
             );
 
             // (x::uuid)::text => x
-            // Postgres formats uuids canonically, so only canonical uuid text round-trips.
+            // Postgres formats uuids canonically; only canonical uuid text round-trips.
             let is_text_through_uuid = matches!(
                 (&nested.info.r#type, through, &target),
                 (
@@ -453,7 +453,14 @@ impl Simplifier {
     /// x != TRUE    => NOT x       -- bool x
     /// x != FALSE   => x           -- bool x
     /// ```
-    fn simplify_binary(BinaryExpression { op, left, right }: BinaryExpression) -> Expression {
+    fn simplify_binary(
+        BinaryExpression {
+            op,
+            left,
+            right,
+            operator: _,
+        }: BinaryExpression,
+    ) -> Expression {
         let (left, right) = (left.into_ungrouped(), right.into_ungrouped());
 
         let Some(comparison) = Comparison::from_operator(op) else {
