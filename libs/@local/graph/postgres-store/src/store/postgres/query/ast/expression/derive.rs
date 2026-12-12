@@ -3,7 +3,7 @@ use super::{
     ExpressionNullability, ExpressionType, Function, PostgresType, TextFormat, UnaryExpression,
     UnaryOperator, VariadicExpression, VariadicOperator,
 };
-use crate::store::postgres::query::Operator;
+use crate::store::postgres::query::{Operator, SelectClause, SelectExpression, SelectStatement};
 
 // Postgres types an integer literal as the first of `int4`, `int8`, or `numeric` that fits.
 fn integer(value: i128) -> ExpressionType {
@@ -342,6 +342,28 @@ fn function(function: &Function) -> ExpressionInfo {
     }
 }
 
+fn scalar_subquery(statement: &SelectStatement) -> ExpressionInfo {
+    let SelectClause::Simple(select) = &statement.select_clause else {
+        return ExpressionInfo::UNKNOWN;
+    };
+
+    let [SelectExpression::Expression { expression, .. }] = &*select.selects else {
+        return ExpressionInfo::UNKNOWN;
+    };
+
+    // Postgres resolves an untyped output column to `text`.
+    // - https://www.postgresql.org/docs/current/typeconv-select.html
+    let r#type = if expression.info.r#type == ExpressionType::Untyped {
+        ExpressionType::TEXT
+    } else {
+        expression.info.r#type.clone()
+    };
+
+    // a subquery returning no rows yields `NULL`.
+    // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-SCALAR-SUBQUERIES
+    ExpressionInfo::new(r#type, missing(expression.info.nullability))
+}
+
 /// Derives [`ExpressionInfo`] for `kind` from its operands' info.
 ///
 /// Returns `None` for column references and parameters because their type and nullability come from
@@ -458,7 +480,7 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
 
             ExpressionInfo::new(r#type, missing(expr.info.nullability))
         }
-        ExpressionKind::Select(_) => ExpressionInfo::UNKNOWN,
+        ExpressionKind::Select(statement) => scalar_subquery(statement),
     };
 
     Some(derived)
@@ -471,8 +493,8 @@ mod tests {
     use crate::store::postgres::query::{
         BinaryExpression, BinaryOperator, Collation, ColumnName, ColumnReference, Constant,
         Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold,
-        Function, Identifier, JoinType, ParameterIndex, PostgresType, Table, TextFormat,
-        TextLiteral, Transpile as _, table::EntityIds,
+        Function, Identifier, JoinType, ParameterIndex, PostgresType, SelectExpression,
+        SimpleSelect, Table, TextFormat, TextLiteral, Transpile as _, table::EntityIds,
     };
 
     const UUID: TextLiteral =
@@ -885,6 +907,37 @@ mod tests {
                 ExpressionNullability::Nullable,
             );
         }
+    }
+
+    #[test]
+    fn scalar_subquery_output() {
+        let scalar = |selects: Vec<Expression>| {
+            Expression::select(
+                SimpleSelect::builder()
+                    .selects(selects.into_iter().map(SelectExpression::new).collect())
+                    .build()
+                    .into(),
+            )
+        };
+
+        assert_info(
+            &scalar(vec![non_null(ExpressionType::Int4)]),
+            ExpressionType::Int4,
+            ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &scalar(vec![null()]),
+            ExpressionType::TEXT,
+            ExpressionNullability::Null,
+        );
+        assert_info(
+            &scalar(vec![
+                non_null(ExpressionType::Int4),
+                non_null(ExpressionType::Int4),
+            ]),
+            ExpressionType::Unknown,
+            ExpressionNullability::Nullable,
+        );
     }
 
     #[test]
