@@ -16,7 +16,7 @@ use crate::store::postgres::query::{
 
 mod binary;
 mod constant;
-mod derive;
+pub(crate) mod derive;
 mod function;
 mod info;
 mod unary;
@@ -26,7 +26,7 @@ mod window;
 pub use self::{
     binary::{BinaryExpression, BinaryOperator},
     constant::{Constant, TextLiteral},
-    function::Function,
+    function::{Function, Volatility},
     info::{ExpressionInfo, ExpressionNullability, ExpressionType, TextFormat},
     unary::{UnaryExpression, UnaryOperator},
     variadic::{VariadicExpression, VariadicOperator},
@@ -697,13 +697,19 @@ impl Expression {
         current
     }
 
-    /// Unwraps outer [`ExpressionKind::Grouped`] wrappers by value.
+    /// Unwraps the outer [`ExpressionKind::Grouped`] wrappers, keeping the nullability they state.
+    ///
+    /// A wrapper can state [`NonNull`](ExpressionNullability::NonNull) or [`Null`](ExpressionNullability::Null) where the expression inside it states [`Nullable`](ExpressionNullability::Nullable).
     #[must_use]
     pub fn into_ungrouped(mut self) -> Self {
+        let mut stated = self.info.nullability;
+
         while let ExpressionKind::Grouped(inner) = self.kind {
             self = *inner;
+            stated = stated.meet(self.info.nullability);
         }
 
+        self.info.nullability = self.info.nullability.meet(stated);
         self
     }
 
@@ -729,6 +735,26 @@ impl Expression {
         }
 
         matches!(current.kind, ExpressionKind::Constant(Constant::Null))
+    }
+
+    /// Reports whether Postgres has to infer the type of this expression from its context.
+    ///
+    /// That holds for a `NULL` literal and for a parameter nobody stated a type for, also inside
+    /// [`ExpressionKind::Grouped`] and [`ExpressionKind::Collate`] wrappers.
+    #[must_use]
+    pub const fn is_sql_unknown(&self) -> bool {
+        let mut current = self;
+
+        while let ExpressionKind::Grouped(inner) | ExpressionKind::Collate(inner, _) = &current.kind
+        {
+            current = inner;
+        }
+
+        matches!(
+            (&current.kind, &current.info.r#type),
+            (ExpressionKind::Constant(Constant::Null), _)
+                | (ExpressionKind::Parameter(_), ExpressionType::Unknown)
+        )
     }
 
     #[must_use]
@@ -1978,6 +2004,13 @@ mod tests {
 
         assert_eq!(grouped_parameter.ungrouped(), &parameter);
         assert_eq!(grouped_parameter.into_ungrouped(), parameter);
+
+        let mut non_null = parameter.clone().grouped();
+        non_null.info.nullability = ExpressionNullability::NonNull;
+        assert_eq!(
+            non_null.into_ungrouped().info.nullability,
+            ExpressionNullability::NonNull
+        );
 
         assert_eq!(
             Expression::from(Constant::Boolean(true))

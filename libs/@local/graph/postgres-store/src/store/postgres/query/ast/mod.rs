@@ -9,7 +9,7 @@
 mod assembly;
 mod clause;
 mod column_reference;
-mod expression;
+pub(crate) mod expression;
 pub mod fold;
 mod identifier;
 mod non_empty;
@@ -32,7 +32,7 @@ pub use self::{
         BinaryExpression, BinaryOperator, Collation, Constant, EqualityOperator, Expression,
         ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Function,
         TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
-        VariadicOperator, WindowDefinition,
+        VariadicOperator, Volatility, WindowDefinition,
     },
     fold::Fold,
     identifier::Identifier,

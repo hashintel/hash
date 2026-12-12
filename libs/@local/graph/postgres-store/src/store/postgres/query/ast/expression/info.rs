@@ -118,6 +118,7 @@ impl ExpressionType {
     ///
     /// Postgres array types do not encode dimensionality (`int4[][]` is identical to `int4[]`).
     /// Passing an existing [`Self::Array`] returns it unchanged.
+    #[inline]
     #[must_use]
     pub fn array(element: Self) -> Self {
         if matches!(element, Self::Array(_)) {
@@ -127,7 +128,15 @@ impl ExpressionType {
         }
     }
 
+    /// Returns `true` for `int4` and `int8`.
+    #[inline]
+    #[must_use]
+    pub const fn is_integer(&self) -> bool {
+        matches!(self, Self::Int4 | Self::Int8)
+    }
+
     /// Returns `true` for `int4`, `int8`, `float8` and `numeric`.
+    #[inline]
     #[must_use]
     pub const fn is_numeric(&self) -> bool {
         matches!(self, Self::Int4 | Self::Int8 | Self::Float8 | Self::Numeric)
@@ -138,17 +147,18 @@ impl ExpressionType {
     ///
     /// A comparison of two such values that are not `NULL` can still evaluate to `NULL`, because
     /// it compares the contained values.
+    #[inline]
     #[must_use]
     pub const fn is_composite(&self) -> bool {
         matches!(self, Self::Row(_) | Self::Continuation | Self::Array(_))
     }
 
-    /// Returns the type that values of `self` and of `other` have in common.
+    /// Returns the least upper bound of `self` and `other`.
     ///
-    /// Text types with different formats have text without a format in common, and types that
-    /// differ in any other way have [`Unknown`](Self::Unknown).
+    /// This is the type Postgres converts values of both types to where it needs one type for them, as for the results of a `CASE` and for the operands of an arithmetic operator. The types form a join-semilattice. [`Unknown`](Self::Unknown) is the top, text with a format is below text without one, and the numeric types ascend in the order `int4`, `int8`, `numeric`, `float8`. Every other pair of different types has [`Unknown`](Self::Unknown) as its only upper bound.
+    #[inline]
     #[must_use]
-    pub fn common(&self, other: &Self) -> Self {
+    pub fn join(&self, other: &Self) -> Self {
         if self == other {
             return self.clone();
         }
@@ -159,6 +169,16 @@ impl ExpressionType {
                 // unset it.
                 Self::Text { format: None }
             }
+            // Postgres converts a numeric type implicitly to each numeric type after it in this
+            // order.
+            // - https://www.postgresql.org/docs/current/typeconv-union-case.html
+            (Self::Float8, numeric) | (numeric, Self::Float8) if numeric.is_numeric() => {
+                Self::Float8
+            }
+            (Self::Numeric, numeric) | (numeric, Self::Numeric) if numeric.is_numeric() => {
+                Self::Numeric
+            }
+            (Self::Int8, numeric) | (numeric, Self::Int8) if numeric.is_numeric() => Self::Int8,
             _ => Self::Unknown,
         }
     }
@@ -167,6 +187,7 @@ impl ExpressionType {
     ///
     /// Returns `None` for [`Self::Unknown`], [`Self::Row`], and arrays whose element type has no
     /// [`PostgresType`].
+    #[inline]
     #[must_use]
     pub fn to_postgres_type(&self) -> Option<PostgresType> {
         Some(match *self {
@@ -195,6 +216,7 @@ impl ExpressionType {
 }
 
 impl From<&PostgresType> for ExpressionType {
+    #[inline]
     fn from(postgres_type: &PostgresType) -> Self {
         match *postgres_type {
             PostgresType::Array(ref element) => Self::array(Self::from(&**element)),
@@ -226,6 +248,9 @@ impl From<&PostgresType> for ExpressionType {
 /// for every row, which [`Null`](Self::Null) says. [`Nullable`](Self::Nullable) claims nothing
 /// and is the answer for an expression that nothing is known about.
 ///
+/// The variants form a join-semilattice under [`join`](Self::join). [`Nullable`](Self::Nullable)
+/// is the top, and [`NonNull`](Self::NonNull) and [`Null`](Self::Null) are incomparable below it.
+///
 /// [`Expression`]: super::Expression
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum ExpressionNullability {
@@ -239,6 +264,7 @@ pub enum ExpressionNullability {
 
 impl ExpressionNullability {
     /// Returns the nullability of an operation that is `NULL` exactly when an operand is.
+    #[inline]
     #[must_use]
     pub const fn propagate(self, other: Self) -> Self {
         match (self, other) {
@@ -249,6 +275,7 @@ impl ExpressionNullability {
     }
 
     /// Returns the nullability of `COALESCE(<self>, <fallback>)`.
+    #[inline]
     #[must_use]
     pub const fn coalesce(self, fallback: Self) -> Self {
         match (self, fallback) {
@@ -260,22 +287,38 @@ impl ExpressionNullability {
         }
     }
 
-    /// Returns the nullability of a value that has that of `self` or that of `other`.
+    /// Returns the least upper bound of `self` and `other`.
     ///
-    /// This is the answer for an expression that evaluates to one of its operands, such as
-    /// `CASE`. It is also the answer for `AND` and `OR`: `NULL AND FALSE` is `FALSE`, while
+    /// This is the nullability of an expression that evaluates to one of its operands, such as
+    /// `CASE`. It is also that of `AND` and `OR`: `NULL AND FALSE` is `FALSE`, while
     /// `NULL AND TRUE` is `NULL`.
+    #[inline]
     #[must_use]
-    pub const fn either(self, other: Self) -> Self {
+    pub const fn join(self, other: Self) -> Self {
         match (self, other) {
             (Self::NonNull, Self::NonNull) => Self::NonNull,
             (Self::Null, Self::Null) => Self::Null,
             (Self::NonNull | Self::Nullable | Self::Null, _) => Self::Nullable,
         }
     }
+
+    /// Returns the greatest lower bound of `self` and `other`, or `self` where they have none.
+    ///
+    /// This is the nullability of an expression that `self` and `other` both describe. No
+    /// expression is both [`NonNull`](Self::NonNull) and [`Null`](Self::Null), and that pair has
+    /// no lower bound.
+    #[inline]
+    #[must_use]
+    pub const fn meet(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Nullable, other) => other,
+            (Self::NonNull | Self::Null, _) => self,
+        }
+    }
 }
 
 impl From<Nullability> for ExpressionNullability {
+    #[inline]
     fn from(nullability: Nullability) -> Self {
         match nullability {
             Nullability::NonNull => Self::NonNull,
@@ -300,6 +343,8 @@ impl ExpressionInfo {
         nullability: ExpressionNullability::Nullable,
     };
 
+    /// Creates a new [`ExpressionInfo`] with the given type and nullability.
+    #[inline]
     #[must_use]
     pub const fn new(r#type: ExpressionType, nullability: ExpressionNullability) -> Self {
         Self {
