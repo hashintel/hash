@@ -1534,7 +1534,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 // (SELECT jsonb_object_agg("scalar_property"."key", "scalar_property"."value")
                 //  FROM jsonb_each(<column>) AS "scalar_property"("key", "value")
                 //  WHERE jsonb_typeof("scalar_property"."value") = ANY($n::text[]))
-                Expression::new(ExpressionKind::Select(Box::new(
+                Expression::select(
                     SimpleSelect::builder()
                         .selects(vec![SelectExpression::new(Function::JsonObjectAgg {
                             key: Box::new(SCALAR_PROPERTY.column(&ScalarProperty::Key)),
@@ -1553,19 +1553,19 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                         )
                         .build()
                         .into(),
-                )))
+                )
                 .grouped()
             }
             Some(JsonField::EntryCount) => {
                 // ((SELECT count(*) FROM jsonb_each(<column>) AS "scalar_property"("key",
                 // "value"))::int4)
-                Expression::new(ExpressionKind::Select(Box::new(
+                Expression::select(
                     SimpleSelect::builder()
                         .selects(vec![SelectExpression::new(Function::Count(None))])
                         .from(scalar_property_each(column_expression))
                         .build()
                         .into(),
-                )))
+                )
                 .grouped()
                 .cast(PostgresType::Int4)
             }
@@ -2066,19 +2066,16 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
                     // Compile the condition - this will bind all necessary parameters
                     let condition = self.compile_filter(filter).expect("filter should compile");
 
-                    Expression::new(ExpressionKind::CaseWhen {
-                        conditions: vec![(
+                    Expression::case_when(
+                        [(
                             condition,
-                            Expression::from(Function::ArrayLiteral {
-                                elements: vec![self.compile_parameter(property_url).0],
-                                element_type: PostgresType::Text,
-                            }),
+                            Expression::array_literal(
+                                [self.compile_parameter(property_url).0],
+                                PostgresType::Text,
+                            ),
                         )],
-                        else_result: Some(Box::new(Expression::from(Function::ArrayLiteral {
-                            elements: vec![],
-                            element_type: PostgresType::Text,
-                        }))),
-                    })
+                        Some(Expression::array_literal([], PostgresType::Text)),
+                    )
                 })
                 .reduce(Expression::concatenate)
                 .map(Expression::grouped);
@@ -2160,8 +2157,8 @@ mod collector_tests {
 
     use super::{KeyColumns, collect_referenced_tables};
     use crate::store::postgres::query::{
-        Expression, ExpressionKind, ExpressionNullability, ParameterIndex, PostgresType,
-        SelectExpression, SelectStatement, SimpleSelect,
+        Expression, ExpressionNullability, ParameterIndex, PostgresType, SelectExpression,
+        SelectStatement, SimpleSelect,
     };
 
     fn subquery() -> SelectStatement {
@@ -2177,7 +2174,7 @@ mod collector_tests {
 
     fn subqueries() -> [Expression; 2] {
         [
-            Expression::new(ExpressionKind::Select(Box::new(subquery()))),
+            Expression::select(subquery()),
             Expression::exists(subquery()),
         ]
     }

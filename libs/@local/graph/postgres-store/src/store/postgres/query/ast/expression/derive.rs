@@ -198,6 +198,10 @@ fn case_when(
     ExpressionInfo::new(r#type, nullability)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Pattern match for all Function variants"
+)]
 fn function(function: &Function) -> ExpressionInfo {
     match function {
         Function::Coalesce(primary, fallback) => ExpressionInfo::new(
@@ -289,12 +293,21 @@ fn function(function: &Function) -> ExpressionInfo {
 
             ExpressionInfo::new(r#type, ExpressionNullability::Nullable)
         }
-        Function::ExtractEpochMs(_) => {
-            ExpressionInfo::new(ExpressionType::Int8, ExpressionNullability::Nullable)
+        // strict, and an infinite timestamp raises in the `int8` cast.
+        Function::ExtractEpochMs(argument) => {
+            ExpressionInfo::new(ExpressionType::Int8, argument.info.nullability)
+        }
+        // an empty range and an unbounded side both yield `NULL`.
+        Function::Lower(range) | Function::Upper(range) => {
+            let r#type = if range.info.r#type == ExpressionType::TstzRange {
+                ExpressionType::TimestampTz
+            } else {
+                ExpressionType::Unknown
+            };
+
+            ExpressionInfo::new(r#type, missing(range.info.nullability))
         }
         Function::JsonScalar(_)
-        | Function::Lower(_)
-        | Function::Upper(_)
         | Function::BinaryQuantize(_)
         | Function::Unnest(_)
         | Function::ArrayPositions(..)
@@ -408,7 +421,23 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
             ExpressionType::Bool,
             left.info.nullability.propagate(right.info.nullability),
         ),
-        ExpressionKind::FieldAccess { .. } | ExpressionKind::Select(_) => ExpressionInfo::UNKNOWN,
+        ExpressionKind::FieldAccess { expr, field } => {
+            // `continuation` is `(filter bool, block int4, locals int4[], values jsonb[])`.
+            let r#type = match (&expr.info.r#type, field.as_str()) {
+                (ExpressionType::Continuation, "filter") => ExpressionType::Bool,
+                (ExpressionType::Continuation, "block") => ExpressionType::Int4,
+                (ExpressionType::Continuation, "locals") => {
+                    ExpressionType::array(ExpressionType::Int4)
+                }
+                (ExpressionType::Continuation, "values") => {
+                    ExpressionType::array(ExpressionType::JsonB)
+                }
+                _ => ExpressionType::Unknown,
+            };
+
+            ExpressionInfo::new(r#type, missing(expr.info.nullability))
+        }
+        ExpressionKind::Select(_) => ExpressionInfo::UNKNOWN,
     };
 
     Some(derived)
@@ -804,6 +833,64 @@ mod tests {
             &non_null(ExpressionType::JsonB).json_extract("key"),
             ExpressionType::JsonB,
             ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &non_null(ExpressionType::TimestampTz).extract_epoch_ms(),
+            ExpressionType::Int8,
+            ExpressionNullability::NonNull,
+        );
+    }
+
+    #[test]
+    fn range_bound() {
+        let bound = |range: Expression| {
+            [
+                Expression::from(Function::Lower(Box::new(range.clone()))),
+                Expression::from(Function::Upper(Box::new(range))),
+            ]
+        };
+
+        for bound in bound(non_null(ExpressionType::TstzRange)) {
+            assert_info(
+                &bound,
+                ExpressionType::TimestampTz,
+                ExpressionNullability::Nullable,
+            );
+        }
+        for bound in bound(non_null(ExpressionType::TEXT)) {
+            assert_info(
+                &bound,
+                ExpressionType::Unknown,
+                ExpressionNullability::Nullable,
+            );
+        }
+    }
+
+    #[test]
+    fn continuation_field() {
+        let field = |name: &'static str| {
+            non_null(ExpressionType::Continuation)
+                .field_access(Identifier::from(name))
+                .info
+        };
+        let nullable = |r#type| ExpressionInfo::new(r#type, ExpressionNullability::Nullable);
+
+        assert_eq!(field("filter"), nullable(ExpressionType::Bool));
+        assert_eq!(field("block"), nullable(ExpressionType::Int4));
+        assert_eq!(
+            field("locals"),
+            nullable(ExpressionType::array(ExpressionType::Int4))
+        );
+        assert_eq!(
+            field("values"),
+            nullable(ExpressionType::array(ExpressionType::JsonB))
+        );
+        assert_eq!(field("row"), nullable(ExpressionType::Unknown));
+        assert_eq!(
+            non_null(ExpressionType::Row(Box::default()))
+                .field_access(Identifier::from("filter"))
+                .info,
+            nullable(ExpressionType::Unknown)
         );
     }
 

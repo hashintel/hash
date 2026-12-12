@@ -249,6 +249,17 @@ impl Simplifier {
         Parenthesizer::parenthesize_expression(simplified)
     }
 
+    /// Simplifies `expression` without parenthesizing.
+    ///
+    /// The result has its [`ExpressionKind::Grouped`] wrappers stripped. Run [`Parenthesizer`] over
+    /// the expression that embeds it before transpiling.
+    #[must_use]
+    pub fn rewrite_expression(expression: Expression) -> Expression {
+        let Ok(simplified) = Self.fold_expression(expression);
+
+        simplified
+    }
+
     /// Builds a simplified `AND` of `operands` without parenthesizing.
     ///
     /// Rewrites only top-level connectives. Returns `TRUE` when `operands` is empty.

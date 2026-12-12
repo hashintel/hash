@@ -308,6 +308,36 @@ impl Expression {
         Self::from(Function::JsonBuildObject(pairs.into_iter().collect()))
     }
 
+    /// Builds a `jsonb` array from `elements`.
+    ///
+    /// Transpiles to `jsonb_build_array(<element>, ...)`.
+    #[must_use]
+    pub fn json_build_array(elements: impl IntoIterator<Item = Self>) -> Self {
+        Self::from(Function::JsonBuildArray(elements.into_iter().collect()))
+    }
+
+    /// Builds an array of `element_type` from `elements`.
+    ///
+    /// Transpiles to `ARRAY[<element>, ...]::<element_type>[]`.
+    #[must_use]
+    pub fn array_literal(
+        elements: impl IntoIterator<Item = Self>,
+        element_type: PostgresType,
+    ) -> Self {
+        Self::from(Function::ArrayLiteral {
+            elements: elements.into_iter().collect(),
+            element_type,
+        })
+    }
+
+    /// Builds a composite row value from `fields`.
+    ///
+    /// Transpiles to `ROW(<field>, ...)`.
+    #[must_use]
+    pub fn row(fields: impl IntoIterator<Item = Self>) -> Self {
+        Self::new(ExpressionKind::Row(fields.into_iter().collect()))
+    }
+
     #[must_use]
     pub fn all(conditions: Vec<Self>) -> Self {
         for condition in &conditions {
@@ -381,6 +411,15 @@ impl Expression {
         )))
     }
 
+    /// Evaluates `statement` as a scalar subquery.
+    ///
+    /// Transpiles to the statement without parentheses. Wrap it with [`Self::grouped`] where the
+    /// surrounding SQL does not delimit it.
+    #[must_use]
+    pub fn select(statement: SelectStatement) -> Self {
+        Self::new(ExpressionKind::Select(Box::new(statement)))
+    }
+
     #[must_use]
     pub fn exists(statement: SelectStatement) -> Self {
         Self::new(ExpressionKind::Exists(Box::new(statement)))
@@ -406,6 +445,22 @@ impl Expression {
     )]
     pub fn is_not_null(self) -> Self {
         self.is_null().not()
+    }
+
+    /// Tests whether this boolean expression is `TRUE` or `NULL` (`<self> IS NOT FALSE`).
+    #[must_use]
+    #[expect(
+        clippy::wrong_self_convention,
+        reason = "the SQL predicate is named `IS NOT FALSE`, and the builder consumes its \
+                  expression"
+    )]
+    pub fn is_not_false(self) -> Self {
+        self.debug_assert_type("IS NOT FALSE", is_bool);
+
+        Self::new(ExpressionKind::Unary(UnaryExpression {
+            op: UnaryOperator::IsNotFalse,
+            expr: Box::new(self),
+        }))
     }
 
     #[must_use]
@@ -799,6 +854,16 @@ impl Expression {
         Self::from(Function::PgInputIsValid(Box::new(self), target_type))
     }
 
+    /// Converts this value to `jsonb` via `to_jsonb(<self>)`.
+    #[must_use]
+    #[expect(
+        clippy::wrong_self_convention,
+        reason = "the SQL function is named `to_jsonb`, and the builder consumes its expression"
+    )]
+    pub fn to_jsonb(self) -> Self {
+        Self::from(Function::ToJson(Box::new(self)))
+    }
+
     #[must_use]
     pub fn json_scalar(self) -> Self {
         Self::from(Function::JsonScalar(Box::new(self)))
@@ -837,6 +902,31 @@ impl Expression {
         Self::new(ExpressionKind::ArrayElement {
             expr: Box::new(self),
             index,
+        })
+    }
+
+    /// Slices this array from `lower` to `upper`, both 1-based and inclusive.
+    ///
+    /// Transpiles to `(<self>)[<lower>:<upper>]`.
+    #[must_use]
+    pub fn array_slice(self, lower: impl Into<Self>, upper: impl Into<Self>) -> Self {
+        self.debug_assert_type("[:]", is_array);
+
+        Self::new(ExpressionKind::ArraySlice {
+            expr: Box::new(self),
+            lower: Box::new(lower.into()),
+            upper: Box::new(upper.into()),
+        })
+    }
+
+    /// Reads `field` of this composite value.
+    ///
+    /// Transpiles to `(<self>)."<field>"`.
+    #[must_use]
+    pub fn field_access(self, field: impl Into<ColumnName<'static>>) -> Self {
+        Self::new(ExpressionKind::FieldAccess {
+            expr: Box::new(self),
+            field: field.into(),
         })
     }
 }
@@ -1371,13 +1461,10 @@ mod tests {
     #[test]
     fn transpile_array_slice() {
         assert_eq!(
-            Expression::new(ExpressionKind::ArraySlice {
-                expr: Box::new(param!(1)),
-                lower: Box::new(Expression::from(Constant::U32(1))),
-                upper: Box::new(param!(2)),
-            })
-            .transpile_to_string(),
-            "(($1::text))[1:($2::text)]"
+            param!(1, PostgresType::Array(Box::new(PostgresType::Text)))
+                .array_slice(Constant::U32(1), param!(2, PostgresType::Int4))
+                .transpile_to_string(),
+            "(($1::text[]))[1:($2::int4)]"
         );
     }
 
@@ -1451,10 +1538,7 @@ mod tests {
     fn transpile_subtract() {
         let subtract_expr = Expression::subtract(
             param!(1),
-            Expression::from(Function::ArrayLiteral {
-                elements: vec![param!(2), param!(3)],
-                element_type: PostgresType::Text,
-            }),
+            Expression::array_literal([param!(2), param!(3)], PostgresType::Text),
         );
         assert_eq!(
             subtract_expr.transpile_to_string(),
@@ -1464,14 +1548,8 @@ mod tests {
 
     #[test]
     fn transpile_concatenate() {
-        let concat_expr = Expression::from(Function::ArrayLiteral {
-            elements: vec![param!(1)],
-            element_type: PostgresType::Text,
-        })
-        .concatenate(Function::ArrayLiteral {
-            elements: vec![param!(2)],
-            element_type: PostgresType::Text,
-        });
+        let concat_expr = Expression::array_literal([param!(1)], PostgresType::Text)
+            .concatenate(Expression::array_literal([param!(2)], PostgresType::Text));
         assert_eq!(
             concat_expr.transpile_to_string(),
             "ARRAY[($1::text)]::text[] || ARRAY[($2::text)]::text[]"
@@ -1480,10 +1558,7 @@ mod tests {
 
     #[test]
     fn transpile_empty_array() {
-        let empty_array = Expression::from(Function::ArrayLiteral {
-            elements: vec![],
-            element_type: PostgresType::Text,
-        });
+        let empty_array = Expression::array_literal([], PostgresType::Text);
         assert_eq!(empty_array.transpile_to_string(), "ARRAY[]::text[]");
     }
 
@@ -1524,24 +1599,20 @@ mod tests {
     #[test]
     fn transpile_field_access() {
         assert_eq!(
-            Expression::new(ExpressionKind::FieldAccess {
-                expr: Box::new(param!(1)),
-                field: ColumnName::from(Identifier::from("filter")),
-            })
-            .transpile_to_string(),
-            r#"(($1::text))."filter""#
+            param!(1, PostgresType::Continuation)
+                .field_access(Identifier::from("filter"))
+                .transpile_to_string(),
+            r#"(($1::continuation))."filter""#
         );
     }
 
     #[test]
     fn transpile_is_not_false() {
         assert_eq!(
-            Expression::new(ExpressionKind::Unary(UnaryExpression {
-                op: UnaryOperator::IsNotFalse,
-                expr: Box::new(param!(1)),
-            }))
-            .transpile_to_string(),
-            "($1::text) IS NOT FALSE"
+            param!(1, PostgresType::Bool)
+                .is_not_false()
+                .transpile_to_string(),
+            "($1::bool) IS NOT FALSE"
         );
     }
 
@@ -1594,20 +1665,14 @@ mod tests {
 
     #[test]
     fn transpile_row_constructor() {
+        assert_eq!(Expression::row([]).transpile_to_string(), "ROW()");
         assert_eq!(
-            Expression::new(ExpressionKind::Row(vec![])).transpile_to_string(),
-            "ROW()"
-        );
-        assert_eq!(
-            Expression::new(ExpressionKind::Row(vec![param!(1)])).transpile_to_string(),
+            Expression::row([param!(1)]).transpile_to_string(),
             "ROW(($1::text))"
         );
         assert_eq!(
-            Expression::new(ExpressionKind::Row(vec![
-                param!(1),
-                Expression::from(Constant::from(42_u32)),
-            ]))
-            .transpile_to_string(),
+            Expression::row([param!(1), Expression::from(Constant::from(42_u32))])
+                .transpile_to_string(),
             "ROW(($1::text), 42)"
         );
     }

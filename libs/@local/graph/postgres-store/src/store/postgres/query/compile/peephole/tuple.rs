@@ -10,9 +10,9 @@ use hash_graph_store::filter::Parameter;
 use postgres_types::ToSql;
 
 use crate::store::postgres::query::{
-    Alias, ColumnName, ColumnReference, Correlation, Expression, ExpressionKind, FromItem,
-    Function, Nullability, PostgresQueryPath, PostgresRecord, SelectCompiler, SelectExpression,
-    SimpleSelect, TableName, Transpile as _, postgres_type::PostgresType, table::DatabaseColumn,
+    Alias, ColumnName, ColumnReference, Correlation, Expression, FromItem, Function, Nullability,
+    PostgresQueryPath, PostgresRecord, SelectCompiler, SelectExpression, SimpleSelect, TableName,
+    Transpile as _, postgres_type::PostgresType, table::DatabaseColumn,
 };
 
 /// One member of an unnested tuple row, named by its 1-based position.
@@ -277,21 +277,17 @@ where
             .into_iter()
             .zip(&members)
             .map(|(elements, member)| {
-                Expression::from(Function::ArrayLiteral {
-                    elements,
-                    element_type: member.element_type.clone(),
-                })
+                Expression::array_literal(elements, member.element_type.clone())
             })
             .collect()
     };
 
-    Expression::new(ExpressionKind::Row(
+    Expression::row(
         columns
             .into_iter()
-            .map(|(reference, _)| Expression::from(reference))
-            .collect(),
-    ))
-    .r#in(Expression::new(ExpressionKind::Select(Box::new(
+            .map(|(reference, _)| Expression::from(reference)),
+    )
+    .r#in(Expression::select(
         SimpleSelect::builder()
             .selects(
                 members
@@ -302,7 +298,7 @@ where
             .from(from_unnest(unnest, array_expressions, &members))
             .build()
             .into(),
-    ))))
+    ))
 }
 
 /// Bundle for one recognized column set.

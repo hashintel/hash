@@ -7,7 +7,7 @@
 //! its requests.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Binder, BoundStatement, CommonTableExpression, FromItem, Function, NonEmptyVec, PostgresType,
+    Binder, BoundStatement, CommonTableExpression, Expression, FromItem, NonEmptyVec, PostgresType,
     SelectList, SelectStatement, SimpleSelect, WithClause,
 };
 use smallvec::SmallVec;
@@ -73,12 +73,11 @@ pub(crate) fn node_type_statement<'params>(
         // An edition holding no direct types has no `type_rows` row, and its answer is the
         // empty ordinal list rather than SQL NULL.
         // COALESCE(type_rows.ordinals, ARRAY[]::int8[])
-        ordinals: select.output(CorpusTable::TypeRows.column(TypeRows::Ordinals).coalesce(
-            Function::ArrayLiteral {
-                elements: Vec::new(),
-                element_type: PostgresType::Int8,
-            },
-        )),
+        ordinals: select.output(
+            CorpusTable::TypeRows
+                .column(TypeRows::Ordinals)
+                .coalesce(Expression::array_literal([], PostgresType::Int8)),
+        ),
     };
 
     let statement = SelectStatement::builder()

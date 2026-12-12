@@ -8,9 +8,8 @@
 use alloc::borrow::Cow;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Binder, BoundStatement, CommonTableExpression, Expression, FromItem, Function,
-    NonEmptyVec, PostgresType, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
-    WithClause,
+    Aliased, Binder, BoundStatement, CommonTableExpression, Expression, FromItem, NonEmptyVec,
+    PostgresType, SelectList, SelectStatement, SimpleSelect, SortBy, Table, WithClause,
     table::{EntityEditions, EntityEmbeddings},
 };
 use tokio_postgres::{Row, types::ToSql};
@@ -41,10 +40,7 @@ fn ordinals_or_empty() -> Expression {
     // COALESCE(type_rows.ordinals, ARRAY[]::int8[])
     CorpusTable::TypeRows
         .column(TypeRows::Ordinals)
-        .coalesce(Function::ArrayLiteral {
-            elements: Vec::new(),
-            element_type: PostgresType::Int8,
-        })
+        .coalesce(Expression::array_literal([], PostgresType::Int8))
 }
 
 /// The output columns of the node stream.

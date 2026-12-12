@@ -371,13 +371,12 @@ impl<'compiler, 'params, 'query: 'params, R: PostgresRecord>
         R::QueryPath<'filter>: PostgresQueryPath,
     {
         let column_reference = Expression::from(column);
-        let array = Expression::from(Function::ArrayLiteral {
-            elements: parameters
+        let array = Expression::array_literal(
+            parameters
                 .iter()
-                .map(|parameter| self.compiler.compile_parameter(parameter).0)
-                .collect(),
-            element_type: PostgresType::Text,
-        });
+                .map(|parameter| self.compiler.compile_parameter(parameter).0),
+            PostgresType::Text,
+        );
 
         // for a single value `@>` and `&&` coincide; the group connective is irrelevant.
         if parameters.len() == 1 {
