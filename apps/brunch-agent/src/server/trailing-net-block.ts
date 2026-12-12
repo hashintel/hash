@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
+import { instrument } from "@flue/runtime";
 
 import {
   type NetBlock,
@@ -8,7 +9,10 @@ import {
   netSectionName,
 } from "../shared/context-projection.ts";
 
-import type { NetViewKey } from "../shared/conversation/net-freshness.ts";
+import type {
+  createNetViewTracker,
+  NetViewKey,
+} from "../shared/conversation/net-freshness.ts";
 import type { Provider, SystemMessage } from "@earendil-works/pi-ai";
 import type {
   FlueExecutionInterceptor,
@@ -41,8 +45,8 @@ type RequestScope = {
  * (`netCarrierOf`). The provider stores a prompt only up to its last user
  * message or tool result, so the block, replaced on every request, never
  * changes the stored prefix. The context projection renders the block and
- * chooses it for the agent's configured model (`blockFor`); this only places
- * it. A request whose model does not take the block fails with an error,
+ * chooses it for the agent's configured model (`tracker.view`); this only
+ * places it. A request whose model does not take the block fails with an error,
  * since its prompt would hold no net while a change expects the block's
  * revision.
  *
@@ -52,8 +56,8 @@ type RequestScope = {
  * runs before any agent request of its submission carries none; Flue runs one
  * only when it resumes a submission whose stored response already overflowed
  * the context window. Compaction projects each summarised slice before its
- * summary request, so `blockFor` then names the last slice's view, not the
- * one the agent last saw. A summary request on a model that does not take the
+ * summary request, so `tracker.view` then names the last slice's view, not
+ * the one the agent last saw. A summary request on a model that does not take the
  * block goes out without it: nothing expects a revision from a summary.
  *
  * Scope follows Flue's operations: a mounted agent's submission names the
@@ -64,10 +68,10 @@ type RequestScope = {
  * block.
  *
  * A conversation's record of the view is kept only while one of its
- * submissions runs: the first to start opens it (`open`), and when the last
- * one ends, resolving or throwing, the record and the remembered block are
- * dropped (`forget`). A projection Flue runs outside a submission, such as
- * when it records an aborted one, records nothing. The next submission's
+ * submissions runs: the first to start opens it (`tracker.open`), and when
+ * the last one ends, resolving or throwing, the record and the remembered
+ * block are dropped (`tracker.forget`). A projection Flue runs outside a
+ * submission, such as when it records an aborted one, records nothing. The next submission's
  * first request projects the conversation again before any change can be
  * proposed. An attempt Flue has abandoned without settling, a hung one past
  * its deadline whose operation never ends, keeps its conversation's record,
@@ -75,16 +79,13 @@ type RequestScope = {
  */
 export const createTrailingNetBlock = ({
   agentNames,
-  blockFor,
-  open,
-  forget,
+  tracker,
 }: {
   agentNames: ReadonlySet<string>;
-  blockFor: (conversation: NetViewKey) => NetBlock | undefined;
-  /** Lets the conversation record its view, once its first submission starts. */
-  open: (conversation: NetViewKey) => void;
-  /** Drops the conversation's record of the view, once its last running submission ends. */
-  forget: (conversation: NetViewKey) => void;
+  tracker: Pick<
+    ReturnType<typeof createNetViewTracker>,
+    "view" | "open" | "forget"
+  >;
 }) => {
   const storage = new AsyncLocalStorage<RequestScope>();
   /**
@@ -110,7 +111,7 @@ export const createTrailingNetBlock = ({
   ): Promise<T> => {
     const key = conversationKey(conversation);
     const started = running.get(key) ?? 0;
-    if (started === 0) open(conversation);
+    if (started === 0) tracker.open(conversation);
     running.set(key, started + 1);
     try {
       return await next();
@@ -120,7 +121,7 @@ export const createTrailingNetBlock = ({
       else {
         running.delete(key);
         latestAgentBlocks.delete(key);
-        forget(conversation);
+        tracker.forget(conversation);
       }
     }
   };
@@ -180,7 +181,7 @@ export const createTrailingNetBlock = ({
     const key = conversationKey(scope.conversation);
     switch (purposes.get(scope.turnId)) {
       case "agent": {
-        const net = blockFor(scope.conversation);
+        const net = tracker.view(scope.conversation)?.block;
         if (net !== undefined && netCarrierOf(model) !== "trailingBlock")
           throw new Error(
             `The net block was chosen for model ${net.model}, but the request is to model ${model.provider}/${model.id}, which does not take it.`,
@@ -219,4 +220,23 @@ export const createTrailingNetBlock = ({
   });
 
   return { observe, interceptor, wrap };
+};
+
+/**
+ * Registers the trailing net block's instrument over `tracker` and returns its
+ * provider wrapper. An agent mounted without the instrument records no view of
+ * the net, so every change it proposes is refused.
+ */
+export const installTrailingNetBlock = ({
+  agentNames,
+  tracker,
+}: Parameters<typeof createTrailingNetBlock>[0]) => {
+  const trailingNetBlock = createTrailingNetBlock({ agentNames, tracker });
+  const stop = instrument({
+    key: Symbol.for("brunch.trailing-net-block"),
+    observe: trailingNetBlock.observe,
+    interceptor: trailingNetBlock.interceptor,
+    dispose() {},
+  });
+  return { wrap: trailingNetBlock.wrap, stop };
 };

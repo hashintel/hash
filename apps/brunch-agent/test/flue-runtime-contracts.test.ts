@@ -42,7 +42,7 @@ import {
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { createOfferAnswersTool } from "../src/agents/shared/offer-answers.ts";
-import { installTrailingNetBlock } from "../src/server/trailing-net-block-instrument.ts";
+import { installTrailingNetBlock } from "../src/server/trailing-net-block.ts";
 import {
   createBrunchContextProjection,
   type NetBlockReader,
@@ -448,10 +448,9 @@ ResourceContractAgent.agentName = "resource-contract";
 
 let stopRuntime: () => Promise<void> = async () => {};
 beforeAll(async () => {
-  const { provider, stop: stopInstrument } = installTrailingNetBlock({
+  const { wrap, stop: stopInstrument } = installTrailingNetBlock({
     agentNames: new Set(["block-projection-contract"]),
     tracker: blockNetViews,
-    provider: providerWithBlockModel,
   });
   const flue = await start({
     agents: [
@@ -461,7 +460,7 @@ beforeAll(async () => {
       JoinContractAgent,
       ResourceContractAgent,
     ],
-    providers: [provider],
+    providers: [wrap(providerWithBlockModel)],
   });
   stopRuntime = async () => {
     await flue.stop();

@@ -29,7 +29,7 @@ import {
   hashProcessEditorId,
 } from "@hashintel/brunch-agent";
 
-import { installTrailingNetBlock } from "../../server/trailing-net-block-instrument.ts";
+import { installTrailingNetBlock } from "../../server/trailing-net-block.ts";
 import { netBlockText } from "../../shared/context-projection.ts";
 import {
   claimBrowserCall,
@@ -93,12 +93,14 @@ beforeAll(async () => {
       } as Model<Api>,
     ],
   };
-  const { provider, stop: stopInstrument } = installTrailingNetBlock({
+  const { wrap, stop: stopInstrument } = installTrailingNetBlock({
     agentNames: new Set([HashAgent.agentName]),
     tracker: netViews,
-    provider: flaggedFaux,
   });
-  const flue = await start({ agents: [HashAgent], providers: [provider] });
+  const flue = await start({
+    agents: [HashAgent],
+    providers: [wrap(flaggedFaux)],
+  });
   stopRuntime = async () => {
     await flue.stop();
     await stopInstrument();

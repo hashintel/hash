@@ -62,7 +62,7 @@ import {
 import { diagnostics } from "./server/runtime-diagnostics.ts";
 import { shutdownBrunchTelemetry } from "./server/telemetry-bootstrap.ts";
 import { recordOperationalFailure } from "./server/telemetry.ts";
-import { createTrailingNetBlock } from "./server/trailing-net-block.ts";
+import { installTrailingNetBlock } from "./server/trailing-net-block.ts";
 import { netViews } from "./shared/conversation/net-freshness.ts";
 
 import type { Provider } from "@earendil-works/pi-ai";
@@ -184,17 +184,9 @@ instrument({
 // On a model that takes it, the net after the latest change rides last in
 // each mounted agent's own model request, replaced every time; see
 // `trailing-net-block.ts`.
-const trailingNetBlock = createTrailingNetBlock({
+const trailingNetBlock = installTrailingNetBlock({
   agentNames: mountedAgentNames,
-  blockFor: (conversation) => netViews.view(conversation)?.block,
-  open: netViews.open,
-  forget: netViews.forget,
-});
-instrument({
-  key: Symbol.for("brunch.trailing-net-block"),
-  observe: trailingNetBlock.observe,
-  interceptor: trailingNetBlock.interceptor,
-  dispose() {},
+  tracker: netViews,
 });
 const accounting = createStepARequestAccounting(
   process.env[brunchEnv.stepAAccounting],

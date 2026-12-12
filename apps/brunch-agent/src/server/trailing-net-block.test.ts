@@ -42,18 +42,25 @@ const forgotten: string[] = [];
 const noView = new Set(["no-view"]);
 const block = createTrailingNetBlock({
   agentNames: new Set(["mounted"]),
-  blockFor: ({ agentName, instanceId }) => {
-    if (noView.has(instanceId)) return undefined;
-    const net =
-      movedViews.get(instanceId) ?? `<net of ${agentName}/${instanceId}>`;
-    return {
-      text: net,
-      summaryText: () => `For the summariser: ${net}`,
-      model: "openai/gpt-6.1-sol",
-    };
+  tracker: {
+    view: ({ agentName, instanceId }) => {
+      if (noView.has(instanceId)) return undefined;
+      const net =
+        movedViews.get(instanceId) ?? `<net of ${agentName}/${instanceId}>`;
+      return {
+        shown: undefined,
+        block: {
+          text: net,
+          summaryText: () => `For the summariser: ${net}`,
+          model: "openai/gpt-6.1-sol",
+        },
+      };
+    },
+    open: () => {},
+    forget: ({ instanceId }) => {
+      forgotten.push(instanceId);
+    },
   },
-  open: () => {},
-  forget: ({ instanceId }) => forgotten.push(instanceId),
 });
 const provider = block.wrap(faux.provider);
 
@@ -337,9 +344,7 @@ test("a view observed after the conversation's last submission settled leaves no
   const tracker = createNetViewTracker();
   const paired = createTrailingNetBlock({
     agentNames: new Set(["mounted"]),
-    blockFor: (conversation) => tracker.view(conversation)?.block,
-    open: tracker.open,
-    forget: tracker.forget,
+    tracker,
   });
   const pairedProvider = paired.wrap(faux.provider);
   const conversation = { agentName: "mounted", instanceId: "settled" };

@@ -28,7 +28,7 @@ import {
   hashProcessEditorId,
 } from "@hashintel/brunch-agent";
 
-import { installTrailingNetBlock } from "../../../server/trailing-net-block-instrument.ts";
+import { installTrailingNetBlock } from "../../../server/trailing-net-block.ts";
 import {
   claimBrowserCall,
   failBrowserCall,
@@ -84,12 +84,14 @@ beforeAll(async () => {
   vi.stubEnv("BRUNCH_CHAT_THINKING", "");
   const { HashAgent } = await import("../agent.ts");
   hashAgent = HashAgent;
-  const { provider, stop: stopInstrument } = installTrailingNetBlock({
+  const { wrap, stop: stopInstrument } = installTrailingNetBlock({
     agentNames: new Set([HashAgent.agentName]),
     tracker: netViews,
-    provider: faux.provider,
   });
-  const flue = await start({ agents: [HashAgent], providers: [provider] });
+  const flue = await start({
+    agents: [HashAgent],
+    providers: [wrap(faux.provider)],
+  });
   stopRuntime = async () => {
     await flue.stop();
     await stopInstrument();
