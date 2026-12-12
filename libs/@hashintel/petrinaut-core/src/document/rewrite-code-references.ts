@@ -15,10 +15,6 @@
  * What it cannot follow is a name reached another way, such as
  * `const places = input; places.Queue`: the checks of the net report such
  * code once the name it reads is gone.
- *
- * A document is rewritten as it loads, whatever its code holds, so the time
- * this takes grows with the length of the code and no faster: the brackets
- * are paired once, and what is asked of them after is looked up.
  */
 
 /**
@@ -100,28 +96,18 @@ const beforeExpression = new Set([
 ]);
 
 /**
- * How deep JSX elements are read inside one another. An element is read by
- * a function that calls itself for the elements inside it, and code nested
- * deeper than a person writes would run that out of stack.
- */
-const maxElementDepth = 200;
-
-/**
  * The tokens of JavaScript source, as far as renaming needs them: words,
  * plain string literals with their value, punctuation one character at a
  * time, and everything else skipped whole. The expressions inside a
  * template literal are read as code. With `jsx`, so are the expressions
  * inside a JSX element, whose tags and text are skipped. Null where the text
- * cannot be read to its end: an unfinished string, comment or element, or
- * elements nested deeper than `maxElementDepth`.
+ * cannot be read to its end: an unfinished string, comment or element.
  */
 const tokenize = (code: string, jsx: boolean): Token[] | null => {
   const tokens: Token[] = [];
   /** Ends of the template literals an expression is being read inside of. */
   const templateDepths: number[] = [];
   let braceDepth = 0;
-  /** How many JSX elements the one being read stands inside of, itself counted. */
-  let elementDepth = 0;
   let position = 0;
 
   const readTemplate = (start: number): number | null => {
@@ -195,10 +181,6 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
    * the expressions in braces are read as code.
    */
   const readElement = (): boolean => {
-    if (elementDepth === maxElementDepth) {
-      return false;
-    }
-    elementDepth += 1;
     let from = position;
     position += 1;
     // A fragment `<>` has no name and no attributes.
@@ -211,7 +193,6 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
         if (char === "/" && code[position + 1] === ">") {
           position += 2;
           skipped(from);
-          elementDepth -= 1;
           return true;
         }
         if (char === ">") {
@@ -253,7 +234,6 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
         }
         position = end + 1;
         skipped(from);
-        elementDepth -= 1;
         return true;
       } else if (char === "<") {
         skipped(from);
@@ -414,31 +394,6 @@ const tokenize = (code: string, jsx: boolean): Token[] | null => {
 
 const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
 
-/** Where the ascending `indexes` first hold `from` or more: their length where none does. */
-const firstAtOrAfter = (indexes: readonly number[], from: number): number => {
-  let low = 0;
-  let high = indexes.length;
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    if (indexes[middle]! < from) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-  return low;
-};
-
-/** The list `lists` keeps for `key`, made where it has none yet. */
-const listFor = (lists: Map<number, number[]>, key: number): number[] => {
-  let list = lists.get(key);
-  if (list === undefined) {
-    list = [];
-    lists.set(key, list);
-  }
-  return list;
-};
-
 /** What the keys of a pattern are looked up in where none of them is a name the net gives. */
 const noRenames: NameLookup = new Map();
 
@@ -579,55 +534,6 @@ export const rewriteCodeReferences = (
     }
   }
 
-  /** Whether the token opens a record or a pattern: a brace that is not that of a JSX expression. */
-  const opensRecord = (index: number): boolean => {
-    const token = tokens[index];
-    return (
-      token?.kind === "punctuation" &&
-      token.text === "{" &&
-      token.container !== true
-    );
-  };
-
-  // The brackets of the code, read once: where each one closes, the one each
-  // token stands straight inside of, and the words and the records straight
-  // inside each. `braceOpens` gives the brace a closing brace closes where
-  // the braces are counted alone, which is how a pattern is found.
-  const closes = new Map<number, number>();
-  const enclosing: number[] = [];
-  const wordsIn = new Map<number, number[]>();
-  const recordsIn = new Map<number, number[]>();
-  const braceOpens = new Map<number, number>();
-  const opened: number[] = [];
-  const openBraces: number[] = [];
-  for (const [index, token] of tokens.entries()) {
-    if (token.kind === "punctuation" && "})]".includes(token.text)) {
-      const opener = opened.pop();
-      if (opener !== undefined) {
-        closes.set(opener, index);
-      }
-    }
-    if (isPunctuation(token, "}")) {
-      const brace = openBraces.pop();
-      if (brace !== undefined) {
-        braceOpens.set(index, brace);
-      }
-    }
-    const inside = opened.at(-1) ?? -1;
-    enclosing[index] = inside;
-    if (inside >= 0 && token.kind === "word") {
-      listFor(wordsIn, inside).push(index);
-    } else if (inside >= 0 && opensRecord(index)) {
-      listFor(recordsIn, inside).push(index);
-    }
-    if (token.kind === "punctuation" && "{([".includes(token.text)) {
-      opened.push(index);
-    }
-    if (isPunctuation(token, "{")) {
-      openBraces.push(index);
-    }
-  }
-
   // `const { name } = owner`: the keys of the pattern are names of the owner.
   const patternOwners = new Map<number, NameLookup>();
   for (const [index, token] of tokens.entries()) {
@@ -662,11 +568,47 @@ export const rewriteCodeReferences = (
     ) {
       continue;
     }
-    const open = braceOpens.get(index);
-    if (open !== undefined) {
-      patternOwners.set(open, map);
+    let depth = 0;
+    for (let open = index; open >= 0; open--) {
+      if (isPunctuation(tokens[open], "}")) {
+        depth += 1;
+      } else if (isPunctuation(tokens[open], "{")) {
+        depth -= 1;
+        if (depth === 0) {
+          patternOwners.set(open, map);
+          break;
+        }
+      }
     }
   }
+
+  // The brackets of the code: where each one closes, and the one each token
+  // stands straight inside of.
+  const closes = new Map<number, number>();
+  const enclosing: number[] = [];
+  const opened: number[] = [];
+  for (const [index, token] of tokens.entries()) {
+    if (token.kind === "punctuation" && "})]".includes(token.text)) {
+      const opener = opened.pop();
+      if (opener !== undefined) {
+        closes.set(opener, index);
+      }
+    }
+    enclosing[index] = opened.at(-1) ?? -1;
+    if (token.kind === "punctuation" && "{([".includes(token.text)) {
+      opened.push(index);
+    }
+  }
+
+  /** Whether the token opens a record or a pattern: a brace that is not that of a JSX expression. */
+  const opensRecord = (index: number): boolean => {
+    const token = tokens[index];
+    return (
+      token?.kind === "punctuation" &&
+      token.text === "{" &&
+      token.container !== true
+    );
+  };
 
   /**
    * Whether the token stands where a record or a pattern has a key: straight
@@ -681,27 +623,15 @@ export const rewriteCodeReferences = (
     );
   };
 
-  /** Where the expression ends that each token stands in, for the tokens `endOfBody` has gone over. */
-  const expressionEnds = new Map<number, number>();
-
   /** The last token of a function's body, which starts at `start`. */
   const endOfBody = (start: number): number => {
     if (opensRecord(start)) {
       return closes.get(start) ?? tokens.length - 1;
     }
     // An expression runs to what ends it: a comma, a semicolon, or the
-    // bracket that closes the group the function stands in. The body of a
-    // function in the body of another ends where that one does, so each
-    // token is gone over once for all of them.
-    const walked: number[] = [];
-    let end: number | undefined;
+    // bracket that closes the group the function stands in.
     let index = start;
     while (index < tokens.length) {
-      end = expressionEnds.get(index);
-      if (end !== undefined) {
-        break;
-      }
-      walked.push(index);
       const token = tokens[index]!;
       if (token.kind === "punctuation" && "{([".includes(token.text)) {
         index = (closes.get(index) ?? tokens.length - 1) + 1;
@@ -712,55 +642,14 @@ export const rewriteCodeReferences = (
       }
       index += 1;
     }
-    end ??= index - 1;
-    for (const at of walked) {
-      expressionEnds.set(at, end);
-    }
-    return end;
-  };
-
-  /**
-   * The words that can be a local, by their text and in the order of the
-   * code: no property read after a dot, and no key of a record. `next` leads
-   * from each to the first one after it that no edit has renamed yet.
-   */
-  let locals: Map<string, { at: number[]; next?: number[] }> | undefined;
-  const localsNamed = (name: string): { at: number[]; next?: number[] } => {
-    if (locals === undefined) {
-      locals = new Map();
-      for (const [index, token] of tokens.entries()) {
-        if (token.kind !== "word") {
-          continue;
-        }
-        const isProperty =
-          isPunctuation(tokens[index - 1], ".") &&
-          !isPunctuation(tokens[index - 2], ".");
-        const isKey = atKey(index) && isPunctuation(tokens[index + 1], ":");
-        if (isProperty || isKey) {
-          continue;
-        }
-        const named = locals.get(token.text);
-        if (named === undefined) {
-          locals.set(token.text, { at: [index] });
-        } else {
-          named.at.push(index);
-        }
-      }
-    }
-    let named = locals.get(name);
-    if (named === undefined) {
-      named = { at: [] };
-      locals.set(name, named);
-    }
-    return named;
+    return index - 1;
   };
 
   /**
    * Renames the local `name` in the tokens from `from` to `to`, a function
    * with its parameters. Every word of that name changes, so two locals of
    * one name stay two locals of one name. Nothing changes where a local is
-   * called `renamed` already: the two would become one. A local that a
-   * function around this one renamed is not renamed again.
+   * called `renamed` already: the two would become one.
    */
   const renameLocal = (
     name: string,
@@ -768,38 +657,30 @@ export const rewriteCodeReferences = (
     from: number,
     to: number,
   ): void => {
-    const taken = localsNamed(renamed).at;
-    const firstTaken = taken[firstAtOrAfter(taken, from)];
-    if (firstTaken !== undefined && firstTaken <= to) {
-      return;
+    const locals: number[] = [];
+    for (let index = from; index <= to; index++) {
+      const token = tokens[index];
+      if (token?.kind !== "word") {
+        continue;
+      }
+      const isProperty =
+        isPunctuation(tokens[index - 1], ".") &&
+        !isPunctuation(tokens[index - 2], ".");
+      const isKey = atKey(index) && isPunctuation(tokens[index + 1], ":");
+      if (isProperty || isKey) {
+        continue;
+      }
+      if (token.text === renamed) {
+        return;
+      }
+      if (token.text === name) {
+        locals.push(index);
+      }
     }
-    const named = localsNamed(name);
-    named.next ??= Array.from({ length: named.at.length + 1 }, (_, at) => at);
-    const next = named.next;
-    /** The first local from `start` on that is not renamed yet. */
-    const notRenamedFrom = (start: number): number => {
-      let found = start;
-      while (next[found]! !== found) {
-        found = next[found]!;
-      }
-      let passed = start;
-      while (next[passed]! !== found) {
-        const after = next[passed]!;
-        next[passed] = found;
-        passed = after;
-      }
-      return found;
-    };
-    for (
-      let at = notRenamedFrom(firstAtOrAfter(named.at, from));
-      at < named.at.length && named.at[at]! <= to;
-      at = notRenamedFrom(at)
-    ) {
-      const index = named.at[at]!;
+    for (const index of locals) {
       const token = tokens[index]!;
       settled.add(index);
       edits.push({ from: token.from, to: token.to, text: renamed });
-      next[at] = at + 1;
     }
   };
 
@@ -821,12 +702,17 @@ export const rewriteCodeReferences = (
       continue;
     }
     const bodyEnd = endOfBody(isArrow ? close + 3 : close + 1);
-    for (const pattern of recordsIn.get(open) ?? []) {
-      for (const index of wordsIn.get(pattern) ?? []) {
+    for (let pattern = open + 1; pattern < close; pattern++) {
+      if (enclosing[pattern] !== open || !opensRecord(pattern)) {
+        continue;
+      }
+      const patternEnd = closes.get(pattern) ?? close;
+      for (let index = pattern + 1; index < patternEnd; index++) {
         const token = tokens[index]!;
         const next = tokens[index + 1];
         if (
           token.kind !== "word" ||
+          enclosing[index] !== pattern ||
           !atKey(index) ||
           !(isPunctuation(next, ",") || isPunctuation(next, "}"))
         ) {
