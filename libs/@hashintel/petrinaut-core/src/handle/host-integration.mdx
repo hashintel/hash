@@ -128,8 +128,9 @@ proper.
   they are given with `normalizeEntityNames`: a name that is any other text
   is written in the case of its kind, a name another entity of the namespace
   has takes a number, the name the entity came with becomes its `title`, and
-  the code that read it is rewritten. No id changes, and a document whose
-  names stand is returned as it is. `migrateSDCPN` does what `normalizeSDCPN`
+  the code that read it is rewritten. A `title` that is not text is dropped.
+  No id changes, and a document whose names and titles stand is returned as
+  it is. `migrateSDCPN` does what `normalizeSDCPN`
   does and also returns the entities that took another name. A custom handle
   settles its document the same way before `doc()` returns it. Where it does
   not, the editor lists each name under **Names** in Diagnostics.
