@@ -8,11 +8,11 @@ use super::{
 use crate::store::postgres::query::{
     BinaryOperator, Collation, ColumnName, ColumnReference, CommonTableExpression, Constant,
     Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _,
-    FromItem, Function, Identifier, JoinType, OrderByClause, ParameterIndex, PostgresType,
-    SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectStatement,
-    SimpleSelect, SortBy, SortDirection, Statement, Table, TableSample, TextFormat, TextLiteral,
-    Transpile as _, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
-    WindowDefinition, WithClause,
+    FromItem, Function, Identifier, JoinType, NonEmptyVec, OrderByClause, ParameterIndex,
+    PostgresType, SamplePercentage, SamplingMethod, SelectClause, SelectExpression,
+    SelectStatement, SetOperator, SimpleSelect, SortBy, SortDirection, Statement, Table,
+    TableSample, TextFormat, TextLiteral, Transpile as _, UnaryExpression, UnaryOperator,
+    VariadicExpression, VariadicOperator, WindowDefinition, WithClause,
     table::{EntityEditionCache, EntityEditions, EntityIds, OntologyIds},
 };
 
@@ -235,6 +235,7 @@ fn evaluate(expression: &Expression, environment: &Environment) -> RuntimeValue 
         | ExpressionKind::Row(_)
         | ExpressionKind::Select(_)
         | ExpressionKind::Exists(_)
+        | ExpressionKind::InSubquery { .. }
         | ExpressionKind::StartsWith(..)
         | ExpressionKind::EndsWith(..)
         | ExpressionKind::ContainsSegment(..) => {
@@ -367,6 +368,26 @@ fn statement_nested_cte() {
         Simplifier::simplify_select_statement(outer).transpile_to_string(),
         "WITH \"cte\" AS (SELECT 1\nFROM \"ontology_ids\")\nSELECT \"c1\" - (\"c2\" + 3)\nWHERE \
          ($1::bool)\nORDER BY \"c1\" ASC"
+    );
+}
+
+#[test]
+fn statement_constant_sort_key() {
+    let statement = SelectStatement::builder()
+        .select_clause(
+            SimpleSelect::builder()
+                .selects(vec![SelectExpression::new(Constant::U32(10))])
+                .build(),
+        )
+        .order_by(OrderByClause::builder().sort_by(SortBy::ascending(
+            Expression::from(Constant::U32(2)).coalesce(Constant::U32(3)),
+        )))
+        .build();
+
+    // a bare `2` would name the second output column.
+    assert_eq!(
+        Simplifier::simplify_select_statement(statement).transpile_to_string(),
+        "SELECT 10\nORDER BY 2::int4 ASC"
     );
 }
 
@@ -779,6 +800,72 @@ fn error_free_casts_and_operators() {
 }
 
 #[test]
+fn error_free_implicit_conversions() {
+    let parameter = |index, r#type| typed_parameter(index, r#type, ExpressionNullability::Nullable);
+    let numeric = || parameter(1, PostgresType::Numeric);
+    let float = || parameter(2, PostgresType::Float8);
+    let integer = || parameter(3, PostgresType::Int4);
+    let integers = || parameter(5, PostgresType::Array(Box::new(PostgresType::Int4)));
+
+    // Postgres compares `numeric` with `float8` as `float8`, and that conversion overflows.
+    assert!(!is_total(&numeric().equal(float())));
+    assert!(is_total(&integer().equal(numeric())));
+    assert!(is_total(&integer().less(float())));
+    assert!(!is_total(&numeric().r#in(parameter(
+        2,
+        PostgresType::Array(Box::new(PostgresType::Float8))
+    ))));
+    assert!(is_total(&integer().r#in(integers())));
+    // operands of unknown type hide the conversion between them.
+    assert!(!is_total(&operand(1).equal(operand(2))));
+    // `record` comparison errors on fields of dissimilar types.
+    assert!(!is_total(
+        &Expression::row([integer()]).equal(Expression::row([integer()]))
+    ));
+
+    // the comparison stays behind its guard.
+    assert_simplified_sql(
+        Expression::case_when(
+            [(
+                nullable_bool(4),
+                Expression::case_when([(numeric().equal(float()), Constant::U32(7).into())], None),
+            )],
+            None,
+        ),
+        "CASE WHEN ($4::bool) THEN CASE WHEN ($1::numeric) = ($2::float8) THEN 7 END END",
+    );
+
+    // `CASE` and `COALESCE` convert every result to their common type.
+    assert!(!is_total(&numeric().coalesce(float())));
+    assert!(is_total(&integer().coalesce(numeric())));
+    assert!(!is_total(&Expression::case_when(
+        [(nullable_bool(4), numeric())],
+        Some(float())
+    )));
+    assert!(is_total(&Expression::case_when(
+        [(nullable_bool(4), numeric())],
+        None
+    )));
+    assert!(!is_total(&operand(1).coalesce(operand(2))));
+    assert!(is_total(&operand(1).coalesce(Constant::Null)));
+
+    // rounding a negative `numeric` down can add a digit.
+    assert!(!is_total(&numeric().floor()));
+    assert!(is_total(&float().floor()));
+    assert!(is_total(&integer().floor()));
+    assert!(is_total(&numeric().trunc()));
+
+    // a slice bound of another integer type is converted to `int4`.
+    assert!(is_total(
+        &integers().array_slice(Constant::U32(1), integer())
+    ));
+    assert!(!is_total(&integers().array_slice(
+        Constant::U32(1),
+        parameter(2, PostgresType::Int8)
+    )));
+}
+
+#[test]
 fn error_free_partial_functions() {
     assert!(!is_total(&Expression::from(Function::Ln(Box::new(
         operand(1)
@@ -952,6 +1039,26 @@ fn error_free_subqueries() {
 }
 
 #[test]
+fn error_free_set_operation() {
+    let select_one = || {
+        SimpleSelect::builder()
+            .selects(vec![SelectExpression::new(Constant::U32(1))])
+            .build()
+    };
+
+    // a set operation converts the columns of both sides to a common type.
+    assert!(!is_total(&Expression::exists(
+        SelectStatement::builder()
+            .select_clause(SelectClause::from(select_one()).set_operation(
+                SetOperator::Union,
+                None,
+                select_one(),
+            ))
+            .build()
+    )));
+}
+
+#[test]
 fn case_when_dead_arms_and_type() {
     let uuid_column = Expression::typed_column(
         Table::EntityIds.name().into(),
@@ -987,6 +1094,30 @@ fn case_when_dead_arms_and_type() {
     let simplified_empty = Simplifier::simplify_expression(empty_typed_case);
     assert_eq!(simplified_empty.info.r#type, ExpressionType::Uuid);
     assert_eq!(simplified_empty.transpile_to_string(), "(NULL::uuid)");
+}
+
+#[test]
+fn case_when_dead_aggregate() {
+    let count = || Expression::from(Function::Count(None));
+
+    // without its only aggregate, the query would return one row per input row.
+    assert_simplified_sql(
+        Expression::case_when(
+            [(Constant::Boolean(false).into(), count())],
+            Some(Constant::U32(0).into()),
+        ),
+        "CASE WHEN FALSE THEN count(*) ELSE 0 END",
+    );
+    assert_simplified_sql(
+        Expression::from(Constant::U32(0)).coalesce(count()),
+        "COALESCE(0, count(*))",
+    );
+
+    // another aggregate remains.
+    assert_simplified_sql(
+        Expression::case_when([(Constant::Boolean(false).into(), count())], Some(count())),
+        "count(*)",
+    );
 }
 
 #[test]
@@ -1218,6 +1349,7 @@ fn cast_peepholes_and_uuid_round_trips() {
         formatted_uuid_text.info.r#type,
         ExpressionType::Text {
             format: Some(TextFormat::Uuid),
+            collation: None,
         }
     );
     assert_simplified_sql(
@@ -1232,6 +1364,31 @@ fn cast_peepholes_and_uuid_round_trips() {
             .cast(PostgresType::Uuid)
             .cast(PostgresType::Text),
         "'550e8400-e29b-41d4-a716-446655440000'::text",
+    );
+}
+
+#[test]
+fn cast_width_and_collation() {
+    // a collation stated on canonical uuid text ends at `uuid`.
+    assert_simplified_sql(
+        Expression::from(text(SAMPLE_UUID))
+            .collate(Collation::C)
+            .cast(PostgresType::Uuid)
+            .cast(PostgresType::Text),
+        r#"((('550e8400-e29b-41d4-a716-446655440000'::text COLLATE "C")::uuid)::text)"#,
+    );
+
+    // a cast to `bit(n)` is redundant only for an operand of that width.
+    let bit = |width| PostgresType::Bit {
+        width: NonZero::new(width).expect("should be non-zero"),
+    };
+    let bits = typed_parameter(1, bit(3), ExpressionNullability::NonNull);
+    assert_simplified_sql(bits.clone().cast(bit(3)), "($1::bit(3))");
+    assert_simplified_sql(bits.clone().cast(bit(1)), "(($1::bit(3))::bit(1))");
+    // the result of an operator has no width.
+    assert_simplified_sql(
+        bits.clone().bitwise_and(bits).cast(bit(3)),
+        "((($1::bit(3)) & ($1::bit(3)))::bit(3))",
     );
 }
 
@@ -1255,8 +1412,15 @@ fn to_json_and_json_extract_text_peepholes() {
 
     // `ToJson`
     assert_simplified_sql(
-        Expression::from(Function::ToJson(Box::new(jsonb_column))),
+        Expression::from(Function::ToJson(Box::new(jsonb_column.clone()))),
         r#""entity_editions"."properties""#,
+    );
+    // `json_scalar` returns `json`, and `->` on `json` returns `json`.
+    assert_simplified_sql(
+        Expression::from(Function::ToJson(Box::new(
+            jsonb_column.json_scalar().json_extract("key"),
+        ))),
+        r#"to_jsonb(json_scalar("entity_editions"."properties")->'key')"#,
     );
     assert_simplified_sql(
         Expression::from(Function::ToJson(Box::new(
@@ -1417,6 +1581,32 @@ fn coalesce_type_and_nullability() {
         "COALESCE(($1::text), ($2::text))",
     );
 
+    // a dropped fallback still states the collation of the result.
+    assert_simplified_sql(
+        Expression::from(text("a"))
+            .coalesce(Expression::from(text("y")).collate(Collation::C))
+            .less(text_parameter(1)),
+        r#"('a'::text COLLATE "C") < ($1::text)"#,
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [(
+                Constant::Boolean(false).into(),
+                text_parameter(1).collate(Collation::C),
+            )],
+            Some(text_parameter(2)),
+        ),
+        r#"(($2::text) COLLATE "C")"#,
+    );
+    // a collation stated on the argument of `to_jsonb` ends there.
+    assert_simplified_sql(
+        text_parameter(1)
+            .collate(Collation::C)
+            .to_jsonb()
+            .json_extract_text(),
+        r#"((to_jsonb((($1::text) COLLATE "C"))) #>> '{}'::text[])"#,
+    );
+
     // Outer-joined non-null schema columns become nullable and retain `COALESCE`.
     let outer_joined_archived = Expression::typed_column(
         Table::EntityEditions.name().into(),
@@ -1460,6 +1650,37 @@ fn unary_not_is_null_and_is_not_false_peepholes() {
     assert_simplified_sql(
         fallible_integer.is_null(),
         "($1::int4) / ($2::int4) IS NULL",
+    );
+
+    // a `CASE` result is a `record` value, and stays one without the `CASE`.
+    let record = || {
+        Expression::row([
+            Expression::from(Constant::U32(1)),
+            Expression::from(Constant::Null).cast(PostgresType::Int4),
+        ])
+    };
+    assert_simplified_sql(
+        Expression::case_when([(Constant::Boolean(true).into(), record())], None).equal(record()),
+        "ROW(1, (NULL::int4))::record = ROW(1, (NULL::int4))",
+    );
+
+    // a row that is not `NULL` can still hold only `NULL` fields.
+    let row = || Expression::row([Expression::from(Constant::Null).cast(PostgresType::Int4)]);
+    assert_simplified_sql(
+        Expression::any(vec![row().is_null(), row().is_null().not()]),
+        "TRUE",
+    );
+    assert_simplified_sql(
+        Expression::all(vec![nullable_bool(1), row().is_null().grouped().not()]),
+        "(($1::bool)) AND (ROW((NULL::int4)) IS DISTINCT FROM NULL)",
+    );
+    assert_parenthesized_sql(
+        Expression::from(Constant::Null).not().grouped().not(),
+        "NOT(NOT(NULL))",
+    );
+    assert_parenthesized_sql(
+        Expression::from(Constant::Null).not().not().is_null(),
+        "(NOT(NOT(NULL))) IS NULL",
     );
 
     // `IS NOT FALSE`
@@ -1779,6 +2000,47 @@ fn parenthesize_self_delimited_forms_and_scalar_subqueries() {
 }
 
 #[test]
+fn in_subquery_forms() {
+    let integer = || typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
+    let array = |value: u32| {
+        Expression::array_literal([Expression::from(Constant::U32(value))], PostgresType::Int4)
+    };
+    let select = |expression: Expression| {
+        SelectStatement::from(
+            SimpleSelect::builder()
+                .selects(vec![SelectExpression::new(expression)])
+                .build(),
+        )
+    };
+
+    // a scalar subquery left by a collapsed `CASE` stays one array rather than a set of rows.
+    assert_simplified_sql(
+        integer().r#in(Expression::case_when(
+            [(
+                Constant::Boolean(true).into(),
+                Expression::select(select(array(1))).grouped(),
+            )],
+            Some(array(2)),
+        )),
+        "($1::int4) = ANY((SELECT ARRAY[1]::int4[])::anyarray)",
+    );
+
+    let membership = Expression::in_subquery(
+        integer().equal(Constant::U32(1)).grouped(),
+        select(Expression::from(Constant::Boolean(true)).not().not()),
+    );
+    assert!(!is_total(&membership) && !is_deterministic(&membership));
+    assert_simplified_sql(membership, "(($1::int4) = 1) = ANY(SELECT TRUE)");
+    assert_simplified_sql(
+        Expression::in_subquery(
+            NonEmptyVec::from_array([integer().grouped(), integer().grouped()]),
+            select(integer()),
+        ),
+        "ROW(($1::int4), ($1::int4)) = ANY(SELECT ($1::int4))",
+    );
+}
+
+#[test]
 fn case_when_collapsed_type_promotion() {
     assert_simplified_sql(
         Expression::case_when(
@@ -1869,6 +2131,28 @@ fn case_when_collapsed_type_promotion() {
             Some(Expression::from(text("bar")).cast(PostgresType::Text)),
         )))),
         "to_jsonb(($1::text))",
+    );
+}
+
+#[test]
+fn case_when_typed_else_null() {
+    // typed `ELSE NULL` takes part in the result type.
+    assert_simplified_sql(
+        Expression::case_when(
+            [(Constant::Boolean(true).into(), Constant::U32(1).into())],
+            Some(Expression::from(Constant::Null).cast(PostgresType::Int8)),
+        ),
+        "(1::int8)",
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [(
+                nullable_bool(2),
+                typed_parameter(1, PostgresType::Int4, ExpressionNullability::Nullable),
+            )],
+            Some(Expression::from(Constant::Null).cast(PostgresType::Numeric)),
+        ),
+        "CASE WHEN ($2::bool) THEN ($1::int4) ELSE (NULL::numeric) END",
     );
 }
 
@@ -2004,8 +2288,11 @@ fn collate_coalesce_and_polymorphic_json_text_preservation() {
 fn error_free_partial_bitwise_and_array_operations() {
     let integer_left = typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
     let integer_right = typed_parameter(2, PostgresType::Int8, ExpressionNullability::NonNull);
-    let bit_left = typed_parameter(1, PostgresType::Bit, ExpressionNullability::NonNull);
-    let bit_right = typed_parameter(2, PostgresType::Bit, ExpressionNullability::NonNull);
+    let bit = PostgresType::Bit {
+        width: NonZero::new(3).expect("should be non-zero"),
+    };
+    let bit_left = typed_parameter(1, bit.clone(), ExpressionNullability::NonNull);
+    let bit_right = typed_parameter(2, bit, ExpressionNullability::NonNull);
     let array_parameter = typed_parameter(
         1,
         PostgresType::Array(Box::new(PostgresType::Int4)),
@@ -2032,6 +2319,15 @@ fn error_free_partial_bitwise_and_array_operations() {
         element_type: PostgresType::Int4,
     })));
     assert!(is_total(&Expression::from(Function::ArrayLiteral {
+        elements: vec![text_parameter(1)],
+        element_type: PostgresType::Text,
+    })));
+    // an array element adds a dimension, and Postgres allows six.
+    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
+        elements: vec![array_parameter.clone()],
+        element_type: PostgresType::Array(Box::new(PostgresType::Int4)),
+    })));
+    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
         elements: vec![operand(1)],
         element_type: PostgresType::Text,
     })));
@@ -2087,12 +2383,41 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
     };
     let untyped_column = || Expression::column(Table::EntityIds.name().into(), "web_id");
 
+    // a typed branch takes part in a result type that a branch of unknown type leaves
+    // undetermined, and no cast restores it.
     assert_simplified_sql(
         Expression::case_when(
             [(Constant::Boolean(true).into(), ln_numeric())],
             Some(Constant::U32(1).into()),
         ),
-        "ln((2::numeric))",
+        "CASE WHEN TRUE THEN ln((2::numeric)) ELSE 1 END",
+    );
+    let non_null_column = || Expression {
+        info: ExpressionInfo::new(ExpressionType::Unknown, ExpressionNullability::NonNull),
+        ..untyped_column()
+    };
+    assert_simplified_sql(
+        non_null_column().coalesce(Constant::U32(1)),
+        r#"COALESCE("entity_ids"."web_id", 1)"#,
+    );
+    assert_simplified_sql(
+        non_null_column().coalesce(Constant::Null),
+        r#""entity_ids"."web_id""#,
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [(Constant::Boolean(false).into(), untyped_column())],
+            Some(ln_numeric()),
+        ),
+        r#"CASE WHEN FALSE THEN "entity_ids"."web_id" ELSE ln((2::numeric)) END"#,
+    );
+    // the same expression has the same type.
+    assert_simplified_sql(
+        Expression::case_when(
+            [(Constant::Boolean(false).into(), untyped_column())],
+            Some(untyped_column()),
+        ),
+        r#""entity_ids"."web_id""#,
     );
     assert_simplified_sql(
         Expression::case_when([(Constant::Boolean(true).into(), ln_numeric())], None),
@@ -2112,7 +2437,7 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
             [(Constant::Boolean(true).into(), untyped_column())],
             Some(Expression::from(Constant::Null).cast(PostgresType::Uuid)),
         ),
-        r#""entity_ids"."web_id""#,
+        r#"CASE WHEN TRUE THEN "entity_ids"."web_id" ELSE (NULL::uuid) END"#,
     );
 }
 

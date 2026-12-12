@@ -261,7 +261,9 @@ fn collect_referenced_tables(
     expression.visit(&mut |node| {
         if matches!(
             node.kind,
-            ExpressionKind::Select(_) | ExpressionKind::Exists(_)
+            ExpressionKind::Select(_)
+                | ExpressionKind::Exists(_)
+                | ExpressionKind::InSubquery { .. }
         ) {
             return ControlFlow::Break(Opaque);
         }
@@ -291,7 +293,9 @@ impl KeyColumns {
         expression.visit(&mut |node| {
             if matches!(
                 node.kind,
-                ExpressionKind::Select(_) | ExpressionKind::Exists(_)
+                ExpressionKind::Select(_)
+                    | ExpressionKind::Exists(_)
+                    | ExpressionKind::InSubquery { .. }
             ) {
                 return ControlFlow::Break(Opaque);
             }

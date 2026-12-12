@@ -69,6 +69,7 @@ fn equality_uuid_text_formatted() {
         1,
         ExpressionType::Text {
             format: Some(TextFormat::Uuid),
+            collation: None,
         },
         ExpressionNullability::NonNull,
     );
@@ -329,8 +330,8 @@ fn equality_continuation_null_guard() {
 
     assert_eq!(
         equality(EqualityOperator::Equal, continuation(), jsonb()).transpile_to_string(),
-        "((($1::continuation)) = ((NULL::continuation))) AND (((((NULL::continuation)) IS NOT \
-         NULL) OR (((($1::continuation))::text) IS NULL)))"
+        "((($1::continuation)) = ((NULL::continuation))) AND (((((NULL::continuation)) IS \
+         DISTINCT FROM NULL) OR (((($1::continuation))::text) IS NULL)))"
     );
     assert_eq!(
         equality(EqualityOperator::NotEqual, jsonb(), continuation()).transpile_to_string(),

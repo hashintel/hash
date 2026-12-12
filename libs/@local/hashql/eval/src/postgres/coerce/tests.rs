@@ -159,6 +159,7 @@ fn uuid_text() {
 fn uuid_text_formatted() {
     let formatted = ExpressionType::Text {
         format: Some(TextFormat::Uuid),
+        collation: None,
     };
 
     assert_eq!(

@@ -1,5 +1,7 @@
+use core::num::NonZero;
+
 use crate::store::postgres::query::{
-    CatalogType, Nullability, Operator, OperatorName, PostgresType, ScalarType,
+    CatalogType, Collation, Nullability, Operator, OperatorName, PostgresType, ScalarType,
 };
 
 // branch free version lowers to vectorized SIMD comparisons here
@@ -91,8 +93,9 @@ impl Operand {
 /// Static SQL type tracked for an [`Expression`].
 ///
 /// Extends [`PostgresType`] with types that cannot be written directly in a SQL cast or column
-/// definition: [`Self::Unknown`], [`Self::Untyped`], [`Self::Row`], and the optional [`TextFormat`]
-/// on [`Self::Text`]. Every other variant matches the [`PostgresType`] variant of the same name.
+/// definition: [`Self::Unknown`], [`Self::Untyped`], [`Self::Row`], the optional [`TextFormat`]
+/// and [`Collation`] on [`Self::Text`], and a [`Self::Bit`] without a width. Every other variant
+/// matches the [`PostgresType`] variant of the same name.
 ///
 /// [`Expression`]: super::Expression
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +116,11 @@ pub enum ExpressionType {
     Text {
         /// Canonical format guaranteed for every non-null value, if known.
         format: Option<TextFormat>,
+        /// Collation stated by a `COLLATE` clause on the expression or one of its operands.
+        ///
+        /// `None` leaves the choice to the implicit collation of the columns involved, or to the
+        /// database default.
+        collation: Option<Collation>,
     },
     Uuid,
     TimestampTz,
@@ -122,7 +130,13 @@ pub enum ExpressionType {
     Vector {
         dimensions: Option<usize>,
     },
-    Bit,
+    Bit {
+        /// Number of bits, if known.
+        ///
+        /// A `bit(n)` column or cast has a width. An operator or function result has none, and
+        /// neither does the common type of `bit` values of different widths.
+        width: Option<NonZero<u32>>,
+    },
     EntityEdgeKind,
     EdgeDirection,
     PrincipalType,
@@ -134,7 +148,10 @@ pub enum ExpressionType {
 
 impl ExpressionType {
     /// Text without a known format.
-    pub const TEXT: Self = Self::Text { format: None };
+    pub const TEXT: Self = Self::Text {
+        format: None,
+        collation: None,
+    };
 
     /// Wraps `element` in [`Self::Array`], flattening nested array types.
     ///
@@ -174,12 +191,73 @@ impl ExpressionType {
         matches!(self, Self::Row(_) | Self::Continuation | Self::Array(_))
     }
 
+    /// Returns `false` if this type is or contains [`Self::Unknown`].
+    #[inline]
+    #[must_use]
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "every other type has no element or field types"
+    )]
+    pub fn is_known(&self) -> bool {
+        match self {
+            Self::Unknown => false,
+            Self::Array(element) => element.is_known(),
+            Self::Row(fields) => fields.iter().all(Self::is_known),
+            _ => true,
+        }
+    }
+
+    /// Returns the [`Collation`] stated for this type, looking through [`Self::Array`].
+    #[inline]
+    #[must_use]
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "`text` is the only collatable type"
+    )]
+    pub const fn collation(&self) -> Option<Collation> {
+        let mut element = self;
+
+        while let Self::Array(inner) = element {
+            element = inner;
+        }
+
+        match *element {
+            Self::Text { collation, .. } => collation,
+            _ => None,
+        }
+    }
+
+    /// Returns this type with `collation` stated, looking through [`Self::Array`].
+    ///
+    /// Leaves a type that is not collatable unchanged.
+    #[inline]
+    #[must_use]
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "`text` is the only collatable type"
+    )]
+    pub fn with_collation(self, collation: Collation) -> Self {
+        match self {
+            Self::Array(element) => Self::Array(Box::new(element.with_collation(collation))),
+            Self::Text {
+                format,
+                collation: _,
+            } => Self::Text {
+                format,
+                collation: Some(collation),
+            },
+            other => other,
+        }
+    }
+
     /// Returns the least upper bound of `self` and `other`.
     ///
     /// Matches the common type Postgres chooses for `CASE` branches or arithmetic operands. Types
     /// form a join-semilattice with [`Self::Unknown`] at the top: formatted text sits below
-    /// unformatted text, numeric types ascend `int4 < int8 < numeric < float8`, and arrays join by
-    /// their element types. Any other pair of distinct types joins to [`Self::Unknown`].
+    /// unformatted text, text without a stated collation below text with one, `bit` of a known
+    /// width below `bit` without one, numeric types ascend `int4 < int8 < numeric < float8`, and
+    /// arrays join by their element types. Any other pair of distinct types joins to
+    /// [`Self::Unknown`].
     #[inline]
     #[must_use]
     pub fn join(&self, other: &Self) -> Self {
@@ -188,9 +266,26 @@ impl ExpressionType {
         }
 
         match (self, other) {
-            (Self::Text { format: _ }, Self::Text { format: _ }) => {
-                // `self == other` already ruled out matching formats; drop to unformatted `text`.
-                Self::Text { format: None }
+            (
+                &Self::Text { format, collation },
+                &Self::Text {
+                    format: other_format,
+                    collation: other_collation,
+                },
+            ) => {
+                // a stated collation applies to the result, and Postgres rejects two different
+                // ones.
+                // - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
+                let collation = match (collation, other_collation) {
+                    (Some(collation), Some(other)) if collation != other => return Self::Unknown,
+                    (collation, other) => collation.or(other),
+                };
+
+                Self::Text {
+                    // differing formats drop to unformatted `text`.
+                    format: if format == other_format { format } else { None },
+                    collation,
+                }
             }
             // numeric types widen rightward in this order: int4 -> int8 -> numeric -> float8.
             // - https://www.postgresql.org/docs/current/typeconv-union-case.html
@@ -201,6 +296,8 @@ impl ExpressionType {
                 Self::Numeric
             }
             (Self::Int8, numeric) | (numeric, Self::Int8) if numeric.is_numeric() => Self::Int8,
+            // `self == other` already ruled out matching widths; drop to `bit` without a width.
+            (Self::Bit { width: _ }, Self::Bit { width: _ }) => Self::Bit { width: None },
             // arrays convert element by element, sharing a common type when their elements do.
             // - https://www.postgresql.org/docs/current/typeconv-union-case.html
             (Self::Array(element), Self::Array(other)) => {
@@ -218,8 +315,8 @@ impl ExpressionType {
 
     /// Returns the corresponding [`PostgresType`], discarding any [`TextFormat`].
     ///
-    /// Returns `None` for [`Self::Unknown`], [`Self::Untyped`], [`Self::Row`], and arrays whose
-    /// element type has no [`PostgresType`].
+    /// Returns `None` for [`Self::Unknown`], [`Self::Untyped`], [`Self::Row`], [`Self::Bit`]
+    /// without a width, and arrays whose element type has no [`PostgresType`].
     #[inline]
     #[must_use]
     pub fn to_postgres_type(&self) -> Option<PostgresType> {
@@ -238,7 +335,7 @@ impl ExpressionType {
             Self::JsonB => PostgresType::JsonB,
             Self::JsonPath => PostgresType::JsonPath,
             Self::Vector { dimensions } => PostgresType::Vector { dimensions },
-            Self::Bit => PostgresType::Bit,
+            Self::Bit { width } => PostgresType::Bit { width: width? },
             Self::EntityEdgeKind => PostgresType::EntityEdgeKind,
             Self::EdgeDirection => PostgresType::EdgeDirection,
             Self::PrincipalType => PostgresType::PrincipalType,
@@ -250,8 +347,8 @@ impl ExpressionType {
     /// Returns the corresponding [`CatalogType`].
     ///
     /// Maps [`Self::Row`] to [`ScalarType::Record`] and discards any [`TextFormat`], vector
-    /// dimensions, and row field types. Returns `None` for [`Self::Unknown`], [`Self::Untyped`],
-    /// and arrays of either.
+    /// dimensions, bit width, and row field types. Returns `None` for [`Self::Unknown`],
+    /// [`Self::Untyped`], and arrays of either.
     #[inline]
     #[must_use]
     pub fn to_catalog_type(&self) -> Option<CatalogType> {
@@ -279,7 +376,7 @@ impl ExpressionType {
             Self::JsonB => ScalarType::JsonB,
             Self::JsonPath => ScalarType::JsonPath,
             Self::Vector { .. } => ScalarType::Vector,
-            Self::Bit => ScalarType::Bit,
+            Self::Bit { .. } => ScalarType::Bit,
             Self::EntityEdgeKind => ScalarType::EntityEdgeKind,
             Self::EdgeDirection => ScalarType::EdgeDirection,
             Self::PrincipalType => ScalarType::PrincipalType,
@@ -333,15 +430,17 @@ impl From<CatalogType> for ExpressionType {
             ScalarType::JsonB => Self::JsonB,
             ScalarType::JsonPath => Self::JsonPath,
             ScalarType::Vector => Self::Vector { dimensions: None },
-            ScalarType::Bit => Self::Bit,
+            ScalarType::Bit => Self::Bit { width: None },
             ScalarType::EntityEdgeKind => Self::EntityEdgeKind,
             ScalarType::EdgeDirection => Self::EdgeDirection,
             ScalarType::PrincipalType => Self::PrincipalType,
             ScalarType::PolicyEffect => Self::PolicyEffect,
             ScalarType::Continuation => Self::Continuation,
-            // `ExpressionType` has no variant for `varbit` or `interval`, and `record` carries no
-            // field types.
-            ScalarType::VarBit | ScalarType::Interval | ScalarType::Record => return Self::Unknown,
+            // `ExpressionType` has no variant for `varbit`, `interval`, or `json`, and `record`
+            // carries no field types.
+            ScalarType::VarBit | ScalarType::Interval | ScalarType::Record | ScalarType::Json => {
+                return Self::Unknown;
+            }
         };
 
         if array { Self::array(scalar) } else { scalar }
@@ -365,7 +464,7 @@ impl From<&PostgresType> for ExpressionType {
             PostgresType::JsonB => Self::JsonB,
             PostgresType::JsonPath => Self::JsonPath,
             PostgresType::Vector { dimensions } => Self::Vector { dimensions },
-            PostgresType::Bit => Self::Bit,
+            PostgresType::Bit { width } => Self::Bit { width: Some(width) },
             PostgresType::EntityEdgeKind => Self::EntityEdgeKind,
             PostgresType::EdgeDirection => Self::EdgeDirection,
             PostgresType::PrincipalType => Self::PrincipalType,

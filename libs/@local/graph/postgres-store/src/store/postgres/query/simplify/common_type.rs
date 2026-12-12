@@ -6,8 +6,9 @@ use crate::store::postgres::query::{
 /// Common SQL type resolved across `CASE` branches or `COALESCE` arguments.
 ///
 /// Rewrites that drop a branch must preserve this type. [`Self::coerce`] casts a surviving branch
-/// when the dropped branch was the one that determined it. [`ExpressionType::Unknown`] leaves the
-/// type undetermined and performs no cast.
+/// when the dropped branch was the one that determined it. A type that is or contains
+/// [`ExpressionType::Unknown`] is undetermined and performs no cast. A rewrite then drops a branch
+/// only if [`Self::resolves`] holds for the branches it keeps.
 #[derive(PartialEq, Eq)]
 pub(super) struct CommonType(ExpressionType);
 
@@ -30,7 +31,35 @@ impl CommonType {
         Self(ExpressionType::Unknown)
     }
 
+    /// Reports whether a cast cannot restore this type.
+    pub(super) fn is_undetermined(&self) -> bool {
+        !self.0.is_known()
+    }
+
+    /// Reports whether `kept` resolve to the same common type without `dropped`.
+    ///
+    /// Postgres resolves the common type from the types of its inputs alone. An untyped `NULL`
+    /// adopts the type of the others. Any other dropped branch needs a kept branch of its type,
+    /// which for a type that is not known is the same expression.
+    pub(super) fn resolves<'branch>(
+        kept: impl IntoIterator<Item = &'branch Expression, IntoIter: Clone>,
+        dropped: impl IntoIterator<Item = &'branch Expression>,
+    ) -> bool {
+        let kept = kept.into_iter();
+
+        dropped.into_iter().all(|dropped| {
+            dropped.is_sql_unknown()
+                || kept.clone().any(|kept| {
+                    kept == dropped
+                        || (dropped.info.r#type.is_known()
+                            && kept.info.r#type == dropped.info.r#type)
+                })
+        })
+    }
+
     /// Casts `expression` to this type unless it already has it.
+    ///
+    /// Restates the collation of this type on `expression` when it carries none.
     pub(super) fn coerce(&self, expression: Expression) -> Expression {
         let Some(target) = self.0.to_postgres_type() else {
             return expression;
@@ -42,10 +71,17 @@ impl CommonType {
             .to_postgres_type()
             .is_some_and(|own_type| own_type != target);
 
-        if expression.is_sql_unknown() || differs {
+        let expression = if expression.is_sql_unknown() || differs {
             Simplifier::simplify_cast(expression, target)
         } else {
             expression
+        };
+
+        match self.0.collation() {
+            Some(collation) if expression.info.r#type.collation() != Some(collation) => {
+                expression.collate(collation)
+            }
+            Some(_) | None => expression,
         }
     }
 }

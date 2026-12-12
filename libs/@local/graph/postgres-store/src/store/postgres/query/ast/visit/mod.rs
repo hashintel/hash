@@ -18,17 +18,18 @@
 //! # Subquery descent and scoping
 //!
 //! Default expression traversal ([`Visitor::visit_expression`] and
-//! [`VisitorMut::visit_expression`]) enters [`ExpressionKind::Select`] and
-//! [`ExpressionKind::Exists`] through [`Visitor::visit_select_statement`] and
-//! [`VisitorMut::visit_select_statement`]. For expression-local traversal that stops at subquery
-//! boundaries, override `visit_select_statement` to return early or call [`Expression::visit`] and
-//! [`Expression::visit_mut`].
+//! [`VisitorMut::visit_expression`]) enters [`ExpressionKind::Select`],
+//! [`ExpressionKind::Exists`], and [`ExpressionKind::InSubquery`] through
+//! [`Visitor::visit_select_statement`] and [`VisitorMut::visit_select_statement`]. For
+//! expression-local traversal that stops at subquery boundaries, override `visit_select_statement`
+//! to return early or call [`Expression::visit`] and [`Expression::visit_mut`].
 //!
 //! Whole-statement visitors observe these SQL scoping rules across nested queries:
 //!
 //! - Parameter placeholders ([`ExpressionKind::Parameter`]) share one statement-global `$n`
 //!   namespace across `WITH` CTEs, [`SelectClause::SetOperation`] branches, [`FromItem::Subquery`],
-//!   [`ExpressionKind::Exists`], and scalar [`ExpressionKind::Select`] subqueries.
+//!   [`ExpressionKind::Exists`], [`ExpressionKind::InSubquery`], and scalar
+//!   [`ExpressionKind::Select`] subqueries.
 //! - [`SelectCompiler`] numbers [`Alias`] table names uniquely only within a single compiled
 //!   select. Aliases can repeat across [`SelectClause::SetOperation`] combinations or hand-built
 //!   subqueries and CTEs.
@@ -40,6 +41,7 @@
 //! [`Alias`]: crate::store::postgres::query::Alias
 //! [`Expression`]: super::Expression
 //! [`ExpressionKind::Exists`]: super::ExpressionKind::Exists
+//! [`ExpressionKind::InSubquery`]: super::ExpressionKind::InSubquery
 //! [`ExpressionKind::Parameter`]: super::ExpressionKind::Parameter
 //! [`ExpressionKind::Select`]: super::ExpressionKind::Select
 //! [`Expression::visit`]: super::Expression::visit

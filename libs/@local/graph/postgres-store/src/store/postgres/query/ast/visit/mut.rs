@@ -600,8 +600,8 @@ where
 
 /// Walks the direct children of `expression` mutably in evaluation order using `visitor`.
 ///
-/// Subqueries inside [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] enter
-/// [`VisitorMut::visit_select_statement`].
+/// Subqueries inside [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
+/// [`ExpressionKind::InSubquery`] enter [`VisitorMut::visit_select_statement`].
 pub fn walk_expression<V>(visitor: &mut V, expression: &mut Expression) -> V::Result
 where
     V: VisitorMut + ?Sized,
@@ -640,6 +640,16 @@ where
         }
         ExpressionKind::Select(statement) | ExpressionKind::Exists(statement) => {
             visitor.visit_select_statement(statement)
+        }
+        ExpressionKind::InSubquery {
+            expressions,
+            subquery,
+        } => {
+            for item in expressions.iter_mut() {
+                visitor.visit_expression(item)?;
+            }
+
+            visitor.visit_select_statement(subquery)
         }
         ExpressionKind::CaseWhen {
             conditions,

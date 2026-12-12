@@ -1,7 +1,7 @@
 use core::fmt::{self, Write as _};
 
 use crate::store::postgres::query::{
-    Expression, ExpressionType, Operator, OperatorName, Transpile,
+    Expression, ExpressionKind, ExpressionType, Operator, OperatorName, Transpile,
 };
 
 /// Binary SQL operator in a [`BinaryExpression`].
@@ -24,7 +24,7 @@ pub enum BinaryOperator {
     Less,
     /// `<lhs> <= <rhs>`
     LessOrEqual,
-    /// `<lhs> = ANY(<rhs>)`
+    /// `<lhs> = ANY(<rhs>)`, for an array `<rhs>`
     In,
     /// `<lhs> ~ <rhs>`
     RegexMatch,
@@ -186,9 +186,47 @@ impl BinaryExpression {
     }
 }
 
+impl BinaryExpression {
+    // Postgres compares two row constructors field by field, yielding `NULL` at a `NULL` field,
+    // instead of calling the `record` operator.
+    // - https://www.postgresql.org/docs/current/functions-comparisons.html#ROW-WISE-COMPARISON
+    fn is_row_wise(&self) -> bool {
+        let is_comparison = matches!(
+            self.op,
+            BinaryOperator::Equal
+                | BinaryOperator::NotEqual
+                | BinaryOperator::Greater
+                | BinaryOperator::GreaterOrEqual
+                | BinaryOperator::Less
+                | BinaryOperator::LessOrEqual
+        );
+        let is_row =
+            |operand: &Expression| matches!(operand.ungrouped().kind, ExpressionKind::Row(_));
+
+        is_comparison && is_row(&self.left) && is_row(&self.right)
+    }
+}
+
 impl Transpile for BinaryExpression {
     fn transpile(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         self.left.transpile(fmt)?;
+        // a cast turns the left row constructor into a `record` value.
+        if self.is_row_wise() {
+            fmt.write_str("::record")?;
+        }
+        // `ANY((SELECT ...))` reads the parenthesized `SELECT` as the set of its rows. a cast to
+        // `anyarray` keeps it a scalar subquery, and Postgres adds no conversion for it.
+        // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME
+        // - https://www.postgresql.org/docs/current/extend-type-system.html#EXTEND-TYPES-POLYMORPHIC
+        if self.op == BinaryOperator::In
+            && let ExpressionKind::Select(select) = &self.right.ungrouped().kind
+        {
+            fmt.write_str(" = ANY((")?;
+            select.transpile(fmt)?;
+
+            return fmt.write_str(")::anyarray)");
+        }
+
         self.op.transpile(fmt)?;
         self.right.transpile(fmt)?;
         self.op.transpile_post(fmt)

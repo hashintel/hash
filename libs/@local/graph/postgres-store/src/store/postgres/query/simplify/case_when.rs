@@ -10,6 +10,7 @@ use crate::store::postgres::query::{Constant, Expression, ExpressionKind, Expres
 ///
 /// An omitted `ELSE` and an untyped `ELSE NULL` are equivalent. Both are stored as `None` in
 /// [`Self::else_result`].
+#[derive(Clone)]
 pub(super) struct Case {
     arms: Vec<(Expression, Expression)>,
     else_result: Option<Expression>,
@@ -33,7 +34,8 @@ impl Case {
     }
 
     fn replace_else(&mut self, result: Expression) {
-        if result.is_null_constant() {
+        // a typed `NULL` (such as `NULL::int8`) takes part in the result type and stays.
+        if result.as_constant() == Some(&Constant::Null) {
             self.else_result = None;
             return;
         }
@@ -41,13 +43,15 @@ impl Case {
         self.else_result = Some(result);
     }
 
+    fn results(&self) -> impl Iterator<Item = &Expression> + Clone {
+        self.arms
+            .iter()
+            .map(|(_, result)| result)
+            .chain(&self.else_result)
+    }
+
     fn result_type(&self) -> CommonType {
-        CommonType::of(
-            self.arms
-                .iter()
-                .map(|(_, result)| result)
-                .chain(&self.else_result),
-        )
+        CommonType::of(self.results())
     }
 
     /// Flattens nested `CASE` expressions in the `ELSE` branch into this `CASE`.
@@ -344,9 +348,17 @@ impl Case {
         self.flatten_else();
 
         let result_type = self.result_type().within(enclosing);
+        // no cast restores an undetermined result type, so the remaining results must resolve it.
+        let unpruned = result_type.is_undetermined().then(|| self.clone());
 
         self.prune_arms();
         self.prune_trailing_arms();
+
+        if let Some(unpruned) = unpruned
+            && !CommonType::resolves(self.results(), unpruned.results())
+        {
+            return Expression::case_when(unpruned.arms, unpruned.else_result);
+        }
 
         // CASE ELSE x END => x
         if self.arms.is_empty() {

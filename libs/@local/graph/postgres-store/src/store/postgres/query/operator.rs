@@ -169,6 +169,9 @@ pub enum ScalarType {
     VarBit,
     Interval,
     Record,
+    // absent from `PostgresType`, included because `->` returns `json` rather than `jsonb` for
+    // it.
+    Json,
 }
 
 impl ScalarType {
@@ -212,6 +215,7 @@ impl ScalarType {
             Self::VarBit => "varbit",
             Self::Interval => "interval",
             Self::Record => "record",
+            Self::Json => "json",
         }
     }
 }

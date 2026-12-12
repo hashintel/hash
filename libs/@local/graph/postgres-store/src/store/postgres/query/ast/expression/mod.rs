@@ -7,8 +7,8 @@ use core::{
 use hash_graph_store::filter::PathToken;
 
 use super::{
-    ColumnName, ColumnReference, Fold, JoinType, Parameter, ParameterIndex, TableReference,
-    Visitor, VisitorMut, fold::Absurd, visit,
+    ColumnName, ColumnReference, Fold, JoinType, NonEmptyVec, Parameter, ParameterIndex,
+    TableReference, Visitor, VisitorMut, fold::Absurd, visit,
 };
 use crate::store::postgres::query::{
     SelectStatement, Transpile, postgres_type::PostgresType, table::DatabaseColumn,
@@ -121,6 +121,17 @@ pub enum ExpressionKind {
     /// Transpiles to `EXISTS (SELECT ...)`, which is true when the subquery delivers at least one
     /// row. Negate with [`Expression::not`] for `NOT(EXISTS (...))`.
     Exists(Box<SelectStatement>),
+    /// Subquery membership test.
+    ///
+    /// Transpiles to `<expression> = ANY(SELECT ...)`, which is true when the subquery delivers a
+    /// row equal to the left side. More than one expression transpiles to `ROW(<expression>, ...)
+    /// = ANY(SELECT ...)`, comparing column by column with the subquery's output.
+    ///
+    /// Distinct from [`BinaryOperator::In`], whose right operand is an array.
+    InSubquery {
+        expressions: NonEmptyVec<Expression>,
+        subquery: Box<SelectStatement>,
+    },
     /// Conditional expression.
     ///
     /// Transpiles to `CASE WHEN {cond1} THEN {result1} WHEN {cond2} THEN {result2} ... ELSE
@@ -174,7 +185,7 @@ const fn is_jsonb(r#type: &ExpressionType) -> bool {
 const fn is_bits(r#type: &ExpressionType) -> bool {
     matches!(
         r#type,
-        ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Bit
+        ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Bit { .. }
     )
 }
 
@@ -425,6 +436,28 @@ impl Expression {
         Self::new(ExpressionKind::Exists(Box::new(statement)))
     }
 
+    /// Tests whether `statement` delivers a row equal to `expressions`.
+    ///
+    /// Transpiles to `<expression> = ANY(SELECT ...)`. Accepts a single [`Expression`] or a
+    /// ready-made [`NonEmptyVec`], whose expressions are compared column by column with the output
+    /// of `statement`.
+    #[must_use]
+    pub fn in_subquery(
+        expressions: impl Into<NonEmptyVec<Self>>,
+        statement: SelectStatement,
+    ) -> Self {
+        Self::new(ExpressionKind::InSubquery {
+            expressions: expressions.into(),
+            subquery: Box::new(statement),
+        })
+    }
+
+    /// Tests whether this expression is `NULL`.
+    ///
+    /// Transpiles to `<self> IS NULL`. An [`ExpressionType::Row`] or
+    /// [`ExpressionType::Continuation`] operand, whose fields `IS NULL` would test, transpiles to
+    /// `<self> IS NOT DISTINCT FROM NULL`, which is `FALSE` for a row of `NULL` fields. An operand
+    /// of [`ExpressionType::Unknown`] transpiles to `IS NULL`.
     #[must_use]
     #[expect(
         clippy::wrong_self_convention,
@@ -934,10 +967,10 @@ impl Expression {
 /// Expression-local closure traversal.
 ///
 /// [`Self::visit`] and [`Self::visit_mut`] run in pre-order (visiting an expression before its
-/// children) and stop at [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] subquery
-/// boundaries. A caller with no answer for tables inside a subquery matches on either variant and
-/// returns [`ControlFlow::Break`]. For traversal that crosses into subqueries and statement
-/// clauses, implement [`Visitor`] or [`VisitorMut`].
+/// children) and stop at [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
+/// [`ExpressionKind::InSubquery`] subquery boundaries. A caller with no answer for tables inside a
+/// subquery matches on these variants and returns [`ControlFlow::Break`]. For traversal that
+/// crosses into subqueries and statement clauses, implement [`Visitor`] or [`VisitorMut`].
 impl Expression {
     /// Visits this expression and nested sub-expressions in pre-order, stopping at subqueries.
     pub fn visit<B>(&self, visitor: &mut impl FnMut(&Self) -> ControlFlow<B>) -> ControlFlow<B> {
@@ -1031,6 +1064,44 @@ impl From<Constant> for Expression {
     }
 }
 
+impl Expression {
+    /// Transpiles this expression as a key of `ORDER BY`, `GROUP BY`, or `DISTINCT ON`.
+    ///
+    /// A constant key transpiles with a cast, such as `2::int4`.
+    // these clauses read a bare integer constant as the position of an output column and reject
+    // every other bare constant. a cast keeps the constant a value.
+    // - https://www.postgresql.org/docs/current/sql-select.html#SQL-ORDERBY
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "every other expression transpiles as it is"
+    )]
+    pub(crate) fn transpile_key(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+        let key = self.ungrouped();
+
+        match &key.kind {
+            ExpressionKind::Constant(
+                constant @ (Constant::Null
+                | Constant::Boolean(_)
+                | Constant::U32(_)
+                | Constant::U128(_)
+                | Constant::I128(_)),
+            ) => {
+                constant.transpile(fmt)?;
+                fmt.write_str("::")?;
+
+                // Postgres resolves an untyped `NULL` key to `text`.
+                // - https://www.postgresql.org/docs/current/typeconv-select.html
+                key.info
+                    .r#type
+                    .to_postgres_type()
+                    .unwrap_or(PostgresType::Text)
+                    .transpile(fmt)
+            }
+            _ => self.transpile(fmt),
+        }
+    }
+}
+
 impl Transpile for Expression {
     #[expect(
         clippy::too_many_lines,
@@ -1096,6 +1167,28 @@ impl Transpile for Expression {
             ExpressionKind::Exists(select) => {
                 fmt.write_str("EXISTS (")?;
                 select.transpile(fmt)?;
+                fmt.write_char(')')
+            }
+            ExpressionKind::InSubquery {
+                expressions,
+                subquery,
+            } => {
+                match &**expressions {
+                    [expression] => expression.transpile(fmt)?,
+                    expressions => {
+                        fmt.write_str("ROW(")?;
+                        for (index, expression) in expressions.iter().enumerate() {
+                            if index > 0 {
+                                fmt.write_str(", ")?;
+                            }
+                            expression.transpile(fmt)?;
+                        }
+                        fmt.write_char(')')?;
+                    }
+                }
+
+                fmt.write_str(" = ANY(")?;
+                subquery.transpile(fmt)?;
                 fmt.write_char(')')
             }
             ExpressionKind::CaseWhen {
@@ -1674,6 +1767,120 @@ mod tests {
             Expression::row([param!(1), Expression::from(Constant::from(42_u32))])
                 .transpile_to_string(),
             "ROW(($1::text), 42)"
+        );
+    }
+
+    #[test]
+    fn transpile_in_subquery() {
+        let select = || {
+            SelectStatement::from(
+                SimpleSelect::builder()
+                    .selects(vec![SelectExpression::new(param!(3))])
+                    .build(),
+            )
+        };
+
+        assert_eq!(
+            Expression::in_subquery(param!(1), select()).transpile_to_string(),
+            "($1::text) = ANY(SELECT ($3::text))"
+        );
+        assert_eq!(
+            Expression::in_subquery(NonEmptyVec::from_array([param!(1), param!(2)]), select())
+                .transpile_to_string(),
+            "ROW(($1::text), ($2::text)) = ANY(SELECT ($3::text))"
+        );
+    }
+
+    #[test]
+    fn transpile_in_scalar_subquery() {
+        let array = || {
+            Expression::select(SelectStatement::from(
+                SimpleSelect::builder()
+                    .selects(vec![SelectExpression::new(param!(
+                        2,
+                        PostgresType::Array(Box::new(PostgresType::Text))
+                    ))])
+                    .build(),
+            ))
+        };
+
+        // `ANY((SELECT ...))` would read the subquery as the set of its rows.
+        assert_eq!(
+            param!(1).r#in(array()).transpile_to_string(),
+            "($1::text) = ANY((SELECT ($2::text[]))::anyarray)"
+        );
+        assert_eq!(
+            param!(1).r#in(array().grouped()).transpile_to_string(),
+            "($1::text) = ANY((SELECT ($2::text[]))::anyarray)"
+        );
+    }
+
+    #[test]
+    fn transpile_row_comparison() {
+        let row = || Expression::row([param!(1), Expression::from(Constant::Null)]);
+
+        // two row constructors would compare field by field.
+        assert_eq!(
+            row().equal(row()).transpile_to_string(),
+            "ROW(($1::text), NULL)::record = ROW(($1::text), NULL)"
+        );
+        assert_eq!(
+            row().grouped().less(row().grouped()).transpile_to_string(),
+            "(ROW(($1::text), NULL))::record < (ROW(($1::text), NULL))"
+        );
+        assert_eq!(
+            row()
+                .equal(param!(2, PostgresType::Continuation))
+                .transpile_to_string(),
+            "ROW(($1::text), NULL) = ($2::continuation)"
+        );
+    }
+
+    #[test]
+    fn transpile_row_null_test() {
+        let row = || Expression::row([param!(1), Expression::from(Constant::Null)]);
+
+        // `IS NULL` on a row tests its fields rather than the row.
+        assert_eq!(
+            row().is_null().transpile_to_string(),
+            "ROW(($1::text), NULL) IS NOT DISTINCT FROM NULL"
+        );
+        assert_eq!(
+            row().is_not_null().transpile_to_string(),
+            "ROW(($1::text), NULL) IS DISTINCT FROM NULL"
+        );
+        assert_eq!(
+            param!(1, PostgresType::Continuation)
+                .is_null()
+                .transpile_to_string(),
+            "($1::continuation) IS NOT DISTINCT FROM NULL"
+        );
+        assert_eq!(
+            param!(1).is_null().transpile_to_string(),
+            "($1::text) IS NULL"
+        );
+        assert_eq!(
+            param!(1).is_not_null().transpile_to_string(),
+            "($1::text) IS NOT NULL"
+        );
+    }
+
+    #[test]
+    fn transpile_double_negation() {
+        assert_eq!(
+            param!(1, PostgresType::Bool)
+                .not()
+                .not()
+                .transpile_to_string(),
+            "($1::bool)"
+        );
+        // an untyped `NULL` on its own would no longer be a `bool`.
+        assert_eq!(
+            Expression::from(Constant::Null)
+                .not()
+                .not()
+                .transpile_to_string(),
+            "NOT(NOT(NULL))"
         );
     }
 

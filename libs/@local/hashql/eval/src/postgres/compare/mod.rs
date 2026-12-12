@@ -76,7 +76,7 @@ fn coerce_to(expression: Expression, target: PostgresType) -> Expression {
         | PostgresType::PolicyEffect => parse_string(expression, target),
         PostgresType::Array(_)
         | PostgresType::Vector { .. }
-        | PostgresType::Bit
+        | PostgresType::Bit { .. }
         | PostgresType::Continuation => null(target),
     }
 }
@@ -99,7 +99,7 @@ fn is_comparable(r#type: &PostgresType) -> bool {
         | PostgresType::TstzRange
         | PostgresType::JsonB
         | PostgresType::Vector { .. }
-        | PostgresType::Bit
+        | PostgresType::Bit { .. }
         | PostgresType::EntityEdgeKind
         | PostgresType::EdgeDirection
         | PostgresType::PrincipalType

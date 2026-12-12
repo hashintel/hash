@@ -57,11 +57,14 @@ pub(super) fn null(r#type: PostgresType) -> Expression {
     Expression::from(Constant::Null).cast(r#type)
 }
 
-pub(super) fn has_uuid_format(expression: &Expression) -> bool {
-    expression.info.r#type
-        == ExpressionType::Text {
+pub(super) const fn has_uuid_format(expression: &Expression) -> bool {
+    matches!(
+        expression.info.r#type,
+        ExpressionType::Text {
             format: Some(TextFormat::Uuid),
+            ..
         }
+    )
 }
 
 /// Runtime JSON type checked against `jsonb_typeof`.

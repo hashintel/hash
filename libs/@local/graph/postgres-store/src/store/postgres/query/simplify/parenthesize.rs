@@ -1,7 +1,7 @@
 use crate::store::postgres::query::{
-    BinaryExpression, BinaryOperator, Constant, Expression, ExpressionKind, Fold, Function,
-    SelectStatement, Statement, UnaryExpression, UnaryOperator, VariadicExpression,
-    VariadicOperator, fold,
+    BinaryExpression, BinaryOperator, Constant, Expression, ExpressionKind, ExpressionType, Fold,
+    Function, NonEmptyVec, SelectStatement, Statement, UnaryExpression, UnaryOperator,
+    VariadicExpression, VariadicOperator, fold,
 };
 
 /// Operator precedence tiers from Postgres `gram.y`, ordered loosest to tightest.
@@ -73,7 +73,7 @@ impl Precedence {
                 ExpressionKind::Unary(UnaryExpression {
                     op: UnaryOperator::Not,
                     expr,
-                }) => Self::of(expr),
+                }) if expr.info.r#type == ExpressionType::Bool => Self::of(expr),
                 _ => Self::Not,
             },
             UnaryOperator::IsNull | UnaryOperator::IsNotFalse => Self::Is,
@@ -92,7 +92,9 @@ impl Precedence {
             }) if exprs.len() > 1 => Self::And,
             ExpressionKind::Unary(unary) => Self::of_unary(unary),
             ExpressionKind::Binary(binary) => Self::of_binary(binary.op),
-            ExpressionKind::EndsWith(..) | ExpressionKind::ContainsSegment(..) => Self::Comparison,
+            ExpressionKind::InSubquery { .. }
+            | ExpressionKind::EndsWith(..)
+            | ExpressionKind::ContainsSegment(..) => Self::Comparison,
             // both transpile with a trailing `::type` cast.
             ExpressionKind::Constant(Constant::JsonNull | Constant::Text(_)) => Self::Typecast,
             ExpressionKind::Function(function) => Self::of_function(function),
@@ -382,6 +384,33 @@ impl Parenthesizer {
             },
             ExpressionKind::Row(elements) => {
                 ExpressionKind::Row(elements.into_iter().map(Self::group_select).collect())
+            }
+            ExpressionKind::InSubquery {
+                expressions,
+                subquery,
+            } => {
+                let (first, rest) = expressions.into_first_and_rest();
+                let mut rest = rest.peekable();
+
+                // a single expression is the left operand of `=`, more than one are delimited by
+                // `ROW(...)`.
+                let expressions = if rest.peek().is_none() {
+                    NonEmptyVec::from(Self::group_if(first, |precedence| {
+                        precedence <= Precedence::Comparison
+                    }))
+                } else {
+                    let mut expressions = NonEmptyVec::from(Self::group_select(first));
+                    for expression in rest {
+                        expressions.push(Self::group_select(expression));
+                    }
+
+                    expressions
+                };
+
+                ExpressionKind::InSubquery {
+                    expressions,
+                    subquery,
+                }
             }
             ExpressionKind::CaseWhen {
                 conditions,

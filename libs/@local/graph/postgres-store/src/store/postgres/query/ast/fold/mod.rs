@@ -9,8 +9,9 @@
 //!
 //! # Subquery descent
 //!
-//! Default expression folding ([`Fold::fold_expression`]) enters [`ExpressionKind::Select`] and
-//! [`ExpressionKind::Exists`] through [`Fold::fold_select_statement`], as the visitors do. For
+//! Default expression folding ([`Fold::fold_expression`]) enters [`ExpressionKind::Select`],
+//! [`ExpressionKind::Exists`], and [`ExpressionKind::InSubquery`] through
+//! [`Fold::fold_select_statement`], as the visitors do. For
 //! expression-local folding that stops at subquery boundaries, override `fold_select_statement` to
 //! return the statement unchanged. Whole-statement folds observe the SQL scoping rules listed in
 //! [`visit`].
@@ -142,8 +143,8 @@ pub trait Fold {
 
     /// Folds a [`SelectStatement`], folding its `WITH`, select, and `ORDER BY` clauses by default.
     ///
-    /// Subqueries in [`ExpressionKind::Select`], [`ExpressionKind::Exists`] and
-    /// [`FromItem::Subquery`] reach this method.
+    /// Subqueries in [`ExpressionKind::Select`], [`ExpressionKind::Exists`],
+    /// [`ExpressionKind::InSubquery`] and [`FromItem::Subquery`] reach this method.
     fn fold_select_statement(&mut self, select: SelectStatement) -> Self::Output<SelectStatement> {
         walk_select_statement(self, select)
     }
@@ -676,13 +677,41 @@ where
     })
 }
 
+fn fold_case_when<F>(
+    folder: &mut F,
+    conditions: Vec<(Expression, Expression)>,
+    else_result: Option<Box<Expression>>,
+) -> F::Output<ExpressionKind>
+where
+    F: Fold + ?Sized,
+{
+    let mut folded_conditions = Vec::with_capacity(conditions.len());
+
+    for (condition, result) in conditions {
+        let condition = folder.fold_expression(condition)?;
+        let result = folder.fold_expression(result)?;
+
+        folded_conditions.push((condition, result));
+    }
+
+    let folded_else = match else_result {
+        Some(else_expression) => Some(try_map_box(folder, else_expression, Fold::fold_expression)?),
+        None => None,
+    };
+
+    Try::from_output(ExpressionKind::CaseWhen {
+        conditions: folded_conditions,
+        else_result: folded_else,
+    })
+}
+
 /// Folds the direct children of `expression` using `folder` and reassembles the node.
 ///
 /// The reassembled expression derives its info again from the folded children. A column reference
 /// and a parameter keep the info that was stated for them.
 ///
-/// Subqueries inside [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] enter
-/// [`Fold::fold_select_statement`].
+/// Subqueries inside [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
+/// [`ExpressionKind::InSubquery`] enter [`Fold::fold_select_statement`].
 pub fn walk_expression<F>(folder: &mut F, expression: Expression) -> F::Output<Expression>
 where
     F: Fold + ?Sized,
@@ -739,31 +768,17 @@ where
         ExpressionKind::Exists(subquery) => {
             ExpressionKind::Exists(try_map_box(folder, subquery, Fold::fold_select_statement)?)
         }
+        ExpressionKind::InSubquery {
+            expressions,
+            subquery,
+        } => ExpressionKind::InSubquery {
+            expressions: try_map_non_empty(folder, expressions, Fold::fold_expression)?,
+            subquery: try_map_box(folder, subquery, Fold::fold_select_statement)?,
+        },
         ExpressionKind::CaseWhen {
             conditions,
             else_result,
-        } => {
-            let mut folded_conditions = Vec::with_capacity(conditions.len());
-
-            for (condition, result) in conditions {
-                let condition = folder.fold_expression(condition)?;
-                let result = folder.fold_expression(result)?;
-
-                folded_conditions.push((condition, result));
-            }
-
-            let folded_else = match else_result {
-                Some(else_expression) => {
-                    Some(try_map_box(folder, else_expression, Fold::fold_expression)?)
-                }
-                None => None,
-            };
-
-            ExpressionKind::CaseWhen {
-                conditions: folded_conditions,
-                else_result: folded_else,
-            }
-        }
+        } => fold_case_when(folder, conditions, else_result)?,
         ExpressionKind::Unary(unary) => ExpressionKind::Unary(folder.fold_unary_expression(unary)?),
         ExpressionKind::Binary(binary) => {
             ExpressionKind::Binary(folder.fold_binary_expression(binary)?)

@@ -1337,6 +1337,9 @@ impl FilterColumn<'_> for PropertyTypeEmbeddings {
     }
 }
 
+// `embedding_bits` columns hold one bit per component of a 3072-dimensional embedding.
+const EMBEDDING_BITS: NonZero<u32> = NonZero::new(3072).expect("should be non-zero");
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum EntityTypeEmbeddings {
     OntologyId,
@@ -1362,7 +1365,9 @@ impl DatabaseColumn<'_> for EntityTypeEmbeddings {
         match self {
             Self::OntologyId => PostgresType::Uuid,
             Self::Embedding => PostgresType::Vector { dimensions: None },
-            Self::EmbeddingBits => PostgresType::Bit,
+            Self::EmbeddingBits => PostgresType::Bit {
+                width: EMBEDDING_BITS,
+            },
             Self::UpdatedAtTransactionTime => PostgresType::TimestampTz,
         }
     }
@@ -1425,7 +1430,9 @@ impl DatabaseColumn<'_> for EntityEmbeddings {
         match self {
             Self::WebId | Self::EntityUuid | Self::DraftId => PostgresType::Uuid,
             Self::Embedding => PostgresType::Vector { dimensions: None },
-            Self::EmbeddingBits => PostgresType::Bit,
+            Self::EmbeddingBits => PostgresType::Bit {
+                width: EMBEDDING_BITS,
+            },
             Self::Property => PostgresType::Text,
             Self::UpdatedAtTransactionTime | Self::UpdatedAtDecisionTime => {
                 PostgresType::TimestampTz

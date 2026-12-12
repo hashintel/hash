@@ -27,11 +27,28 @@ fn constant(constant: &Constant) -> ExpressionInfo {
         Constant::I128(value) => integer(value),
         Constant::Text(value) => ExpressionType::Text {
             format: TextFormat::classify(value.as_str()),
+            collation: None,
         },
         Constant::JsonNull => ExpressionType::JsonB,
     };
 
     ExpressionInfo::new(r#type, ExpressionNullability::NonNull)
+}
+
+// a collation stated on an argument carries over to a collatable result.
+// - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
+fn collated<'expression>(
+    r#type: ExpressionType,
+    arguments: impl IntoIterator<Item = &'expression Expression>,
+) -> ExpressionType {
+    let collation = arguments
+        .into_iter()
+        .find_map(|argument| argument.info.r#type.collation());
+
+    match collation {
+        Some(collation) => r#type.with_collation(collation),
+        None => r#type,
+    }
 }
 
 fn unary(UnaryExpression { op, expr }: &UnaryExpression) -> ExpressionInfo {
@@ -132,7 +149,7 @@ fn binary(
         .or_else(|| Operator::common_result(op.name()))
         .map_or(ExpressionType::Unknown, ExpressionType::from);
 
-    ExpressionInfo::new(r#type, nullability)
+    ExpressionInfo::new(collated(r#type, [&**left, &**right]), nullability)
 }
 
 fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> ExpressionInfo {
@@ -212,8 +229,14 @@ fn function(function: &Function) -> ExpressionInfo {
         Function::JsonBuildArray(_) | Function::JsonBuildObject(_) => {
             ExpressionInfo::new(ExpressionType::JsonB, ExpressionNullability::NonNull)
         }
-        Function::ArrayLiteral { element_type, .. } => ExpressionInfo::new(
-            ExpressionType::array(ExpressionType::from(element_type)),
+        Function::ArrayLiteral {
+            elements,
+            element_type,
+        } => ExpressionInfo::new(
+            collated(
+                ExpressionType::array(ExpressionType::from(element_type)),
+                elements,
+            ),
             ExpressionNullability::NonNull,
         ),
         Function::Count(_) | Function::RowNumber => {
@@ -227,7 +250,10 @@ fn function(function: &Function) -> ExpressionInfo {
             ExpressionInfo::new(ExpressionType::JsonB, argument.info.nullability)
         }
         Function::JsonTypeof(argument) | Function::Md5(argument) | Function::Btrim(argument) => {
-            ExpressionInfo::new(ExpressionType::TEXT, argument.info.nullability)
+            ExpressionInfo::new(
+                collated(ExpressionType::TEXT, [&**argument]),
+                argument.info.nullability,
+            )
         }
         Function::PgInputIsValid(argument, _)
         | Function::LowerInc(argument)
@@ -259,8 +285,11 @@ fn function(function: &Function) -> ExpressionInfo {
         ),
         // a `NULL` delimiter splits the string into individual characters rather than returning
         // `NULL`.
-        Function::StringToArray(string, _) => ExpressionInfo::new(
-            ExpressionType::Array(Box::new(ExpressionType::TEXT)),
+        Function::StringToArray(string, delimiter) => ExpressionInfo::new(
+            collated(
+                ExpressionType::Array(Box::new(ExpressionType::TEXT)),
+                [&**string, &**delimiter],
+            ),
             string.info.nullability,
         ),
 
@@ -268,8 +297,17 @@ fn function(function: &Function) -> ExpressionInfo {
             argument.info.r#type.clone(),
             ExpressionNullability::Nullable,
         ),
+        // `->` returns `json` rather than `jsonb` for a `json` target.
+        Function::JsonExtract(target, _) => {
+            let r#type = if target.info.r#type == ExpressionType::JsonB {
+                ExpressionType::JsonB
+            } else {
+                ExpressionType::Unknown
+            };
+
+            ExpressionInfo::new(r#type, ExpressionNullability::Nullable)
+        }
         Function::JsonAgg(_)
-        | Function::JsonExtract(..)
         | Function::JsonExtractPath(_)
         | Function::JsonSet { .. }
         | Function::JsonPathQueryFirst(..)
@@ -277,16 +315,34 @@ fn function(function: &Function) -> ExpressionInfo {
         | Function::JsonObjectAgg { .. } => {
             ExpressionInfo::new(ExpressionType::JsonB, ExpressionNullability::Nullable)
         }
-        Function::JsonExtractText(_)
-        | Function::JsonExtractAsText(..)
-        | Function::ConcatWs { .. }
-        | Function::RegexpReplace { .. } => {
+        Function::JsonExtractText(_) | Function::JsonExtractAsText(..) => {
             ExpressionInfo::new(ExpressionType::TEXT, ExpressionNullability::Nullable)
         }
+        Function::ConcatWs {
+            separator,
+            expressions,
+        } => ExpressionInfo::new(
+            collated(
+                ExpressionType::TEXT,
+                core::iter::once(&**separator).chain(expressions),
+            ),
+            ExpressionNullability::Nullable,
+        ),
+        Function::RegexpReplace {
+            string,
+            pattern,
+            replacement,
+        } => ExpressionInfo::new(
+            collated(
+                ExpressionType::TEXT,
+                [&**string, &**pattern, &**replacement],
+            ),
+            ExpressionNullability::Nullable,
+        ),
         // `substring` returns the input's type for `bit` and `bytea`, not `text`.
-        Function::Substring { string, .. } => {
+        Function::Substring { string, start } => {
             let r#type = if matches!(string.info.r#type, ExpressionType::Text { .. }) {
-                ExpressionType::TEXT
+                collated(ExpressionType::TEXT, [&**string, &**start])
             } else {
                 ExpressionType::Unknown
             };
@@ -302,7 +358,7 @@ fn function(function: &Function) -> ExpressionInfo {
             // a match may seem silly here, but makes sure that if a new type is added we revisit
             // this
             let r#type = match range.info.r#type {
-                ExpressionType::TimestampTz => ExpressionType::TimestampTz,
+                ExpressionType::TstzRange => ExpressionType::TimestampTz,
                 ExpressionType::Unknown
                 | ExpressionType::Untyped
                 | ExpressionType::Array(_)
@@ -313,11 +369,11 @@ fn function(function: &Function) -> ExpressionInfo {
                 | ExpressionType::Numeric
                 | ExpressionType::Text { .. }
                 | ExpressionType::Uuid
-                | ExpressionType::TstzRange
+                | ExpressionType::TimestampTz
                 | ExpressionType::JsonB
                 | ExpressionType::JsonPath
                 | ExpressionType::Vector { .. }
-                | ExpressionType::Bit
+                | ExpressionType::Bit { .. }
                 | ExpressionType::EntityEdgeKind
                 | ExpressionType::EdgeDirection
                 | ExpressionType::PrincipalType
@@ -364,6 +420,43 @@ fn scalar_subquery(statement: &SelectStatement) -> ExpressionInfo {
     ExpressionInfo::new(r#type, missing(expression.info.nullability))
 }
 
+fn cast(inner: &Expression, target: &PostgresType) -> ExpressionInfo {
+    let r#type = match (ExpressionType::from(target), &inner.info.r#type) {
+        (ExpressionType::Text { .. }, &ExpressionType::Uuid) => ExpressionType::Text {
+            format: Some(TextFormat::Uuid),
+            collation: None,
+        },
+        (ExpressionType::Text { .. }, &ExpressionType::Text { format, .. }) => {
+            ExpressionType::Text {
+                format,
+                collation: None,
+            }
+        }
+        (r#type, _) => r#type,
+    };
+    let r#type = collated(r#type, [inner]);
+
+    // casting a `jsonb` value (or an unknown value that might be `jsonb`) to a scalar type turns
+    // JSON `null` into SQL `NULL`.
+    let nullability = if matches!(
+        inner.info.r#type,
+        ExpressionType::JsonB | ExpressionType::Unknown
+    ) && matches!(
+        target,
+        PostgresType::Bool
+            | PostgresType::Int4
+            | PostgresType::Int8
+            | PostgresType::Float8
+            | PostgresType::Numeric
+    ) {
+        missing(inner.info.nullability)
+    } else {
+        inner.info.nullability
+    };
+
+    ExpressionInfo::new(r#type, nullability)
+}
+
 /// Derives [`ExpressionInfo`] for `kind` from its operands' info.
 ///
 /// Returns `None` for column references and parameters because their type and nullability come from
@@ -381,40 +474,12 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
             else_result,
         } => case_when(conditions, else_result.as_deref()),
 
-        ExpressionKind::Grouped(inner) | ExpressionKind::Collate(inner, _) => inner.info.clone(),
-        ExpressionKind::Cast(inner, target) => {
-            let r#type = match (ExpressionType::from(target), &inner.info.r#type) {
-                (ExpressionType::Text { format: None }, &ExpressionType::Uuid) => {
-                    ExpressionType::Text {
-                        format: Some(TextFormat::Uuid),
-                    }
-                }
-                (ExpressionType::Text { format: None }, &ExpressionType::Text { format }) => {
-                    ExpressionType::Text { format }
-                }
-                (r#type, _) => r#type,
-            };
-
-            // casting a `jsonb` value (or an unknown value that might be `jsonb`) to a scalar type
-            // turns JSON `null` into SQL `NULL`.
-            let nullability = if matches!(
-                inner.info.r#type,
-                ExpressionType::JsonB | ExpressionType::Unknown
-            ) && matches!(
-                target,
-                PostgresType::Bool
-                    | PostgresType::Int4
-                    | PostgresType::Int8
-                    | PostgresType::Float8
-                    | PostgresType::Numeric
-            ) {
-                missing(inner.info.nullability)
-            } else {
-                inner.info.nullability
-            };
-
-            ExpressionInfo::new(r#type, nullability)
-        }
+        ExpressionKind::Grouped(inner) => inner.info.clone(),
+        ExpressionKind::Collate(inner, collation) => ExpressionInfo::new(
+            inner.info.r#type.clone().with_collation(*collation),
+            inner.info.nullability,
+        ),
+        ExpressionKind::Cast(inner, target) => cast(inner, target),
         ExpressionKind::Window(function, _) => ExpressionInfo::new(
             function.info.r#type.clone(),
             ExpressionNullability::Nullable,
@@ -457,6 +522,10 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
         ),
         ExpressionKind::Exists(_) => {
             ExpressionInfo::new(ExpressionType::Bool, ExpressionNullability::NonNull)
+        }
+        // `= ANY (subquery)` yields `NULL` when no row matches and a comparison is `NULL`.
+        ExpressionKind::InSubquery { .. } => {
+            ExpressionInfo::new(ExpressionType::Bool, ExpressionNullability::Nullable)
         }
         ExpressionKind::StartsWith(left, right)
         | ExpressionKind::EndsWith(left, right)
@@ -585,6 +654,7 @@ mod tests {
     fn text_uuid_format() {
         let uuid_text = ExpressionType::Text {
             format: Some(TextFormat::Uuid),
+            collation: None,
         };
 
         assert_eq!(
@@ -605,7 +675,7 @@ mod tests {
                 .cast(PostgresType::Text)
                 .info
                 .r#type,
-            uuid_text
+            uuid_text.with_collation(Collation::C)
         );
         assert_eq!(
             printed.clone().concatenate(printed).info.r#type,
@@ -729,11 +799,20 @@ mod tests {
         let untyped = jsonb().json_access(untyped());
         assert_eq!(operator_function(&untyped), Some("jsonb_object_field"));
 
+        // every form of `->>` returns `text`, while `->` returns `json` for a `json` operand.
         let unknown = jsonb().json_access(non_null(ExpressionType::Unknown));
         assert_eq!(operator_function(&unknown), None);
         assert_info(
             &unknown,
-            ExpressionType::JsonB,
+            ExpressionType::Unknown,
+            ExpressionNullability::Nullable,
+        );
+
+        let unknown = jsonb().json_access_as_text(non_null(ExpressionType::Unknown));
+        assert_eq!(operator_function(&unknown), None);
+        assert_info(
+            &unknown,
+            ExpressionType::TEXT,
             ExpressionNullability::Nullable,
         );
     }
@@ -875,6 +954,11 @@ mod tests {
         assert_info(
             &non_null(ExpressionType::JsonB).json_extract("key"),
             ExpressionType::JsonB,
+            ExpressionNullability::Nullable,
+        );
+        assert_info(
+            &non_null(ExpressionType::Unknown).json_extract("key"),
+            ExpressionType::Unknown,
             ExpressionNullability::Nullable,
         );
         assert_info(
@@ -1197,17 +1281,62 @@ mod tests {
     }
 
     #[test]
+    fn result_type_bit() {
+        let bit = |width| ExpressionType::Bit {
+            width: NonZero::new(width),
+        };
+        let common = |left, right| non_null(left).coalesce(non_null(right)).info.r#type;
+
+        assert_eq!(common(bit(3), bit(3)), bit(3));
+        // `bit` values of different widths keep their own width under the type `bit`.
+        assert_eq!(common(bit(3), bit(1)), ExpressionType::Bit { width: None });
+        assert_eq!(
+            bit(3).to_postgres_type(),
+            NonZero::new(3).map(|width| PostgresType::Bit { width })
+        );
+        assert_eq!(ExpressionType::Bit { width: None }.to_postgres_type(), None);
+    }
+
+    #[test]
     fn collate_type() {
         let text_array = ExpressionType::Array(Box::new(ExpressionType::TEXT));
+        let stated = ExpressionType::TEXT.with_collation(Collation::C);
+        let collated = || non_null(ExpressionType::TEXT).collate(Collation::C);
 
+        assert_eq!(collated().info.r#type, stated);
         assert_info(
             &non_null(text_array.clone()).collate(Collation::C),
-            text_array,
+            text_array.with_collation(Collation::C),
             ExpressionNullability::NonNull,
         );
         assert_eq!(
             untyped().collate(Collation::C).info,
             ExpressionInfo::new(ExpressionType::Untyped, ExpressionNullability::Nullable)
+        );
+
+        // a stated collation carries over to a collatable result.
+        for expression in [
+            collated().concatenate(non_null(ExpressionType::TEXT)),
+            non_null(ExpressionType::TEXT).coalesce(collated()),
+            Expression::from(Function::Md5(Box::new(collated()))),
+            collated().cast(PostgresType::Text),
+        ] {
+            assert_eq!(expression.info.r#type, stated);
+        }
+
+        // `jsonb` and `uuid` are not collatable, and text made from them starts without one.
+        assert_eq!(
+            collated().to_jsonb().json_extract_text().info.r#type,
+            ExpressionType::TEXT
+        );
+        assert_eq!(
+            collated()
+                .cast(PostgresType::Uuid)
+                .cast(PostgresType::Text)
+                .info
+                .r#type
+                .collation(),
+            None
         );
     }
 
@@ -1256,7 +1385,10 @@ mod tests {
         };
 
         assert_eq!(substring(ExpressionType::TEXT), ExpressionType::TEXT);
-        assert_eq!(substring(ExpressionType::Bit), ExpressionType::Unknown);
+        assert_eq!(
+            substring(ExpressionType::Bit { width: None }),
+            ExpressionType::Unknown
+        );
         assert_eq!(substring(ExpressionType::Unknown), ExpressionType::Unknown);
     }
 

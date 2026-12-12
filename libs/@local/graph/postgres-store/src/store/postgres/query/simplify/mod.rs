@@ -20,7 +20,8 @@
 //!   out of a guarding `CASE` arm.
 //! - **Removable**: the operand is error-free and contains no aggregate or set-returning function
 //!   belonging to its enclosing query (dropping either would change row count). A rewrite drops an
-//!   evaluated operand only when it is removable.
+//!   evaluated operand only when it is removable. An operand that is never evaluated (such as a
+//!   dead `CASE` arm) is dropped unless it holds the last such function of the expression.
 //! - **Deterministic**: repeated evaluation within the same row always produces the same value.
 //!   Rewrites merge duplicate occurrences only when the operand is deterministic.
 //! - **Non-null**: [`ExpressionNullability::NonNull`] holds. Complement rewrites such as `x AND NOT
@@ -148,12 +149,18 @@
 //!
 //! A vacuous `WHERE TRUE` clause is also dropped from `SELECT` statements.
 //!
+//! Postgres names an output column without an alias after its expression (such as `coalesce` or
+//! `case`), and a rewrite of that expression can change the name.
+//!
 //! # Types
 //!
 //! Postgres infers the type of `NULL` literals from their surrounding expression. When a rewrite
 //! removes that context, it inserts an explicit cast (for example, `NULL AND TRUE` becomes
 //! `NULL::bool`). `CASE` branches and `COALESCE` arguments resolve to a single common type, and any
-//! surviving branch is cast to that type if the branch that determined it was eliminated.
+//! surviving branch is cast to that type if the branch that determined it was eliminated. A
+//! collation stated on an eliminated branch is restated on the surviving one. A branch of
+//! [`ExpressionType::Unknown`] leaves the common type undetermined, and a typed branch is then
+//! eliminated only if a surviving branch has its type.
 //!
 //! # Parameters
 //!
@@ -181,7 +188,10 @@ mod parenthesize;
 mod tests;
 
 use self::{
-    analysis::{is_deterministic, is_json_null_literal, is_removable, is_removable_null},
+    analysis::{
+        affects_cardinality, is_deterministic, is_json_null_literal, is_removable,
+        is_removable_null,
+    },
     case_when::Case,
     common_type::CommonType,
     comparison::Comparison,
@@ -324,12 +334,14 @@ impl Simplifier {
             );
 
             // (x::uuid)::text => x
-            // Postgres formats uuids canonically; only canonical uuid text round-trips.
+            // Postgres formats uuids canonically; only canonical uuid text round-trips. a collation
+            // stated on `x` does not pass through `uuid`.
             let is_text_through_uuid = matches!(
                 (&nested.info.r#type, through, &target),
                 (
                     ExpressionType::Text {
-                        format: Some(TextFormat::Uuid)
+                        format: Some(TextFormat::Uuid),
+                        collation: None
                     },
                     PostgresType::Uuid,
                     PostgresType::Text
@@ -508,18 +520,23 @@ impl Simplifier {
     fn simplify_coalesce(primary: Expression, fallback: Expression) -> Expression {
         let (primary, fallback) = (primary.into_ungrouped(), fallback.into_ungrouped());
         let common_type = CommonType::of([&primary, &fallback]);
+        // no cast restores an undetermined common type, so the kept argument must resolve it.
+        let keeps_type = |kept: &Expression, dropped: &Expression| {
+            !common_type.is_undetermined() || CommonType::resolves([kept], [dropped])
+        };
 
         // COALESCE(NULL, y) => y
-        if is_removable_null(&primary) {
+        if is_removable_null(&primary) && keeps_type(&fallback, &primary) {
             return common_type.coerce(fallback);
         }
 
         // COALESCE(x, y) => x, for a non-null x
         // COALESCE(x, NULL) => x
         // COALESCE(x, x) => x
-        if primary.info.nullability == ExpressionNullability::NonNull
+        if (primary.info.nullability == ExpressionNullability::NonNull
             || is_removable_null(&fallback)
-            || (primary == fallback && is_deterministic(&primary))
+            || (primary == fallback && is_deterministic(&primary)))
+            && keeps_type(&primary, &fallback)
         {
             return common_type.coerce(primary);
         }
@@ -530,6 +547,7 @@ impl Simplifier {
             &primary.kind
             && (inner_fallback.info.nullability == ExpressionNullability::NonNull
                 || (**inner_fallback == fallback && is_deterministic(inner_fallback)))
+            && keeps_type(&primary, &fallback)
         {
             let inner =
                 Self::simplify_coalesce((**inner_primary).clone(), (**inner_fallback).clone());
@@ -579,7 +597,14 @@ impl Simplifier {
             let argument = argument.ungrouped();
 
             // to_jsonb(x) #>> '{}' => x
-            if matches!(argument.info.r#type, ExpressionType::Text { .. }) {
+            // a collation stated on `x` does not pass through `jsonb`.
+            if matches!(
+                argument.info.r#type,
+                ExpressionType::Text {
+                    collation: None,
+                    ..
+                }
+            ) {
                 return argument.clone();
             }
 
@@ -682,6 +707,7 @@ impl Simplifier {
             | ExpressionKind::Row(_)
             | ExpressionKind::Select(_)
             | ExpressionKind::Exists(_)
+            | ExpressionKind::InSubquery { .. }
             | ExpressionKind::StartsWith(..)
             | ExpressionKind::EndsWith(..)
             | ExpressionKind::ContainsSegment(..)) => Expression { kind, info },
@@ -712,7 +738,18 @@ impl Fold for Simplifier {
     fn fold_expression(&mut self, expression: Expression) -> Result<Expression, !> {
         let stated = expression.info.nullability;
         let Ok(walked) = fold::walk_expression(self, expression);
+
+        // a dead `CASE` arm or `COALESCE` argument is dropped without being evaluated, but an
+        // aggregate inside it still makes the enclosing query an aggregate query.
+        // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
+        let aggregating = affects_cardinality(&walked).then(|| walked.clone());
         let mut simplified = Self::simplify_node(walked);
+
+        if let Some(original) = aggregating
+            && !affects_cardinality(&simplified)
+        {
+            simplified = original;
+        }
 
         // simplification preserves nullability, while `derive` is deliberately conservative
         simplified.info.nullability = simplified.info.nullability.meet(stated);

@@ -613,8 +613,8 @@ where
 
 /// Walks the direct children of `expression` in evaluation order using `visitor`.
 ///
-/// Subqueries inside [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] enter
-/// [`Visitor::visit_select_statement`].
+/// Subqueries inside [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
+/// [`ExpressionKind::InSubquery`] enter [`Visitor::visit_select_statement`].
 pub fn walk_expression<'ast, V>(visitor: &mut V, expression: &'ast Expression) -> V::Result
 where
     V: Visitor<'ast> + ?Sized,
@@ -653,6 +653,16 @@ where
         }
         ExpressionKind::Select(statement) | ExpressionKind::Exists(statement) => {
             visitor.visit_select_statement(statement)
+        }
+        ExpressionKind::InSubquery {
+            expressions,
+            subquery,
+        } => {
+            for item in expressions {
+                visitor.visit_expression(item)?;
+            }
+
+            visitor.visit_select_statement(subquery)
         }
         ExpressionKind::CaseWhen {
             conditions,
