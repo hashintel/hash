@@ -200,6 +200,8 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
   process.env.BRUNCH_DEV_DB_PATH = ":memory:";
   // Scripted turns here end without a commit; the commit check has its own test.
   process.env.BRUNCH_COMMIT_CHECK = "false";
+  // The capture hint has its own test; off here, so no run asks TypeSafe.
+  process.env.BRUNCH_CAPTURE_HINT = "off";
   process.env.OTEL_SDK_DISABLED = "true";
   const faux = fauxProvider({
     provider: "openai",

@@ -44,6 +44,8 @@ test("bounds a native OpenAI tool row without replaying completed tool work", as
   process.env.BRUNCH_DEV_DB_PATH = ":memory:";
   // Scripted turns here end without a commit; the commit check has its own test.
   process.env.BRUNCH_COMMIT_CHECK = "false";
+  // The capture hint has its own test; off here, so no run asks TypeSafe.
+  process.env.BRUNCH_CAPTURE_HINT = "off";
   process.env.NODE_ENV = "test";
   process.env.BRUNCH_MODEL_STREAM_CANCELLATION_TIMEOUT_MS = "100";
   process.env.BRUNCH_MODEL_STREAM_FIRST_EVENT_TIMEOUT_MS = "3000";
