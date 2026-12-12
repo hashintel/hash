@@ -1,3 +1,5 @@
+#![expect(clippy::empty_enums, reason = "zerocopy uses them in the derive")]
+
 use core::{alloc::Allocator, error, fmt, ops::Bound};
 
 use bytes::BytesMut;
@@ -17,6 +19,7 @@ use serde::{
     ser::{SerializeMap as _, SerializeSeq as _},
 };
 use serde_json::value::RawValue;
+use zerocopy::{BE, I16, IntoBytes as _, U16, U32, U64, U128};
 
 use super::{Postgres, Serde};
 use crate::{
@@ -27,7 +30,6 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-#[repr(u16)]
 #[derive(Debug, Copy, Clone)]
 enum NumericSign {
     Positive = 0x0000,
@@ -49,17 +51,21 @@ const QUAD_RADIX: u64 = NBASE_U64.pow(4);
 const HALF_RADIX: u128 = u128::from(NBASE).pow(5);
 const DIGIT_BITS_SHIFT: u32 = u16::BITS.ilog2();
 
-/// Two base-10000 digits packed most-significant-first into 16-bit lanes.
-#[derive(Copy, Clone)]
-struct DigitPair(u32);
+/// Two base-10000 digits packed most-significant-first into big-endian 16-bit lanes.
+#[derive(
+    Copy, Clone, zerocopy::FromBytes, zerocopy::IntoBytes, zerocopy::Immutable, zerocopy::Unaligned,
+)]
+#[repr(transparent)]
+struct DigitPair([U16<BE>; 2]);
 
 impl DigitPair {
     const DIGITS: u32 = 2;
-    const ZERO: Self = Self(0);
+    const ZERO: Self = Self([U16::ZERO; 2]);
 
     #[inline]
     const fn new([first, second]: [u16; 2]) -> Self {
-        Self((u32::from(first) << u16::BITS) | u32::from(second))
+        let packed = (u32::from(first) << u16::BITS) | u32::from(second);
+        Self(zerocopy::transmute!(U32::<BE>::new(packed)))
     }
 
     /// Splits `chunk < 10_000²` into two base-10000 digits.
@@ -78,82 +84,91 @@ impl DigitPair {
     }
 
     #[inline]
+    const fn as_u32(&self) -> &U32<BE> {
+        zerocopy::transmute_ref!(&self.0)
+    }
+
+    #[inline]
     const fn is_zero(self) -> bool {
-        self.0 == 0
+        self.as_u32().get() == 0
     }
 
     #[inline]
     const fn trailing_zero_digits(self) -> u32 {
-        self.0.trailing_zeros() >> DIGIT_BITS_SHIFT
-    }
-
-    #[expect(
-        clippy::big_endian_bytes,
-        reason = "PostgreSQL binary numeric wire format is big-endian"
-    )]
-    #[inline]
-    const fn to_be_bytes(self) -> [u8; 4] {
-        self.0.to_be_bytes()
+        self.as_u32().get().trailing_zeros() >> DIGIT_BITS_SHIFT
     }
 }
 
-/// Four base-10000 digits packed most-significant-first into 16-bit lanes.
-#[derive(Copy, Clone)]
-struct DigitQuad(u64);
+/// Four base-10000 digits packed most-significant-first into big-endian 16-bit lanes.
+#[derive(
+    Copy, Clone, zerocopy::FromBytes, zerocopy::IntoBytes, zerocopy::Immutable, zerocopy::Unaligned,
+)]
+#[repr(transparent)]
+struct DigitQuad([U16<BE>; 4]);
 
 impl DigitQuad {
     #[inline]
     const fn new([digit0, digit1, digit2, digit3]: [u16; 4]) -> Self {
-        let high = DigitPair::new([digit0, digit1]).0;
-        let low = DigitPair::new([digit2, digit3]).0;
-        Self((u64::from(high) << u32::BITS) | u64::from(low))
+        let high = (u32::from(digit0) << u16::BITS) | u32::from(digit1);
+        let low = (u32::from(digit2) << u16::BITS) | u32::from(digit3);
+
+        let packed = (u64::from(high) << u32::BITS) | u64::from(low);
+        Self(zerocopy::transmute!(U64::<BE>::new(packed)))
+    }
+
+    #[inline]
+    const fn as_u64(&self) -> &U64<BE> {
+        zerocopy::transmute_ref!(&self.0)
     }
 
     #[inline]
     const fn leading_zero_digits(self) -> u32 {
-        self.0.leading_zeros() >> DIGIT_BITS_SHIFT
+        self.as_u64().get().leading_zeros() >> DIGIT_BITS_SHIFT
     }
 
     #[inline]
     const fn trailing_zero_digits(self) -> u32 {
-        self.0.trailing_zeros() >> DIGIT_BITS_SHIFT
+        self.as_u64().get().trailing_zeros() >> DIGIT_BITS_SHIFT
     }
 
     #[inline]
     const fn shift_left_digits(self, count: u32) -> Self {
-        Self(self.0 << (count * u16::BITS))
-    }
-
-    #[expect(
-        clippy::big_endian_bytes,
-        reason = "PostgreSQL binary numeric wire format is big-endian"
-    )]
-    #[inline]
-    const fn to_be_bytes(self) -> [u8; 8] {
-        self.0.to_be_bytes()
+        let shifted = self.as_u64().get() << (count * u16::BITS);
+        Self(zerocopy::transmute!(U64::<BE>::new(shifted)))
     }
 }
 
-/// Eight base-10000 digits packed most-significant-first into 16-bit lanes.
-#[derive(Copy, Clone)]
-struct DigitOctet(u128);
+/// Eight base-10000 digits packed most-significant-first into big-endian 16-bit lanes.
+#[derive(
+    Copy, Clone, zerocopy::FromBytes, zerocopy::IntoBytes, zerocopy::Immutable, zerocopy::Unaligned,
+)]
+#[repr(transparent)]
+struct DigitOctet([U16<BE>; 8]);
 
 impl DigitOctet {
-    const ZERO: Self = Self(0);
+    const ZERO: Self = Self([U16::ZERO; 8]);
 
     #[inline]
     const fn new(high: DigitQuad, low: DigitQuad) -> Self {
-        Self((u128::from(high.0) << u64::BITS) | u128::from(low.0))
+        let packed =
+            (u128::from(high.as_u64().get()) << u64::BITS) | u128::from(low.as_u64().get());
+
+        Self(zerocopy::transmute!(U128::<BE>::new(packed)))
+    }
+
+    #[inline]
+    const fn as_u128(&self) -> &U128<BE> {
+        zerocopy::transmute_ref!(&self.0)
     }
 
     #[inline]
     const fn leading_zero_digits(self) -> u32 {
-        self.0.leading_zeros() >> DIGIT_BITS_SHIFT
+        self.as_u128().get().leading_zeros() >> DIGIT_BITS_SHIFT
     }
 
     #[inline]
     const fn trailing_zero_digits(self) -> u32 {
-        self.0.trailing_zeros() >> DIGIT_BITS_SHIFT
+        self.as_u128().get().trailing_zeros() >> DIGIT_BITS_SHIFT
     }
 
     /// Left-shifts a 10-digit `(self, tail)` window by `count` digits (`0..=5`).
@@ -164,20 +179,15 @@ impl DigitOctet {
     #[inline]
     const fn align_with_tail(self, tail: DigitPair, count: u32) -> (Self, DigitPair) {
         let bit_shift = count * u16::BITS;
-        let tail_shifted = u128::from(tail.0) << bit_shift;
+        let tail_shifted = u128::from(tail.as_u32().get()) << bit_shift;
 
-        let top = Self((self.0 << bit_shift) | (tail_shifted >> u32::BITS));
-        let bottom = DigitPair(tail_shifted as u32);
-        (top, bottom)
-    }
+        let top = (self.as_u128().get() << bit_shift) | (tail_shifted >> u32::BITS);
+        let bottom = tail_shifted as u32;
 
-    #[expect(
-        clippy::big_endian_bytes,
-        reason = "PostgreSQL binary numeric wire format is big-endian"
-    )]
-    #[inline]
-    const fn to_be_bytes(self) -> [u8; 16] {
-        self.0.to_be_bytes()
+        (
+            Self(zerocopy::transmute!(U128::<BE>::new(top))),
+            DigitPair(zerocopy::transmute!(U32::<BE>::new(bottom))),
+        )
     }
 }
 
@@ -225,19 +235,24 @@ const fn pop_last_digit(value: u128) -> (u64, u16) {
 }
 
 /// Four-word PostgreSQL binary `numeric` wire header `(ndigits, weight, sign, dscale = 0)`.
-#[derive(Copy, Clone)]
+#[derive(
+    Copy, Clone, zerocopy::FromBytes, zerocopy::IntoBytes, zerocopy::Immutable, zerocopy::Unaligned,
+)]
+#[repr(C)]
 struct WireHeader {
-    ndigits: u16,
-    weight: u16,
-    sign: NumericSign,
+    ndigits: U16<BE>,
+    weight: I16<BE>,
+    sign: U16<BE>,
+    dscale: U16<BE>,
 }
 
 impl WireHeader {
-    const BYTES: usize = 8;
+    const BYTES: usize = size_of::<Self>();
     const ZERO: Self = Self {
-        ndigits: 0,
-        weight: 0,
-        sign: NumericSign::Positive,
+        ndigits: U16::ZERO,
+        weight: I16::ZERO,
+        sign: U16::ZERO,
+        dscale: U16::ZERO,
     };
 
     #[expect(
@@ -247,16 +262,44 @@ impl WireHeader {
     #[inline]
     const fn new(ndigits: u32, weight: u32, sign: NumericSign) -> Self {
         Self {
-            ndigits: ndigits as u16,
-            weight: weight as u16,
-            sign,
+            ndigits: U16::new(ndigits as u16),
+            weight: I16::new(weight as i16),
+            sign: U16::new(sign.wire_code()),
+            dscale: U16::ZERO,
         }
     }
+}
+
+/// Ten big-endian base-10000 digit slots (`8 + 2`) in wire order.
+#[derive(
+    Copy, Clone, zerocopy::FromBytes, zerocopy::IntoBytes, zerocopy::Immutable, zerocopy::Unaligned,
+)]
+#[repr(C)]
+struct WireDigits {
+    top: DigitOctet,
+    tail: DigitPair,
+}
+
+impl WireDigits {
+    const ZERO: Self = Self {
+        top: DigitOctet::ZERO,
+        tail: DigitPair::ZERO,
+    };
 
     #[inline]
-    const fn to_be_bytes(self) -> [u8; Self::BYTES] {
-        DigitQuad::new([self.ndigits, self.weight, self.sign.wire_code(), 0]).to_be_bytes()
+    const fn as_words(&self) -> &[U16<BE>; PostgresNumeric::MAX_DIGITS] {
+        zerocopy::transmute_ref!(self)
     }
+}
+
+/// Complete 28-byte PostgreSQL binary `numeric` wire buffer for 128-bit integers.
+#[derive(
+    Copy, Clone, zerocopy::FromBytes, zerocopy::IntoBytes, zerocopy::Immutable, zerocopy::Unaligned,
+)]
+#[repr(C)]
+struct WirePayload {
+    header: WireHeader,
+    digits: WireDigits,
 }
 
 /// Signed 128-bit integer encoded in PostgreSQL's binary `numeric` wire format.
@@ -266,50 +309,33 @@ impl WireHeader {
 #[repr(C, align(8))]
 pub(crate) struct PostgresNumeric {
     // Invariant: `WireHeader::BYTES <= usize::from(self.byte_len) <= Self::MAX_WIRE_BYTES`.
-    wire: [u8; Self::MAX_WIRE_BYTES],
+    payload: WirePayload,
     byte_len: u8,
 }
 
 impl PostgresNumeric {
     const MAX_DIGITS: usize = 10;
-    const MAX_WIRE_BYTES: usize = WireHeader::BYTES + Self::MAX_DIGITS * size_of::<u16>();
+    const MAX_WIRE_BYTES: usize = size_of::<WirePayload>();
 
     #[expect(
         clippy::cast_possible_truncation,
         reason = "`MAX_WIRE_BYTES` is 28, which fits in `u8`"
     )]
     #[inline]
-    const fn from_parts(
-        header: WireHeader,
-        top_digits: DigitOctet,
-        tail_digits: DigitPair,
-    ) -> Self {
-        let mut wire = [0_u8; Self::MAX_WIRE_BYTES];
+    const fn from_parts(ndigits: u32, header: WireHeader, digits: WireDigits) -> Self {
+        let byte_len = WireHeader::BYTES + (ndigits as usize) * size_of::<U16<BE>>();
 
-        let (header_slot, rest) = wire.split_at_mut(WireHeader::BYTES);
-        let (top_slot, tail_slot) = rest.split_at_mut(size_of::<u128>());
-
-        header_slot.copy_from_slice(&header.to_be_bytes());
-        top_slot.copy_from_slice(&top_digits.to_be_bytes());
-        tail_slot.copy_from_slice(&tail_digits.to_be_bytes());
-
-        let byte_len = WireHeader::BYTES + usize::from(header.ndigits) * size_of::<u16>();
         Self {
-            wire,
+            payload: WirePayload { header, digits },
             byte_len: byte_len as u8,
         }
-    }
-
-    #[inline]
-    fn as_wire_bytes(&self) -> &[u8] {
-        &self.wire[..usize::from(self.byte_len)]
     }
 
     #[inline]
     #[must_use]
     pub(crate) const fn from_i128(value: i128) -> Self {
         if value == 0 {
-            return Self::from_parts(WireHeader::ZERO, DigitOctet::ZERO, DigitPair::ZERO);
+            return Self::from_parts(0, WireHeader::ZERO, WireDigits::ZERO);
         }
 
         let sign = if value < 0 {
@@ -348,12 +374,11 @@ impl PostgresNumeric {
         let ndigits = TOTAL_DIGITS - leading_zeros - trailing_zeros;
         let weight = (TOTAL_DIGITS - 1) - leading_zeros;
 
-        let top_digits = DigitOctet::new(first_quad, DigitQuad::new([fifth_digit, 0, 0, 0]));
-        Self::from_parts(
-            WireHeader::new(ndigits, weight, sign),
-            top_digits,
-            DigitPair::ZERO,
-        )
+        let wire_digits = WireDigits {
+            top: DigitOctet::new(first_quad, DigitQuad::new([fifth_digit, 0, 0, 0])),
+            tail: DigitPair::ZERO,
+        };
+        Self::from_parts(ndigits, WireHeader::new(ndigits, weight, sign), wire_digits)
     }
 
     #[expect(
@@ -389,45 +414,44 @@ impl PostgresNumeric {
         let ndigits = TOTAL_DIGITS - leading_zeros - trailing_zeros;
         let weight = (TOTAL_DIGITS - 1) - leading_zeros;
 
-        let (aligned_top, aligned_tail) = top_octet.align_with_tail(tail_pair, leading_zeros);
+        let (top, tail) = top_octet.align_with_tail(tail_pair, leading_zeros);
         Self::from_parts(
+            ndigits,
             WireHeader::new(ndigits, weight, sign),
-            aligned_top,
-            aligned_tail,
+            WireDigits { top, tail },
         )
     }
 }
 
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "`byte_len` is redundant with `digits.len()` in decoded Debug output"
+)]
 impl fmt::Debug for PostgresNumeric {
-    #[expect(
-        clippy::big_endian_bytes,
-        reason = "PostgreSQL binary numeric wire format is big-endian"
-    )]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (words, _) = self.as_wire_bytes().as_chunks::<2>();
-        let [_, weight_bytes, sign_bytes, _, digit_words @ ..] = words else {
-            unreachable!("PostgresNumeric wire payload always contains a 4-word header");
-        };
+        let header = self.payload.header;
+        let ndigits = usize::from(header.ndigits.get());
+        let weight = header.weight.get();
 
-        let weight = i16::from_be_bytes(*weight_bytes);
-        let sign = if u16::from_be_bytes(*sign_bytes) == NumericSign::Negative.wire_code() {
+        let sign = if header.sign.get() == NumericSign::Negative.wire_code() {
             NumericSign::Negative
         } else {
             NumericSign::Positive
         };
 
-        let mut digits = [0_u16; 10];
-        let mut index = 0_usize;
-        for &pair in digit_words {
-            digits[index] = u16::from_be_bytes(pair);
-            index += 1;
+        let mut digits = [0_u16; Self::MAX_DIGITS];
+        for (slot, encoded) in digits
+            .iter_mut()
+            .zip(&self.payload.digits.as_words()[..ndigits])
+        {
+            *slot = encoded.get();
         }
 
         formatter
             .debug_struct("PostgresNumeric")
             .field("weight", &weight)
             .field("sign", &sign)
-            .field("digits", &&digits[..index])
+            .field("digits", &&digits[..ndigits])
             .finish()
     }
 }
@@ -451,7 +475,7 @@ impl ToSql for PostgresNumeric {
         // SAFETY: `out.reserve(Self::MAX_WIRE_BYTES)` guarantees at least `Self::MAX_WIRE_BYTES`
         // bytes of trailing spare capacity in `out`.
         let destination = unsafe { spare.get_unchecked_mut(..Self::MAX_WIRE_BYTES) };
-        destination.write_copy_of_slice(&self.wire);
+        destination.write_copy_of_slice(self.payload.as_bytes());
 
         let new_len = out.len() + usize::from(self.byte_len);
 

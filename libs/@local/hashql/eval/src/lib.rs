@@ -3,6 +3,7 @@
 //! ## Workspace dependencies
 #![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing, unsafe_code)]
+#![expect(uncommon_codepoints, reason = "used by the zerocopy derive")]
 #![feature(
     // Language Features
     coverage_attribute,
