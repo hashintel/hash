@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
 
+import {
+  sharedId,
+  sharedIdNet,
+} from "@hashintel/brunch-agent/testing/shared-id-net";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { queryBasis } from "./query-basis.ts";
@@ -136,7 +140,7 @@ const queueReflection = committed(
       "reflection/create",
       {
         text: "The Queue place holds waiting cases.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ id: "queue" }],
         claims: ["c1"],
       },
     ],
@@ -203,7 +207,7 @@ test("query_basis returns the reflection naming an element, what it rests on, an
       {
         id: "r1",
         text: "The Queue place holds waiting cases.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ id: "queue" }],
         claims: ["c1"],
         turn: "user-1",
       },
@@ -306,7 +310,7 @@ test("query_basis matches a reflection that names an arc by Petrinaut's generate
         "reflection/create",
         {
           text: "Serving takes the oldest waiting case.",
-          netElements: [{ kind: "arc", id: "$A_place:queue___serve" }],
+          netElements: [{ id: "$A_place:queue___serve" }],
           claims: ["c1"],
         },
       ],
@@ -534,6 +538,7 @@ test("query_basis reads the calls and reflections recorded before a component wa
         "reflection/create",
         {
           text: "One net stands for every desk.",
+          // Recorded while an address also carried the element's kind.
           netElements: [{ kind: "subnet", id: "desk" }],
           claims: ["c1"],
         },
@@ -682,3 +687,65 @@ test("query_basis answers from the read-back of a change made after the latest r
     changes: [{ toolCallId: "add-dryer", petrinautRevisionId: "revision-3" }],
   });
 });
+
+test.each([
+  { recorded: "by ID alone", address: { id: sharedId } },
+  // Recorded before addresses lost their kind: the fold drops the kind.
+  { recorded: "with a kind", address: { kind: "place", id: sharedId } },
+])(
+  "query_basis returns a reflection on an ID a place and a transition share for either, recorded $recorded",
+  ({ address }) => {
+    const readShared = {
+      ...read,
+      output: {
+        brunchBrowserResult: true,
+        output: { title: "Queue", definition: sharedIdNet },
+        metadata: { documentRevision: { before: "revision-2" } },
+      },
+    };
+    const sharedReflection = committed(
+      "ledger-2",
+      2,
+      [
+        [
+          "reflection/create",
+          {
+            text: "Cases wait in the queue until they are admitted.",
+            netElements: [address],
+            claims: ["c1"],
+          },
+        ],
+      ],
+      ["r1"],
+    );
+    const history = {
+      ...snapshot,
+      messages: [
+        user,
+        { ...assistant, parts: [commit, sharedReflection, readShared] },
+      ],
+    } as FlueConversationSnapshot;
+
+    for (const kind of ["place", "transition"] as const) {
+      expect(
+        queryBasis({
+          snapshot: history,
+          browser,
+          query: { kind, id: sharedId },
+        }),
+        kind,
+      ).toMatchObject({
+        disposition: "basis-declared",
+        target: { id: toPetrinautId(sharedId) },
+        basis: { reflections: [{ id: "r1", netElements: [{ id: sharedId }] }] },
+      });
+    }
+    expect(
+      queryBasis({
+        snapshot: history,
+        browser,
+        query: { kind: "transition", name: "Serve" },
+      }),
+    ).toMatchObject({ disposition: "basis-absent" });
+  },
+);

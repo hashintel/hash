@@ -8,49 +8,45 @@ import { pendingCommentsFor } from "./brunch-ledger-comments";
 import { BrunchLedgerPane } from "./brunch-ledger-pane";
 
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
-import type { SDCPN } from "@hashintel/petrinaut-core";
 
-type LedgerBesideCanvasProps = {
-  api: BrunchEditorApi;
-  conversationId: string;
-  messages: readonly LedgerHistoryMessage[];
-  highlightChanges: boolean;
-};
-
+/** The Ledger beside the canvas, following the open net and its selection. */
 const LedgerBesideCanvas = ({
   api,
   messages,
   conversationId,
   highlightChanges,
-  loadedVersionNet,
-}: LedgerBesideCanvasProps & { loadedVersionNet?: SDCPN }) => {
+  versionLoaded,
+}: {
+  api: BrunchEditorApi;
+  conversationId: string;
+  messages: readonly LedgerHistoryMessage[];
+  highlightChanges: boolean;
+  versionLoaded: boolean;
+}) => {
   const { selection } = useStore(api.editor.navigation);
+  const net = useStore(api.document.net);
   return (
     <BrunchLedgerPane
       messages={messages}
       highlightChanges={highlightChanges}
-      selection={selection}
-      onSelectNetElements={(items) =>
-        api.editor.navigate((current) => ({ ...current, selection: items }))
-      }
+      canvas={{
+        net,
+        selection,
+        select: (items) =>
+          api.editor.navigate((current) => ({ ...current, selection: items })),
+      }}
       comments={pendingCommentsFor(api.document.net, conversationId)}
-      {...(loadedVersionNet === undefined ? {} : { loadedVersionNet })}
+      versionLoaded={versionLoaded}
     />
   );
 };
 
-/** The Ledger beside the canvas, following the open net to mark what it lacks. */
-const LedgerBesideLoadedVersion = (props: LedgerBesideCanvasProps) => {
-  const net = useStore(props.api.document.net);
-  return <LedgerBesideCanvas {...props} loadedVersionNet={net} />;
-};
-
 /**
  * The Ledger tab: reads the editor's selection through Brunch's editor plugin
- * so the Ledger explains it, and sets it from a reflection's net elements.
- * Comments written here wait in the editor until the composer sends them.
- * After the host loads another saved version, it marks the reflections on
- * elements the open net lacks.
+ * so the Ledger explains it, and sets it from a reflection's net elements,
+ * found in the open net. Comments written here wait in the editor until the
+ * composer sends them. After the host loads another saved version, it marks
+ * the reflections on elements the open net lacks.
  */
 export const BrunchLedgerTab = ({
   messages,
@@ -66,24 +62,15 @@ export const BrunchLedgerTab = ({
   versionLoaded?: boolean;
 }) => (
   <WithBrunchEditorApi>
-    {(api) =>
-      versionLoaded ? (
-        <LedgerBesideLoadedVersion
-          key={conversationId}
-          api={api}
-          messages={messages}
-          conversationId={conversationId}
-          highlightChanges={highlightChanges}
-        />
-      ) : (
-        <LedgerBesideCanvas
-          key={conversationId}
-          api={api}
-          messages={messages}
-          conversationId={conversationId}
-          highlightChanges={highlightChanges}
-        />
-      )
-    }
+    {(api) => (
+      <LedgerBesideCanvas
+        key={conversationId}
+        api={api}
+        messages={messages}
+        conversationId={conversationId}
+        highlightChanges={highlightChanges}
+        versionLoaded={versionLoaded}
+      />
+    )}
   </WithBrunchEditorApi>
 );

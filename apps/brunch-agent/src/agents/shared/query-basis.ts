@@ -2,12 +2,14 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
+  addressNamesElement,
   arcDirections,
   brunchTools,
   foldCommits,
   generatedArcId,
   namesId,
   netElementKinds,
+  netElementLookupOf,
   traceLedger,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
@@ -26,7 +28,6 @@ import type {
   ArcElement,
   BrowserContext,
   LedgerTrace,
-  NetElementAddress,
   NetStructure,
 } from "@hashintel/brunch-agent";
 
@@ -148,12 +149,6 @@ const basisContent = (trace: LedgerTrace) => ({
   turns: trace.turns,
 });
 
-/** Whether a reflection's net element address names the target, as the document or the model wrote it. */
-const namesTarget =
-  (kind: Selector["kind"], target: Omit<NetElement, "kind">) =>
-  (address: NetElementAddress) =>
-    address.kind === kind && namesId(address.id, target.id);
-
 /** The Ledger revision current when a call was made. */
 const ledgerRevisionAt = (
   snapshot: FlueConversationSnapshot,
@@ -200,11 +195,9 @@ export const queryBasis = (input: {
     };
   // A stored view can list its components under `subnets`, as a document
   // written with that key does: it is read the way a file is.
-  const candidates = latest
-    ? elements(
-        migrateLegacyComponentKeys(latest.definition),
-        input.query.kind,
-      ).filter(
+  const net = latest && migrateLegacyComponentKeys(latest.definition);
+  const candidates = net
+    ? elements(net, input.query.kind).filter(
         (element) =>
           namesId(input.query.id, element.id) ||
           (input.query.name !== undefined &&
@@ -217,7 +210,7 @@ export const queryBasis = (input: {
       )
     : [];
   const target = candidates.length === 1 ? candidates.at(0) : undefined;
-  if (!target)
+  if (!net || !target)
     return {
       binding: input.browser.binding,
       disposition: "not-found" as const,
@@ -238,8 +231,16 @@ export const queryBasis = (input: {
     petrinautRevisionId: call.revisionAfter,
     ledgerRevision: ledgerRevisionAt(input.snapshot, call),
   }));
+  // A reflection joins the basis when the net's lookup finds the target for
+  // one of its addresses. An address carries only an ID, so where elements of
+  // two kinds share it, a reflection naming it is the basis of both.
+  const netElements = netElementLookupOf(net);
   const trace = traceLedger(foldCommits(input.snapshot).state, {
-    netElement: namesTarget(input.query.kind, target),
+    netElement: (address) =>
+      addressNamesElement(netElements, address, {
+        kind: input.query.kind,
+        id: target.id,
+      }),
   });
   const declared = trace.reflections.length > 0;
   return {
@@ -251,7 +252,7 @@ export const queryBasis = (input: {
       ? "Reflections name this element; the basis is what they rest on."
       : "No reflection names this element, so its basis was not recorded.",
     target,
-    readToolCallId: latest?.call.toolCallId,
+    readToolCallId: latest.call.toolCallId,
     basis: declared ? basisContent(trace) : undefined,
     changes,
   };

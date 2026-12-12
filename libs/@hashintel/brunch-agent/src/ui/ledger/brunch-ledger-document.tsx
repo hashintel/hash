@@ -11,6 +11,7 @@ import type {
   LedgerChange,
   LedgerComment,
   LedgerProjection,
+  NetElementLookup,
   ProjectedClaim,
   ProjectedEntity,
   ProjectedObligation,
@@ -141,8 +142,10 @@ export interface LedgerDocumentOptions {
   readonly changed: ReadonlyMap<string, LedgerChange>;
   /** Whether to show the agent's reflections under the entities they concern. */
   readonly showReflections: boolean;
-  /** Select a reflection's net elements on the canvas; absent where there is no canvas. */
-  readonly onSelectNetElements?: (items: SelectionItem[]) => void;
+  /** Select a reflection's net elements on the canvas. */
+  readonly onSelectNetElements: (items: SelectionItem[]) => void;
+  /** Finds a reflection's net elements in the net open on the canvas. */
+  readonly openNetElements: NetElementLookup;
   readonly comments?: LedgerCommentMarks;
   /** Reflections on net elements the open version lacks, by address. */
   readonly notInThisVersion?: ReadonlySet<string>;
@@ -404,7 +407,7 @@ const ReflectionItem = ({
   within: string;
   options: DocumentContext;
 }) => {
-  const items = reflectionSelection(reflection);
+  const items = reflectionSelection(reflection, options.openNetElements);
   const { onSelectNetElements } = options;
   return (
     <li>
@@ -421,7 +424,7 @@ const ReflectionItem = ({
           <span className={notInVersionStyle}>not in this version</span>
         </>
       )}
-      {onSelectNetElements && items.length > 0 && (
+      {items.length > 0 && (
         <>
           {" "}
           <Button

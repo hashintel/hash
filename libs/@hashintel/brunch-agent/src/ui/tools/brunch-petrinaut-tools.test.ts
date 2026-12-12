@@ -400,3 +400,59 @@ describe("a read of the net", () => {
     expect(read([])).not.toHaveProperty("imports");
   });
 });
+
+/**
+ * Petrinaut stores the ID the model writes, converted to a UUID, and checks no
+ * ID against the net it joins: the same written ID under two kinds, or twice
+ * under one kind, gives two elements one stored ID. A Ledger address carries
+ * only an ID, so it names every element holding it.
+ */
+describe("IDs the model writes", () => {
+  const transition = {
+    id: "queue",
+    name: "Serve",
+    inputArcs: [],
+    outputArcs: [],
+    lambdaType: "predicate",
+    lambdaCode: "",
+    transitionKernelCode: "",
+    x: 0,
+    y: 0,
+    targetComponentId: null,
+  };
+
+  test("a place and a transition written with one ID are both stored under it", () => {
+    const { adapter, instance, tool, params } = setup();
+    for (const [toolName, input] of [
+      ["addPlace", place],
+      ["addTransition", transition],
+    ] as const) {
+      adapter.mapClientToolInput({ toolName, toolCallId: toolName, input });
+      expect(tool(toolName).execute(params(input, toolName))).not.toMatchObject(
+        { applied: false },
+      );
+    }
+    const net = instance.handle.doc();
+    expect(net?.places.map(({ id }) => id)).toEqual([toPetrinautId("queue")]);
+    expect(net?.transitions.map(({ id }) => id)).toEqual([
+      toPetrinautId("queue"),
+    ]);
+  });
+
+  test("two places written with one ID are both stored under it", () => {
+    const { adapter, instance, tool, params } = setup();
+    for (const [toolCallId, input] of [
+      ["first", place],
+      ["second", { ...place, name: "Backlog" }],
+    ] as const) {
+      adapter.mapClientToolInput({ toolName: "addPlace", toolCallId, input });
+      tool("addPlace").execute(params(input, toolCallId));
+    }
+    expect(
+      instance.handle.doc()?.places.map(({ id, name }) => [id, name]),
+    ).toEqual([
+      [toPetrinautId("queue"), "Queue"],
+      [toPetrinautId("queue"), "Backlog"],
+    ]);
+  });
+});

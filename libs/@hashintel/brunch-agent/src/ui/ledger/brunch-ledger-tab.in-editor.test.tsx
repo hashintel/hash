@@ -85,7 +85,7 @@ const messages: LedgerHistoryMessage[] = [
               "reflection/create",
               {
                 text: "The Reservoir place stands in for the stored volume.",
-                netElements: [{ kind: "place", id: "reservoir" }],
+                netElements: [{ id: "reservoir" }],
                 entities: ["$0"],
               },
             ],
@@ -189,7 +189,7 @@ test("after a version load, the Ledger marks the reflection on an element the op
               "reflection/create",
               {
                 text: "The Overflow place holds what the reservoir sheds.",
-                netElements: [{ kind: "place", id: "overflow" }],
+                netElements: [{ id: "overflow" }],
                 entities: ["e1"],
               },
             ],

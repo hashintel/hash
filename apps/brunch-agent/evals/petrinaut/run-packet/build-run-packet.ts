@@ -1,4 +1,8 @@
-import { brunchTools, petrinautUserMessageText } from "@hashintel/brunch-agent";
+import {
+  brunchTools,
+  droppedAddressKinds,
+  petrinautUserMessageText,
+} from "@hashintel/brunch-agent";
 
 import {
   requestedModelOf,
@@ -187,6 +191,12 @@ export interface PacketExchange {
     readonly refused: number;
     readonly recordsAdded: number;
     readonly argumentChars: number;
+    /**
+     * Net element addresses the model wrote with a kind, which the schema it
+     * is shown leaves out and the commit's reader drops; from the calls'
+     * arguments as written.
+     */
+    readonly droppedAddressKinds: number;
   };
   readonly netChanges: number;
   readonly netAfter: NetSize | null;
@@ -262,6 +272,7 @@ export interface RunPacket {
     readonly ledgerCommits: number;
     readonly ledgerRefused: number;
     readonly ledgerArgumentChars: number;
+    readonly ledgerDroppedAddressKinds: number;
     readonly longToolCalls: number;
     /** Null without a server-log chronology. */
     readonly modelRequests: {
@@ -662,6 +673,7 @@ const buildExchange = (
     refused: 0,
     recordsAdded: 0,
     argumentChars: 0,
+    droppedAddressKinds: 0,
   };
   let netChanges = 0;
   let netAfter = netBefore;
@@ -694,6 +706,7 @@ const buildExchange = (
       if (call.name === brunchTools.ledgerCommit) {
         ledger.commits += 1;
         ledger.argumentChars += argumentChars;
+        ledger.droppedAddressKinds += droppedAddressKinds(call.arguments);
         if (stringField(call.output, "status") === "recorded") {
           ledger.recorded += 1;
           const ids = isRecord(call.output) ? call.output.ids : undefined;
@@ -914,6 +927,9 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       ledgerCommits: total((exchange) => exchange.ledger.commits),
       ledgerRefused: total((exchange) => exchange.ledger.refused),
       ledgerArgumentChars: total((exchange) => exchange.ledger.argumentChars),
+      ledgerDroppedAddressKinds: total(
+        (exchange) => exchange.ledger.droppedAddressKinds,
+      ),
       longToolCalls: total((exchange) => exchange.longToolCalls.length),
       modelRequests: hasChronology
         ? {

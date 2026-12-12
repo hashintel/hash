@@ -18,6 +18,8 @@ import {
 } from "@earendil-works/pi-ai";
 import { type Page } from "@playwright/test";
 
+import { type SDCPN, toPetrinautId } from "@hashintel/petrinaut-core";
+
 import { netCalls } from "../../src/shared/conversation/net-changes.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
 import {
@@ -29,7 +31,6 @@ import {
 } from "./browser-fixture.ts";
 
 import type { AgentSendResult } from "@flue/sdk";
-import type { SDCPN } from "@hashintel/petrinaut-core";
 
 const output = prepareWitnessProcess("browser-witness-ledger-tab");
 const faux = installFauxOpenai();
@@ -1106,6 +1107,102 @@ const ledgerTabShowsRestrictionTiming = async () => {
   );
 };
 
+/**
+ * A reflection on an element of the open net offers "Show in net", and
+ * clicking it selects that element on the canvas, which the Ledger then
+ * explains; a reflection on an ID the net lacks offers nothing to select.
+ */
+const ledgerShowInNet = async () => {
+  const page = await fixture.openAssistant(
+    "/",
+    savedDocument("show-in-net", hillcrestNet),
+  );
+  const observed: Record<string, unknown> = {};
+  const inNet = "The Reservoir place holds the stored volume.";
+  const missing = "The Spillway place takes what overflows.";
+  try {
+    faux.setResponses([
+      toolCall(
+        "ledger_commit",
+        {
+          entries: [
+            [
+              "entity/create",
+              { name: "Hillcrest service reservoir", kind: "resource" },
+            ],
+            [
+              "reflection/create",
+              {
+                text: inNet,
+                netElements: [{ id: "reservoir" }],
+                entities: ["$0"],
+              },
+            ],
+            [
+              "reflection/create",
+              {
+                text: missing,
+                netElements: [{ id: "spillway" }],
+                entities: ["$0"],
+              },
+            ],
+          ],
+        },
+        "commit-show-in-net",
+      ),
+      fauxAssistantMessage([fauxText("Recorded the reflections.")]),
+    ]);
+    await fixture.ask(
+      page,
+      "The reservoir holds the stored volume, and a spillway takes the overflow.",
+      "Recorded the reflections.",
+      60_000,
+    );
+    await page.getByRole("tab", { name: "Ledger" }).click();
+    // The switch's control covers its input, which takes the click itself.
+    const showReflections = page.getByRole("checkbox", {
+      name: "Show Brunch’s reflections",
+    });
+    await showReflections.dispatchEvent("click");
+    assert.equal(await showReflections.isChecked(), true);
+    const ledger = page.getByTestId("brunch-ledger-document");
+    // A reflection is a list item inside the item of the entity it concerns.
+    const reflection = (text: string) =>
+      ledger.locator("li:not(:has(li))").filter({ hasText: text });
+    await reflection(inNet).waitFor({ timeout: 10_000 });
+    await reflection(missing).waitFor({ timeout: 10_000 });
+    const showInNet = (text: string) =>
+      reflection(text).getByRole("button", { name: "Show in net" });
+    observed.inNetOffers = await showInNet(inNet).count();
+    observed.missingOffers = await showInNet(missing).count();
+    observed.missingText = await reflection(missing).textContent();
+
+    await showInNet(inNet).click();
+    const basis = page.getByRole("complementary", {
+      name: "Basis of the selection",
+    });
+    await basis.waitFor({ timeout: 10_000 });
+    observed.basis = await basis.textContent();
+    observed.selectedNodes = await page
+      .locator(".react-flow__node.selected")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute("data-id")),
+      );
+
+    assert.equal(observed.inNetOffers, 1);
+    assert.equal(observed.missingOffers, 0);
+    assert.equal(observed.missingText, missing);
+    assert.match(String(observed.basis), new RegExp(inNet));
+    assert.doesNotMatch(String(observed.basis), new RegExp(missing));
+    assert.deepEqual(observed.selectedNodes, [toPetrinautId("reservoir")]);
+  } finally {
+    process.stdout.write(
+      `OBSERVED ledgerShowInNet ${JSON.stringify(observed)}\n`,
+    );
+    await page.close();
+  }
+};
+
 const baseRequest = {
   scenarioId: "summer_nights_levers",
   runCount: 1,
@@ -1230,6 +1327,7 @@ const witnesses = [
   ledgerAdmissionBeforeHydration,
   ledgerLaterRefusalBeforeHydration,
   ledgerRetryPreservesHighlights,
+  ledgerShowInNet,
   experimentTimings,
 ];
 const selected = process.argv.slice(2);
