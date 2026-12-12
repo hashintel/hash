@@ -40,6 +40,8 @@ process.env.BRUNCH_DEV_DB_PATH = join(directory, "conversation.db");
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
 // Scripted turns here end without a commit; the commit check has its own test.
 process.env.BRUNCH_COMMIT_CHECK = "false";
+// The capture hint has its own test; off here, so no run asks TypeSafe.
+process.env.BRUNCH_CAPTURE_HINT = "off";
 const save = (name: string, value: unknown) =>
   writeFileSync(join(directory, name), `${JSON.stringify(value, null, 2)}\n`);
 const timeline: unknown[] = [];

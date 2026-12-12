@@ -7,6 +7,7 @@ import {
   captureHintSignalType,
   createTypeSafeJev,
   runCaptureHint,
+  selectCaptureHintMode,
 } from "./capture-hint.ts";
 import { JevFailure, type JevRequest } from "./capture-hint/jev-pointers.ts";
 
@@ -405,4 +406,24 @@ describe("runCaptureHint", () => {
     expect(appended).toEqual([]);
     expect(log.warn).not.toHaveBeenCalled();
   });
+});
+
+describe("selectCaptureHintMode", () => {
+  test.each([
+    [undefined, "key", "jev"],
+    [undefined, undefined, "parse"],
+    ["", "key", "jev"],
+    [undefined, "  ", "parse"],
+    ["other", undefined, "parse"],
+    ["off", "key", "off"],
+    ["off", undefined, "off"],
+    ["parse", "key", "parse"],
+    ["jev", "key", "jev"],
+    ["jev", undefined, "jev"],
+  ] as const)(
+    "setting %j with key %j gives %s",
+    (setting, typesafeApiKey, mode) => {
+      expect(selectCaptureHintMode({ setting, typesafeApiKey })).toBe(mode);
+    },
+  );
 });

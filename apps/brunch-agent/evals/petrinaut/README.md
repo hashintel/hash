@@ -30,6 +30,8 @@ The launcher creates a fresh local database, starts its own Brunch and Petrinaut
 
 The launcher takes free ports unless `BRUNCH_CHAT_PORT` and `BRUNCH_PANEL_PORT` are set, so it runs beside other sessions' services. Start recording before confirming the launcher’s readiness prompt. Ctrl-C stops launcher-owned resources.
 
+Persona runs and the one-turn probe take the server's environment, so the capture hint is on unless `BRUNCH_CAPTURE_HINT` is `off`: with `TYPESAFE_API_KEY` set each message from the person also asks TypeSafe's Jev for pointers, and without it the parsed hint runs. Set `BRUNCH_CAPTURE_HINT=parse` to keep the hint and leave Jev out.
+
 Live-provider runs incur cost and require an explicit model and spend authorization. Synthetic tests do not. Keep credentials, private situation packs, browser profiles, and run output out of tracked artifacts.
 
 The detailed operator guide is [`../persona/README.md`](../persona/README.md).

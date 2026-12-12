@@ -71,6 +71,8 @@ process.env.OTEL_SDK_DISABLED = "true";
 delete process.env.HASH_OTLP_ENDPOINT;
 process.env.BRUNCH_DEV_DB_PATH = dbPath;
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
+// The capture hint has its own test; off here, so no run asks TypeSafe.
+process.env.BRUNCH_CAPTURE_HINT = "off";
 const nativeFetch = globalThis.fetch;
 globalThis.fetch = () => {
   throw new Error("Network disabled in crash diagnostic");

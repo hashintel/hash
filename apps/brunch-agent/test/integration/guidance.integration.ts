@@ -27,6 +27,8 @@ process.env.BRUNCH_DEV_DB_PATH = join(directory, "conversation.db");
 process.env.BRUNCH_DB_KIND = "sqlite";
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
 process.env.BRUNCH_STEP_A_ACCOUNTING = "";
+// The capture hint has its own test; off here, so no run asks TypeSafe.
+process.env.BRUNCH_CAPTURE_HINT = "off";
 delete process.env.HASH_OTLP_ENDPOINT;
 
 const faux = fauxProvider({ provider: "openai" });
