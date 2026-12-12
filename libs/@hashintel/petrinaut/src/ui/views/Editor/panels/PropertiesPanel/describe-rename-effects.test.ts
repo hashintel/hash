@@ -11,8 +11,7 @@ const effects = (code: number, unrewritten = 0): NameChangeEffects => ({
     part: "kernel",
     cause: "unreadable",
     reason: "",
-    resolves: false,
-    names: [{ from: "Queue", to: "Line" }],
+    names: [{ from: "Queue", to: ["Line"] }],
   })),
 });
 
