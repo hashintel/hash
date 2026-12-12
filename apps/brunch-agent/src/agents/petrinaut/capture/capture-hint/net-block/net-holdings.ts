@@ -311,11 +311,14 @@ export const holdsAny = (
     holdings.numbers.some((number) => near(number, candidate)),
   );
 
-/** Where any of `candidates` sits unread, if it does. */
-export const idleHolderOf = (
+/** Every element where any of `candidates` sits unread, each named once. */
+export const idleHoldersOf = (
   holdings: NetHoldings,
   candidates: readonly number[],
-): IdleElement | undefined =>
-  holdings.idleNumbers.find(({ number }) =>
-    candidates.some((candidate) => near(number, candidate)),
-  )?.in;
+): IdleElement[] => {
+  const holders = new Map<string, IdleElement>();
+  for (const { number, in: element } of holdings.idleNumbers)
+    if (candidates.some((candidate) => near(number, candidate)))
+      holders.set(`${element.kind}:${element.name}`, element);
+  return [...holders.values()];
+};
