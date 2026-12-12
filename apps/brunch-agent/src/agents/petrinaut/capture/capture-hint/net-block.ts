@@ -101,14 +101,25 @@ const newestFirst = <Item extends { readonly address: string }>(
     (left, right) => addressNumber(right.address) - addressNumber(left.address),
   );
 
-/** The quantities and times marked in spans, each with any rate unit after it. */
+/** {@link rateTailPattern}, matched at a given offset rather than at the start. */
+const rateTailAt = new RegExp(rateTailPattern.source.replace(/^\^/, ""), "iy");
+
+/**
+ * The quantities and times marked in spans, each with any rate unit after it.
+ * Each list of marks is in order, so each is found after the one before.
+ */
 const quotesIn = (spans: readonly MessageSpan[]): string[] =>
   spans.flatMap(({ text, marks }) =>
-    [...marks.quantities, ...marks.times].map((quote) => {
-      const at = text.indexOf(quote);
-      const tail =
-        at < 0 ? null : rateTailPattern.exec(text.slice(at + quote.length));
-      return tail === null ? quote : quote + tail[0];
+    [marks.quantities, marks.times].flatMap((quotes) => {
+      let cursor = 0;
+      return quotes.map((quote) => {
+        const at = text.indexOf(quote, cursor);
+        if (at < 0) return quote;
+        cursor = at + quote.length;
+        rateTailAt.lastIndex = cursor;
+        const tail = rateTailAt.exec(text);
+        return tail === null ? quote : quote + tail[0];
+      });
     }),
   );
 

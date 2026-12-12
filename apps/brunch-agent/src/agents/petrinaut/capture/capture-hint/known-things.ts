@@ -142,21 +142,18 @@ export const matchKnownNames = (
       end: match.index + match[0].length,
     })),
   );
-  const outermost = found.filter(
-    (inner) =>
-      !found.some(
-        (outer) =>
-          outer !== inner &&
-          outer.start <= inner.start &&
-          outer.end >= inner.end &&
-          outer.end - outer.start > inner.end - inner.start,
-      ),
-  );
-  return [
-    ...new Set(
-      outermost
-        .toSorted((left, right) => left.start - right.start)
-        .map(({ thing }) => thing),
-    ),
-  ];
+  // In order of start, longest first, a match lies inside a longer one
+  // exactly when an earlier match reaches past its end, or reaches its end
+  // from further left.
+  let reach = { start: Infinity, end: -Infinity };
+  const outermost = found
+    .toSorted((left, right) => left.start - right.start || right.end - left.end)
+    .filter((match) => {
+      const inside =
+        reach.end > match.end ||
+        (reach.end === match.end && reach.start < match.start);
+      if (match.end > reach.end) reach = match;
+      return !inside;
+    });
+  return [...new Set(outermost.map(({ thing }) => thing))];
 };

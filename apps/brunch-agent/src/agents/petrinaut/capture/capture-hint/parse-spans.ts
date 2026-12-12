@@ -2,6 +2,7 @@ import {
   type Range,
   splitClauses,
   splitSentences,
+  tokensBySentence,
 } from "./parse-spans/clauses.ts";
 import { findMarks, type Mark, type MarkKind } from "./parse-spans/marks.ts";
 import { tagText } from "./parse-spans/tagger.ts";
@@ -67,59 +68,96 @@ const within = (inner: Range, outer: Range): boolean =>
   inner.start >= outer.start && inner.end <= outer.end;
 
 /**
+ * The quantities that no time holds, in one pass over both: `times` are
+ * merged, so the only time that can hold a quantity is the last to start at
+ * or before it.
+ */
+const outsideTimes = (
+  quantities: readonly Range[],
+  times: readonly Range[],
+): Range[] => {
+  let next = 0;
+  return quantities.filter((quantity) => {
+    while ((times[next + 1]?.start ?? Infinity) <= quantity.start) next++;
+    const time = times[next];
+    return time === undefined || !within(quantity, time);
+  });
+};
+
+/**
+ * The marks that start within each span, in one pass over both: the spans
+ * are in message order and do not overlap.
+ */
+const marksBySpan = (
+  spans: readonly Range[],
+  marks: readonly Mark[],
+): Mark[][] => {
+  const sorted = marks.toSorted((left, right) => left.start - right.start);
+  let next = 0;
+  return spans.map((span) => {
+    while ((sorted[next]?.start ?? Infinity) < span.start) next++;
+    const starting: Mark[] = [];
+    for (
+      let mark = sorted[next];
+      mark !== undefined && mark.start < span.end;
+      mark = sorted[++next]
+    )
+      starting.push(mark);
+    return starting;
+  });
+};
+
+/**
  * Split the person's words into numbered clauses and mark each one's
  * quantities, times, hedges, negation, reported speech and questions.
  * Sentences come from `Intl.Segmenter`, clauses from rules over the tagger's
  * word classes, marks from word lists and patterns joined with the tagger's
  * number and time entities. Every quote is cut from `message` by offset.
+ * Each step is one pass over the message, so the work grows linearly with it.
  */
 export const parseSpans = (message: string): MessageSpan[] => {
   const { tokens, measures } = tagText(message);
   const sentences = splitSentences(message);
-  const marks: Mark[] = [...findMarks(message), ...measures];
-  const questions = sentences.filter((sentence) =>
-    /\?\s*$/.test(message.slice(sentence.start, sentence.end)),
-  );
+  const sentenceTokens = tokensBySentence(sentences, tokens);
+  const clauses = sentences.flatMap((sentence, index) => {
+    const question = /\?\s*$/.test(message.slice(sentence.start, sentence.end));
+    return splitClauses(message, sentence, sentenceTokens[index] ?? []).map(
+      ({ start, end }) => ({ start, end, question }),
+    );
+  });
+  const spanMarks = marksBySpan(clauses, [...findMarks(message), ...measures]);
 
-  return sentences
-    .flatMap((sentence) => splitClauses(message, sentence, tokens))
-    .map((span, index) => {
-      const quoted = (kind: MarkKind): Range[] =>
-        mergeOverlapping(
-          marks
-            .filter(
-              (mark) =>
-                mark.kind === kind &&
-                mark.start >= span.start &&
-                mark.start < span.end,
-            )
-            .map((mark) => ({
-              start: mark.start,
-              end: withoutClosingPunctuation(
-                message,
-                mark.start,
-                Math.min(mark.end, span.end),
-              ),
-            }))
-            .filter((mark) => mark.end > mark.start),
-        );
-      const quote = ({ start, end }: Range) => message.slice(start, end);
-      const times = quoted("time");
-      return {
-        n: index + 1,
-        text: quote(span),
-        start: span.start,
-        end: span.end,
-        marks: {
-          quantities: quoted("quantity")
-            .filter((quantity) => !times.some((time) => within(quantity, time)))
-            .map(quote),
-          times: times.map(quote),
-          hedges: quoted("hedge").map(quote),
-          negations: quoted("negation").map(quote),
-          reported: quoted("reported").map(quote),
-          question: questions.some((sentence) => within(span, sentence)),
-        },
-      };
-    });
+  return clauses.map((span, index) => {
+    const marks = spanMarks[index] ?? [];
+    const quoted = (kind: MarkKind): Range[] =>
+      mergeOverlapping(
+        marks
+          .filter((mark) => mark.kind === kind)
+          .map((mark) => ({
+            start: mark.start,
+            end: withoutClosingPunctuation(
+              message,
+              mark.start,
+              Math.min(mark.end, span.end),
+            ),
+          }))
+          .filter((mark) => mark.end > mark.start),
+      );
+    const quote = ({ start, end }: Range) => message.slice(start, end);
+    const times = quoted("time");
+    return {
+      n: index + 1,
+      text: quote(span),
+      start: span.start,
+      end: span.end,
+      marks: {
+        quantities: outsideTimes(quoted("quantity"), times).map(quote),
+        times: times.map(quote),
+        hedges: quoted("hedge").map(quote),
+        negations: quoted("negation").map(quote),
+        reported: quoted("reported").map(quote),
+        question: span.question,
+      },
+    };
+  });
 };

@@ -96,3 +96,29 @@ describe("parseSpans", () => {
     ).toEqual(["Two pumps", "One reservoir", "A float switch"]);
   });
 });
+
+describe("parseSpans on a long message", () => {
+  /** Short lines and questions, with a quantity on every other line. */
+  const shortLines = (chars: number) => "1 m?\na\n".repeat(chars / 7);
+
+  /** The fastest of three runs, so a pause elsewhere counts once at most. */
+  const fastestMs = (message: string) =>
+    Math.min(
+      ...[0, 1, 2].map(() => {
+        const started = performance.now();
+        parseSpans(message);
+        return performance.now() - started;
+      }),
+    );
+
+  // Measured at about 50 ms for 32,000 characters. The ratio allows twice
+  // the 4× of linear work; the parse that was quadratic in the message ran
+  // at about 13× here.
+  test("parses 32,000 characters of short lines within 1 s, in time linear in the message", () => {
+    parseSpans("Load the tagger first.");
+    const quarterMs = fastestMs(shortLines(8_008));
+    const fullMs = fastestMs(shortLines(32_004));
+    expect(fullMs).toBeLessThan(1_000);
+    expect(fullMs).toBeLessThan(8 * quarterMs);
+  });
+});

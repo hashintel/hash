@@ -43,19 +43,36 @@ const spanDetail = ({ marks, names }: HintSpan): string =>
     ...names.map(thingLabel),
   ].join(" · ");
 
+/** How much of the message a hint covers, when it covers only its start. */
+export interface HintCoverage {
+  readonly chars: number;
+  readonly of: number;
+}
+
 /**
- * The hint's body: the opening line, then one entry per span, its number and
- * exact quote, on the next line what code found in it, and with `pointers`
- * a line of what the classifier points at there; after the spans, what it
- * points at in the whole message. A span with nothing found still appears,
- * so the spans read as a checklist of the whole message.
+ * The hint's body: the opening line, then, when it covers only the start of
+ * the message, a line saying how much; then one entry per span, its number
+ * and exact quote, on the next line what code found in it, and with
+ * `pointers` a line of what the classifier points at there; after the spans,
+ * what it points at in the whole message. A span with nothing found still
+ * appears, so the spans read as a checklist of what the hint covers.
  */
-export const renderHint = (
-  spans: readonly HintSpan[],
-  pointers?: JevPointers,
-): string =>
+export const renderHint = ({
+  spans,
+  pointers,
+  covered,
+}: {
+  readonly spans: readonly HintSpan[];
+  readonly pointers?: JevPointers;
+  readonly covered?: HintCoverage | undefined;
+}): string =>
   [
     pointers === undefined ? parseHintOpening : jevHintOpening,
+    ...(covered === undefined
+      ? []
+      : [
+          `This hint covers only the first ${covered.chars} of the message's ${covered.of} characters. Nothing after that is marked; read the rest in the message itself.`,
+        ]),
     ...spans.flatMap((span) => {
       const detail = spanDetail(span);
       const indent = " ".repeat(String(span.n).length + 2);

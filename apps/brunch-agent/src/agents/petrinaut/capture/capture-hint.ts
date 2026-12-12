@@ -18,7 +18,10 @@ import {
 } from "./capture-hint/known-things.ts";
 import { readNetBlock, renderNetBlock } from "./capture-hint/net-block.ts";
 import { parseSpans } from "./capture-hint/parse-spans.ts";
-import { readPrecedingTurn } from "./capture-hint/preceding-turn.ts";
+import {
+  type PrecedingTurn,
+  readPrecedingTurn,
+} from "./capture-hint/preceding-turn.ts";
 import { renderHint } from "./capture-hint/render-hint.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -58,6 +61,70 @@ const captureHintTimeoutMs = 2000;
 /** Time kept back from Jev before the hint's deadline, to render the hint. */
 const jevMarginMs = 100;
 
+/**
+ * The most characters of the message the hint reads. It bounds the tagger's
+ * and the parse's work, which runs without yielding; persona messages run to
+ * about 1,200. Each text of the preceding turn Jev reads is cut to it too.
+ */
+export const captureHintMaxChars = 4000;
+
+/**
+ * The most spans the hint covers. Jev is asked questions of every span, so
+ * this bounds its requests; persona messages run to about 30 spans.
+ */
+export const captureHintMaxSpans = 64;
+
+/**
+ * The leading part of `text` within `maxChars`, cut before the last
+ * whitespace that falls within it, or at `maxChars` when there is none.
+ */
+const leadingPart = (text: string, maxChars: number): string => {
+  if (text.length <= maxChars) return text;
+  for (let at = maxChars; at > 0; at--)
+    if (/\s/.test(text[at] ?? "")) return text.slice(0, at);
+  const lastCode = text.charCodeAt(maxChars - 1);
+  return text.slice(
+    0,
+    lastCode >= 0xd800 && lastCode <= 0xdbff ? maxChars - 1 : maxChars,
+  );
+};
+
+/**
+ * The trailing part of `text` within `maxChars`, cut after the first
+ * whitespace that falls within it, or at `maxChars` from the end when there
+ * is none.
+ */
+const trailingPart = (text: string, maxChars: number): string => {
+  if (text.length <= maxChars) return text;
+  const from = text.length - maxChars;
+  for (let at = from; at < text.length; at++)
+    if (/\s/.test(text[at - 1] ?? "")) return text.slice(at);
+  const firstCode = text.charCodeAt(from);
+  return text.slice(
+    firstCode >= 0xdc00 && firstCode <= 0xdfff ? from + 1 : from,
+  );
+};
+
+/**
+ * The exchange before the message, as Jev reads it: the start of the
+ * person's previous message, where they say what they are answering or
+ * bringing up, and the end of Brunch's reply, where its question or proposal
+ * usually comes.
+ */
+const boundedPrecedingTurn = ({
+  previousUserMessage,
+  assistantMessage,
+}: PrecedingTurn): PrecedingTurn => ({
+  previousUserMessage:
+    previousUserMessage === null
+      ? null
+      : leadingPart(previousUserMessage, captureHintMaxChars),
+  assistantMessage:
+    assistantMessage === null
+      ? null
+      : trailingPart(assistantMessage, captureHintMaxChars),
+});
+
 /** Milliseconds each step of building one hint took. */
 export interface CaptureHintTimings {
   /** Splitting and marking the message; the first message also loads the tagger. */
@@ -75,9 +142,11 @@ export interface CaptureHint {
   readonly known: number;
   readonly timings: CaptureHintTimings;
   /**
-   * With Jev asked, the signal's record of how the hint was made: `mode`
+   * The signal's record of how the hint was made. With Jev asked: `mode`
    * (`jev`, or `parse` with the `reason` Jev gave none), and Jev's
-   * `jev-ms`, `jev-requests` and `jev-tokens`.
+   * `jev-ms`, `jev-requests` and `jev-tokens`. When the hint covers only the
+   * start of the message: `cut` (`characters` or `spans`, the limit that
+   * cut it), `covered-chars` and `message-chars`.
    */
   readonly attributes?: Readonly<Record<string, string>>;
 }
@@ -120,7 +189,9 @@ const abortRejection = (signal: AbortSignal): Promise<never> =>
  * added; when Jev gives none, for any reason, the hint is the
  * parse-only one and its attributes say why. Jev is cut off `jevMarginMs`
  * before `endsAt` (a `performance.now()` time), so the parsed hint is still
- * ready by then. Words with no letter or digit in them get no hint.
+ * ready by then. Words with no letter or digit in them get no hint. Past
+ * {@link captureHintMaxChars} or {@link captureHintMaxSpans}, the hint
+ * covers only the start of the message, and says so.
  */
 export const buildCaptureHint = async ({
   userText,
@@ -135,10 +206,33 @@ export const buildCaptureHint = async ({
   readonly endsAt?: number;
   readonly askJev?: AskJev;
 }): Promise<CaptureHint | undefined> => {
-  if (!/[\p{L}\p{N}]/u.test(userText)) return undefined;
   const started = performance.now();
-  const spans = parseSpans(userText);
-  if (spans.length === 0) return undefined;
+  const readText = leadingPart(userText, captureHintMaxChars);
+  if (!/[\p{L}\p{N}]/u.test(readText)) return undefined;
+  const parsedSpans = parseSpans(readText);
+  const spans = parsedSpans.slice(0, captureHintMaxSpans);
+  const lastSpan = spans.at(-1);
+  if (lastSpan === undefined) return undefined;
+  const cut =
+    parsedSpans.length > spans.length
+      ? "spans"
+      : readText.length < userText.length
+        ? "characters"
+        : undefined;
+  const coveredText =
+    cut === "spans" ? readText.slice(0, lastSpan.end) : readText;
+  const covered =
+    cut === undefined
+      ? undefined
+      : { cut, chars: coveredText.length, of: userText.length };
+  const cutAttributes: Record<string, string> =
+    covered === undefined
+      ? {}
+      : {
+          cut: covered.cut,
+          "covered-chars": String(covered.chars),
+          "message-chars": String(covered.of),
+        };
   const parsed = performance.now();
   const history = await readHistory();
   signal.throwIfAborted();
@@ -151,8 +245,9 @@ export const buildCaptureHint = async ({
     ...span,
     names: matchKnownNames(span.text, matchers),
   }));
-  let body = `${renderHint(hintSpans)}\n${netBlock}`;
-  let attributes: Record<string, string> | undefined;
+  let body = `${renderHint({ spans: hintSpans, covered })}\n${netBlock}`;
+  let attributes: Record<string, string> | undefined =
+    covered === undefined ? undefined : cutAttributes;
   if (askJev) {
     const asked = performance.now();
     const jevSignal =
@@ -169,9 +264,9 @@ export const buildCaptureHint = async ({
         readJevPointers({
           ask: askJev,
           input: {
-            userText,
+            userText: coveredText,
             spans: hintSpans,
-            precedingTurn: readPrecedingTurn(history),
+            precedingTurn: boundedPrecedingTurn(readPrecedingTurn(history)),
             entities: known.filter(({ source }) => source === "ledger"),
             openClaims,
           },
@@ -179,14 +274,17 @@ export const buildCaptureHint = async ({
         }),
         abortRejection(jevSignal),
       ]);
-      body = `${renderHint(hintSpans, result.pointers)}\n${netBlock}`;
-      attributes = jevAttributes({ result });
+      body = `${renderHint({ spans: hintSpans, pointers: result.pointers, covered })}\n${netBlock}`;
+      attributes = { ...jevAttributes({ result }), ...cutAttributes };
     } catch (error) {
       signal.throwIfAborted();
-      attributes = jevAttributes({
-        reason: jevSignal.aborted ? "timeout" : jevFailureReason(error),
-        ms: Math.round(performance.now() - asked),
-      });
+      attributes = {
+        ...jevAttributes({
+          reason: jevSignal.aborted ? "timeout" : jevFailureReason(error),
+          ms: Math.round(performance.now() - asked),
+        }),
+        ...cutAttributes,
+      };
     }
   }
   const finished = performance.now();

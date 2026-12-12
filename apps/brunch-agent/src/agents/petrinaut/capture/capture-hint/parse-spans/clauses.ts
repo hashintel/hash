@@ -44,6 +44,28 @@ export const splitSentences = (text: string): Range[] =>
     return parts.filter((part) => part.end > part.start);
   });
 
+/**
+ * The tokens that lie wholly within each sentence, in one pass over both.
+ * Both are in message order and neither overlaps itself.
+ */
+export const tokensBySentence = (
+  sentences: readonly Range[],
+  tokens: readonly TaggedToken[],
+): TaggedToken[][] => {
+  let next = 0;
+  return sentences.map((sentence) => {
+    while ((tokens[next]?.start ?? Infinity) < sentence.start) next++;
+    const within: TaggedToken[] = [];
+    for (
+      let token = tokens[next];
+      token !== undefined && token.end <= sentence.end;
+      token = tokens[++next]
+    )
+      within.push(token);
+    return within;
+  });
+};
+
 const isVerb = (token: TaggedToken | undefined): boolean =>
   token?.pos === "VERB" || token?.pos === "AUX";
 
@@ -61,11 +83,12 @@ const subjectTags = new Set(["PRON", "DET", "PROPN", "NOUN", "NUM"]);
 export const splitClauses = (
   text: string,
   sentence: Range,
-  allTokens: readonly TaggedToken[],
+  /** The tokens wholly within the sentence, in order. */
+  tokens: readonly TaggedToken[],
 ): Range[] => {
-  const tokens = allTokens.filter(
-    (token) => token.start >= sentence.start && token.end <= sentence.end,
-  );
+  /** Whether a comma falls between token `index` and the one before it. */
+  const commaBefore = (index: number): boolean =>
+    text.slice(tokens[index - 1]?.end, tokens[index]?.start).includes(",");
   const subjectThenVerb = (index: number): boolean =>
     subjectTags.has(tokens[index]?.pos ?? "") &&
     tokens.slice(index + 1, index + 5).some(isVerb);
@@ -86,22 +109,10 @@ export const splitClauses = (
     )
       cut = true;
     else if (punctuation.includes(",")) {
-      const untilNextComma = tokens
-        .slice(index)
-        .findIndex(
-          (later, offset) =>
-            offset > 0 &&
-            text
-              .slice(
-                tokens[index + offset - 1]?.end ?? later.start,
-                later.start,
-              )
-              .includes(","),
-        );
-      const fragment = tokens.slice(
-        index,
-        untilNextComma < 0 ? undefined : index + untilNextComma,
-      );
+      let fragmentEnd = index + 1;
+      while (fragmentEnd < tokens.length && !commaBefore(fragmentEnd))
+        fragmentEnd++;
+      const fragment = tokens.slice(index, fragmentEnd);
       if (word === "which" || subjectThenVerb(index) || isVerb(token))
         cut = true;
       else if (
