@@ -299,10 +299,31 @@ fn function(function: &Function) -> ExpressionInfo {
         }
         // an empty range and an unbounded side both yield `NULL`.
         Function::Lower(range) | Function::Upper(range) => {
-            let r#type = if range.info.r#type == ExpressionType::TstzRange {
-                ExpressionType::TimestampTz
-            } else {
+            // a match may seem silly here, but makes sure that if a new type is added we revisit
+            // this
+            let r#type = match range.info.r#type {
+                ExpressionType::TimestampTz => ExpressionType::TimestampTz,
                 ExpressionType::Unknown
+                | ExpressionType::Untyped
+                | ExpressionType::Array(_)
+                | ExpressionType::Bool
+                | ExpressionType::Int4
+                | ExpressionType::Int8
+                | ExpressionType::Float8
+                | ExpressionType::Numeric
+                | ExpressionType::Text { .. }
+                | ExpressionType::Uuid
+                | ExpressionType::TstzRange
+                | ExpressionType::JsonB
+                | ExpressionType::JsonPath
+                | ExpressionType::Vector { .. }
+                | ExpressionType::Bit
+                | ExpressionType::EntityEdgeKind
+                | ExpressionType::EdgeDirection
+                | ExpressionType::PrincipalType
+                | ExpressionType::PolicyEffect
+                | ExpressionType::Continuation
+                | ExpressionType::Row(_) => ExpressionType::Unknown,
             };
 
             ExpressionInfo::new(r#type, missing(range.info.nullability))
