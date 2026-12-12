@@ -1,57 +1,57 @@
-//! Simplification of SQL [`Expression`]s under the three-valued logic of Postgres.
+//! Simplification of SQL [`Expression`]s under Postgres three-valued logic.
 //!
-//! Lowering a query composes its [`Expression`] from parts that know nothing of each other. The
-//! result carries connectives with constant operands, `CASE` expressions whose conditions are
-//! already decided, casts to the type an operand has, and an [`ExpressionKind::Grouped`] wrapper
-//! around every operand. [`Simplifier`] rewrites such a tree into a smaller one with the same
-//! value. [`Parenthesizer`] then removes the wrappers and adds the parentheses that the grammar
-//! of Postgres requires.
+//! Query lowering composes [`Expression`]s from independent pieces, leaving behind constant
+//! connectives, statically decided `CASE` arms, redundant casts, and [`ExpressionKind::Grouped`]
+//! wrappers around every operand. [`Simplifier`] rewrites these trees into smaller equivalent
+//! expressions. [`Parenthesizer`] then strips redundant wrappers and inserts only the parentheses
+//! Postgres's grammar requires.
 //!
 //! [`Simplifier::simplify_statement`], [`Simplifier::simplify_select_statement`] and
 //! [`Simplifier::simplify_expression`] run both passes.
 //!
 //! # Soundness
 //!
-//! The result of a rewrite evaluates to the value of the original for every row, `NULL` included,
-//! and raises an error only for a row where the original could. These properties of an operand
-//! decide whether a rewrite applies to it:
+//! Every rewrite preserves the value of the original expression on every row (including `NULL`)
+//! and raises an error only on rows where the original could. Rewrite eligibility depends on these
+//! operand properties:
 //!
-//! - An operand is *error-free* if evaluating it cannot raise an error. Postgres does not promise
-//!   an evaluation order for the operands of `AND` and `OR`. A rewrite removes an operand that may
-//!   have been evaluated only if it is error-free, and it never moves an operand that can raise out
-//!   of the `CASE` arm that guards it.
-//! - An operand is *deterministic* if every occurrence of it in a row evaluates to the same value.
-//!   A rewrite merges two equal operands only if they are deterministic.
-//! - An operand is *non-null* if its [`ExpressionNullability`] says so. `x AND NOT x` is `NULL`
-//!   rather than `FALSE` for a `NULL` operand, and the rewrites below that rely on a complement
-//!   require a non-null one.
+//! - **Error-free**: evaluating the operand cannot raise an error. Postgres does not guarantee an
+//!   evaluation order for `AND` and `OR` operands, and a rewrite never hoists a fallible operand
+//!   out of a guarding `CASE` arm.
+//! - **Removable**: the operand is error-free and contains no aggregate or set-returning function
+//!   belonging to its enclosing query (dropping either would change row count). A rewrite drops an
+//!   evaluated operand only when it is removable.
+//! - **Deterministic**: repeated evaluation within the same row always produces the same value.
+//!   Rewrites merge duplicate occurrences only when the operand is deterministic.
+//! - **Non-null**: [`ExpressionNullability::NonNull`] holds. Complement rewrites such as `x AND NOT
+//!   x` → `FALSE` require a non-null operand because `NULL AND NOT NULL` evaluates to `NULL`.
 //!
 //! # Rewrites
 //!
-//! Each rule for `AND` has a mirror image for `OR`, which exchanges the two connectives and
-//! `TRUE` with `FALSE`.
+//! Each rule for `AND` has a mirror image for `OR`, swapping the two connectives and `TRUE` with
+//! `FALSE`.
 //!
 //! ## Connectives
 //!
 //! - **Flattening**: `(x AND y) AND z` → `x AND y AND z`
 //! - **Identity**: `x AND TRUE` → `x`
 //! - **Idempotence**: `x AND x` → `x`, for a deterministic `x`
-//! - **Annihilator**: `x AND FALSE` → `FALSE`, for an error-free `x`
-//! - **Complement**: `x AND NOT x` → `FALSE`, for a non-null `x` and error-free operands
-//! - **Absorption**: `x AND (x OR y)` → `x`, for a deterministic `x` and an error-free `y`
+//! - **Annihilator**: `x AND FALSE` → `FALSE`, for a removable `x`
+//! - **Complement**: `x AND NOT x` → `FALSE`, for a non-null `x` and removable operands
+//! - **Absorption**: `x AND (x OR y)` → `x`, for a deterministic `x` and a removable `y`
 //! - **Resolution**: `x AND (NOT x OR y)` → `x AND y`, for a non-null, deterministic `x`
 //! - **Factoring**: `(x OR y) AND (x OR z)` → `x OR (y AND z)`, for a deterministic, error-free `x`
 //!
 //! ## `CASE`
 //!
-//! - **Dead arms**: an arm whose condition is `FALSE` or `NULL` is removed, and so is every arm
-//!   after one whose condition is `TRUE`
+//! - **Dead arms**: an arm whose condition is `FALSE` or `NULL` is removed, along with any arm
+//!   after a `TRUE` condition
 //! - **Nested `ELSE`**: `CASE WHEN a THEN x ELSE CASE WHEN b THEN y END END` → `CASE WHEN a THEN x
 //!   WHEN b THEN y END`
 //! - **Nested `THEN`**: `CASE WHEN a THEN CASE WHEN b THEN x END END` → `CASE WHEN a AND b THEN x
 //!   END`, for an error-free `b`
 //! - **Equal results**: `CASE WHEN a THEN x WHEN b THEN x END` → `CASE WHEN a OR b THEN x END`, for
-//!   an error-free `b`, and a trailing arm with the result of the `ELSE` is removed
+//!   an error-free `b`, and trailing arms matching the `ELSE` result are removed
 //! - **Boolean results**: `CASE WHEN c THEN TRUE ELSE FALSE END` → `c` for a non-null `c`, and
 //!   `COALESCE(c, FALSE)` otherwise
 //!
@@ -61,11 +61,11 @@
 //!   COLLATE "C" < 'b'` → `TRUE`, `NULL IS NULL` → `TRUE`, `NULL = x` → `NULL`
 //! - **Double negation**: `NOT NOT x` → `x`
 //! - **Boolean comparisons**: `x = TRUE` → `x`, `x = FALSE` → `NOT x`
-//! - **Null tests**: `x IS NULL` → `FALSE` for a non-null, error-free `x`, and `x IS NOT FALSE` →
+//! - **Null tests**: `x IS NULL` → `FALSE` for a non-null, removable `x`, and `x IS NOT FALSE` →
 //!   `x` for a non-null `x`
 //! - **`COALESCE`**: `COALESCE(NULL, y)` → `y`, `COALESCE(x, NULL)` → `x`, `COALESCE(x, x)` → `x`,
 //!   and `COALESCE(x, y)` → `x` for a non-null `x`
-//! - **Casts**: `x::t` → `x` for an `x` of type `t`, `(NULL::s)::t` → `NULL::t`, and
+//! - **Casts**: `x::t` → `x` when `x` already has type `t`, `(NULL::s)::t` → `NULL::t`, and
 //!   `(x::text)::uuid` → `x` for a `uuid`
 //! - **JSON**: `to_jsonb(x)` → `x` for a `jsonb`, `to_jsonb(x) #>> '{}'` → `x` for a `text`, and
 //!   `jsonb_typeof(to_jsonb(x))` → `'number'` for a non-null integer
@@ -75,11 +75,11 @@
 //!
 //! # Types
 //!
-//! Postgres infers the type of a parameter and of a `NULL` literal from the expression around
-//! them. A rewrite that removes that expression leaves a cast in its place, so that
-//! `$1 AND TRUE` becomes `$1::bool`. The results of a `CASE` and the arguments of a `COALESCE`
-//! resolve to one type, and what remains of them is cast to it where the branch that decided the
-//! type is gone.
+//! Postgres infers the type of bare parameters and `NULL` literals from their surrounding
+//! expression. When a rewrite removes that context, it inserts an explicit cast (for example,
+//! `$1 AND TRUE` becomes `$1::bool`). `CASE` branches and `COALESCE` arguments resolve to a single
+//! common type, and any surviving branch is cast to that type if the branch that determined it was
+//! eliminated.
 
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, Constant, Expression, ExpressionKind, ExpressionNullability,
@@ -100,7 +100,8 @@ mod tests;
 pub use self::parenthesize::Parenthesizer;
 use self::{
     analysis::{
-        is_deterministic, is_json_null_literal, is_total, is_total_null, requires_explicit_cast,
+        is_deterministic, is_json_null_literal, is_removable, is_removable_null,
+        requires_explicit_cast,
     },
     case_when::Case,
     common_type::CommonType,
@@ -112,10 +113,9 @@ const fn text(value: &'static str) -> Constant {
     Constant::Text(TextLiteral::new(value).expect("should not contain NUL"))
 }
 
-/// Pass that rewrites every [`Expression`] of a statement into a smaller one with the same value.
+/// Rewrites SQL [`Expression`]s into smaller equivalent forms.
 ///
-/// The [module documentation](self) lists the rewrites and the conditions under which each one
-/// applies.
+/// See the [module documentation](self) for the rewrite rules and soundness conditions.
 pub struct Simplifier;
 
 impl Simplifier {
@@ -166,52 +166,35 @@ impl Simplifier {
         Parenthesizer::parenthesize_expression(simplified)
     }
 
-    /// Builds the simplest `AND` of `operands`.
+    /// Builds a simplified `AND` of `operands` without parenthesizing.
     ///
-    /// Only the connectives at the top of each operand are rewritten, and the result is not
-    /// parenthesized. No operands give `TRUE`.
+    /// Rewrites only top-level connectives. Returns `TRUE` when `operands` is empty.
     #[must_use]
     pub fn conjunction(operands: impl IntoIterator<Item = Expression>) -> Expression {
         Connective::And.reduce(operands)
     }
 
-    /// Builds the simplest `OR` of `operands`.
+    /// Builds a simplified `OR` of `operands` without parenthesizing.
     ///
-    /// Only the connectives at the top of each operand are rewritten, and the result is not
-    /// parenthesized. No operands give `FALSE`.
+    /// Rewrites only top-level connectives. Returns `FALSE` when `operands` is empty.
     #[must_use]
     pub fn disjunction(operands: impl IntoIterator<Item = Expression>) -> Expression {
         Connective::Or.reduce(operands)
     }
 
-    fn simplify_node(Expression { kind, info }: Expression) -> Expression {
-        match kind {
-            ExpressionKind::Grouped(inner) => inner.into_ungrouped(),
-            ExpressionKind::Cast(inner, target) => Self::simplify_cast(*inner, target),
-            ExpressionKind::Function(function) => Self::simplify_function(function),
-            ExpressionKind::Unary(unary) => Self::simplify_unary(unary),
-            ExpressionKind::Binary(binary) => Self::simplify_binary(binary),
-            ExpressionKind::Variadic(variadic) => Self::simplify_variadic(variadic),
-            ExpressionKind::CaseWhen {
-                conditions,
-                else_result,
-            } => Case::new(conditions, else_result.map(|boxed| *boxed))
-                .simplify(CommonType::undetermined()),
-            kind @ (ExpressionKind::ColumnReference(_)
-            | ExpressionKind::Parameter(_)
-            | ExpressionKind::Constant(_)
-            | ExpressionKind::Window(..)
-            | ExpressionKind::Collate(..)
-            | ExpressionKind::FieldAccess { .. }
-            | ExpressionKind::ArrayElement { .. }
-            | ExpressionKind::ArraySlice { .. }
-            | ExpressionKind::Row(_)
-            | ExpressionKind::Select(_)
-            | ExpressionKind::Exists(_)
-            | ExpressionKind::StartsWith(..)
-            | ExpressionKind::EndsWith(..)
-            | ExpressionKind::ContainsSegment(..)) => Expression { kind, info },
-        }
+    fn unary(op: UnaryOperator, expr: Expression) -> Expression {
+        Expression::new(ExpressionKind::Unary(UnaryExpression {
+            op,
+            expr: Box::new(expr),
+        }))
+    }
+
+    fn binary(op: BinaryOperator, left: Expression, right: Expression) -> Expression {
+        Expression::new(ExpressionKind::Binary(BinaryExpression {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        }))
     }
 
     fn simplify_cast(inner: Expression, target: PostgresType) -> Expression {
@@ -241,9 +224,7 @@ impl Simplifier {
             );
 
             // (x::uuid)::text => x
-            //
-            // Postgres prints a `uuid` in one format, and only a text in that format is the text
-            // of the `uuid` it parses to.
+            // Postgres formats uuids canonically, so only canonical uuid text round-trips.
             let is_text_through_uuid = matches!(
                 (&nested.info.r#type, through, &target),
                 (
@@ -263,7 +244,7 @@ impl Simplifier {
         inner.cast(target)
     }
 
-    /// Returns `expression` in a form that Postgres types as `bool`.
+    /// Ensures Postgres types `expression` as `bool`, adding `::bool` when needed.
     fn ensure_bool(expression: Expression) -> Expression {
         let expression = expression.into_ungrouped();
 
@@ -285,7 +266,7 @@ impl Simplifier {
         }
 
         // NOT NULL => NULL
-        if is_total_null(&inner) {
+        if is_removable_null(&inner) {
             return Expression::from(Constant::Null).cast(PostgresType::Bool);
         }
 
@@ -301,25 +282,6 @@ impl Simplifier {
         Self::unary(UnaryOperator::Not, inner)
     }
 
-    fn simplify_unary(UnaryExpression { op, expr }: UnaryExpression) -> Expression {
-        let inner = expr.into_ungrouped();
-
-        match op {
-            UnaryOperator::Not => Self::simplify_not(inner),
-            // NULL IS NULL => TRUE
-            UnaryOperator::IsNull if is_total_null(&inner) => Constant::Boolean(true).into(),
-            // x IS NULL => FALSE
-            UnaryOperator::IsNull
-                if inner.info.nullability == ExpressionNullability::NonNull && is_total(&inner) =>
-            {
-                Constant::Boolean(false).into()
-            }
-            UnaryOperator::IsNull => inner.is_null(),
-            UnaryOperator::IsNotFalse => Self::simplify_is_not_false(inner),
-            UnaryOperator::Negate | UnaryOperator::BitwiseNot => Self::unary(op, inner),
-        }
-    }
-
     fn simplify_is_not_false(inner: Expression) -> Expression {
         // TRUE IS NOT FALSE => TRUE
         if let Some(&Constant::Boolean(value)) = inner.as_constant() {
@@ -327,7 +289,7 @@ impl Simplifier {
         }
 
         // NULL IS NOT FALSE => TRUE
-        if is_total_null(&inner) {
+        if is_removable_null(&inner) {
             return Constant::Boolean(true).into();
         }
 
@@ -342,6 +304,26 @@ impl Simplifier {
         Self::unary(UnaryOperator::IsNotFalse, inner)
     }
 
+    fn simplify_unary(UnaryExpression { op, expr }: UnaryExpression) -> Expression {
+        let inner = expr.into_ungrouped();
+
+        match op {
+            UnaryOperator::Not => Self::simplify_not(inner),
+            // NULL IS NULL => TRUE
+            UnaryOperator::IsNull if is_removable_null(&inner) => Constant::Boolean(true).into(),
+            // x IS NULL => FALSE
+            UnaryOperator::IsNull
+                if inner.info.nullability == ExpressionNullability::NonNull
+                    && is_removable(&inner) =>
+            {
+                Constant::Boolean(false).into()
+            }
+            UnaryOperator::IsNull => inner.is_null(),
+            UnaryOperator::IsNotFalse => Self::simplify_is_not_false(inner),
+            UnaryOperator::Negate | UnaryOperator::BitwiseNot => Self::unary(op, inner),
+        }
+    }
+
     fn simplify_binary(BinaryExpression { op, left, right }: BinaryExpression) -> Expression {
         let (left, right) = (left.into_ungrouped(), right.into_ungrouped());
 
@@ -350,7 +332,8 @@ impl Simplifier {
         };
 
         // NULL = x => NULL
-        if (is_total_null(&left) && is_total(&right)) || (is_total_null(&right) && is_total(&left))
+        if (is_removable_null(&left) && is_removable(&right))
+            || (is_removable_null(&right) && is_removable(&left))
         {
             return Expression::from(Constant::Null).cast(PostgresType::Bool);
         }
@@ -383,7 +366,7 @@ impl Simplifier {
         let common_type = CommonType::of([&primary, &fallback]);
 
         // COALESCE(NULL, y) => y
-        if is_total_null(&primary) {
+        if is_removable_null(&primary) {
             return common_type.coerce(fallback);
         }
 
@@ -391,7 +374,7 @@ impl Simplifier {
         // COALESCE(x, NULL) => x
         // COALESCE(x, x) => x
         if primary.info.nullability == ExpressionNullability::NonNull
-            || is_total_null(&fallback)
+            || is_removable_null(&fallback)
             || (primary == fallback && is_deterministic(&primary))
         {
             return common_type.coerce(primary);
@@ -411,22 +394,6 @@ impl Simplifier {
         }
 
         primary.coalesce(fallback)
-    }
-
-    #[expect(
-        clippy::wildcard_enum_match_arm,
-        reason = "every other function is left as it is"
-    )]
-    fn simplify_function(function: Function) -> Expression {
-        match function {
-            Function::ToJson(inner) => Self::simplify_to_json(inner.into_ungrouped()),
-            Function::JsonExtractText(inner) => {
-                Self::simplify_json_extract_text(inner.into_ungrouped())
-            }
-            Function::JsonTypeof(inner) => Self::simplify_json_typeof(inner.into_ungrouped()),
-            Function::Coalesce(primary, fallback) => Self::simplify_coalesce(*primary, *fallback),
-            function => function.into(),
-        }
     }
 
     fn simplify_to_json(inner: Expression) -> Expression {
@@ -484,10 +451,9 @@ impl Simplifier {
 
         if let ExpressionKind::Function(Function::ToJson(argument)) = &inner.kind
             && argument.info.nullability == ExpressionNullability::NonNull
-            && is_total(argument)
+            && is_removable(argument)
         {
-            // `float8` and `numeric` are missing here: `to_jsonb` turns their `NaN` into the
-            // string `"NaN"`.
+            // skip `float8` and `numeric`: `to_jsonb` turns `NaN` into the JSON string `"NaN"`.
             let name = match argument.info.r#type {
                 ExpressionType::Bool => Some("boolean"),
                 ExpressionType::Int4 | ExpressionType::Int8 => Some("number"),
@@ -504,11 +470,19 @@ impl Simplifier {
         inner.json_typeof()
     }
 
-    fn simplify_variadic(VariadicExpression { op, exprs }: VariadicExpression) -> Expression {
-        match op {
-            VariadicOperator::And => Connective::And.reduce(exprs),
-            VariadicOperator::Or => Connective::Or.reduce(exprs),
-            VariadicOperator::Concatenate => Self::simplify_concatenate(exprs),
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "every other function is left as it is"
+    )]
+    fn simplify_function(function: Function) -> Expression {
+        match function {
+            Function::ToJson(inner) => Self::simplify_to_json(inner.into_ungrouped()),
+            Function::JsonExtractText(inner) => {
+                Self::simplify_json_extract_text(inner.into_ungrouped())
+            }
+            Function::JsonTypeof(inner) => Self::simplify_json_typeof(inner.into_ungrouped()),
+            Function::Coalesce(primary, fallback) => Self::simplify_coalesce(*primary, *fallback),
+            function => function.into(),
         }
     }
 
@@ -539,19 +513,42 @@ impl Simplifier {
         Expression::concatenate(flattened)
     }
 
-    fn unary(op: UnaryOperator, expr: Expression) -> Expression {
-        Expression::new(ExpressionKind::Unary(UnaryExpression {
-            op,
-            expr: Box::new(expr),
-        }))
+    fn simplify_variadic(VariadicExpression { op, exprs }: VariadicExpression) -> Expression {
+        match op {
+            VariadicOperator::And => Connective::And.reduce(exprs),
+            VariadicOperator::Or => Connective::Or.reduce(exprs),
+            VariadicOperator::Concatenate => Self::simplify_concatenate(exprs),
+        }
     }
 
-    fn binary(op: BinaryOperator, left: Expression, right: Expression) -> Expression {
-        Expression::new(ExpressionKind::Binary(BinaryExpression {
-            op,
-            left: Box::new(left),
-            right: Box::new(right),
-        }))
+    fn simplify_node(Expression { kind, info }: Expression) -> Expression {
+        match kind {
+            ExpressionKind::Grouped(inner) => inner.into_ungrouped(),
+            ExpressionKind::Cast(inner, target) => Self::simplify_cast(*inner, target),
+            ExpressionKind::Function(function) => Self::simplify_function(function),
+            ExpressionKind::Unary(unary) => Self::simplify_unary(unary),
+            ExpressionKind::Binary(binary) => Self::simplify_binary(binary),
+            ExpressionKind::Variadic(variadic) => Self::simplify_variadic(variadic),
+            ExpressionKind::CaseWhen {
+                conditions,
+                else_result,
+            } => Case::new(conditions, else_result.map(|boxed| *boxed))
+                .simplify(CommonType::undetermined()),
+            kind @ (ExpressionKind::ColumnReference(_)
+            | ExpressionKind::Parameter(_)
+            | ExpressionKind::Constant(_)
+            | ExpressionKind::Window(..)
+            | ExpressionKind::Collate(..)
+            | ExpressionKind::FieldAccess { .. }
+            | ExpressionKind::ArrayElement { .. }
+            | ExpressionKind::ArraySlice { .. }
+            | ExpressionKind::Row(_)
+            | ExpressionKind::Select(_)
+            | ExpressionKind::Exists(_)
+            | ExpressionKind::StartsWith(..)
+            | ExpressionKind::EndsWith(..)
+            | ExpressionKind::ContainsSegment(..)) => Expression { kind, info },
+        }
     }
 }
 
@@ -562,7 +559,7 @@ impl Fold for Simplifier {
     fn fold_simple_select(&mut self, select: SimpleSelect) -> Result<SimpleSelect, !> {
         let Ok(mut select) = fold::walk_simple_select(self, select);
 
-        // WHERE clause optimization: remove boolean-true constants
+        // drop a vacuous `WHERE TRUE` clause
         if select
             .where_clause
             .as_ref()
@@ -580,7 +577,7 @@ impl Fold for Simplifier {
         let Ok(walked) = fold::walk_expression(self, expression);
         let mut simplified = Self::simplify_node(walked);
 
-        // simplification preserves nullability, but `derive` is deliberately conservative
+        // simplification preserves nullability, while `derive` is deliberately conservative
         simplified.info.nullability = simplified.info.nullability.meet(stated);
 
         Ok(simplified)

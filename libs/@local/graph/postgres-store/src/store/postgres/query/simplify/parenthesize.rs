@@ -4,10 +4,7 @@ use crate::store::postgres::query::{
     VariadicOperator, fold,
 };
 
-/// How tightly the printed form of an [`Expression`] binds as an operand.
-///
-/// The variants are the precedence tiers of `gram.y` in Postgres, from the loosest to the
-/// tightest.
+/// Operator precedence tiers from Postgres `gram.y`, ordered loosest to tightest.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Precedence {
     Lowest,
@@ -98,7 +95,7 @@ impl Precedence {
             ExpressionKind::Unary(unary) => Self::of_unary(unary),
             ExpressionKind::Binary(binary) => Self::of_binary(binary.op),
             ExpressionKind::EndsWith(..) | ExpressionKind::ContainsSegment(..) => Self::Comparison,
-            // both print with a trailing cast.
+            // both transpile with a trailing `::type` cast.
             ExpressionKind::Constant(Constant::JsonNull | Constant::Text(_)) => Self::Typecast,
             ExpressionKind::Function(function) => Self::of_function(function),
             ExpressionKind::Variadic(_)
@@ -126,10 +123,10 @@ impl Precedence {
     }
 }
 
-/// Pass that leaves an [`Expression`] with exactly the parentheses Postgres needs to parse it.
+/// Rewrites [`ExpressionKind::Grouped`] wrappers so only grammar-required parentheses remain.
 ///
-/// It removes every [`ExpressionKind::Grouped`] wrapper and adds one around an operand that binds
-/// less tightly than its position requires, and around a scalar subquery.
+/// Strips existing wrappers, then wraps any operand whose precedence is too loose for its parent
+/// and any scalar subquery.
 pub struct Parenthesizer;
 
 impl Parenthesizer {
@@ -175,7 +172,7 @@ impl Parenthesizer {
         }
     }
 
-    /// Removes the wrappers of an operand that its parent delimits.
+    /// Removes outer wrappers from an operand already delimited by its parent.
     fn strip_group(expression: Expression) -> Expression {
         if matches!(expression.kind, ExpressionKind::Grouped(_)) {
             Self::group_select(expression.into_ungrouped())
@@ -184,7 +181,7 @@ impl Parenthesizer {
         }
     }
 
-    /// Reports whether `left` chains into `parent` without parentheses, as in `a -> b -> c`.
+    /// Reports whether `left` chains into `parent` without parentheses, like `a -> b -> c`.
     #[expect(clippy::wildcard_enum_match_arm, reason = "no other expression chains")]
     const fn chains_left(left: &Expression, parent: BinaryOperator) -> bool {
         match &left.kind {
@@ -289,7 +286,7 @@ impl Parenthesizer {
                 Self::group_if(*left, |precedence| precedence <= Precedence::Comparison),
                 right.into_ungrouped(),
             ),
-            // comparisons do not associate: `a = b = c` is a syntax error.
+            // comparisons are non-associative: `a = b = c` is a syntax error.
             BinaryOperator::Equal
             | BinaryOperator::NotEqual
             | BinaryOperator::Greater
@@ -324,7 +321,8 @@ impl Parenthesizer {
                     }),
                 )
             }
-            // the remaining operators associate to the left: `a - b - c` is `(a - b) - c`.
+            // remaining arithmetic operators are left-associative: `a - b - c` parses as `(a - b) -
+            // c`.
             BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::JsonDelete => (
                 Self::group_if(*left, |precedence| precedence < Precedence::Additive),
                 Self::group_if(*right, |precedence| precedence <= Precedence::Additive),

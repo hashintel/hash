@@ -155,7 +155,10 @@ impl ExpressionType {
 
     /// Returns the least upper bound of `self` and `other`.
     ///
-    /// This is the type Postgres converts values of both types to where it needs one type for them, as for the results of a `CASE` and for the operands of an arithmetic operator. The types form a join-semilattice. [`Unknown`](Self::Unknown) is the top, text with a format is below text without one, and the numeric types ascend in the order `int4`, `int8`, `numeric`, `float8`. Every other pair of different types has [`Unknown`](Self::Unknown) as its only upper bound.
+    /// Matches the common type Postgres chooses for `CASE` branches or arithmetic operands. Types
+    /// form a join-semilattice with [`Self::Unknown`] at the top: formatted text sits below
+    /// unformatted text, and numeric types ascend `int4 < int8 < numeric < float8`. Any other pair
+    /// of distinct types joins to [`Self::Unknown`].
     #[inline]
     #[must_use]
     pub fn join(&self, other: &Self) -> Self {
@@ -169,8 +172,7 @@ impl ExpressionType {
                 // unset it.
                 Self::Text { format: None }
             }
-            // Postgres converts a numeric type implicitly to each numeric type after it in this
-            // order.
+            // numeric types widen rightward in this order: int4 -> int8 -> numeric -> float8.
             // - https://www.postgresql.org/docs/current/typeconv-union-case.html
             (Self::Float8, numeric) | (numeric, Self::Float8) if numeric.is_numeric() => {
                 Self::Float8
@@ -289,9 +291,8 @@ impl ExpressionNullability {
 
     /// Returns the least upper bound of `self` and `other`.
     ///
-    /// This is the nullability of an expression that evaluates to one of its operands, such as
-    /// `CASE`. It is also that of `AND` and `OR`: `NULL AND FALSE` is `FALSE`, while
-    /// `NULL AND TRUE` is `NULL`.
+    /// Applies to expressions that pick one operand (such as `CASE`) as well as `AND` and `OR`,
+    /// where `NULL AND FALSE` is `FALSE` while `NULL AND TRUE` is `NULL`.
     #[inline]
     #[must_use]
     pub const fn join(self, other: Self) -> Self {
@@ -302,11 +303,10 @@ impl ExpressionNullability {
         }
     }
 
-    /// Returns the greatest lower bound of `self` and `other`, or `self` where they have none.
+    /// Returns the greatest lower bound of `self` and `other`, or `self` if they conflict.
     ///
-    /// This is the nullability of an expression that `self` and `other` both describe. No
-    /// expression is both [`NonNull`](Self::NonNull) and [`Null`](Self::Null), and that pair has
-    /// no lower bound.
+    /// Combines two nullability facts about the same expression. [`Self::NonNull`] and
+    /// [`Self::Null`] have no common lower bound. In that case `self` is kept.
     #[inline]
     #[must_use]
     pub const fn meet(self, other: Self) -> Self {

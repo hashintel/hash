@@ -26,7 +26,7 @@ mod window;
 pub use self::{
     binary::{BinaryExpression, BinaryOperator},
     constant::{Constant, TextLiteral},
-    function::{Function, Volatility},
+    function::{Function, FunctionKind, Volatility},
     info::{ExpressionInfo, ExpressionNullability, ExpressionType, TextFormat},
     unary::{UnaryExpression, UnaryOperator},
     variadic::{VariadicExpression, VariadicOperator},
@@ -697,9 +697,11 @@ impl Expression {
         current
     }
 
-    /// Unwraps the outer [`ExpressionKind::Grouped`] wrappers, keeping the nullability they state.
+    /// Unwraps outer [`ExpressionKind::Grouped`] wrappers while preserving stricter nullability.
     ///
-    /// A wrapper can state [`NonNull`](ExpressionNullability::NonNull) or [`Null`](ExpressionNullability::Null) where the expression inside it states [`Nullable`](ExpressionNullability::Nullable).
+    /// An outer wrapper may record [`ExpressionNullability::NonNull`] or
+    /// [`ExpressionNullability::Null`] where the wrapped expression only knows
+    /// [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn into_ungrouped(mut self) -> Self {
         let mut stated = self.info.nullability;
@@ -737,9 +739,9 @@ impl Expression {
         matches!(current.kind, ExpressionKind::Constant(Constant::Null))
     }
 
-    /// Reports whether Postgres has to infer the type of this expression from its context.
+    /// Reports whether Postgres must infer this expression's type from its context.
     ///
-    /// That holds for a `NULL` literal and for a parameter nobody stated a type for, also inside
+    /// True for untyped `NULL` literals and untyped parameters, looking through
     /// [`ExpressionKind::Grouped`] and [`ExpressionKind::Collate`] wrappers.
     #[must_use]
     pub const fn is_sql_unknown(&self) -> bool {

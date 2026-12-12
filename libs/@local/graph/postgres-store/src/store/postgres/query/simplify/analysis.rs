@@ -1,20 +1,19 @@
-//! The properties of an [`Expression`] that decide whether a rewrite applies to it.
+//! Expression analyses that decide which rewrites are sound.
 
 use core::ops::ControlFlow;
 
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, Constant, Expression, ExpressionKind, ExpressionNullability,
-    ExpressionType, Function, PostgresType, TextLiteral, UnaryExpression, UnaryOperator, Visitor,
-    Volatility, visit,
+    ExpressionType, Function, FunctionKind, PostgresType, SelectStatement, TextLiteral,
+    UnaryExpression, UnaryOperator, Visitor, Volatility, visit,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
 
 /// Visitor that stops at the first node whose evaluation can raise an error.
 ///
-/// The statement is assumed to be well-formed. An error that Postgres reports before it evaluates
-/// a row, such as an operator that does not exist for the types of its operands, is not an
-/// evaluation error.
+/// Assumes the statement is well-formed. Plan-time errors such as missing operators for operand
+/// types are outside this check.
 struct QueryTotalityVisitor;
 
 impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
@@ -26,33 +25,31 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
     )]
     fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
         match &expression.kind {
-            // a scalar subquery raises when it returns more than one row. the visitor also stops
-            // here without looking into the statement, which is conservative.
+            // scalar subqueries error when returning more than one row; stop conservatively without
+            // inspecting the query.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-SCALAR-SUBQUERIES
             ExpressionKind::Select(_) => return ControlFlow::Break(()),
 
-            // `EXISTS` is `TRUE` or `FALSE` for every subquery, and the walk checks the statement
-            // inside it.
+            // `EXISTS` always returns `TRUE` or `FALSE`; the walk still checks the inner subquery.
             // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-EXISTS
             ExpressionKind::Exists(_) => {}
 
-            // a window call raises only where its function, its arguments or its window definition
-            // do, and the walk checks those.
+            // window calls only error inside their function, arguments, or window definition, which
+            // the walk visits.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS
             ExpressionKind::Window(..) => {}
 
             ExpressionKind::Cast(inner, target) => {
-                // a cast of `NULL`, which is `NULL`
+                // `NULL` casts always yield `NULL`
                 // - ISO/IEC 9075:1992, 6.10 <cast specification>, General Rule 2 a
                 let is_null = inner.is_null_constant();
-                // ... or a cast to `text`, which every type has: a type without a cast function of
-                // its own is converted by its output function
+                // every type can cast to `text` (falling back to its output function)
                 // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
                 let is_text_target = *target == PostgresType::Text;
-                // ... or a cast to the operand's own type, which has no value to convert
+                // casting to the operand's own type is a no-op
                 // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
                 let is_own_type = inner.info.r#type.to_postgres_type().as_ref() == Some(target);
-                // ... will always succeed
+                // any of those always succeeds
                 let infallible = is_null || is_text_target || is_own_type;
 
                 if !infallible {
@@ -60,43 +57,41 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                 }
             }
 
-            // a column, a parameter and a constant are values the statement already holds.
+            // columns, parameters, and constants just read values the statement already has.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-EXPRESSIONS-COLUMN-REFS
             ExpressionKind::ColumnReference(_)
             | ExpressionKind::Parameter(_)
             | ExpressionKind::Constant(_) => {}
 
-            // the walk reaches `visit_function`, `visit_unary_expression` and
-            // `visit_binary_expression`, which decide these.
+            // handled by `visit_function`, `visit_unary_expression`, and `visit_binary_expression`.
             ExpressionKind::Function(_) | ExpressionKind::Unary(_) | ExpressionKind::Binary(_) => {}
 
-            // `AND` and `OR` are defined for every combination of `TRUE`, `FALSE` and `NULL`. `||`
-            // is defined for every pair of `text` and every pair of `jsonb` values.
+            // `AND` and `OR` accept any combination of `TRUE`, `FALSE`, and `NULL`; `||` accepts
+            // any pair of `text` or `jsonb` values.
             // - https://www.postgresql.org/docs/current/functions-logical.html
             // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSONB-OP-TABLE
             ExpressionKind::Variadic(_) => {}
 
-            // `CASE` is the result of the first condition that holds, the `ELSE` result, or `NULL`.
+            // `CASE` evaluates to the first matching arm, `ELSE`, or `NULL`.
             // - https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-CASE
             ExpressionKind::CaseWhen { .. } => {}
 
-            // parentheses and `COLLATE` evaluate to the value of their operand.
+            // parentheses and `COLLATE` just forward their operand's value.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-COLLATE-EXPRS
             ExpressionKind::Grouped(_) | ExpressionKind::Collate(..) => {}
 
-            // a row is built from any values, and a field is selected from any row.
+            // row constructors accept any values and field access works on any row.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-ROW-CONSTRUCTORS
             // - https://www.postgresql.org/docs/current/sql-expressions.html#FIELD-SELECTION
             ExpressionKind::Row(_) | ExpressionKind::FieldAccess { .. } => {}
 
-            // a subscript outside of the array bounds is `NULL`, and a slice outside of them is the
-            // empty array.
+            // out-of-bounds subscripts return `NULL` and out-of-bounds slices return an empty
+            // array.
             // - https://www.postgresql.org/docs/current/arrays.html#ARRAYS-ACCESSING
             ExpressionKind::ArrayElement { .. } | ExpressionKind::ArraySlice { .. } => {}
 
-            // these transpile to `starts_with`, `right`, `length` and `strpos`, which are defined
-            // for every string.
+            // transpile to `starts_with`, `right`, `length`, and `strpos`, which accept any string.
             // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-OTHER
             ExpressionKind::StartsWith(..)
             | ExpressionKind::EndsWith(..)
@@ -112,21 +107,20 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
     )]
     fn visit_unary_expression(&mut self, unary: &'ast UnaryExpression) -> Self::Result {
         match unary.op {
-            // `-x` raises for the least value of `int4` and of `int8`, whose negation is outside of
-            // the type's range.
+            // `-x` overflows on `i32::MIN` and `i64::MIN`.
             // - https://www.postgresql.org/docs/current/datatype-numeric.html#DATATYPE-INT
             UnaryOperator::Negate => return ControlFlow::Break(()),
 
-            // `NOT` is defined for `TRUE`, `FALSE` and `NULL`.
+            // `NOT` accepts `TRUE`, `FALSE`, and `NULL`.
             // - https://www.postgresql.org/docs/current/functions-logical.html
             UnaryOperator::Not => {}
 
-            // `IS NULL` and `IS NOT FALSE` are `TRUE` or `FALSE` for every value, `NULL` included.
+            // `IS NULL` and `IS NOT FALSE` return `TRUE` or `FALSE` for every value, including
+            // `NULL`.
             // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-PRED-TABLE
             UnaryOperator::IsNull | UnaryOperator::IsNotFalse => {}
 
-            // `~` inverts every bit of an integer or of a bit string, and the result is a value of
-            // the same type.
+            // `~` inverts all bits of an integer or bit string without changing its type.
             // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-OP-TABLE
             // - https://www.postgresql.org/docs/current/functions-bitstring.html#FUNCTIONS-BIT-STRING-OP-TABLE
             UnaryOperator::BitwiseNot => {}
@@ -143,8 +137,8 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
         let is_integer = |operand: &Expression| operand.info.r#type.is_integer();
 
         match binary.op {
-            // a comparison is defined for every two values of a comparable type, and is `NULL` when
-            // an operand is.
+            // comparisons accept any two values of a comparable type, returning `NULL` if either is
+            // `NULL`.
             // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-OP-TABLE
             BinaryOperator::Equal
             | BinaryOperator::NotEqual
@@ -153,30 +147,26 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             | BinaryOperator::Less
             | BinaryOperator::LessOrEqual => {}
 
-            // `= ANY` compares the left operand with each element. the result for an empty array is
-            // `FALSE`, and for a `NULL` array it is `NULL`.
+            // `= ANY` compares against each element (`FALSE` for empty arrays, `NULL` for a `NULL`
+            // array).
             // - https://www.postgresql.org/docs/current/functions-comparisons.html#FUNCTIONS-COMPARISONS-ANY-SOME
             BinaryOperator::In => {}
 
-            // `->` and `->>` return `NULL` rather than failing where the JSON value has no such key
-            // or element.
+            // `->` and `->>` return `NULL` instead of erroring on missing keys or indices.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
             BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => {}
 
-            // `jsonb - text` raises for a JSON scalar, and `jsonb - integer` for every value that
-            // is no JSON array.
+            // `jsonb - text` errors on JSON scalars, and `jsonb - integer` errors on non-arrays.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSONB-OP-TABLE
             BinaryOperator::JsonDelete => return ControlFlow::Break(()),
 
-            // `@>` and `&&` are defined for every two arrays, every two ranges and every two
-            // `jsonb` values.
+            // `@>` and `&&` accept any two arrays, ranges, or `jsonb` values.
             // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE
             // - https://www.postgresql.org/docs/current/functions-range.html#RANGE-OPERATORS-TABLE
             // - https://www.postgresql.org/docs/current/datatype-json.html#JSON-CONTAINMENT
             BinaryOperator::ArrayContains | BinaryOperator::Overlap => {}
 
-            // `&` and `|` are defined for every two integers. they also take bit strings, and raise
-            // when the lengths of those differ.
+            // `&` and `|` accept any two integers, but error on bit strings of mismatched length.
             // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-OP-TABLE
             // - https://www.postgresql.org/docs/current/functions-bitstring.html#FUNCTIONS-BIT-STRING-OP-TABLE
             BinaryOperator::BitwiseAnd | BinaryOperator::BitwiseOr => {
@@ -185,8 +175,7 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                 }
             }
 
-            // arithmetic raises when the result is outside of the range of its type, and division
-            // and modulo raise for a zero divisor.
+            // arithmetic can overflow, and division/modulo error on zero divisors.
             // - https://www.postgresql.org/docs/current/datatype-numeric.html
             BinaryOperator::Add
             | BinaryOperator::Subtract
@@ -194,16 +183,15 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             | BinaryOperator::Divide
             | BinaryOperator::Modulo => return ControlFlow::Break(()),
 
-            // `~` raises for a pattern that is no valid regular expression.
+            // `~` errors on invalid regular expressions.
             // - https://www.postgresql.org/docs/current/functions-matching.html#FUNCTIONS-POSIX-REGEXP
             BinaryOperator::RegexMatch => return ControlFlow::Break(()),
 
-            // this transpiles to `<lhs> @> <rhs>::TIMESTAMPTZ`, and the cast raises for an operand
-            // that is no valid timestamp.
+            // transpiles to `<lhs> @> <rhs>::TIMESTAMPTZ`, which errors on invalid timestamps.
             // - https://www.postgresql.org/docs/current/datatype-datetime.html#DATATYPE-DATETIME-INPUT
             BinaryOperator::TimeIntervalContainsTimestamp => return ControlFlow::Break(()),
 
-            // pgvector's `<~>` raises for bit strings of different lengths.
+            // pgvector's `<~>` errors on bit strings of mismatched length.
             // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/bitvec.c
             BinaryOperator::HammingDistance => return ControlFlow::Break(()),
         }
@@ -217,32 +205,29 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
     )]
     fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
         match function {
-            // `#>>`, `->>`, `->` and `jsonb_extract_path` return `NULL` rather than failing where
-            // the JSON value has no such key, element or path.
+            // `#>>`, `->>`, `->`, and `jsonb_extract_path` return `NULL` on missing keys, elements,
+            // or paths.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
             Function::JsonExtractText(_)
             | Function::JsonExtractAsText(..)
             | Function::JsonExtract(..)
             | Function::JsonExtractPath(_) => {}
 
-            // `jsonb_contains` is the function behind `@>`, which is defined for every two `jsonb`
-            // values. `jsonb_typeof` names the type of every `jsonb` value.
+            // `jsonb_contains` (`@>`) and `jsonb_typeof` accept any `jsonb` values.
             // - https://www.postgresql.org/docs/current/datatype-json.html#JSON-CONTAINMENT
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
             Function::JsonContains(..) | Function::JsonTypeof(_) => {}
 
-            // `to_jsonb` converts any SQL value: a scalar that is neither a number nor a boolean
-            // becomes the JSON string of its text representation. `jsonb_build_array` converts each
-            // argument the same way.
+            // `to_jsonb` and `jsonb_build_array` accept any SQL value.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
             Function::ToJson(_) | Function::JsonBuildArray(_) => {}
 
-            // `COALESCE` returns its first argument that is not `NULL`, or `NULL`.
+            // `COALESCE` returns its first non-null argument, or `NULL`.
             // - https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-COALESCE-NVL-IFNULL
             Function::Coalesce(..) => {}
 
-            // `lower` and `upper` return `NULL` for a range that is empty or has no such bound, and
-            // the `_inc` and `_inf` tests answer for every range.
+            // `lower`/`upper` return `NULL` for empty or unbounded ranges; `_inc`/`_inf` accept any
+            // range.
             // - https://www.postgresql.org/docs/current/functions-range.html#RANGE-FUNCTIONS-TABLE
             Function::Lower(_)
             | Function::Upper(_)
@@ -251,19 +236,17 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             | Function::LowerInf(_)
             | Function::UpperInf(_) => {}
 
-            // `floor` and `trunc` return `NaN` and the infinities unchanged, and the result for
-            // every other value is within the range of the argument's type.
+            // `floor` and `trunc` pass `NaN` and infinities through unchanged and never overflow.
             // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-FUNC-TABLE
             Function::Floor(_) | Function::Trunc(_) => {}
 
-            // `pg_input_is_valid` returns `FALSE` rather than raising for a type whose input
-            // function reports invalid input as a soft error, which the input functions of the
-            // built-in types do.
+            // `pg_input_is_valid` returns `FALSE` on invalid input for built-in types (soft
+            // errors).
             // - https://www.postgresql.org/docs/current/functions-info.html#FUNCTIONS-INFO-VALIDITY
             Function::PgInputIsValid(..) => {}
 
-            // `md5`, `btrim`, `char_length` and `string_to_array` are defined for every string.
-            // `concat_ws` takes arguments of any type and ignores the ones that are `NULL`.
+            // `md5`, `btrim`, `char_length`, and `string_to_array` accept any string; `concat_ws`
+            // accepts any types and skips `NULL`s.
             // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-OTHER
             Function::Md5(_)
             | Function::Btrim(_)
@@ -271,13 +254,12 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             | Function::ConcatWs { .. }
             | Function::StringToArray(..) => {}
 
-            // `now()` takes no argument and returns the start time of the transaction.
+            // `now()` takes no arguments and returns transaction start time.
             // - https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT
             Function::Now => {}
 
-            // `ARRAY[...]` raises when its elements are arrays of different dimensions. a single
-            // element has no other to differ from, and elements of a known type that is no array
-            // have no dimensions.
+            // `ARRAY[...]` errors if nested arrays have mismatched dimensions; single-element and
+            // known non-array literals are safe.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-ARRAY-CONSTRUCTORS
             Function::ArrayLiteral {
                 elements,
@@ -297,84 +279,109 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                 }
             }
 
-            // removing an aggregate changes how many rows its query returns, which is why `min`,
-            // `max`, `count` and `jsonb_agg` are here although none of them is known to raise.
-            // `array_agg` raises for arrays of different dimensions, and `jsonb_object_agg` for a
-            // key that is `NULL`.
+            // `min`, `max`, `count`, and `jsonb_agg` accept any set of rows, including empty sets.
             // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
-            Function::Min(_)
-            | Function::Max(_)
-            | Function::Count(_)
-            | Function::JsonAgg(_)
-            | Function::ArrayAgg { .. }
-            | Function::JsonObjectAgg { .. } => return ControlFlow::Break(()),
+            Function::Min(_) | Function::Max(_) | Function::Count(_) | Function::JsonAgg(_) => {}
 
-            // `row_number` takes no argument and numbers every row of its partition.
+            // `array_agg` errors on arrays of mismatched dimensions; `jsonb_object_agg` errors on
+            // `NULL` keys.
+            // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
+            Function::ArrayAgg { .. } | Function::JsonObjectAgg { .. } => {
+                return ControlFlow::Break(());
+            }
+
+            // `row_number()` takes no arguments and numbers each row in its partition.
             // - https://www.postgresql.org/docs/current/functions-window.html#FUNCTIONS-WINDOW-TABLE
             Function::RowNumber => {}
 
-            // removing a set-returning function changes how many rows its query returns. the
-            // `jsonb` ones also raise, `jsonb_array_elements` and `jsonb_array_elements_text` for a
-            // value that is no JSON array and `jsonb_each` for one that is no JSON object.
-            // - https://www.postgresql.org/docs/current/xfunc-sql.html#XFUNC-SQL-FUNCTIONS-RETURNING-SET
+            // `unnest` accepts any array, returning zero rows for an empty array or `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-FUNCTIONS-TABLE
+            Function::Unnest(_) => {}
+
+            // `jsonb_array_elements` and `jsonb_array_elements_text` error on non-arrays;
+            // `jsonb_each` errors on non-objects.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
-            Function::Unnest(_)
-            | Function::JsonArrayElements(_)
+            Function::JsonArrayElements(_)
             | Function::JsonArrayElementsText(_)
             | Function::JsonEach(_) => return ControlFlow::Break(()),
 
-            // `jsonb_set` raises, among others, for a target that is a JSON scalar and for a path
-            // element that is `NULL`.
+            // `jsonb_set` errors on JSON scalars or `NULL` path elements.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
             Function::JsonSet { .. } => return ControlFlow::Break(()),
 
-            // `jsonb_build_object` raises for a key that is `NULL`, an array, a composite or a JSON
-            // value.
+            // `jsonb_build_object` errors on `NULL`, array, composite, or JSON keys.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
             Function::JsonBuildObject(_) => return ControlFlow::Break(()),
 
-            // `json_scalar` is not known to raise, and the answer for it is conservative.
+            // `json_scalar` is not known to error, but treated conservatively.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
             Function::JsonScalar(_) => return ControlFlow::Break(()),
 
-            // the path functions raise for every error their path does not suppress, such as a
-            // missing key in strict mode or a division by zero. the `silent` argument that
-            // suppresses those is not passed.
+            // `jsonb_path_query_*` error on strict-mode failures because silent mode is not
+            // enabled.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-SQLJSON-STRICT-AND-LAX-MODES
             Function::JsonPathQueryFirst(..) | Function::JsonPathQueryArray(..) => {
                 return ControlFlow::Break(());
             }
 
-            // this transpiles to `(extract(epoch from <expr>) * 1000)::int8`, and the cast raises
-            // for an infinite timestamp.
+            // transpiles to `(extract(epoch from <expr>) * 1000)::int8`, which errors on infinite
+            // timestamps.
             // - https://www.postgresql.org/docs/current/datatype-datetime.html#DATATYPE-DATETIME-SPECIAL-VALUES
             Function::ExtractEpochMs(_) => return ControlFlow::Break(()),
 
-            // `array_positions` raises for an array of more than one dimension.
+            // `array_positions` errors on multi-dimensional arrays.
             // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-FUNCTIONS-TABLE
             Function::ArrayPositions(..) => return ControlFlow::Break(()),
 
-            // `ln` raises for zero and for a negative number.
+            // `ln` errors on zero and negative inputs.
             // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-FUNC-TABLE
             Function::Ln(_) => return ControlFlow::Break(()),
 
-            // `substring(<string> FROM <start>)` with a `text` start matches a regular expression,
-            // and raises for an invalid one. with an integer start it is not known to raise, and
-            // the answer for it is conservative.
+            // `substring(<string> FROM <pattern>)` with a `text` pattern errors on invalid regexes;
+            // integer starts are treated conservatively.
             // - https://www.postgresql.org/docs/current/functions-matching.html#FUNCTIONS-POSIX-REGEXP
             Function::Substring { .. } => return ControlFlow::Break(()),
 
-            // `regexp_replace` raises for a pattern that is no valid regular expression.
+            // `regexp_replace` errors on invalid regular expressions.
             // - https://www.postgresql.org/docs/current/functions-matching.html#FUNCTIONS-POSIX-REGEXP
             Function::RegexpReplace { .. } => return ControlFlow::Break(()),
 
-            // pgvector's `subvector` raises when the requested range holds no component of the
-            // vector, and `l2_normalize` when a component of the result overflows.
-            // `binary_quantize` is not known to raise, and the answer for it is conservative.
+            // pgvector's `subvector` errors on out-of-range slices and `l2_normalize` can overflow;
+            // `binary_quantize` is treated conservatively.
             // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/vector.c
             Function::BinaryQuantize(_) | Function::L2Normalize(_) | Function::Subvector { .. } => {
                 return ControlFlow::Break(());
             }
+        }
+
+        visit::r#ref::walk_function(self, function)
+    }
+}
+
+/// Visitor that stops at the first aggregate or set-returning function in the enclosing query.
+struct QueryCardinalityVisitor;
+
+impl<'ast> Visitor<'ast> for QueryCardinalityVisitor {
+    type Result = ControlFlow<()>;
+
+    fn visit_select_statement(&mut self, _: &'ast SelectStatement) -> Self::Result {
+        // functions inside a subquery only affect the subquery's own row count.
+        ControlFlow::Continue(())
+    }
+
+    fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
+        match function.kind() {
+            // aggregates collapse rows per group and set-returning functions expand rows, so
+            // dropping either changes row count.
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
+            // - https://www.postgresql.org/docs/current/xfunc-sql.html#XFUNC-SQL-FUNCTIONS-RETURNING-SET
+            FunctionKind::Aggregate | FunctionKind::SetReturning => {
+                return ControlFlow::Break(());
+            }
+
+            // scalar and window functions produce one value per row without changing row count.
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS
+            FunctionKind::Scalar | FunctionKind::Window => {}
         }
 
         visit::r#ref::walk_function(self, function)
@@ -389,15 +396,13 @@ impl<'ast> Visitor<'ast> for QueryDeterministicVisitor {
 
     fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
         match &expression.kind {
-            // where no `ORDER BY` decides which row a `LIMIT` keeps, a scalar subquery can return
-            // another row each time it is executed. the visitor does not look for a `LIMIT`, which
-            // is conservative.
+            // a scalar subquery with `LIMIT` and no `ORDER BY` can return different rows across
+            // evaluations; treated conservatively.
             // - https://www.postgresql.org/docs/current/queries-limit.html
             ExpressionKind::Select(_) => return ControlFlow::Break(()),
 
-            // none of the operators, casts and syntax forms here is `VOLATILE`. the walk checks the
-            // operands, the statement inside an `EXISTS` and the definition of a window, and
-            // `visit_function` checks the functions.
+            // none of these operators, casts, or syntax forms are `VOLATILE`; the walk checks
+            // sub-expressions and `visit_function` checks calls.
             // - https://www.postgresql.org/docs/current/xfunc-volatility.html
             ExpressionKind::Exists(_)
             | ExpressionKind::Window(_, _)
@@ -426,9 +431,8 @@ impl<'ast> Visitor<'ast> for QueryDeterministicVisitor {
 
     fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
         match function.volatility() {
-            // an `IMMUTABLE` or a `STABLE` function returns the same result for the same arguments
-            // for all rows of one statement, and Postgres itself may turn several calls of one into
-            // a single call.
+            // `IMMUTABLE` and `STABLE` functions return the same result for the same arguments
+            // within a statement.
             // - https://www.postgresql.org/docs/current/xfunc-volatility.html
             Volatility::Immutable | Volatility::Stable => {}
 
@@ -439,8 +443,7 @@ impl<'ast> Visitor<'ast> for QueryDeterministicVisitor {
     }
 }
 
-/// Returns `expression` without its outer [`ExpressionKind::Grouped`] and
-/// [`ExpressionKind::Collate`] wrappers.
+/// Strips outer [`ExpressionKind::Grouped`] and [`ExpressionKind::Collate`] wrappers.
 const fn decolate(mut expression: &Expression) -> &Expression {
     while let ExpressionKind::Grouped(inner) | ExpressionKind::Collate(inner, _) = &expression.kind
     {
@@ -450,34 +453,43 @@ const fn decolate(mut expression: &Expression) -> &Expression {
     expression
 }
 
-/// Reports whether `expression` is total, which is to say that evaluating it raises an error for no
-/// row.
+/// Reports whether evaluating `expression` is guaranteed not to raise an error.
 ///
-/// The answer is conservative. It is `false` for a scalar subquery, an aggregate, a set-returning
-/// function, and every operator, function and cast that is not known to accept all values of its
-/// operand types.
+/// Conservative: returns `false` for scalar subqueries and for any operator, function, or cast not
+/// known to accept all values of its operand types.
 pub(super) fn is_total(expression: &Expression) -> bool {
     QueryTotalityVisitor
         .visit_expression(expression)
         .is_continue()
 }
 
-/// Reports whether `expression` is total and evaluates to `NULL` for every row.
-pub(super) fn is_total_null(expression: &Expression) -> bool {
-    expression.is_null_constant()
-        || (expression.info.nullability == ExpressionNullability::Null && is_total(expression))
+/// Reports whether a rewrite may drop `expression` without changing errors or row count.
+///
+/// Holds when [`is_total`] is true and `expression` contains no aggregate or set-returning function
+/// belonging to the enclosing query.
+pub(super) fn is_removable(expression: &Expression) -> bool {
+    is_total(expression)
+        && QueryCardinalityVisitor
+            .visit_expression(expression)
+            .is_continue()
 }
 
-/// Reports whether every occurrence of `expression` in a row evaluates to the same value.
+/// Reports whether `expression` is removable and evaluates to `NULL` on every row.
+pub(super) fn is_removable_null(expression: &Expression) -> bool {
+    expression.is_null_constant()
+        || (expression.info.nullability == ExpressionNullability::Null && is_removable(expression))
+}
+
+/// Reports whether repeated evaluation of `expression` within a row yields the same value.
 ///
-/// The answer is `false` for a [`Volatile`](Volatility::Volatile) function and for a scalar subquery.
+/// Returns `false` for [`Volatility::Volatile`] functions and scalar subqueries.
 pub(super) fn is_deterministic(expression: &Expression) -> bool {
     QueryDeterministicVisitor
         .visit_expression(expression)
         .is_continue()
 }
 
-/// Reports whether one of `first` and `second` is `NOT` applied to the other.
+/// Reports whether one operand is `NOT` applied to the other.
 pub(super) fn are_complementary(first: &Expression, second: &Expression) -> bool {
     let negates = |candidate: &Expression, operand: &Expression| {
         matches!(
@@ -492,10 +504,10 @@ pub(super) fn are_complementary(first: &Expression, second: &Expression) -> bool
     negates(first, second) || negates(second, first)
 }
 
-/// Reports whether a cast of `expression` has to stay in the statement.
+/// Reports whether an explicit cast on `expression` must be preserved.
 ///
-/// The cast of a parameter or of a `NULL` literal is what tells Postgres their type, also where
-/// [`Expression::info`] already states that type.
+/// Parameters and `NULL` literals rely on their cast to tell Postgres their type, even when
+/// [`Expression::info`] already records it.
 pub(super) const fn requires_explicit_cast(expression: &Expression) -> bool {
     matches!(
         decolate(expression).kind,

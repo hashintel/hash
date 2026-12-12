@@ -1,15 +1,15 @@
 use super::{
     Simplifier,
-    analysis::{are_complementary, is_deterministic, is_total},
+    analysis::{are_complementary, is_deterministic, is_removable, is_total},
     common_type::CommonType,
     connective::Connective,
 };
 use crate::store::postgres::query::{Constant, Expression, ExpressionKind, ExpressionNullability};
 
-/// The arms and the `ELSE` result of a `CASE` expression while it is simplified.
+/// Working representation of a `CASE` expression during simplification.
 ///
-/// An absent `ELSE` and an `ELSE NULL` without a cast are the same expression, and
-/// [`Self::else_result`] is `None` for both.
+/// An omitted `ELSE` and an untyped `ELSE NULL` are equivalent. Both are stored as `None` in
+/// [`Self::else_result`].
 pub(super) struct Case {
     arms: Vec<(Expression, Expression)>,
     else_result: Option<Expression>,
@@ -50,7 +50,7 @@ impl Case {
         )
     }
 
-    /// Moves the arms of a `CASE` in the `ELSE` position into this one.
+    /// Flattens nested `CASE` expressions in the `ELSE` branch into this `CASE`.
     ///
     /// ```sql
     /// CASE WHEN a THEN x ELSE CASE WHEN b THEN y ELSE z END END
@@ -78,7 +78,7 @@ impl Case {
         }
     }
 
-    /// Removes the arms that are never taken and merges neighbours with the same result.
+    /// Drops unreachable arms and merges adjacent arms that share the same result.
     fn prune_arms(&mut self) {
         let arms = core::mem::take(&mut self.arms);
         let mut seen: Vec<Expression> = Vec::with_capacity(arms.len());
@@ -96,9 +96,8 @@ impl Case {
 
             // CASE ... WHEN TRUE THEN x ... END => CASE ... ELSE x END
             // CASE WHEN c THEN x WHEN NOT c THEN y ... END => CASE WHEN c THEN x ELSE y END
-            //
-            // the second is for a non-null `c`: past the first arm `c` is `FALSE`, and `NOT c` is
-            // `TRUE`.
+            // for a non-null `c`, reaching the second arm means `c` is `FALSE`, so `NOT c` is
+            // always `TRUE`.
             let is_always_taken = condition.as_constant() == Some(&Constant::Boolean(true))
                 || seen.iter().any(|earlier| {
                     earlier.info.nullability == ExpressionNullability::NonNull
@@ -119,8 +118,7 @@ impl Case {
             seen.push(condition.clone());
 
             // CASE WHEN a THEN x WHEN b THEN x ... => CASE WHEN a OR b THEN x ...
-            //
-            // `b` is now evaluated for rows it was not evaluated for, and has to be error-free.
+            // `b` now runs on rows where it was skipped before, so it must be error-free.
             if let Some((previous_condition, previous_result)) = self.arms.last_mut()
                 && *previous_result == result
                 && is_deterministic(&result)
@@ -128,9 +126,7 @@ impl Case {
             {
                 let either = Connective::Or.reduce([previous_condition.clone(), condition]);
 
-                // in the case that `either` is always true, the `CASE` expression is total over
-                // it's value set, and can be simplified to `ELSE result`, removing the condition
-                // wholesale.
+                // if `either` folds to `TRUE`, this arm always wins and becomes the `ELSE` branch.
                 if either.as_constant() == Some(&Constant::Boolean(true)) {
                     self.arms.pop();
 
@@ -146,13 +142,13 @@ impl Case {
         }
     }
 
-    /// Removes the last arms while their result is that of the `ELSE`.
+    /// Drops trailing arms whose result matches the `ELSE` branch.
     ///
     /// ```sql
     /// CASE WHEN a THEN x WHEN b THEN y ELSE y END => CASE WHEN a THEN x ELSE y END
     /// ```
     ///
-    /// The condition is no longer evaluated and has to be error-free.
+    /// The dropped condition is no longer evaluated and must be removable.
     fn prune_trailing_arms(&mut self) {
         while let Some((condition, result)) = self.arms.last() {
             let is_else_result = self.else_result.as_ref() == Some(result)
@@ -162,15 +158,14 @@ impl Case {
                         .as_ref()
                         .is_none_or(Expression::is_null_constant));
 
-            if !is_else_result || !is_total(condition) {
+            if !is_else_result || !is_removable(condition) {
                 break;
             }
 
             self.arms.pop();
         }
 
-        // `ELSE NULL::<type>` only states the type, and an arm with a result of that type states
-        // it as well.
+        // `ELSE NULL::<type>` only pins the type; drop it if a remaining arm already has that type.
         if let Some(else_result) = &self.else_result
             && else_result.is_null_constant()
             && self
@@ -182,8 +177,7 @@ impl Case {
         }
     }
 
-    /// Returns the boolean expression this `CASE` is equivalent to, if it only selects between
-    /// `TRUE` and `FALSE`.
+    /// Rewrites a boolean-only `CASE` into an equivalent boolean expression.
     fn as_boolean(&self) -> Option<Expression> {
         if let [(condition, then_result)] = self.arms.as_slice()
             && let Some(else_result) = &self.else_result
@@ -209,8 +203,7 @@ impl Case {
 
         // CASE WHEN c THEN TRUE WHEN NOT c THEN FALSE END => c
         // CASE WHEN c THEN FALSE WHEN NOT c THEN TRUE END => NOT c
-        //
-        // a `NULL` condition takes neither arm and the `CASE` is `NULL`, as `c` and `NOT c` are.
+        // when `c` is `NULL`, neither arm matches, yielding `NULL` just like `c` and `NOT c`.
         if let [
             (first_condition, first_result),
             (second_condition, second_result),
@@ -232,10 +225,9 @@ impl Case {
         None
     }
 
-    /// Builds the simplest expression equivalent to this `CASE`.
+    /// Rewrites this `CASE` into its simplest equivalent [`Expression`].
     ///
-    /// `enclosing` is the type of a `CASE` this one was the only result of, and the result keeps
-    /// the type the two resolve to.
+    /// `enclosing` carries the common type of any outer `CASE` whose sole result was this one.
     pub(super) fn simplify(mut self, enclosing: CommonType) -> Expression {
         self.flatten_else();
 
@@ -252,8 +244,7 @@ impl Case {
         }
 
         // CASE WHEN a THEN CASE WHEN b THEN x END END => CASE WHEN a AND b THEN x END
-        //
-        // `b` is now evaluated for rows where `a` does not hold, and has to be error-free.
+        // `b` now runs even when `a` is `FALSE` or `NULL`, so it must be error-free.
         if self.else_result.is_none()
             && let [(outer_condition, outer_result)] = self.arms.as_slice()
             && let ExpressionKind::CaseWhen {
@@ -273,7 +264,7 @@ impl Case {
             return boolean;
         }
 
-        // the branch that decided the type is gone, and the first result takes its place.
+        // the branch that determined the result type was dropped; cast the first surviving arm.
         if self.result_type() != result_type
             && let Some((_, first_result)) = self.arms.first_mut()
         {
