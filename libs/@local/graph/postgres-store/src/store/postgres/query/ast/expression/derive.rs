@@ -142,21 +142,10 @@ fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Expression
             ExpressionInfo::new(ExpressionType::Bool, nullability)
         }
         VariadicOperator::Concatenate => {
-            let r#type = exprs
-                .iter()
-                .map(|expression| {
-                    let r#type = &expression.info.r#type;
-
-                    if matches!(r#type, ExpressionType::Text { .. }) {
-                        ExpressionType::TEXT
-                    } else if matches!(r#type, ExpressionType::JsonB | ExpressionType::Array(_)) {
-                        r#type.clone()
-                    } else {
-                        ExpressionType::Unknown
-                    }
-                })
-                .reduce(|left, right| left.join(&right))
-                .unwrap_or(ExpressionType::Unknown);
+            // due to it's variadic nature we do not consult the catalog for operator resolution,
+            // but instead rely on `ExpressionType::resolve_concatenation` to determine the result
+            // type.
+            let r#type = concatenation_type(exprs);
 
             let is_array = |expression: &Expression| {
                 matches!(expression.info.r#type, ExpressionType::Array(_))
@@ -193,6 +182,25 @@ fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Expression
 
             ExpressionInfo::new(r#type, nullability)
         }
+    }
+}
+
+/// Resolves the result type of `<first> || <second> || ...`.
+///
+/// Returns [`ExpressionType::Unknown`] when any step of
+/// [`ExpressionType::resolve_concatenation`] fails to resolve.
+pub(crate) fn concatenation_type(operands: &[Expression]) -> ExpressionType {
+    match operands {
+        // a single operand transpiles to `(<operand>)` with no operator and keeps its own type.
+        [operand] => operand.info.r#type.clone(),
+        _ => ExpressionType::resolve_concatenation(
+            operands.iter().map(|operand| &operand.info.r#type),
+        )
+        .last()
+        .flatten()
+        .map_or(ExpressionType::Unknown, |operator| {
+            ExpressionType::from(operator.result)
+        }),
     }
 }
 
@@ -939,6 +947,43 @@ mod tests {
                 .r#type,
             ExpressionType::Int4
         );
+    }
+
+    #[test]
+    fn concatenate_type() {
+        let r#type = |operands: Vec<ExpressionType>| {
+            Expression::concatenate(operands.into_iter().map(non_null).collect())
+                .info
+                .r#type
+        };
+        let text_array = ExpressionType::Array(Box::new(ExpressionType::TEXT));
+        let uuid_text = ExpressionType::Text {
+            format: Some(TextFormat::Uuid),
+        };
+
+        // `(int4 || text) || text[]` prepends the concatenated text to the array.
+        assert_eq!(
+            r#type(vec![
+                ExpressionType::Int4,
+                ExpressionType::TEXT,
+                text_array.clone()
+            ]),
+            text_array
+        );
+        // Postgres has no `int4 || int4`.
+        assert_eq!(
+            r#type(vec![
+                ExpressionType::Int4,
+                ExpressionType::Int4,
+                ExpressionType::TEXT
+            ]),
+            ExpressionType::Unknown
+        );
+        assert_eq!(
+            r#type(vec![ExpressionType::Untyped, ExpressionType::Int4]),
+            ExpressionType::TEXT
+        );
+        assert_eq!(r#type(vec![uuid_text.clone()]), uuid_text);
     }
 
     #[test]
