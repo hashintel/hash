@@ -383,6 +383,33 @@ static OPERATORS: [Operator; FUNCTIONS.1.len()] = {
     })
 };
 
+/// Result type shared by every row of each [`OperatorName`], or `None` where its rows disagree.
+const COMMON_RESULTS: [Option<CatalogType>; mem::variant_count::<OperatorName>()] = {
+    let rows = FUNCTIONS.1;
+
+    let mut results = [None; mem::variant_count::<OperatorName>()];
+    let mut index = 0;
+
+    while index < rows.len() {
+        let [name, _, _, _, result, _, _] = rows[index];
+        let common = &mut results[name as usize];
+
+        // rows are sorted by name: the first row of a name follows a row of another name.
+        *common = if index == 0 || rows[index - 1][0] != name {
+            Some(CatalogType::from_code(result))
+        } else {
+            match *common {
+                Some(r#type) if r#type.code() == result => Some(r#type),
+                Some(_) | None => None,
+            }
+        };
+
+        index += 1;
+    }
+
+    results
+};
+
 /// Computes the lexicographic sort key for `(name, left, right)` in `OPERATORS`.
 const fn key(name: OperatorName, left: Option<CatalogType>, right: Option<CatalogType>) -> usize {
     const OPERANDS: usize = 1 + 2 * mem::variant_count::<ScalarType>();
@@ -454,5 +481,30 @@ impl Operator {
             .ok()?;
 
         OPERATORS.get(index)
+    }
+
+    /// Returns the single result type shared by all overloads of `name`, if every overload agrees.
+    ///
+    /// Returns `None` when the result type depends on the operands, as for [`OperatorName::Add`].
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use hash_graph_postgres_store::store::postgres::query::{
+    ///     CatalogType, Operator, OperatorName, ScalarType,
+    /// };
+    ///
+    /// assert_eq!(
+    ///     Operator::common_result(OperatorName::Contains),
+    ///     Some(CatalogType {
+    ///         scalar: ScalarType::Bool,
+    ///         array: false,
+    ///     })
+    /// );
+    /// assert_eq!(Operator::common_result(OperatorName::Add), None);
+    /// ```
+    #[must_use]
+    pub const fn common_result(name: OperatorName) -> Option<CatalogType> {
+        COMMON_RESULTS[name as usize]
     }
 }

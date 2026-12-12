@@ -3,6 +3,7 @@ use super::{
     ExpressionNullability, ExpressionType, Function, PostgresType, TextFormat, UnaryExpression,
     UnaryOperator, VariadicExpression, VariadicOperator,
 };
+use crate::store::postgres::query::Operator;
 
 fn nullability_of_all<'expression>(
     expressions: impl IntoIterator<Item = &'expression Expression>,
@@ -14,7 +15,7 @@ fn nullability_of_all<'expression>(
         })
 }
 
-// Postgres gives an integer literal the first of `int4`, `int8` and `numeric` that holds its value.
+// Postgres types an integer literal as the first of `int4`, `int8`, or `numeric` that fits.
 fn integer(value: i128) -> ExpressionType {
     if i32::try_from(value).is_ok() {
         ExpressionType::Int4
@@ -28,7 +29,7 @@ fn integer(value: i128) -> ExpressionType {
 fn constant(constant: &Constant) -> ExpressionInfo {
     let r#type = match *constant {
         Constant::Null => {
-            return ExpressionInfo::new(ExpressionType::Unknown, ExpressionNullability::Null);
+            return ExpressionInfo::new(ExpressionType::Untyped, ExpressionNullability::Null);
         }
         Constant::Boolean(_) => ExpressionType::Bool,
         Constant::U32(value) => integer(i128::from(value)),
@@ -53,77 +54,7 @@ fn unary(UnaryExpression { op, expr }: &UnaryExpression) -> ExpressionInfo {
     }
 }
 
-fn binary(BinaryExpression { op, left, right }: &BinaryExpression) -> ExpressionInfo {
-    let strict = left.info.nullability.propagate(right.info.nullability);
-
-    match op {
-        BinaryOperator::Equal
-        | BinaryOperator::NotEqual
-        | BinaryOperator::Greater
-        | BinaryOperator::GreaterOrEqual
-        | BinaryOperator::Less
-        | BinaryOperator::LessOrEqual => {
-            let nullability = if strict != ExpressionNullability::Null
-                && (left.info.r#type.is_composite() || right.info.r#type.is_composite())
-            {
-                ExpressionNullability::Nullable
-            } else {
-                strict
-            };
-
-            ExpressionInfo::new(ExpressionType::Bool, nullability)
-        }
-        // `= ANY(<array>)` is `NULL` when no element matches and one of them is `NULL`, and it is
-        // `FALSE` for an empty array, also when the left operand is `NULL`.
-        BinaryOperator::In => {
-            let nullability = if right.info.nullability == ExpressionNullability::Null {
-                ExpressionNullability::Null
-            } else {
-                ExpressionNullability::Nullable
-            };
-
-            ExpressionInfo::new(ExpressionType::Bool, nullability)
-        }
-        BinaryOperator::RegexMatch
-        | BinaryOperator::TimeIntervalContainsTimestamp
-        | BinaryOperator::ArrayContains
-        | BinaryOperator::Overlap => ExpressionInfo::new(ExpressionType::Bool, strict),
-        // a key that the value lacks reads as `NULL`.
-        BinaryOperator::JsonAccess => ExpressionInfo::new(ExpressionType::JsonB, missing(strict)),
-        BinaryOperator::JsonAccessAsText => {
-            ExpressionInfo::new(ExpressionType::TEXT, missing(strict))
-        }
-        BinaryOperator::JsonDelete => ExpressionInfo::new(ExpressionType::JsonB, strict),
-        BinaryOperator::Add
-        | BinaryOperator::Subtract
-        | BinaryOperator::Multiply
-        | BinaryOperator::Divide
-        | BinaryOperator::Modulo => {
-            let r#type = if left.info.r#type.is_numeric() {
-                left.info.r#type.join(&right.info.r#type)
-            } else {
-                ExpressionType::Unknown
-            };
-
-            ExpressionInfo::new(r#type, strict)
-        }
-        BinaryOperator::BitwiseAnd | BinaryOperator::BitwiseOr => {
-            let r#type = if matches!(
-                left.info.r#type,
-                ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Bit
-            ) {
-                left.info.r#type.join(&right.info.r#type)
-            } else {
-                ExpressionType::Unknown
-            };
-
-            ExpressionInfo::new(r#type, strict)
-        }
-        BinaryOperator::HammingDistance => ExpressionInfo::new(ExpressionType::Unknown, strict),
-    }
-}
-
-/// Returns the nullability of an operation that is also `NULL` for operands that are not.
+/// Downgrades `NonNull` to `Nullable` for operations that can return `NULL` on non-null inputs.
 const fn missing(strict: ExpressionNullability) -> ExpressionNullability {
     match strict {
         ExpressionNullability::Null => ExpressionNullability::Null,
@@ -131,6 +62,67 @@ const fn missing(strict: ExpressionNullability) -> ExpressionNullability {
             ExpressionNullability::Nullable
         }
     }
+}
+
+fn binary(
+    BinaryExpression {
+        op,
+        left,
+        right,
+        operator,
+    }: &BinaryExpression,
+) -> ExpressionInfo {
+    let strict = left.info.nullability.propagate(right.info.nullability);
+
+    let nullability = match op {
+        BinaryOperator::Equal
+        | BinaryOperator::NotEqual
+        | BinaryOperator::Greater
+        | BinaryOperator::GreaterOrEqual
+        | BinaryOperator::Less
+        | BinaryOperator::LessOrEqual => {
+            if strict != ExpressionNullability::Null
+                && (left.info.r#type.is_composite() || right.info.r#type.is_composite())
+            {
+                ExpressionNullability::Nullable
+            } else {
+                strict
+            }
+        }
+        // `= ANY(<array>)` yields `NULL` when no element matches and an element is `NULL`, and
+        // `FALSE` for an empty array even when the left operand is `NULL`.
+        BinaryOperator::In => {
+            if right.info.nullability == ExpressionNullability::Null {
+                ExpressionNullability::Null
+            } else {
+                ExpressionNullability::Nullable
+            }
+        }
+        // missing key yields `NULL`.
+        BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => missing(strict),
+        BinaryOperator::RegexMatch
+        | BinaryOperator::TimeIntervalContainsTimestamp
+        | BinaryOperator::ArrayContains
+        | BinaryOperator::Overlap
+        | BinaryOperator::JsonDelete
+        | BinaryOperator::Add
+        | BinaryOperator::Subtract
+        | BinaryOperator::Multiply
+        | BinaryOperator::Divide
+        | BinaryOperator::Modulo
+        | BinaryOperator::BitwiseAnd
+        | BinaryOperator::BitwiseOr
+        | BinaryOperator::HammingDistance => strict,
+    };
+
+    // if the operator could not be resolved, fall back to its common result type when every
+    // overload returns the same type.
+    let r#type = operator
+        .map(|operator| operator.result)
+        .or_else(|| Operator::common_result(op.name()))
+        .map_or(ExpressionType::Unknown, ExpressionType::from);
+
+    ExpressionInfo::new(r#type, nullability)
 }
 
 fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> ExpressionInfo {
@@ -188,8 +180,8 @@ fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Expression
                     .reduce(ExpressionNullability::coalesce)
                     .unwrap_or(ExpressionNullability::Nullable)
             } else {
-                // Mixed or unknown operands may concatenate an element onto an array, where a
-                // `NULL` element produces a non-null array containing `NULL`. No form of `||`
+                // mixed or unknown operands may concatenate an element onto an array, where a
+                // `NULL` element produces a non-null array containing `NULL`. no form of `||`
                 // produces `NULL` when all operands are non-null.
                 match nullability_of_all(exprs) {
                     ExpressionNullability::NonNull => ExpressionNullability::NonNull,
@@ -303,7 +295,8 @@ fn function(function: &Function) -> ExpressionInfo {
             ExpressionType::Bool,
             json.info.nullability.propagate(value.info.nullability),
         ),
-        // a delimiter that is `NULL` splits the string into its characters.
+        // a `NULL` delimiter splits the string into individual characters rather than returning
+        // `NULL`.
         Function::StringToArray(string, _) => ExpressionInfo::new(
             ExpressionType::Array(Box::new(ExpressionType::TEXT)),
             string.info.nullability,
@@ -357,10 +350,10 @@ fn function(function: &Function) -> ExpressionInfo {
     }
 }
 
-/// Derives the info of `kind` from the info of its operands.
+/// Derives [`ExpressionInfo`] for `kind` from its operands' info.
 ///
-/// The result is `None` for a column reference and for a parameter. Neither has operands or says
-/// anything about its type, and whoever builds one states its info.
+/// Returns `None` for column references and parameters because their type and nullability come from
+/// the caller at construction time.
 pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
     let derived = match kind {
         ExpressionKind::ColumnReference(_) | ExpressionKind::Parameter(_) => return None,
@@ -388,7 +381,7 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
                 (r#type, _) => r#type,
             };
 
-            // Casting a `jsonb` value (or an untyped value that might be `jsonb`) to a scalar type
+            // casting a `jsonb` value (or an unknown value that might be `jsonb`) to a scalar type
             // turns JSON `null` into SQL `NULL`.
             let nullability = if matches!(
                 inner.info.r#type,
@@ -417,8 +410,8 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
             let r#type = if let ExpressionType::Array(element) = &expr.info.r#type {
                 let mut element = &**element;
 
-                // postgres array types do not track dimensionality, so peel nested `Array` wrappers
-                // to the innermost element type
+                // Postgres array types erase dimensionality; peel nested `Array` wrappers to the
+                // innermost element type.
                 while let ExpressionType::Array(inner) = element {
                     element = inner;
                 }
@@ -493,6 +486,14 @@ mod tests {
         Expression::from(Constant::Null)
     }
 
+    fn operator_function(expression: &Expression) -> Option<&'static str> {
+        let ExpressionKind::Binary(binary) = &expression.kind else {
+            unreachable!("the builders under test build a binary expression")
+        };
+
+        binary.operator.map(|operator| operator.function)
+    }
+
     #[track_caller]
     fn assert_info(
         expression: &Expression,
@@ -528,7 +529,7 @@ mod tests {
     fn constant_null() {
         assert_info(
             &null(),
-            ExpressionType::Unknown,
+            ExpressionType::Untyped,
             ExpressionNullability::Null,
         );
         assert_info(
@@ -650,11 +651,11 @@ mod tests {
     #[test]
     fn arithmetic_type() {
         let add = |left, right| {
-            Expression::new(ExpressionKind::Binary(BinaryExpression {
-                op: BinaryOperator::Add,
-                left: Box::new(non_null(left)),
-                right: Box::new(non_null(right)),
-            }))
+            Expression::new(ExpressionKind::Binary(BinaryExpression::new(
+                BinaryOperator::Add,
+                Box::new(non_null(left)),
+                Box::new(non_null(right)),
+            )))
             .info
             .r#type
         };
@@ -675,6 +676,39 @@ mod tests {
             add(ExpressionType::TimestampTz, ExpressionType::TimestampTz),
             ExpressionType::Unknown
         );
+        assert_eq!(
+            add(ExpressionType::Untyped, ExpressionType::Int8),
+            ExpressionType::Int8
+        );
+        assert_eq!(
+            add(ExpressionType::Unknown, ExpressionType::Int8),
+            ExpressionType::Unknown
+        );
+    }
+
+    #[test]
+    fn operator_untyped_operand() {
+        let jsonb = || non_null(ExpressionType::JsonB);
+
+        // Postgres reads an untyped key as `text`, and a key of a type it knows may be `int4`.
+        let untyped = jsonb().json_access(ParameterIndex::MIN.into_expr());
+        assert_eq!(operator_function(&untyped), Some("jsonb_object_field"));
+
+        let unknown = jsonb().json_access(non_null(ExpressionType::Unknown));
+        assert_eq!(operator_function(&unknown), None);
+        assert_info(
+            &unknown,
+            ExpressionType::JsonB,
+            ExpressionNullability::Nullable,
+        );
+    }
+
+    #[test]
+    fn operator_time_interval_cast() {
+        let contains = non_null(ExpressionType::TstzRange)
+            .time_interval_contains_timestamp(ParameterIndex::MIN.into_expr());
+
+        assert_eq!(operator_function(&contains), Some("range_contains_elem"));
     }
 
     #[test]
@@ -878,18 +912,18 @@ mod tests {
         );
         // an untyped parameter takes the type of the other argument.
         assert_eq!(
-            operand(ExpressionType::Unknown, ExpressionNullability::Null)
+            operand(ExpressionType::Untyped, ExpressionNullability::Null)
                 .coalesce(non_null(ExpressionType::Int4))
                 .info
                 .r#type,
             ExpressionType::Int4
         );
         // other expressions of unknown type remain unknown.
-        let untyped_sum = Expression::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Add,
-            left: Box::new(non_null(ExpressionType::TimestampTz)),
-            right: Box::new(non_null(ExpressionType::TimestampTz)),
-        }));
+        let untyped_sum = Expression::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Add,
+            Box::new(non_null(ExpressionType::TimestampTz)),
+            Box::new(non_null(ExpressionType::TimestampTz)),
+        )));
         assert_eq!(
             untyped_sum
                 .coalesce(non_null(ExpressionType::Int4))
@@ -984,7 +1018,7 @@ mod tests {
         );
         assert_eq!(
             ParameterIndex::MIN.into_expr().collate(Collation::C).info,
-            ExpressionInfo::UNKNOWN
+            ExpressionInfo::UNTYPED
         );
     }
 
@@ -1007,6 +1041,10 @@ mod tests {
             .info
             .r#type,
             array
+        );
+        assert_eq!(
+            ExpressionType::Array(Box::new(array.clone())).to_catalog_type(),
+            array.to_catalog_type()
         );
         assert_eq!(
             non_null(ExpressionType::Array(Box::new(array)))
@@ -1037,7 +1075,7 @@ mod tests {
     fn boolean_connective_single_operand() {
         assert_info(
             &Expression::all(vec![null()]),
-            ExpressionType::Unknown,
+            ExpressionType::Untyped,
             ExpressionNullability::Null,
         );
         assert_info(
@@ -1086,6 +1124,21 @@ mod tests {
 
         comparison.recompute_info();
         assert_eq!(comparison.info.nullability, ExpressionNullability::Null);
+    }
+
+    #[test]
+    fn recompute_info_operator() {
+        let mut comparison = non_null(ExpressionType::Int4).equal(non_null(ExpressionType::Int4));
+        assert_eq!(operator_function(&comparison), Some("int4eq"));
+
+        let ExpressionKind::Binary(binary) = &mut comparison.kind else {
+            unreachable!("`equal` builds a binary expression")
+        };
+        *binary.right = non_null(ExpressionType::Int8);
+        assert_eq!(operator_function(&comparison), Some("int4eq"));
+
+        comparison.recompute_info();
+        assert_eq!(operator_function(&comparison), Some("int48eq"));
     }
 
     #[test]

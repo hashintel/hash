@@ -36,7 +36,7 @@ impl ParameterIndex {
         }
     }
 
-    /// Create a parameter index from a [`NonZero<usize>`] value.
+    /// Creates a parameter index from a [`NonZero<usize>`] value.
     #[inline]
     #[must_use]
     pub const fn from_usize(index: NonZero<usize>) -> Self {
@@ -57,13 +57,13 @@ impl ParameterIndex {
         self.0.get()
     }
 
-    /// Converts this parameter index to an [`ExpressionKind::Parameter`] expression.
+    /// Converts this parameter index into an untyped [`ExpressionKind::Parameter`] expression.
     #[inline]
     #[must_use]
     pub const fn into_expr(self) -> Expression {
         Expression {
             kind: ExpressionKind::Parameter(self),
-            info: ExpressionInfo::UNKNOWN,
+            info: ExpressionInfo::UNTYPED,
         }
     }
 
@@ -77,8 +77,7 @@ impl ParameterIndex {
         }
     }
 
-    /// Subtracts `amount` from this parameter index, returning `None` if the result would be less
-    /// than [`Self::MIN`] (`1`).
+    /// Subtracts `amount`, returning `None` if the result would fall below [`Self::MIN`].
     #[inline]
     #[must_use]
     pub const fn checked_sub(self, amount: usize) -> Option<Self> {
@@ -92,7 +91,8 @@ impl ParameterIndex {
     ///
     /// # Panics
     ///
-    /// Panics if the resulting index exceeds [`Self::MAX`].
+    /// Panics if the resulting index exceeds [`Self::MAX`]. Use [`Self::checked_add`] to handle
+    /// overflow.
     #[inline]
     #[must_use = "Use `increment_by` to modify the parameter index in place"]
     pub const fn plus(self, amount: usize) -> Self {
@@ -106,7 +106,8 @@ impl ParameterIndex {
     ///
     /// # Panics
     ///
-    /// Panics if the resulting index is less than [`Self::MIN`] (`1`).
+    /// Panics if the resulting index is less than [`Self::MIN`] (`1`). Use [`Self::checked_sub`] to
+    /// handle underflow.
     #[inline]
     #[must_use = "Use `decrement_by` to modify the parameter index in place"]
     pub const fn minus(self, amount: usize) -> Self {
@@ -120,7 +121,8 @@ impl ParameterIndex {
     ///
     /// # Panics
     ///
-    /// Panics if the resulting index exceeds [`Self::MAX`].
+    /// Panics if the resulting index exceeds [`Self::MAX`]. Use [`Self::checked_add`] to handle
+    /// overflow.
     #[inline]
     pub const fn increment_by(&mut self, amount: usize) {
         *self = self.plus(amount);
@@ -130,7 +132,8 @@ impl ParameterIndex {
     ///
     /// # Panics
     ///
-    /// Panics if the resulting index is less than [`Self::MIN`] (`1`).
+    /// Panics if the resulting index is less than [`Self::MIN`] (`1`). Use [`Self::checked_sub`] to
+    /// handle underflow.
     #[inline]
     pub const fn decrement_by(&mut self, amount: usize) {
         *self = self.minus(amount);

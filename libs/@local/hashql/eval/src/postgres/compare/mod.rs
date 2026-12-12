@@ -49,11 +49,11 @@ impl OperandPlacement {
 /// (<left>) <operator> (<right>)
 /// ```
 fn binary(operator: BinaryOperator, left: Expression, right: Expression) -> Expression {
-    Expression::new(ExpressionKind::Binary(BinaryExpression {
-        op: operator,
-        left: Box::new(left.grouped()),
-        right: Box::new(right.grouped()),
-    }))
+    Expression::new(ExpressionKind::Binary(BinaryExpression::new(
+        operator,
+        Box::new(left.grouped()),
+        Box::new(right.grouped()),
+    )))
 }
 
 /// Coerces `expression` to a runtime [`PostgresType`].

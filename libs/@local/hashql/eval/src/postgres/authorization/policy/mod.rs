@@ -33,14 +33,14 @@ fn convert_is_of_type<A: Allocator + Clone>(
     let parameter = unit.parameters.push(url);
 
     // $url = ANY(eit.versioned_urls)
-    Expression::new(ExpressionKind::Binary(BinaryExpression {
-        op: BinaryOperator::In,
-        left: Box::new(parameter.into_expr()),
-        right: Box::new(Expression::from(ColumnReference {
+    Expression::new(ExpressionKind::Binary(BinaryExpression::new(
+        BinaryOperator::In,
+        Box::new(parameter.into_expr()),
+        Box::new(Expression::from(ColumnReference {
             correlation: Some(table),
             name: Column::EntityEditionCache(table::EntityEditionCache::VersionedUrls).into(),
         })),
-    }))
+    )))
 }
 
 /// Checks whether the entity has any type with the given base URL (any version).
@@ -55,17 +55,21 @@ fn convert_is_of_base_type<A: Allocator + Clone>(
     let base_url_index = unit.parameters.push(base_url);
 
     // $base = ANY(eit.base_urls)
-    Expression::new(ExpressionKind::Binary(BinaryExpression {
-        op: BinaryOperator::In,
-        left: Box::new(base_url_index.into_expr()),
-        right: Box::new(Expression::from(ColumnReference {
+    Expression::new(ExpressionKind::Binary(BinaryExpression::new(
+        BinaryOperator::In,
+        Box::new(base_url_index.into_expr()),
+        Box::new(Expression::from(ColumnReference {
             correlation: Some(unit.projections.entity_edition_cache()),
             name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls).into(),
         })),
-    }))
+    )))
 }
 
 /// Checks whether the entity's original creator is the current actor.
+///
+/// ```sql
+/// ids.created_by_id = $actor
+/// ```
 ///
 /// Returns `FALSE` when no actor is present.
 fn convert_created_by_principal<A: Allocator + Clone>(
@@ -91,8 +95,8 @@ fn convert_created_by_principal<A: Allocator + Clone>(
 /// ids.read_only
 /// ```
 ///
-/// The column is NOT NULL, so the bare boolean reference is a two-valued
-/// predicate and safe under negation.
+/// Because the column is `NOT NULL`, the bare boolean reference is two-valued and safe under
+/// negation.
 fn convert_is_read_only<A: Allocator + Clone>(
     unit: &mut PolicyTranslationUnit<'_, A>,
 ) -> Expression {
@@ -271,8 +275,8 @@ pub(super) struct PolicyTranslation {
 
 /// Lowers [`PolicyComponents`] into a SQL condition.
 ///
-/// Borrows shared projections and parameters so that multiple lowering
-/// passes (policy, protection) accumulate into the same patch.
+/// Borrows shared projections and parameters so multiple lowering passes (policy and protection)
+/// accumulate into the same patch.
 pub(crate) struct PolicyTranslationUnit<'parent, A: Allocator> {
     pub projections: &'parent mut AuxiliaryProjections,
     pub parameters: &'parent mut AuxiliaryParameters<A>,
@@ -310,10 +314,9 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
                     permit_constraints.clear();
                 }
                 (Effect::Forbid, None) => {
-                    // reset the projections to be from what they have been before.
+                    // restore the projection snapshot and deny everything with no further lowering.
                     *self.projections = projections_snapshot;
 
-                    // Blank forbid: deny everything, no further analysis needed.
                     return PolicyTranslation {
                         condition: Expression::from(Constant::Boolean(false)),
                     };
@@ -327,7 +330,7 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
             }
         }
 
-        // Phase 2: lower only surviving constraints to SQL
+        // lower only surviving constraints to SQL.
         let mut permits = Some(permit_constraints)
             .filter(|constraints| !constraints.is_empty())
             .map(|constraints| {
@@ -341,9 +344,8 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
         }
         let permits = permits.map(Expression::any);
 
-        // No permits means deny-all regardless of forbids.
-        // Return early to avoid lowering forbid constraints (which would
-        // push params and register joins that nothing references).
+        // no permits means deny-all regardless of forbids; return early to avoid lowering forbid
+        // constraints and registering unused parameters or joins.
         if !blank_permit && permits.is_none() {
             return PolicyTranslation {
                 condition: Expression::from(Constant::Boolean(false)),

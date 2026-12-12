@@ -1,14 +1,17 @@
 use core::fmt::{self, Write as _};
 
-use crate::store::postgres::query::{Expression, Transpile};
+use crate::store::postgres::query::{
+    CatalogType, Expression, ExpressionType, Operator, OperatorName, ScalarType, Transpile,
+};
 
+/// Binary SQL operator in a [`BinaryExpression`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[expect(
     clippy::doc_paragraphs_missing_punctuation,
     reason = "The documentation is only the transpiled symbols"
 )]
 pub enum BinaryOperator {
-    // --- Comparison ---
+    // comparison
     /// `<lhs> = <rhs>`
     Equal,
     /// `<lhs> != <rhs>`
@@ -26,7 +29,7 @@ pub enum BinaryOperator {
     /// `<lhs> ~ <rhs>`
     RegexMatch,
 
-    // --- Arithmetic ---
+    // arithmetic
     /// `<lhs> + <rhs>`
     Add,
     /// `<lhs> - <rhs>`
@@ -38,13 +41,13 @@ pub enum BinaryOperator {
     /// `<lhs> % <rhs>`
     Modulo,
 
-    // --- Bitwise ---
+    // bitwise
     /// `<lhs> & <rhs>`
     BitwiseAnd,
     /// `<lhs> | <rhs>`
     BitwiseOr,
 
-    // --- JSON ---
+    // json
     /// `<lhs> -> <rhs>`
     JsonAccess,
     /// `<lhs> ->> <rhs>`
@@ -52,7 +55,7 @@ pub enum BinaryOperator {
     /// `<lhs> - <rhs>`
     JsonDelete,
 
-    // --- Domain-specific ---
+    // domain-specific
     /// `<lhs> @> <rhs>::TIMESTAMPTZ`
     TimeIntervalContainsTimestamp,
     /// `<lhs> @> <rhs>`
@@ -64,6 +67,68 @@ pub enum BinaryOperator {
 }
 
 impl BinaryOperator {
+    /// Returns the [`OperatorName`] used to resolve this operator.
+    #[must_use]
+    pub const fn name(self) -> OperatorName {
+        match self {
+            Self::Equal => OperatorName::Equal,
+            Self::NotEqual => OperatorName::NotEqual,
+            Self::Greater => OperatorName::Greater,
+            Self::GreaterOrEqual => OperatorName::GreaterOrEqual,
+            Self::Less => OperatorName::Less,
+            Self::LessOrEqual => OperatorName::LessOrEqual,
+            Self::In => OperatorName::In,
+            Self::RegexMatch => OperatorName::RegexMatch,
+            Self::Add => OperatorName::Add,
+            Self::Subtract | Self::JsonDelete => OperatorName::Subtract,
+            Self::Multiply => OperatorName::Multiply,
+            Self::Divide => OperatorName::Divide,
+            Self::Modulo => OperatorName::Modulo,
+            Self::BitwiseAnd => OperatorName::BitwiseAnd,
+            Self::BitwiseOr => OperatorName::BitwiseOr,
+            Self::JsonAccess => OperatorName::JsonAccess,
+            Self::JsonAccessAsText => OperatorName::JsonAccessAsText,
+            Self::TimeIntervalContainsTimestamp | Self::ArrayContains => OperatorName::Contains,
+            Self::Overlap => OperatorName::Overlap,
+            Self::HammingDistance => OperatorName::HammingDistance,
+        }
+    }
+
+    /// Looks up how Postgres resolves this operator for operands of types `left` and `right`.
+    ///
+    /// Returns `None` when either operand has [`ExpressionType::Unknown`] or Postgres rejects the
+    /// combination.
+    #[must_use]
+    pub fn resolve(
+        self,
+        left: &ExpressionType,
+        right: &ExpressionType,
+    ) -> Option<&'static Operator> {
+        const TIMESTAMPTZ: CatalogType = CatalogType {
+            scalar: ScalarType::TimestampTz,
+            array: false,
+        };
+
+        // outer `None` means `Unknown` (abort lookup); inner `None` means `Untyped` (pass to
+        // `Operator::resolve`).
+        let operand = |r#type: &ExpressionType| {
+            if matches!(r#type, ExpressionType::Untyped) {
+                Some(None)
+            } else {
+                r#type.to_catalog_type().map(Some)
+            }
+        };
+
+        let right = if self == Self::TimeIntervalContainsTimestamp {
+            // `TimeIntervalContainsTimestamp` transpiles with `::TIMESTAMPTZ` on its right operand.
+            Some(TIMESTAMPTZ)
+        } else {
+            operand(right)?
+        };
+
+        Operator::resolve(self.name(), operand(left)?, right)
+    }
+
     fn transpile(self, fmt: &mut fmt::Formatter) -> fmt::Result {
         let string = match self {
             Self::Equal => " = ",
@@ -118,11 +183,28 @@ impl BinaryOperator {
     }
 }
 
+/// Binary operator expression (`<left> <op> <right>`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct BinaryExpression {
     pub op: BinaryOperator,
     pub left: Box<Expression>,
     pub right: Box<Expression>,
+    pub operator: Option<&'static Operator>,
+}
+
+impl BinaryExpression {
+    /// Builds `<left> <op> <right>` and resolves [`Self::operator`].
+    #[must_use]
+    pub fn new(op: BinaryOperator, left: Box<Expression>, right: Box<Expression>) -> Self {
+        let operator = op.resolve(&left.info.r#type, &right.info.r#type);
+
+        Self {
+            op,
+            left,
+            right,
+            operator,
+        }
+    }
 }
 
 impl Transpile for BinaryExpression {

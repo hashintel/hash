@@ -11,8 +11,7 @@ use crate::store::postgres::query::{
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
 
-/// Reports whether casting any value of type `source` to `target` is guaranteed not to raise an
-/// error.
+/// Reports whether casting any `source` value to `target` cannot raise an error.
 fn is_infallible_conversion(source: &ExpressionType, target: &PostgresType) -> bool {
     // every type can cast to `text` (falling back to its output function).
     // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
@@ -119,7 +118,9 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                 let is_array_or_unknown = |operand: &Expression| {
                     matches!(
                         operand.info.r#type,
-                        ExpressionType::Array(_) | ExpressionType::Unknown
+                        ExpressionType::Array(_)
+                            | ExpressionType::Unknown
+                            | ExpressionType::Untyped
                     )
                 };
 
@@ -335,7 +336,9 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                         && elements.iter().all(|element| {
                             !matches!(
                                 element.info.r#type,
-                                ExpressionType::Array(_) | ExpressionType::Unknown
+                                ExpressionType::Array(_)
+                                    | ExpressionType::Unknown
+                                    | ExpressionType::Untyped
                             )
                         }));
                 let casts_infallibly = elements
@@ -459,9 +462,9 @@ impl<'ast> Visitor<'ast> for QueryCardinalityVisitor {
     )]
     fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
         match function.kind() {
-            // aggregates collapse rows per group and set-returning functions expand rows, so
-            // dropping either changes row count. an aggregate called as a window function, such as
-            // `count(*) OVER ()`, keeps the row count and is treated conservatively.
+            // aggregates collapse rows per group and set-returning functions expand rows; dropping
+            // either changes row count. an aggregate called as a window function, such as `count(*)
+            // OVER ()`, keeps the row count and is treated conservatively.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
             // - https://www.postgresql.org/docs/current/xfunc-sql.html#XFUNC-SQL-FUNCTIONS-RETURNING-SET
             FunctionKind::Aggregate | FunctionKind::SetReturning if self.subquery_depth == 0 => {

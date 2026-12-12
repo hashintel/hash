@@ -286,7 +286,7 @@ impl Connective {
         loop {
             // x AND FALSE => FALSE
             // x AND NOT x => FALSE, for a non-null x
-            // collapsing to the annihilator drops every term, so all terms must be removable.
+            // collapsing to the annihilator drops every term; all terms must be removable.
             let has_annihilator = terms
                 .iter()
                 .any(|term| term.as_constant() == Some(&Constant::Boolean(self.annihilator())));
@@ -335,7 +335,7 @@ impl Connective {
 
         // `AND`/`OR` gave a bare `NULL` or parameter its `bool` type; re-attach `::bool` now that
         // the connective is gone.
-        if only.info.r#type != ExpressionType::Unknown {
+        if only.info.r#type != ExpressionType::Untyped {
             only
         } else if only.is_null_constant() {
             Simplifier::simplify_cast(only, PostgresType::Bool)
