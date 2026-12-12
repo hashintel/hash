@@ -484,6 +484,51 @@ fn concatenate_flattening() {
 }
 
 #[test]
+fn concatenate_flattening_grouping() {
+    const TEXT: ExpressionType = ExpressionType::TEXT;
+    const JSONB: ExpressionType = ExpressionType::JsonB;
+    const INT4: ExpressionType = ExpressionType::Int4;
+
+    let operand = |index, r#type| bare_parameter(index, r#type, ExpressionNullability::NonNull);
+    let left_nested = |[first, second, third]: [ExpressionType; 3]| {
+        Expression::concatenate(vec![
+            Expression::concatenate(vec![operand(1, first), operand(2, second)]),
+            operand(3, third),
+        ])
+    };
+    let right_nested = |[first, second, third]: [ExpressionType; 3]| {
+        Expression::concatenate(vec![
+            operand(1, first),
+            Expression::concatenate(vec![operand(2, second), operand(3, third)]),
+        ])
+    };
+
+    // `(x || y) || z` and `x || y || z` are the same parse.
+    assert_simplified_sql(left_nested([JSONB, JSONB, JSONB]), "($1 || $2 || $3)");
+
+    // `{"a": 1} || ({"b": 2} || [])` is an array of two objects, `{"a": 1} || {"b": 2} || []`
+    // an array of one.
+    assert_simplified_sql(right_nested([JSONB, JSONB, JSONB]), "($1 || ($2 || $3))");
+    // the text of the merged object differs from the text of both objects.
+    assert_simplified_sql(right_nested([TEXT, JSONB, JSONB]), "($1 || ($2 || $3))");
+    // Postgres has no `int4 || int4`.
+    assert_simplified_sql(right_nested([INT4, INT4, TEXT]), "($1 || ($2 || $3))");
+    assert_simplified_sql(
+        right_nested([TEXT, ExpressionType::Unknown, TEXT]),
+        "($1 || ($2 || $3))",
+    );
+
+    assert_simplified_sql(right_nested([INT4, TEXT, INT4]), "($1 || $2 || $3)");
+    assert_simplified_sql(
+        Expression::concatenate(vec![
+            untyped_parameter(1),
+            Expression::concatenate(vec![untyped_parameter(2), untyped_parameter(3)]),
+        ]),
+        "($1 || $2 || $3)",
+    );
+}
+
+#[test]
 fn boolean_annihilator_error_barrier() {
     let safe_bool = nullable_bool(1);
     assert_simplified_sql(
@@ -1662,8 +1707,10 @@ fn parenthesize_precedence_and_associativity() {
             .json_extract_as_text("inner"),
         "$1->'outer'->>'inner'",
     );
+    let jsonb =
+        |index| bare_parameter(index, ExpressionType::JsonB, ExpressionNullability::NonNull);
     assert_parenthesized_sql(
-        Expression::concatenate(vec![first.clone(), second.clone()]).json_extract("key"),
+        Expression::concatenate(vec![jsonb(1), jsonb(2)]).json_extract("key"),
         "($1 || $2)->'key'",
     );
     assert_parenthesized_sql(

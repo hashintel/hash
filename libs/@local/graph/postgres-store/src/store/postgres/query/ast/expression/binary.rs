@@ -1,7 +1,7 @@
 use core::fmt::{self, Write as _};
 
 use crate::store::postgres::query::{
-    CatalogType, Expression, ExpressionType, Operator, OperatorName, ScalarType, Transpile,
+    Expression, ExpressionType, Operator, OperatorName, Transpile,
 };
 
 /// Binary SQL operator in a [`BinaryExpression`].
@@ -104,29 +104,14 @@ impl BinaryOperator {
         left: &ExpressionType,
         right: &ExpressionType,
     ) -> Option<&'static Operator> {
-        const TIMESTAMPTZ: CatalogType = CatalogType {
-            scalar: ScalarType::TimestampTz,
-            array: false,
-        };
-
-        // outer `None` means `Unknown` (abort lookup); inner `None` means `Untyped` (pass to
-        // `Operator::resolve`).
-        let operand = |r#type: &ExpressionType| {
-            if matches!(r#type, ExpressionType::Untyped) {
-                Some(None)
-            } else {
-                r#type.to_catalog_type().map(Some)
-            }
-        };
-
         let right = if self == Self::TimeIntervalContainsTimestamp {
             // `TimeIntervalContainsTimestamp` transpiles with `::TIMESTAMPTZ` on its right operand.
-            Some(TIMESTAMPTZ)
+            &ExpressionType::TimestampTz
         } else {
-            operand(right)?
+            right
         };
 
-        Operator::resolve(self.name(), operand(left)?, right)
+        ExpressionType::resolve_operator(self.name(), left, right)
     }
 
     fn transpile(self, fmt: &mut fmt::Formatter) -> fmt::Result {

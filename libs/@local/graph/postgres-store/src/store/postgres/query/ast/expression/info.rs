@@ -1,4 +1,6 @@
-use crate::store::postgres::query::{CatalogType, Nullability, PostgresType, ScalarType};
+use crate::store::postgres::query::{
+    CatalogType, Nullability, Operator, OperatorName, PostgresType, ScalarType,
+};
 
 // branch free version lowers to vectorized SIMD comparisons here
 const fn is_uuid(bytes: &[u8]) -> bool {
@@ -67,6 +69,22 @@ impl TextFormat {
         }
 
         None
+    }
+}
+
+/// Operand type passed to [`Operator::resolve`].
+#[derive(Copy, Clone)]
+enum Operand {
+    Untyped,
+    Typed(CatalogType),
+}
+
+impl Operand {
+    const fn catalog_type(self) -> Option<CatalogType> {
+        match self {
+            Self::Untyped => None,
+            Self::Typed(r#type) => Some(r#type),
+        }
     }
 }
 
@@ -260,6 +278,56 @@ impl ExpressionType {
         };
 
         Some(CatalogType { scalar, array })
+    }
+
+    // `None` means `Unknown` (abort lookup).
+    fn to_operand(&self) -> Option<Operand> {
+        if matches!(self, Self::Untyped) {
+            Some(Operand::Untyped)
+        } else {
+            self.to_catalog_type().map(Operand::Typed)
+        }
+    }
+
+    /// Looks up how Postgres resolves `<left> <name> <right>` for operands of these types.
+    ///
+    /// Returns `None` when either operand is [`Self::Unknown`] or Postgres rejects the combination.
+    #[must_use]
+    pub fn resolve_operator(
+        name: OperatorName,
+        left: &Self,
+        right: &Self,
+    ) -> Option<&'static Operator> {
+        Operator::resolve(
+            name,
+            left.to_operand()?.catalog_type(),
+            right.to_operand()?.catalog_type(),
+        )
+    }
+
+    /// Resolves each `||` in `<first> || <second> || ...` from left to right.
+    ///
+    /// Postgres parses the chain as `(<first> || <second>) || ...`: the result type of each step is
+    /// the left operand of the next. Yields one item per operand after the first. Once a step fails
+    /// to resolve, its item and every later item is `None`.
+    pub fn resolve_concatenation<'types>(
+        operands: impl IntoIterator<Item = &'types Self>,
+    ) -> impl Iterator<Item = Option<&'static Operator>> {
+        let mut operands = operands.into_iter();
+        let mut left = operands.next().and_then(Self::to_operand);
+
+        operands.map(move |right| {
+            let operator = left.zip(right.to_operand()).and_then(|(left, right)| {
+                Operator::resolve(
+                    OperatorName::Concatenate,
+                    left.catalog_type(),
+                    right.catalog_type(),
+                )
+            });
+            left = operator.map(|operator| Operand::Typed(operator.result));
+
+            operator
+        })
     }
 }
 
