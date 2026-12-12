@@ -53,13 +53,22 @@ impl From<ParameterId> for Expression {
     }
 }
 
+/// PostgreSQL type class of a compiled SQL parameter.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum ParameterKind {
+    /// Runtime value encoded as `jsonb`.
     Value,
+    /// UTF-8 string encoded as `text`.
     String,
+    /// Signed 64-bit integer encoded as `int8`.
     Integer,
+    /// Boolean encoded as `bool`.
     Boolean,
+    /// Signed 128-bit integer outside `i64`, encoded as `numeric`.
     Number,
+    /// IEEE 754 double-precision float encoded as `float8`.
+    Float,
+    /// Temporal range encoded as `tstzrange`.
     TimestampInterval,
 }
 
@@ -71,11 +80,13 @@ impl From<ParameterKind> for PostgresType {
             ParameterKind::Integer => Self::Int8,
             ParameterKind::Boolean => Self::Bool,
             ParameterKind::Number => Self::Numeric,
+            ParameterKind::Float => Self::Float8,
             ParameterKind::TimestampInterval => Self::TstzRange,
         }
     }
 }
 
+/// Compiled SQL parameter paired with its [`ParameterKind`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Parameter {
     pub index: ParameterId,
@@ -83,66 +94,13 @@ pub struct Parameter {
 }
 
 impl Parameter {
+    /// Builds `$N::<type>` for this parameter.
     #[must_use]
     pub fn to_expr(self) -> Expression {
         Expression::new(ExpressionKind::Cast(
             Box::new(self.index.into()),
             PostgresType::from(self.kind),
         ))
-    }
-}
-
-/// Interned identity for a SQL parameter.
-///
-/// Parameters are deduplicated by this key so multiple occurrences of the same logical value
-/// (e.g. the same input symbol) share one `$N` placeholder.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum ParameterValue<'heap> {
-    /// A user-provided input binding.
-    Input(Symbol<'heap>),
-    /// An integer constant that does not fit in a `u32`.
-    Int(Int),
-    /// A primitive constant value (string, bool, etc.).
-    Primitive(Primitive<'heap>),
-    /// A symbol used as a JSON object key in SQL expressions.
-    Symbol(Symbol<'heap>),
-    /// A captured-environment field access.
-    Env(Local, FieldIndex),
-    /// Temporal axis range provided by the interpreter at execution time.
-    ///
-    /// The interpreter binds these based on the user's temporal axes configuration:
-    /// pinned axis gets a degenerate `[ts, ts]` range, variable axis gets the query
-    /// interval. Both use `&&` so the `GiST` index is always usable.
-    TemporalAxis(TemporalAxis),
-}
-
-impl ParameterValue<'_> {
-    #[must_use]
-    pub const fn kind(&self) -> ParameterKind {
-        match self {
-            Self::Int(int) if int.is_bool() => ParameterKind::Boolean,
-            Self::Int(_) | Self::Primitive(Primitive::Integer(_)) => ParameterKind::Integer,
-            Self::Primitive(Primitive::Boolean(_)) => ParameterKind::Boolean,
-            Self::Primitive(Primitive::Float(_)) => ParameterKind::Number,
-            Self::Primitive(Primitive::String(_)) | Self::Symbol(_) => ParameterKind::String,
-            Self::Input(_) | Self::Primitive(Primitive::Null) | Self::Env(_, _) => {
-                ParameterKind::Value
-            }
-            Self::TemporalAxis(_) => ParameterKind::TimestampInterval,
-        }
-    }
-}
-
-impl fmt::Display for ParameterValue<'_> {
-    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Input(symbol) => write!(fmt, "Input({symbol})"),
-            Self::Int(int) => write!(fmt, "Int({int})"),
-            Self::Primitive(primitive) => write!(fmt, "Primitive({primitive})"),
-            Self::Symbol(symbol) => write!(fmt, "Symbol({symbol})"),
-            Self::Env(local, field) => write!(fmt, "Env({local}, #{})", field.as_u32()),
-            Self::TemporalAxis(axis) => write!(fmt, "TemporalAxis({axis})"),
-        }
     }
 }
 
@@ -160,6 +118,109 @@ impl fmt::Display for TemporalAxis {
         match self {
             Self::Transaction => fmt.write_str("Transaction"),
             Self::Decision => fmt.write_str("Decision"),
+        }
+    }
+}
+
+pub(crate) enum ClassifiedParameter<'heap> {
+    Input(Symbol<'heap>),
+    JsonNull,
+    Env(Local, FieldIndex),
+    String(Symbol<'heap>),
+    Integer(i64),
+    Boolean(bool),
+    Number(i128),
+    Float(f64),
+    TemporalAxis(TemporalAxis),
+}
+
+impl ClassifiedParameter<'_> {
+    pub(crate) const fn kind(&self) -> ParameterKind {
+        match self {
+            Self::Input(_) | Self::JsonNull | Self::Env(_, _) => ParameterKind::Value,
+            Self::String(_) => ParameterKind::String,
+            Self::Integer(_) => ParameterKind::Integer,
+            Self::Boolean(_) => ParameterKind::Boolean,
+            Self::Number(_) => ParameterKind::Number,
+            Self::Float(_) => ParameterKind::Float,
+            Self::TemporalAxis(_) => ParameterKind::TimestampInterval,
+        }
+    }
+}
+
+/// Interned identity for a SQL parameter.
+///
+/// Parameters are deduplicated by this key so multiple occurrences of the same logical value (such
+/// as the same input symbol) share one `$N` placeholder.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum ParameterValue<'heap> {
+    /// A user-provided input binding.
+    Input(Symbol<'heap>),
+    /// An integer constant that does not fit in a `u32`.
+    Int(Int),
+    /// A primitive constant value (string, bool, etc.).
+    Primitive(Primitive<'heap>),
+    /// A symbol used as a JSON object key in SQL expressions.
+    Symbol(Symbol<'heap>),
+    /// A captured-environment field access.
+    Env(Local, FieldIndex),
+    /// Temporal axis range provided by the interpreter at execution time.
+    ///
+    /// A pinned axis binds a degenerate `[ts, ts]` range, and a variable axis binds the query
+    /// interval. Both use `&&` to keep the `GiST` index usable.
+    TemporalAxis(TemporalAxis),
+}
+
+impl<'heap> ParameterValue<'heap> {
+    pub(crate) fn classify(&self) -> ClassifiedParameter<'heap> {
+        match *self {
+            Self::Input(symbol) => ClassifiedParameter::Input(symbol),
+            Self::Int(int) if let Some(boolean) = int.as_bool() => {
+                ClassifiedParameter::Boolean(boolean)
+            }
+            Self::Int(int) if let Ok(integer) = i64::try_from(int.as_int()) => {
+                ClassifiedParameter::Integer(integer)
+            }
+            Self::Int(int) => ClassifiedParameter::Number(int.as_int()),
+            Self::Primitive(Primitive::Null) => ClassifiedParameter::JsonNull,
+            Self::Primitive(Primitive::Boolean(boolean)) => ClassifiedParameter::Boolean(boolean),
+            Self::Primitive(Primitive::Float(float)) => ClassifiedParameter::Float(float.as_f64()),
+            Self::Primitive(Primitive::Integer(integer)) if let Some(value) = integer.as_i64() => {
+                ClassifiedParameter::Integer(value)
+            }
+            Self::Primitive(Primitive::Integer(integer)) if let Some(value) = integer.as_i128() => {
+                ClassifiedParameter::Number(value)
+            }
+            // MIR `Value::from` converts integer literals wider than `i128` to
+            // `Value::Number(Num::from(integer.as_f64()))`.
+            Self::Primitive(Primitive::Integer(integer)) => {
+                ClassifiedParameter::Float(integer.as_f64())
+            }
+            Self::Primitive(Primitive::String(string)) => {
+                ClassifiedParameter::String(string.as_symbol())
+            }
+            Self::Symbol(symbol) => ClassifiedParameter::String(symbol),
+            Self::Env(local, field) => ClassifiedParameter::Env(local, field),
+            Self::TemporalAxis(axis) => ClassifiedParameter::TemporalAxis(axis),
+        }
+    }
+
+    /// Returns the [`ParameterKind`] for this parameter's SQL cast and binary encoding.
+    #[must_use]
+    pub fn kind(&self) -> ParameterKind {
+        self.classify().kind()
+    }
+}
+
+impl fmt::Display for ParameterValue<'_> {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Input(symbol) => write!(fmt, "Input({symbol})"),
+            Self::Int(int) => write!(fmt, "Int({int})"),
+            Self::Primitive(primitive) => write!(fmt, "Primitive({primitive})"),
+            Self::Symbol(symbol) => write!(fmt, "Symbol({symbol})"),
+            Self::Env(local, field) => write!(fmt, "Env({local}, #{})", field.as_u32()),
+            Self::TemporalAxis(axis) => write!(fmt, "TemporalAxis({axis})"),
         }
     }
 }
@@ -231,6 +292,7 @@ impl<'heap, A: Allocator> Parameters<'heap, A> {
         self.reverse.is_empty()
     }
 
+    /// Iterates over allocated parameters in insertion order.
     pub fn iter(
         &self,
     ) -> impl ExactSizeIterator<Item = &ParameterValue<'heap>> + DoubleEndedIterator {
@@ -297,7 +359,7 @@ impl<A: Allocator> AuxiliaryParameters<A> {
     }
 
     /// Returns the number of auxiliary parameters allocated.
-    #[cfg(test)]
+    #[cfg(test)] // authorization tests assert allocated auxiliary parameter counts.
     pub(crate) fn len(&self) -> usize {
         self.parameters.len()
     }
@@ -324,14 +386,14 @@ mod tests {
     use hashql_core::{
         heap::{Heap, SymbolAllocator as _},
         id::Id as _,
-        value::{Primitive, String},
+        value::{Float, Integer, Primitive, String},
     };
     use hashql_mir::{
         body::{local::Local, place::FieldIndex},
         interpret::value::Int,
     };
 
-    use super::{Parameters, TemporalAxis};
+    use super::{ParameterKind, Parameters, TemporalAxis};
 
     #[test]
     fn input_dedup() {
@@ -400,5 +462,84 @@ mod tests {
 
         assert_eq!(a, b);
         assert_eq!(params.len(), 1);
+    }
+
+    #[test]
+    fn int_kind_width() {
+        let mut parameters = Parameters::new_in(Global);
+
+        assert_eq!(parameters.int(Int::TRUE).kind, ParameterKind::Boolean);
+        assert_eq!(parameters.int(Int::FALSE).kind, ParameterKind::Boolean);
+        assert_eq!(
+            parameters.int(Int::from(i64::MAX)).kind,
+            ParameterKind::Integer
+        );
+        assert_eq!(
+            parameters.int(Int::from(i64::MIN)).kind,
+            ParameterKind::Integer
+        );
+        assert_eq!(
+            parameters.int(Int::from(i128::from(i64::MAX) + 1)).kind,
+            ParameterKind::Number
+        );
+        assert_eq!(
+            parameters.int(Int::from(i128::from(i64::MIN) - 1)).kind,
+            ParameterKind::Number
+        );
+        assert_eq!(
+            parameters.int(Int::from(u64::MAX)).kind,
+            ParameterKind::Number
+        );
+        assert_eq!(
+            parameters.int(Int::from(i128::MAX)).kind,
+            ParameterKind::Number
+        );
+        assert_eq!(
+            parameters.int(Int::from(i128::MIN)).kind,
+            ParameterKind::Number
+        );
+    }
+
+    #[test]
+    fn primitive_kind() {
+        let heap = Heap::new();
+        let mut parameters = Parameters::new_in(Global);
+
+        assert_eq!(
+            parameters
+                .primitive(Primitive::Float(Float::new_unchecked(
+                    heap.alloc_symbol("3.14")
+                )))
+                .kind,
+            ParameterKind::Float
+        );
+        assert_eq!(
+            parameters
+                .primitive(Primitive::Integer(Integer::new_unchecked(
+                    heap.alloc_symbol("42")
+                )))
+                .kind,
+            ParameterKind::Integer
+        );
+        assert_eq!(
+            parameters
+                .primitive(Primitive::Integer(Integer::new_unchecked(
+                    heap.alloc_symbol("18446744073709551615")
+                )))
+                .kind,
+            ParameterKind::Number
+        );
+        assert_eq!(
+            parameters
+                .primitive(Primitive::Integer(Integer::new_unchecked(
+                    heap.alloc_symbol("999999999999999999999999999999999999999999")
+                )))
+                .kind,
+            ParameterKind::Float
+        );
+        assert_eq!(
+            parameters.primitive(Primitive::Null).kind,
+            ParameterKind::Value
+        );
     }
 }
