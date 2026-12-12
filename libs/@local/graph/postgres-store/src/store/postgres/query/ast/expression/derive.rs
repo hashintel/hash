@@ -100,7 +100,7 @@ fn binary(BinaryExpression { op, left, right }: &BinaryExpression) -> Expression
         | BinaryOperator::Divide
         | BinaryOperator::Modulo => {
             let r#type = if left.info.r#type.is_numeric() {
-                left.info.r#type.common(&right.info.r#type)
+                left.info.r#type.join(&right.info.r#type)
             } else {
                 ExpressionType::Unknown
             };
@@ -112,7 +112,7 @@ fn binary(BinaryExpression { op, left, right }: &BinaryExpression) -> Expression
                 left.info.r#type,
                 ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Bit
             ) {
-                left.info.r#type.common(&right.info.r#type)
+                left.info.r#type.join(&right.info.r#type)
             } else {
                 ExpressionType::Unknown
             };
@@ -144,7 +144,7 @@ fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Expression
             let nullability = exprs
                 .iter()
                 .map(|expression| expression.info.nullability)
-                .reduce(ExpressionNullability::either)
+                .reduce(ExpressionNullability::join)
                 .unwrap_or(ExpressionNullability::NonNull);
 
             ExpressionInfo::new(ExpressionType::Bool, nullability)
@@ -163,7 +163,7 @@ fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Expression
                         ExpressionType::Unknown
                     }
                 })
-                .reduce(|left, right| left.common(&right))
+                .reduce(|left, right| left.join(&right))
                 .unwrap_or(ExpressionType::Unknown);
 
             let is_array = |expression: &Expression| {
@@ -204,19 +204,23 @@ fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Expression
     }
 }
 
-/// Resolves the common [`ExpressionType`] across `CASE` branches or `COALESCE` arguments.
-fn result_type<'expression>(
+/// Resolves the type of the results of a `CASE` or of the arguments of a `COALESCE`.
+///
+/// A result that [is SQL unknown](Expression::is_sql_unknown) takes the type of the others, and results that are all unknown resolve to `text`. The others resolve to their [join](ExpressionType::join).
+pub(crate) fn result_type<'expression>(
     results: impl IntoIterator<Item = &'expression Expression>,
 ) -> ExpressionType {
+    let mut results = results.into_iter().peekable();
+
+    if results.peek().is_none() {
+        return ExpressionType::Unknown;
+    }
+
     results
-        .into_iter()
-        .filter(|result| {
-            // Untyped `NULL` literals adopt the type of the sibling branches.
-            !matches!(result.as_constant(), Some(Constant::Null))
-        })
+        .filter(|result| !result.is_sql_unknown())
         .map(|result| result.info.r#type.clone())
-        .reduce(|left, right| left.common(&right))
-        .unwrap_or(ExpressionType::Unknown)
+        .reduce(|left, right| left.join(&right))
+        .unwrap_or(ExpressionType::TEXT)
 }
 
 fn case_when(
@@ -236,7 +240,7 @@ fn case_when(
             // without `ELSE` the expression is `NULL` when no condition holds.
             else_result.is_none().then_some(ExpressionNullability::Null),
         )
-        .reduce(ExpressionNullability::either)
+        .reduce(ExpressionNullability::join)
         .unwrap_or(ExpressionNullability::Null);
 
     ExpressionInfo::new(r#type, nullability)
@@ -653,14 +657,18 @@ mod tests {
             .r#type
         };
 
-        assert_eq!(
-            add(ExpressionType::Int8, ExpressionType::Int8),
-            ExpressionType::Int8
-        );
-        assert_eq!(
-            add(ExpressionType::Int4, ExpressionType::Int8),
-            ExpressionType::Unknown
-        );
+        let ascending = [
+            ExpressionType::Int4,
+            ExpressionType::Int8,
+            ExpressionType::Numeric,
+            ExpressionType::Float8,
+        ];
+        for (index, lesser) in ascending.iter().enumerate() {
+            for greater in &ascending[index..] {
+                assert_eq!(add(lesser.clone(), greater.clone()), *greater);
+                assert_eq!(add(greater.clone(), lesser.clone()), *greater);
+            }
+        }
         assert_eq!(
             add(ExpressionType::TimestampTz, ExpressionType::TimestampTz),
             ExpressionType::Unknown
@@ -741,7 +749,7 @@ mod tests {
         );
         assert_info(
             &Expression::case_when([(condition(), null())], None),
-            ExpressionType::Unknown,
+            ExpressionType::TEXT,
             ExpressionNullability::Null,
         );
     }
@@ -767,7 +775,7 @@ mod tests {
         );
         assert_info(
             &null().coalesce(null()),
-            ExpressionType::Unknown,
+            ExpressionType::TEXT,
             ExpressionNullability::Null,
         );
         assert_eq!(
@@ -775,7 +783,7 @@ mod tests {
                 .coalesce(ParameterIndex::MIN.into_expr())
                 .info
                 .r#type,
-            ExpressionType::Unknown
+            ExpressionType::Bool
         );
     }
 
@@ -854,7 +862,7 @@ mod tests {
 
         assert_info(
             &typed_null().coalesce(non_null(ExpressionType::Int4)),
-            ExpressionType::Unknown,
+            ExpressionType::Numeric,
             ExpressionNullability::NonNull,
         );
         assert_eq!(
@@ -864,10 +872,24 @@ mod tests {
             )
             .info
             .r#type,
-            ExpressionType::Unknown
+            ExpressionType::Numeric
         );
+        // an untyped parameter takes the type of the other argument.
         assert_eq!(
             operand(ExpressionType::Unknown, ExpressionNullability::Null)
+                .coalesce(non_null(ExpressionType::Int4))
+                .info
+                .r#type,
+            ExpressionType::Int4
+        );
+        // an expression of an unknown type that is neither a literal nor a parameter does not.
+        let untyped_sum = Expression::new(ExpressionKind::Binary(BinaryExpression {
+            op: BinaryOperator::Add,
+            left: Box::new(non_null(ExpressionType::TimestampTz)),
+            right: Box::new(non_null(ExpressionType::TimestampTz)),
+        }));
+        assert_eq!(
+            untyped_sum
                 .coalesce(non_null(ExpressionType::Int4))
                 .info
                 .r#type,

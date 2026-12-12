@@ -4,6 +4,21 @@ use hash_graph_store::filter::PathToken;
 
 use crate::store::postgres::query::{Expression, OrderByClause, PostgresType, Transpile};
 
+/// How far the result of a function depends on more than its arguments.
+///
+/// These are the volatility categories of Postgres.
+///
+/// See <https://www.postgresql.org/docs/current/xfunc-volatility.html>.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Volatility {
+    /// The same arguments give the same result forever.
+    Immutable,
+    /// The same arguments give the same result for all rows within one statement.
+    Stable,
+    /// The same arguments can give another result at every call.
+    Volatile,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Function {
     Min(Box<Expression>),
@@ -189,6 +204,77 @@ pub enum Function {
         count: usize,
     },
     Now,
+}
+
+impl Function {
+    /// Returns the volatility category of the function.
+    ///
+    /// The category of each function is the one `pg_proc.provolatile` records for it.
+    #[must_use]
+    #[expect(
+        clippy::match_same_arms,
+        reason = "the arms with a comment state the grounds of their own answer"
+    )]
+    pub const fn volatility(&self) -> Volatility {
+        match self {
+            Self::Min(_)
+            | Self::Max(_)
+            | Self::JsonExtractText(_)
+            | Self::JsonExtractAsText(..)
+            | Self::JsonExtract(..)
+            | Self::JsonExtractPath(_)
+            | Self::JsonSet { .. }
+            | Self::JsonContains(..)
+            | Self::JsonTypeof(_)
+            | Self::JsonPathQueryFirst(..)
+            | Self::JsonPathQueryArray(..)
+            | Self::Lower(_)
+            | Self::Upper(_)
+            | Self::LowerInc(_)
+            | Self::UpperInc(_)
+            | Self::LowerInf(_)
+            | Self::UpperInf(_)
+            | Self::BinaryQuantize(_)
+            | Self::Unnest(_)
+            | Self::ArrayPositions(..)
+            | Self::RowNumber
+            | Self::ArrayAgg { .. }
+            | Self::JsonObjectAgg { .. }
+            | Self::JsonArrayElements(_)
+            | Self::JsonArrayElementsText(_)
+            | Self::Count(_)
+            | Self::Ln(_)
+            | Self::Floor(_)
+            | Self::Trunc(_)
+            | Self::Md5(_)
+            | Self::Btrim(_)
+            | Self::CharLength(_)
+            | Self::Substring { .. }
+            | Self::StringToArray(..)
+            | Self::RegexpReplace { .. }
+            | Self::JsonEach(_)
+            | Self::L2Normalize(_)
+            | Self::Subvector { .. } => Volatility::Immutable,
+
+            // `ARRAY[...]` and `COALESCE` are syntax and call no function.
+            Self::ArrayLiteral { .. } | Self::Coalesce(..) => Volatility::Immutable,
+
+            Self::JsonAgg(_)
+            | Self::JsonBuildArray(_)
+            | Self::JsonBuildObject(_)
+            | Self::ToJson(_)
+            | Self::PgInputIsValid(..)
+            | Self::ConcatWs { .. }
+            | Self::Now => Volatility::Stable,
+
+            // `extract` is `STABLE` for a `timestamptz`.
+            Self::ExtractEpochMs(_) => Volatility::Stable,
+
+            // `json_scalar` is syntax without a `pg_proc` entry. Postgres accepts it as an index
+            // condition, which rules out `VOLATILE`.
+            Self::JsonScalar(_) => Volatility::Stable,
+        }
+    }
 }
 
 impl Transpile for Function {

@@ -29,6 +29,7 @@ mod nullability;
 pub mod postgres_type;
 mod property_type;
 pub(crate) mod rows;
+pub mod simplify;
 pub mod table;
 
 pub use self::{
@@ -44,11 +45,13 @@ pub use self::{
         SelectQuantifier, SelectStatement, SetOperator, SetQuantifier, SimpleSelect, SortBy,
         SortDirection, Statement, TableName, TableReference, TableSample, TextFormat, TextLiteral,
         UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, Visitor, VisitorMut,
-        WindowDefinition, WithClause, ZeroParameterIndexError, bulk_insert, fold, visit,
+        Volatility, WindowDefinition, WithClause, ZeroParameterIndexError, bulk_insert, fold,
+        visit,
     },
     compile::{Distinctness, SelectCompiler, SelectCompilerError, StatementShape},
     nullability::Nullability,
     postgres_type::PostgresType,
+    simplify::{Parenthesizer, Simplifier},
     table::{
         Alias, Column, DatabaseColumn, ForeignKeyReference, JsonField, ReferenceTable, Relation,
         Table,
