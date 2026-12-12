@@ -11,23 +11,21 @@ use crate::store::postgres::query::{
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
 
-/// Reports whether casting `operand` to `target` is guaranteed not to raise an error.
-fn is_infallible_cast(operand: &Expression, target: &PostgresType) -> bool {
-    // `NULL` casts always yield `NULL`.
-    // - ISO/IEC 9075:1992, 6.10 <cast specification>, General Rule 2 a
-    let is_null = operand.is_null_constant();
+/// Reports whether casting any value of type `source` to `target` is guaranteed not to raise an
+/// error.
+fn is_infallible_conversion(source: &ExpressionType, target: &PostgresType) -> bool {
     // every type can cast to `text` (falling back to its output function).
     // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
     let is_text_target = *target == PostgresType::Text;
     // casting to the operand's own type is a no-op.
     // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
-    let is_own_type = operand.info.r#type.to_postgres_type().as_ref() == Some(target);
+    let is_own_type = source.to_postgres_type().as_ref() == Some(target);
     // integers fit every wider numeric type, `float8` fits `numeric` (which holds `NaN` and both
     // infinities), and `bool` <-> `int4` converts every value.
     // - https://www.postgresql.org/docs/current/datatype-numeric.html
     // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/int.c
     let is_total_conversion = matches!(
-        (&operand.info.r#type, target),
+        (source, target),
         (
             ExpressionType::Int4,
             PostgresType::Int8 | PostgresType::Float8 | PostgresType::Numeric | PostgresType::Bool
@@ -37,9 +35,25 @@ fn is_infallible_cast(operand: &Expression, target: &PostgresType) -> bool {
         ) | (ExpressionType::Float8, PostgresType::Numeric)
             | (ExpressionType::Bool, PostgresType::Int4)
     );
+    // array casts convert element by element, keeping dimensions and `NULL` elements.
+    // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/parser/parse_coerce.c
+    let is_elementwise = matches!(
+        (source, target),
+        (ExpressionType::Array(source), PostgresType::Array(target))
+            if is_infallible_conversion(source, target)
+    );
 
     // any of those always succeeds.
-    is_null || is_text_target || is_own_type || is_total_conversion
+    is_text_target || is_own_type || is_total_conversion || is_elementwise
+}
+
+/// Reports whether casting `operand` to `target` is guaranteed not to raise an error.
+fn is_infallible_cast(operand: &Expression, target: &PostgresType) -> bool {
+    // `NULL` casts always yield `NULL`.
+    // - ISO/IEC 9075:1992, 6.10 <cast specification>, General Rule 2 a
+    let is_null = operand.is_null_constant();
+
+    is_null || is_infallible_conversion(&operand.info.r#type, target)
 }
 
 /// Visitor that stops at the first node whose evaluation can raise an error.

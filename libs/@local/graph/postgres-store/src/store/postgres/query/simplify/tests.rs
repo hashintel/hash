@@ -667,6 +667,15 @@ fn error_free_casts_and_operators() {
         (PostgresType::Float8, PostgresType::Numeric),
         (PostgresType::Bool, PostgresType::Int4),
         (PostgresType::Int4, PostgresType::Bool),
+        // array casts convert element by element.
+        (
+            PostgresType::Array(Box::new(PostgresType::Int4)),
+            PostgresType::Array(Box::new(PostgresType::Int8)),
+        ),
+        (
+            PostgresType::Array(Box::new(PostgresType::JsonB)),
+            PostgresType::Array(Box::new(PostgresType::Text)),
+        ),
     ] {
         let cast =
             typed_parameter(1, source.clone(), ExpressionNullability::NonNull).cast(target.clone());
@@ -680,6 +689,14 @@ fn error_free_casts_and_operators() {
         (PostgresType::Numeric, PostgresType::Int8),
         (PostgresType::Numeric, PostgresType::Float8),
         (PostgresType::JsonB, PostgresType::Int4),
+        (
+            PostgresType::Array(Box::new(PostgresType::Int8)),
+            PostgresType::Array(Box::new(PostgresType::Int4)),
+        ),
+        (
+            PostgresType::Array(Box::new(PostgresType::Text)),
+            PostgresType::Array(Box::new(PostgresType::Int4)),
+        ),
     ] {
         let cast =
             typed_parameter(1, source.clone(), ExpressionNullability::NonNull).cast(target.clone());
