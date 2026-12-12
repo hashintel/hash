@@ -902,6 +902,31 @@ mod tests {
     }
 
     #[test]
+    fn result_type_array() {
+        let array = |element| ExpressionType::Array(Box::new(element));
+        let common = |left, right| {
+            non_null(array(left))
+                .coalesce(non_null(array(right)))
+                .info
+                .r#type
+        };
+
+        assert_eq!(
+            common(ExpressionType::Int4, ExpressionType::Int8),
+            array(ExpressionType::Int8)
+        );
+        assert_eq!(
+            common(ExpressionType::Float8, ExpressionType::Numeric),
+            array(ExpressionType::Float8)
+        );
+        // Postgres has no common type for `text[]` and `int4[]`.
+        assert_eq!(
+            common(ExpressionType::TEXT, ExpressionType::Int4),
+            ExpressionType::Unknown
+        );
+    }
+
+    #[test]
     fn concatenate_type() {
         let concatenate = |left, right| non_null(left).concatenate(non_null(right));
         let text_array = ExpressionType::Array(Box::new(ExpressionType::TEXT));

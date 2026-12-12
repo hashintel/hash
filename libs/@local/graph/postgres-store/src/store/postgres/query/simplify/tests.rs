@@ -1812,6 +1812,24 @@ fn case_when_collapsed_type_promotion() {
         Expression::case_when(
             [(
                 Constant::Boolean(true).into(),
+                typed_parameter(
+                    1,
+                    PostgresType::Array(Box::new(PostgresType::Int4)),
+                    ExpressionNullability::NonNull,
+                ),
+            )],
+            Some(typed_parameter(
+                2,
+                PostgresType::Array(Box::new(PostgresType::Int8)),
+                ExpressionNullability::NonNull,
+            )),
+        ),
+        "(($1::int4[])::int8[])",
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [(
+                Constant::Boolean(true).into(),
                 Constant::I128(i128::from(i64::MAX)).into(),
             )],
             Some(Expression::from(Constant::U32(2)).cast(PostgresType::Numeric)),

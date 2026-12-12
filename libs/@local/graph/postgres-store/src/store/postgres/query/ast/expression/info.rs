@@ -178,8 +178,8 @@ impl ExpressionType {
     ///
     /// Matches the common type Postgres chooses for `CASE` branches or arithmetic operands. Types
     /// form a join-semilattice with [`Self::Unknown`] at the top: formatted text sits below
-    /// unformatted text, and numeric types ascend `int4 < int8 < numeric < float8`. Any other pair
-    /// of distinct types joins to [`Self::Unknown`].
+    /// unformatted text, numeric types ascend `int4 < int8 < numeric < float8`, and arrays join by
+    /// their element types. Any other pair of distinct types joins to [`Self::Unknown`].
     #[inline]
     #[must_use]
     pub fn join(&self, other: &Self) -> Self {
@@ -201,6 +201,17 @@ impl ExpressionType {
                 Self::Numeric
             }
             (Self::Int8, numeric) | (numeric, Self::Int8) if numeric.is_numeric() => Self::Int8,
+            // arrays convert element by element, sharing a common type when their elements do.
+            // - https://www.postgresql.org/docs/current/typeconv-union-case.html
+            (Self::Array(element), Self::Array(other)) => {
+                let element = element.join(other);
+
+                if element == Self::Unknown {
+                    Self::Unknown
+                } else {
+                    Self::array(element)
+                }
+            }
             _ => Self::Unknown,
         }
     }
