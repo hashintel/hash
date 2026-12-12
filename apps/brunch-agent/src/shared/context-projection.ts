@@ -107,6 +107,10 @@ export const netBlockText = (
     "</net_after_changes>",
   ].join("\n");
 
+// Built outside the projection so the closure keeps only the read-back alive.
+const summaryTextOf = (readBack: NetStructure) => (): string =>
+  netBlockText(readBack, { reader: "summariser" });
+
 /**
  * Where a change's read-back reaches the model: in one block at the end of
  * every request, replaced each time, or on the change's own result.
@@ -275,8 +279,7 @@ export const createBrunchContextProjection =
         inBlock && readBack !== undefined
           ? {
               text: netBlockText(readBack),
-              summaryText: () =>
-                netBlockText(readBack, { reader: "summariser" }),
+              summaryText: summaryTextOf(readBack),
               model: `${model.provider}/${model.id}`,
             }
           : undefined,
