@@ -101,6 +101,9 @@ const steps: Step[] = [];
 /** Projector invocations, counted when each summary request arrives. */
 const projectorCalls: (readonly ContextProjectionEntry[])[] = [];
 const projectorCallsAtSummary: number[] = [];
+/** The block agent's projected views, and the latest when each summary request arrived. */
+const blockViews: (string | undefined)[] = [];
+const blockViewsAtSummary: (string | undefined)[] = [];
 
 faux.setResponses(
   Array.from({ length: 80 }, () => (context: TranscriptContext) => {
@@ -110,6 +113,7 @@ faux.setResponses(
     requests.push({ context: structuredClone(context), summary });
     if (summary) {
       projectorCallsAtSummary.push(projectorCalls.length);
+      blockViewsAtSummary.push(blockViews.at(-1));
       return fauxAssistantMessage("Summary: an earlier guide read.");
     }
     const step = steps.shift();
@@ -380,11 +384,13 @@ function BlockProjectionContractAgent({ id }: AgentProps) {
   useContextProjection(
     createBrunchContextProjection({
       chatModel: () => resolveModel(blockModelSpecifier),
-      observe: (_entries, net) =>
+      observe: (_entries, net) => {
+        blockViews.push(net.block?.text);
         blockNetViews.observe(
           { agentName: BlockProjectionContractAgent.agentName, instanceId: id },
           net,
-        ),
+        );
+      },
     }),
   );
   useProjectionContractTools();
@@ -951,21 +957,23 @@ describe("model-only context projection", () => {
     expect(JSON.stringify(recorded?.output)).toContain("queue-readback-1");
   });
 
-  test("on an OpenAI Responses model that accepts system messages mid-conversation, each agent request ends with the latest change's read-back and no summary request carries it", async () => {
+  test("on an OpenAI Responses model that accepts system messages mid-conversation, each agent request ends with the latest change's read-back and a summary request with the one the agent's latest request carried", async () => {
     const { client, speak } = conversation(BlockProjectionContractAgent);
     placesAdded = 0;
     const firstRequest = requests.length;
+    const firstSummary = blockViewsAtSummary.length;
     steps.push(
       () => call("add-1", "addPlace", {}),
       () => call("add-2", "addPlace", {}),
       reply("Added."),
+      reply("Noted."),
+      reply("Again."),
     );
     await speak("Add two places.");
-    steps.push(
-      () => call("read-1", "getLatestNetDefinition", {}),
-      reply("Read."),
-    );
-    await speak("Read the net.");
+    // The reply to a long message overflows the window, inside its turn: the
+    // turn-prefix slice, projected last, holds no change.
+    await speak(`Note this. ${"Long. ".repeat(1_000)}`);
+    await speak("Again.");
 
     const netSections = (messages: Message[]) =>
       messages.flatMap((message, index) =>
@@ -973,24 +981,30 @@ describe("model-only context projection", () => {
           ? [{ index, net: message.sections.net }]
           : [],
       );
+    const blocks = (messages: Message[]) =>
+      netSections(messages).map(({ index, net }) => ({
+        last: index === messages.length - 1,
+        net,
+      }));
     const turnRequests = requests.slice(firstRequest);
     const agentRequests = turnRequests.filter(({ summary }) => !summary);
     const summaryRequests = turnRequests.filter(({ summary }) => summary);
+    expect(turnRequests.map(({ summary }) => summary).slice(0, 4)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
     expect(agentRequests).toHaveLength(5);
     expect(summaryRequests.length).toBeGreaterThan(0);
     const readBack = (place: number) =>
       netBlockText({
         places: [`queue-readback-${place}`],
       } as unknown as NetStructure);
-    // Before any change, after each change, at the next turn's start, and
-    // after a net read, which shows the net itself.
+    // Before any change, after each change, at the next turn's start, then
+    // after the compaction, whose summary holds the net.
     expect(
-      agentRequests.map(({ context }) =>
-        netSections(context.messages).map(({ index, net }) => ({
-          last: index === context.messages.length - 1,
-          net,
-        })),
-      ),
+      agentRequests.map(({ context }) => blocks(context.messages)),
     ).toEqual([
       [],
       [{ last: true, net: readBack(1) }],
@@ -998,16 +1012,26 @@ describe("model-only context projection", () => {
       [{ last: true, net: readBack(2) }],
       [],
     ]);
+    // Each summary request ends with the read-back the agent's latest request
+    // carried, though the slice projected last showed none.
+    expect(blockViewsAtSummary.slice(firstSummary)).not.toContain(readBack(2));
+    for (const { context } of summaryRequests) {
+      expect(blocks(context.messages)).toEqual([
+        { last: true, net: readBack(2) },
+      ]);
+      expect(context.messages[0]).toMatchObject({ role: "system" });
+      expect(JSON.stringify(context.messages[0])).toContain(
+        "context summarization assistant",
+      );
+      expect(JSON.stringify(context.messages.at(-2))).toContain(
+        "<conversation>",
+      );
+    }
     // Every change result is bare in every request.
     const changeTexts = agentRequests.flatMap(({ context }) =>
       ["add-1", "add-2"].flatMap((id) => resultText(context, id) ?? []),
     );
-    expect(changeTexts).toHaveLength(7);
     expect(new Set(changeTexts)).toEqual(new Set([JSON.stringify("added")]));
-    for (const { context } of summaryRequests) {
-      expect(netSections(context.messages)).toEqual([]);
-      expect(JSON.stringify(context.messages)).not.toContain("queue-readback");
-    }
     // One block at most per request shows none was kept; nor does history.
     expect(JSON.stringify(await client.history())).not.toContain(
       "<net_after_changes>",

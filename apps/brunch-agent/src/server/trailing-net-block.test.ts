@@ -17,7 +17,7 @@ import type { FlueObservation } from "@flue/runtime";
 const faux = fauxProvider({ provider: "faux", models: [{ id: "faux-1" }] });
 const seen: Message[][] = [];
 faux.setResponses(
-  Array.from({ length: 20 }, () => (context: { messages: Message[] }) => {
+  Array.from({ length: 40 }, () => (context: { messages: Message[] }) => {
     seen.push(context.messages);
     return fauxAssistantMessage("ok");
   }),
@@ -30,13 +30,16 @@ const flagged = {
   compat: { supportsMidConvoSystemMessages: true },
 } as Model<Api>;
 
+/** Views a test moved on after a request, by instance ID, as compaction's slice projections move the tracker's. */
+const movedViews = new Map<string, string>();
 const block = createTrailingNetBlock({
   agentNames: new Set(["mounted"]),
   blockFor: ({ agentName, instanceId }) =>
     instanceId === "no-view"
       ? undefined
       : {
-          text: `<net of ${agentName}/${instanceId}>`,
+          text:
+            movedViews.get(instanceId) ?? `<net of ${agentName}/${instanceId}>`,
           model: "openai/gpt-6.1-sol",
         },
 });
@@ -139,18 +142,72 @@ test("an agent's own request on a flagged model ends with one net block", async 
   expect(roles(await request())).toEqual(["system", "user", "system(net)"]);
 });
 
-test("no block without a view, for compaction, in a task, or for another agent", async () => {
+test("no block without a view, in a task, or for another agent", async () => {
+  await request();
   for (const options of [
     { instanceId: "no-view", model: unflagged },
-    { purpose: "compaction" },
-    { purpose: "compaction_prefix" },
     { inTask: "child" as const },
     { inTask: "direct" as const },
+    { inTask: "child" as const, purpose: "compaction" },
+    { inTask: "direct" as const, purpose: "compaction_prefix" },
     { agentName: "unmounted" },
   ]) {
     // eslint-disable-next-line no-await-in-loop -- Each request reads the context the faux provider saw last.
     expect(roles(await request(options))).toEqual(["system", "user"]);
   }
+});
+
+test("a summary request ends with the block the agent's latest request carried, not the view since", async () => {
+  const instanceId = "summarised";
+  await request({ instanceId });
+  movedViews.set(instanceId, "<net of a summarised slice>");
+  for (const purpose of ["compaction", "compaction_prefix"]) {
+    // eslint-disable-next-line no-await-in-loop -- Each request reads the context the faux provider saw last.
+    const messages = await request({ instanceId, purpose });
+    expect(roles(messages)).toEqual(["system", "user", "system(net)"]);
+    expect(messages.at(-1)).toMatchObject({
+      sections: { net: "<net of mounted/summarised>" },
+    });
+  }
+  // The next agent step carries the moved view, and so does a summary after it.
+  await request({ instanceId });
+  expect(
+    (await request({ instanceId, purpose: "compaction" })).at(-1),
+  ).toMatchObject({ sections: { net: "<net of a summarised slice>" } });
+});
+
+test("a summary request carries no block when the agent's latest request carried none", async () => {
+  await request({ instanceId: "no-view" });
+  expect(
+    roles(await request({ instanceId: "no-view", purpose: "compaction" })),
+  ).toEqual(["system", "user"]);
+});
+
+test("a summary request with no agent step before it in its conversation carries no block", async () => {
+  expect(
+    roles(await request({ instanceId: "unstepped", purpose: "compaction" })),
+  ).toEqual(["system", "user"]);
+});
+
+test("a summary request to a model that does not take the block goes out without it", async () => {
+  await request({ instanceId: "unflagged-summary" });
+  expect(
+    roles(
+      await request({
+        instanceId: "unflagged-summary",
+        purpose: "compaction",
+        model: unflagged,
+      }),
+    ),
+  ).toEqual(["system", "user"]);
+});
+
+test("a summary request carries its own conversation's block", async () => {
+  await request({ instanceId: "first" });
+  await request({ instanceId: "second" });
+  expect(
+    (await request({ instanceId: "first", purpose: "compaction" })).at(-1),
+  ).toMatchObject({ sections: { net: "<net of mounted/first>" } });
 });
 
 test("a request outside any Flue operation gets no block", async () => {
