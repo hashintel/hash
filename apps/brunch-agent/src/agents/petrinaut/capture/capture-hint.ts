@@ -55,6 +55,9 @@ export const selectCaptureHintMode = ({
 /** How long the hint may take before the turn goes on without it. */
 const captureHintTimeoutMs = 2000;
 
+/** Time kept back from Jev before the hint's deadline, to render the hint. */
+const jevMarginMs = 100;
+
 /** Milliseconds each step of building one hint took. */
 export interface CaptureHintTimings {
   /** Splitting and marking the message; the first message also loads the tagger. */
@@ -98,23 +101,38 @@ const jevAttributes = (
 
 const roundMs = (ms: number): number => Math.round(ms * 100) / 100;
 
+const abortRejection = (signal: AbortSignal): Promise<never> =>
+  new Promise((_resolve, reject) => {
+    const rejectWithReason = () =>
+      reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new Error("The capture hint was aborted."),
+      );
+    if (signal.aborted) rejectWithReason();
+    else signal.addEventListener("abort", rejectWithReason, { once: true });
+  });
+
 /**
  * The hint for the person's words: the message split into numbered clauses,
  * each with its marks and the known things it names, then what the net
  * holds and what it may not carry yet. With `askJev`, Jev's pointers are
  * added; when Jev gives none, for any reason, the hint is the
- * parse-only one and its attributes say why. Words with no letter or digit
- * in them get no hint.
+ * parse-only one and its attributes say why. Jev is cut off `jevMarginMs`
+ * before `endsAt` (a `performance.now()` time), so the parsed hint is still
+ * ready by then. Words with no letter or digit in them get no hint.
  */
 export const buildCaptureHint = async ({
   userText,
   readHistory,
   signal,
+  endsAt,
   askJev,
 }: {
   readonly userText: string;
   readonly readHistory: () => Promise<FlueConversationSnapshot>;
   readonly signal: AbortSignal;
+  readonly endsAt?: number;
   readonly askJev?: AskJev;
 }): Promise<CaptureHint | undefined> => {
   if (!/[\p{L}\p{N}]/u.test(userText)) return undefined;
@@ -137,24 +155,36 @@ export const buildCaptureHint = async ({
   let attributes: Record<string, string> | undefined;
   if (askJev) {
     const asked = performance.now();
+    const jevSignal =
+      endsAt === undefined
+        ? signal
+        : AbortSignal.any([
+            signal,
+            AbortSignal.timeout(
+              Math.max(0, Math.floor(endsAt - asked - jevMarginMs)),
+            ),
+          ]);
     try {
-      const result = await readJevPointers({
-        ask: askJev,
-        input: {
-          userText,
-          spans: hintSpans,
-          precedingTurn: readPrecedingTurn(history),
-          entities: known.filter(({ source }) => source === "ledger"),
-          openClaims,
-        },
-        signal,
-      });
+      const result = await Promise.race([
+        readJevPointers({
+          ask: askJev,
+          input: {
+            userText,
+            spans: hintSpans,
+            precedingTurn: readPrecedingTurn(history),
+            entities: known.filter(({ source }) => source === "ledger"),
+            openClaims,
+          },
+          signal: jevSignal,
+        }),
+        abortRejection(jevSignal),
+      ]);
       body = `${renderHint(hintSpans, result.pointers)}\n${netBlock}`;
       attributes = jevAttributes({ result });
     } catch (error) {
       signal.throwIfAborted();
       attributes = jevAttributes({
-        reason: jevFailureReason(error),
+        reason: jevSignal.aborted ? "timeout" : jevFailureReason(error),
         ms: Math.round(performance.now() - asked),
       });
     }
@@ -174,22 +204,16 @@ export const buildCaptureHint = async ({
   };
 };
 
-const abortRejection = (signal: AbortSignal): Promise<never> =>
-  new Promise((_resolve, reject) => {
-    const rejectWithReason = () =>
-      reject(
-        signal.reason instanceof Error
-          ? signal.reason
-          : new Error("The capture hint was aborted."),
-      );
-    if (signal.aborted) rejectWithReason();
-    else signal.addEventListener("abort", rejectWithReason, { once: true });
-  });
+/** Jev's reasons that mean the deployment's key or its quota needs a look. */
+const refusedByJev = (reason: string | undefined): boolean =>
+  reason === "missing-key" || /^http-4\d\d$/.test(reason ?? "");
 
 /**
- * Build the hint and append it after the person's message. A throw in a
- * start hook fails the whole submission, so every error, a timeout and the
- * turn's abort are caught and logged, and the turn goes on with no hint.
+ * Build the hint and append it after the person's message. The builder gets
+ * the deadline's signal and the `performance.now()` time it fires at. A
+ * throw in a start hook fails the whole submission, so every error, a
+ * timeout and the turn's abort are caught and logged, and the turn goes on
+ * with no hint.
  */
 export const runCaptureHint = async ({
   build,
@@ -198,13 +222,17 @@ export const runCaptureHint = async ({
   signal,
   timeoutMs = captureHintTimeoutMs,
 }: Pick<AgentStartContext, "append" | "log" | "signal"> & {
-  readonly build: (signal: AbortSignal) => Promise<CaptureHint | undefined>;
+  readonly build: (
+    signal: AbortSignal,
+    endsAt: number,
+  ) => Promise<CaptureHint | undefined>;
   readonly timeoutMs?: number;
 }): Promise<void> => {
+  const endsAt = performance.now() + timeoutMs;
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
   try {
     const hint = await Promise.race([
-      build(deadline),
+      build(deadline, endsAt),
       abortRejection(deadline),
     ]);
     if (hint === undefined) return;
@@ -224,6 +252,14 @@ export const runCaptureHint = async ({
       ...hint.timings,
       ...hint.attributes,
     });
+    const jevReason = hint.attributes?.reason;
+    if (refusedByJev(jevReason))
+      log.warn(
+        "Jev refused the capture hint's request; check TypeSafe's key and quota.",
+        {
+          reason: jevReason,
+        },
+      );
   } catch (error) {
     log.warn("Capture hint skipped; the turn goes on without it.", {
       reason: error instanceof Error ? error.message : String(error),
@@ -275,11 +311,12 @@ export const useCaptureHint = ({
     if (JSON.stringify(next) !== JSON.stringify(kept)) setKept(next);
     if (userText === undefined) return;
     await runCaptureHint({
-      build: (deadline) =>
+      build: (deadline, endsAt) =>
         buildCaptureHint({
           userText,
           readHistory,
           signal: deadline,
+          endsAt,
           ...(askJev === undefined ? {} : { askJev }),
         }),
       append,

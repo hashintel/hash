@@ -7,7 +7,10 @@ import {
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
 
-import { projectBrunchContext } from "./context-projection";
+import {
+  createBrunchContextProjection,
+  projectBrunchContext,
+} from "./context-projection";
 
 import type { ContextProjectionEntry } from "@flue/runtime";
 
@@ -180,6 +183,45 @@ test("shows the model each user turn as it would read without submission context
   ]);
   expect(JSON.stringify(projected)).not.toContain("interviewBudget");
   expect(JSON.stringify(projected)).not.toContain("RelayDesk");
+});
+
+test("a host-record signal reaches the model without its attributes, and history keeps them", () => {
+  const hint: ContextProjectionEntry = {
+    id: "hint",
+    message: {
+      role: "signal",
+      type: "host.record",
+      tagName: "host.record",
+      content: "The hint.",
+      attributes: { mode: "parse", reason: "timeout" },
+    },
+  };
+  const other: ContextProjectionEntry = {
+    id: "other",
+    message: {
+      role: "signal",
+      type: "other.signal",
+      tagName: "other.signal",
+      content: "Another signal.",
+      attributes: { kept: "yes" },
+    },
+  };
+  const input = [hint, other];
+  const projected = createBrunchContextProjection({
+    hostRecordSignalTypes: new Set(["host.record"]),
+  })(input);
+  expect(projected.map(({ message }) => message)).toEqual([
+    {
+      role: "signal",
+      type: "host.record",
+      tagName: "host.record",
+      content: "The hint.",
+    },
+    other.message,
+  ]);
+  expect(hint.message).toMatchObject({
+    attributes: { mode: "parse", reason: "timeout" },
+  });
 });
 
 // Runtime wiring (opt-in per agent, exact compaction slices, canonical

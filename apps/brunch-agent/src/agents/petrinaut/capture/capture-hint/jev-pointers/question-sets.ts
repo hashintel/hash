@@ -29,9 +29,9 @@ export interface JevInput {
 }
 
 /**
- * The cutoff each set keeps an answer at, and how many answers a span shows
- * at most. They come from a small measured set (sixteen messages read by
- * hand) and are provisional.
+ * The probability each set keeps an answer at, and how many answers a span
+ * shows at most. They hold for the pinned Jev model and the questions'
+ * wording, and change with either.
  */
 export const jevCutoffs = {
   message: 0.65,

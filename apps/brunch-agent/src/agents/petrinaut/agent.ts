@@ -43,6 +43,7 @@ import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
 import {
+  captureHintSignalType,
   createTypeSafeJev,
   selectCaptureHintMode,
   useCaptureHint,
@@ -63,6 +64,7 @@ const askJev =
   captureHintMode === "jev"
     ? createTypeSafeJev(process.env[brunchEnv.typesafeApiKey])
     : undefined;
+const hostRecordSignalTypes = new Set([captureHintSignalType]);
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -120,6 +122,7 @@ export function PetrinautAgent({ id }: AgentProps) {
   useContextProjection(
     createBrunchContextProjection({
       observe: (entries) => netViewTracker.observe(id, entries),
+      hostRecordSignalTypes,
     }),
   );
   const { system, createQueryBasisTool } = useGuidance(

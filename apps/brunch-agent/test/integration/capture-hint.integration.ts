@@ -421,6 +421,10 @@ try {
         textOf(hint).includes('reported ("QA says")'),
       textOf(hint),
     );
+    assert.ok(
+      textOf(hint).startsWith(`${hintTag} type="${captureHintSignalType}">\n`),
+      `The model's hint tag carries no record of how it was made: ${textOf(hint).split("\n", 1)[0]}`,
+    );
     const record = firstTurn.messages[personIndex + 1]?.signal?.attributes;
     if (hintMode === "parse") {
       assert.equal(record, undefined, "A parse hint carries no record.");
