@@ -15,6 +15,6 @@ pub use self::{
     join_type::JoinType,
     order_by::{NullsOrder, OrderByClause, SortBy, SortDirection},
     select_list::SelectExpression,
-    table_sample::{NonFinitePercentage, SamplePercentage, SamplingMethod, TableSample},
+    table_sample::{PercentageOutOfRange, SamplePercentage, SamplingMethod, TableSample},
     with::{CommonTableExpression, Materialization, WithClause},
 };

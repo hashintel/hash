@@ -357,23 +357,6 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
 
         visit::r#ref::walk_function(self, function)
     }
-
-    fn visit_from_item<'id>(&mut self, from_item: &'ast FromItem<'id>) -> Self::Result {
-        // `TABLESAMPLE` raises for a percentage outside of 0 to 100 once the scan starts; treated
-        // conservatively without inspecting the percentage.
-        // - https://www.postgresql.org/docs/current/sql-select.html#SQL-FROM
-        if matches!(
-            from_item,
-            FromItem::Table {
-                tablesample: Some(_),
-                ..
-            }
-        ) {
-            return ControlFlow::Break(());
-        }
-
-        visit::r#ref::walk_from_item(self, from_item)
-    }
 }
 
 /// Visitor that stops at the first column reference.

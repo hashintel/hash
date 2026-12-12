@@ -1300,7 +1300,7 @@ mod tests {
         let from_item = FromItem::table(Table::DataTypes)
             .tablesample(TableSample {
                 method: SamplingMethod::Bernoulli {
-                    percentage: SamplePercentage::try_from(10.0).expect("finite"),
+                    percentage: SamplePercentage::try_from(10.0).expect("should be in range"),
                 },
                 repeatable_seed: None,
             })
@@ -1317,7 +1317,7 @@ mod tests {
         let from_item = FromItem::table(Table::DataTypes)
             .tablesample(TableSample {
                 method: SamplingMethod::System {
-                    percentage: SamplePercentage::try_from(5.0).expect("finite"),
+                    percentage: SamplePercentage::try_from(5.0).expect("should be in range"),
                 },
                 repeatable_seed: Some(42),
             })

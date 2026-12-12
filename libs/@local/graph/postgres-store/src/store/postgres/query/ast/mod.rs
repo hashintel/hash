@@ -24,7 +24,7 @@ pub use self::{
     clause::{
         CommonTableExpression, FromItem, FromItemFunctionBuilder, FromItemJoinBuilder,
         FromItemSubqueryBuilder, FromItemTableBuilder, GroupByClause, GroupingElement, JoinType,
-        Materialization, NonFinitePercentage, NullsOrder, OrderByClause, SamplePercentage,
+        Materialization, NullsOrder, OrderByClause, PercentageOutOfRange, SamplePercentage,
         SamplingMethod, SelectExpression, SortBy, SortDirection, TableSample, WithClause,
     },
     column_reference::{ColumnName, ColumnReference},
