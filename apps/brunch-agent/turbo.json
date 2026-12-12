@@ -12,6 +12,7 @@
       "passThroughEnv": [
         "ANTHROPIC_API_KEY",
         "API_ORIGIN",
+        "BRUNCH_CAPTURE_HINT",
         "BRUNCH_CHAT_DB_PATH",
         "BRUNCH_CHAT_MODEL",
         "BRUNCH_CHAT_PORT",
@@ -36,7 +37,8 @@
         "HASH_OTLP_ENDPOINT",
         "OPENAI_API_KEY",
         "OTEL_RESOURCE_ATTRIBUTES",
-        "OTEL_SERVICE_NAME"
+        "OTEL_SERVICE_NAME",
+        "TYPESAFE_API_KEY"
       ]
     },
     "petrinaut:dev": {

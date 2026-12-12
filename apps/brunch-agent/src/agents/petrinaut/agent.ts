@@ -42,6 +42,12 @@ import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
+import {
+  captureHintSignalType,
+  createTypeSafeJev,
+  selectCaptureHintMode,
+  useCaptureHint,
+} from "./capture/capture-hint.ts";
 import { useCommitCheck } from "./commit-check.ts";
 import { useGuidance } from "./guidance.ts";
 
@@ -49,6 +55,16 @@ const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
 
 const commitCheckEnabled = process.env[brunchEnv.commitCheck] !== "false";
+const captureHintMode = selectCaptureHintMode({
+  setting: process.env[brunchEnv.captureHint],
+  typesafeApiKey: process.env[brunchEnv.typesafeApiKey],
+});
+const captureHintEnabled = captureHintMode !== "off";
+const askJev =
+  captureHintMode === "jev"
+    ? createTypeSafeJev(process.env[brunchEnv.typesafeApiKey])
+    : undefined;
+const hostRecordSignalTypes = new Set([captureHintSignalType]);
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -71,18 +87,11 @@ export function PetrinautAgent({ id }: AgentProps) {
   // signal delivery, such as a turn of Ledger comments, carries neither: it
   // sits outside the interview, and the kept words still apply.
   const delivery = useDelivery();
-  const submitted =
+  const body =
     delivery.kind === "user"
-      ? readPetrinautSubmissionContext(
-          parsePetrinautUserMessageBody(delivery.body),
-        )
+      ? parsePetrinautUserMessageBody(delivery.body)
       : undefined;
-  const words = useWords(submitted?.words);
-  useContextProjection(
-    createBrunchContextProjection({
-      observe: (entries) => netViewTracker.observe(id, entries),
-    }),
-  );
+  const incoming = body && readPetrinautSubmissionContext(body);
   // Agent-local acquisition of this already-authorized instance's public history.
   // Reuse the existing router and storage; no listener, companion log or private records.
   const history = () => {
@@ -95,6 +104,27 @@ export function PetrinautAgent({ id }: AgentProps) {
         ),
     }).history();
   };
+  // The hint's signal becomes the current delivery, so with the hint on the
+  // host context comes through it while the hint is that delivery.
+  const submitted = captureHintEnabled
+    ? useCaptureHint({
+        delivery,
+        submitted: incoming,
+        userText:
+          body === undefined || body.kind === "invalid-contextual"
+            ? undefined
+            : body.userText,
+        readHistory: history,
+        ...(askJev === undefined ? {} : { askJev }),
+      })
+    : incoming;
+  const words = useWords(submitted?.words);
+  useContextProjection(
+    createBrunchContextProjection({
+      observe: (entries) => netViewTracker.observe(id, entries),
+      hostRecordSignalTypes,
+    }),
+  );
   const { system, createQueryBasisTool } = useGuidance(
     CHAT_MODEL_SPECIFIER,
     chatModelOptions,

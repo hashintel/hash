@@ -48,6 +48,8 @@ process.env.BRUNCH_DEV_DB_PATH = join(directory, "conversation.db");
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-1";
 // Scripted turns here end without a commit; the commit check has its own test.
 process.env.BRUNCH_COMMIT_CHECK = "false";
+// The capture hint has its own test; off here, so no run asks TypeSafe.
+process.env.BRUNCH_CAPTURE_HINT = "off";
 process.env.BRUNCH_TEST_KEEP_RECENT_TOKENS = "200";
 
 const faux = fauxProvider({ provider: "openai" });

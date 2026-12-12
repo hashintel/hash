@@ -4,6 +4,7 @@ import {
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 
+import { captureHintSignalType } from "../../../src/agents/petrinaut/capture/capture-hint.ts";
 import { commitCheckSignalType } from "../../../src/agents/petrinaut/commit-check.ts";
 import {
   requestedModelOf,
@@ -217,6 +218,10 @@ export interface PacketExchange {
    * recorded nothing, and how many steps followed it; null when it did not.
    */
   readonly commitCheck: { readonly stepsAfter: number } | null;
+  /** How many capture hints were appended after the person's messages in the exchange. */
+  readonly captureHints: number;
+  /** How many of those carried Jev's pointers, by the hint's own record. */
+  readonly captureHintsWithJev: number;
   readonly usage: Usage;
 }
 
@@ -281,6 +286,10 @@ export interface RunPacket {
     readonly ledgerDroppedAddressKinds: number;
     /** Exchanges the end-of-turn commit check told Brunch had recorded nothing. */
     readonly commitChecks: number;
+    /** Exchanges that carried at least one capture hint. */
+    readonly captureHints: number;
+    /** Exchanges that carried at least one capture hint with Jev's pointers. */
+    readonly captureHintsWithJev: number;
     readonly longToolCalls: number;
     /** Null without a server-log chronology. */
     readonly modelRequests: {
@@ -492,6 +501,8 @@ const buildExchange = (
   const compactions: { tokensBefore: number | null }[] = [];
   const timeline: TimelineEntry[] = [];
   let stepsBeforeCommitCheck: number | null = null;
+  let captureHints = 0;
+  let captureHintsWithJev = 0;
 
   for (const event of events) {
     const { payload } = event;
@@ -590,6 +601,11 @@ const buildExchange = (
       case "signal":
         if (stringField(payload, "signalType") === commitCheckSignalType)
           stepsBeforeCommitCheck ??= steps.length;
+        if (stringField(payload, "signalType") === captureHintSignalType) {
+          captureHints++;
+          if (stringField(payload.attributes, "mode") === "jev")
+            captureHintsWithJev++;
+        }
         break;
       case "submission_settled":
         settledAt ??= event.at;
@@ -806,6 +822,8 @@ const buildExchange = (
       stepsBeforeCommitCheck === null
         ? null
         : { stepsAfter: steps.length - stepsBeforeCommitCheck },
+    captureHints,
+    captureHintsWithJev,
     usage: packetSteps.reduce(
       (total, step) => addUsage(total, step.usage),
       zeroUsage,
@@ -948,6 +966,10 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
         (exchange) => exchange.ledger.droppedAddressKinds,
       ),
       commitChecks: total((exchange) => (exchange.commitCheck ? 1 : 0)),
+      captureHints: total((exchange) => (exchange.captureHints > 0 ? 1 : 0)),
+      captureHintsWithJev: total((exchange) =>
+        exchange.captureHintsWithJev > 0 ? 1 : 0,
+      ),
       longToolCalls: total((exchange) => exchange.longToolCalls.length),
       modelRequests: hasChronology
         ? {
