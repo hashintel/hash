@@ -2326,7 +2326,7 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
             Expression::from(Constant::U32(2)).cast(PostgresType::Numeric),
         )))
     };
-    let untyped_column = || Expression::column(Table::EntityIds.name().into(), "web_id");
+    let untyped_column = || Expression::untyped_column(Table::EntityIds.name().into(), "web_id");
 
     // a typed branch takes part in a result type that a branch of unknown type leaves
     // undetermined, and no cast restores it.

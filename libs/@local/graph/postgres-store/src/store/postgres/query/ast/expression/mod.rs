@@ -211,7 +211,7 @@ impl Expression {
     /// Builds an expression of `kind` and derives its [`Self::info`] from its operands.
     ///
     /// Column references carry no operand types, defaulting to [`ExpressionInfo::UNKNOWN`]. Use
-    /// [`Self::typed_column`] to supply their type and nullability.
+    /// [`Self::column`] to supply their type and nullability.
     #[must_use]
     pub fn new(kind: ExpressionKind) -> Self {
         let info = derive::derive(&kind).unwrap_or(ExpressionInfo::UNKNOWN);
@@ -235,9 +235,12 @@ impl Expression {
         }
     }
 
-    /// References column `name` on table `correlation` (`<correlation>.<name>`).
+    /// References column `name` on `correlation` without static type information.
+    ///
+    /// Transpiles to `<correlation>.<name>` with [`ExpressionInfo::UNKNOWN`]. Prefer
+    /// [`Self::column`] when the column's type and nullability are known.
     #[must_use]
-    pub fn column(
+    pub fn untyped_column(
         correlation: TableReference<'static>,
         name: impl Into<ColumnName<'static>>,
     ) -> Self {
@@ -247,10 +250,11 @@ impl Expression {
         })
     }
 
-    /// References column `name` on table `correlation`, declared as `type` with known
-    /// `nullability`.
+    /// References column `name` on `correlation` with known `type` and `nullability`.
+    ///
+    /// Transpiles to `<correlation>.<name>`.
     #[must_use]
-    pub fn typed_column(
+    pub fn column(
         correlation: TableReference<'static>,
         name: impl Into<ColumnName<'static>>,
         r#type: &PostgresType,

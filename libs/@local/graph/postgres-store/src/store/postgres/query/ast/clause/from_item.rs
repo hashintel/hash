@@ -250,8 +250,11 @@ pub enum FromItem<'id> {
 
 /// [`FromItem`] on the null-padded side of an outer join.
 ///
-/// A relation handle converts only when it is declared `nullable()`. A [`FromItem`] converts as it
-/// is.
+/// An [`Aliased`] relation converts only when marked with [`Aliased::nullable`]. A [`FromItem`]
+/// converts unchanged.
+///
+/// [`Aliased`]: super::super::Aliased
+/// [`Aliased::nullable`]: super::super::Aliased::nullable
 pub struct NullPadded<'id>(FromItem<'id>);
 
 impl<'id> From<FromItem<'id>> for NullPadded<'id> {
@@ -383,15 +386,19 @@ impl<'id> FromItem<'id> {
         }
     }
 
-    /// Joins with ON conditions, keeping every left row: `self LEFT OUTER JOIN <from> ON
-    /// <conditions>`.
+    /// Left-joins with `ON` conditions (`self LEFT OUTER JOIN <from> ON <conditions>`).
     ///
-    /// An empty condition list transpiles to `ON TRUE`, which keeps exactly one right row per
-    /// left row when the right side delivers one, as a `LATERAL` subquery does.
+    /// Keeps every left row, padding unmatched right rows with `NULL`. An empty condition list
+    /// transpiles to `ON TRUE`, which keeps one right row per left row when the right side
+    /// delivers one (as a `LATERAL` subquery does).
     ///
     /// # Panics
     ///
-    /// In debug builds, if `from` is a relation handle that is not declared `nullable()`.
+    /// Panics in debug builds if `from` is an [`Aliased`] relation not marked with
+    /// [`Aliased::nullable`].
+    ///
+    /// [`Aliased`]: super::super::Aliased
+    /// [`Aliased::nullable`]: super::super::Aliased::nullable
     #[must_use]
     pub fn left_join_on(
         self,

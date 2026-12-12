@@ -113,8 +113,8 @@ impl SelectList {
 /// <name>`) and is designed to live as a `const` beside the query. [`Self::column`] accepts only
 /// `C`, catching mismatched table-column pairs at compile time.
 ///
-/// A relation on the null-padded side of an outer join is declared with [`Self::nullable`], which
-/// [`FromItem::left_join_on`] asserts.
+/// Declare a relation on the null-padded side of an outer join with [`Self::nullable`].
+/// [`FromItem::left_join_on`] enforces this in debug builds.
 ///
 /// Constructors take concrete types instead of `impl Into` to remain `const fn`: [`Self::table`]
 /// and [`Self::of`] accept [`Table`], while [`Self::renaming`] takes a CTE name string.
@@ -182,11 +182,11 @@ impl<C> Aliased<C> {
 impl<C: DatabaseColumn<'static>> Aliased<C> {
     /// Qualifies `column` with this relation's name.
     ///
-    /// Carries the column's schema type. Its nullability is the column's, or
-    /// [`ExpressionNullability::Nullable`] for a [`Self::nullable`] relation.
+    /// Carries the column's schema type and nullability. A [`Self::nullable`] relation widens
+    /// nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn column(self, column: &C) -> Expression {
-        Expression::typed_column(
+        Expression::column(
             self.reference(),
             column.name(),
             &column.postgres_type(),
@@ -220,9 +220,11 @@ impl<C> From<Aliased<C>> for FromItem<'static> {
 }
 
 impl<C> From<Aliased<C>> for NullPadded<'static> {
+    /// Wraps `relation` for the null-padded side of an outer join.
+    ///
     /// # Panics
     ///
-    /// In debug builds, if `relation` is not [`Aliased::nullable`].
+    /// Panics in debug builds if `relation` was not marked with [`Aliased::nullable`].
     fn from(relation: Aliased<C>) -> Self {
         debug_assert!(
             relation.nullability.is_nullable(),
@@ -262,6 +264,12 @@ impl<C> Correlation<C> {
         }
     }
 
+    /// Names a derived relation from a [`Table`] enum variant.
+    #[must_use]
+    pub const fn of(table: Table) -> Self {
+        Self::new(table.as_str())
+    }
+
     /// Declares this relation as null-padded by an outer join.
     ///
     /// Every [`Self::column`] of the result is [`ExpressionNullability::Nullable`].
@@ -273,16 +281,9 @@ impl<C> Correlation<C> {
         }
     }
 
-    /// Names a derived relation from a [`Table`] enum variant.
-    #[must_use]
-    pub const fn of(table: Table) -> Self {
-        Self::new(table.as_str())
-    }
-
-    /// Renames the standing relation: the `<self's name> AS <name>` form, keeping the vocabulary.
+    /// Renames this relation (`<self> AS <name>`) while keeping its column vocabulary.
     ///
-    /// The result introduces the renamed relation as a FROM item, which is how a CTE joins under
-    /// a second name.
+    /// The result converts into a `FROM` item so a CTE can join under a second name.
     #[must_use]
     pub const fn renames(self, name: &'static str) -> Aliased<C> {
         Aliased::renaming(self.name, name)
@@ -315,11 +316,11 @@ impl<C> Correlation<C> {
 impl<C: DatabaseColumn<'static>> Correlation<C> {
     /// Qualifies `column` with this relation's name.
     ///
-    /// Carries the column's declared type. Its nullability is the column's, or
-    /// [`ExpressionNullability::Nullable`] for a [`Self::nullable`] relation.
+    /// Carries the column's declared type and nullability. A [`Self::nullable`] relation widens
+    /// nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn column(self, column: &C) -> Expression {
-        Expression::typed_column(
+        Expression::column(
             self.reference(),
             column.name(),
             &column.postgres_type(),
@@ -387,11 +388,11 @@ impl<C> AliasedCorrelation<C> {
 impl<C: DatabaseColumn<'static>> AliasedCorrelation<C> {
     /// Qualifies `column` with this relation's name.
     ///
-    /// Carries the column's declared type. Its nullability is the column's, or
-    /// [`ExpressionNullability::Nullable`] for a [`Self::nullable`] relation.
+    /// Carries the column's declared type and nullability. A [`Self::nullable`] relation widens
+    /// nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn column(&self, column: &C) -> Expression {
-        Expression::typed_column(
+        Expression::column(
             self.reference(),
             column.name(),
             &column.postgres_type(),
@@ -501,7 +502,7 @@ mod tests {
             ExpressionInfo::new(ExpressionType::Uuid, ExpressionNullability::Nullable)
         );
         assert_eq!(
-            Expression::column(Table::EntityIds.name().into(), "web_id").info,
+            Expression::untyped_column(Table::EntityIds.name().into(), "web_id").info,
             ExpressionInfo::UNKNOWN
         );
     }
