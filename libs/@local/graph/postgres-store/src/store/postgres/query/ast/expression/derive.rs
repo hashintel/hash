@@ -584,8 +584,8 @@ mod tests {
     use crate::store::postgres::query::{
         BinaryExpression, BinaryOperator, Collation, ColumnName, ColumnReference, Constant,
         Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold,
-        Function, Identifier, JoinType, ParameterIndex, PostgresType, SelectExpression,
-        SimpleSelect, Table, TextFormat, TextLiteral, Transpile as _, table::EntityIds,
+        Function, Identifier, ParameterIndex, PostgresType, SelectExpression, SimpleSelect,
+        TextFormat, TextLiteral, Transpile as _,
     };
 
     const UUID: TextLiteral =
@@ -1430,28 +1430,6 @@ mod tests {
             &Expression::all(vec![non_null(ExpressionType::Bool)]),
             ExpressionType::Bool,
             ExpressionNullability::NonNull,
-        );
-    }
-
-    #[test]
-    fn typed_column_join() {
-        let column = |join_type| {
-            Expression::typed_column(Table::EntityIds.name().into(), &EntityIds::WebId, join_type)
-        };
-
-        assert_info(
-            &column(JoinType::Inner),
-            ExpressionType::Uuid,
-            ExpressionNullability::NonNull,
-        );
-        assert_info(
-            &column(JoinType::LeftOuter),
-            ExpressionType::Uuid,
-            ExpressionNullability::Nullable,
-        );
-        assert_eq!(
-            Expression::column(Table::EntityIds.name().into(), "web_id").info,
-            ExpressionInfo::UNKNOWN
         );
     }
 

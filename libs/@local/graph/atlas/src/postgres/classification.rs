@@ -82,8 +82,8 @@ pub(crate) fn classification_statement<'params>(
     web_ids: &'params (impl ToSql + Sync),
     entity_uuids: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, ClassificationColumns> {
-    const LEFT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "left_edge");
-    const RIGHT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "right_edge");
+    const LEFT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "left_edge").nullable();
+    const RIGHT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "right_edge").nullable();
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
@@ -148,11 +148,11 @@ pub(crate) fn classification_statement<'params>(
                     FromItem::table(CorpusTable::Requests)
                         .build()
                         .left_join_on(
-                            LEFT_EDGE.from_item(),
+                            LEFT_EDGE,
                             attachment_join(LEFT_EDGE, attachments.has_left.clone()),
                         )
                         .left_join_on(
-                            RIGHT_EDGE.from_item(),
+                            RIGHT_EDGE,
                             attachment_join(RIGHT_EDGE, attachments.has_right.clone()),
                         )
                 }),

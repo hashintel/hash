@@ -9,7 +9,7 @@ mod with;
 pub use self::{
     from_item::{
         FromItem, FromItemFunctionBuilder, FromItemJoinBuilder, FromItemSubqueryBuilder,
-        FromItemTableBuilder,
+        FromItemTableBuilder, NullPadded,
     },
     group_by::{GroupByClause, GroupingElement},
     join_type::JoinType,

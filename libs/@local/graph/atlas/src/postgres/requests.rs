@@ -136,7 +136,7 @@ pub(crate) fn requests(
                     //  AND NOT edition.archived
                     request_pair(web_ids, entity_uuids)
                         .inner_join_on(
-                            META.from_item(),
+                            META,
                             current_identity_join(
                                 META,
                                 axes,
@@ -145,7 +145,7 @@ pub(crate) fn requests(
                             ),
                         )
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             edition_conjunction(
                                 EDITION,
                                 META.column(&EntityTemporalMetadata::EditionId),

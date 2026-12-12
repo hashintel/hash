@@ -310,17 +310,16 @@ fn current_types(transaction_point: Expression) -> SelectStatement {
                     // JOIN ontology_temporal_metadata AS meta
                     //   ON meta.ontology_id = types.ontology_id
                     //  AND meta.transaction_time @> <transaction point>
-                    TYPES
-                        .from_item()
+                    FromItem::from(TYPES)
                         .inner_join_on(
-                            IDS.from_item(),
+                            IDS,
                             vec![
                                 IDS.column(&OntologyIds::OntologyId)
                                     .equal(TYPES.column(&EntityTypes::OntologyId)),
                             ],
                         )
                         .inner_join_on(
-                            META.from_item(),
+                            META,
                             vec![
                                 META.column(&OntologyTemporalMetadata::OntologyId)
                                     .equal(TYPES.column(&EntityTypes::OntologyId)),
@@ -359,7 +358,7 @@ fn relations(types: Expression) -> SelectStatement {
                     // FROM unnest(<types>) WITH ORDINALITY AS mapping(ontology_id, ordinality)
                     // JOIN ontology_ids AS ids ON ids.ontology_id = mapping.ontology_id
                     type_mapping(types).inner_join_on(
-                        IDS.from_item(),
+                        IDS,
                         vec![
                             IDS.column(&OntologyIds::OntologyId)
                                 .equal(MAPPING.column(&Mapping::OntologyId)),
@@ -571,7 +570,7 @@ fn targets(trailing_version_suffix: &Expression, version_erasure: &Expression) -
                         .alias(REFERENCE)
                         .build()
                         .inner_join_on(
-                            TARGET.from_item(),
+                            TARGET,
                             vec![
                                 TARGET
                                     .column(&CurrentType::BaseUrl)
@@ -621,7 +620,7 @@ fn association_statement<'params>(
     types: &'params (impl ToSql + Sync),
     transaction_time: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, AssociationColumns> {
-    const TARGETS: Correlation<Targets> = Correlation::new("targets");
+    const TARGETS: Correlation<Targets> = Correlation::new("targets").nullable();
 
     let mut binder = Binder::default();
     let types_placeholder = binder.bind(types, uuid_array());
@@ -674,7 +673,8 @@ fn association_statement<'params>(
                     FromItem::table(MATCHED).build().left_join_on(
                         FromItem::subquery(targets(&trailing_version_suffix, &version_erasure))
                             .alias(TARGETS)
-                            .lateral(true),
+                            .lateral(true)
+                            .build(),
                         Vec::<Expression>::new(),
                     )
                 }),

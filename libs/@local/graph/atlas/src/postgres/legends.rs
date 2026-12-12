@@ -41,6 +41,7 @@ pub(crate) struct LegendColumns {
 fn representative_ordinal() -> Expression {
     // mapping.ordinality - 1
     MAPPING
+        .nullable()
         .column(&Mapping::Ordinality)
         .subtract(Constant::U32(1))
 }
@@ -71,7 +72,7 @@ fn representative_joins(
     // LEFT JOIN unnest(<types>) WITH ORDINALITY AS mapping(ontology_id, ordinality)
     //   ON mapping.ontology_id = representative_type.ontology_id
     from.left_join_on(
-        representative_type.from_item(),
+        representative_type,
         vec![
             representative_type.column(&OntologyIds::BaseUrl).equal(
                 cache
@@ -89,6 +90,7 @@ fn representative_joins(
         type_mapping(types),
         vec![
             MAPPING
+                .nullable()
                 .column(&Mapping::OntologyId)
                 .equal(representative_type.column(&OntologyIds::OntologyId)),
         ],
@@ -116,9 +118,10 @@ pub(crate) fn node_legend_statement<'params>(
     axes: &'params TemporalAxes,
     types: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, LegendColumns> {
-    const CACHE: Aliased<EntityEditionCache> = Aliased::of(Table::EntityEditionCache, "cache");
+    const CACHE: Aliased<EntityEditionCache> =
+        Aliased::of(Table::EntityEditionCache, "cache").nullable();
     const REPRESENTATIVE_TYPE: Aliased<OntologyIds> =
-        Aliased::of(Table::OntologyIds, "representative_type");
+        Aliased::of(Table::OntologyIds, "representative_type").nullable();
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
@@ -150,7 +153,7 @@ pub(crate) fn node_legend_statement<'params>(
                     //   ON cache.entity_edition_id = scope.entity_edition_id
                     representative_joins(
                         FromItem::table(CorpusTable::Scope).build().left_join_on(
-                            CACHE.from_item(),
+                            CACHE,
                             vec![
                                 CACHE
                                     .column(&EntityEditionCache::EntityEditionId)
@@ -193,9 +196,10 @@ pub(crate) fn edge_legend_statement<'params>(
     axes: &'params TemporalAxes,
     types: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, LegendColumns> {
-    const CACHE: Aliased<EntityEditionCache> = Aliased::of(Table::EntityEditionCache, "cache");
+    const CACHE: Aliased<EntityEditionCache> =
+        Aliased::of(Table::EntityEditionCache, "cache").nullable();
     const REPRESENTATIVE_TYPE: Aliased<OntologyIds> =
-        Aliased::of(Table::OntologyIds, "representative_type");
+        Aliased::of(Table::OntologyIds, "representative_type").nullable();
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
@@ -231,7 +235,7 @@ pub(crate) fn edge_legend_statement<'params>(
                     //   ON cache.entity_edition_id = links.entity_edition_id
                     representative_joins(
                         FromItem::table(CorpusTable::Links).build().left_join_on(
-                            CACHE.from_item(),
+                            CACHE,
                             vec![
                                 CACHE
                                     .column(&EntityEditionCache::EntityEditionId)

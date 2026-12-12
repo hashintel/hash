@@ -82,7 +82,7 @@ fn embedding_lookup<'params>(
                     //   ON embeddings.web_id = request.web_id
                     //  AND embeddings.entity_uuid = request.entity_uuid
                     request_pair(web_ids, entity_uuids).inner_join_on(
-                        EMBEDDING.from_item(),
+                        EMBEDDING,
                         vec![
                             EMBEDDING
                                 .column(&EntityEmbeddings::WebId)

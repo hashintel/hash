@@ -67,7 +67,7 @@ fn prose_statement(types: &(impl ToSql + Sync)) -> BoundStatement<'_, ProseColum
             SimpleSelect::builder().selects(select.into_selects()).from(
                 type_mapping(types_placeholder)
                     .inner_join_on(
-                        TYPES.from_item(),
+                        TYPES,
                         vec![
                             TYPES
                                 .column(&EntityTypes::OntologyId)
@@ -75,7 +75,7 @@ fn prose_statement(types: &(impl ToSql + Sync)) -> BoundStatement<'_, ProseColum
                         ],
                     )
                     .inner_join_on(
-                        IDS.from_item(),
+                        IDS,
                         vec![
                             IDS.column(&OntologyIds::OntologyId)
                                 .equal(MAPPING.column(&Mapping::OntologyId)),
@@ -224,18 +224,18 @@ fn ancestor_statement(types: &(impl ToSql + Sync)) -> BoundStatement<'_, Ancesto
                             ],
                         )
                         .inner_join_on(
-                            TYPES.from_item(),
+                            TYPES,
                             vec![TYPES.column(&EntityTypes::OntologyId).equal(ancestor())],
                         )
                         .inner_join_on(
-                            IDS.from_item(),
+                            IDS,
                             vec![
                                 IDS.column(&OntologyIds::OntologyId)
                                     .equal(TYPES.column(&EntityTypes::OntologyId)),
                             ],
                         )
                         .inner_join_on(
-                            OWN.from_item(),
+                            OWN,
                             vec![
                                 OWN.column(&OntologyIds::OntologyId)
                                     .equal(MAPPING.column(&Mapping::OntologyId)),

@@ -130,7 +130,7 @@ pub(super) fn node_statement<'params>(
                     FromItem::table(CorpusTable::Scope)
                         .build()
                         .inner_join_on(
-                            EMBEDDING.from_item(),
+                            EMBEDDING,
                             vec![
                                 EMBEDDING
                                     .column(&EntityEmbeddings::WebId)
@@ -142,7 +142,7 @@ pub(super) fn node_statement<'params>(
                             ],
                         )
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             vec![
                                 EDITION
                                     .column(&EntityEditions::EditionId)
@@ -245,7 +245,8 @@ pub(super) fn edge_statement<'params>(
     axes: &'params TemporalAxes,
     types: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, EdgeColumns> {
-    const EMBEDDING: Aliased<EntityEmbeddings> = Aliased::of(Table::EntityEmbeddings, "embedding");
+    const EMBEDDING: Aliased<EntityEmbeddings> =
+        Aliased::of(Table::EntityEmbeddings, "embedding").nullable();
     const EDITION: Aliased<EntityEditions> = Aliased::of(Table::EntityEditions, "edition");
 
     let mut binder = Binder::default();
@@ -308,13 +309,13 @@ pub(super) fn edge_statement<'params>(
                     FromItem::table(CorpusTable::Links)
                         .build()
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             [EDITION
                                 .column(&EntityEditions::EditionId)
                                 .equal(CorpusTable::Links.column(Links::EntityEditionId))],
                         )
                         .left_join_on(
-                            EMBEDDING.from_item(),
+                            EMBEDDING,
                             [
                                 EMBEDDING
                                     .column(&EntityEmbeddings::WebId)

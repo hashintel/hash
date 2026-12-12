@@ -6,9 +6,9 @@ use super::{
     analysis::{is_deterministic, is_removable, is_total},
 };
 use crate::store::postgres::query::{
-    BinaryOperator, Collation, ColumnName, ColumnReference, CommonTableExpression, Constant,
-    Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _,
-    FromItem, Function, Identifier, JoinType, NonEmptyVec, OrderByClause, ParameterIndex,
+    Aliased, BinaryOperator, Collation, ColumnName, ColumnReference, CommonTableExpression,
+    Constant, Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType,
+    Fold as _, FromItem, Function, Identifier, NonEmptyVec, OrderByClause, ParameterIndex,
     PostgresType, SamplePercentage, SamplingMethod, SelectClause, SelectExpression,
     SelectStatement, SetOperator, SimpleSelect, SortBy, SortDirection, Statement, Table,
     TableSample, TextFormat, TextLiteral, Transpile as _, UnaryExpression, UnaryOperator,
@@ -688,11 +688,7 @@ fn error_free_parameter_casts() {
 
 #[test]
 fn error_free_casts_and_operators() {
-    let text_column = Expression::typed_column(
-        Table::OntologyIds.name().into(),
-        &OntologyIds::BaseUrl,
-        JoinType::Inner,
-    );
+    let text_column = Aliased::table(Table::OntologyIds).column(&OntologyIds::BaseUrl);
     let integer_parameter = typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
 
     assert!(is_total(
@@ -923,13 +919,7 @@ fn error_free_partial_functions() {
 
 #[test]
 fn error_free_subqueries() {
-    let column = || {
-        Expression::typed_column(
-            Table::OntologyIds.name().into(),
-            &OntologyIds::BaseUrl,
-            JoinType::Inner,
-        )
-    };
+    let column = || Aliased::table(Table::OntologyIds).column(&OntologyIds::BaseUrl);
     let integer_parameter = typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
     let select_one =
         || SimpleSelect::builder().selects(vec![SelectExpression::new(Constant::U32(1))]);
@@ -1060,11 +1050,7 @@ fn error_free_set_operation() {
 
 #[test]
 fn case_when_dead_arms_and_type() {
-    let uuid_column = Expression::typed_column(
-        Table::EntityIds.name().into(),
-        &EntityIds::WebId,
-        JoinType::Inner,
-    );
+    let uuid_column = Aliased::table(Table::EntityIds).column(&EntityIds::WebId);
 
     let truncated_null = Expression::case_when(
         [
@@ -1320,11 +1306,7 @@ fn cast_peepholes_and_uuid_round_trips() {
         "($1::text)",
     );
 
-    let uuid_column = Expression::typed_column(
-        Table::EntityIds.name().into(),
-        &EntityIds::WebId,
-        JoinType::Inner,
-    );
+    let uuid_column = Aliased::table(Table::EntityIds).column(&EntityIds::WebId);
     assert_simplified_sql(
         uuid_column.clone().cast(PostgresType::Uuid),
         r#""entity_ids"."web_id""#,
@@ -1394,21 +1376,9 @@ fn cast_width_and_collation() {
 
 #[test]
 fn to_json_and_json_extract_text_peepholes() {
-    let jsonb_column = Expression::typed_column(
-        Table::EntityEditions.name().into(),
-        &EntityEditions::Properties,
-        JoinType::Inner,
-    );
-    let uuid_column = Expression::typed_column(
-        Table::EntityIds.name().into(),
-        &EntityIds::WebId,
-        JoinType::Inner,
-    );
-    let text_column = Expression::typed_column(
-        Table::OntologyIds.name().into(),
-        &OntologyIds::BaseUrl,
-        JoinType::Inner,
-    );
+    let jsonb_column = Aliased::table(Table::EntityEditions).column(&EntityEditions::Properties);
+    let uuid_column = Aliased::table(Table::EntityIds).column(&EntityIds::WebId);
+    let text_column = Aliased::table(Table::OntologyIds).column(&OntologyIds::BaseUrl);
 
     // `ToJson`
     assert_simplified_sql(
@@ -1452,16 +1422,8 @@ fn to_json_and_json_extract_text_peepholes() {
 
 #[test]
 fn json_typeof_peepholes() {
-    let uuid_column = Expression::typed_column(
-        Table::EntityIds.name().into(),
-        &EntityIds::WebId,
-        JoinType::Inner,
-    );
-    let text_column = Expression::typed_column(
-        Table::OntologyIds.name().into(),
-        &OntologyIds::BaseUrl,
-        JoinType::Inner,
-    );
+    let uuid_column = Aliased::table(Table::EntityIds).column(&EntityIds::WebId);
+    let text_column = Aliased::table(Table::OntologyIds).column(&OntologyIds::BaseUrl);
 
     assert_simplified_sql(
         Expression::from(Constant::JsonNull).json_typeof(),
@@ -1608,11 +1570,9 @@ fn coalesce_type_and_nullability() {
     );
 
     // Outer-joined non-null schema columns become nullable and retain `COALESCE`.
-    let outer_joined_archived = Expression::typed_column(
-        Table::EntityEditions.name().into(),
-        &EntityEditions::Archived,
-        JoinType::LeftOuter,
-    );
+    let outer_joined_archived = Aliased::table(Table::EntityEditions)
+        .nullable()
+        .column(&EntityEditions::Archived);
     assert_simplified_sql(
         outer_joined_archived.coalesce(Constant::Boolean(false)),
         r#"COALESCE("entity_editions"."archived", FALSE)"#,
@@ -1629,11 +1589,7 @@ fn unary_not_is_null_and_is_not_false_peepholes() {
     // boolean expressions.
     assert_simplified_sql(operand(1).not().not(), r#"("c1"::bool)"#);
     assert_simplified_sql(nullable_bool(1).not().not(), "($1::bool)");
-    let archived = Expression::typed_column(
-        Table::EntityEditions.name().into(),
-        &EntityEditions::Archived,
-        JoinType::Inner,
-    );
+    let archived = Aliased::table(Table::EntityEditions).column(&EntityEditions::Archived);
     assert_simplified_sql(
         archived.clone().not().not(),
         r#""entity_editions"."archived""#,
@@ -1754,11 +1710,7 @@ fn binary_comparison_peepholes() {
     );
 
     // `bool_expr = TRUE` and `bool_expr = FALSE`.
-    let archived = Expression::typed_column(
-        Table::EntityEditions.name().into(),
-        &EntityEditions::Archived,
-        JoinType::Inner,
-    );
+    let archived = Aliased::table(Table::EntityEditions).column(&EntityEditions::Archived);
     assert_simplified_sql(
         archived.clone().equal(Constant::Boolean(true)),
         r#""entity_editions"."archived""#,
@@ -1923,11 +1875,8 @@ fn parenthesize_precedence_and_associativity() {
         first.clone().not().equal(Constant::Boolean(false)),
         r#"(NOT("c1")) = FALSE"#,
     );
-    let direct_types = Expression::typed_column(
-        Table::EntityEditionCache.name().into(),
-        &EntityEditionCache::DirectTypes,
-        JoinType::Inner,
-    );
+    let direct_types =
+        Aliased::table(Table::EntityEditionCache).column(&EntityEditionCache::DirectTypes);
     assert_parenthesized_sql(
         first.clone().r#in(direct_types.grouped()),
         r#""c1" = ANY("entity_edition_cache"."direct_types")"#,
@@ -2263,11 +2212,7 @@ fn collate_coalesce_and_polymorphic_json_text_preservation() {
     );
 
     // polymorphic JSON builders accept folded `jsonb_typeof` text constants directly.
-    let text_column = Expression::typed_column(
-        Table::OntologyIds.name().into(),
-        &OntologyIds::BaseUrl,
-        JoinType::Inner,
-    );
+    let text_column = Aliased::table(Table::OntologyIds).column(&OntologyIds::BaseUrl);
     assert_simplified_sql(
         to_json(Expression::from(Constant::JsonNull).json_typeof()),
         "to_jsonb('null'::text)",

@@ -7,12 +7,10 @@ use core::{
 use hash_graph_store::filter::PathToken;
 
 use super::{
-    ColumnName, ColumnReference, Fold, JoinType, NonEmptyVec, Parameter, ParameterIndex,
-    TableReference, Visitor, VisitorMut, fold::Absurd, visit,
+    ColumnName, ColumnReference, Fold, NonEmptyVec, Parameter, ParameterIndex, TableReference,
+    Visitor, VisitorMut, fold::Absurd, visit,
 };
-use crate::store::postgres::query::{
-    SelectStatement, Transpile, postgres_type::PostgresType, table::DatabaseColumn,
-};
+use crate::store::postgres::query::{SelectStatement, Transpile, postgres_type::PostgresType};
 
 mod binary;
 mod constant;
@@ -249,28 +247,21 @@ impl Expression {
         })
     }
 
-    /// References `column` on `correlation` with its schema type and join-adjusted nullability.
-    ///
-    /// `join_type` specifies how the query joins the table. An outer join that can pad this side
-    /// with `NULL` widens the column's nullability to [`ExpressionNullability::Nullable`].
+    /// References column `name` on table `correlation`, declared as `type` with known
+    /// `nullability`.
     #[must_use]
-    pub fn typed_column<C>(
+    pub fn typed_column(
         correlation: TableReference<'static>,
-        column: &C,
-        join_type: JoinType,
-    ) -> Self
-    where
-        C: DatabaseColumn<'static>,
-    {
+        name: impl Into<ColumnName<'static>>,
+        r#type: &PostgresType,
+        nullability: ExpressionNullability,
+    ) -> Self {
         Self {
             kind: ExpressionKind::ColumnReference(ColumnReference {
                 correlation: Some(correlation),
-                name: column.name(),
+                name: name.into(),
             }),
-            info: ExpressionInfo::new(
-                ExpressionType::from(&column.postgres_type()),
-                column.nullability().join(join_type).into(),
-            ),
+            info: ExpressionInfo::new(ExpressionType::from(r#type), nullability),
         }
     }
 

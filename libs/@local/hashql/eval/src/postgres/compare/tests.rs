@@ -1,6 +1,6 @@
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Constant, EqualityOperator, Expression, ExpressionInfo, ExpressionKind,
-    ExpressionNullability, ExpressionType, JoinType, Parameter, ParameterIndex, Table, TextFormat,
+    ExpressionNullability, ExpressionType, Parameter, ParameterIndex, Table, TextFormat,
     Transpile as _, table::EntityIds,
 };
 
@@ -26,7 +26,7 @@ fn parameter(
 }
 
 fn entity_uuid() -> Expression {
-    ENTITIES.typed_column(&EntityIds::EntityUuid, JoinType::Inner)
+    ENTITIES.column(&EntityIds::EntityUuid)
 }
 
 #[test]

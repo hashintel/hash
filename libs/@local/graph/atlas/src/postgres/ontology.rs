@@ -160,8 +160,8 @@ pub(crate) async fn ontology_icons<'t>(
     impl Stream<Item = Result<OwnedIcon, PostgresDatasetError>> + use<'t>,
     PostgresDatasetError,
 > {
-    const TYPES: Aliased<EntityTypes> = Aliased::of(Table::EntityTypes, "types");
-    const ICON: Correlation<NearestIcon> = Correlation::new("icon");
+    const TYPES: Aliased<EntityTypes> = Aliased::of(Table::EntityTypes, "types").nullable();
+    const ICON: Correlation<NearestIcon> = Correlation::new("icon").nullable();
 
     let mut binder = Binder::default();
     let types_placeholder = binder.bind(&types, uuid_array());
@@ -183,7 +183,7 @@ pub(crate) async fn ontology_icons<'t>(
                     // miss would shift every later position instead of delivering an empty icon.
                     type_mapping(types_placeholder)
                         .left_join_on(
-                            TYPES.from_item(),
+                            TYPES,
                             vec![
                                 TYPES
                                     .column(&EntityTypes::OntologyId)
@@ -193,7 +193,8 @@ pub(crate) async fn ontology_icons<'t>(
                         .left_join_on(
                             FromItem::subquery(nearest_declared_icon(TYPES))
                                 .alias(ICON)
-                                .lateral(true),
+                                .lateral(true)
+                                .build(),
                             Vec::<Expression>::new(),
                         )
                 }),

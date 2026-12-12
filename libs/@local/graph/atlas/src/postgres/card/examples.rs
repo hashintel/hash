@@ -180,7 +180,7 @@ fn relations(types: Expression, link_root: Expression) -> SelectStatement {
                             ],
                         )
                         .inner_join_on(
-                            ROOT.from_item(),
+                            ROOT,
                             vec![
                                 ROOT.column(&OntologyIds::OntologyId).equal(
                                     INHERITS.column(
@@ -247,7 +247,7 @@ fn instances(axes: &Axes) -> SelectStatement {
                     FromItem::table(RELATIONS)
                         .build()
                         .inner_join_on(
-                            IS_OF_TYPE.from_item(),
+                            IS_OF_TYPE,
                             vec![
                                 IS_OF_TYPE
                                     .column(&EntityIsOfType::EntityTypeOntologyId)
@@ -257,9 +257,9 @@ fn instances(axes: &Axes) -> SelectStatement {
                                     .equal(Constant::U32(0)),
                             ],
                         )
-                        .inner_join_on(TEMPORAL.from_item(), instance_gates)
+                        .inner_join_on(TEMPORAL, instance_gates)
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             edition_conjunction(
                                 EDITION,
                                 IS_OF_TYPE.column(&EntityIsOfType::EntityEditionId),
@@ -435,15 +435,15 @@ fn raw_examples(
                     FromItem::table(LINKS)
                         .build()
                         .inner_join_on(
-                            LEFT_EDGE.from_item(),
+                            LEFT_EDGE,
                             attachment_join(LEFT_EDGE, attachments.has_left.clone()),
                         )
                         .inner_join_on(
-                            RIGHT_EDGE.from_item(),
+                            RIGHT_EDGE,
                             attachment_join(RIGHT_EDGE, attachments.has_right.clone()),
                         )
                         .inner_join_on(
-                            SOURCE_META.from_item(),
+                            SOURCE_META,
                             current_identity_join(
                                 SOURCE_META,
                                 axes,
@@ -452,7 +452,7 @@ fn raw_examples(
                             ),
                         )
                         .inner_join_on(
-                            TARGET_META.from_item(),
+                            TARGET_META,
                             current_identity_join(
                                 TARGET_META,
                                 axes,
@@ -461,7 +461,7 @@ fn raw_examples(
                             ),
                         )
                         .inner_join_on(
-                            SOURCE_CACHE.from_item(),
+                            SOURCE_CACHE,
                             vec![
                                 SOURCE_CACHE
                                     .column(&EntityEditionCache::EntityEditionId)
@@ -469,7 +469,7 @@ fn raw_examples(
                             ],
                         )
                         .inner_join_on(
-                            TARGET_CACHE.from_item(),
+                            TARGET_CACHE,
                             vec![
                                 TARGET_CACHE
                                     .column(&EntityEditionCache::EntityEditionId)

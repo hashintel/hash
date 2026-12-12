@@ -60,8 +60,8 @@ pub(crate) fn link_typed(edition: impl Into<Expression>, link_root: Expression) 
                     // JOIN ontology_ids AS link_type
                     //   ON link_type.ontology_id = is_link.entity_type_ontology_id
                     //  AND link_type.base_url = <link_root>
-                    IS_LINK.from_item().inner_join_on(
-                        LINK_TYPE.from_item(),
+                    FromItem::from(IS_LINK).inner_join_on(
+                        LINK_TYPE,
                         vec![
                             LINK_TYPE
                                 .column(&OntologyIds::OntologyId)
@@ -153,10 +153,9 @@ pub(crate) fn scope(axes: &Axes, link_root: Expression) -> SelectStatement {
                     // JOIN entity_editions AS edition
                     //   ON edition.entity_edition_id = meta.entity_edition_id AND NOT
                     // edition.archived
-                    EMBEDDING
-                        .from_item()
+                    FromItem::from(EMBEDDING)
                         .inner_join_on(
-                            META.from_item(),
+                            META,
                             current_identity_join(
                                 META,
                                 axes,
@@ -165,7 +164,7 @@ pub(crate) fn scope(axes: &Axes, link_root: Expression) -> SelectStatement {
                             ),
                         )
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             edition_conjunction(
                                 EDITION,
                                 META.column(&EntityTemporalMetadata::EditionId),
@@ -283,10 +282,9 @@ pub(crate) fn links(axes: &Axes, attachments: &AttachmentVocabulary) -> SelectSt
                 // JOIN entity_editions AS edition
                 //   ON edition.entity_edition_id = meta.entity_edition_id AND NOT
                 // edition.archived
-                LEFT_EDGE
-                    .from_item()
+                FromItem::from(LEFT_EDGE)
                     .inner_join_on(
-                        RIGHT_EDGE.from_item(),
+                        RIGHT_EDGE,
                         vec![
                             RIGHT_EDGE
                                 .column(&EntityEdge::SourceWebId)
@@ -302,10 +300,10 @@ pub(crate) fn links(axes: &Axes, attachments: &AttachmentVocabulary) -> SelectSt
                                 .equal(attachments.outgoing.clone()),
                         ],
                     )
-                    .inner_join_on(SOURCE.from_item(), endpoint_join(SOURCE, LEFT_EDGE))
-                    .inner_join_on(TARGET.from_item(), endpoint_join(TARGET, RIGHT_EDGE))
+                    .inner_join_on(SOURCE, endpoint_join(SOURCE, LEFT_EDGE))
+                    .inner_join_on(TARGET, endpoint_join(TARGET, RIGHT_EDGE))
                     .inner_join_on(
-                        META.from_item(),
+                        META,
                         current_identity_join(
                             META,
                             axes,
@@ -314,7 +312,7 @@ pub(crate) fn links(axes: &Axes, attachments: &AttachmentVocabulary) -> SelectSt
                         ),
                     )
                     .inner_join_on(
-                        EDITION.from_item(),
+                        EDITION,
                         edition_conjunction(
                             EDITION,
                             META.column(&EntityTemporalMetadata::EditionId),
@@ -444,7 +442,7 @@ pub(crate) fn type_rows<S: EditionSource>(types: Expression) -> SelectStatement 
                     // FROM entity_is_of_type AS is_of_type
                     // JOIN (<ordinals>) AS mapping
                     //   ON mapping.ontology_id = is_of_type.entity_type_ontology_id
-                    IS_OF_TYPE.from_item().inner_join_on(
+                    FromItem::from(IS_OF_TYPE).inner_join_on(
                         FromItem::subquery(ordinals).alias(ORDINALS).build(),
                         vec![
                             ORDINALS
@@ -561,7 +559,7 @@ pub(crate) fn type_table_statement(axes: &TemporalAxes) -> BoundStatement<'_, Ty
                         .alias(EDITIONS)
                         .build()
                         .inner_join_on(
-                            IS_OF_TYPE.from_item(),
+                            IS_OF_TYPE,
                             vec![
                                 IS_OF_TYPE
                                     .column(&EntityIsOfType::EntityEditionId)

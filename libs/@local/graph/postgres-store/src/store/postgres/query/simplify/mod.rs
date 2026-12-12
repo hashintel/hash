@@ -234,14 +234,10 @@ impl Simplifier {
     ///
     /// ```rust
     /// use hash_graph_postgres_store::store::postgres::query::{
-    ///     Constant, Expression, JoinType, Simplifier, Table, Transpile as _, table::EntityEditions,
+    ///     Aliased, Constant, Expression, Simplifier, Table, Transpile as _, table::EntityEditions,
     /// };
     ///
-    /// let archived = Expression::typed_column(
-    ///     Table::EntityEditions.name().into(),
-    ///     &EntityEditions::Archived,
-    ///     JoinType::Inner,
-    /// );
+    /// let archived = Aliased::table(Table::EntityEditions).column(&EntityEditions::Archived);
     /// let expression = Expression::case_when(
     ///     [(archived, Constant::Boolean(true).into())],
     ///     Some(Constant::Boolean(false).into()),
