@@ -15,7 +15,7 @@ import {
 import {
   holdsAny,
   type IdleElement,
-  idleHolderOf,
+  idleHoldersOf,
   type NetHoldings,
   type NetLayers,
   readNetHoldings,
@@ -33,8 +33,8 @@ export interface WaitingValue {
   readonly quote: string;
   /** The claim it comes from, or `null` for the current message. */
   readonly claim: string | null;
-  /** Where its number sits unread, or `null` when it is nowhere in the net. */
-  readonly idleIn: IdleElement | null;
+  /** Every element where its number sits unread; empty when it is nowhere in the net. */
+  readonly idleIn: readonly IdleElement[];
 }
 
 /** An entity the net may have no element for. */
@@ -130,22 +130,20 @@ const heldBy = (holdings: NetHoldings | null, value: GivenValue): boolean =>
   value.readings.some((candidates) => holdsAny(holdings, candidates));
 
 /**
- * Where the value sits unread: the first unread element holding one of its
- * numbers, when every number it gives sits unread somewhere. A range with
+ * Where the value sits unread: every unread element holding its first
+ * number, when every number it gives sits unread somewhere. A range with
  * one end that only happens to equal another number gets none.
  */
-const idleHolder = (
+const idleHolders = (
   holdings: NetHoldings | null,
   value: GivenValue,
-): IdleElement | null => {
-  if (holdings === null) return null;
+): readonly IdleElement[] => {
+  if (holdings === null) return [];
   const holders = value.readings.map((candidates) =>
-    idleHolderOf(holdings, candidates),
+    idleHoldersOf(holdings, candidates),
   );
-  const [first] = holders;
-  return first !== undefined && holders.every((holder) => holder !== undefined)
-    ? first
-    : null;
+  const [first = []] = holders;
+  return holders.every((elements) => elements.length > 0) ? first : [];
 };
 
 const valueKey = (quote: string): string =>
@@ -199,7 +197,7 @@ const waitingValues = ({
     if (seenNumbers.has(numbersKey)) return;
     seenNumbers.add(numbersKey);
     if (!heldBy(holdings, value))
-      waiting.push({ quote, claim, idleIn: idleHolder(holdings, value) });
+      waiting.push({ quote, claim, idleIn: idleHolders(holdings, value) });
   };
   for (const quote of quotesIn(spans)) consider(quote, null);
   for (const { address, text } of claims)
@@ -392,13 +390,39 @@ const layersLine = (layers: NetLayers): string =>
       : `initial state set in ${plural(layers.initialStates, "scenario")}`,
   ].join(" · ");
 
-const idleWhere = ({ kind, name }: IdleElement): string =>
-  kind === "parameter"
-    ? `only in parameter \`${name}\`, which nothing seems to read yet`
-    : `only in metric "${name}", which seems to read no state yet`;
+/** Unread elements a value's number may sit in, named in a value's line. */
+const holdersShown = 3;
+
+/** "a", "a or b", "a, b or c", "a, b, c or 2 more". */
+const alternatives = (names: readonly string[]): string => {
+  const listed =
+    names.length > holdersShown
+      ? [...names.slice(0, holdersShown), `${names.length - holdersShown} more`]
+      : names;
+  const [last, ...before] = listed.toReversed();
+  return last === undefined || before.length === 0
+    ? (last ?? "")
+    : `${before.toReversed().join(", ")} or ${last}`;
+};
+
+/**
+ * Where a value's number sits unread. When several elements hold it, each is
+ * a candidate: the block cannot tell which one the value belongs to.
+ */
+const idleWhere = (elements: readonly IdleElement[]): string => {
+  const kinds = new Set(elements.map(({ kind }) => kind));
+  const nameOf = ({ kind, name }: IdleElement): string =>
+    kind === "parameter" ? `\`${name}\`` : `"${name}"`;
+  if (kinds.size > 1)
+    return `only in ${alternatives(elements.map((element) => `${element.kind} ${nameOf(element)}`))}, none of which seems to be read or to read state yet`;
+  const names = alternatives(elements.map(nameOf));
+  return kinds.has("parameter")
+    ? `only in parameter ${names}, which nothing seems to read yet`
+    : `only in metric ${names}, which ${elements.length === 1 ? "seems" : "seem"} to read no state yet`;
+};
 
 const valueLine = ({ quote, claim, idleIn }: WaitingValue): string =>
-  `- "${quote}" (${claim ?? "this message"})${idleIn === null ? "" : `: ${idleWhere(idleIn)}`}`;
+  `- "${quote}" (${claim ?? "this message"})${idleIn.length === 0 ? "" : `: ${idleWhere(idleIn)}`}`;
 
 const entityLine = ({ id, name, kind }: WaitingEntity): string =>
   `- ${id} ${name} (${kind}): usually ${usualElement[kind] ?? "an element"}`;

@@ -162,12 +162,72 @@ describe("values the net may not hold", () => {
       {
         quote: "5.4 m",
         claim: "c1",
-        idleIn: { kind: "parameter", name: "cut_out" },
+        idleIn: [{ kind: "parameter", name: "cut_out" }],
       },
     ]);
     expect(renderNetBlock(result).split("\n")).toContain(
       '- "5.4 m" (c1): only in parameter `cut_out`, which nothing seems to read yet',
     );
+  });
+
+  test("a value in several parameters nothing reads names each as a candidate", () => {
+    const result = block({
+      state: reservoir([claim("c1", "The reservoir is 6 m deep.", ["e1"])]),
+      net: {
+        ...emptyNet,
+        parameters: [
+          parameter("starts max", "6"),
+          parameter("reservoir depth", "6"),
+        ],
+      },
+    });
+    expect(renderNetBlock(result).split("\n")).toContain(
+      '- "6 m" (c1): only in parameter `starts_max` or `reservoir_depth`, which nothing seems to read yet',
+    );
+  });
+
+  test("a value in more than three unread parameters names three and counts the rest", () => {
+    const result = block({
+      state: reservoir([claim("c1", "The reservoir is 6 m deep.", ["e1"])]),
+      net: {
+        ...emptyNet,
+        parameters: ["a", "b", "c", "d", "e"].map((name) =>
+          parameter(name, "6"),
+        ),
+      },
+    });
+    expect(result.values[0]?.idleIn).toHaveLength(5);
+    expect(renderNetBlock(result).split("\n")).toContain(
+      '- "6 m" (c1): only in parameter `a`, `b`, `c` or 2 more, which nothing seems to read yet',
+    );
+  });
+
+  test("a value in an unread parameter and a metric that reads no state names both", () => {
+    const result = block({
+      state: reservoir([claim("c1", "The reservoir is 6 m deep.", ["e1"])]),
+      net: {
+        ...emptyNet,
+        parameters: [parameter("depth", "6")],
+        metrics: [metric("Depth", "return 6;")],
+      },
+    });
+    expect(renderNetBlock(result).split("\n")).toContain(
+      '- "6 m" (c1): only in parameter `depth` or metric "Depth", none of which seems to be read or to read state yet',
+    );
+  });
+
+  test("an unread parameter overridden in a scenario is named once", () => {
+    const result = block({
+      state: stopsAt,
+      net: {
+        ...emptyNet,
+        parameters: [parameter("cut out", "5.4")],
+        scenarios: [scenario({ parameterOverrides: { "p-cut out": "5.4" } })],
+      },
+    });
+    expect(result.values[0]?.idleIn).toEqual([
+      { kind: "parameter", name: "cut_out" },
+    ]);
   });
 
   test("a value in a parameter only a metric reads is held when the metric reads state", () => {
@@ -194,7 +254,7 @@ describe("values the net may not hold", () => {
       {
         quote: "5.4 m",
         claim: "c1",
-        idleIn: { kind: "parameter", name: "cut_out" },
+        idleIn: [{ kind: "parameter", name: "cut_out" }],
       },
     ]);
     expect(unread.idleParameters).toEqual(["cut_out"]);
@@ -217,10 +277,13 @@ describe("values the net may not hold", () => {
       },
     });
     expect(
-      result.values.map(({ quote, idleIn }) => [quote, idleIn?.name ?? null]),
+      result.values.map(({ quote, idleIn }) => [
+        quote,
+        idleIn.map(({ name }) => name),
+      ]),
     ).toEqual([
-      ["2–8 °C", null],
-      ["8–14 hours", "extra_hours_lower"],
+      ["2–8 °C", []],
+      ["8–14 hours", ["extra_hours_lower"]],
     ]);
   });
 
@@ -233,7 +296,7 @@ describe("values the net may not hold", () => {
       {
         quote: "5.4 m",
         claim: "c1",
-        idleIn: { kind: "metric", name: "Cut-out" },
+        idleIn: [{ kind: "metric", name: "Cut-out" }],
       },
     ]);
   });
@@ -290,11 +353,11 @@ describe("values the net may not hold", () => {
     ).toEqual([]);
     expect(
       block({ state, net: net("return 1;") }).values.map(
-        ({ quote, idleIn }) => [quote, idleIn?.name],
+        ({ quote, idleIn }) => [quote, idleIn.map(({ name }) => name)],
       ),
     ).toEqual([
-      ["9 minutes", "monday_handle"],
-      ["6 minutes", "handle"],
+      ["9 minutes", ["monday_handle"]],
+      ["6 minutes", ["handle"]],
     ]);
   });
 
@@ -326,7 +389,7 @@ describe("values the net may not hold", () => {
       },
     });
     expect(result.values).toEqual([
-      { quote: "every 5 minutes", claim: "c1", idleIn: null },
+      { quote: "every 5 minutes", claim: "c1", idleIn: [] },
     ]);
   });
 
