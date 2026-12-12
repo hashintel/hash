@@ -315,7 +315,6 @@ pub(crate) struct PostgresNumeric {
 
 impl PostgresNumeric {
     const MAX_DIGITS: usize = 10;
-    const MAX_WIRE_BYTES: usize = size_of::<WirePayload>();
 
     #[expect(
         clippy::cast_possible_truncation,
@@ -469,24 +468,7 @@ impl ToSql for PostgresNumeric {
     where
         Self: Sized,
     {
-        out.reserve(Self::MAX_WIRE_BYTES);
-        let spare = out.spare_capacity_mut();
-
-        // SAFETY: `out.reserve(Self::MAX_WIRE_BYTES)` guarantees at least `Self::MAX_WIRE_BYTES`
-        // bytes of trailing spare capacity in `out`.
-        let destination = unsafe { spare.get_unchecked_mut(..Self::MAX_WIRE_BYTES) };
-        destination.write_copy_of_slice(self.payload.as_bytes());
-
-        let new_len = out.len() + usize::from(self.byte_len);
-
-        // SAFETY: `from_parts` is the sole constructor and bounds `self.byte_len` to
-        // `WireHeader::BYTES..=Self::MAX_WIRE_BYTES`. `write_copy_of_slice` initialized all
-        // `Self::MAX_WIRE_BYTES` bytes of `destination`, and `out.reserve(Self::MAX_WIRE_BYTES)`
-        // guarantees `new_len <= out.capacity()`.
-        unsafe {
-            out.set_len(new_len);
-        }
-
+        out.extend_from_slice(&self.payload.as_bytes()[..usize::from(self.byte_len)]);
         Ok(postgres_types::IsNull::No)
     }
 }
