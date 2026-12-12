@@ -251,6 +251,19 @@ impl Connective {
     }
 
     /// Builds the simplest expression equivalent to this connective applied to `operands`.
+    ///
+    /// Shown for `AND` (`OR` swaps `AND`/`OR` and `TRUE`/`FALSE`):
+    ///
+    /// ```sql
+    /// (x AND y) AND z       => x AND y AND z     -- flattening
+    /// x AND TRUE            => x                 -- identity
+    /// x AND x               => x                 -- idempotence (deterministic x)
+    /// x AND FALSE           => FALSE             -- annihilator (removable terms)
+    /// x AND NOT x           => FALSE             -- complement (non-null x, removable terms)
+    /// x AND (x OR y)        => x                 -- absorption (deterministic x, removable y)
+    /// x AND (NOT x OR y)    => x AND y           -- resolution (non-null, deterministic x)
+    /// (x OR y) AND (x OR z) => x OR (y AND z)    -- factoring (deterministic, error-free x)
+    /// ```
     pub(super) fn reduce(self, operands: impl IntoIterator<Item = Expression>) -> Expression {
         let dual = self.dual();
 
