@@ -232,7 +232,7 @@ impl IntegerType {
                 Some(Self::Integer)
             }
             ExpressionType::Unknown
-            | ExpressionType::Untyped
+            | ExpressionType::Untyped { .. }
             | ExpressionType::Array(_)
             | ExpressionType::Float8
             | ExpressionType::Text { .. }

@@ -86,7 +86,7 @@ pub use self::{
     },
 };
 
-pub(crate) const SIMPLIFIER: Simplifier = Simplifier::new(SimplifierMode::Strict);
+pub(crate) const SIMPLIFIER: Simplifier = Simplifier::new(SimplifierMode::Aggressive);
 
 /// Mutable compilation state accumulated while building a single SQL query.
 ///
