@@ -185,50 +185,57 @@ type GetLatestEntityByIdFunction<
   Promise<HashEntity<Properties>>
 >;
 
-// const latestEntityById = Draft.program(
-//   {
-//     temporalAxes: BigInt, // TODO: struct via `QueryTemporalAxesUnresolved` or smth like that
-//     webId: String,
-//     entityUuid: String,
-//   },
-//   ($, { temporalAxes, webId, entityUuid }) => {
-//     const { core, graph } = $.modules();
-//     const { Uuid } = core.uuid;
-//     const { ActorGroupEntityUuid } =
-//       graph.modules.types.modules.principal.modules.actor_group.values;
-//     const { WebId } =
-//       graph.modules.types.modules.principal.modules.actor_group.modules.web
-//         .values;
-//     const { EntityUuid } =
-//       graph.modules.types.modules.knowledge.modules.entity.values;
-//
-//     return $.query.entities().filter("vertex", (_, vertex) =>
-//       $.eq(
-//         vertex.metadata.record_id.entity_id.web_id,
-//         WebId(ActorGroupEntityUuid(Uuid(webId))),
-//       )
-//         .and(
-//           $.eq(
-//             vertex.metadata.record_id.entity_id.entity_uuid,
-//             EntityUuid(Uuid(entityUuid)),
-//           ),
-//         )
-//         .and($.isFalse(vertex.metadata.archived)),
-//     );
-//   },
-// );
-
 const latestEntityByIdProgram = Draft.program(
   {
     webId: String,
     entityUuid: String,
     draftId: String,
-    now: BigIlrjnt,
+    now: BigInt,
   },
   ($, { webId, entityUuid, draftId, now }) => {
-    // TODO: create now bounds somehow
+    const { None, Some } = $.prelude();
+    const { core, graph } = $.modules();
+    const { Uuid } = core.uuid;
+    const {
+      DecisionTime,
+      FiniteTemporalBound,
+      InclusiveTemporalBound,
+      Interval,
+      PinnedTransactionTimeTemporalAxes,
+      QueryTemporalAxes,
+      TemporalBound,
+      Timestamp,
+      TransactionTime,
+    } = graph.temporal;
+    const { ActorGroupEntityUuid } =
+      graph.modules.types.modules.principal.modules.actor_group.values;
+    const { WebId } =
+      graph.modules.types.modules.principal.modules.actor_group.modules.web
+        .values;
+    const { DraftId, EntityUuid } =
+      graph.modules.types.modules.knowledge.modules.entity.values;
+
+    const timestamp = $.let("timestamp", Timestamp(now));
+    const bound = $.let("bound", InclusiveTemporalBound(timestamp));
+    const temporalAxes = $.as(
+      PinnedTransactionTimeTemporalAxes(
+        $.struct({
+          pinned: TransactionTime(timestamp),
+          variable: DecisionTime(
+            Interval(
+              $.struct({
+                start: $.as(bound, TemporalBound),
+                end: $.as(bound, FiniteTemporalBound),
+              }),
+            ),
+          ),
+        }),
+      ),
+      QueryTemporalAxes,
+    );
+
     return $.query
-      .entities(now)
+      .entities(temporalAxes)
       .filter("vertex", (_, vertex) => {
         const isNotArchived = $.isFalse(vertex.metadata.archived);
         const isEntityUuid = $.eq(
@@ -239,12 +246,17 @@ const latestEntityByIdProgram = Draft.program(
           vertex.metadata.record_id.entity_id.web_id,
           WebId(ActorGroupEntityUuid(Uuid(webId))),
         );
+
+        // HACK(BE-XXX): use type classes, type narrowing and/or deserialisation protocols instead
         const isDraftId = $.eq(
           vertex.metadata.record_id.entity_id.draft_id,
-          $.if($.ne(draftId, ""), (_) => DraftId(Uuid(draftId))),
+          $.if($.eq(draftId, ""), {
+            then: () => None(),
+            else: () => Some(DraftId(Uuid(draftId))),
+          }),
         );
 
-        isNotArchived.and(isEntityUuid).and(isWebId).and(isDraftId);
+        return isNotArchived.and(isEntityUuid).and(isWebId).and(isDraftId);
       })
       .collect();
   },
