@@ -45,5 +45,3 @@ WHERE
 
 $1: TemporalAxis(Transaction)
 $2: TemporalAxis(Decision)
-$3: Symbol(start)
-$4: Symbol(end)

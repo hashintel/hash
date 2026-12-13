@@ -6,8 +6,8 @@
 //!
 //! Each coercion is a type implementing [`Coerce`], named for its target SQL type.
 //! [`Coerce::coerce`] inspects [`Expression::info`] and emits runtime checks only when the
-//! expression's static type or text format does not already guarantee a valid conversion. An
-//! untyped non-`NULL` operand is converted with `to_jsonb` first and checked like any other `jsonb`
+//! expression's static type or text format does not already guarantee a valid conversion. Coercions
+//! convert an untyped non-`NULL` operand with `to_jsonb` first and check it like any other `jsonb`
 //! value.
 //!
 //! [`Jsonb`], [`JsonbElement`] and [`JsonObjectKey`] accept every value and never evaluate to
@@ -16,8 +16,8 @@
 use core::marker::PhantomData;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Constant, Expression, ExpressionNullability, ExpressionType, Function, PostgresType,
-    TextFormat, TextLiteral,
+    Constant, Expression, ExpressionNullability, ExpressionType, PostgresType, TextFormat,
+    TextLiteral,
 };
 
 mod json;
@@ -36,15 +36,15 @@ pub(crate) use self::{
 /// to_jsonb(<expression>)
 /// ```
 ///
-/// `to_jsonb` accepts any SQL value, allowing coercions to inspect it at run time. Expressions
-/// known to be `NULL` or already carrying a [`PostgresType`] are returned unchanged.
+/// `to_jsonb` accepts any SQL value, allowing coercions to inspect it at run time. `lift` returns
+/// `NULL` expressions and expressions already carrying a [`PostgresType`] unchanged.
 pub(super) fn lift(expression: Expression) -> Expression {
     if expression.info.nullability == ExpressionNullability::Null
         || expression.info.r#type.to_postgres_type().is_some()
     {
         expression
     } else {
-        Expression::from(Function::ToJson(Box::new(expression)))
+        expression.to_jsonb()
     }
 }
 

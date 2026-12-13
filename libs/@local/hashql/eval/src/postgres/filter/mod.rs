@@ -1,251 +1,70 @@
-//! CFG-to-SQL lowering for graph read filter bodies.
+//! CFG-to-SQL lowering for graph-read filter bodies.
 //!
-//! A [`GraphReadFilterCompiler`] compiles the Postgres-placed portion of a filter body (an
-//! [`IslandNode`]) into a single SQL [`Expression`]. The expression is a `CASE` tree that
-//! evaluates MIR control flow and produces a `continuation` composite value.
+//! [`GraphReadFilterCompiler`] compiles a Postgres-placed filter island ([`IslandNode`]) into a
+//! single SQL [`Expression`] that evaluates MIR control flow and produces a `continuation`
+//! composite value.
 //!
-//! ## Strategy
-//!
-//! - Statements are compiled in execution order, tracking each MIR local as a SQL expression.
-//! - Control flow is compiled using an explicit stack of [`Frame`]s rather than recursion.
-//! - [`SwitchInt`] becomes `CASE WHEN ... THEN ... ELSE ... END` via [`finish_switch_int`].
-//! - When control leaves the current Postgres island, compilation emits an "island exit"
-//!   continuation that transfers live-out locals back to the interpreter.
-//!
-//! Unsupported constructs (closures, nested graph reads, etc.) emit diagnostics and lower to
-//! `NULL` placeholders so compilation can continue and report multiple issues.
+//! Statements lower in execution order, mapping each MIR local to a SQL [`Expression`]. Branching
+//! control flow walks basic blocks iteratively with an explicit stack of [`Frame`]s, lowering
+//! [`SwitchInt`] terminators to `CASE` expressions and emitting island-exit continuations when
+//! control transfers back to the interpreter. Unsupported constructs record diagnostics and lower
+//! to `NULL` placeholders so compilation can report multiple issues in one pass.
 //!
 //! [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
 
-use alloc::alloc::Global;
 use core::alloc::{Allocator, AllocatorNightly};
 
-use hash_graph_postgres_store::store::postgres::query::{
-    self, BinaryExpression, BinaryOperator, Expression, ExpressionKind, Function, PostgresType,
-    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
-};
+use hash_graph_postgres_store::store::postgres::query::{self, Expression};
 use hashql_core::{
     graph::Predecessors as _,
-    id::{
-        Id as _, IdSnapshotVec,
-        snapshot_vec::{AppendOnly, Snapshot},
-    },
+    id::{Id as _, IdSnapshotVec, snapshot_vec::AppendOnly},
     span::SpanId,
+    r#type::TypeId,
 };
 use hashql_diagnostics::DiagnosticIssues;
-use hashql_hir::node::operation::InputOp;
 use hashql_mir::{
     body::{
         Body,
         basic_block::{BasicBlock, BasicBlockId},
-        constant::Constant,
         local::{Local, LocalSnapshotVec},
-        operand::Operand,
-        place::{FieldIndex, Place, Projection, ProjectionKind},
-        rvalue::{Aggregate, AggregateKind, Apply, BinOp, Binary, Input, RValue, UnOp, Unary},
+        rvalue::{Binary, RValue, Unary},
         statement::{Assign, Statement, StatementKind},
-        terminator::{Goto, Return, SwitchInt, SwitchTargets, Target, TerminatorKind},
+        terminator::{Goto, Return, SwitchInt, Target, TerminatorKind},
     },
-    pass::execution::{IslandNode, TargetId, VertexType, traversal::EntityPath},
+    pass::execution::{IslandNode, TargetId},
 };
 
+use self::{
+    continuation::{Continuation, Frame, SwitchLowering},
+    operand::OperandLowering,
+    operator::{OperatorLowering, SqlBinOp},
+};
 use super::{
     DatabaseContext,
-    error::{
-        ambiguous_integer_type, closure_aggregate, closure_application, entity_path_resolution,
-        function_pointer_constant, graph_read_terminator, invalid_env_access,
-        invalid_env_projection, projected_assignment, unsupported_vertex_type,
-    },
-    traverse::eval_entity_path,
-    types::{IntegerType, integer_type},
+    coerce::{Coerce as _, Jsonb},
+    error::{closure_application, graph_read_terminator, projected_assignment},
+    types::IntegerType,
 };
 use crate::{context::CodeGenerationContext, error::EvalDiagnosticIssues};
 
+mod arithmetic;
+mod bitwise;
+mod continuation;
+mod operand;
+mod operator;
 #[cfg(test)]
 mod tests;
 
-/// Internal representation of a continuation result before casting to the SQL composite type.
-///
-/// This mirrors the runtime continuation contract:
-/// - [`Return`]: produces a filter decision for the current row.
-/// - [`IslandExit`]: transfers control back to the interpreter with a next-block id and live
-///   locals.
-/// - [`Null`]: produces an all-`NULL` continuation used after unrecoverable lowering errors.
-///
-/// [`Return`]: Self::Return
-/// [`IslandExit`]: Self::IslandExit
-/// [`Null`]: Self::Null
-enum Continuation {
-    /// The filter body returned a boolean filter decision.
-    Return { filter: Expression },
-    /// Control flow left the current island, transferring live locals to the interpreter.
-    IslandExit {
-        block: BasicBlockId,
-        locals: Vec<Expression>,
-        values: Vec<Expression>,
-    },
-    /// Error sentinel with all fields set to `NULL`.
-    Null,
-}
-
-impl From<Continuation> for Expression {
-    fn from(continuation: Continuation) -> Self {
-        let null = Self::from(query::Constant::Null);
-
-        // row fields match the `continuation` composite type: (filter, block, locals, values).
-        let row = match continuation {
-            Continuation::Return { filter } => {
-                vec![
-                    filter
-                        .grouped()
-                        .cast(PostgresType::Bool)
-                        .coalesce(Self::from(query::Constant::Boolean(false))),
-                    null.clone(),
-                    null.clone(),
-                    null,
-                ]
-            }
-            Continuation::IslandExit {
-                block,
-                locals,
-                values,
-            } => {
-                vec![
-                    null,
-                    Self::from(query::Constant::U32(block.as_u32())),
-                    Self::from(query::Function::ArrayLiteral {
-                        elements: locals,
-                        element_type: PostgresType::Int4,
-                    }),
-                    Self::from(query::Function::ArrayLiteral {
-                        elements: values,
-                        element_type: PostgresType::JsonB,
-                    }),
-                ]
-            }
-            Continuation::Null => {
-                vec![null.clone(), null.clone(), null.clone(), null]
-            }
-        };
-
-        Self::new(ExpressionKind::Row(row)).cast(PostgresType::Continuation)
-    }
-}
-
-/// Stack frame for the iterative CFG-to-SQL compiler.
-///
-/// The compiler walks basic blocks using an explicit stack instead of recursion. Frames represent
-/// pending work items:
-///
-/// - [`Compile`]: compile the block at the given id.
-/// - [`Enter`]: snapshot locals, assign block parameters, then compile the target block.
-/// - [`Rollback`]: restore the local-expression map after a branch has been compiled.
-/// - [`FinishSwitchInt`]: assemble a `CASE` expression from the already-compiled branch results.
-///
-/// [`Compile`]: Self::Compile
-/// [`Enter`]: Self::Enter
-/// [`Rollback`]: Self::Rollback
-/// [`FinishSwitchInt`]: Self::FinishSwitchInt
-enum Frame<'ctx, 'heap> {
-    Compile(BasicBlockId),
-    Enter {
-        from: BasicBlockId,
-        to: Target<'heap>,
-    },
-    Rollback(Snapshot),
-    FinishSwitchInt {
-        discriminant: Box<Expression>,
-        targets: &'ctx SwitchTargets<'heap>,
-    },
-}
-
-/// Assembles a `CASE` expression from the completed branches of a `SwitchInt`.
-///
-/// ```sql
-/// CASE
-///   WHEN ((<discriminant>)::int4) IS NULL THEN ROW(FALSE, NULL, NULL, NULL)::continuation
-///   WHEN ((<discriminant>)::int4) = <v0> THEN <branch_0>
-///   ...
-///   ELSE <otherwise>
-/// END
-/// ```
-///
-/// Branch results sit on `results` in `targets.values()` order, with an optional `otherwise` result
-/// on top. Drains those results and pushes a single [`ExpressionKind::CaseWhen`] back onto
-/// `results`.
-fn finish_switch_int<A: Allocator + AllocatorNightly>(
-    results: &mut Vec<Expression, A>,
-    discriminant: Expression,
-    targets: &SwitchTargets<'_>,
-) {
-    let else_result = targets
-        .has_otherwise()
-        .then(|| Box::new(results.pop().unwrap_or_else(|| unreachable!())));
-
-    // branch results were pushed in forward order (first target first); draining the tail preserves
-    // `targets.values()` order.
-    let start = results.len() - targets.values().len();
-    let branch_results = results.drain(start..);
-
-    debug_assert_eq!(branch_results.len(), targets.values().len());
-
-    // `SwitchInt` compares against integer values. if the discriminant is boolean (e.g. `IS NOT
-    // NULL`), Postgres rejects `boolean = integer`; casting to `::int4` works for both and is a
-    // no-op for integers.
-    let discriminant = Box::new(discriminant.grouped().cast(PostgresType::Int4));
-
-    let mut discriminant = Some(discriminant);
-    // +1 for the `NULL` guard: a `NULL` discriminant means evaluation could not produce a value
-    // (e.g. missing JSONB key) and rejects the row.
-    let mut conditions = Vec::with_capacity(targets.values().len() + 1);
-
-    conditions.push((
-        Expression::new(ExpressionKind::Unary(UnaryExpression {
-            op: UnaryOperator::IsNull,
-            expr: discriminant.clone().unwrap_or_else(|| unreachable!()),
-        })),
-        Continuation::Return {
-            filter: Expression::from(query::Constant::Boolean(false)),
-        }
-        .into(),
-    ));
-
-    for (index, (&value, then)) in targets.values().iter().zip(branch_results).enumerate() {
-        let is_last = index == targets.values().len() - 1;
-        let discriminant = if is_last {
-            discriminant.take().unwrap_or_else(|| unreachable!())
-        } else {
-            discriminant.clone().unwrap_or_else(|| unreachable!())
-        };
-
-        let when = Expression::new(ExpressionKind::Binary(BinaryExpression::new(
-            BinaryOperator::Equal,
-            discriminant,
-            Box::new(Expression::from(query::Constant::U128(value))),
-        )));
-
-        conditions.push((when, then));
-    }
-
-    results.push(Expression::new(ExpressionKind::CaseWhen {
-        conditions,
-        else_result,
-    }));
-}
-
 /// Compiles a Postgres island of a graph-read filter body into a `continuation` expression.
 ///
-/// The compiler maintains a mapping from MIR locals to SQL expressions, supports
-/// snapshot/rollback across branching control flow, and accumulates diagnostics into an
-/// internal buffer retrievable via [`Self::into_diagnostics`].
-pub(crate) struct GraphReadFilterCompiler<'ctx, 'heap, A: Allocator = Global, S: Allocator = Global>
-{
+/// Tracks MIR locals as SQL expressions with snapshot and rollback across branches, accumulating
+/// lowering diagnostics for retrieval via [`Self::into_diagnostics`].
+pub(crate) struct GraphReadFilterCompiler<'ctx, 'heap, A: Allocator, S: Allocator> {
     context: &'ctx CodeGenerationContext<'ctx, 'heap, A>,
 
     body: &'ctx Body<'heap>,
     env: Local,
 
-    /// MIR local → SQL expression mapping, with snapshot/rollback for branching.
     locals: LocalSnapshotVec<Option<Expression>, AppendOnly, S>,
     diagnostics: EvalDiagnosticIssues,
 
@@ -276,356 +95,49 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         self.diagnostics
     }
 
-    fn compile_place_vertex<'place>(
-        &mut self,
-        db: &mut DatabaseContext<'heap, A>,
+    fn entry_block(&self, island: &IslandNode) -> BasicBlockId {
+        for block in island.members() {
+            if self
+                .body
+                .basic_blocks
+                .predecessors(block)
+                .all(|predecessor| !island.contains(predecessor))
+            {
+                return block;
+            }
+        }
+
+        unreachable!("every Postgres island has an entry block")
+    }
+
+    const fn operands<'compiler, 'db>(
+        &'compiler mut self,
+        db: &'db mut DatabaseContext<'heap, A>,
         span: SpanId,
-        place: &'place Place<'heap>,
-    ) -> (Expression, &'place [Projection<'heap>]) {
-        let Some(r#type) =
-            VertexType::from_local(self.context.env, &self.body.local_decls[Local::VERTEX])
-        else {
-            self.diagnostics.push(unsupported_vertex_type(span));
-            return (Expression::from(query::Constant::Null), &[]);
-        };
-
-        match r#type {
-            VertexType::Entity => {
-                let Some((path, consumed)) = EntityPath::resolve(&place.projections) else {
-                    self.diagnostics.push(entity_path_resolution(span));
-                    return (Expression::from(query::Constant::Null), &[]);
-                };
-
-                let base = eval_entity_path(db, path);
-
-                (base, &place.projections[consumed..])
-            }
+    ) -> OperandLowering<'compiler, 'ctx, 'heap, 'db, A, S> {
+        OperandLowering {
+            env: self.context.env,
+            body: self.body,
+            env_local: self.env,
+            db,
+            locals: &self.locals,
+            diagnostics: &mut self.diagnostics,
+            span,
         }
     }
 
-    /// Compiles an environment place projection, emitting diagnostics for non-field projections.
-    fn compile_place_env<'place>(
+    const fn operators(
         &mut self,
-        db: &mut DatabaseContext<'heap, A>,
         span: SpanId,
-        place: &'place Place<'heap>,
-    ) -> (Expression, &'place [Projection<'heap>]) {
-        match &*place.projections {
-            [] => {
-                self.diagnostics.push(invalid_env_access(span));
-                (Expression::from(query::Constant::Null), &[])
-            }
-            [
-                Projection {
-                    r#type: _,
-                    kind: ProjectionKind::Field(field),
-                },
-                rest @ ..,
-            ] => {
-                let param = db.parameters.env(self.env, *field);
-                (param.to_expr(), rest)
-            }
-            [..] => {
-                self.diagnostics.push(invalid_env_projection(span));
-                (Expression::from(query::Constant::Null), &[])
-            }
+        expected_type: Option<TypeId>,
+    ) -> OperatorLowering<'_, 'heap> {
+        OperatorLowering {
+            env: self.context.env,
+            body: self.body,
+            diagnostics: &mut self.diagnostics,
+            span,
+            expected_type,
         }
-    }
-
-    fn compile_place(
-        &mut self,
-        db: &mut DatabaseContext<'heap, A>,
-        span: SpanId,
-        place: &Place<'heap>,
-    ) -> Expression {
-        let (mut expression, projections) = match place.local {
-            Local::ENV => self.compile_place_env(db, span, place),
-            Local::VERTEX => self.compile_place_vertex(db, span, place),
-            _ => (
-                self.locals
-                    .lookup(place.local)
-                    .cloned()
-                    .unwrap_or_else(|| unreachable!("use before def")),
-                &*place.projections,
-            ),
-        };
-
-        if !projections.is_empty() {
-            let mut arguments = Vec::with_capacity(projections.len() + 1);
-            arguments.push(expression);
-
-            for projection in projections {
-                let index = match &projection.kind {
-                    // TODO: in the future if we desugar struct FieldByName to FieldByIndex we need
-                    // to convert back here
-                    ProjectionKind::Field(field_index) => {
-                        Expression::from(query::Constant::U32(field_index.as_u32()))
-                    }
-                    &ProjectionKind::FieldByName(symbol) => db.parameters.symbol(symbol).to_expr(),
-                    &ProjectionKind::Index(local) => self
-                        .locals
-                        .lookup(local)
-                        .unwrap_or_else(|| unreachable!("use before def"))
-                        .clone(),
-                };
-
-                // `json_extract_path` takes `text` path elements; cast every index (including
-                // numeric field indices) to `text`.
-                arguments.push(index.grouped().cast(PostgresType::Text));
-            }
-
-            expression = Expression::from(query::Function::JsonExtractPath(arguments));
-        }
-
-        expression
-    }
-
-    fn compile_constant(
-        &mut self,
-        db: &mut DatabaseContext<'heap, A>,
-        span: SpanId,
-        constant: &Constant<'heap>,
-    ) -> Expression {
-        match constant {
-            Constant::Int(int) if let Ok(uint) = u32::try_from(int.as_uint()) => {
-                Expression::from(query::Constant::U32(uint))
-            }
-            &Constant::Int(int) => db.parameters.int(int).to_expr(),
-            &Constant::Primitive(primitive) => db.parameters.primitive(primitive).to_expr(),
-            // unit is the zero-sized type, represented as JSON `null` inside `jsonb` values.
-            Constant::Unit => Expression::from(query::Constant::JsonNull),
-            Constant::FnPtr(_) => {
-                self.diagnostics.push(function_pointer_constant(span));
-                Expression::from(query::Constant::Null)
-            }
-        }
-    }
-
-    fn compile_operand(
-        &mut self,
-        db: &mut DatabaseContext<'heap, A>,
-        span: SpanId,
-        operand: &Operand<'heap>,
-    ) -> Expression {
-        match operand {
-            Operand::Place(place) => self.compile_place(db, span, place),
-            Operand::Constant(constant) => self.compile_constant(db, span, constant),
-        }
-    }
-
-    fn compile_unary(
-        &mut self,
-        db: &mut DatabaseContext<'heap, A>,
-        span: SpanId,
-        unary @ Unary { op, operand }: &Unary<'heap>,
-    ) -> Expression {
-        let operand = self.compile_operand(db, span, operand);
-
-        let op = match *op {
-            UnOp::BitNot => match integer_type(self.context.env, self.body, &unary.operand) {
-                Some(IntegerType::Boolean) => UnaryOperator::Not,
-                Some(IntegerType::Integer) => UnaryOperator::BitwiseNot,
-                None => {
-                    self.diagnostics
-                        .push(ambiguous_integer_type(span, UnOp::BitNot.as_str()));
-                    return Expression::from(query::Constant::Null);
-                }
-            },
-            UnOp::Neg => UnaryOperator::Negate,
-        };
-
-        Expression::new(ExpressionKind::Unary(UnaryExpression {
-            op,
-            expr: Box::new(operand),
-        }))
-    }
-
-    fn compile_binary(
-        &mut self,
-        db: &mut DatabaseContext<'heap, A>,
-        span: SpanId,
-        binary @ Binary { op, left, right }: &Binary<'heap>,
-    ) -> Expression {
-        struct Operands {
-            left: Expression,
-            right: Expression,
-        }
-
-        impl Operands {
-            fn cast(self, r#type: PostgresType) -> Self {
-                Self {
-                    left: self.left.grouped().cast(r#type.clone()),
-                    right: self.right.grouped().cast(r#type),
-                }
-            }
-
-            fn call(self, function: fn(Box<Expression>) -> Function) -> Self {
-                Self {
-                    left: Expression::from(function(Box::new(self.left))),
-                    right: Expression::from(function(Box::new(self.right))),
-                }
-            }
-
-            fn binary(self, op: BinaryOperator) -> Expression {
-                Expression::new(ExpressionKind::Binary(BinaryExpression::new(
-                    op,
-                    Box::new(self.left),
-                    Box::new(self.right),
-                )))
-            }
-
-            fn variadic(self, op: VariadicOperator) -> Expression {
-                Expression::new(ExpressionKind::Variadic(VariadicExpression {
-                    op,
-                    exprs: vec![self.left, self.right],
-                }))
-            }
-        }
-
-        let left = self.compile_operand(db, span, left);
-        let right = self.compile_operand(db, span, right);
-        let operands = Operands { left, right };
-
-        // operands coming from `jsonb` extraction have no static numeric/boolean type in Postgres;
-        // arithmetic and bitwise operators need explicit casts while comparisons work on `jsonb`
-        // directly.
-        match *op {
-            BinOp::Add => operands
-                .cast(PostgresType::Numeric)
-                .binary(BinaryOperator::Add),
-            BinOp::Sub => operands
-                .cast(PostgresType::Numeric)
-                .binary(BinaryOperator::Subtract),
-            BinOp::BitAnd => match integer_type(self.context.env, self.body, &binary.left) {
-                Some(IntegerType::Integer) => operands
-                    .cast(PostgresType::Int8)
-                    .binary(BinaryOperator::BitwiseAnd),
-                Some(IntegerType::Boolean) => operands
-                    .cast(PostgresType::Bool)
-                    .variadic(VariadicOperator::And),
-                None => {
-                    self.diagnostics
-                        .push(ambiguous_integer_type(span, BinOp::BitAnd.as_str()));
-                    Expression::from(query::Constant::Null)
-                }
-            },
-            BinOp::BitOr => match integer_type(self.context.env, self.body, &binary.left) {
-                Some(IntegerType::Integer) => operands
-                    .cast(PostgresType::Int8)
-                    .binary(BinaryOperator::BitwiseOr),
-                Some(IntegerType::Boolean) => operands
-                    .cast(PostgresType::Bool)
-                    .variadic(VariadicOperator::Or),
-                None => {
-                    self.diagnostics
-                        .push(ambiguous_integer_type(span, BinOp::BitOr.as_str()));
-                    Expression::from(query::Constant::Null)
-                }
-            },
-            BinOp::Eq => operands
-                .call(query::Function::ToJson)
-                .binary(BinaryOperator::Equal),
-            BinOp::Ne => operands
-                .call(query::Function::ToJson)
-                .binary(BinaryOperator::NotEqual),
-            BinOp::Lt => operands.binary(BinaryOperator::Less),
-            BinOp::Lte => operands.binary(BinaryOperator::LessOrEqual),
-            BinOp::Gt => operands.binary(BinaryOperator::Greater),
-            BinOp::Gte => operands.binary(BinaryOperator::GreaterOrEqual),
-        }
-    }
-
-    fn compile_input(
-        db: &mut DatabaseContext<'heap, A>,
-        Input { op, name }: &Input<'heap>,
-    ) -> Expression {
-        let index = db.parameters.input(*name);
-
-        match *op {
-            InputOp::Load { required: _ } => index.to_expr(),
-            InputOp::Exists => Expression::new(ExpressionKind::Unary(UnaryExpression {
-                op: UnaryOperator::Not,
-                expr: Box::new(Expression::new(ExpressionKind::Unary(UnaryExpression {
-                    op: UnaryOperator::IsNull,
-                    expr: Box::new(index.to_expr()),
-                }))),
-            })),
-        }
-    }
-
-    fn compile_aggregate(
-        &mut self,
-        db: &mut DatabaseContext<'heap, A>,
-        span: SpanId,
-        Aggregate { kind, operands }: &Aggregate<'heap>,
-    ) -> Expression {
-        match kind {
-            AggregateKind::Tuple => {
-                let mut expressions = Vec::with_capacity(operands.len());
-
-                for operand in operands {
-                    expressions.push(self.compile_operand(db, span, operand));
-                }
-
-                // values are reconstructed to their tuple definition via type-directed
-                // deserialization.
-                Expression::from(query::Function::JsonBuildArray(expressions))
-            }
-            AggregateKind::Struct { fields } => {
-                debug_assert_eq!(fields.len(), operands.len());
-
-                let mut expressions = Vec::with_capacity(fields.len());
-
-                for (&key, value) in fields.iter().zip(operands) {
-                    let key = db.parameters.symbol(key);
-                    let value = self.compile_operand(db, span, value);
-
-                    expressions.push((key.to_expr(), value));
-                }
-
-                // values are reconstructed to their struct definition via type-directed
-                // deserialization.
-                Expression::from(query::Function::JsonBuildObject(expressions))
-            }
-            AggregateKind::List => {
-                let mut expressions = Vec::with_capacity(operands.len());
-
-                for operand in operands {
-                    expressions.push(self.compile_operand(db, span, operand));
-                }
-
-                Expression::from(query::Function::JsonBuildArray(expressions))
-            }
-            #[expect(clippy::integer_division_remainder_used, clippy::integer_division)]
-            AggregateKind::Dict => {
-                debug_assert_eq!(operands.len() % 2, 0);
-
-                let mut expressions = Vec::with_capacity(operands.len() / 2);
-
-                for [key, value] in operands.iter().array_chunks() {
-                    expressions.push((
-                        self.compile_operand(db, span, key),
-                        self.compile_operand(db, span, value),
-                    ));
-                }
-
-                Expression::from(query::Function::JsonBuildObject(expressions))
-            }
-            AggregateKind::Opaque(_) => {
-                debug_assert_eq!(operands.len(), 1);
-
-                self.compile_operand(db, span, &operands[FieldIndex::OPAQUE_VALUE])
-            }
-            AggregateKind::Closure => {
-                self.diagnostics.push(closure_aggregate(span));
-                Expression::from(query::Constant::Null)
-            }
-        }
-    }
-
-    fn compile_apply(&mut self, span: SpanId, _: &Apply<'heap>) -> Expression {
-        self.diagnostics.push(closure_application(span));
-        Expression::from(query::Constant::Null)
     }
 
     fn compile_rvalue(
@@ -633,14 +145,29 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         db: &mut DatabaseContext<'heap, A>,
         span: SpanId,
         rvalue: &RValue<'heap>,
+        expected_type: Option<TypeId>,
     ) -> Expression {
         match rvalue {
-            RValue::Load(operand) => self.compile_operand(db, span, operand),
-            RValue::Binary(binary) => self.compile_binary(db, span, binary),
-            RValue::Unary(unary) => self.compile_unary(db, span, unary),
-            RValue::Aggregate(aggregate) => self.compile_aggregate(db, span, aggregate),
-            RValue::Input(input) => Self::compile_input(db, input),
-            RValue::Apply(apply) => self.compile_apply(span, apply),
+            RValue::Load(operand) => self.operands(db, span).expression(operand),
+            RValue::Binary(Binary { op, left, right }) => {
+                let mut operands = self.operands(db, span);
+                let left = operands.operand(left);
+                let right = operands.operand(right);
+
+                self.operators(span, expected_type)
+                    .binary(SqlBinOp::from(*op), left, right)
+            }
+            RValue::Unary(Unary { op, operand }) => {
+                let operand = self.operands(db, span).operand(operand);
+
+                self.operators(span, expected_type).unary(*op, operand)
+            }
+            RValue::Aggregate(aggregate) => self.operands(db, span).aggregate(aggregate),
+            RValue::Input(input) => self.operands(db, span).input(input),
+            RValue::Apply(_) => {
+                self.diagnostics.push(closure_application(span));
+                Expression::from(query::Constant::Null)
+            }
         }
     }
 
@@ -661,7 +188,9 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
             return;
         }
 
-        let rvalue = self.compile_rvalue(db, statement.span, rhs);
+        let expected_type = Some(lhs.type_id(&self.body.local_decls));
+
+        let rvalue = self.compile_rvalue(db, statement.span, rhs, expected_type);
         self.locals.insert(lhs.local, rvalue);
     }
 
@@ -674,27 +203,12 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         let target_block = &self.body.basic_blocks[target.block];
         debug_assert_eq!(target_block.params.len(), target.args.len());
 
-        for (&param, arg) in target_block.params.iter().zip(target.args.iter()) {
-            let expression = self.compile_operand(db, span, arg);
-            self.locals.insert(param, expression);
+        for (&parameter, argument) in target_block.params.iter().zip(target.args.iter()) {
+            let expression = self.operands(db, span).expression(argument);
+            self.locals.insert(parameter, expression);
         }
 
         target_block
-    }
-
-    fn find_entry_block(&self, island: &IslandNode) -> BasicBlockId {
-        for block in island.members() {
-            if self
-                .body
-                .basic_blocks
-                .predecessors(block)
-                .all(|pred| !island.contains(pred))
-            {
-                return block;
-            }
-        }
-
-        unreachable!("The postgres island always has an entry block (BasicBlockId::START)")
     }
 
     fn compile_island_exit(
@@ -704,41 +218,38 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         current: BasicBlockId,
         target: &Target<'heap>,
     ) -> Expression {
-        // re-acquire live-out information because `compile_operand` borrows `self` mutably.
         let live_out = &self.context.live_out[(self.body.id, current)];
 
         let mut locals = Vec::with_capacity(target.args.len() + live_out.count());
         let mut values = Vec::with_capacity(target.args.len() + live_out.count());
 
-        // jump-target block parameters come first, then all remaining live-out locals; the
-        // interpreter zips `locals[i]` with `values[i]` to restore each binding.
+        // block parameters of the jump target precede remaining live-out locals
         let target_block = &self.body.basic_blocks[target.block];
         debug_assert_eq!(target_block.params.len(), target.args.len());
 
-        for (&param, arg) in target_block.params.iter().zip(target.args) {
-            let value = self.compile_operand(db, span, arg);
+        for (&parameter, argument) in target_block.params.iter().zip(target.args) {
+            let compiled = self.operands(db, span).expression(argument);
 
-            locals.push(Expression::from(query::Constant::U32(param.as_u32())));
-            values.push(value);
+            locals.push(Expression::from(query::Constant::U32(parameter.as_u32())));
+            values.push(Jsonb::coerce(compiled).into_expression());
         }
 
         for local in live_out {
-            let value = self
+            let compiled = self
                 .locals
                 .lookup(local)
-                .unwrap_or_else(|| unreachable!("use before def"))
-                .clone();
+                .cloned()
+                .unwrap_or_else(|| unreachable!("use before def"));
 
             locals.push(Expression::from(query::Constant::U32(local.as_u32())));
-            values.push(value);
+            values.push(Jsonb::coerce(compiled).into_expression());
         }
 
-        Continuation::IslandExit {
+        Expression::from(Continuation::IslandExit {
             block: target.block,
             locals,
             values,
-        }
-        .into()
+        })
     }
 
     fn compile_blocks(
@@ -751,8 +262,6 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
     ) {
         let mut block_id = start;
 
-        // follow GOTOs directly instead of going through the stack, skipping redundant snapshot and
-        // rollback frames.
         loop {
             let block = &self.body.basic_blocks[block_id];
 
@@ -778,15 +287,17 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                     discriminant,
                     targets,
                 }) => {
-                    let discriminant = self.compile_operand(db, terminator_span, discriminant);
+                    let discriminant_kind =
+                        IntegerType::of_operand(self.context.env, self.body, discriminant);
+                    let discriminant = self.operands(db, terminator_span).expression(discriminant);
 
-                    stack.push(Frame::FinishSwitchInt {
-                        discriminant: Box::new(discriminant),
+                    stack.push(Frame::FinishSwitchInt(SwitchLowering {
+                        discriminant,
+                        discriminant_kind,
                         targets,
-                    });
+                    }));
 
-                    // push targets in reverse order so the first target is popped and compiled
-                    // first, leaving results in `targets.values()` order.
+                    // push targets in reverse so the first target compiles first
                     if let Some(otherwise) = targets.otherwise() {
                         stack.push(Frame::Enter {
                             from: block_id,
@@ -804,18 +315,22 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                     break;
                 }
                 TerminatorKind::Return(Return { value }) => {
-                    let filter = self.compile_operand(db, terminator_span, value);
-                    results.push(Continuation::Return { filter }.into());
+                    let filter = self.operands(db, terminator_span).expression(value);
+                    results.push(Expression::from(Continuation::Return { filter }));
 
                     break;
                 }
                 TerminatorKind::GraphRead(_) => {
                     self.diagnostics
                         .push(graph_read_terminator(block.terminator.span));
-                    results.push(Continuation::Null.into());
+                    results.push(Expression::from(Continuation::Null));
                     break;
                 }
-                TerminatorKind::Unreachable => unreachable!(),
+                TerminatorKind::Unreachable => {
+                    results.push(Expression::from(Continuation::reject()));
+
+                    break;
+                }
             }
         }
     }
@@ -831,7 +346,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         debug_assert_eq!(island.target(), TargetId::Postgres);
 
         let mut stack = Vec::new_in(self.scratch.clone());
-        stack.push(Frame::Compile(self.find_entry_block(island)));
+        stack.push(Frame::Compile(self.entry_block(island)));
 
         let mut results = Vec::new_in(self.scratch.clone());
 
@@ -844,8 +359,6 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 Frame::Enter { from, to: target } => {
                     let span = self.body.basic_blocks[from].terminator.span;
 
-                    // target may sit outside the island (e.g. an otherwise-branch of a `SwitchInt`
-                    // jumping back to the interpreter).
                     if !island.contains(target.block) {
                         let exit = self.compile_island_exit(db, span, from, &target);
 
@@ -857,8 +370,6 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
 
                     self.assign_params(db, span, &target);
 
-                    // push rollback before compile so LIFO order restores locals after this branch
-                    // finishes.
                     stack.push(Frame::Rollback(snapshot));
                     stack.push(Frame::Compile(target.block));
                 }
@@ -867,11 +378,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                     self.locals.rollback_to(snapshot);
                 }
 
-                Frame::FinishSwitchInt {
-                    discriminant,
-                    targets,
-                } => {
-                    finish_switch_int(&mut results, *discriminant, targets);
+                Frame::FinishSwitchInt(switch) => {
+                    switch.finish(&mut results);
                 }
             }
         }

@@ -1,17 +1,6 @@
-use hash_graph_postgres_store::store::postgres::query::{
-    Expression, ExpressionType, Function, PostgresType,
-};
+use hash_graph_postgres_store::store::postgres::query::{Expression, ExpressionType, PostgresType};
 
 use super::{Coerce, Coerced, lift, numeric::exact_numeric};
-
-/// Wraps `expression` in `to_jsonb`.
-///
-/// ```sql
-/// to_jsonb(<expression>)
-/// ```
-fn to_jsonb(expression: Expression) -> Expression {
-    Expression::from(Function::ToJson(Box::new(expression)))
-}
 
 /// Prepares an expression for JSON functions such as `to_jsonb` and `jsonb_build_*`.
 ///
@@ -26,8 +15,8 @@ fn element(expression: Expression) -> Expression {
 
 /// Conversion to SQL `jsonb`.
 ///
-/// `float8` values pass through [`exact_numeric`] first so large integers keep every digit instead
-/// of being rounded by `to_jsonb`. Untyped `NULL` expressions are returned unchanged.
+/// `float8` values pass through [`exact_numeric`] first so `to_jsonb` does not round large
+/// integers. [`Coerce::coerce`] returns untyped `NULL` expressions unchanged.
 pub(crate) struct Jsonb(!);
 
 impl Coerce for Jsonb {
@@ -36,7 +25,7 @@ impl Coerce for Jsonb {
 
         Coerced::new(match expression.info.r#type.to_postgres_type() {
             Some(PostgresType::JsonB) | None => expression,
-            Some(_) => to_jsonb(element(expression)),
+            Some(_) => element(expression).to_jsonb(),
         })
     }
 }
@@ -56,7 +45,7 @@ impl Coerce for JsonbElement {
 /// Conversion to `text` for `jsonb_build_object` keys and `jsonb_extract_path` segments.
 ///
 /// JSON strings unwrap to their unquoted content, and other `jsonb` values serialize as JSON text.
-/// All other types are cast to `text`.
+/// [`Coerce::coerce`] casts all other types to `text`.
 pub(crate) struct JsonObjectKey(!);
 
 impl Coerce for JsonObjectKey {

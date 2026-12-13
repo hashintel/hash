@@ -23,12 +23,17 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
     ROW(
         COALESCE(
             (
+                "entity_has_left_entity_0_0_1"."left_entity_uuid"
+                = CASE
+                    WHEN ((($1::jsonb)) #>> '{}'::text []) = ((CASE WHEN (JSONB_TYPEOF(($1::jsonb)) = 'string'::text) AND (PG_INPUT_IS_VALID(((($1::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($1::jsonb)) #>> '{}'::text []) END::uuid)::text) THEN (CASE WHEN (JSONB_TYPEOF(($1::jsonb)) = 'string'::text) AND (PG_INPUT_IS_VALID(((($1::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($1::jsonb)) #>> '{}'::text []) END::uuid)
+                END
+            )
+            AND (
                 (
-                    TO_JSONB(
-                        "entity_has_left_entity_0_0_1"."left_entity_uuid"
-                    )
-                    = TO_JSONB(($1::jsonb))
-                )::bool
+                    (CASE WHEN ((($1::jsonb)) #>> '{}'::text []) = ((CASE WHEN (JSONB_TYPEOF(($1::jsonb)) = 'string'::text) AND (PG_INPUT_IS_VALID(((($1::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($1::jsonb)) #>> '{}'::text []) END::uuid)::text) THEN (CASE WHEN (JSONB_TYPEOF(($1::jsonb)) = 'string'::text) AND (PG_INPUT_IS_VALID(((($1::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($1::jsonb)) #>> '{}'::text []) END::uuid) END IS NOT NULL)
+                    OR ("entity_has_left_entity_0_0_1"."left_entity_uuid" IS NULL)
+                    OR (($1::jsonb) IS NULL)
+                )
             ),
             FALSE
         ),

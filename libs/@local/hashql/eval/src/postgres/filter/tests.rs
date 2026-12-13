@@ -1,27 +1,29 @@
 //! MIR builder snapshot tests for the Postgres filter compiler.
 //!
-//! These tests construct MIR bodies programmatically via the `body!` macro, run the full
-//! execution analysis pipeline to compute island boundaries, then compile the Postgres islands
-//! to SQL. This exercises MIR constructs that exist in the compiler but cannot yet be produced
-//! from J-Expr — either because the HIR specialization phase doesn't support the intrinsic
-//! (e.g. arithmetic, unary NOT) or because the type system can't resolve the access yet
-//! (e.g. property field subscripts on generic entity types).
-#![expect(clippy::min_ident_chars)]
+//! These tests construct MIR bodies programmatically via the `body!` macro, run the full execution
+//! analysis pipeline to compute island boundaries, and compile the Postgres islands to SQL. This
+//! exercises MIR constructs in the compiler that J-Expr cannot yet produce, either because
+//! HIR specialization does not yet lower the intrinsic or because the type system cannot yet
+//! resolve the access.
 
 use alloc::alloc::Global;
 use std::path::PathBuf;
 
-use hash_graph_postgres_store::store::postgres::query::Transpile as _;
+use hash_graph_postgres_store::store::postgres::query::{Simplifier, Transpile as _};
 use hashql_core::{
-    heap::{Heap, Scratch},
+    heap::{Heap, Scratch, SymbolAllocator as _},
     id::Id as _,
     module::std_lib::graph::types::knowledge::entity as entity_types,
     symbol::sym,
     r#type::{TypeBuilder, TypeId, environment::Environment},
+    value,
 };
 use hashql_hir::node::operation::InputOp;
 use hashql_mir::{
-    body::{Body, Source, basic_block::BasicBlockId, local::Local, terminator::GraphReadBody},
+    body::{
+        Source, basic_block::BasicBlockId, constant::Constant, local::Local, operand::Operand,
+        terminator::GraphReadBody,
+    },
     builder::{BodyBuilder, body},
     def::DefId,
     intern::Interner,
@@ -29,11 +31,11 @@ use hashql_mir::{
 };
 use insta::{Settings, assert_snapshot};
 
+use super::GraphReadFilterCompiler;
 use crate::{
     context::CodeGenerationContext,
     postgres::{
         DatabaseContext, PostgresCompiler,
-        filter::GraphReadFilterCompiler,
         tests::{CompilationFixture, format_body, lint_sql},
     },
 };
@@ -50,9 +52,9 @@ struct FilterReport {
 }
 
 impl core::fmt::Display for FilterReport {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        writeln!(f, "{:=^80}\n", " MIR ")?;
-        write!(f, "{}", self.body)?;
+    fn fmt(&self, fmt: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        writeln!(fmt, "{:=^80}\n", " MIR ")?;
+        write!(fmt, "{}", self.body)?;
 
         for island in &self.islands {
             let label = format!(
@@ -60,8 +62,8 @@ impl core::fmt::Display for FilterReport {
                 island.entry_block.as_u32(),
                 island.target,
             );
-            writeln!(f, "\n{label:=^80}\n")?;
-            write!(f, "{}", island.sql)?;
+            writeln!(fmt, "\n{label:=^80}\n")?;
+            write!(fmt, "{}", island.sql)?;
         }
         Ok(())
     }
@@ -88,26 +90,17 @@ fn compile_filter_islands<'heap>(
         .as_ref()
         .expect("residual should exist");
 
-    // Collect Postgres exec islands sorted by entry block for stable output.
-    let mut postgres_islands: Vec<_> = residual
-        .islands
-        .find(TargetId::Postgres)
-        .filter(|(_, node)| matches!(node.kind(), IslandKind::Exec(_)))
-        .map(|(island_id, node)| {
-            let entry = find_entry_block(body, node);
-            (island_id, entry)
-        })
-        .collect();
-    postgres_islands.sort_by_key(|&(_, entry)| entry.as_u32());
-
     let mut island_reports = Vec::new();
 
     #[expect(clippy::string_slice, reason = "Known to be valid codepoints")]
-    for (island_id, entry_block) in postgres_islands {
-        let island = &residual.islands[island_id];
-
+    for (_, island) in residual
+        .islands
+        .find(TargetId::Postgres)
+        .filter(|(_, node)| matches!(node.kind(), IslandKind::Exec(_)))
+    {
         let mut db = DatabaseContext::new_in(heap);
         let mut compiler = GraphReadFilterCompiler::new(&context, body, Local::ENV, Global);
+        let entry_block = compiler.entry_block(island);
 
         let expression = compiler.compile_body(&mut db, island);
         let diagnostics = compiler.into_diagnostics();
@@ -117,7 +110,7 @@ fn compile_filter_islands<'heap>(
             "unexpected diagnostics from filter compilation",
         );
 
-        let sql = expression.transpile_to_string();
+        let sql = Simplifier::simplify_expression(expression).transpile_to_string();
 
         // Wrap in SELECT so sqruff can parse the expression, then strip the
         // prefix and re-indent.
@@ -135,29 +128,14 @@ fn compile_filter_islands<'heap>(
         });
     }
 
+    island_reports.sort_by_key(|report| report.entry_block.as_u32());
+
     FilterReport {
         body: format_body(fixture, heap),
         islands: island_reports,
     }
 }
 
-fn find_entry_block(
-    body: &Body<'_>,
-    island: &hashql_mir::pass::execution::IslandNode,
-) -> BasicBlockId {
-    use hashql_core::graph::Predecessors as _;
-
-    for block in island.members() {
-        if body
-            .basic_blocks
-            .predecessors(block)
-            .all(|pred| !island.contains(pred))
-        {
-            return block;
-        }
-    }
-    unreachable!("The postgres island always has an entry block (BasicBlockId::START)")
-}
 struct QueryReport {
     body: String,
     sql: String,
@@ -165,16 +143,16 @@ struct QueryReport {
 }
 
 impl core::fmt::Display for QueryReport {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        writeln!(f, "{:=^80}\n", " MIR ")?;
-        write!(f, "{}", self.body)?;
+    fn fmt(&self, fmt: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        writeln!(fmt, "{:=^80}\n", " MIR ")?;
+        write!(fmt, "{}", self.body)?;
 
-        writeln!(f, "\n{:=^80}\n", " SQL ")?;
-        write!(f, "{}", self.sql)?;
+        writeln!(fmt, "\n{:=^80}\n", " SQL ")?;
+        write!(fmt, "{}", self.sql)?;
 
         if !self.parameters.is_empty() {
-            writeln!(f, "\n{:=^80}\n", " Parameters ")?;
-            write!(f, "{}", self.parameters)?;
+            writeln!(fmt, "\n{:=^80}\n", " Parameters ")?;
+            write!(fmt, "{}", self.parameters)?;
         }
         Ok(())
     }
@@ -237,8 +215,9 @@ fn snapshot_settings() -> Settings {
     settings
 }
 
-/// Diamond CFG entirely within one Postgres island. Both branches converge at bb3.
-/// Verifies locals snapshot/rollback across the diamond and CASE generation.
+/// Diamond CFG converging at `bb3` within one Postgres island.
+///
+/// Exercises local snapshot and rollback across branches and `CASE` assembly.
 #[test]
 fn diamond_cfg_merge() {
     let heap = Heap::new();
@@ -302,8 +281,7 @@ fn switch_int_many_branches() {
     assert_snapshot!("switch_int_many_branches", report.to_string());
 }
 
-/// Linear goto chain: bb0 → bb1 → bb2 → return, all within Postgres island,
-/// with block parameters passed at each goto.
+/// Linear `goto` chain passing block parameters across three blocks in one Postgres island.
 #[test]
 fn straight_line_goto_chain() {
     let heap = Heap::new();
@@ -312,14 +290,14 @@ fn straight_line_goto_chain() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
-             a: Bool, b: Bool, result: Bool;
+             first: Bool, second: Bool, result: Bool;
 
         bb0() {
-            a = input.load! "val";
-            goto bb1(a);
+            first = input.load! "val";
+            goto bb1(first);
         },
-        bb1(b) {
-            goto bb2(b);
+        bb1(second) {
+            goto bb2(second);
         },
         bb2(result) {
             return result;
@@ -334,9 +312,10 @@ fn straight_line_goto_chain() {
     assert_snapshot!("straight_line_goto_chain", report.to_string());
 }
 
-/// Goto crossing an island boundary. Entity path loads in bb0 make Interpreter placement
-/// expensive enough that the solver prefers Postgres + paying the P→I switch cost. The
-/// apply in bb1 forces Interpreter, creating the island exit.
+/// `goto` crossing from a Postgres block into an interpreter block.
+///
+/// Entity path loads keep `bb0` on Postgres, while the closure call in `bb1` runs on the
+/// interpreter and emits an island exit.
 #[test]
 fn island_exit_goto() {
     let heap = Heap::new();
@@ -379,9 +358,7 @@ fn island_exit_goto() {
     assert_snapshot!("island_exit_goto", report.to_string());
 }
 
-/// Island exit captures both block parameters AND remaining live-out locals.
-/// bb0 defines `uuid` (entity path → Postgres) and `extra` (input, live-out);
-/// bb1 receives `uuid` as a block param and has an apply to force Interpreter.
+/// Island exit capturing both jump-target block parameters and remaining live-out locals.
 #[test]
 fn island_exit_with_live_out() {
     let heap = Heap::new();
@@ -421,8 +398,7 @@ fn island_exit_with_live_out() {
     assert_snapshot!("island_exit_with_live_out", report.to_string());
 }
 
-/// `SwitchInt` where one branch returns (stays in Postgres) and the other exits to the
-/// interpreter — mixed continuation types within a single CASE tree.
+/// Branching terminator mixing an in-island `Return` with an island exit in one `CASE` tree.
 #[test]
 fn island_exit_switch_int() {
     let heap = Heap::new();
@@ -431,8 +407,8 @@ fn island_exit_switch_int() {
 
     let callee_id = DefId::new(99);
 
-    // Entity path loads anchor bb0 to Postgres. bb1 returns (stays in Postgres);
-    // bb2 does a closure apply (forces Interpreter).
+    // Entity path loads anchor bb0 to Postgres. bb1 returns on Postgres, and bb2 calls a closure
+    // on the interpreter.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
         decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              rec: ?, temporal: ?, props: ?, cond: Bool,
@@ -468,8 +444,7 @@ fn island_exit_switch_int() {
     assert_snapshot!("island_exit_switch_int", report.to_string());
 }
 
-/// Goto crosses island boundary with no target arguments AND no live-out locals.
-/// Tests the edge case of empty ARRAY[] literals with type casts.
+/// Island exit with no target arguments and no live-out locals, emitting typed empty arrays.
 #[test]
 fn island_exit_empty_arrays() {
     let heap = Heap::new();
@@ -478,7 +453,7 @@ fn island_exit_empty_arrays() {
 
     let callee_id = DefId::new(99);
 
-    // Entity path loads anchor bb0 to Postgres, but none of its locals are used by bb1.
+    // entity path loads anchor bb0 to Postgres, and bb1 uses none of its locals.
     // bb1 starts fresh with its own closure apply (Interpreter).
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
         decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
@@ -510,10 +485,9 @@ fn island_exit_empty_arrays() {
     assert_snapshot!("island_exit_empty_arrays", report.to_string());
 }
 
-/// When the solver creates only a Postgres Data island (no exec island), the data island
-/// contributes entity columns to the SELECT list but does NOT produce a continuation LATERAL.
+/// Data-only Postgres island projecting entity columns without a continuation `LATERAL`.
 #[test]
-fn data_island_provides_without_lateral() {
+fn data_island_without_lateral() {
     let heap = Heap::new();
     let interner = Interner::new(&heap);
     let env = Environment::new(&heap);
@@ -523,7 +497,7 @@ fn data_island_provides_without_lateral() {
     // Light entity path accesses: solver puts everything on Interpreter, creating only a
     // Postgres Data island for the entity columns. No Postgres exec island exists.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: (|t| entity_types::types::entity(t, t.unknown(), None)),
+        decl env: (), vertex: (|types| entity_types::types::entity(types, types.unknown(), None)),
              uuid: ?, func: [fn() -> ?], result: ?;
         @proj v_uuid = vertex.entity_uuid: ?;
 
@@ -537,7 +511,7 @@ fn data_island_provides_without_lateral() {
 
     let fixture = CompilationFixture::new(&heap, env, body);
 
-    // No Postgres exec islands should exist — only a Data island.
+    // no Postgres exec islands exist, only a Data island
     let filter_report = compile_filter_islands(&fixture, &heap);
     assert!(
         filter_report.islands.is_empty(),
@@ -550,17 +524,12 @@ fn data_island_provides_without_lateral() {
 
     let settings = snapshot_settings();
     let _guard = settings.bind_to_scope();
-    assert_snapshot!(
-        "data_island_provides_without_lateral",
-        query_report.to_string()
-    );
+    assert_snapshot!("data_island_without_lateral", query_report.to_string());
 }
 
-/// A Postgres island that provides traversal paths to a downstream interpreter island.
-/// The SELECT list should include provided paths with correct joins, and the continuation
-/// LATERAL should appear.
+/// Postgres execution island providing traversal paths alongside its continuation `LATERAL`.
 #[test]
-fn provides_drives_select_and_joins() {
+fn exec_island_provides() {
     let heap = Heap::new();
     let interner = Interner::new(&heap);
     let env = Environment::new(&heap);
@@ -570,7 +539,7 @@ fn provides_drives_select_and_joins() {
     // bb0 accesses entity paths (Postgres-origin), then bb1 uses a closure (Interpreter).
     // The Postgres island should provide the accessed paths to the Interpreter island.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: (|t| entity_types::types::entity(t, t.unknown(), None)),
+        decl env: (), vertex: (|types| entity_types::types::entity(types, types.unknown(), None)),
              uuid: ?, archived: ?, func: [fn() -> ?], result: ?;
         @proj v_uuid = vertex.entity_uuid: ?,
               v_metadata = vertex.metadata: ?,
@@ -593,11 +562,10 @@ fn provides_drives_select_and_joins() {
 
     let settings = snapshot_settings();
     let _guard = settings.bind_to_scope();
-    assert_snapshot!("provides_drives_select_and_joins", report.to_string());
+    assert_snapshot!("exec_island_provides", report.to_string());
 }
 
-/// Property field access: `vertex.properties.<field>` → `json_extract_path(properties,
-/// $key::text)`. Triggers `entity_editions` JOIN for the properties column.
+/// Property field access through `jsonb_extract_path` on `entity_editions`.
 #[test]
 fn property_field_equality() {
     let heap = Heap::new();
@@ -626,8 +594,7 @@ fn property_field_equality() {
     assert_snapshot!("property_field_equality", report.to_string());
 }
 
-/// Nested property access: `vertex.properties.<field>.<subfield>` →
-/// `json_extract_path(properties, $key1::text, $key2::text)`.
+/// Nested property field access through `jsonb_extract_path`.
 #[test]
 fn nested_property_access() {
     let heap = Heap::new();
@@ -657,8 +624,7 @@ fn nested_property_access() {
     assert_snapshot!("nested_property_access", report.to_string());
 }
 
-/// Creator access: `vertex.metadata.provenance.created_by_id` → the dedicated
-/// `entity_ids.created_by_id` column, not a JSONB access on the provenance blob.
+/// Entity creator access lowering to `entity_ids.created_by_id`.
 #[test]
 fn created_by_id_column_equality() {
     let heap = Heap::new();
@@ -688,8 +654,7 @@ fn created_by_id_column_equality() {
     assert_snapshot!("created_by_id_column_equality", report.to_string());
 }
 
-/// Creation timestamp access: `vertex.metadata.provenance.created_at_transaction_time` →
-/// the `entity_ids.created_at_transaction_time` column as epoch milliseconds.
+/// Creation timestamp access lowering to epoch milliseconds on `entity_ids`.
 #[test]
 fn created_at_column_comparison() {
     let heap = Heap::new();
@@ -719,8 +684,7 @@ fn created_at_column_comparison() {
     assert_snapshot!("created_at_column_comparison", report.to_string());
 }
 
-/// Edition creator access: `vertex.metadata.provenance.edition.created_by_id` →
-/// the `entity_editions.created_by_id` column.
+/// Edition creator access lowering to `entity_editions.created_by_id`.
 #[test]
 fn edition_created_by_id_column_equality() {
     let heap = Heap::new();
@@ -751,8 +715,7 @@ fn edition_created_by_id_column_equality() {
     assert_snapshot!("edition_created_by_id_column_equality", report.to_string());
 }
 
-/// Edition archiver access: `vertex.metadata.provenance.edition.archived_by_id` →
-/// `archivedById` extracted from the `entity_editions.provenance` JSONB.
+/// Edition archiver access extracting `archivedById` from `entity_editions.provenance`.
 #[test]
 fn edition_archived_by_id_jsonb_equality() {
     let heap = Heap::new();
@@ -783,8 +746,7 @@ fn edition_archived_by_id_jsonb_equality() {
     assert_snapshot!("edition_archived_by_id_jsonb_equality", report.to_string());
 }
 
-/// Edition draft origin access: `vertex.metadata.provenance.edition.created_from_draft_id` →
-/// `createdFromDraftId` extracted from the `entity_editions.provenance` JSONB.
+/// Edition draft origin access extracting `createdFromDraftId` from `entity_editions.provenance`.
 #[test]
 fn edition_created_from_draft_id_jsonb_equality() {
     let heap = Heap::new();
@@ -818,9 +780,7 @@ fn edition_created_from_draft_id_jsonb_equality() {
     );
 }
 
-/// Provided provenance field: `vertex.metadata.provenance.edition.provided.actor_type` → the
-/// variant of `ActorType` that the `actorType` tag of the `entity_editions.provenance` JSONB
-/// names, without the rest of `provided`.
+/// Provided actor-type provenance lowered from the `actorType` tag on `entity_editions`.
 #[test]
 fn edition_provided_actor_type() {
     let heap = Heap::new();
@@ -852,9 +812,7 @@ fn edition_provided_actor_type() {
     assert_snapshot!("edition_provided_actor_type", report.to_string());
 }
 
-/// First-non-draft timestamp access:
-/// `vertex.metadata.provenance.first_non_draft_created_at_transaction_time` → the JSONB string
-/// cast to `timestamptz` and read as epoch milliseconds, like the dedicated timestamp columns.
+/// First-non-draft timestamp parsed from `entity_ids.provenance` into epoch milliseconds.
 #[test]
 fn first_non_draft_created_at_jsonb_comparison() {
     let heap = Heap::new();
@@ -887,8 +845,7 @@ fn first_non_draft_created_at_jsonb_comparison() {
     );
 }
 
-/// Deletion access: `vertex.metadata.provenance.deletion` → the `entity_ids.deleted_*` columns,
-/// `NULL` while `deleted_by_id` is `NULL` and an object of all three otherwise.
+/// Deletion provenance assembled from `entity_ids` tombstone columns when non-null.
 #[test]
 fn deletion_tombstone_equality() {
     let heap = Heap::new();
@@ -918,8 +875,7 @@ fn deletion_tombstone_equality() {
     assert_snapshot!("deletion_tombstone_equality", report.to_string());
 }
 
-/// Link data field access: `vertex.link_data.left_entity_id.entity_uuid` →
-/// LEFT OUTER JOIN on `entity_has_left_entity`, correct column reference.
+/// Link endpoint access joining `entity_has_left_entity` with a `LEFT OUTER JOIN`.
 #[test]
 fn left_entity_filter() {
     let heap = Heap::new();
@@ -949,8 +905,7 @@ fn left_entity_filter() {
     assert_snapshot!("left_entity_filter", report.to_string());
 }
 
-/// Tuple aggregate followed by `.0` numeric field projection →
-/// `json_extract_path(base, (0)::text)`.
+/// Tuple aggregate followed by `.0` numeric field projection through `jsonb_extract_path`.
 #[test]
 fn field_index_projection() {
     let heap = Heap::new();
@@ -977,8 +932,7 @@ fn field_index_projection() {
     assert_snapshot!("field_index_projection", report.to_string());
 }
 
-/// Struct field access using `ProjectionKind::FieldByName(symbol)` →
-/// `json_extract_path(base, ($symbol)::text)`.
+/// Struct field access using `ProjectionKind::FieldByName` through `jsonb_extract_path`.
 #[test]
 fn field_by_name_projection() {
     let heap = Heap::new();
@@ -987,11 +941,11 @@ fn field_by_name_projection() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
         decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
-             s: (x: Int, y: Int), result: Int;
-        @proj x_field = s.x: Int;
+             point: (x: Int, y: Int), result: Int;
+        @proj x_field = point.x: Int;
 
         bb0() {
-            s = struct x: 10, y: 20;
+            point = struct x: 10, y: 20;
             result = load x_field;
             return result;
         }
@@ -1005,8 +959,7 @@ fn field_by_name_projection() {
     assert_snapshot!("field_by_name_projection", report.to_string());
 }
 
-/// Dynamic index projection where the key comes from a local.
-/// `ProjectionKind::Index(local)` → `json_extract_path(base, (local_expr)::text)`.
+/// Dynamic index projection lowering `ProjectionKind::Index` through `JsonObjectKey::coerce`.
 #[test]
 fn dynamic_index_projection() {
     let heap = Heap::new();
@@ -1031,21 +984,25 @@ fn dynamic_index_projection() {
     let idx = builder.local("idx", int_ty);
     let result = builder.local("result", int_ty);
 
-    // list[idx] — Index projection
-    let list_at_idx = builder.place(|p| p.from(list).index(idx.local, int_ty));
+    // list[idx] index projection
+    let list_at_idx = builder.place(|place| place.from(list).index(idx.local, int_ty));
 
     let bb0 = builder.reserve_block([]);
 
     builder
         .build_block(bb0)
-        .assign_place(list, |rv| {
-            let elems = [rv.const_int(10), rv.const_int(20), rv.const_int(30)];
-            rv.list(elems)
+        .assign_place(list, |rvalue| {
+            let elems = [
+                rvalue.const_int(10),
+                rvalue.const_int(20),
+                rvalue.const_int(30),
+            ];
+            rvalue.list(elems)
         })
-        .assign_place(idx, |rv| {
-            rv.input(InputOp::Load { required: true }, "index")
+        .assign_place(idx, |rvalue| {
+            rvalue.input(InputOp::Load { required: true }, "index")
         })
-        .assign_place(result, |rv| rv.load(list_at_idx))
+        .assign_place(result, |rvalue| rvalue.load(list_at_idx))
         .ret(result);
 
     let mut body = builder.finish(2, int_ty);
@@ -1060,7 +1017,7 @@ fn dynamic_index_projection() {
     assert_snapshot!("dynamic_index_projection", report.to_string());
 }
 
-/// `UnOp::Neg` → `UnaryOperator::Negate` in SQL.
+/// Unary negation on integer inputs through `Numeric::coerce`.
 #[test]
 fn unary_neg() {
     let heap = Heap::new();
@@ -1086,7 +1043,7 @@ fn unary_neg() {
     assert_snapshot!("unary_neg", report.to_string());
 }
 
-/// `UnOp::Not` → `UnaryOperator::Not` in SQL.
+/// Boolean negation on `UnOp::BitNot` through `Bool::coerce`.
 #[test]
 fn unary_not() {
     let heap = Heap::new();
@@ -1112,7 +1069,7 @@ fn unary_not() {
     assert_snapshot!("unary_not", report.to_string());
 }
 
-/// `BinOp::Sub` → `BinaryOperator::Subtract` with `::numeric` casts on both operands.
+/// Binary subtraction on integer inputs through `Numeric::coerce`.
 #[test]
 fn binary_sub_numeric_cast() {
     let heap = Heap::new();
@@ -1139,7 +1096,7 @@ fn binary_sub_numeric_cast() {
     assert_snapshot!("binary_sub_numeric_cast", report.to_string());
 }
 
-/// `UnOp::BitNot` → `UnaryOperator::BitwiseNot` in SQL.
+/// Integer `UnOp::BitNot` on `jsonb` inputs through two's-complement `numeric` negation.
 #[test]
 fn unary_bitnot() {
     let heap = Heap::new();
@@ -1165,9 +1122,7 @@ fn unary_bitnot() {
     assert_snapshot!("unary_bitnot", report.to_string());
 }
 
-/// Temporal leaf path: `vertex.metadata.temporal_versioning.decision_time` decomposes
-/// the `tstzrange` column into a structured interval with `lower`/`upper`/`lower_inc`/
-/// `upper_inc`/`lower_inf` and epoch-millisecond extraction.
+/// Temporal decision-time range decomposed into epoch-millisecond start and end bounds.
 #[test]
 fn temporal_decision_time_interval() {
     let heap = Heap::new();
@@ -1202,7 +1157,7 @@ fn temporal_decision_time_interval() {
     assert_snapshot!("temporal_decision_time_interval", report.to_string());
 }
 
-/// `BinOp::BitAnd` on integers → `BinaryOperator::BitwiseAnd` with `::int8` casts.
+/// Integer `BinOp::BitAnd` through `BitwiseInt8::coerce`.
 #[test]
 fn binary_bitand_bigint_cast() {
     let heap = Heap::new();
@@ -1229,7 +1184,7 @@ fn binary_bitand_bigint_cast() {
     assert_snapshot!("binary_bitand_bigint_cast", report.to_string());
 }
 
-/// `BinOp::BitAnd` on booleans → `VariadicOperator::And` with `::bool` casts.
+/// Boolean `BinOp::BitAnd` through `Bool::coerce` and `Simplifier::conjunction`.
 #[test]
 fn binary_bitand_boolean_and() {
     let heap = Heap::new();
@@ -1256,7 +1211,7 @@ fn binary_bitand_boolean_and() {
     assert_snapshot!("binary_bitand_boolean_and", report.to_string());
 }
 
-/// `BinOp::BitOr` on integers → `BinaryOperator::BitwiseOr` with `::int8` casts.
+/// Integer `BinOp::BitOr` through `BitwiseInt8::coerce`.
 #[test]
 fn binary_bitor_bigint_cast() {
     let heap = Heap::new();
@@ -1283,7 +1238,7 @@ fn binary_bitor_bigint_cast() {
     assert_snapshot!("binary_bitor_bigint_cast", report.to_string());
 }
 
-/// `BinOp::BitOr` on booleans → `VariadicOperator::Or` with `::bool` casts.
+/// Boolean `BinOp::BitOr` through `Bool::coerce` and `Simplifier::disjunction`.
 #[test]
 fn binary_bitor_boolean_or() {
     let heap = Heap::new();
@@ -1308,4 +1263,466 @@ fn binary_bitor_boolean_or() {
     let settings = snapshot_settings();
     let _guard = settings.bind_to_scope();
     assert_snapshot!("binary_bitor_boolean_or", report.to_string());
+}
+
+fn compile_single_island_sql<'heap>(
+    fixture: &CompilationFixture<'heap>,
+    heap: &'heap Heap,
+) -> String {
+    let mut scratch = Scratch::new();
+    let def = fixture.def();
+
+    let context = CodeGenerationContext::new_in(
+        &fixture.env,
+        &fixture.interner,
+        &fixture.bodies,
+        &fixture.execution,
+        heap,
+        scratch.as_mut_scope(),
+    );
+
+    let body = &fixture.bodies[def];
+    let residual = fixture.execution[def]
+        .as_ref()
+        .expect("residual should exist");
+
+    let (_, island) = residual
+        .islands
+        .find(TargetId::Postgres)
+        .find(|(_, node)| matches!(node.kind(), IslandKind::Exec(_)))
+        .expect("expected a Postgres exec island");
+
+    let mut db = DatabaseContext::new_in(heap);
+    let mut compiler = GraphReadFilterCompiler::new(&context, body, Local::ENV, Global);
+    let expression = compiler.compile_body(&mut db, island);
+    let diagnostics = compiler.into_diagnostics();
+    assert!(
+        diagnostics.is_empty(),
+        "unexpected diagnostics from filter compilation"
+    );
+
+    Simplifier::simplify_expression(expression).transpile_to_string()
+}
+
+#[test]
+fn uuid_equality_canonical() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let canonical_uuid = Operand::Constant(Constant::Primitive(value::Primitive::String(
+        value::String::new(heap.alloc_symbol("550e8400-e29b-41d4-a716-446655440000")),
+    )));
+    let canonical_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             web_id: String, target: String, result: Bool;
+        @proj v_meta = vertex.metadata: ?,
+              v_rec = v_meta.record_id: ?,
+              v_eid = v_rec.entity_id: ?,
+              v_web = v_eid.web_id: String;
+
+        bb0() {
+            web_id = load v_web;
+            target = load canonical_uuid;
+            result = bin.== web_id target;
+            return result;
+        }
+    });
+
+    let canonical_fixture = CompilationFixture::new(&heap, env, canonical_body);
+    let canonical_sql = compile_single_island_sql(&canonical_fixture, &heap);
+    assert!(
+        canonical_sql.contains(r#""entity_temporal_metadata_0_0_0"."web_id" = (($1::text)::uuid)"#),
+        "expected bare SARGable uuid column equality, got: {canonical_sql}"
+    );
+    assert!(
+        !canonical_sql.contains("to_jsonb(") && !canonical_sql.contains("pg_input_is_valid("),
+        "canonical uuid equality must avoid to_jsonb and runtime parsing, got: {canonical_sql}"
+    );
+}
+
+#[test]
+fn uuid_equality_non_canonical() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+    let non_canonical_uuid = Operand::Constant(Constant::Primitive(value::Primitive::String(
+        value::String::new(heap.alloc_symbol("550E8400-E29B-41D4-A716-446655440000")),
+    )));
+    let non_canonical_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             web_id: String, target: String, result: Bool;
+        @proj v_meta = vertex.metadata: ?,
+              v_rec = v_meta.record_id: ?,
+              v_eid = v_rec.entity_id: ?,
+              v_web = v_eid.web_id: String;
+
+        bb0() {
+            web_id = load v_web;
+            target = load non_canonical_uuid;
+            result = bin.== web_id target;
+            return result;
+        }
+    });
+
+    let non_canonical_fixture = CompilationFixture::new(&heap, env, non_canonical_body);
+    let non_canonical_sql = compile_single_island_sql(&non_canonical_fixture, &heap);
+    assert!(
+        non_canonical_sql.contains("pg_input_is_valid(($1::text), 'uuid')"),
+        "non-canonical uuid parameter must check canonical uuid round-trip, got: \
+         {non_canonical_sql}"
+    );
+}
+
+#[test]
+fn not_equal_type_mismatch() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             archived: Bool, expected: Bool, result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool;
+
+        bb0() {
+            archived = load v_archived;
+            expected = input.load! "expected";
+            result = bin.!= archived expected;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains("WHEN ($1::jsonb) IS NULL THEN NULL"),
+        "expected NULL guard preserving SQL NULL propagation, got: {sql}"
+    );
+    assert!(
+        sql.contains(", TRUE)"),
+        "expected present non-boolean mismatch to coalesce inequality to TRUE, got: {sql}"
+    );
+}
+
+#[test]
+fn ordering_text_collation() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let text_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             left: String, right: String, result: Bool;
+
+        bb0() {
+            left = input.load! "left";
+            right = input.load! "right";
+            result = bin.< left right;
+            return result;
+        }
+    });
+
+    let text_fixture = CompilationFixture::new(&heap, env, text_body);
+    let text_sql = compile_single_island_sql(&text_fixture, &heap);
+    assert!(
+        text_sql.contains(r#"COLLATE "C""#),
+        "expected C collation for string ordering, got: {text_sql}"
+    );
+}
+
+#[test]
+fn ordering_jsonb_scalars() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+    let unknown_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             left: ?, right: ?, result: Bool;
+
+        bb0() {
+            left = input.load! "left";
+            right = input.load! "right";
+            result = bin.< left right;
+            return result;
+        }
+    });
+
+    let unknown_fixture = CompilationFixture::new(&heap, env, unknown_body);
+    let unknown_sql = compile_single_island_sql(&unknown_fixture, &heap);
+    assert!(
+        unknown_sql.contains("jsonb_typeof(($1::jsonb)) = 'number'::text")
+            && unknown_sql.contains("jsonb_typeof(($1::jsonb)) = 'string'::text")
+            && unknown_sql.contains("jsonb_typeof(($1::jsonb)) = 'boolean'::text"),
+        "expected scalar-only JSONB ordering dispatch, got: {unknown_sql}"
+    );
+}
+
+#[test]
+fn unary_bitnot_wide_int() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let wide_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             value: Int, inverted: Int, result: Bool;
+
+        bb0() {
+            value = load 0x8000_0000_0000_0000_i128;
+            inverted = un.~ value;
+            result = bin.< inverted 0;
+            return result;
+        }
+    });
+
+    let wide_fixture = CompilationFixture::new(&heap, env, wide_body);
+    let wide_sql = compile_single_island_sql(&wide_fixture, &heap);
+    assert!(
+        wide_sql.contains("$1::numeric") && wide_sql.contains("- 1"),
+        "expected numeric parameter and two's-complement -x - 1, got: {wide_sql}"
+    );
+}
+
+#[test]
+fn unary_bitnot_dynamic_jsonb() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+    let dynamic_body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             value: ?, result: ?;
+
+        bb0() {
+            value = input.load! "value";
+            result = un.~ value;
+            return result;
+        }
+    });
+
+    let dynamic_fixture = CompilationFixture::new(&heap, env, dynamic_body);
+    let dynamic_sql = compile_single_island_sql(&dynamic_fixture, &heap);
+    assert!(
+        dynamic_sql.contains("jsonb_typeof(($1::jsonb)) = 'boolean'::text")
+            && dynamic_sql.contains("jsonb_typeof(($1::jsonb)) = 'number'::text")
+            && dynamic_sql.contains("floor("),
+        "expected runtime jsonb BitNot dispatch for booleans and integral numbers, got: \
+         {dynamic_sql}"
+    );
+}
+
+#[test]
+fn binary_bitand_dynamic_jsonb() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+    let dynamic_body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             left: ?, right: ?, result: ?;
+
+        bb0() {
+            left = input.load! "left";
+            right = input.load! "right";
+            result = bin.& left right;
+            return result;
+        }
+    });
+
+    let dynamic_fixture = CompilationFixture::new(&heap, env, dynamic_body);
+    let dynamic_sql = compile_single_island_sql(&dynamic_fixture, &heap);
+    assert!(
+        dynamic_sql.contains("jsonb_typeof(($1::jsonb)) = 'boolean'::text")
+            && dynamic_sql.contains("jsonb_typeof(($1::jsonb)) = 'number'::text")
+            && dynamic_sql.contains('&'),
+        "expected runtime jsonb BitAnd dispatch, got: {dynamic_sql}"
+    );
+}
+
+#[test]
+fn arithmetic_float8_domain() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let float_literal = Operand::Constant(Constant::Primitive(value::Primitive::Float(
+        value::Float::new_unchecked(heap.alloc_symbol("1.5")),
+    )));
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             confidence: ?, offset: ?, sum: ?, threshold: ?, result: Bool;
+        @proj v_meta = vertex.metadata: ?,
+              v_conf = v_meta.confidence: ?;
+
+        bb0() {
+            confidence = load v_conf;
+            offset = load float_literal;
+            sum = bin.+ confidence offset;
+            threshold = load float_literal;
+            result = bin.> sum threshold;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains(r#""entity_editions_0_0_1"."confidence" + ($1::float8)"#),
+        "expected float8 addition without numeric cast on float8 column, got: {sql}"
+    );
+}
+
+#[test]
+fn switch_int_negative_target() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             selector: Int;
+
+        bb0() {
+            selector = input.load! "selector";
+            // `u128::MAX` is two's-complement `-1_i128`.
+            switch selector [0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF => bb1(), _ => bb2()];
+        },
+        bb1() {
+            return true;
+        },
+        bb2() {
+            return false;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains("= (-1)"),
+        "expected signed negative i128 switch target (-1), got: {sql}"
+    );
+}
+
+#[test]
+fn switch_int_bool_non_binary_targets() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             archived: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool;
+
+        bb0() {
+            archived = load v_archived;
+            switch archived [1 => bb1(), 2 => bb2(), _ => bb3()];
+        },
+        bb1() {
+            return false;
+        },
+        bb2() {
+            return false;
+        },
+        bb3() {
+            return true;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains(r#"(("entity_editions_0_0_1"."archived"::int4)::numeric) = 1"#)
+            && sql.contains("ELSE (ROW(TRUE, NULL, NULL, NULL)::continuation)"),
+        "expected boolean discriminant with non-binary switch target to coerce through \
+         BitwiseNumeric and preserve the otherwise branch, got: {sql}"
+    );
+}
+
+#[test]
+fn terminator_unreachable() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             selector: Int;
+
+        bb0() {
+            selector = input.load! "selector";
+            switch selector [1 => bb1(), _ => bb2()];
+        },
+        bb1() {
+            return true;
+        },
+        bb2() {
+            unreachable;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains("ELSE (ROW(FALSE, NULL, NULL, NULL)::continuation)"),
+        "expected unreachable terminator to lower to Return(FALSE), got: {sql}"
+    );
+}
+
+#[test]
+fn empty_tuple_json_null() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             unit_value: (), prop: ?, result: Bool;
+        @proj v_props = vertex.properties: ?,
+              v_field = v_props.flag: ?;
+
+        bb0() {
+            unit_value = tuple();
+            prop = load v_field;
+            result = bin.== prop unit_value;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains("'null'::jsonb"),
+        "expected empty tuple to emit 'null'::jsonb, got: {sql}"
+    );
+}
+
+#[test]
+fn null_literal_json_null() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let null_literal = Operand::Constant(Constant::Primitive(value::Primitive::Null));
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             null_value: Null, prop: ?, result: Bool;
+        @proj v_props = vertex.properties: ?,
+              v_field = v_props.flag: ?;
+
+        bb0() {
+            null_value = load null_literal;
+            prop = load v_field;
+            result = bin.== prop null_value;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains("'null'::jsonb"),
+        "expected null literal to emit 'null'::jsonb, got: {sql}"
+    );
 }

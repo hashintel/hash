@@ -1,7 +1,8 @@
 use core::mem;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Alias, Column, ForeignKeyReference, FromItem, JoinType, Table, TableName, TableReference, table,
+    Alias, AliasedCorrelation, Column, Correlation, ForeignKeyReference, FromItem, JoinType, Table,
+    TableName, TableReference, table,
 };
 
 use super::Projections;
@@ -46,12 +47,14 @@ impl AuxiliaryProjections {
         }
     }
 
-    pub(crate) fn temporal_metadata(&self) -> TableReference<'static> {
+    pub(crate) const fn temporal_metadata(
+        &self,
+    ) -> AliasedCorrelation<table::EntityTemporalMetadata> {
         self.base.temporal_metadata()
     }
 
     /// Requests entity-wide metadata joined on `(web_id, entity_uuid)`.
-    pub(crate) fn entity_ids(&mut self) -> TableReference<'static> {
+    pub(crate) const fn entity_ids(&mut self) -> AliasedCorrelation<table::EntityIds> {
         let alias = if let Some(base_alias) = self.base.entity_ids {
             base_alias
         } else if let Some(alias) = self.entity_ids {
@@ -62,10 +65,7 @@ impl AuxiliaryProjections {
             alias
         };
 
-        TableReference {
-            schema: None,
-            name: Table::EntityIds.aliased_name(alias),
-        }
+        Correlation::of(Table::EntityIds).at(alias)
     }
 
     pub(crate) const fn entity_edition_alias(&self) -> Option<Alias> {
@@ -76,7 +76,9 @@ impl AuxiliaryProjections {
     ///
     /// Registers a separate join from the base projections' type-ID aggregate, which does not
     /// expose the cache columns.
-    pub(crate) fn entity_edition_cache(&mut self) -> TableReference<'static> {
+    pub(crate) const fn entity_edition_cache(
+        &mut self,
+    ) -> AliasedCorrelation<table::EntityEditionCache> {
         let alias = if let Some(alias) = self.entity_edition_cache {
             alias
         } else {
@@ -85,10 +87,7 @@ impl AuxiliaryProjections {
             alias
         };
 
-        TableReference {
-            schema: None,
-            name: Table::EntityEditionCache.aliased_name(alias),
-        }
+        Correlation::of(Table::EntityEditionCache).at(alias)
     }
 
     /// Appends authorization joins before the LATERAL subqueries.

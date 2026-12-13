@@ -1,5 +1,6 @@
 use core::ops::ControlFlow;
 
+use hash_graph_postgres_store::store::postgres::query::{Expression, ExpressionType};
 use hashql_core::{
     debug_panic,
     symbol::Symbol,
@@ -8,14 +9,16 @@ use hashql_core::{
         environment::Environment,
         kind::{Apply, Generic, OpaqueType, PrimitiveType, TypeKind},
     },
+    value::Primitive,
 };
-use hashql_mir::body::{Body, operand::Operand};
+use hashql_mir::body::{Body, constant::Constant, operand::Operand};
 
-/// Recursively navigates a type structure following a sequence of struct field names.
+use super::compare::ScalarOrderingDomain;
+
+/// Navigates a type structure along a sequence of struct field names.
 ///
-/// Returns `Continue(Some(id))` when the path resolves to a concrete type,
-/// `Continue(None)` when the current branch has no match (e.g. a union variant
-/// without the field), or `Break(())` when union variants disagree on the resolved type.
+/// Yields `Continue(Some(id))` when the path resolves to a concrete type, `Continue(None)` when the
+/// current branch has no match, or `Break(())` when union variants disagree on the resolved type.
 fn traverse_struct_impl(
     env: &Environment<'_>,
     vertex: TypeId,
@@ -24,9 +27,6 @@ fn traverse_struct_impl(
 ) -> ControlFlow<(), Option<TypeId>> {
     let r#type = env.r#type(vertex);
 
-    // We don't need a sophisticated cycle detection algorithm here, the only reason a cycle could
-    // occur here is if apply and generic substitutions are the only members in a cycle, haven't
-    // been resolved and simplified away. Which should've created a type error earlier anyway.
     if depth > 32 {
         debug_panic!("maximum opaque type recursion depth exceeded");
 
@@ -73,7 +73,6 @@ fn traverse_struct_impl(
                     traverse_struct_impl(env, field.value, rest, depth + 1)
                 })
             } else {
-                // field is empty
                 ControlFlow::Continue(Some(vertex))
             }
         }
@@ -83,8 +82,6 @@ fn traverse_struct_impl(
             repr: base,
         }) if !fields.is_empty() => traverse_struct_impl(env, base, fields, depth + 1),
 
-        // We cannot traverse into intersection types, because we don't know which variant to
-        // choose.
         TypeKind::Opaque(_)
         | TypeKind::Intersection(_)
         | TypeKind::Primitive(_)
@@ -98,11 +95,10 @@ fn traverse_struct_impl(
     }
 }
 
-/// Resolves a sequence of struct field names within a type, returning the final field's
-/// [`TypeId`].
+/// Resolves a sequence of struct field names within `vertex` to the final field's [`TypeId`].
 ///
-/// For unions, all variants must agree on the resolved type — returns [`None`] if they
-/// disagree. When `fields` is empty, returns the type as-is (preserving opaque wrappers).
+/// Returns [`None`] when no field matches or when union variants disagree on the resolved type.
+/// When `fields` is empty, returns `vertex` unchanged.
 pub(crate) fn traverse_struct(
     env: &Environment<'_>,
     vertex: TypeId,
@@ -118,47 +114,365 @@ pub(crate) fn traverse_struct(
     }
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum TypeDomain<T> {
+    Null,
+    Resolved(T),
+    Ambiguous,
+}
+
+fn resolve_type_domain<T>(
+    env: &Environment<'_>,
+    type_id: TypeId,
+    depth: usize,
+    classify_primitive: impl Copy + Fn(PrimitiveType) -> TypeDomain<T>,
+) -> TypeDomain<T>
+where
+    T: Copy + Eq,
+{
+    if depth > 32 {
+        return TypeDomain::Ambiguous;
+    }
+
+    match env.r#type(type_id).kind {
+        TypeKind::Primitive(primitive) => classify_primitive(*primitive),
+        &TypeKind::Opaque(OpaqueType { name: _, repr }) => {
+            resolve_type_domain(env, repr, depth + 1, classify_primitive)
+        }
+        &TypeKind::Apply(Apply {
+            base,
+            substitutions: _,
+        })
+        | &TypeKind::Generic(Generic { base, arguments: _ }) => {
+            resolve_type_domain(env, base, depth + 1, classify_primitive)
+        }
+        TypeKind::Union(union_type) => {
+            let mut resolved: Option<T> = None;
+
+            for &variant in union_type.variants {
+                match resolve_type_domain(env, variant, depth + 1, classify_primitive) {
+                    TypeDomain::Null => {}
+                    TypeDomain::Ambiguous => return TypeDomain::Ambiguous,
+                    TypeDomain::Resolved(domain) => match resolved {
+                        None => resolved = Some(domain),
+                        Some(existing) if existing == domain => {}
+                        Some(_) => return TypeDomain::Ambiguous,
+                    },
+                }
+            }
+
+            resolved.map_or(TypeDomain::Null, TypeDomain::Resolved)
+        }
+        TypeKind::Never => TypeDomain::Null,
+        TypeKind::Struct(_)
+        | TypeKind::Tuple(_)
+        | TypeKind::Intrinsic(_)
+        | TypeKind::Intersection(_)
+        | TypeKind::Closure(_)
+        | TypeKind::Param(_)
+        | TypeKind::Infer(_)
+        | TypeKind::Unknown => TypeDomain::Ambiguous,
+    }
+}
+
+/// Distinguishes boolean from integer operands for MIR bitwise and [`SwitchInt`] operations.
+///
+/// [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) enum IntegerType {
     Boolean,
     Integer,
 }
 
-pub(crate) fn integer_type<'heap>(
-    env: &Environment<'heap>,
-    body: &Body<'heap>,
-    operand: &Operand<'heap>,
-) -> Option<IntegerType> {
-    match operand {
-        Operand::Place(place) => {
-            let r#type = place.type_id(&body.local_decls);
-            match env.r#type(r#type).kind.primitive()? {
-                PrimitiveType::Boolean => Some(IntegerType::Boolean),
-                PrimitiveType::Integer => Some(IntegerType::Integer),
-                PrimitiveType::Number | PrimitiveType::String | PrimitiveType::Null => None,
-            }
+impl IntegerType {
+    pub(crate) fn of_type(env: &Environment<'_>, type_id: TypeId) -> Option<Self> {
+        match resolve_type_domain(env, type_id, 0, |primitive| match primitive {
+            PrimitiveType::Boolean => TypeDomain::Resolved(Self::Boolean),
+            PrimitiveType::Integer => TypeDomain::Resolved(Self::Integer),
+            PrimitiveType::Null => TypeDomain::Null,
+            PrimitiveType::Number | PrimitiveType::String => TypeDomain::Ambiguous,
+        }) {
+            TypeDomain::Resolved(domain) => Some(domain),
+            TypeDomain::Null | TypeDomain::Ambiguous => None,
         }
-        Operand::Constant(hashql_mir::body::constant::Constant::Int(value)) => {
-            if value.is_bool() {
-                Some(IntegerType::Boolean)
-            } else {
-                Some(IntegerType::Integer)
+    }
+
+    pub(crate) fn of_operand<'heap>(
+        env: &Environment<'heap>,
+        body: &Body<'heap>,
+        operand: &Operand<'heap>,
+    ) -> Option<Self> {
+        match operand {
+            Operand::Place(place) => Self::of_type(env, place.type_id(&body.local_decls)),
+            Operand::Constant(Constant::Int(value)) => {
+                if value.is_bool() {
+                    Some(Self::Boolean)
+                } else {
+                    Some(Self::Integer)
+                }
             }
+            Operand::Constant(Constant::Primitive(Primitive::Boolean(_))) => Some(Self::Boolean),
+            Operand::Constant(Constant::Primitive(Primitive::Integer(integer)))
+                if integer.as_i128().is_some() =>
+            {
+                Some(Self::Integer)
+            }
+            Operand::Constant(
+                Constant::Primitive(
+                    Primitive::Integer(_)
+                    | Primitive::Float(_)
+                    | Primitive::String(_)
+                    | Primitive::Null,
+                )
+                | Constant::FnPtr(_)
+                | Constant::Unit,
+            ) => None,
         }
-        Operand::Constant(hashql_mir::body::constant::Constant::Primitive(
-            hashql_core::value::Primitive::Boolean(_),
-        )) => Some(IntegerType::Boolean),
-        Operand::Constant(hashql_mir::body::constant::Constant::Primitive(
-            hashql_core::value::Primitive::Integer(_),
-        )) => Some(IntegerType::Integer),
-        Operand::Constant(
-            hashql_mir::body::constant::Constant::Primitive(
-                hashql_core::value::Primitive::Float(_)
-                | hashql_core::value::Primitive::String(_)
-                | hashql_core::value::Primitive::Null,
-            )
-            | hashql_mir::body::constant::Constant::FnPtr(_)
-            | hashql_mir::body::constant::Constant::Unit,
-        ) => None,
+    }
+
+    pub(crate) const fn of_sql(expression: &Expression) -> Option<Self> {
+        match expression.info.r#type {
+            ExpressionType::Bool => Some(Self::Boolean),
+            ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Numeric => {
+                Some(Self::Integer)
+            }
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Float8
+            | ExpressionType::Text { .. }
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonB
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => None,
+        }
+    }
+}
+
+impl ScalarOrderingDomain {
+    pub(crate) fn of_type(env: &Environment<'_>, type_id: TypeId) -> Option<Self> {
+        match resolve_type_domain(env, type_id, 0, |primitive| match primitive {
+            PrimitiveType::Integer | PrimitiveType::Number => TypeDomain::Resolved(Self::Numeric),
+            PrimitiveType::String => TypeDomain::Resolved(Self::Text),
+            PrimitiveType::Boolean => TypeDomain::Resolved(Self::Bool),
+            PrimitiveType::Null => TypeDomain::Null,
+        }) {
+            TypeDomain::Resolved(domain) => Some(domain),
+            TypeDomain::Null | TypeDomain::Ambiguous => None,
+        }
+    }
+
+    pub(crate) fn of_operand<'heap>(
+        env: &Environment<'heap>,
+        body: &Body<'heap>,
+        operand: &Operand<'heap>,
+    ) -> Option<Self> {
+        match operand {
+            Operand::Place(place) => Self::of_type(env, place.type_id(&body.local_decls)),
+            Operand::Constant(Constant::Int(value)) => {
+                if value.is_bool() {
+                    Some(Self::Bool)
+                } else {
+                    Some(Self::Numeric)
+                }
+            }
+            Operand::Constant(Constant::Primitive(Primitive::Boolean(_))) => Some(Self::Bool),
+            Operand::Constant(Constant::Primitive(Primitive::Integer(_) | Primitive::Float(_))) => {
+                Some(Self::Numeric)
+            }
+            Operand::Constant(Constant::Primitive(Primitive::String(_))) => Some(Self::Text),
+            Operand::Constant(
+                Constant::Primitive(Primitive::Null) | Constant::FnPtr(_) | Constant::Unit,
+            ) => None,
+        }
+    }
+}
+
+/// Numeric precision domain chosen for arithmetic and unary negation in SQL.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum ArithmeticDomain {
+    ExactNumeric,
+    Float8,
+}
+
+impl ArithmeticDomain {
+    pub(crate) fn of_type(env: &Environment<'_>, type_id: TypeId) -> Self {
+        match resolve_type_domain(env, type_id, 0, |primitive| match primitive {
+            PrimitiveType::Number => TypeDomain::Resolved(Self::Float8),
+            PrimitiveType::Integer => TypeDomain::Resolved(Self::ExactNumeric),
+            PrimitiveType::Null => TypeDomain::Null,
+            PrimitiveType::String | PrimitiveType::Boolean => TypeDomain::Ambiguous,
+        }) {
+            TypeDomain::Resolved(domain) => domain,
+            TypeDomain::Null | TypeDomain::Ambiguous => Self::ExactNumeric,
+        }
+    }
+
+    pub(crate) fn of_operand<'heap>(
+        env: &Environment<'heap>,
+        body: &Body<'heap>,
+        operand: &Operand<'heap>,
+    ) -> Self {
+        match operand {
+            Operand::Place(place) => Self::of_type(env, place.type_id(&body.local_decls)),
+            Operand::Constant(Constant::Primitive(Primitive::Float(_))) => Self::Float8,
+            Operand::Constant(Constant::Primitive(Primitive::Integer(integer)))
+                if integer.as_i128().is_none() =>
+            {
+                Self::Float8
+            }
+            Operand::Constant(
+                Constant::Int(_)
+                | Constant::Primitive(
+                    Primitive::Integer(_)
+                    | Primitive::Boolean(_)
+                    | Primitive::String(_)
+                    | Primitive::Null,
+                )
+                | Constant::FnPtr(_)
+                | Constant::Unit,
+            ) => Self::ExactNumeric,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hash_graph_postgres_store::store::postgres::query::{Constant, Expression, PostgresType};
+    use hashql_core::{
+        heap::{Heap, SymbolAllocator as _},
+        symbol::sym,
+        r#type::{TypeBuilder, environment::Environment},
+        value::{Integer, Primitive},
+    };
+    use hashql_mir::{
+        body::{constant, operand::Operand},
+        builder::body,
+        intern::Interner,
+    };
+
+    use super::{ArithmeticDomain, IntegerType};
+    use crate::postgres::compare::ScalarOrderingDomain;
+
+    #[test]
+    fn integer_domain_unions_and_opaques() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let types = TypeBuilder::synthetic(&env);
+
+        let nullable_bool = types.union([types.boolean(), types.null()]);
+        let nullable_int = types.union([types.integer(), types.null()]);
+        let mixed_int_bool = types.union([types.integer(), types.boolean()]);
+        let opaque_int = types.opaque(
+            sym::path::graph::types::knowledge::entity::Entity,
+            nullable_int,
+        );
+
+        assert_eq!(
+            IntegerType::of_type(&env, nullable_bool),
+            Some(IntegerType::Boolean)
+        );
+        assert_eq!(
+            IntegerType::of_type(&env, opaque_int),
+            Some(IntegerType::Integer)
+        );
+        assert_eq!(IntegerType::of_type(&env, mixed_int_bool), None);
+        assert_eq!(IntegerType::of_type(&env, types.null()), None);
+    }
+
+    #[test]
+    fn integer_domain_sql_expressions() {
+        assert_eq!(
+            IntegerType::of_sql(&Expression::from(Constant::Boolean(true))),
+            Some(IntegerType::Boolean)
+        );
+        assert_eq!(
+            IntegerType::of_sql(&Expression::from(Constant::U32(7))),
+            Some(IntegerType::Integer)
+        );
+        assert_eq!(
+            IntegerType::of_sql(&Expression::from(Constant::U32(7)).cast(PostgresType::Float8)),
+            None
+        );
+    }
+
+    #[test]
+    fn integer_domain_wide_integer_operands() {
+        let heap = Heap::new();
+        let interner = Interner::new(&heap);
+        let env = Environment::new(&heap);
+        let mir_body = body!(interner, env; fn@0/0 -> Bool {
+            decl flag: Bool;
+
+            bb0() {
+                flag = load true;
+                return flag;
+            }
+        });
+
+        let max_i128 = Operand::Constant(constant::Constant::Primitive(Primitive::Integer(
+            Integer::new_unchecked(heap.alloc_symbol("170141183460469231731687303715884105727")),
+        )));
+        let over_i128 = Operand::Constant(constant::Constant::Primitive(Primitive::Integer(
+            Integer::new_unchecked(heap.alloc_symbol("170141183460469231731687303715884105728")),
+        )));
+
+        assert_eq!(
+            IntegerType::of_operand(&env, &mir_body, &max_i128),
+            Some(IntegerType::Integer)
+        );
+        assert_eq!(IntegerType::of_operand(&env, &mir_body, &over_i128), None);
+    }
+
+    #[test]
+    fn ordering_domain_unions() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let types = TypeBuilder::synthetic(&env);
+
+        let numeric_union = types.union([types.integer(), types.number(), types.null()]);
+        let nullable_string = types.union([types.string(), types.null()]);
+        let mismatched = types.union([types.string(), types.integer()]);
+
+        assert_eq!(
+            ScalarOrderingDomain::of_type(&env, numeric_union),
+            Some(ScalarOrderingDomain::Numeric)
+        );
+        assert_eq!(
+            ScalarOrderingDomain::of_type(&env, nullable_string),
+            Some(ScalarOrderingDomain::Text)
+        );
+        assert_eq!(ScalarOrderingDomain::of_type(&env, mismatched), None);
+    }
+
+    #[test]
+    fn arithmetic_domain_unions() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let types = TypeBuilder::synthetic(&env);
+
+        let nullable_number = types.union([types.number(), types.null()]);
+        let mixed_number_int = types.union([types.number(), types.integer()]);
+
+        assert_eq!(
+            ArithmeticDomain::of_type(&env, nullable_number),
+            ArithmeticDomain::Float8
+        );
+        assert_eq!(
+            ArithmeticDomain::of_type(&env, mixed_number_int),
+            ArithmeticDomain::ExactNumeric
+        );
+        assert_eq!(
+            ArithmeticDomain::of_type(&env, types.unknown()),
+            ArithmeticDomain::ExactNumeric
+        );
     }
 }
