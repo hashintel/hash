@@ -770,6 +770,7 @@ where
     params
         .validate()
         .map_err(Report::new)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
     params.request_mut().limit = Some(
