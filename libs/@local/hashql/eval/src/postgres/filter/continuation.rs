@@ -1,3 +1,5 @@
+use core::alloc::Allocator;
+
 use hash_graph_postgres_store::store::postgres::query::{self, Expression, PostgresType};
 use hashql_core::id::{Id as _, snapshot_vec::Snapshot};
 use hashql_mir::body::{basic_block::BasicBlockId, terminator::Target};
@@ -18,26 +20,25 @@ pub(crate) enum CompiledFilter {
 }
 
 /// Tree of branch outcomes assembled before projecting a predicate or lifted `continuation` row.
-#[derive(PartialEq)]
-pub(super) enum ContinuationTree {
+pub(super) enum ContinuationTree<A: Allocator> {
     /// Filter body returned a boolean row-retention decision.
     Return { filter: Expression },
     /// Control left the current Postgres island, transferring live-out locals to the interpreter.
     IslandExit {
         block: BasicBlockId,
-        locals: Vec<Expression>,
-        values: Vec<Expression>,
+        locals: Vec<Expression, A>,
+        values: Vec<Expression, A>,
     },
     /// All-`NULL` placeholder emitted after unrecoverable lowering diagnostics.
     Null,
     /// Multi-way branch over continuation subtrees, projected field-by-field into a lifted `ROW`.
     Switch {
-        conditions: Vec<(Expression, Self)>,
+        conditions: Vec<(Expression, Self), A>,
         else_branch: Option<Box<Self>>,
     },
 }
 
-impl ContinuationTree {
+impl<A: Allocator> ContinuationTree<A> {
     pub(super) fn reject() -> Self {
         Self::Return {
             filter: Expression::from(query::Constant::Boolean(false)),
@@ -52,7 +53,10 @@ impl ContinuationTree {
         )
     }
 
-    fn into_row(self) -> ContinuationRow {
+    fn into_row_in(self, alloc: A) -> ContinuationRow
+    where
+        A: Clone,
+    {
         let null = || Expression::from(query::Constant::Null);
 
         match self {
@@ -83,20 +87,21 @@ impl ContinuationTree {
                 else_branch,
             } => {
                 let count = conditions.len();
-                let mut filters = Vec::with_capacity(count);
-                let mut blocks = Vec::with_capacity(count);
-                let mut locals = Vec::with_capacity(count);
-                let mut values = Vec::with_capacity(count);
+                let mut filters = Vec::with_capacity_in(count, alloc.clone());
+                let mut blocks = Vec::with_capacity_in(count, alloc.clone());
+                let mut locals = Vec::with_capacity_in(count, alloc.clone());
+                let mut values = Vec::with_capacity_in(count, alloc.clone());
 
                 for (condition, branch) in conditions {
-                    let row = branch.into_row();
+                    let row = branch.into_row_in(alloc.clone());
+
                     filters.push((condition.clone(), row.filter));
                     blocks.push((condition.clone(), row.block));
                     locals.push((condition.clone(), row.locals));
                     values.push((condition, row.values));
                 }
 
-                let else_row = else_branch.map(|branch| (*branch).into_row());
+                let else_row = else_branch.map(|branch| branch.into_row_in(alloc));
                 let (else_filter, else_block, else_locals, else_values) = match else_row {
                     Some(row) => (
                         Some(row.filter),
@@ -116,9 +121,7 @@ impl ContinuationTree {
             }
         }
     }
-}
 
-impl From<ContinuationTree> for CompiledFilter {
     /// Lowers a [`ContinuationTree`] into a `WHERE` predicate or a `continuation` composite.
     ///
     /// ```sql
@@ -139,20 +142,55 @@ impl From<ContinuationTree> for CompiledFilter {
     ///   CASE WHEN <cond_0> THEN <values_0> ... ELSE <else_values> END
     /// )::continuation
     /// ```
-    fn from(value: ContinuationTree) -> Self {
-        match value {
-            ContinuationTree::Return { filter } => {
+    pub(crate) fn compile_in(self, alloc: A) -> CompiledFilter
+    where
+        A: Clone,
+    {
+        match self {
+            Self::Return { filter } => {
                 let coerced = Bool::coerce(filter).into_expression();
 
-                Self::Predicate(SIMPLIFIER.rewrite_expression(coerced))
+                CompiledFilter::Predicate(SIMPLIFIER.rewrite_expression(coerced))
             }
-            tree @ (ContinuationTree::IslandExit { .. }
-            | ContinuationTree::Null
-            | ContinuationTree::Switch { .. }) => {
-                let row = Expression::from(tree.into_row());
+            tree @ (Self::IslandExit { .. } | Self::Null | Self::Switch { .. }) => {
+                let row = Expression::from(tree.into_row_in(alloc));
 
-                Self::Continuation(SIMPLIFIER.rewrite_expression(row))
+                CompiledFilter::Continuation(SIMPLIFIER.rewrite_expression(row))
             }
+        }
+    }
+}
+
+impl<A: Allocator> PartialEq for ContinuationTree<A> {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Return { filter: lhs_filter }, Self::Return { filter: rhs_filter }) => {
+                lhs_filter == rhs_filter
+            }
+            (
+                Self::IslandExit {
+                    block: lhs_block,
+                    locals: lhs_locals,
+                    values: lhs_values,
+                },
+                Self::IslandExit {
+                    block: rhs_block,
+                    locals: rhs_locals,
+                    values: rhs_values,
+                },
+            ) => lhs_block == rhs_block && lhs_locals == rhs_locals && lhs_values == rhs_values,
+            (
+                Self::Switch {
+                    conditions: lhs_conditions,
+                    else_branch: lhs_else_branch,
+                },
+                Self::Switch {
+                    conditions: rhs_conditions,
+                    else_branch: rhs_else_branch,
+                },
+            ) => lhs_conditions == rhs_conditions && lhs_else_branch == rhs_else_branch,
+            _ => core::mem::discriminant(self) == core::mem::discriminant(other),
         }
     }
 }

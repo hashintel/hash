@@ -1,3 +1,5 @@
+use core::alloc::Allocator;
+
 use hash_graph_postgres_store::store::postgres::query::{
     self, Expression, ExpressionNullability, PostgresType,
 };
@@ -16,39 +18,48 @@ const fn boolean_constant(expression: &Expression) -> Option<bool> {
 /// Branch topology of a boolean-typed [`SwitchInt`] terminator.
 ///
 /// [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
-pub(super) enum BooleanSwitchBranches {
+pub(super) enum BooleanSwitchBranches<A: Allocator> {
     Two {
-        then_branch: Option<ContinuationTree>,
-        else_branch: Option<ContinuationTree>,
+        then_branch: Option<ContinuationTree<A>>,
+        else_branch: Option<ContinuationTree<A>>,
     },
     Single {
-        else_branch: Option<ContinuationTree>,
+        else_branch: Option<ContinuationTree<A>>,
     },
     NonBoolean {
-        branches: Vec<ContinuationTree>,
-        else_branch: Option<ContinuationTree>,
+        branches: Vec<ContinuationTree<A>, A>,
+        else_branch: Option<ContinuationTree<A>>,
     },
 }
 
-impl BooleanSwitchBranches {
+impl<A: Allocator> BooleanSwitchBranches<A> {
     pub(super) fn classify(
         values: &[u128],
-        mut branches: Vec<ContinuationTree>,
-        else_branch: Option<ContinuationTree>,
+        mut branches: Vec<ContinuationTree<A>, A>,
+        else_branch: Option<ContinuationTree<A>>,
     ) -> Self {
         match values {
-            [0, 1] => Self::Two {
-                then_branch: branches.pop(),
-                else_branch: branches.pop(),
-            },
-            [0] => Self::Two {
-                then_branch: else_branch,
-                else_branch: branches.pop(),
-            },
-            [1] => Self::Two {
-                then_branch: branches.pop(),
-                else_branch,
-            },
+            [0, 1] => {
+                debug_assert_eq!(branches.len(), 2);
+                Self::Two {
+                    then_branch: branches.pop(),
+                    else_branch: branches.pop(),
+                }
+            }
+            [0] => {
+                debug_assert_eq!(branches.len(), 1);
+                Self::Two {
+                    then_branch: else_branch,
+                    else_branch: branches.pop(),
+                }
+            }
+            [1] => {
+                debug_assert_eq!(branches.len(), 1);
+                Self::Two {
+                    then_branch: branches.pop(),
+                    else_branch,
+                }
+            }
             [] => Self::Single { else_branch },
             _ => Self::NonBoolean {
                 branches,
@@ -61,13 +72,27 @@ impl BooleanSwitchBranches {
 /// Zero-value-arm boolean [`SwitchInt`] validating the discriminant before entering `otherwise`.
 ///
 /// [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
-pub(super) struct BooleanSingleSwitch {
+pub(super) struct BooleanSingleSwitch<A: Allocator> {
     pub discriminant: Expression,
-    pub else_branch: Option<ContinuationTree>,
+    pub else_branch: Option<ContinuationTree<A>>,
 }
 
-impl BooleanSingleSwitch {
-    pub(super) fn lower(self) -> ContinuationTree {
+impl<A: Allocator> BooleanSingleSwitch<A> {
+    /// Lowers a single-branch boolean switch that guards against a `NULL` discriminant.
+    ///
+    /// ```sql
+    /// /* Pure-filter branch (omitting the CASE when non-null) */
+    /// CASE
+    ///   WHEN <cond> IS NOT NULL THEN <filter>
+    /// END
+    ///
+    /// /* Hybrid / exit branch */
+    /// CASE
+    ///   WHEN <cond> IS NOT NULL THEN <branch>
+    ///   ELSE <reject>
+    /// END
+    /// ```
+    pub(super) fn lower_in(self, alloc: A) -> ContinuationTree<A> {
         let Some(branch) = self.else_branch else {
             return ContinuationTree::reject();
         };
@@ -107,8 +132,11 @@ impl BooleanSingleSwitch {
                     return ContinuationTree::reject();
                 }
 
+                let mut conditions = Vec::with_capacity_in(1, alloc);
+                conditions.push((condition.grouped().is_not_null(), other));
+
                 ContinuationTree::Switch {
-                    conditions: vec![(condition.grouped().is_not_null(), other)],
+                    conditions,
                     else_branch: Some(Box::new(ContinuationTree::reject())),
                 }
             }
@@ -124,6 +152,27 @@ struct BooleanFilterSwitch {
 }
 
 impl BooleanFilterSwitch {
+    /// Lowers a pure-filter boolean branch into 3VL SQL connectives or `CASE`.
+    ///
+    /// ```sql
+    /// /* Constant arms collapse to 3VL connectives (preserving Kleene OR for BitmapOr scans) */
+    /// <cond>
+    /// NOT(<cond>)
+    /// <cond> OR <else>
+    /// NOT(<cond>) OR <then>
+    /// <cond> AND <then>
+    /// NOT(<cond>) AND <else>
+    ///
+    /// /* General non-null vs nullable discriminant */
+    /// CASE
+    ///   WHEN <cond> THEN <then>
+    ///   ELSE <else>
+    /// END
+    /// CASE
+    ///   WHEN <cond> THEN <then>
+    ///   WHEN NOT(<cond>) THEN <else>
+    /// END
+    /// ```
     fn lower(self) -> Expression {
         let Self {
             condition,
@@ -187,14 +236,30 @@ impl BooleanFilterSwitch {
 /// Two-way boolean [`SwitchInt`] lowered to a 3VL predicate or [`ContinuationTree::Switch`].
 ///
 /// [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
-pub(super) struct BooleanSwitch {
+pub(super) struct BooleanSwitch<A: Allocator> {
     pub discriminant: Expression,
-    pub then_branch: Option<ContinuationTree>,
-    pub else_branch: Option<ContinuationTree>,
+    pub then_branch: Option<ContinuationTree<A>>,
+    pub else_branch: Option<ContinuationTree<A>>,
 }
 
-impl BooleanSwitch {
-    pub(super) fn lower(self) -> ContinuationTree {
+impl<A: Allocator> BooleanSwitch<A> {
+    /// Lowers a two-way boolean switch into a 3VL predicate or a [`ContinuationTree::Switch`].
+    ///
+    /// ```sql
+    /// /* Non-null discriminant */
+    /// CASE
+    ///   WHEN <cond> THEN <then>
+    ///   ELSE <else>
+    /// END
+    ///
+    /// /* Nullable discriminant with an exit arm (NULL rejects) */
+    /// CASE
+    ///   WHEN <cond> THEN <then>
+    ///   WHEN NOT(<cond>) THEN <else>
+    ///   ELSE <reject>
+    /// END
+    /// ```
+    pub(super) fn lower_in(self, alloc: A) -> ContinuationTree<A> {
         let condition = fold_boolean(self.discriminant);
 
         if let Some(value) = boolean_constant(&condition) {
@@ -243,8 +308,11 @@ impl BooleanSwitch {
                 return then_branch;
             }
 
+            let mut conditions = Vec::with_capacity_in(1, alloc);
+            conditions.push((condition, then_branch));
+
             return ContinuationTree::Switch {
-                conditions: vec![(condition, then_branch)],
+                conditions,
                 else_branch: Some(Box::new(else_branch)),
             };
         }
@@ -252,22 +320,33 @@ impl BooleanSwitch {
         // nullable boolean discriminant with at least one `IslandExit` or `Null` branch: SQL `NULL`
         // rejects rather than entering an `IslandExit` arm.
         if else_branch.is_reject() {
+            let mut conditions = Vec::with_capacity_in(1, alloc);
+            conditions.push((condition, then_branch));
+
             return ContinuationTree::Switch {
-                conditions: vec![(condition, then_branch)],
+                conditions,
                 else_branch: Some(Box::new(ContinuationTree::reject())),
             };
         }
+
         if then_branch.is_reject() {
+            let mut conditions = Vec::with_capacity_in(1, alloc);
+            conditions.push((condition.grouped().not(), else_branch));
+
             return ContinuationTree::Switch {
-                conditions: vec![(condition.grouped().not(), else_branch)],
+                conditions,
                 else_branch: Some(Box::new(ContinuationTree::reject())),
             };
         }
 
         let negated = condition.clone().grouped().not();
 
+        let mut conditions = Vec::with_capacity_in(2, alloc);
+        conditions.push((condition, then_branch));
+        conditions.push((negated, else_branch));
+
         ContinuationTree::Switch {
-            conditions: vec![(condition, then_branch), (negated, else_branch)],
+            conditions,
             else_branch: Some(Box::new(ContinuationTree::reject())),
         }
     }

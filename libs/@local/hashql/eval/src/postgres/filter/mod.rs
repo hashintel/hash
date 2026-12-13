@@ -222,11 +222,16 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         span: SpanId,
         current: BasicBlockId,
         target: &Target<'heap>,
-    ) -> ContinuationTree {
+    ) -> ContinuationTree<S>
+    where
+        S: AllocatorNightly + Clone,
+    {
         let live_out = &self.context.live_out[(self.body.id, current)];
 
-        let mut locals = Vec::with_capacity(target.args.len() + live_out.count());
-        let mut values = Vec::with_capacity(target.args.len() + live_out.count());
+        let mut locals =
+            Vec::with_capacity_in(target.args.len() + live_out.count(), self.scratch.clone());
+        let mut values =
+            Vec::with_capacity_in(target.args.len() + live_out.count(), self.scratch.clone());
 
         // block parameters of the jump target precede remaining live-out locals
         let target_block = &self.body.basic_blocks[target.block];
@@ -261,10 +266,12 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         &mut self,
         db: &mut DatabaseContext<'heap, A>,
         stack: &mut Vec<Frame<'ctx, 'heap>, S>,
-        results: &mut Vec<ContinuationTree, S>,
+        results: &mut Vec<ContinuationTree<S>, S>,
         start: BasicBlockId,
         island: &IslandNode,
-    ) {
+    ) where
+        S: AllocatorNightly + Clone,
+    {
         let mut block_id = start;
 
         loop {
@@ -346,7 +353,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         island: &IslandNode,
     ) -> CompiledFilter
     where
-        S: Clone + AllocatorNightly,
+        S: AllocatorNightly + Clone,
     {
         debug_assert_eq!(island.target(), TargetId::Postgres);
 
@@ -384,7 +391,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 }
 
                 Frame::FinishSwitchInt(switch) => {
-                    switch.finish(&mut results);
+                    switch.finish_in(&mut results, self.scratch.clone());
                 }
             }
         }
@@ -392,6 +399,6 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         let result = results.pop().expect("no result produced");
         debug_assert!(results.is_empty());
 
-        CompiledFilter::from(result)
+        result.compile_in(self.scratch.clone())
     }
 }

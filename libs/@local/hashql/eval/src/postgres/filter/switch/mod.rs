@@ -1,6 +1,7 @@
 use core::alloc::{Allocator, AllocatorNightly};
 
 use hash_graph_postgres_store::store::postgres::query::{Expression, ExpressionType};
+use hashql_core::heap::CollectIn as _;
 use hashql_mir::body::terminator::SwitchTargets;
 
 use self::{
@@ -60,9 +61,9 @@ impl SwitchLowering<'_, '_> {
     ///
     /// Branch outcomes sit on top of `results` in `targets.values()` order, followed by an optional
     /// `otherwise` branch outcome.
-    pub(super) fn finish<A>(self, results: &mut Vec<ContinuationTree, A>)
+    pub(super) fn finish_in<A>(self, results: &mut Vec<ContinuationTree<A>, A>, alloc: A)
     where
-        A: Allocator + AllocatorNightly,
+        A: Allocator + AllocatorNightly + Clone,
     {
         let Self {
             discriminant,
@@ -75,7 +76,7 @@ impl SwitchLowering<'_, '_> {
             .then(|| results.pop().unwrap_or_else(|| unreachable!()));
 
         let start = results.len() - targets.values().len();
-        let branches: Vec<ContinuationTree> = results.drain(start..).collect();
+        let branches: Vec<_, _> = results.drain(start..).collect_in(alloc.clone());
         debug_assert_eq!(branches.len(), targets.values().len());
 
         let is_boolean = discriminant_kind == Some(IntegerType::Boolean)
@@ -92,7 +93,8 @@ impl SwitchLowering<'_, '_> {
                         then_branch,
                         else_branch,
                     }
-                    .lower();
+                    .lower_in(alloc);
+
                     results.push(lowered);
                     return;
                 }
@@ -101,7 +103,8 @@ impl SwitchLowering<'_, '_> {
                         discriminant,
                         else_branch,
                     }
-                    .lower();
+                    .lower_in(alloc);
+
                     results.push(lowered);
                     return;
                 }
@@ -121,7 +124,7 @@ impl SwitchLowering<'_, '_> {
             branches,
             else_branch,
         }
-        .lower();
+        .lower_in(alloc);
         results.push(lowered);
     }
 }

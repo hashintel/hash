@@ -33,7 +33,6 @@ use hashql_mir::{
 };
 use tokio_postgres::{Client, Row};
 
-use super::iter::ExactSizeAdapter;
 use crate::{
     orchestrator::{
         Indexed, Orchestrator,
@@ -53,9 +52,8 @@ type State<'heap, L> = (Value<'heap, L>, Vec<PostgresState<'heap, L>, L>);
 /// Handler for [`GraphRead`] suspensions.
 ///
 /// Borrows the parent [`Orchestrator`] to access its database client and compiled query registry
-/// alongside the evaluation context. All work happens through
-/// [`fulfill_in`](Self::fulfill_in), which drives the full pipeline from
-/// query execution through row hydration, filtering, and result collection.
+/// alongside the evaluation context. All work happens through [`Self::fulfill_in`], which drives
+/// the full pipeline from query execution through row hydration, filtering, and result collection.
 ///
 /// [`GraphRead`]: hashql_mir::body::terminator::GraphRead
 /// [`Orchestrator`]: super::super::Orchestrator
@@ -236,8 +234,8 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
                                 continuation.apply(&mut callstack)?;
                             }
                             core::ops::ControlFlow::Break(_) => {
-                                // the current interpreter island completed, advancing to the next
-                                // island in the chain.
+                                // the current interpreter island finished
+                                // => advance to the next island in the chain
                                 break;
                             }
                         }
@@ -420,9 +418,9 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
             .as_ref()
             .query_raw(
                 &statement,
-                ExactSizeAdapter::from_chain(
+                hashql_core::iter::chain_exact(
                     params.iter().map(|param| &**param),
-                    query.auxiliary_parameters().into_iter(),
+                    query.auxiliary_parameters(),
                 ),
             )
             .await

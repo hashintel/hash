@@ -33,11 +33,11 @@ use crate::{
 
 /// In-progress continuation state assembled from result row columns.
 ///
-/// A `(body, island)` pair identifies each continuation. During row hydration,
-/// [`hydrate`](Self::hydrate) populates the target block, locals, and values fields for each
-/// column. After hydration visits all columns for a row, [`finish_in`](Self::finish_in) validates
-/// completeness and decodes the JSON values into typed [`Value`]s, producing a [`PostgresState`]
-/// (or `None` when a `NULL` continuation target signals no host resumption).
+/// A `(body, island)` pair identifies each continuation. During row hydration, [`Self::hydrate`]
+/// populates the target block, locals, and values fields for each column. After hydration visits
+/// all columns for a row, [`Self::finish_in`] validates completeness and decodes the JSON values
+/// into typed [`Value`]s. It yields a [`PostgresState`], or `None` when a `NULL` continuation
+/// target means no host resumption is needed.
 ///
 /// [`Value`]: hashql_mir::interpret::value::Value
 pub(crate) struct PartialPostgresState<A: Allocator> {
@@ -216,7 +216,9 @@ impl<A: Allocator> PartialPostgresState<A> {
 
 /// Validated continuation state ready for [`Self::flush`] into a [`CallStack`].
 ///
-/// Contains the target [`BasicBlockId`] to jump to and the decoded local variable bindings. Call [`flush`](Self::flush) to write these into the callstack's current frame, advancing execution to the continuation point.
+/// Contains the target [`BasicBlockId`] to jump to and the decoded local variable bindings. Call
+/// [`Self::flush`] to write these into the callstack's current frame and advance execution to the
+/// continuation point.
 ///
 /// [`CallStack`]: hashql_mir::interpret::CallStack
 #[derive(Debug)]

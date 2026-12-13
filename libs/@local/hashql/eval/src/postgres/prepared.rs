@@ -85,7 +85,7 @@ pub struct PatchContext<'ctx, A: Allocator> {
 /// Composed patch chain applicable to a [`PreparedQuery`].
 ///
 /// The terminal element materializes all auxiliary joins. Composite elements delegate to their
-/// head layer, passing the remaining chain as the `next` continuation.
+/// head layer and pass the remaining chain as the `next` continuation.
 pub trait PatchPreparedQuery<A: Allocator, S: Allocator> {
     fn patch_query(
         &self,
@@ -254,11 +254,9 @@ impl Default for PreparedQueryPatch<HNil> {
 
 /// Registry of compiled SQL queries, indexed by definition and basic block.
 ///
-/// The SQL lowering pass produces one [`PreparedQuery`] per [`GraphRead`]
-/// terminator in the MIR. This struct stores them contiguously in `queries`
-/// with `offsets` providing per-definition starting positions, so
-/// [`find`](Self::find) can locate the correct query for a given `(DefId,
-/// BasicBlockId)` pair.
+/// The SQL lowering pass produces one [`PreparedQuery`] per [`GraphRead`] terminator in the MIR.
+/// This struct stores them contiguously in `queries` with per-definition starting positions in
+/// `offsets` for [`Self::find`] lookups by `(DefId, BasicBlockId)`.
 ///
 /// [`GraphRead`]: hashql_mir::body::terminator::GraphRead
 pub struct PreparedQueries<'heap, A: Allocator> {
