@@ -24,7 +24,7 @@ pub(super) enum Connective {
 }
 
 impl Connective {
-    /// Returns the dual connective (`AND` ↔ `OR`).
+    /// Dual connective (`AND` ↔ `OR`).
     const fn dual(self) -> Self {
         match self {
             Self::And => Self::Or,
@@ -39,12 +39,12 @@ impl Connective {
         }
     }
 
-    /// Returns the identity constant (`TRUE` for `AND`, `FALSE` for `OR`).
+    /// Identity constant (`TRUE` for `AND`, `FALSE` for `OR`).
     const fn identity(self) -> bool {
         matches!(self, Self::And)
     }
 
-    /// Returns the annihilator constant (`FALSE` for `AND`, `TRUE` for `OR`).
+    /// Annihilator constant (`FALSE` for `AND`, `TRUE` for `OR`).
     const fn annihilator(self) -> bool {
         !self.identity()
     }
@@ -56,7 +56,7 @@ impl Connective {
         }
     }
 
-    /// Returns the child operands if `expression` uses this connective.
+    /// Child operands when `expression` uses this connective.
     fn operands(self, expression: &Expression) -> Option<&[Expression]> {
         if let &ExpressionKind::Variadic(VariadicExpression { op, ref exprs }) = &expression.kind
             && op == self.operator()

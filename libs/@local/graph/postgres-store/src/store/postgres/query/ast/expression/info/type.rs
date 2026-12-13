@@ -264,7 +264,7 @@ impl ExpressionType {
     }
 
     pub(crate) fn of_cast(inner: &Expression, target: &PostgresType) -> Self {
-        let r#type = match (Self::from(target), &inner.info.r#type) {
+        let this = match (Self::from(target), &inner.info.r#type) {
             (Self::Text { .. }, &Self::Uuid) => Self::Text {
                 format: Some(TextFormat::Uuid),
                 collation: None,
@@ -276,7 +276,7 @@ impl ExpressionType {
             (r#type, _) => r#type,
         };
 
-        r#type.apply_collation([&inner.info.r#type])
+        this.apply_collation([&inner.info.r#type])
     }
 
     #[expect(

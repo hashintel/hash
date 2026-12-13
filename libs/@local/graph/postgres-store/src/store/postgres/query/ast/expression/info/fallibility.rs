@@ -25,85 +25,6 @@ pub enum ExpressionFallibility {
     Fallible,
 }
 
-impl ExpressionFallibility {
-    /// Fallibility of an expression of `kind`, joined with the fallibility of its operands.
-    pub(crate) fn of(kind: &ExpressionKind) -> Self {
-        if is_fallible(kind) {
-            return Self::Fallible;
-        }
-
-        match visit::r#ref::walk_expression_kind(&mut FallibilityVisitor, kind) {
-            ControlFlow::Continue(()) => Self::Infallible,
-            ControlFlow::Break(()) => Self::Fallible,
-        }
-    }
-}
-
-/// Visitor that breaks on the first node or operand that can raise an error.
-///
-/// Stops at every operand instead of walking into it. It does walk the statement of a subquery,
-/// whose clauses carry no fallibility of their own, down to the expressions inside.
-struct FallibilityVisitor;
-
-impl FallibilityVisitor {
-    const fn check(is_fallible: bool) -> ControlFlow<()> {
-        if is_fallible {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
-    }
-}
-
-impl<'ast> Visitor<'ast> for FallibilityVisitor {
-    type Result = ControlFlow<()>;
-
-    fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
-        // we do not descend further here, on purpose, otherwise we would defeat the point of us
-        // tracking the fallibility of an expression.
-        match expression.info.fallible {
-            ExpressionFallibility::Infallible => ControlFlow::Continue(()),
-            ExpressionFallibility::Fallible => ControlFlow::Break(()),
-        }
-    }
-
-    fn visit_select_clause(&mut self, select_clause: &'ast SelectClause) -> Self::Result {
-        // a set operation converts the columns of both sides to a common type; treated
-        // conservatively.
-        // - https://www.postgresql.org/docs/current/typeconv-union-case.html
-        Self::check(matches!(select_clause, SelectClause::SetOperation { .. }))?;
-
-        visit::r#ref::walk_select_clause(self, select_clause)
-    }
-
-    fn visit_unary_expression(&mut self, unary: &'ast UnaryExpression) -> Self::Result {
-        Self::check(is_fallible_unary(unary))?;
-
-        visit::r#ref::walk_unary_expression(self, unary)
-    }
-
-    fn visit_binary_expression(&mut self, binary: &'ast BinaryExpression) -> Self::Result {
-        Self::check(is_fallible_binary(binary))?;
-
-        visit::r#ref::walk_binary_expression(self, binary)
-    }
-
-    fn visit_quantified_expression(
-        &mut self,
-        quantified: &'ast QuantifiedExpression,
-    ) -> Self::Result {
-        Self::check(is_fallible_quantified(quantified))?;
-
-        visit::r#ref::walk_quantified_expression(self, quantified)
-    }
-
-    fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
-        Self::check(is_fallible_function(function))?;
-
-        visit::r#ref::walk_function(self, function)
-    }
-}
-
 /// Reports whether evaluating the node of `kind` itself can raise an error.
 ///
 /// Leaves functions and operators to the `visit_*` method of [`FallibilityVisitor`] that visits
@@ -550,5 +471,84 @@ fn is_fallible_function(function: &Function) -> bool {
         // `binary_quantize` is treated conservatively.
         // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/vector.c
         Function::BinaryQuantize(_) | Function::L2Normalize(_) | Function::Subvector { .. } => true,
+    }
+}
+
+/// Visitor that breaks on the first node or operand that can raise an error.
+///
+/// Stops at every operand instead of walking into it. It does walk the statement of a subquery,
+/// whose clauses carry no fallibility of their own, down to the expressions inside.
+struct FallibilityVisitor;
+
+impl FallibilityVisitor {
+    const fn check(is_fallible: bool) -> ControlFlow<()> {
+        if is_fallible {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    }
+}
+
+impl<'ast> Visitor<'ast> for FallibilityVisitor {
+    type Result = ControlFlow<()>;
+
+    fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
+        // we do not descend further here, on purpose, otherwise we would defeat the point of us
+        // tracking the fallibility of an expression.
+        match expression.info.fallible {
+            ExpressionFallibility::Infallible => ControlFlow::Continue(()),
+            ExpressionFallibility::Fallible => ControlFlow::Break(()),
+        }
+    }
+
+    fn visit_select_clause(&mut self, select_clause: &'ast SelectClause) -> Self::Result {
+        // a set operation converts the columns of both sides to a common type; treated
+        // conservatively.
+        // - https://www.postgresql.org/docs/current/typeconv-union-case.html
+        Self::check(matches!(select_clause, SelectClause::SetOperation { .. }))?;
+
+        visit::r#ref::walk_select_clause(self, select_clause)
+    }
+
+    fn visit_unary_expression(&mut self, unary: &'ast UnaryExpression) -> Self::Result {
+        Self::check(is_fallible_unary(unary))?;
+
+        visit::r#ref::walk_unary_expression(self, unary)
+    }
+
+    fn visit_binary_expression(&mut self, binary: &'ast BinaryExpression) -> Self::Result {
+        Self::check(is_fallible_binary(binary))?;
+
+        visit::r#ref::walk_binary_expression(self, binary)
+    }
+
+    fn visit_quantified_expression(
+        &mut self,
+        quantified: &'ast QuantifiedExpression,
+    ) -> Self::Result {
+        Self::check(is_fallible_quantified(quantified))?;
+
+        visit::r#ref::walk_quantified_expression(self, quantified)
+    }
+
+    fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
+        Self::check(is_fallible_function(function))?;
+
+        visit::r#ref::walk_function(self, function)
+    }
+}
+
+impl ExpressionFallibility {
+    /// Fallibility of an expression of `kind`, joined with the fallibility of its operands.
+    pub(crate) fn of(kind: &ExpressionKind) -> Self {
+        if is_fallible(kind) {
+            return Self::Fallible;
+        }
+
+        match visit::r#ref::walk_expression_kind(&mut FallibilityVisitor, kind) {
+            ControlFlow::Continue(()) => Self::Infallible,
+            ControlFlow::Break(()) => Self::Fallible,
+        }
     }
 }

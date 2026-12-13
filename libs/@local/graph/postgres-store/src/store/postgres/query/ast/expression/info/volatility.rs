@@ -84,7 +84,7 @@ impl ExpressionVolatility {
         };
 
         if visitor.join(Self::of_node(kind)).is_continue() {
-            // a break only ends the walk early, the visitor holds the result either way.
+            // a break only ends the walk early; the visitor holds the result either way.
             let (ControlFlow::Continue(()) | ControlFlow::Break(())) =
                 visit::r#ref::walk_expression_kind(&mut visitor, kind);
         }

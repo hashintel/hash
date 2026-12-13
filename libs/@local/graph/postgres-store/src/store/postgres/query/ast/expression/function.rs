@@ -11,13 +11,13 @@ use crate::store::postgres::query::{
 /// Mirrors `pg_proc.prokind` and `pg_proc.proretset`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum FunctionKind {
-    /// Returns one value per input row.
+    /// Produces one value per input row.
     Scalar,
     /// Combines a group of rows into one value.
     Aggregate,
     /// Computes one value per row over its window frame.
     Window,
-    /// Returns zero or more rows per call.
+    /// Produces zero or more rows per call.
     SetReturning,
 }
 
@@ -69,7 +69,7 @@ pub enum Function {
     /// Transpiles to `to_jsonb(<expr>)` in PostgreSQL. Passes `jsonb` values through unchanged and
     /// wraps `text`, `uuid`, integer, `boolean`, and other scalars as `jsonb` scalars.
     ToJson(Box<Expression>),
-    /// Returns the first non-NULL argument.
+    /// Yields the first non-NULL argument.
     ///
     /// Transpiles to `COALESCE(expr, fallback)`.
     Coalesce(Box<Expression>, Box<Expression>),
@@ -91,7 +91,7 @@ pub enum Function {
     /// [`BinaryOperator::HammingDistance`]: super::BinaryOperator::HammingDistance
     BinaryQuantize(Box<Expression>),
     Unnest(Vec<Expression>),
-    /// Returns all subscript positions where the array element equals the given value.
+    /// Subscript positions where the array element equals the given value.
     ///
     /// Transpiles to `array_positions(<array>, <value>)` in PostgreSQL.
     /// Returns an integer array (e.g. `{1,3}`) or an empty array if no match.

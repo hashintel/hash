@@ -15,6 +15,29 @@ pub enum ExpressionReferences {
     Column,
 }
 
+/// Visitor that breaks on the first column reference.
+///
+/// Stops at every operand instead of walking into it. It does walk the statement of a subquery,
+/// whose clauses carry no references of their own, down to the expressions inside.
+struct ReferencesVisitor;
+
+impl<'ast> Visitor<'ast> for ReferencesVisitor {
+    type Result = ControlFlow<()>;
+
+    fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
+        // we do not descend further here, on purpose, otherwise we would defeat the point of us
+        // tracking the references of an expression.
+        match expression.info.references {
+            ExpressionReferences::Nothing => ControlFlow::Continue(()),
+            ExpressionReferences::Column => ControlFlow::Break(()),
+        }
+    }
+
+    fn visit_column_reference<'id>(&mut self, _: &'ast ColumnReference<'id>) -> Self::Result {
+        ControlFlow::Break(())
+    }
+}
+
 impl ExpressionReferences {
     const fn from_walk(walk: ControlFlow<()>) -> Self {
         match walk {
@@ -37,28 +60,5 @@ impl ExpressionReferences {
             &mut ReferencesVisitor,
             kind,
         ))
-    }
-}
-
-/// Visitor that breaks on the first column reference.
-///
-/// Stops at every operand instead of walking into it. It does walk the statement of a subquery,
-/// whose clauses carry no references of their own, down to the expressions inside.
-struct ReferencesVisitor;
-
-impl<'ast> Visitor<'ast> for ReferencesVisitor {
-    type Result = ControlFlow<()>;
-
-    fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
-        // we do not descend further here, on purpose, otherwise we would defeat the point of us
-        // tracking the references of an expression.
-        match expression.info.references {
-            ExpressionReferences::Nothing => ControlFlow::Continue(()),
-            ExpressionReferences::Column => ControlFlow::Break(()),
-        }
-    }
-
-    fn visit_column_reference<'id>(&mut self, _: &'ast ColumnReference<'id>) -> Self::Result {
-        ControlFlow::Break(())
     }
 }

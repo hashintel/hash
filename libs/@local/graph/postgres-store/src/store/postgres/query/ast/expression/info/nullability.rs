@@ -142,8 +142,10 @@ impl ExpressionNullability {
                 .iter()
                 .map(|expression| expression.info.nullability)
                 .reduce(Self::join)
-                // without operands `AND` transpiles to `TRUE` and `OR` to `FALSE`.
-                .unwrap_or(Self::NonNull),
+                .unwrap_or(
+                    // without operands `AND` transpiles to `TRUE` and `OR` to `FALSE`.
+                    Self::NonNull,
+                ),
         }
     }
 
