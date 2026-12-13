@@ -1037,48 +1037,17 @@ where
         )))
 }
 
-/// Looks up the closed entity type for each requested entity type ID.
-///
-/// # Errors
-///
-/// Returns a [`QueryError`] with [`StatusCode::NotFound`] naming every ID missing from
-/// `closed_types`, which happens when the entity type does not exist or is not live at the
-/// queried temporal axes.
-fn lookup_closed_entity_types(
-    multi_entity_type_ids: Vec<BTreeSet<VersionedUrl>>,
-    closed_types: &HashMap<VersionedUrl, ClosedEntityType>,
-) -> Result<Vec<Vec<&ClosedEntityType>>, Report<QueryError>> {
-    let mut missing_entity_type_ids = BTreeSet::new();
-    let closed_multi_entity_types = multi_entity_type_ids
-        .into_iter()
-        .map(|entity_type_ids| {
+fn missing_entity_types_error(entity_type_ids: &BTreeSet<VersionedUrl>) -> Report<QueryError> {
+    Report::new(QueryError)
+        .attach_opaque(StatusCode::NotFound)
+        .attach(format!(
+            "the entity types `{}` do not exist at the requested temporal axes",
             entity_type_ids
-                .into_iter()
-                .filter_map(|entity_type_id| {
-                    let closed_type = closed_types.get(&entity_type_id);
-                    if closed_type.is_none() {
-                        missing_entity_type_ids.insert(entity_type_id);
-                    }
-                    closed_type
-                })
-                .collect()
-        })
-        .collect();
-
-    if missing_entity_type_ids.is_empty() {
-        Ok(closed_multi_entity_types)
-    } else {
-        Err(Report::new(QueryError)
-            .attach_opaque(StatusCode::NotFound)
-            .attach(format!(
-                "the entity types `{}` do not exist at the requested temporal axes",
-                missing_entity_type_ids
-                    .iter()
-                    .map(VersionedUrl::to_string)
-                    .collect::<Vec<_>>()
-                    .join("`, `")
-            )))
-    }
+                .iter()
+                .map(VersionedUrl::to_string)
+                .collect::<Vec<_>>()
+                .join("`, `")
+        ))
 }
 
 impl<C, S> EntityTypeStore for PostgresStore<C, S>
@@ -1635,15 +1604,23 @@ where
             .map(|closed_entity_type| (closed_entity_type.id.clone(), closed_entity_type))
             .collect::<HashMap<_, _>>();
 
-        let all_closed_multi_entity_types =
-            lookup_closed_entity_types(all_multi_entity_type_ids, &closed_types)?;
-
         // Build the nested hierarchical structure for each set of entity types
-        for entity_multi_types in all_closed_multi_entity_types {
+        let mut missing_entity_type_ids = BTreeSet::new();
+        for entity_multi_type_ids in all_multi_entity_type_ids {
+            let mut entity_type_iter =
+                entity_multi_type_ids
+                    .into_iter()
+                    .filter_map(|entity_type_id| {
+                        let closed_type = closed_types.get(&entity_type_id);
+                        if closed_type.is_none() {
+                            missing_entity_type_ids.insert(entity_type_id);
+                        }
+                        closed_type
+                    });
+
             // Get the first entity type to serve as the root of the hierarchy
-            let mut entity_type_iter = entity_multi_types.into_iter();
             let Some(first_closed_type) = entity_type_iter.next() else {
-                continue; // Skip empty sets
+                continue; // Skip sets without any resolved entity type
             };
 
             // Create or retrieve the entry for the first entity type
@@ -1673,6 +1650,10 @@ where
                     });
                 map_ref = new_map;
             }
+        }
+
+        if !missing_entity_type_ids.is_empty() {
+            return Err(missing_entity_types_error(&missing_entity_type_ids));
         }
 
         if let Some(include_entity_types) = include_resolved {
