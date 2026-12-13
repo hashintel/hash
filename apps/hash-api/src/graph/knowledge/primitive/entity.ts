@@ -39,6 +39,7 @@ import * as Draft from "@local/hashql/Draft";
 
 import * as GraphQlError from "../../../graphql/error";
 import { linkedTreeFlatten } from "../../../util";
+import { timeInstantTemporalAxes } from "../../temporal-axes";
 import { afterCreateEntityHooks } from "./entity/after-create-entity-hooks";
 import { afterUpdateEntityHooks } from "./entity/after-update-entity-hooks";
 import { beforeCreateEntityHooks } from "./entity/before-create-entity-hooks";
@@ -196,17 +197,6 @@ const latestEntityByIdProgram = Draft.program(
     const { None, Some } = $.prelude();
     const { core, graph } = $.modules();
     const { Uuid } = core.uuid;
-    const {
-      DecisionTime,
-      FiniteTemporalBound,
-      InclusiveTemporalBound,
-      Interval,
-      PinnedTransactionTimeTemporalAxes,
-      QueryTemporalAxes,
-      TemporalBound,
-      Timestamp,
-      TransactionTime,
-    } = graph.temporal;
     const { ActorGroupEntityUuid } =
       graph.modules.types.modules.principal.modules.actor_group.values;
     const { WebId } =
@@ -215,27 +205,8 @@ const latestEntityByIdProgram = Draft.program(
     const { DraftId, EntityUuid } =
       graph.modules.types.modules.knowledge.modules.entity.values;
 
-    const timestamp = $.let("timestamp", Timestamp(now));
-    const bound = $.let("bound", InclusiveTemporalBound(timestamp));
-    const temporalAxes = $.as(
-      PinnedTransactionTimeTemporalAxes(
-        $.struct({
-          pinned: TransactionTime(timestamp),
-          variable: DecisionTime(
-            Interval(
-              $.struct({
-                start: $.as(bound, TemporalBound),
-                end: $.as(bound, FiniteTemporalBound),
-              }),
-            ),
-          ),
-        }),
-      ),
-      QueryTemporalAxes,
-    );
-
     return $.query
-      .entities(temporalAxes)
+      .entities(timeInstantTemporalAxes(now))
       .filter("vertex", (_, vertex) => {
         const isNotArchived = $.isFalse(vertex.metadata.archived);
         const isEntityUuid = $.eq(
