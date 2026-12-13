@@ -1,4 +1,3 @@
-use alloc::borrow::Cow;
 use core::{assert_matches, fmt::Debug};
 
 use error_stack::Report;
@@ -11,13 +10,16 @@ use hash_graph_authorization::policies::{
 use hash_graph_postgres_store::store::error::LinkToLinkConstraint;
 use hash_graph_store::{
     entity_type::{
-        ArchiveEntityTypeParams, CommonQueryEntityTypesParams, CreateEntityTypeParams,
-        EntityTypeStore as _, QueryEntityTypesParams, UpdateEntityTypesParams,
+        CommonQueryEntityTypesParams, CreateEntityTypeParams, EntityTypeStore as _,
+        QueryEntityTypesParams, UpdateEntityTypesParams,
     },
     filter::Filter,
     query::ConflictBehavior,
-    subgraph::temporal_axes::QueryTemporalAxesUnresolved,
+    subgraph::temporal_axes::{
+        PinnedTemporalAxisUnresolved, QueryTemporalAxesUnresolved, VariableTemporalAxisUnresolved,
+    },
 };
+use hash_graph_temporal_versioning::Timestamp;
 use hash_graph_test_data::{data_type, entity_type, property_type};
 use hash_status::StatusCode;
 use serde_json::json;
@@ -158,27 +160,13 @@ async fn get_closed_multi_entity_types_not_found() {
     let web_id = WebId::new(user);
 
     let live = entity_type_schema("https://example.com/@alice/types/entity-type/live/v/1", &[]);
-    let archived = entity_type_schema(
-        "https://example.com/@alice/types/entity-type/archived/v/1",
-        &[],
-    );
     let missing = entity_type_schema(
         "https://example.com/@alice/types/entity-type/missing/v/1",
         &[],
     );
-    for schema in [&live, &archived] {
-        api.create_entity_type(user, create_params(schema.clone(), web_id, user))
-            .await
-            .expect("should be able to create the entity type");
-    }
-    api.archive_entity_type(
-        user,
-        ArchiveEntityTypeParams {
-            entity_type_id: Cow::Borrowed(&archived.id),
-        },
-    )
-    .await
-    .expect("should be able to archive the entity type");
+    api.create_entity_type(user, create_params(live.clone(), web_id, user))
+        .await
+        .expect("should be able to create the entity type");
 
     let response = api
         .get_closed_multi_entity_types(
@@ -199,29 +187,52 @@ async fn get_closed_multi_entity_types_not_found() {
         .get_closed_multi_entity_types(
             Some(user),
             [
-                vec![live.id.clone(), archived.id.clone()],
+                vec![live.id.clone(), missing.id.clone()],
                 vec![missing.id.clone()],
             ],
             QueryTemporalAxesUnresolved::live_only(),
             None,
         )
         .await
-        .expect_err("archived and missing entity types should not resolve");
+        .expect_err("a missing entity type should not resolve");
     assert_eq!(
         error.request_ref::<StatusCode>().next(),
         Some(&StatusCode::NotFound),
         "the error should carry a `NotFound` status: {error:?}",
     );
     let message = format!("{error:?}");
-    for unresolved in [&archived.id, &missing.id] {
-        assert!(
-            message.contains(&unresolved.to_string()),
-            "the error should name `{unresolved}`: {message}",
-        );
-    }
+    assert!(
+        message.contains(&missing.id.to_string()),
+        "the error should name `{}`: {message}",
+        missing.id,
+    );
     assert!(
         !message.contains(&live.id.to_string()),
         "the error should not name the live entity type `{}`: {message}",
+        live.id,
+    );
+
+    let error = api
+        .get_closed_multi_entity_types(
+            Some(user),
+            [[live.id.clone()]],
+            QueryTemporalAxesUnresolved::DecisionTime {
+                pinned: PinnedTemporalAxisUnresolved::new(Some(Timestamp::from_unix_timestamp(0))),
+                variable: VariableTemporalAxisUnresolved::new(None, None),
+            },
+            None,
+        )
+        .await
+        .expect_err("an entity type should not resolve before it was created");
+    assert_eq!(
+        error.request_ref::<StatusCode>().next(),
+        Some(&StatusCode::NotFound),
+        "the error should carry a `NotFound` status: {error:?}",
+    );
+    let message = format!("{error:?}");
+    assert!(
+        message.contains(&live.id.to_string()),
+        "the error should name `{}`: {message}",
         live.id,
     );
 }
