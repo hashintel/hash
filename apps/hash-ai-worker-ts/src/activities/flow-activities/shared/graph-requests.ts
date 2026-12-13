@@ -59,7 +59,7 @@ const latestEntityByIdProgram = Draft.program(
         const isDraftId = $.if(includeDrafts, {
           then: () => true,
           else: () =>
-            $.ne(vertex.metadata.record_id.entity_id.draft_id, None()),
+            $.eq(vertex.metadata.record_id.entity_id.draft_id, None()),
         });
 
         isNotArchived.and(isEntityUuid).and(isWebId).and(isDraftId);
