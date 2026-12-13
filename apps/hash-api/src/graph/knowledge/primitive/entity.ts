@@ -1,3 +1,5 @@
+import { Result } from "effect";
+
 import {
   type EntityRootType,
   isEntityVertex,
@@ -35,6 +37,7 @@ import {
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 import { simplifyProperties } from "@local/hash-isomorphic-utils/simplify-properties";
+import { Client, Program } from "@local/hashql";
 import * as Draft from "@local/hashql/Draft";
 
 import * as GraphQlError from "../../../graphql/error";
@@ -231,7 +234,7 @@ const latestEntityByIdProgram = Draft.program(
       })
       .collect();
   },
-);
+).pipe(Result.getOrThrow, Program.program);
 
 /**
  * Get the latest edition of an entity by its entityId. See notes on params.
@@ -261,6 +264,21 @@ export const getLatestEntityById = async <
   const [context, authentication, { entityId }] = args;
 
   const [webId, entityUuid, draftId] = splitEntityId(entityId);
+
+  const now = new Date().getTime();
+  const {
+    value: [entity, ...unexpectedEntities],
+    advisories,
+  } = await Client.runPromise(latestEntityByIdProgram, {
+    webId,
+    entityUuid,
+    draftId: draftId ?? "",
+    now: BigInt(now),
+  });
+
+  if (unexpectedEntities.length > 0 || entity === undefined) {
+    throw new Error("TODO");
+  }
 
   const allFilter: Filter[] = [
     {
