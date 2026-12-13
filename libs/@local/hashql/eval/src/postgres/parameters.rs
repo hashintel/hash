@@ -438,7 +438,7 @@ mod tests {
 
     use hash_graph_postgres_store::store::postgres::query::{
         Constant, Expression, ExpressionNullability, ExpressionType, ParameterCompactor,
-        Simplifier, TextFormat, Transpile as _,
+        TextFormat, Transpile as _,
     };
     use hashql_core::{
         heap::{Heap, SymbolAllocator as _},
@@ -451,6 +451,7 @@ mod tests {
     };
 
     use super::{ParameterId, ParameterKind, ParameterValue, Parameters, TemporalAxis};
+    use crate::postgres::SIMPLIFIER;
 
     #[test]
     fn input_dedup() {
@@ -640,7 +641,7 @@ mod tests {
 
         let raw_uuid = canonical_uuid.to_expr();
         assert_eq!(raw_uuid.transpile_to_string(), "($5::text)");
-        let uuid_expression = Simplifier::simplify_expression(raw_uuid);
+        let uuid_expression = SIMPLIFIER.simplify_expression(raw_uuid);
         assert_eq!(
             info(&uuid_expression),
             (
@@ -688,7 +689,7 @@ mod tests {
             first.to_expr().equal(third.to_expr()),
         ]);
 
-        let mut simplified = Simplifier::simplify_expression(expression);
+        let mut simplified = SIMPLIFIER.simplify_expression(expression);
         let retained = ParameterCompactor::compact_expression(&mut simplified);
         parameters.retain(&retained);
 

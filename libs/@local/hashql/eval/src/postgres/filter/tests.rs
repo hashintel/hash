@@ -9,7 +9,7 @@
 use alloc::alloc::Global;
 use std::path::PathBuf;
 
-use hash_graph_postgres_store::store::postgres::query::{Simplifier, Transpile as _};
+use hash_graph_postgres_store::store::postgres::query::Transpile as _;
 use hashql_core::{
     heap::{Heap, Scratch, SymbolAllocator as _},
     id::Id as _,
@@ -35,7 +35,7 @@ use super::GraphReadFilterCompiler;
 use crate::{
     context::CodeGenerationContext,
     postgres::{
-        DatabaseContext, PostgresCompiler,
+        DatabaseContext, PostgresCompiler, SIMPLIFIER,
         tests::{CompilationFixture, format_body, lint_sql},
     },
 };
@@ -110,7 +110,9 @@ fn compile_filter_islands<'heap>(
             "unexpected diagnostics from filter compilation",
         );
 
-        let sql = Simplifier::simplify_expression(expression).transpile_to_string();
+        let sql = SIMPLIFIER
+            .simplify_expression(expression)
+            .transpile_to_string();
 
         // Wrap in SELECT so sqruff can parse the expression, then strip the
         // prefix and re-indent.
@@ -1314,7 +1316,9 @@ fn compile_single_island_sql<'heap>(
         "unexpected diagnostics from filter compilation"
     );
 
-    Simplifier::simplify_expression(expression).transpile_to_string()
+    SIMPLIFIER
+        .simplify_expression(expression)
+        .transpile_to_string()
 }
 
 #[test]

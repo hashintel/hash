@@ -1,11 +1,12 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    self, Expression, ExpressionType, PostgresType, Simplifier,
+    self, Expression, ExpressionType, PostgresType,
 };
 use hashql_core::r#type::{TypeId, environment::Environment};
 use hashql_mir::body::{Body, rvalue::BinOp};
 
 use super::operand::CompiledOperand;
 use crate::postgres::{
+    SIMPLIFIER,
     coerce::{BitwiseInt8, BitwiseNumeric, Bool, Coerce as _, JsonType, Jsonb, json_type_is},
     types::IntegerType,
 };
@@ -26,8 +27,8 @@ impl BitwiseOp {
 
     fn apply_boolean(self, left: Expression, right: Expression) -> Expression {
         match self {
-            Self::And => Simplifier::conjunction([left, right]),
-            Self::Or => Simplifier::disjunction([left, right]),
+            Self::And => SIMPLIFIER.conjunction([left, right]),
+            Self::Or => SIMPLIFIER.disjunction([left, right]),
         }
     }
 

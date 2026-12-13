@@ -30,7 +30,7 @@ use core::alloc::Allocator;
 
 use hash_graph_postgres_store::store::postgres::query::{
     self, Expression, Identifier, ParameterCompactor, SelectExpression, SimpleSelect, Simplifier,
-    table::EntityTemporalMetadata,
+    SimplifierMode, table::EntityTemporalMetadata,
 };
 use hashql_core::{
     debug_panic,
@@ -85,6 +85,8 @@ pub use self::{
         PreparedQueryPatch,
     },
 };
+
+pub(crate) const SIMPLIFIER: Simplifier = Simplifier::new(SimplifierMode::Strict);
 
 /// Mutable compilation state accumulated while building a single SQL query.
 ///
@@ -360,7 +362,7 @@ where
             .maybe_where_clause(Expression::conjunction(db.conditions))
             .build();
 
-        let mut statement = Simplifier::simplify_select_statement(query.into());
+        let mut statement = SIMPLIFIER.simplify_select_statement(query.into());
         let retained = ParameterCompactor::compact_select_statement(&mut statement);
         db.parameters.retain(&retained);
 

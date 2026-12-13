@@ -138,12 +138,11 @@ impl ContinuationAlias {
 
 #[cfg(test)]
 mod tests {
-    use hash_graph_postgres_store::store::postgres::query::{
-        ExpressionType, Simplifier, Transpile as _,
-    };
+    use hash_graph_postgres_store::store::postgres::query::{ExpressionType, Transpile as _};
     use hashql_mir::{def::DefId, pass::execution::IslandId};
 
     use super::{ContinuationAlias, ContinuationColumn};
+    use crate::postgres::SIMPLIFIER;
 
     fn alias(body: u32, island: u32) -> ContinuationAlias {
         ContinuationAlias {
@@ -177,7 +176,7 @@ mod tests {
             r#"("continuation_7_0"."row")."block""#
         );
 
-        let condition = Simplifier::simplify_expression(alias.filter_condition());
+        let condition = SIMPLIFIER.simplify_expression(alias.filter_condition());
         assert_eq!(condition.info.r#type, ExpressionType::Bool);
         assert_eq!(
             condition.transpile_to_string(),
