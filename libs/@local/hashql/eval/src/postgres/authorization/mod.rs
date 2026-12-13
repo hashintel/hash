@@ -98,6 +98,11 @@ struct PropertyMask<'patch, A: Allocator> {
 }
 
 impl<A: Allocator> PropertyMask<'_, A> {
+    /// Removes `self.keys` from the top-level `properties` object.
+    ///
+    /// ```sql
+    /// (<properties> - <keys>)
+    /// ```
     fn properties(&self, properties: Expression) -> Expression {
         // group the subtraction before outer JSON operators bind to it.
         properties.subtract(self.keys.clone()).grouped()
@@ -231,7 +236,7 @@ impl EditionMaskGraft {
 ///
 /// - **Policy admission**: permit/forbid conditions appended to `WHERE`.
 /// - **Property masking**: `CASE WHEN` expressions grafted into the `entity_editions` `LATERAL`
-///   subquery, stripping protected property keys from `properties` and `property_metadata.value`.
+///   subquery that strip protected property keys from `properties` and `property_metadata.value`.
 ///
 /// This layer must be the innermost in the [`PreparedQueryPatch`] pipeline. It locates the
 /// `entity_editions` `LATERAL` by the alias assigned during compilation. If an outer layer

@@ -18,7 +18,7 @@ use crate::postgres::{parameters::AuxiliaryParameters, projections::AuxiliaryPro
 #[cfg(test)]
 mod tests;
 
-/// The mask expression produced by lowering property protection rules.
+/// Mask expression produced by lowering property protection rules.
 ///
 /// When present, this expression evaluates to a `text[]` of property base URLs to strip from
 /// `properties` and `property_metadata.value` inside the `entity_editions` `LATERAL` subquery.
@@ -94,7 +94,7 @@ impl<A: Allocator> ProtectionTranslationUnit<'_, A> {
         }
     }
 
-    /// Resolves operands, rolling back their parameters and joins if any is absent.
+    /// Resolves `operands` and rolls back parameters and joins if any is absent.
     fn resolve_operands<const N: usize>(
         &mut self,
         operands: [&PropertyFilterExpression<'_>; N],
@@ -190,6 +190,13 @@ impl<A: Allocator> ProtectionTranslationUnit<'_, A> {
         )
     }
 
+    /// Lowers `config` into a `text[]` expression of property base URLs to mask.
+    ///
+    /// ```sql
+    /// (CASE ... END || CASE ... END || ...)
+    /// ```
+    ///
+    /// Yields `None` when `config` is empty or `policy` grants instance-admin access.
     pub(crate) fn transpile(
         &mut self,
         policy: &PolicyComponents,

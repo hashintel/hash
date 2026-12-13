@@ -128,7 +128,7 @@ impl Fixture {
     }
 }
 
-/// Returns pre-configured policies for a given actor.
+/// Mock [`PolicyStore`] backed by pre-configured policies for an actor.
 pub(crate) struct MockStore<F> {
     pub actor_id: Option<ActorId>,
     pub is_instance_admin: bool,

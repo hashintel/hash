@@ -19,7 +19,7 @@ use crate::postgres::{parameters::AuxiliaryParameters, projections::AuxiliaryPro
 #[cfg(test)]
 mod tests;
 
-/// The `WHERE` condition produced by lowering permit and forbid policies.
+/// `WHERE` condition produced by lowering permit and forbid policies.
 pub(super) struct PolicyTranslation {
     pub condition: Expression,
 }
@@ -260,6 +260,14 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
         }
     }
 
+    /// Lowers entity policies in `policy` into a single `WHERE` admission condition.
+    ///
+    /// ```sql
+    /// (<permit_1> OR ...) AND NOT(<forbid_1> OR ...)
+    /// ```
+    ///
+    /// Short-circuits to `FALSE` on a blank forbid or when no permit matches, and to `TRUE` on a
+    /// blank permit with no forbids.
     pub(crate) fn transpile<S>(
         &mut self,
         vertex_type: VertexType,
