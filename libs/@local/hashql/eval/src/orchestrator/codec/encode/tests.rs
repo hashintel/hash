@@ -234,13 +234,14 @@ fn temporal_interval_unbounded_encodes() {
 #[test]
 fn timestamp_to_sql_bounds() {
     const BASE: i128 = 946_684_800_000;
-    // 9_223_372_036_854_775 ms * 1000 = 9_223_372_036_854_775_000 us, the largest whole-millisecond
-    // offset in `i64`.
-    const MAX_I64_MS: i128 = 9_223_372_036_854_775;
+    // PostgreSQL's `MIN_TIMESTAMP` and its exclusive `END_TIMESTAMP`, in milliseconds since
+    // 2000-01-01.
+    const MIN_MS: i128 = -211_813_488_000_000;
+    const END_MS: i128 = 9_223_371_331_200_000;
 
     for (milliseconds, expected_microseconds) in [
-        (BASE + MAX_I64_MS, 9_223_372_036_854_775_000_i64),
-        (BASE - MAX_I64_MS, -9_223_372_036_854_775_000_i64),
+        (BASE + MIN_MS, -211_813_488_000_000_000_i64),
+        (BASE + END_MS - 1, 9_223_371_331_199_999_000_i64),
     ] {
         let mut buffer = BytesMut::new();
         let timestamp = Timestamp::from(value::Int::from(milliseconds));
@@ -255,13 +256,8 @@ fn timestamp_to_sql_bounds() {
         assert_eq!(encoded, expected_microseconds);
     }
 
-    let overflow_boundaries = [
-        i128::MIN,
-        i128::MAX,
-        BASE + MAX_I64_MS + 1,
-        BASE - MAX_I64_MS - 1,
-    ];
-    for boundary in overflow_boundaries {
+    let out_of_range = [i128::MIN, i128::MAX, BASE + MIN_MS - 1, BASE + END_MS];
+    for boundary in out_of_range {
         let mut buffer = BytesMut::new();
         let timestamp = Timestamp::from(value::Int::from(boundary));
         assert_matches!(

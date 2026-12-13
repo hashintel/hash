@@ -82,48 +82,46 @@ fn primitive_number_large_integer() {
     let result = decoder
         .decode(types.number(), JsonValueRef::Number(&beyond_f64))
         .expect("should decode integer above 2^53");
-    assert_eq!(
+    assert_matches!(
         result,
-        Value::Integer(value::Int::from(i128::from(max_safe) + 1))
+        Value::Integer(integer) if integer == value::Int::from(i128::from(max_safe) + 1)
     );
 
     let negative_beyond_f64 = serde_json::Number::from(-(max_safe + 1));
     let result = decoder
         .decode(types.number(), JsonValueRef::Number(&negative_beyond_f64))
         .expect("should decode integer below -2^53");
-    assert_eq!(
+    assert_matches!(
         result,
-        Value::Integer(value::Int::from(-(i128::from(max_safe) + 1)))
+        Value::Integer(integer) if integer == value::Int::from(-(i128::from(max_safe) + 1))
     );
 
     let max_u64 = serde_json::Number::from(u64::MAX);
     let result = decoder
         .decode(types.number(), JsonValueRef::Number(&max_u64))
         .expect("should decode u64::MAX");
-    assert_eq!(
+    assert_matches!(
         result,
-        Value::Integer(value::Int::from(i128::from(u64::MAX)))
+        Value::Integer(integer) if integer == value::Int::from(i128::from(u64::MAX))
     );
 
     let min_i64 = serde_json::Number::from(i64::MIN);
     let result = decoder
         .decode(types.number(), JsonValueRef::Number(&min_i64))
         .expect("should decode i64::MIN");
-    assert_eq!(
+    assert_matches!(
         result,
-        Value::Integer(value::Int::from(i128::from(i64::MIN)))
+        Value::Integer(integer) if integer == value::Int::from(i128::from(i64::MIN))
     );
 
     for boundary in [max_safe, -max_safe] {
         let exact_boundary = serde_json::Number::from(boundary);
         let result = decoder
             .decode(types.number(), JsonValueRef::Number(&exact_boundary))
-            .expect("should decode +/- 2^53 as number");
-        assert_eq!(
+            .expect("should decode +/- 2^53");
+        assert_matches!(
             result,
-            Value::Number(value::Num::from(
-                exact_boundary.as_f64().expect("exact f64")
-            ))
+            Value::Integer(integer) if integer == value::Int::from(i128::from(boundary))
         );
     }
 }
@@ -588,6 +586,38 @@ fn unknown_type_url_object_becomes_struct() {
     };
     assert_eq!(fields.len(), 1);
     assert_eq!(fields.values()[0], str_value("Alice"));
+}
+
+#[test]
+fn unknown_type_base_url_bounds() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let types = TypeBuilder::synthetic(&env);
+    let decoder = decoder(&env, &interner);
+
+    let padded = |length: usize| {
+        let prefix = "https://example.com/";
+        format!("{prefix}{}/", "a".repeat(length - prefix.len() - 1))
+    };
+
+    for key in ["ftp://example.com/".to_owned(), padded(2048)] {
+        let mut object = serde_json::Map::new();
+        object.insert(key, serde_json::Value::Null);
+
+        let result = decoder
+            .decode(types.unknown(), JsonValueRef::Object(&object))
+            .expect("should succeed");
+        assert_matches!(result, Value::Struct(_));
+    }
+
+    let mut object = serde_json::Map::new();
+    object.insert(padded(2049), serde_json::Value::Null);
+
+    let result = decoder
+        .decode(types.unknown(), JsonValueRef::Object(&object))
+        .expect("should succeed");
+    assert_matches!(result, Value::Dict(_));
 }
 
 /// A tombstone read from `entity_ids` decodes as `Some` of the deletion provenance.

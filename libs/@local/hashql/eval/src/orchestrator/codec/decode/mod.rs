@@ -101,11 +101,9 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
             JsonValueRef::Object(map) => {
                 if !map.keys().all(|key| {
                     // Mirrors the implementation of `BaseUrl` parse validation.
-                    key.len() < 2048
+                    key.len() <= 2048
                         && key.ends_with('/')
-                        && url::Url::parse(key).is_ok_and(|url| {
-                            matches!(url.scheme(), "http" | "https") && !url.cannot_be_a_base()
-                        })
+                        && url::Url::parse(key).is_ok_and(|url| !url.cannot_be_a_base())
                 }) {
                     let mut dict = value::Dict::new();
 
@@ -357,9 +355,9 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
     /// Deserializes a JSON value into a typed [`Value`] guided by `type_id`.
     ///
     /// Empty tuples decode from either `null` or an empty array as [`Value::Unit`]. Under `Number`,
-    /// exact integers representable by [`serde_json::Number`] (`i64::MIN..=u64::MAX`, or wider with
-    /// `serde_json`'s `arbitrary_precision` feature) outside the exact IEEE 754 `f64` integer range
-    /// (`-(1 << 53)..=(1 << 53)`) decode as [`Value::Integer`] rather than rounding.
+    /// exact integers representable by [`serde_json::Number`] (`i64::MIN..=u64::MAX`) outside the
+    /// exact IEEE 754 `f64` integer range (`-(1 << 53)..=(1 << 53)`) decode as [`Value::Integer`]
+    /// rather than rounding.
     ///
     /// # Errors
     ///

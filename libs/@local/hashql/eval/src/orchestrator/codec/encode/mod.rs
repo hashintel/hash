@@ -305,10 +305,11 @@ struct WirePayload {
 /// Signed 128-bit integer encoded in PostgreSQL's binary `numeric` wire format.
 ///
 /// Stores the big-endian wire payload inline (`ndigits`, `weight`, `sign`, `dscale`, followed by
-/// up to 10 base-10000 digits) so [`ToSql::to_sql`] copies a fixed 28-byte window directly.
+/// up to 10 base-10000 digits) so [`ToSql::to_sql`] copies the used prefix of its 28-byte buffer
+/// directly.
 #[repr(C, align(8))]
 pub(crate) struct PostgresNumeric {
-    // Invariant: `WireHeader::BYTES <= usize::from(self.byte_len) <= Self::MAX_WIRE_BYTES`.
+    // Invariant: `WireHeader::BYTES <= usize::from(self.byte_len) <= size_of::<WirePayload>()`.
     payload: WirePayload,
     byte_len: u8,
 }
@@ -318,7 +319,7 @@ impl PostgresNumeric {
 
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "`MAX_WIRE_BYTES` is 28, which fits in `u8`"
+        reason = "`byte_len` is at most `size_of::<WirePayload>()` (28), which fits in `u8`"
     )]
     #[inline]
     const fn from_parts(ndigits: u32, header: WireHeader, digits: WireDigits) -> Self {
@@ -489,6 +490,10 @@ impl ToSql for Postgres<Timestamp> {
     {
         // milliseconds between the Unix epoch (1970-01-01) and the PostgreSQL epoch (2000-01-01).
         const BASE: i128 = 946_684_800_000;
+        // range of a finite `timestamptz`, in microseconds since the PostgreSQL epoch.
+        // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/datatype/timestamp.h
+        const MIN_TIMESTAMP: i64 = -211_813_488_000_000_000;
+        const END_TIMESTAMP: i64 = 9_223_371_331_200_000_000;
 
         // HashQL timestamps are milliseconds since 1970-01-01; PostgreSQL stores microseconds since
         // 2000-01-01.
@@ -497,6 +502,7 @@ impl ToSql for Postgres<Timestamp> {
             .checked_sub(BASE)
             .and_then(|milliseconds| milliseconds.checked_mul(1000))
             .and_then(|microseconds| i64::try_from(microseconds).ok())
+            .filter(|microseconds| (MIN_TIMESTAMP..END_TIMESTAMP).contains(microseconds))
             .ok_or("timestamp exceeds PostgreSQL timestamptz range")?;
 
         postgres_protocol::types::timestamp_to_sql(microseconds, out);
