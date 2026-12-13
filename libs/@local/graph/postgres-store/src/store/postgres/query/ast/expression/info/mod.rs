@@ -46,10 +46,6 @@ impl ExpressionInfo {
         effects: ExpressionEffects::UNKNOWN,
     };
 
-    pub(super) const fn derive(expr: &ExpressionKind) -> Self {
-        super::derive::derive(expr)
-    }
-
     // effects stay at their conservative default until `Expression` derives them.
     #[inline]
     #[must_use]
