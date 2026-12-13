@@ -1,7 +1,6 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Constant, Expression, ExpressionInfo, ExpressionKind, ExpressionNullability,
-    ExpressionType, Parameter, ParameterIndex, Table, TextFormat, TextLiteral, Transpile as _,
-    table::EntityIds,
+    Aliased, Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType,
+    ParameterIndex, Table, TextFormat, TextLiteral, Transpile as _, table::EntityIds,
 };
 
 use super::{
@@ -10,15 +9,16 @@ use super::{
 };
 
 fn parameter(r#type: ExpressionType, nullability: ExpressionNullability) -> Expression {
-    Expression {
-        kind: ExpressionKind::Parameter(Parameter {
-            index: ParameterIndex::MIN,
-            r#type: r#type
-                .to_postgres_type()
-                .expect("should be a type a parameter can be declared as"),
-        }),
-        info: ExpressionInfo::new(r#type, nullability),
-    }
+    let mut parameter = Expression::parameter(
+        ParameterIndex::MIN,
+        r#type
+            .to_postgres_type()
+            .expect("should be a type a parameter can be declared as"),
+        nullability,
+    );
+    parameter.info.r#type = r#type;
+
+    parameter
 }
 
 fn text(value: &'static str) -> Expression {

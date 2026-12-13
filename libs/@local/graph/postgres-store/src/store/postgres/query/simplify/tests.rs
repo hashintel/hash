@@ -1,18 +1,14 @@
 use core::num::NonZero;
 use std::collections::HashMap;
 
-use super::{
-    ParameterCompactor, Parenthesizer, Simplifier,
-    analysis::{is_deterministic, is_removable, is_total},
-};
+use super::{ParameterCompactor, Parenthesizer, Simplifier};
 use crate::store::postgres::query::{
     Aliased, BinaryOperator, Collation, ColumnName, ColumnReference, CommonTableExpression,
-    Constant, Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType,
-    Fold as _, FromItem, Function, Identifier, OrderByClause, ParameterIndex, PostgresType,
-    SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectStatement, SetOperator,
-    SimpleSelect, SortBy, SortDirection, Statement, Table, TableSample, TextFormat, TextLiteral,
-    Transpile as _, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
-    WindowDefinition, WithClause,
+    Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _,
+    FromItem, Function, Identifier, OrderByClause, ParameterIndex, PostgresType, SelectClause,
+    SelectExpression, SelectStatement, SimpleSelect, SortBy, SortDirection, Statement, Table,
+    TextFormat, TextLiteral, Transpile as _, UnaryExpression, UnaryOperator, VariadicExpression,
+    VariadicOperator, WithClause,
     table::{EntityEditionCache, EntityEditions, EntityIds, OntologyIds},
 };
 
@@ -404,10 +400,8 @@ fn fold_non_null_override() {
     let equality = Expression::all(vec![native.equal(coerced.clone()), coerced.is_not_null()]);
     assert_eq!(equality.info.nullability, ExpressionNullability::Nullable);
 
-    let proven_non_null = Expression {
-        info: ExpressionInfo::new(ExpressionType::Bool, ExpressionNullability::NonNull),
-        ..equality
-    };
+    let mut proven_non_null = equality;
+    proven_non_null.info.nullability = ExpressionNullability::NonNull;
 
     let Ok(after_simplifier) = Simplifier.fold_expression(proven_non_null.clone());
     assert_eq!(
@@ -519,6 +513,38 @@ fn boolean_annihilator_error_barrier() {
     assert_simplified_sql(
         Expression::any(vec![fallible_cast, Constant::Boolean(true).into()]),
         "(((($1::text)::uuid) = (($2::text)::uuid)) OR (TRUE))",
+    );
+
+    // `EXISTS` is dropped where no clause of its statement is fallible.
+    let select_one =
+        || SimpleSelect::builder().selects(vec![SelectExpression::new(Constant::U32(1))]);
+    let exists = |select: SimpleSelect| Expression::exists(SelectStatement::from(select));
+    let total = exists(
+        select_one()
+            .from(FromItem::table(Table::OntologyIds).build())
+            .where_clause(
+                Aliased::table(Table::OntologyIds)
+                    .column(&OntologyIds::BaseUrl)
+                    .is_null(),
+            )
+            .build(),
+    );
+    assert_simplified_sql(
+        Expression::all(vec![total, Constant::Boolean(false).into()]),
+        "FALSE",
+    );
+    let partial_where = exists(
+        select_one()
+            .where_clause(
+                typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull)
+                    .add(Constant::U32(1))
+                    .equal(Constant::U32(2)),
+            )
+            .build(),
+    );
+    assert_simplified_sql(
+        Expression::all(vec![partial_where, Constant::Boolean(false).into()]),
+        "(EXISTS (SELECT 1\nWHERE ($1::int4) + 1 = 2)) AND (FALSE)",
     );
 }
 
@@ -652,408 +678,6 @@ fn boolean_distributive_factoring() {
         "(((($1::bool)) AND ((($3::text)::uuid) = (($4::text)::uuid))) OR ((($2::bool)) AND \
          ((($3::text)::uuid) = (($4::text)::uuid))))",
     );
-}
-
-#[test]
-fn error_free_parameter_casts() {
-    assert!(is_total(&typed_parameter(
-        1,
-        PostgresType::Uuid,
-        ExpressionNullability::Nullable
-    )));
-    assert!(!is_total(&text_parameter(1).cast(PostgresType::Uuid)));
-    let vector = PostgresType::Vector {
-        dimensions: Some(3),
-    };
-    assert!(!is_total(&typed_parameter(
-        1,
-        vector.clone(),
-        ExpressionNullability::Nullable
-    )));
-    assert!(!is_total(&typed_parameter(
-        1,
-        PostgresType::Array(Box::new(vector)),
-        ExpressionNullability::Nullable
-    )));
-    let timestamp = typed_parameter(
-        2,
-        PostgresType::TimestampTz,
-        ExpressionNullability::Nullable,
-    );
-    assert!(is_total(&operand(1).contains(timestamp)));
-    assert!(!is_total(
-        &operand(1).contains(text_parameter(2).cast(PostgresType::TimestampTz))
-    ));
-}
-
-#[test]
-fn error_free_casts_and_operators() {
-    let text_column = Aliased::table(Table::OntologyIds).column(&OntologyIds::BaseUrl);
-    let integer_parameter = typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
-
-    assert!(is_total(
-        &Expression::from(Constant::Null).cast(PostgresType::Uuid)
-    ));
-    assert!(is_total(&typed_parameter(
-        1,
-        PostgresType::Text,
-        ExpressionNullability::Nullable
-    )));
-    assert!(is_total(
-        &integer_parameter.clone().cast(PostgresType::Int4)
-    ));
-    assert!(is_total(&text_column));
-
-    // a cast into a type that holds every value of the source type is total.
-    for (source, target) in [
-        (PostgresType::Int4, PostgresType::Int8),
-        (PostgresType::Int4, PostgresType::Float8),
-        (PostgresType::Int4, PostgresType::Numeric),
-        (PostgresType::Int8, PostgresType::Float8),
-        (PostgresType::Int8, PostgresType::Numeric),
-        (PostgresType::Float8, PostgresType::Numeric),
-        (PostgresType::Bool, PostgresType::Int4),
-        (PostgresType::Int4, PostgresType::Bool),
-        // array casts convert element by element.
-        (
-            PostgresType::Array(Box::new(PostgresType::Int4)),
-            PostgresType::Array(Box::new(PostgresType::Int8)),
-        ),
-        (
-            PostgresType::Array(Box::new(PostgresType::JsonB)),
-            PostgresType::Array(Box::new(PostgresType::Text)),
-        ),
-    ] {
-        let cast =
-            typed_parameter(1, source.clone(), ExpressionNullability::NonNull).cast(target.clone());
-        assert!(is_total(&cast), "{source:?} -> {target:?}");
-    }
-    for (source, target) in [
-        (PostgresType::Int8, PostgresType::Int4),
-        (PostgresType::Float8, PostgresType::Int4),
-        (PostgresType::Float8, PostgresType::Int8),
-        (PostgresType::Numeric, PostgresType::Int4),
-        (PostgresType::Numeric, PostgresType::Int8),
-        (PostgresType::Numeric, PostgresType::Float8),
-        (PostgresType::JsonB, PostgresType::Int4),
-        (
-            PostgresType::Array(Box::new(PostgresType::Int8)),
-            PostgresType::Array(Box::new(PostgresType::Int4)),
-        ),
-        (
-            PostgresType::Array(Box::new(PostgresType::Text)),
-            PostgresType::Array(Box::new(PostgresType::Int4)),
-        ),
-    ] {
-        let cast =
-            typed_parameter(1, source.clone(), ExpressionNullability::NonNull).cast(target.clone());
-        assert!(!is_total(&cast), "{source:?} -> {target:?}");
-    }
-
-    // an aggregate and a set-returning function can be total, and neither is removable.
-    let count = Expression::from(Function::Count(None));
-    let unnest = Expression::from(Function::Unnest(vec![operand(1)]));
-    assert!(is_total(&count) && !is_removable(&count));
-    assert!(is_total(&unnest) && !is_removable(&unnest));
-    assert!(is_removable(&Expression::from(Function::RowNumber)));
-    assert_simplified_sql(count.is_null(), "count(*) IS NULL");
-
-    // window calls are total when their function and window definition are.
-    assert!(is_total(
-        &Expression::from(Function::RowNumber).window(
-            WindowDefinition::builder()
-                .partition_by(text_column)
-                .build()
-        )
-    ));
-    assert!(!is_total(
-        &Expression::from(Function::RowNumber).window(
-            WindowDefinition::builder()
-                .partition_by(integer_parameter.clone().add(Constant::U32(1)))
-                .build()
-        )
-    ));
-
-    assert!(!is_total(&integer_parameter.clone().add(Constant::U32(1))));
-    assert!(!is_total(
-        &integer_parameter.clone().subtract(Constant::U32(1))
-    ));
-    assert!(!is_total(
-        &integer_parameter.clone().multiply(Constant::U32(2))
-    ));
-    assert!(!is_total(
-        &integer_parameter.clone().divide(Constant::U32(2))
-    ));
-    assert!(!is_total(
-        &integer_parameter.clone().modulo(Constant::U32(2))
-    ));
-    assert!(!is_total(&integer_parameter.negate()));
-    assert!(!is_total(&operand(1).regex_match(text("a"))));
-    assert!(!is_total(&Expression::hamming_distance(
-        operand(1),
-        operand(2),
-    )));
-}
-
-#[test]
-fn error_free_implicit_conversions() {
-    let parameter = |index, r#type| typed_parameter(index, r#type, ExpressionNullability::Nullable);
-    let numeric = || parameter(1, PostgresType::Numeric);
-    let float = || parameter(2, PostgresType::Float8);
-    let integer = || parameter(3, PostgresType::Int4);
-    let integers = || parameter(5, PostgresType::Array(Box::new(PostgresType::Int4)));
-
-    // Postgres compares `numeric` with `float8` as `float8`, and that conversion overflows.
-    assert!(!is_total(&numeric().equal(float())));
-    assert!(is_total(&integer().equal(numeric())));
-    assert!(is_total(&integer().less(float())));
-    assert!(!is_total(&numeric().r#in(parameter(
-        2,
-        PostgresType::Array(Box::new(PostgresType::Float8))
-    ))));
-    assert!(is_total(&integer().r#in(integers())));
-    // operands of unknown type hide the conversion between them.
-    assert!(!is_total(&operand(1).equal(operand(2))));
-    // `record` comparison errors on fields of dissimilar types.
-    assert!(!is_total(
-        &Expression::row([integer()]).equal(Expression::row([integer()]))
-    ));
-    let rows = Expression {
-        info: ExpressionInfo::new(
-            ExpressionType::array(ExpressionType::Row(Box::new([ExpressionType::Int4]))),
-            ExpressionNullability::NonNull,
-        ),
-        ..operand(6)
-    };
-    assert!(!is_total(&Expression::row([integer()]).r#in(rows)));
-
-    // the comparison stays behind its guard.
-    assert_simplified_sql(
-        Expression::case_when(
-            [(
-                nullable_bool(4),
-                Expression::case_when([(numeric().equal(float()), Constant::U32(7).into())], None),
-            )],
-            None,
-        ),
-        "CASE WHEN ($4::bool) THEN CASE WHEN ($1::numeric) = ($2::float8) THEN 7 END END",
-    );
-
-    // `CASE` and `COALESCE` convert every result to their common type.
-    assert!(!is_total(&numeric().coalesce(float())));
-    assert!(is_total(&integer().coalesce(numeric())));
-    assert!(!is_total(&Expression::case_when(
-        [(nullable_bool(4), numeric())],
-        Some(float())
-    )));
-    assert!(is_total(&Expression::case_when(
-        [(nullable_bool(4), numeric())],
-        None
-    )));
-    assert!(!is_total(&operand(1).coalesce(operand(2))));
-    assert!(is_total(&operand(1).coalesce(Constant::Null)));
-
-    // rounding a negative `numeric` down can add a digit.
-    assert!(!is_total(&numeric().floor()));
-    assert!(is_total(&float().floor()));
-    assert!(is_total(&integer().floor()));
-    assert!(is_total(&numeric().trunc()));
-
-    // a slice bound of another integer type is converted to `int4`.
-    assert!(is_total(
-        &integers().array_slice(Constant::U32(1), integer())
-    ));
-    assert!(!is_total(&integers().array_slice(
-        Constant::U32(1),
-        parameter(2, PostgresType::Int8)
-    )));
-}
-
-#[test]
-fn error_free_partial_functions() {
-    assert!(!is_total(&Expression::from(Function::Ln(Box::new(
-        operand(1)
-    )))));
-    assert!(!is_total(&Expression::from(Function::Substring {
-        string: Box::new(operand(1)),
-        start: Box::new(Constant::U32(1).into()),
-    })));
-    assert!(!is_total(&Expression::from(Function::RegexpReplace {
-        string: Box::new(operand(1)),
-        pattern: Box::new(text("a").into()),
-        replacement: Box::new(text("b").into()),
-    })));
-    assert!(!is_total(&Expression::json_build_object([(
-        operand(1),
-        operand(2),
-    )])));
-    assert!(!is_total(&Expression::from(Function::JsonSet {
-        target: Box::new(operand(1)),
-        path: Box::new(operand(2)),
-        value: Box::new(operand(3)),
-    })));
-    assert!(!is_total(&Expression::from(Function::JsonPathQueryFirst(
-        Box::new(operand(1)),
-        Box::new(operand(2)),
-    ))));
-    assert!(!is_total(&Expression::from(Function::JsonPathQueryArray(
-        Box::new(operand(1)),
-        Box::new(operand(2)),
-    ))));
-    assert!(!is_total(
-        &typed_parameter(1, PostgresType::TimestampTz, ExpressionNullability::NonNull)
-            .extract_epoch_ms()
-    ));
-    assert!(!is_total(&Expression::binary_quantize(operand(1))));
-    assert!(!is_total(&Expression::from(Function::L2Normalize(
-        Box::new(operand(1))
-    ))));
-    assert!(!is_total(&Expression::from(Function::Subvector {
-        vector: Box::new(operand(1)),
-        start: 1,
-        count: 3,
-    })));
-
-    assert!(is_total(&operand(1).pg_input_is_valid(PostgresType::Uuid)));
-    assert!(!is_total(
-        &operand(1).pg_input_is_valid(PostgresType::Vector { dimensions: None })
-    ));
-    assert!(!is_total(&operand(1).pg_input_is_valid(
-        PostgresType::Array(Box::new(PostgresType::Vector {
-            dimensions: Some(3)
-        }))
-    )));
-}
-
-#[test]
-fn error_free_subqueries() {
-    let column = || Aliased::table(Table::OntologyIds).column(&OntologyIds::BaseUrl);
-    let integer_parameter = typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
-    let select_one =
-        || SimpleSelect::builder().selects(vec![SelectExpression::new(Constant::U32(1))]);
-    let exists = |select: SimpleSelect| Expression::exists(SelectStatement::from(select));
-
-    // a scalar subquery is neither total nor deterministic, whatever its statement is.
-    let scalar = Expression::new(ExpressionKind::Select(Box::new(SelectStatement::from(
-        select_one().build(),
-    ))));
-    assert!(!is_total(&scalar) && !is_deterministic(&scalar));
-
-    // `EXISTS` is total where every clause of its statement is.
-    let total = exists(
-        select_one()
-            .from(FromItem::table(Table::OntologyIds).build())
-            .where_clause(column().is_null())
-            .build(),
-    );
-    assert!(is_removable(&total) && is_deterministic(&total));
-    assert_simplified_sql(
-        Expression::all(vec![total, Constant::Boolean(false).into()]),
-        "FALSE",
-    );
-
-    let partial_where = exists(
-        select_one()
-            .where_clause(
-                integer_parameter
-                    .clone()
-                    .add(Constant::U32(1))
-                    .equal(Constant::U32(2)),
-            )
-            .build(),
-    );
-    assert!(!is_total(&partial_where));
-    assert_simplified_sql(
-        Expression::all(vec![partial_where, Constant::Boolean(false).into()]),
-        "(EXISTS (SELECT 1\nWHERE ($1::int4) + 1 = 2)) AND (FALSE)",
-    );
-
-    assert!(!is_total(&exists(
-        SimpleSelect::builder()
-            .selects(vec![SelectExpression::new(
-                integer_parameter.clone().divide(Constant::U32(2))
-            )])
-            .build()
-    )));
-    assert!(!is_total(&Expression::exists(
-        SelectStatement::builder()
-            .select_clause(select_one().build())
-            .order_by(
-                OrderByClause::builder().sort_by(
-                    SortBy::builder()
-                        .expression(integer_parameter.negate())
-                        .direction(SortDirection::Ascending)
-                ),
-            )
-            .build()
-    )));
-
-    // a set-returning function in the `FROM` of a subquery decides the rows of the subquery.
-    assert!(is_removable(&exists(
-        select_one()
-            .from(FromItem::function(Function::Unnest(vec![operand(1)])).build())
-            .build()
-    )));
-    assert!(!is_total(&exists(
-        select_one()
-            .from(FromItem::function(Function::JsonEach(Box::new(operand(1)))).build())
-            .build()
-    )));
-
-    // an aggregate in a subquery that references no column belongs to the subquery. one that
-    // references a column can belong to the query of the visited expression.
-    let aggregate = |function: Function| {
-        exists(
-            SimpleSelect::builder()
-                .selects(vec![SelectExpression::new(function)])
-                .from(FromItem::table(Table::OntologyIds).build())
-                .build(),
-        )
-    };
-    assert!(is_removable(&aggregate(Function::Count(None))));
-    let column_aggregate = aggregate(Function::Count(Some(Box::new(column()))));
-    assert!(is_total(&column_aggregate) && !is_removable(&column_aggregate));
-
-    // `TABLESAMPLE` selects the same rows for every scan only with `REPEATABLE`.
-    let sample = |repeatable_seed: Option<i64>| {
-        exists(
-            select_one()
-                .from(
-                    FromItem::table(Table::OntologyIds)
-                        .tablesample(TableSample {
-                            method: SamplingMethod::Bernoulli {
-                                percentage: SamplePercentage::try_from(50.0)
-                                    .expect("should be in range"),
-                            },
-                            repeatable_seed,
-                        })
-                        .build(),
-                )
-                .build(),
-        )
-    };
-    assert!(is_removable(&sample(None)) && !is_deterministic(&sample(None)));
-    assert!(is_removable(&sample(Some(7))) && is_deterministic(&sample(Some(7))));
-}
-
-#[test]
-fn error_free_set_operation() {
-    let select_one = || {
-        SimpleSelect::builder()
-            .selects(vec![SelectExpression::new(Constant::U32(1))])
-            .build()
-    };
-
-    // a set operation converts the columns of both sides to a common type.
-    assert!(!is_total(&Expression::exists(
-        SelectStatement::builder()
-            .select_clause(SelectClause::from(select_one()).set_operation(
-                SetOperator::Union,
-                None,
-                select_one(),
-            ))
-            .build()
-    )));
 }
 
 #[test]
@@ -1200,6 +824,20 @@ fn case_when_flattening_and_guard_protection() {
     assert_simplified_sql(
         guarded_int,
         r#"(CASE WHEN pg_input_is_valid("c1", 'int4') THEN "c1" END::int4)"#,
+    );
+
+    // a comparison that converts `numeric` to `float8` stays behind its guard.
+    let numeric = typed_parameter(1, PostgresType::Numeric, ExpressionNullability::Nullable);
+    let float = typed_parameter(2, PostgresType::Float8, ExpressionNullability::Nullable);
+    assert_simplified_sql(
+        Expression::case_when(
+            [(
+                nullable_bool(4),
+                Expression::case_when([(numeric.equal(float), Constant::U32(7).into())], None),
+            )],
+            None,
+        ),
+        "CASE WHEN ($4::bool) THEN CASE WHEN ($1::numeric) = ($2::float8) THEN 7 END END",
     );
 }
 
@@ -1615,6 +1253,11 @@ fn unary_not_is_null_and_is_not_false_peepholes() {
         fallible_integer.is_null(),
         "($1::int4) / ($2::int4) IS NULL",
     );
+    // an aggregate decides the row count of its query.
+    assert_simplified_sql(
+        Expression::from(Function::Count(None)).is_null(),
+        "count(*) IS NULL",
+    );
 
     // a `CASE` result is a `record` value, and stays one without the `CASE`.
     let record = || {
@@ -1989,7 +1632,6 @@ fn in_subquery_forms() {
     let membership = integer().equal(Constant::U32(1)).grouped().r#in(select(
         Expression::from(Constant::Boolean(true)).not().not(),
     ));
-    assert!(!is_total(&membership) && !is_deterministic(&membership));
     assert_simplified_sql(membership, "(($1::int4) = 1) = ANY(SELECT TRUE)");
     assert_simplified_sql(
         Expression::row([integer().grouped(), integer().grouped()]).r#in(select(integer())),
@@ -2238,96 +1880,6 @@ fn collate_coalesce_and_polymorphic_json_text_preservation() {
 }
 
 #[test]
-fn error_free_partial_bitwise_and_array_operations() {
-    let integer_left = typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
-    let integer_right = typed_parameter(2, PostgresType::Int8, ExpressionNullability::NonNull);
-    let bit = PostgresType::Bit {
-        width: NonZero::new(3).expect("should be non-zero"),
-    };
-    let bit_left = typed_parameter(1, bit.clone(), ExpressionNullability::NonNull);
-    let bit_right = typed_parameter(2, bit, ExpressionNullability::NonNull);
-    let array_parameter = typed_parameter(
-        1,
-        PostgresType::Array(Box::new(PostgresType::Int4)),
-        ExpressionNullability::NonNull,
-    );
-
-    assert!(is_total(
-        &integer_left.clone().bitwise_and(integer_right.clone())
-    ));
-    assert!(is_total(
-        &integer_left.clone().bitwise_or(integer_right.clone())
-    ));
-    assert!(!is_total(&bit_left.clone().bitwise_and(bit_right.clone())));
-    assert!(!is_total(&bit_left.bitwise_or(bit_right)));
-    assert!(!is_total(&operand(1).bitwise_and(operand(2))));
-
-    assert!(!is_total(&Expression::from(Function::ArrayPositions(
-        Box::new(array_parameter.clone()),
-        Box::new(Constant::U32(1).into()),
-    ))));
-
-    assert!(is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![],
-        element_type: PostgresType::Int4,
-    })));
-    assert!(is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![text_parameter(1)],
-        element_type: PostgresType::Text,
-    })));
-    // an array element adds a dimension, and Postgres allows six.
-    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![array_parameter.clone()],
-        element_type: PostgresType::Array(Box::new(PostgresType::Int4)),
-    })));
-    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![operand(1)],
-        element_type: PostgresType::Text,
-    })));
-    assert!(is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![integer_left.clone(), integer_left.clone()],
-        element_type: PostgresType::Int4,
-    })));
-    // the trailing `::<type>[]` casts every element.
-    assert!(is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![integer_left.clone(), integer_right.clone()],
-        element_type: PostgresType::Int8,
-    })));
-    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![text_parameter(1)],
-        element_type: PostgresType::Int4,
-    })));
-    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![integer_left, integer_right],
-        element_type: PostgresType::Int4,
-    })));
-    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![array_parameter.clone(), array_parameter],
-        element_type: PostgresType::Int4,
-    })));
-    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![operand(1), operand(2)],
-        element_type: PostgresType::Int4,
-    })));
-    assert!(!is_total(&Expression::from(Function::ArrayLiteral {
-        elements: vec![Constant::U32(1).into(), Constant::U32(2).into()],
-        element_type: PostgresType::Array(Box::new(PostgresType::Int4)),
-    })));
-
-    let text_parameter = typed_parameter(1, PostgresType::Text, ExpressionNullability::NonNull);
-    let text_array = typed_parameter(
-        2,
-        PostgresType::Array(Box::new(PostgresType::Text)),
-        ExpressionNullability::NonNull,
-    );
-    assert!(is_total(
-        &text_parameter.clone().concatenate(text_parameter.clone())
-    ));
-    assert!(!is_total(&text_array.clone().concatenate(text_array)));
-    assert!(!is_total(&text_parameter.concatenate(operand(2))));
-}
-
-#[test]
 fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
     let ln_numeric = || {
         Expression::from(Function::Ln(Box::new(
@@ -2345,9 +1897,11 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
         ),
         "CASE WHEN TRUE THEN ln((2::numeric)) ELSE 1 END",
     );
-    let non_null_column = || Expression {
-        info: ExpressionInfo::new(ExpressionType::Unknown, ExpressionNullability::NonNull),
-        ..untyped_column()
+    let non_null_column = || {
+        let mut column = untyped_column();
+        column.info.nullability = ExpressionNullability::NonNull;
+
+        column
     };
     assert_simplified_sql(
         non_null_column().coalesce(Constant::U32(1)),

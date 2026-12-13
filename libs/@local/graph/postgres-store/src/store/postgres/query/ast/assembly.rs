@@ -425,8 +425,7 @@ impl<C> From<AliasedCorrelation<C>> for TableName<'static> {
 mod tests {
     use super::{Aliased, Binder, SelectList};
     use crate::store::postgres::query::{
-        Expression, ExpressionInfo, ExpressionNullability, ExpressionType, FromItem, PostgresType,
-        Transpile as _,
+        Expression, ExpressionNullability, ExpressionType, FromItem, PostgresType, Transpile as _,
         table::{EntityEmbeddings, EntityIds, EntityTemporalMetadata, Table},
     };
 
@@ -493,17 +492,22 @@ mod tests {
     fn column_info() {
         const IDS: Aliased<EntityIds> = Aliased::table(Table::EntityIds);
 
+        let info = |column: Expression| (column.info.r#type, column.info.nullability);
+
         assert_eq!(
-            IDS.column(&EntityIds::WebId).info,
-            ExpressionInfo::new(ExpressionType::Uuid, ExpressionNullability::NonNull)
+            info(IDS.column(&EntityIds::WebId)),
+            (ExpressionType::Uuid, ExpressionNullability::NonNull)
         );
         assert_eq!(
-            IDS.nullable().column(&EntityIds::WebId).info,
-            ExpressionInfo::new(ExpressionType::Uuid, ExpressionNullability::Nullable)
+            info(IDS.nullable().column(&EntityIds::WebId)),
+            (ExpressionType::Uuid, ExpressionNullability::Nullable)
         );
         assert_eq!(
-            Expression::untyped_column(Table::EntityIds.name().into(), "web_id").info,
-            ExpressionInfo::UNKNOWN
+            info(Expression::untyped_column(
+                Table::EntityIds.name().into(),
+                "web_id"
+            )),
+            (ExpressionType::Unknown, ExpressionNullability::Nullable)
         );
     }
 

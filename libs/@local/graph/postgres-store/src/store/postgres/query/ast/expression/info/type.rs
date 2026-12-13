@@ -1,7 +1,10 @@
 use core::num::NonZero;
 
+use super::Operand;
 use crate::store::postgres::query::{
-    CatalogType, Collation, Nullability, Operator, OperatorName, PostgresType, ScalarType,
+    BinaryExpression, CatalogType, Collation, Constant, Expression, Operator, OperatorName,
+    PostgresType, QuantifiedExpression, QuantifiedOperand, QuantifiedOperator, ScalarType,
+    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
 };
 
 // branch free version lowers to vectorized SIMD comparisons here
@@ -74,22 +77,6 @@ impl TextFormat {
     }
 }
 
-/// Operand type passed to [`Operator::resolve`].
-#[derive(Copy, Clone)]
-enum Operand {
-    Untyped,
-    Typed(CatalogType),
-}
-
-impl Operand {
-    const fn catalog_type(self) -> Option<CatalogType> {
-        match self {
-            Self::Untyped => None,
-            Self::Typed(r#type) => Some(r#type),
-        }
-    }
-}
-
 /// Static SQL type tracked for an [`Expression`].
 ///
 /// Extends [`PostgresType`] with types that cannot be written directly in a SQL cast or column
@@ -152,6 +139,119 @@ impl ExpressionType {
         format: None,
         collation: None,
     };
+
+    pub(crate) fn of_integer(int: i128) -> Self {
+        if i32::try_from(int).is_ok() {
+            Self::Int4
+        } else if i64::try_from(int).is_ok() {
+            Self::Int8
+        } else {
+            Self::Numeric
+        }
+    }
+
+    pub(crate) fn of_constant(constant: &Constant) -> Self {
+        match constant {
+            Constant::Null => {
+                return ExpressionType::Untyped;
+            }
+            Constant::Boolean(_) => ExpressionType::Bool,
+            &Constant::U32(value) => Self::of_integer(i128::from(value)),
+            &Constant::U128(value) => i128::try_from(value).map_or(Self::Numeric, Self::of_integer),
+            &Constant::I128(value) => Self::of_integer(value),
+            &Constant::Text(value) => ExpressionType::Text {
+                format: TextFormat::classify(value.as_str()),
+                collation: None,
+            },
+            Constant::JsonNull => ExpressionType::JsonB,
+        }
+    }
+
+    pub(crate) fn of_unary(UnaryExpression { op, expr }: &UnaryExpression) -> Self {
+        match op {
+            UnaryOperator::IsNull | UnaryOperator::IsNotFalse => Self::Bool,
+            UnaryOperator::Not => Self::Bool,
+            UnaryOperator::Negate | UnaryOperator::BitwiseNot => expr.info.r#type.clone(),
+        }
+    }
+
+    pub(crate) fn of_binary(
+        BinaryExpression {
+            op,
+            left,
+            right,
+            operator,
+        }: &BinaryExpression,
+    ) -> Self {
+        operator
+            .map(|operator| operator.result)
+            .or_else(|| Operator::common_result(op.name()))
+            .map_or(Self::Unknown, Self::from)
+            .apply_collation([&left.info.r#type, &right.info.r#type])
+    }
+
+    pub(crate) const fn of_quantified(
+        QuantifiedExpression {
+            op,
+            quantifier: _,
+            left: _,
+            right: _,
+            operator: _,
+        }: &QuantifiedExpression,
+    ) -> Self {
+        match op {
+            _ => Self::Bool,
+        }
+    }
+
+    pub(crate) fn of_variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Self {
+        // this match statement may seem silly, but makes sure that we create a compilation error if
+        // the enum changes
+        match op {
+            VariadicOperator::And | VariadicOperator::Or => {
+                match &**exprs {
+                    // without operands `AND` transpiles to `TRUE` and `OR` to `FALSE`.
+                    [] => Self::Bool,
+                    [operand] => operand.info.r#type.clone(),
+                    _ => Self::Bool,
+                }
+            }
+        }
+    }
+
+    pub(crate) fn of_case(
+        conditions: &[(Expression, Expression)],
+        else_result: Option<&Expression>,
+    ) -> Self {
+        let results = conditions
+            .iter()
+            .map(|(_, result)| result)
+            .chain(else_result);
+
+        let mut results = results.into_iter().peekable();
+
+        if results.peek().is_none() {
+            return Self::Unknown;
+        }
+
+        results
+            .filter(|result| !result.is_sql_unknown())
+            .map(|result| result.info.r#type.clone())
+            .reduce(|left, right| left.join(&right))
+            .unwrap_or(Self::TEXT)
+    }
+
+    // a collation stated on an argument carries over to a collatable result.
+    // - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
+    pub(crate) fn apply_collation(self, arguments: impl IntoIterator<Item: AsRef<Self>>) -> Self {
+        if let Some(r#type) = arguments.into_iter().next()
+            && let Some(collation) = r#type.as_ref().collation()
+        {
+            self.with_collation(collation)
+        } else {
+            self
+        }
+    }
 
     /// Wraps `element` in [`Self::Array`], flattening nested array types.
     ///
@@ -553,111 +653,9 @@ impl From<&PostgresType> for ExpressionType {
     }
 }
 
-/// Static nullability tracked for an [`Expression`].
-///
-/// Extends column [`Nullability`] with [`Self::Null`] for expressions known to evaluate to `NULL`
-/// on every row. [`Self::Nullable`] is the conservative default when neither guarantee holds.
-///
-/// The variants form a join-semilattice under [`Self::join`] with [`Self::Nullable`] at the top and
-/// [`Self::NonNull`] and [`Self::Null`] incomparable below it.
-///
-/// [`Expression`]: super::Expression
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub enum ExpressionNullability {
-    /// The expression never evaluates to `NULL`.
-    NonNull,
-    /// The expression may evaluate to `NULL`.
-    Nullable,
-    /// The expression always evaluates to `NULL`.
-    Null,
-}
-
-impl ExpressionNullability {
-    /// Nullability of a strict operation (`NULL` if either operand is `NULL`).
+impl AsRef<Self> for ExpressionType {
     #[inline]
-    #[must_use]
-    pub const fn propagate(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Null, _) | (_, Self::Null) => Self::Null,
-            (Self::Nullable, _) | (_, Self::Nullable) => Self::Nullable,
-            (Self::NonNull, Self::NonNull) => Self::NonNull,
-        }
-    }
-
-    /// Nullability of `COALESCE(<self>, <fallback>)`.
-    #[inline]
-    #[must_use]
-    pub const fn coalesce(self, fallback: Self) -> Self {
-        match (self, fallback) {
-            (Self::NonNull, _) | (_, Self::NonNull) => Self::NonNull,
-            (Self::Null, Self::Null) => Self::Null,
-            (Self::Nullable | Self::Null, Self::Nullable) | (Self::Nullable, Self::Null) => {
-                Self::Nullable
-            }
-        }
-    }
-
-    /// Least upper bound of `self` and `other`.
-    ///
-    /// Applies to expressions that pick one operand (such as `CASE`) as well as `AND` and `OR`,
-    /// where `NULL AND FALSE` is `FALSE` while `NULL AND TRUE` is `NULL`.
-    #[inline]
-    #[must_use]
-    pub const fn join(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::NonNull, Self::NonNull) => Self::NonNull,
-            (Self::Null, Self::Null) => Self::Null,
-            (Self::NonNull | Self::Nullable | Self::Null, _) => Self::Nullable,
-        }
-    }
-
-    /// Greatest lower bound of `self` and `other`, or `self` if they conflict.
-    ///
-    /// Combines two nullability facts about the same expression. [`Self::NonNull`] and
-    /// [`Self::Null`] have no common lower bound. In that case `self` is kept.
-    #[inline]
-    #[must_use]
-    pub const fn meet(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Nullable, other) => other,
-            (Self::NonNull | Self::Null, _) => self,
-        }
-    }
-}
-
-impl From<Nullability> for ExpressionNullability {
-    #[inline]
-    fn from(nullability: Nullability) -> Self {
-        match nullability {
-            Nullability::NonNull => Self::NonNull,
-            Nullability::Nullable => Self::Nullable,
-        }
-    }
-}
-
-/// Static type and nullability tracked for an [`Expression`].
-///
-/// [`Expression`]: super::Expression
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExpressionInfo {
-    pub r#type: ExpressionType,
-    pub nullability: ExpressionNullability,
-}
-
-impl ExpressionInfo {
-    /// Conservative default (`Unknown`, `Nullable`) when neither type nor nullability is known.
-    pub const UNKNOWN: Self = Self {
-        r#type: ExpressionType::Unknown,
-        nullability: ExpressionNullability::Nullable,
-    };
-
-    /// Creates a new [`ExpressionInfo`] with the given type and nullability.
-    #[inline]
-    #[must_use]
-    pub const fn new(r#type: ExpressionType, nullability: ExpressionNullability) -> Self {
-        Self {
-            r#type,
-            nullability,
-        }
+    fn as_ref(&self) -> &Self {
+        self
     }
 }

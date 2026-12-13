@@ -1,7 +1,4 @@
-use super::{
-    Simplifier,
-    analysis::{are_complementary, is_deterministic, is_removable, is_total},
-};
+use super::{Simplifier, analysis::are_complementary};
 use crate::store::postgres::query::{
     Constant, Expression, ExpressionKind, ExpressionNullability, PostgresType, VariadicExpression,
     VariadicOperator,
@@ -90,7 +87,7 @@ impl Connective {
     /// Drops the identity constant and deterministic duplicates already present in `terms`.
     fn admits(self, terms: &[Expression], leaf: &Expression) -> bool {
         leaf.as_constant() != Some(&Constant::Boolean(self.identity()))
-            && (!is_deterministic(leaf) || !terms.contains(leaf))
+            && (leaf.info.effects.volatile || !terms.contains(leaf))
     }
 
     /// Inserts the operands of `replacement` into `terms` at `position`.
@@ -111,7 +108,7 @@ impl Connective {
     fn has_complement(terms: &[Expression]) -> bool {
         terms.iter().enumerate().any(|(index, term)| {
             term.info.nullability == ExpressionNullability::NonNull
-                && is_deterministic(term)
+                && !term.info.effects.volatile
                 && terms
                     .iter()
                     .skip(index + 1)
@@ -134,7 +131,10 @@ impl Connective {
                 .operands(absorber)
                 .unwrap_or_else(|| core::slice::from_ref(absorber));
 
-            if !absorber_operands.iter().all(is_deterministic) {
+            if absorber_operands
+                .iter()
+                .any(|operand| operand.info.effects.volatile)
+            {
                 continue;
             }
 
@@ -144,9 +144,9 @@ impl Connective {
                     && absorber_operands
                         .iter()
                         .all(|operand| operands.contains(operand))
-                    && operands
-                        .iter()
-                        .all(|operand| absorber_operands.contains(operand) || is_removable(operand))
+                    && operands.iter().all(|operand| {
+                        absorber_operands.contains(operand) || operand.info.effects.is_removable()
+                    })
                 {
                     return Some(index);
                 }
@@ -167,7 +167,8 @@ impl Connective {
         let dual = self.dual();
 
         for (unit_index, unit) in terms.iter().enumerate() {
-            if unit.info.nullability != ExpressionNullability::NonNull || !is_deterministic(unit) {
+            if unit.info.nullability != ExpressionNullability::NonNull || unit.info.effects.volatile
+            {
                 continue;
             }
 
@@ -214,8 +215,8 @@ impl Connective {
                     .iter()
                     .filter(|operand| {
                         second_operands.contains(operand)
-                            && is_deterministic(operand)
-                            && is_total(operand)
+                            && !operand.info.effects.volatile
+                            && !operand.info.effects.fallible
                     })
                     .cloned()
                     .collect();
@@ -290,7 +291,9 @@ impl Connective {
                 .iter()
                 .any(|term| term.as_constant() == Some(&Constant::Boolean(self.annihilator())));
 
-            if (has_annihilator || Self::has_complement(&terms)) && terms.iter().all(is_removable) {
+            if (has_annihilator || Self::has_complement(&terms))
+                && terms.iter().all(|term| term.info.effects.is_removable())
+            {
                 return Constant::Boolean(self.annihilator()).into();
             }
 

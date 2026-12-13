@@ -31,8 +31,9 @@ pub use self::{
     column_reference::{ColumnName, ColumnReference},
     expression::{
         BinaryExpression, BinaryOperator, Collation, Constant, EqualityOperator, Expression,
-        ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Function,
-        FunctionKind, QuantifiedExpression, QuantifiedOperand, Quantifier, TextFormat, TextLiteral,
+        ExpressionCardinality, ExpressionEffects, ExpressionInfo, ExpressionKind,
+        ExpressionNullability, ExpressionType, Function, FunctionKind, QuantifiedExpression,
+        QuantifiedOperand, QuantifiedOperator, Quantifier, TextFormat, TextLiteral,
         UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, Volatility,
         WindowDefinition,
     },

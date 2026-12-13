@@ -1,66 +1,5 @@
-use super::{
-    BinaryExpression, BinaryOperator, Constant, Expression, ExpressionInfo, ExpressionKind,
-    ExpressionNullability, ExpressionType, Function, PostgresType, QuantifiedExpression,
-    QuantifiedOperand, TextFormat, UnaryExpression, UnaryOperator, VariadicExpression,
-    VariadicOperator,
-};
+use super::ExpressionType;
 use crate::store::postgres::query::{Operator, SelectClause, SelectExpression, SelectStatement};
-
-// Postgres types an integer literal as the first of `int4`, `int8`, or `numeric` that fits.
-fn integer(value: i128) -> ExpressionType {
-    if i32::try_from(value).is_ok() {
-        ExpressionType::Int4
-    } else if i64::try_from(value).is_ok() {
-        ExpressionType::Int8
-    } else {
-        ExpressionType::Numeric
-    }
-}
-
-fn constant(constant: &Constant) -> ExpressionInfo {
-    let r#type = match *constant {
-        Constant::Null => {
-            return ExpressionInfo::new(ExpressionType::Untyped, ExpressionNullability::Null);
-        }
-        Constant::Boolean(_) => ExpressionType::Bool,
-        Constant::U32(value) => integer(i128::from(value)),
-        Constant::U128(value) => i128::try_from(value).map_or(ExpressionType::Numeric, integer),
-        Constant::I128(value) => integer(value),
-        Constant::Text(value) => ExpressionType::Text {
-            format: TextFormat::classify(value.as_str()),
-            collation: None,
-        },
-        Constant::JsonNull => ExpressionType::JsonB,
-    };
-
-    ExpressionInfo::new(r#type, ExpressionNullability::NonNull)
-}
-
-// a collation stated on an argument carries over to a collatable result.
-// - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
-fn collated<'expression>(
-    r#type: ExpressionType,
-    arguments: impl IntoIterator<Item = &'expression Expression>,
-) -> ExpressionType {
-    let collation = arguments
-        .into_iter()
-        .find_map(|argument| argument.info.r#type.collation());
-
-    match collation {
-        Some(collation) => r#type.with_collation(collation),
-        None => r#type,
-    }
-}
-
-fn unary(UnaryExpression { op, expr }: &UnaryExpression) -> ExpressionInfo {
-    match op {
-        UnaryOperator::IsNull | UnaryOperator::IsNotFalse => {
-            ExpressionInfo::new(ExpressionType::Bool, ExpressionNullability::NonNull)
-        }
-        UnaryOperator::Not => ExpressionInfo::new(ExpressionType::Bool, expr.info.nullability),
-        UnaryOperator::Negate | UnaryOperator::BitwiseNot => expr.info.clone(),
-    }
-}
 
 /// Downgrades `NonNull` to `Nullable` for operations that can return `NULL` on non-null inputs.
 const fn missing(strict: ExpressionNullability) -> ExpressionNullability {
@@ -170,7 +109,7 @@ fn quantified(
         }
     };
 
-    // Postgres rejects an operator that does not yield `bool`.
+    // every `QuantifiedOperator` yields `bool`.
     ExpressionInfo::new(ExpressionType::Bool, nullability)
 }
 
@@ -453,21 +392,22 @@ pub(super) fn output_column(statement: &SelectStatement) -> Option<ExpressionInf
         return None;
     };
 
+    let mut info = expression.info.clone();
+
     // Postgres resolves an untyped output column to `text`.
     // - https://www.postgresql.org/docs/current/typeconv-select.html
-    let r#type = if expression.info.r#type == ExpressionType::Untyped {
-        ExpressionType::TEXT
-    } else {
-        expression.info.r#type.clone()
-    };
+    if info.r#type == ExpressionType::Untyped {
+        info.r#type = ExpressionType::TEXT;
+    }
 
-    Some(ExpressionInfo::new(r#type, expression.info.nullability))
+    Some(info)
 }
 
 fn scalar_subquery(statement: &SelectStatement) -> ExpressionInfo {
     let Some(ExpressionInfo {
         r#type,
         nullability,
+        effects: _,
     }) = output_column(statement)
     else {
         return ExpressionInfo::UNKNOWN;
@@ -608,10 +548,11 @@ mod tests {
     use core::num::NonZero;
 
     use crate::store::postgres::query::{
-        BinaryExpression, BinaryOperator, Collation, ColumnName, ColumnReference, Constant,
-        Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold,
-        Function, Identifier, ParameterIndex, PostgresType, QuantifiedExpression, Quantifier,
-        SelectExpression, SelectStatement, SimpleSelect, TextFormat, TextLiteral, Transpile as _,
+        BinaryExpression, BinaryOperator, CatalogType, Collation, ColumnName, ColumnReference,
+        Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType, Fold,
+        Function, Identifier, Operator, OperatorName, ParameterIndex, PostgresType,
+        QuantifiedExpression, QuantifiedOperator, ScalarType, SelectExpression, SelectStatement,
+        SimpleSelect, TextFormat, TextLiteral, Transpile as _,
     };
 
     const UUID: TextLiteral =
@@ -619,13 +560,14 @@ mod tests {
     const ENTITY: TextLiteral = TextLiteral::new("entity").expect("should not contain NUL");
 
     fn operand(r#type: ExpressionType, nullability: ExpressionNullability) -> Expression {
-        Expression {
-            kind: ExpressionKind::ColumnReference(ColumnReference {
-                correlation: None,
-                name: ColumnName::from(Identifier::from("operand")),
-            }),
-            info: ExpressionInfo::new(r#type, nullability),
-        }
+        let mut operand = Expression::from(ColumnReference {
+            correlation: None,
+            name: ColumnName::from(Identifier::from("operand")),
+        });
+        operand.info.r#type = r#type;
+        operand.info.nullability = nullability;
+
+        operand
     }
 
     fn untyped() -> Expression {
@@ -656,7 +598,10 @@ mod tests {
         r#type: ExpressionType,
         nullability: ExpressionNullability,
     ) {
-        assert_eq!(expression.info, ExpressionInfo::new(r#type, nullability));
+        assert_eq!(
+            (expression.info.r#type.clone(), expression.info.nullability),
+            (r#type, nullability)
+        );
     }
 
     #[test]
@@ -822,14 +767,6 @@ mod tests {
         assert_eq!(operator_function(&integer().r#in(null())), Some("int4eq"));
 
         assert_eq!(operator_function(&integer().r#in(integer())), None);
-        // `int4 + ANY(int4[])` resolves `int4pl`, which yields `int4`.
-        let sum = Expression::new(ExpressionKind::Quantified(QuantifiedExpression::new(
-            BinaryOperator::Add,
-            Quantifier::Any,
-            Box::new(integer()),
-            array(ExpressionType::Int4).into(),
-        )));
-        assert_eq!(operator_function(&sum), None);
         assert_eq!(
             operator_function(&integer().r#in(non_null(ExpressionType::Unknown))),
             None
@@ -840,6 +777,39 @@ mod tests {
             operator_function(&array(ExpressionType::Int4).r#in(null())),
             None
         );
+    }
+
+    #[test]
+    fn quantified_operator_result() {
+        const OPERATORS: [QuantifiedOperator; 9] = [
+            QuantifiedOperator::Equal,
+            QuantifiedOperator::NotEqual,
+            QuantifiedOperator::Greater,
+            QuantifiedOperator::GreaterOrEqual,
+            QuantifiedOperator::Less,
+            QuantifiedOperator::LessOrEqual,
+            QuantifiedOperator::RegexMatch,
+            QuantifiedOperator::Contains,
+            QuantifiedOperator::Overlap,
+        ];
+        const BOOL: CatalogType = CatalogType {
+            scalar: ScalarType::Bool,
+            array: false,
+        };
+
+        // Postgres rejects an operator in front of `ANY` and `ALL` that does not yield `bool`. the
+        // operators that yield `bool` for every pair of operands are the quantified ones.
+        // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/parser/parse_oper.c
+        // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/parser/parse_expr.c
+        let quantified = OPERATORS.map(|operator| BinaryOperator::from(operator).name());
+        for name in OperatorName::ALL {
+            assert_eq!(
+                Operator::common_result(name) == Some(BOOL),
+                quantified.contains(&name),
+                "`{}`",
+                name.as_str()
+            );
+        }
     }
 
     #[test]
@@ -1157,28 +1127,27 @@ mod tests {
     #[test]
     fn continuation_field() {
         let field = |name: &'static str| {
-            non_null(ExpressionType::Continuation)
-                .field_access(Identifier::from(name))
-                .info
+            non_null(ExpressionType::Continuation).field_access(Identifier::from(name))
         };
-        let nullable = |r#type| ExpressionInfo::new(r#type, ExpressionNullability::Nullable);
+        let nullable = ExpressionNullability::Nullable;
 
-        assert_eq!(field("filter"), nullable(ExpressionType::Bool));
-        assert_eq!(field("block"), nullable(ExpressionType::Int4));
-        assert_eq!(
-            field("locals"),
-            nullable(ExpressionType::array(ExpressionType::Int4))
+        assert_info(&field("filter"), ExpressionType::Bool, nullable);
+        assert_info(&field("block"), ExpressionType::Int4, nullable);
+        assert_info(
+            &field("locals"),
+            ExpressionType::array(ExpressionType::Int4),
+            nullable,
         );
-        assert_eq!(
-            field("values"),
-            nullable(ExpressionType::array(ExpressionType::JsonB))
+        assert_info(
+            &field("values"),
+            ExpressionType::array(ExpressionType::JsonB),
+            nullable,
         );
-        assert_eq!(field("row"), nullable(ExpressionType::Unknown));
-        assert_eq!(
-            non_null(ExpressionType::Row(Box::default()))
-                .field_access(Identifier::from("filter"))
-                .info,
-            nullable(ExpressionType::Unknown)
+        assert_info(&field("row"), ExpressionType::Unknown, nullable);
+        assert_info(
+            &non_null(ExpressionType::Row(Box::default())).field_access(Identifier::from("filter")),
+            ExpressionType::Unknown,
+            nullable,
         );
     }
 
@@ -1439,9 +1408,10 @@ mod tests {
             text_array.with_collation(Collation::C),
             ExpressionNullability::NonNull,
         );
-        assert_eq!(
-            untyped().collate(Collation::C).info,
-            ExpressionInfo::new(ExpressionType::Untyped, ExpressionNullability::Nullable)
+        assert_info(
+            &untyped().collate(Collation::C),
+            ExpressionType::Untyped,
+            ExpressionNullability::Nullable,
         );
 
         // a stated collation carries over to a collatable result.

@@ -1,7 +1,6 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Constant, EqualityOperator, Expression, ExpressionInfo, ExpressionKind,
-    ExpressionNullability, ExpressionType, Parameter, ParameterIndex, Table, TextFormat,
-    Transpile as _, table::EntityIds,
+    Aliased, Constant, EqualityOperator, Expression, ExpressionNullability, ExpressionType,
+    ParameterIndex, Table, TextFormat, Transpile as _, table::EntityIds,
 };
 
 use super::{ComparisonOrdering, ScalarOrderingDomain, equality, ordering};
@@ -14,15 +13,16 @@ fn parameter(
     r#type: ExpressionType,
     nullability: ExpressionNullability,
 ) -> Expression {
-    Expression {
-        kind: ExpressionKind::Parameter(Parameter {
-            index: ParameterIndex::new(index).expect("should be a parameter index above zero"),
-            r#type: r#type
-                .to_postgres_type()
-                .expect("should be a type a parameter can be declared as"),
-        }),
-        info: ExpressionInfo::new(r#type, nullability),
-    }
+    let mut parameter = Expression::parameter(
+        ParameterIndex::new(index).expect("should be a parameter index above zero"),
+        r#type
+            .to_postgres_type()
+            .expect("should be a type a parameter can be declared as"),
+        nullability,
+    );
+    parameter.info.r#type = r#type;
+
+    parameter
 }
 
 fn entity_uuid() -> Expression {

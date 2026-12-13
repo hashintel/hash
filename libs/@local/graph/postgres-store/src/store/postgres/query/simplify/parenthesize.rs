@@ -91,7 +91,7 @@ impl Precedence {
             }) if exprs.len() > 1 => Self::And,
             ExpressionKind::Unary(unary) => Self::of_unary(unary),
             ExpressionKind::Binary(binary) => Self::of_binary(binary.op),
-            ExpressionKind::Quantified(quantified) => Self::of_binary(quantified.op),
+            ExpressionKind::Quantified(quantified) => Self::of_binary(quantified.op.into()),
             ExpressionKind::EndsWith(..) | ExpressionKind::ContainsSegment(..) => Self::Comparison,
             // both transpile with a trailing `::type` cast.
             ExpressionKind::Constant(Constant::JsonNull | Constant::Text(_)) => Self::Typecast,
@@ -341,7 +341,9 @@ impl Parenthesizer {
     ) -> QuantifiedExpression {
         // the left operand binds as in `<left> <op> <right>`, and no operator that yields `bool`
         // chains.
-        let left = Self::group_if(*left, |precedence| precedence <= Precedence::of_binary(op));
+        let left = Self::group_if(*left, |precedence| {
+            precedence <= Precedence::of_binary(op.into())
+        });
 
         // `ANY(...)` and `ALL(...)` delimit the right operand. grouping an operand keeps its type,
         // and with it the resolved operator.

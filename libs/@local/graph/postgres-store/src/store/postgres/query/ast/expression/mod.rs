@@ -14,7 +14,6 @@ use crate::store::postgres::query::{SelectStatement, Transpile, postgres_type::P
 
 mod binary;
 mod constant;
-pub(crate) mod derive;
 mod function;
 mod info;
 mod quantified;
@@ -25,9 +24,10 @@ mod window;
 pub use self::{
     binary::{BinaryExpression, BinaryOperator},
     constant::{Constant, TextLiteral},
+    effects::{ExpressionCardinality, ExpressionEffects},
     function::{Function, FunctionKind, Volatility},
     info::{ExpressionInfo, ExpressionNullability, ExpressionType, TextFormat},
-    quantified::{QuantifiedExpression, QuantifiedOperand, Quantifier},
+    quantified::{QuantifiedExpression, QuantifiedOperand, QuantifiedOperator, Quantifier},
     unary::{UnaryExpression, UnaryOperator},
     variadic::{VariadicExpression, VariadicOperator},
     window::WindowDefinition,
@@ -153,11 +153,11 @@ pub enum ExpressionKind {
 /// boolean-valued expressions: there is no fundamental distinction between a "condition" and an
 /// "expression", which allows natural composition such as negating any boolean expression.
 ///
-/// Every expression tracks its static type and nullability in [`Self::info`], derived from its
-/// operands at construction. Downstream passes trust [`Self::info`] without re-checking
-/// [`Self::kind`], and stale or overly narrow info can produce wrong SQL. Any in-place mutation
-/// must update [`Self::info`] on the modified node and its ancestors, either directly or via
-/// [`Self::recompute_info`].
+/// Every expression tracks its static type, nullability, and evaluation effects in [`Self::info`],
+/// derived from its operands at construction. Downstream passes trust [`Self::info`] without
+/// re-checking [`Self::kind`], and stale or overly narrow info can produce wrong SQL. Any in-place
+/// mutation must update [`Self::info`] on the modified node and its ancestors, either directly or
+/// via [`Self::recompute_info`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expression {
     pub kind: ExpressionKind,
@@ -200,22 +200,31 @@ impl Expression {
         );
     }
 
+    // `info` states the type and nullability, and the effects are derived from `kind`.
+    fn with_info(kind: ExpressionKind, info: ExpressionInfo) -> Self {
+        let mut expression = Self { kind, info };
+        expression.info.effects = effects::derive(&expression);
+
+        expression
+    }
+
     /// Builds an expression of `kind` and derives its [`Self::info`] from its operands.
     ///
-    /// Column references carry no operand types, defaulting to [`ExpressionInfo::UNKNOWN`]. Use
-    /// [`Self::column`] to supply their type and nullability.
+    /// Column references carry no operand types, defaulting to [`ExpressionType::Unknown`] and
+    /// [`ExpressionNullability::Nullable`]. Use [`Self::column`] to supply their type and
+    /// nullability.
     #[must_use]
     pub fn new(kind: ExpressionKind) -> Self {
         let info = derive::derive(&kind).unwrap_or(ExpressionInfo::UNKNOWN);
 
-        Self { kind, info }
+        Self::with_info(kind, info)
     }
 
     /// Recomputes [`Self::info`] from [`Self::kind`] and its operands' info.
     ///
     /// Re-resolves [`BinaryExpression::operator`] and [`QuantifiedExpression::operator`] first.
-    /// Leaves column references and parameters unchanged because their info is supplied at
-    /// construction.
+    /// Leaves the type and nullability of column references and parameters unchanged because they
+    /// are supplied at construction.
     pub fn recompute_info(&mut self) {
         match &mut self.kind {
             ExpressionKind::Binary(binary) => {
@@ -255,12 +264,15 @@ impl Expression {
         if let Some(info) = derive::derive(&self.kind) {
             self.info = info;
         }
+
+        self.info.effects = effects::derive(self);
     }
 
     /// References column `name` on `correlation` without static type information.
     ///
-    /// Transpiles to `<correlation>.<name>` with [`ExpressionInfo::UNKNOWN`]. Prefer
-    /// [`Self::column`] when the column's type and nullability are known.
+    /// Transpiles to `<correlation>.<name>` with [`ExpressionType::Unknown`] and
+    /// [`ExpressionNullability::Nullable`]. Prefer [`Self::column`] when the column's type and
+    /// nullability are known.
     #[must_use]
     pub fn untyped_column(
         correlation: TableReference<'static>,
@@ -282,13 +294,13 @@ impl Expression {
         r#type: &PostgresType,
         nullability: ExpressionNullability,
     ) -> Self {
-        Self {
-            kind: ExpressionKind::ColumnReference(ColumnReference {
+        Self::with_info(
+            ExpressionKind::ColumnReference(ColumnReference {
                 correlation: Some(correlation),
                 name: name.into(),
             }),
-            info: ExpressionInfo::new(ExpressionType::from(r#type), nullability),
-        }
+            ExpressionInfo::new(ExpressionType::from(r#type), nullability),
+        )
     }
 
     /// References parameter `index` declared as `type` with known `nullability`.
@@ -302,10 +314,9 @@ impl Expression {
         r#type: PostgresType,
         nullability: ExpressionNullability,
     ) -> Self {
-        Self {
-            info: ExpressionInfo::new(ExpressionType::from(&r#type), nullability),
-            kind: ExpressionKind::Parameter(Parameter { index, r#type }),
-        }
+        let info = ExpressionInfo::new(ExpressionType::from(&r#type), nullability);
+
+        Self::with_info(ExpressionKind::Parameter(Parameter { index, r#type }), info)
     }
 
     /// Selects the result of the first condition that holds.
@@ -545,12 +556,14 @@ impl Expression {
     /// <self> = ANY(<rhs>)
     /// ```
     ///
+    /// SQL defines `IN` as `= ANY` (ISO/IEC 9075:1992, 8.4 `<in predicate>`, Syntax Rule 4).
+    ///
     /// Pass the array as an [`Expression`] and the subquery as a [`SelectStatement`]. An
     /// [`ExpressionKind::Row`] is compared field by field with the output columns of a subquery.
     #[must_use]
     pub fn r#in(self, rhs: impl Into<QuantifiedOperand>) -> Self {
         Self::new(ExpressionKind::Quantified(QuantifiedExpression::new(
-            BinaryOperator::Equal,
+            QuantifiedOperator::Equal,
             Quantifier::Any,
             Box::new(self),
             rhs.into(),
@@ -1802,16 +1815,16 @@ mod tests {
         };
 
         assert_eq!(
-            quantified(BinaryOperator::Less, array().into()),
+            quantified(QuantifiedOperator::Less, array().into()),
             "($1::int4) < ALL(($2::int4[]))"
         );
         assert_eq!(
-            quantified(BinaryOperator::NotEqual, select().into()),
+            quantified(QuantifiedOperator::NotEqual, select().into()),
             "($1::int4) != ALL(SELECT ($2::int4[]))"
         );
         assert_eq!(
             quantified(
-                BinaryOperator::NotEqual,
+                QuantifiedOperator::NotEqual,
                 Expression::select(select()).into()
             ),
             "($1::int4) != ALL((SELECT ($2::int4[]))::anyarray)"
