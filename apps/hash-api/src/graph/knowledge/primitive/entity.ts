@@ -185,36 +185,68 @@ type GetLatestEntityByIdFunction<
   Promise<HashEntity<Properties>>
 >;
 
-const latestEntityById = Draft.program(
+// const latestEntityById = Draft.program(
+//   {
+//     temporalAxes: BigInt, // TODO: struct via `QueryTemporalAxesUnresolved` or smth like that
+//     webId: String,
+//     entityUuid: String,
+//   },
+//   ($, { temporalAxes, webId, entityUuid }) => {
+//     const { core, graph } = $.modules();
+//     const { Uuid } = core.uuid;
+//     const { ActorGroupEntityUuid } =
+//       graph.modules.types.modules.principal.modules.actor_group.values;
+//     const { WebId } =
+//       graph.modules.types.modules.principal.modules.actor_group.modules.web
+//         .values;
+//     const { EntityUuid } =
+//       graph.modules.types.modules.knowledge.modules.entity.values;
+//
+//     return $.query.entities().filter("vertex", (_, vertex) =>
+//       $.eq(
+//         vertex.metadata.record_id.entity_id.web_id,
+//         WebId(ActorGroupEntityUuid(Uuid(webId))),
+//       )
+//         .and(
+//           $.eq(
+//             vertex.metadata.record_id.entity_id.entity_uuid,
+//             EntityUuid(Uuid(entityUuid)),
+//           ),
+//         )
+//         .and($.isFalse(vertex.metadata.archived)),
+//     );
+//   },
+// );
+
+const latestEntityByIdProgram = Draft.program(
   {
-    temporalAxes: BigInt, // TODO: struct via `QueryTemporalAxesUnresolved` or smth like that
     webId: String,
     entityUuid: String,
+    draftId: String,
+    now: BigIlrjnt,
   },
-  ($, { temporalAxes, webId, entityUuid }) => {
-    const { core, graph } = $.modules();
-    const { Uuid } = core.uuid;
-    const { ActorGroupEntityUuid } =
-      graph.modules.types.modules.principal.modules.actor_group.values;
-    const { WebId } =
-      graph.modules.types.modules.principal.modules.actor_group.modules.web
-        .values;
-    const { EntityUuid } =
-      graph.modules.types.modules.knowledge.modules.entity.values;
+  ($, { webId, entityUuid, draftId, now }) => {
+    // TODO: create now bounds somehow
+    return $.query
+      .entities(now)
+      .filter("vertex", (_, vertex) => {
+        const isNotArchived = $.isFalse(vertex.metadata.archived);
+        const isEntityUuid = $.eq(
+          vertex.metadata.record_id.entity_id.entity_uuid,
+          EntityUuid(Uuid(entityUuid)),
+        );
+        const isWebId = $.eq(
+          vertex.metadata.record_id.entity_id.web_id,
+          WebId(ActorGroupEntityUuid(Uuid(webId))),
+        );
+        const isDraftId = $.eq(
+          vertex.metadata.record_id.entity_id.draft_id,
+          $.if($.ne(draftId, ""), (_) => DraftId(Uuid(draftId))),
+        );
 
-    return $.query.entities().filter("vertex", (_, vertex) =>
-      $.eq(
-        vertex.metadata.record_id.entity_id.web_id,
-        WebId(ActorGroupEntityUuid(Uuid(webId))),
-      )
-        .and(
-          $.eq(
-            vertex.metadata.record_id.entity_id.entity_uuid,
-            EntityUuid(Uuid(entityUuid)),
-          ),
-        )
-        .and($.isFalse(vertex.metadata.archived)),
-    );
+        isNotArchived.and(isEntityUuid).and(isWebId).and(isDraftId);
+      })
+      .collect();
   },
 );
 

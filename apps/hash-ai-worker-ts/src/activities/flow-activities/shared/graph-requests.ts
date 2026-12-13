@@ -19,55 +19,6 @@ import type {
 } from "@blockprotocol/type-system";
 import type { GraphApi } from "@local/hash-graph-client";
 
-// const latestEntityByIdProgram = Draft.program({
-//   webId: String,
-//   entityUuid: String,
-//   draftId: String
-// }, ($, { webId, entityUuid, draftId }) => {
-//   // TODO: create now bounds somehow
-//   return $.query.entities(now).filter("vertex", (_, vertex) => {
-//     const isNotArchived = $.isFalse(vertex.metadata.archived);
-//     const isEntityUuid = $.eq(vertex.metadata.record_id.entity_id.entity_uuid, EntityUuid(Uuid(entityUuid)));
-//     const isWebId = $.eq(vertex.metadata.record_id.entity_id.web_id, WebId(ActorGroupEntityUuid(Uuid(webId))));
-//     const isDraftId =
-//       $.eq(vertex.metadata.record_id.entity_id.draft_id, $.if($.ne(draftId, ""), (_) => DraftId(Uuid(draftId))));
-//
-//     isNotArchived.and(isEntityUuid).and(isWebId).and(isDraftId)
-//   }).collect()
-// });
-
-const latestEntityByIdProgram = Draft.program(
-  {
-    webId: String,
-    entityUuid: String,
-    includeDrafts: Boolean,
-  },
-  ($, { webId, entityUuid, includeDrafts }) => {
-    // TODO: create now bounds somehow
-    return $.query
-      .entities(now)
-      .filter("vertex", (_, vertex) => {
-        const isNotArchived = $.isFalse(vertex.metadata.archived);
-        const isEntityUuid = $.eq(
-          vertex.metadata.record_id.entity_id.entity_uuid,
-          EntityUuid(Uuid(entityUuid)),
-        );
-        const isWebId = $.eq(
-          vertex.metadata.record_id.entity_id.web_id,
-          WebId(ActorGroupEntityUuid(Uuid(webId))),
-        );
-        const isDraftId = $.if(includeDrafts, {
-          then: () => true,
-          else: () =>
-            $.eq(vertex.metadata.record_id.entity_id.draft_id, None()),
-        });
-
-        isNotArchived.and(isEntityUuid).and(isWebId).and(isDraftId);
-      })
-      .collect();
-  },
-);
-
 /**
  * @todo: move the primitive node helper methods from the Node API into a shared
  * package so that they can be used without importing from the Node API directly.
