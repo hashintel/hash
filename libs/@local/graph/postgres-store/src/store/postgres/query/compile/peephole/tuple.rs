@@ -10,9 +10,9 @@ use hash_graph_store::filter::Parameter;
 use postgres_types::ToSql;
 
 use crate::store::postgres::query::{
-    Alias, ColumnName, ColumnReference, Correlation, Expression, FromItem, Function, NonEmptyVec,
-    Nullability, PostgresQueryPath, PostgresRecord, SelectCompiler, SelectExpression, SimpleSelect,
-    TableName, Transpile as _, postgres_type::PostgresType, table::DatabaseColumn,
+    Alias, ColumnName, ColumnReference, Correlation, Expression, FromItem, Function, Nullability,
+    PostgresQueryPath, PostgresRecord, SelectCompiler, SelectExpression, SelectStatement,
+    SimpleSelect, TableName, Transpile as _, postgres_type::PostgresType, table::DatabaseColumn,
 };
 
 /// One member of an unnested tuple row, named by its 1-based position.
@@ -282,13 +282,13 @@ where
             .collect()
     };
 
-    let columns: Vec<_> = columns
-        .into_iter()
-        .map(|(reference, _)| Expression::from(reference))
-        .collect();
+    let columns = Expression::row(
+        columns
+            .into_iter()
+            .map(|(reference, _)| Expression::from(reference)),
+    );
 
-    Expression::in_subquery(
-        NonEmptyVec::try_from(columns).expect("a column tuple should name a column"),
+    columns.r#in(SelectStatement::from(
         SimpleSelect::builder()
             .selects(
                 members
@@ -297,9 +297,8 @@ where
                     .collect(),
             )
             .from(from_unnest(unnest, array_expressions, &members))
-            .build()
-            .into(),
-    )
+            .build(),
+    ))
 }
 
 /// Bundle for one recognized column set.

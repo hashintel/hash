@@ -1,7 +1,8 @@
 use super::{
     BinaryExpression, BinaryOperator, Constant, Expression, ExpressionInfo, ExpressionKind,
-    ExpressionNullability, ExpressionType, Function, PostgresType, TextFormat, UnaryExpression,
-    UnaryOperator, VariadicExpression, VariadicOperator,
+    ExpressionNullability, ExpressionType, Function, PostgresType, QuantifiedExpression,
+    QuantifiedOperand, TextFormat, UnaryExpression, UnaryOperator, VariadicExpression,
+    VariadicOperator,
 };
 use crate::store::postgres::query::{Operator, SelectClause, SelectExpression, SelectStatement};
 
@@ -96,15 +97,6 @@ fn binary(
                 strict
             }
         }
-        // `= ANY(<array>)` yields `NULL` when no element matches and an element is `NULL`, and
-        // `FALSE` for an empty array even when the left operand is `NULL`.
-        BinaryOperator::In => {
-            if right.info.nullability == ExpressionNullability::Null {
-                ExpressionNullability::Null
-            } else {
-                ExpressionNullability::Nullable
-            }
-        }
         // missing key yields `NULL`.
         BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => missing(strict),
         BinaryOperator::Concatenate => match operator {
@@ -150,6 +142,36 @@ fn binary(
         .map_or(ExpressionType::Unknown, ExpressionType::from);
 
     ExpressionInfo::new(collated(r#type, [&**left, &**right]), nullability)
+}
+
+fn quantified(
+    QuantifiedExpression {
+        op: _,
+        quantifier: _,
+        left: _,
+        right,
+        operator: _,
+    }: &QuantifiedExpression,
+) -> ExpressionInfo {
+    let nullability = match right {
+        // a `NULL` array yields `NULL`.
+        QuantifiedOperand::Array(array)
+            if array.info.nullability == ExpressionNullability::Null =>
+        {
+            ExpressionNullability::Null
+        }
+        // a comparison that is `NULL` yields `NULL` unless another one decides the result. without
+        // an element or a row `ANY` yields `FALSE` and `ALL` yields `TRUE`, even when the left
+        // operand is `NULL`.
+        // - https://www.postgresql.org/docs/current/functions-comparisons.html#FUNCTIONS-COMPARISONS-ANY-SOME
+        // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME
+        QuantifiedOperand::Array(_) | QuantifiedOperand::Subquery(_) => {
+            ExpressionNullability::Nullable
+        }
+    };
+
+    // Postgres rejects an operator that does not yield `bool`.
+    ExpressionInfo::new(ExpressionType::Bool, nullability)
 }
 
 fn variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> ExpressionInfo {
@@ -419,13 +441,16 @@ fn function(function: &Function) -> ExpressionInfo {
     }
 }
 
-fn scalar_subquery(statement: &SelectStatement) -> ExpressionInfo {
+/// Derives [`ExpressionInfo`] for the single output column of `statement`.
+///
+/// Yields `None` for a set operation, a `*` projection, or any other number of output columns.
+pub(super) fn output_column(statement: &SelectStatement) -> Option<ExpressionInfo> {
     let SelectClause::Simple(select) = &statement.select_clause else {
-        return ExpressionInfo::UNKNOWN;
+        return None;
     };
 
     let [SelectExpression::Expression { expression, .. }] = &*select.selects else {
-        return ExpressionInfo::UNKNOWN;
+        return None;
     };
 
     // Postgres resolves an untyped output column to `text`.
@@ -436,9 +461,21 @@ fn scalar_subquery(statement: &SelectStatement) -> ExpressionInfo {
         expression.info.r#type.clone()
     };
 
+    Some(ExpressionInfo::new(r#type, expression.info.nullability))
+}
+
+fn scalar_subquery(statement: &SelectStatement) -> ExpressionInfo {
+    let Some(ExpressionInfo {
+        r#type,
+        nullability,
+    }) = output_column(statement)
+    else {
+        return ExpressionInfo::UNKNOWN;
+    };
+
     // a subquery returning no rows yields `NULL`.
     // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-SCALAR-SUBQUERIES
-    ExpressionInfo::new(r#type, missing(expression.info.nullability))
+    ExpressionInfo::new(r#type, missing(nullability))
 }
 
 fn cast(inner: &Expression, target: &PostgresType) -> ExpressionInfo {
@@ -490,6 +527,7 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
         ExpressionKind::Function(call) => function(call),
         ExpressionKind::Unary(expression) => unary(expression),
         ExpressionKind::Binary(expression) => binary(expression),
+        ExpressionKind::Quantified(expression) => quantified(expression),
         ExpressionKind::Variadic(expression) => variadic(expression),
         ExpressionKind::CaseWhen {
             conditions,
@@ -508,19 +546,11 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
         ),
 
         ExpressionKind::ArrayElement { expr, .. } => {
-            let r#type = if let ExpressionType::Array(element) = &expr.info.r#type {
-                let mut element = &**element;
-
-                // Postgres array types erase dimensionality; peel nested `Array` wrappers to the
-                // innermost element type.
-                while let ExpressionType::Array(inner) = element {
-                    element = inner;
-                }
-
-                element.clone()
-            } else {
-                ExpressionType::Unknown
-            };
+            let r#type = expr
+                .info
+                .r#type
+                .element()
+                .map_or(ExpressionType::Unknown, ExpressionType::clone);
 
             ExpressionInfo::new(r#type, ExpressionNullability::Nullable)
         }
@@ -544,10 +574,6 @@ pub(super) fn derive(kind: &ExpressionKind) -> Option<ExpressionInfo> {
         ),
         ExpressionKind::Exists(_) => {
             ExpressionInfo::new(ExpressionType::Bool, ExpressionNullability::NonNull)
-        }
-        // `= ANY (subquery)` yields `NULL` when no row matches and a comparison is `NULL`.
-        ExpressionKind::InSubquery { .. } => {
-            ExpressionInfo::new(ExpressionType::Bool, ExpressionNullability::Nullable)
         }
         ExpressionKind::StartsWith(left, right)
         | ExpressionKind::EndsWith(left, right)
@@ -584,8 +610,8 @@ mod tests {
     use crate::store::postgres::query::{
         BinaryExpression, BinaryOperator, Collation, ColumnName, ColumnReference, Constant,
         Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Fold,
-        Function, Identifier, ParameterIndex, PostgresType, SelectExpression, SimpleSelect,
-        TextFormat, TextLiteral, Transpile as _,
+        Function, Identifier, ParameterIndex, PostgresType, QuantifiedExpression, Quantifier,
+        SelectExpression, SelectStatement, SimpleSelect, TextFormat, TextLiteral, Transpile as _,
     };
 
     const UUID: TextLiteral =
@@ -615,11 +641,13 @@ mod tests {
     }
 
     fn operator_function(expression: &Expression) -> Option<&'static str> {
-        let ExpressionKind::Binary(binary) = &expression.kind else {
-            unreachable!("the builders under test build a binary expression")
+        let (ExpressionKind::Binary(BinaryExpression { operator, .. })
+        | ExpressionKind::Quantified(QuantifiedExpression { operator, .. })) = &expression.kind
+        else {
+            unreachable!("the builders under test build a binary or quantified expression")
         };
 
-        binary.operator.map(|operator| operator.function)
+        operator.map(|operator| operator.function)
     }
 
     #[track_caller]
@@ -772,6 +800,86 @@ mod tests {
         assert_eq!(
             non_null(ExpressionType::Int4).r#in(null()).info.nullability,
             ExpressionNullability::Null
+        );
+    }
+
+    #[test]
+    fn quantified_array_operator() {
+        let integer = || non_null(ExpressionType::Int4);
+        let array = |element| non_null(ExpressionType::Array(Box::new(element)));
+
+        // the operator is the one that compares the left operand with an element.
+        assert_eq!(
+            operator_function(&integer().r#in(array(ExpressionType::Int8))),
+            Some("int48eq")
+        );
+        assert_eq!(
+            operator_function(
+                &integer().r#in(array(ExpressionType::Array(Box::new(ExpressionType::Int8))))
+            ),
+            Some("int48eq")
+        );
+        assert_eq!(operator_function(&integer().r#in(null())), Some("int4eq"));
+
+        assert_eq!(operator_function(&integer().r#in(integer())), None);
+        // `int4 + ANY(int4[])` resolves `int4pl`, which yields `int4`.
+        let sum = Expression::new(ExpressionKind::Quantified(QuantifiedExpression::new(
+            BinaryOperator::Add,
+            Quantifier::Any,
+            Box::new(integer()),
+            array(ExpressionType::Int4).into(),
+        )));
+        assert_eq!(operator_function(&sum), None);
+        assert_eq!(
+            operator_function(&integer().r#in(non_null(ExpressionType::Unknown))),
+            None
+        );
+        // `int4[] = <untyped>` resolves to `array_eq`, whose right argument `int4[]` has no array
+        // type.
+        assert_eq!(
+            operator_function(&array(ExpressionType::Int4).r#in(null())),
+            None
+        );
+    }
+
+    #[test]
+    fn quantified_subquery_operator() {
+        let integer = || non_null(ExpressionType::Int4);
+        let select = |columns: Vec<Expression>| {
+            SelectStatement::from(
+                SimpleSelect::builder()
+                    .selects(columns.into_iter().map(SelectExpression::new).collect())
+                    .build(),
+            )
+        };
+        let wide = || select(vec![non_null(ExpressionType::Int8)]);
+
+        assert_eq!(operator_function(&integer().r#in(wide())), Some("int48eq"));
+        // a row constructor of one field is that field.
+        assert_eq!(
+            operator_function(&Expression::row([integer()]).grouped().r#in(wide())),
+            Some("int48eq")
+        );
+        // more than one field resolves an operator for every column.
+        assert_eq!(
+            operator_function(
+                &Expression::row([integer(), integer()]).r#in(select(vec![integer(), integer()]))
+            ),
+            None
+        );
+        assert_eq!(
+            operator_function(&Expression::row([integer(), integer()]).r#in(wide())),
+            None
+        );
+
+        // an untyped output column is `text`.
+        assert_eq!(
+            operator_function(&non_null(ExpressionType::TEXT).r#in(select(vec![null()]))),
+            Some("texteq")
+        );
+        assert_eq!(
+            operator_function(&integer().r#in(select(vec![null()]))),
+            None
         );
     }
 
@@ -1460,6 +1568,19 @@ mod tests {
 
         comparison.recompute_info();
         assert_eq!(operator_function(&comparison), Some("int48eq"));
+
+        let array = |element| non_null(ExpressionType::Array(Box::new(element)));
+        let mut membership = non_null(ExpressionType::Int4).r#in(array(ExpressionType::Int4));
+        assert_eq!(operator_function(&membership), Some("int4eq"));
+
+        let ExpressionKind::Quantified(quantified) = &mut membership.kind else {
+            unreachable!("`in` builds a quantified expression")
+        };
+        quantified.right = array(ExpressionType::Int8).into();
+        assert_eq!(operator_function(&membership), Some("int4eq"));
+
+        membership.recompute_info();
+        assert_eq!(operator_function(&membership), Some("int48eq"));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use core::fmt::{self, Write as _};
+use core::fmt;
 
 use crate::store::postgres::query::{
     Expression, ExpressionKind, ExpressionType, Operator, OperatorName, Transpile,
@@ -24,8 +24,6 @@ pub enum BinaryOperator {
     Less,
     /// `<lhs> <= <rhs>`
     LessOrEqual,
-    /// `<lhs> = ANY(<rhs>)`, for an array `<rhs>`
-    In,
     /// `<lhs> ~ <rhs>`
     RegexMatch,
 
@@ -77,7 +75,6 @@ impl BinaryOperator {
             Self::GreaterOrEqual => OperatorName::GreaterOrEqual,
             Self::Less => OperatorName::Less,
             Self::LessOrEqual => OperatorName::LessOrEqual,
-            Self::In => OperatorName::In,
             Self::RegexMatch => OperatorName::RegexMatch,
             Self::Add => OperatorName::Add,
             Self::Subtract => OperatorName::Subtract,
@@ -108,7 +105,7 @@ impl BinaryOperator {
         ExpressionType::resolve_operator(self.name(), left, right)
     }
 
-    fn transpile(self, fmt: &mut fmt::Formatter) -> fmt::Result {
+    pub(super) fn transpile(self, fmt: &mut fmt::Formatter) -> fmt::Result {
         let string = match self {
             Self::Equal => " = ",
             Self::NotEqual => " != ",
@@ -116,7 +113,6 @@ impl BinaryOperator {
             Self::GreaterOrEqual => " >= ",
             Self::Less => " < ",
             Self::LessOrEqual => " <= ",
-            Self::In => " = ANY(",
             Self::RegexMatch => " ~ ",
             Self::Add => " + ",
             Self::Subtract => " - ",
@@ -133,32 +129,6 @@ impl BinaryOperator {
             Self::HammingDistance => " <~> ",
         };
         fmt.write_str(string)
-    }
-
-    fn transpile_post(self, fmt: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Self::In => fmt.write_char(')'),
-            Self::Equal
-            | Self::NotEqual
-            | Self::Greater
-            | Self::GreaterOrEqual
-            | Self::Less
-            | Self::LessOrEqual
-            | Self::Add
-            | Self::Subtract
-            | Self::Multiply
-            | Self::Divide
-            | Self::Modulo
-            | Self::BitwiseAnd
-            | Self::BitwiseOr
-            | Self::JsonAccess
-            | Self::JsonAccessAsText
-            | Self::Concatenate
-            | Self::Contains
-            | Self::Overlap
-            | Self::RegexMatch
-            | Self::HammingDistance => Ok(()),
-        }
     }
 }
 
@@ -216,21 +186,7 @@ impl Transpile for BinaryExpression {
             fmt.write_str("::record")?;
         }
 
-        // `ANY((SELECT ...))` reads the parenthesized `SELECT` as the set of its rows. a cast to
-        // `anyarray` keeps it a scalar subquery, and Postgres adds no conversion for it.
-        // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME
-        // - https://www.postgresql.org/docs/current/extend-type-system.html#EXTEND-TYPES-POLYMORPHIC
-        if self.op == BinaryOperator::In
-            && let ExpressionKind::Select(select) = &self.right.ungrouped().kind
-        {
-            fmt.write_str(" = ANY((")?;
-            select.transpile(fmt)?;
-
-            return fmt.write_str(")::anyarray)");
-        }
-
         self.op.transpile(fmt)?;
-        self.right.transpile(fmt)?;
-        self.op.transpile_post(fmt)
+        self.right.transpile(fmt)
     }
 }

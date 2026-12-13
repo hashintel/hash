@@ -6,8 +6,7 @@ use hash_graph_authorization::policies::{
     resource::{EntityResourceConstraint, EntityResourceFilter, ResourceConstraint},
 };
 use hash_graph_postgres_store::store::postgres::query::{
-    BinaryExpression, BinaryOperator, Column, ColumnReference, Constant, Expression,
-    ExpressionKind, PostgresType, table,
+    Column, ColumnReference, Constant, Expression, PostgresType, table,
 };
 use hashql_mir::pass::execution::VertexType;
 use type_system::{
@@ -33,14 +32,13 @@ fn convert_is_of_type<A: Allocator + Clone>(
     let parameter = unit.parameters.push(url, PostgresType::Text);
 
     // $url = ANY(eit.versioned_urls)
-    Expression::new(ExpressionKind::Binary(BinaryExpression::new(
-        BinaryOperator::In,
-        Box::new(parameter),
-        Box::new(Expression::from(ColumnReference {
+    Expression::r#in(
+        parameter,
+        Expression::from(ColumnReference {
             correlation: Some(table),
             name: Column::EntityEditionCache(table::EntityEditionCache::VersionedUrls).into(),
-        })),
-    )))
+        }),
+    )
 }
 
 /// Checks whether the entity has any type with the given base URL (any version).
@@ -55,14 +53,13 @@ fn convert_is_of_base_type<A: Allocator + Clone>(
     let base_url = unit.parameters.push(base_url, PostgresType::Text);
 
     // $base = ANY(eit.base_urls)
-    Expression::new(ExpressionKind::Binary(BinaryExpression::new(
-        BinaryOperator::In,
-        Box::new(base_url),
-        Box::new(Expression::from(ColumnReference {
+    Expression::r#in(
+        base_url,
+        Expression::from(ColumnReference {
             correlation: Some(unit.projections.entity_edition_cache()),
             name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls).into(),
-        })),
-    )))
+        }),
+    )
 }
 
 /// Checks whether the entity's original creator is the current actor.

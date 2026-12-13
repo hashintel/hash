@@ -703,7 +703,7 @@ impl Simplifier {
             | ExpressionKind::Row(_)
             | ExpressionKind::Select(_)
             | ExpressionKind::Exists(_)
-            | ExpressionKind::InSubquery { .. }
+            | ExpressionKind::Quantified(_)
             | ExpressionKind::StartsWith(..)
             | ExpressionKind::EndsWith(..)
             | ExpressionKind::ContainsSegment(..)) => Expression { kind, info },

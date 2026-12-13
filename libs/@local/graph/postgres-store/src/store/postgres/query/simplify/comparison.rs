@@ -111,7 +111,6 @@ impl Comparison {
             | BinaryOperator::Multiply
             | BinaryOperator::Divide
             | BinaryOperator::Modulo
-            | BinaryOperator::In
             | BinaryOperator::RegexMatch
             | BinaryOperator::BitwiseAnd
             | BinaryOperator::BitwiseOr
@@ -124,7 +123,7 @@ impl Comparison {
         }
     }
 
-    /// Returns whether this comparison holds for `ordering`.
+    /// Reports whether this comparison holds for `ordering`.
     pub(super) const fn holds(self, ordering: Ordering) -> bool {
         match self {
             Self::Equal => ordering.is_eq(),
@@ -182,7 +181,7 @@ impl Comparison {
             }
 
             // 'a' COLLATE "C" < 'b' => TRUE
-            // text ordering depends on collation, so only fold when a collation is explicit.
+            // text ordering depends on collation; only fold when a collation is explicit.
             return left.ordering(&right).map(|ordering| self.holds(ordering));
         }
 

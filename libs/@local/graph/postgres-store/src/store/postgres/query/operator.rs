@@ -65,8 +65,6 @@ pub enum OperatorName {
     Less,
     /// `<lhs> <= <rhs>`
     LessOrEqual,
-    /// `<lhs> = ANY(<rhs>)`
-    In,
     /// `<lhs> ~ <rhs>`
     RegexMatch,
     /// `<lhs> + <rhs>`
@@ -113,7 +111,7 @@ impl OperatorName {
     const NAMES: [&str; mem::variant_count::<Self>()] =
         array::from_fn(const |index| Self::ALL[index].as_str());
 
-    /// SQL operator symbol, using `"= ANY"` for [`Self::In`].
+    /// SQL operator symbol.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -123,7 +121,6 @@ impl OperatorName {
             Self::GreaterOrEqual => ">=",
             Self::Less => "<",
             Self::LessOrEqual => "<=",
-            Self::In => "= ANY",
             Self::RegexMatch => "~",
             Self::Add => "+",
             Self::Subtract => "-",
@@ -277,9 +274,6 @@ pub struct Operator {
     /// Input type of the right operand, or `None` for an untyped operand.
     pub right: Option<CatalogType>,
     /// `pg_proc.proname` of the backing function.
-    ///
-    /// For [`OperatorName::In`] (`= ANY`), this is the element-level equality function while
-    /// [`Self::right_argument`] remains the array type.
     pub function: &'static str,
     /// Result type of the operator expression.
     pub result: CatalogType,

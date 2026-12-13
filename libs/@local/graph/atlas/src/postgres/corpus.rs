@@ -458,10 +458,9 @@ pub(crate) fn type_rows<S: EditionSource>(types: Expression) -> SelectStatement 
                         IS_OF_TYPE
                             .column(&EntityIsOfType::InheritanceDepth)
                             .equal(Constant::U32(0)),
-                        Expression::in_subquery(
-                            IS_OF_TYPE.column(&EntityIsOfType::EntityEditionId),
-                            source_editions,
-                        ),
+                        IS_OF_TYPE
+                            .column(&EntityIsOfType::EntityEditionId)
+                            .r#in(source_editions),
                     ])
                 })
                 .group_by({

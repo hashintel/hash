@@ -10,7 +10,7 @@
 //! # Subquery descent
 //!
 //! Default expression folding ([`Fold::fold_expression`]) enters [`ExpressionKind::Select`],
-//! [`ExpressionKind::Exists`], and [`ExpressionKind::InSubquery`] through
+//! [`ExpressionKind::Exists`], and [`QuantifiedOperand::Subquery`] through
 //! [`Fold::fold_select_statement`], as the visitors do. For
 //! expression-local folding that stops at subquery boundaries, override `fold_select_statement` to
 //! return the statement unchanged. Whole-statement folds observe the SQL scoping rules listed in
@@ -27,9 +27,10 @@ use crate::store::postgres::query::{
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
         ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
-        NonEmptyVec, OrderByClause, SelectClause, SelectExpression, SelectQuantifier,
-        SelectStatement, SimpleSelect, SortBy, Statement, TableName, TableReference,
-        UnaryExpression, VariadicExpression, WindowDefinition, WithClause,
+        NonEmptyVec, OrderByClause, QuantifiedExpression, QuantifiedOperand, SelectClause,
+        SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement,
+        TableName, TableReference, UnaryExpression, VariadicExpression, WindowDefinition,
+        WithClause,
     },
 };
 
@@ -144,7 +145,7 @@ pub trait Fold {
     /// Folds a [`SelectStatement`], folding its `WITH`, select, and `ORDER BY` clauses by default.
     ///
     /// Subqueries in [`ExpressionKind::Select`], [`ExpressionKind::Exists`],
-    /// [`ExpressionKind::InSubquery`] and [`FromItem::Subquery`] reach this method.
+    /// [`QuantifiedOperand::Subquery`] and [`FromItem::Subquery`] reach this method.
     fn fold_select_statement(&mut self, select: SelectStatement) -> Self::Output<SelectStatement> {
         walk_select_statement(self, select)
     }
@@ -273,6 +274,14 @@ pub trait Fold {
         binary: BinaryExpression,
     ) -> Self::Output<BinaryExpression> {
         walk_binary_expression(self, binary)
+    }
+
+    /// Folds a [`QuantifiedExpression`], folding both operands by default.
+    fn fold_quantified_expression(
+        &mut self,
+        quantified: QuantifiedExpression,
+    ) -> Self::Output<QuantifiedExpression> {
+        walk_quantified_expression(self, quantified)
     }
 
     /// Folds a [`UnaryExpression`], folding its operand by default.
@@ -711,7 +720,7 @@ where
 /// and a parameter keep the info that was stated for them.
 ///
 /// Subqueries inside [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
-/// [`ExpressionKind::InSubquery`] enter [`Fold::fold_select_statement`].
+/// [`QuantifiedOperand::Subquery`] enter [`Fold::fold_select_statement`].
 pub fn walk_expression<F>(folder: &mut F, expression: Expression) -> F::Output<Expression>
 where
     F: Fold + ?Sized,
@@ -768,13 +777,6 @@ where
         ExpressionKind::Exists(subquery) => {
             ExpressionKind::Exists(try_map_box(folder, subquery, Fold::fold_select_statement)?)
         }
-        ExpressionKind::InSubquery {
-            expressions,
-            subquery,
-        } => ExpressionKind::InSubquery {
-            expressions: try_map_non_empty(folder, expressions, Fold::fold_expression)?,
-            subquery: try_map_box(folder, subquery, Fold::fold_select_statement)?,
-        },
         ExpressionKind::CaseWhen {
             conditions,
             else_result,
@@ -782,6 +784,9 @@ where
         ExpressionKind::Unary(unary) => ExpressionKind::Unary(folder.fold_unary_expression(unary)?),
         ExpressionKind::Binary(binary) => {
             ExpressionKind::Binary(folder.fold_binary_expression(binary)?)
+        }
+        ExpressionKind::Quantified(quantified) => {
+            ExpressionKind::Quantified(folder.fold_quantified_expression(quantified)?)
         }
         ExpressionKind::Variadic(variadic) => {
             ExpressionKind::Variadic(folder.fold_variadic_expression(variadic)?)
@@ -1055,6 +1060,41 @@ where
 
     Try::from_output(BinaryExpression {
         op,
+        left,
+        right,
+        operator,
+    })
+}
+
+/// Folds the left and right operands of `quantified` using `folder`.
+///
+/// A [`QuantifiedOperand::Subquery`] enters [`Fold::fold_select_statement`].
+pub fn walk_quantified_expression<F>(
+    folder: &mut F,
+    QuantifiedExpression {
+        op,
+        quantifier,
+        left,
+        right,
+        operator,
+    }: QuantifiedExpression,
+) -> F::Output<QuantifiedExpression>
+where
+    F: Fold + ?Sized,
+{
+    let left = try_map_box(folder, left, Fold::fold_expression)?;
+    let right = match right {
+        QuantifiedOperand::Array(array) => {
+            QuantifiedOperand::Array(try_map_box(folder, array, Fold::fold_expression)?)
+        }
+        QuantifiedOperand::Subquery(subquery) => {
+            QuantifiedOperand::Subquery(try_map_box(folder, subquery, Fold::fold_select_statement)?)
+        }
+    };
+
+    Try::from_output(QuantifiedExpression {
+        op,
+        quantifier,
         left,
         right,
         operator,

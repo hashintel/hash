@@ -19,7 +19,7 @@
 //!
 //! Default expression traversal ([`Visitor::visit_expression`] and
 //! [`VisitorMut::visit_expression`]) enters [`ExpressionKind::Select`],
-//! [`ExpressionKind::Exists`], and [`ExpressionKind::InSubquery`] through
+//! [`ExpressionKind::Exists`], and [`QuantifiedOperand::Subquery`] through
 //! [`Visitor::visit_select_statement`] and [`VisitorMut::visit_select_statement`]. For
 //! expression-local traversal that stops at subquery boundaries, override `visit_select_statement`
 //! to return early or call [`Expression::visit`] and [`Expression::visit_mut`].
@@ -28,7 +28,7 @@
 //!
 //! - Parameter placeholders ([`ExpressionKind::Parameter`]) share one statement-global `$n`
 //!   namespace across `WITH` CTEs, [`SelectClause::SetOperation`] branches, [`FromItem::Subquery`],
-//!   [`ExpressionKind::Exists`], [`ExpressionKind::InSubquery`], and scalar
+//!   [`ExpressionKind::Exists`], [`QuantifiedOperand::Subquery`], and scalar
 //!   [`ExpressionKind::Select`] subqueries.
 //! - [`SelectCompiler`] numbers [`Alias`] table names uniquely only within a single compiled
 //!   select. Aliases can repeat across [`SelectClause::SetOperation`] combinations or hand-built
@@ -41,7 +41,6 @@
 //! [`Alias`]: crate::store::postgres::query::Alias
 //! [`Expression`]: super::Expression
 //! [`ExpressionKind::Exists`]: super::ExpressionKind::Exists
-//! [`ExpressionKind::InSubquery`]: super::ExpressionKind::InSubquery
 //! [`ExpressionKind::Parameter`]: super::ExpressionKind::Parameter
 //! [`ExpressionKind::Select`]: super::ExpressionKind::Select
 //! [`Expression::visit`]: super::Expression::visit
@@ -49,6 +48,7 @@
 //! [`Fold`]: super::Fold
 //! [`FromItem`]: super::FromItem
 //! [`FromItem::Subquery`]: super::FromItem::Subquery
+//! [`QuantifiedOperand::Subquery`]: super::QuantifiedOperand::Subquery
 //! [`SelectClause::SetOperation`]: super::SelectClause::SetOperation
 //! [`SelectCompiler`]: crate::store::postgres::query::SelectCompiler
 //! [`SelectStatement`]: super::SelectStatement

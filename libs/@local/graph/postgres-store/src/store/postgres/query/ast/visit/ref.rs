@@ -7,9 +7,9 @@ use crate::store::postgres::query::{
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
         ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
-        OrderByClause, SelectClause, SelectExpression, SelectQuantifier, SelectStatement,
-        SimpleSelect, SortBy, Statement, TableName, TableReference, UnaryExpression,
-        VariadicExpression, WindowDefinition, WithClause,
+        OrderByClause, QuantifiedExpression, QuantifiedOperand, SelectClause, SelectExpression,
+        SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement, TableName,
+        TableReference, UnaryExpression, VariadicExpression, WindowDefinition, WithClause,
     },
 };
 
@@ -174,6 +174,14 @@ pub trait Visitor<'ast> {
     /// Traverses an [`Expression`], including nested `SELECT` and `EXISTS` subqueries.
     fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
         walk_expression(self, expression)
+    }
+
+    /// Traverses the left and right operands of a [`QuantifiedExpression`].
+    fn visit_quantified_expression(
+        &mut self,
+        quantified: &'ast QuantifiedExpression,
+    ) -> Self::Result {
+        walk_quantified_expression(self, quantified)
     }
 
     /// Traverses the operand of a [`UnaryExpression`].
@@ -614,7 +622,7 @@ where
 /// Walks the direct children of `expression` in evaluation order using `visitor`.
 ///
 /// Subqueries inside [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
-/// [`ExpressionKind::InSubquery`] enter [`Visitor::visit_select_statement`].
+/// [`QuantifiedOperand::Subquery`] enter [`Visitor::visit_select_statement`].
 pub fn walk_expression<'ast, V>(visitor: &mut V, expression: &'ast Expression) -> V::Result
 where
     V: Visitor<'ast> + ?Sized,
@@ -654,16 +662,6 @@ where
         ExpressionKind::Select(statement) | ExpressionKind::Exists(statement) => {
             visitor.visit_select_statement(statement)
         }
-        ExpressionKind::InSubquery {
-            expressions,
-            subquery,
-        } => {
-            for item in expressions {
-                visitor.visit_expression(item)?;
-            }
-
-            visitor.visit_select_statement(subquery)
-        }
         ExpressionKind::CaseWhen {
             conditions,
             else_result,
@@ -681,6 +679,7 @@ where
         }
         ExpressionKind::Unary(unary) => visitor.visit_unary_expression(unary),
         ExpressionKind::Binary(binary) => visitor.visit_binary_expression(binary),
+        ExpressionKind::Quantified(quantified) => visitor.visit_quantified_expression(quantified),
         ExpressionKind::Variadic(variadic) => visitor.visit_variadic_expression(variadic),
         ExpressionKind::StartsWith(left, right)
         | ExpressionKind::EndsWith(left, right)
@@ -717,6 +716,30 @@ where
 {
     visitor.visit_expression(left)?;
     visitor.visit_expression(right)
+}
+
+/// Walks the left and right operands of `quantified` using `visitor`.
+///
+/// A [`QuantifiedOperand::Subquery`] enters [`Visitor::visit_select_statement`].
+pub fn walk_quantified_expression<'ast, V>(
+    visitor: &mut V,
+    QuantifiedExpression {
+        op: _,
+        quantifier: _,
+        left,
+        right,
+        operator: _,
+    }: &'ast QuantifiedExpression,
+) -> V::Result
+where
+    V: Visitor<'ast> + ?Sized,
+{
+    visitor.visit_expression(left)?;
+
+    match right {
+        QuantifiedOperand::Array(array) => visitor.visit_expression(array),
+        QuantifiedOperand::Subquery(subquery) => visitor.visit_select_statement(subquery),
+    }
 }
 
 /// Walks each operand of `variadic` in order using `visitor`.

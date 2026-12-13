@@ -28,8 +28,9 @@ use super::{
 use crate::store::postgres::query::{
     Alias, Column, CommonTableExpression, Correlation, Expression, ExpressionKind,
     ExpressionNullability, FromItem, Function, Identifier, NonEmptyVec, Nullability, NullsOrder,
-    OrderByClause, PostgresQueryPath, PostgresRecord, SelectExpression, SelectQuantifier,
-    SelectStatement, SimpleSelect, SortBy, SortDirection, Table, Transpile as _, WithClause,
+    OrderByClause, PostgresQueryPath, PostgresRecord, QuantifiedExpression, QuantifiedOperand,
+    SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy, SortDirection,
+    Table, Transpile as _, WithClause,
     postgres_type::PostgresType,
     table::{
         DatabaseColumn, EntityEditions, EntityEmbeddings, EntityTemporalMetadata,
@@ -263,7 +264,10 @@ fn collect_referenced_tables(
             node.kind,
             ExpressionKind::Select(_)
                 | ExpressionKind::Exists(_)
-                | ExpressionKind::InSubquery { .. }
+                | ExpressionKind::Quantified(QuantifiedExpression {
+                    right: QuantifiedOperand::Subquery(_),
+                    ..
+                })
         ) {
             return ControlFlow::Break(Opaque);
         }
@@ -295,7 +299,10 @@ impl KeyColumns {
                 node.kind,
                 ExpressionKind::Select(_)
                     | ExpressionKind::Exists(_)
-                    | ExpressionKind::InSubquery { .. }
+                    | ExpressionKind::Quantified(QuantifiedExpression {
+                        right: QuantifiedOperand::Subquery(_),
+                        ..
+                    })
             ) {
                 return ControlFlow::Break(Opaque);
             }

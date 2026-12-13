@@ -7,8 +7,8 @@ use core::{
 use hash_graph_store::filter::PathToken;
 
 use super::{
-    ColumnName, ColumnReference, Fold, NonEmptyVec, Parameter, ParameterIndex, TableReference,
-    Visitor, VisitorMut, fold::Absurd, visit,
+    ColumnName, ColumnReference, Fold, Parameter, ParameterIndex, TableReference, Visitor,
+    VisitorMut, fold::Absurd, visit,
 };
 use crate::store::postgres::query::{SelectStatement, Transpile, postgres_type::PostgresType};
 
@@ -17,6 +17,7 @@ mod constant;
 pub(crate) mod derive;
 mod function;
 mod info;
+mod quantified;
 mod unary;
 mod variadic;
 mod window;
@@ -26,6 +27,7 @@ pub use self::{
     constant::{Constant, TextLiteral},
     function::{Function, FunctionKind, Volatility},
     info::{ExpressionInfo, ExpressionNullability, ExpressionType, TextFormat},
+    quantified::{QuantifiedExpression, QuantifiedOperand, Quantifier},
     unary::{UnaryExpression, UnaryOperator},
     variadic::{VariadicExpression, VariadicOperator},
     window::WindowDefinition,
@@ -119,17 +121,6 @@ pub enum ExpressionKind {
     /// Transpiles to `EXISTS (SELECT ...)`, which is true when the subquery delivers at least one
     /// row. Negate with [`Expression::not`] for `NOT(EXISTS (...))`.
     Exists(Box<SelectStatement>),
-    /// Subquery membership test.
-    ///
-    /// Transpiles to `<expression> = ANY(SELECT ...)`, which is true when the subquery delivers a
-    /// row equal to the left side. More than one expression transpiles to `ROW(<expression>, ...)
-    /// = ANY(SELECT ...)`, comparing column by column with the subquery's output.
-    ///
-    /// Distinct from [`BinaryOperator::In`], whose right operand is an array.
-    InSubquery {
-        expressions: NonEmptyVec<Expression>,
-        subquery: Box<SelectStatement>,
-    },
     /// Conditional expression.
     ///
     /// Transpiles to `CASE WHEN {cond1} THEN {result1} WHEN {cond2} THEN {result2} ... ELSE
@@ -143,6 +134,7 @@ pub enum ExpressionKind {
 
     Unary(UnaryExpression),
     Binary(BinaryExpression),
+    Quantified(QuantifiedExpression),
     Variadic(VariadicExpression),
     /// Wraps an expression in parentheses to enforce evaluation order.
     ///
@@ -221,13 +213,43 @@ impl Expression {
 
     /// Recomputes [`Self::info`] from [`Self::kind`] and its operands' info.
     ///
-    /// Re-resolves [`BinaryExpression::operator`] first for binary expressions. Leaves column
-    /// references and parameters unchanged because their info is supplied at construction.
+    /// Re-resolves [`BinaryExpression::operator`] and [`QuantifiedExpression::operator`] first.
+    /// Leaves column references and parameters unchanged because their info is supplied at
+    /// construction.
     pub fn recompute_info(&mut self) {
-        if let ExpressionKind::Binary(binary) = &mut self.kind {
-            binary.operator = binary
-                .op
-                .resolve(&binary.left.info.r#type, &binary.right.info.r#type);
+        match &mut self.kind {
+            ExpressionKind::Binary(binary) => {
+                binary.operator = binary
+                    .op
+                    .resolve(&binary.left.info.r#type, &binary.right.info.r#type);
+            }
+            ExpressionKind::Quantified(quantified) => {
+                quantified.operator = QuantifiedExpression::resolve(
+                    quantified.op,
+                    &quantified.left,
+                    &quantified.right,
+                );
+            }
+            ExpressionKind::ColumnReference(_)
+            | ExpressionKind::Parameter(_)
+            | ExpressionKind::Constant(_)
+            | ExpressionKind::Function(_)
+            | ExpressionKind::Window(..)
+            | ExpressionKind::Cast(..)
+            | ExpressionKind::Collate(..)
+            | ExpressionKind::FieldAccess { .. }
+            | ExpressionKind::ArrayElement { .. }
+            | ExpressionKind::ArraySlice { .. }
+            | ExpressionKind::Row(_)
+            | ExpressionKind::Select(_)
+            | ExpressionKind::Exists(_)
+            | ExpressionKind::CaseWhen { .. }
+            | ExpressionKind::Unary(_)
+            | ExpressionKind::Variadic(_)
+            | ExpressionKind::Grouped(_)
+            | ExpressionKind::StartsWith(..)
+            | ExpressionKind::EndsWith(..)
+            | ExpressionKind::ContainsSegment(..) => {}
         }
 
         if let Some(info) = derive::derive(&self.kind) {
@@ -431,22 +453,6 @@ impl Expression {
         Self::new(ExpressionKind::Exists(Box::new(statement)))
     }
 
-    /// Tests whether `statement` delivers a row equal to `expressions`.
-    ///
-    /// Transpiles to `<expression> = ANY(SELECT ...)`. Accepts a single [`Expression`] or a
-    /// ready-made [`NonEmptyVec`], whose expressions are compared column by column with the output
-    /// of `statement`.
-    #[must_use]
-    pub fn in_subquery(
-        expressions: impl Into<NonEmptyVec<Self>>,
-        statement: SelectStatement,
-    ) -> Self {
-        Self::new(ExpressionKind::InSubquery {
-            expressions: expressions.into(),
-            subquery: Box::new(statement),
-        })
-    }
-
     /// Tests whether this expression is `NULL`.
     ///
     /// Transpiles to `<self> IS NULL`. An [`ExpressionType::Row`] or
@@ -533,12 +539,21 @@ impl Expression {
         )))
     }
 
+    /// Tests whether this expression equals an element of an array or a row of a subquery.
+    ///
+    /// ```sql
+    /// <self> = ANY(<rhs>)
+    /// ```
+    ///
+    /// Pass the array as an [`Expression`] and the subquery as a [`SelectStatement`]. An
+    /// [`ExpressionKind::Row`] is compared field by field with the output columns of a subquery.
     #[must_use]
-    pub fn r#in(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression::new(
-            BinaryOperator::In,
+    pub fn r#in(self, rhs: impl Into<QuantifiedOperand>) -> Self {
+        Self::new(ExpressionKind::Quantified(QuantifiedExpression::new(
+            BinaryOperator::Equal,
+            Quantifier::Any,
             Box::new(self),
-            Box::new(rhs.into()),
+            rhs.into(),
         )))
     }
 
@@ -963,7 +978,7 @@ impl Expression {
 ///
 /// [`Self::visit`] and [`Self::visit_mut`] run in pre-order (visiting an expression before its
 /// children) and stop at [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
-/// [`ExpressionKind::InSubquery`] subquery boundaries. A caller with no answer for tables inside a
+/// [`QuantifiedOperand::Subquery`] subquery boundaries. A caller with no answer for tables inside a
 /// subquery matches on these variants and returns [`ControlFlow::Break`]. For traversal that
 /// crosses into subqueries and statement clauses, implement [`Visitor`] or [`VisitorMut`].
 impl Expression {
@@ -1164,28 +1179,6 @@ impl Transpile for Expression {
                 select.transpile(fmt)?;
                 fmt.write_char(')')
             }
-            ExpressionKind::InSubquery {
-                expressions,
-                subquery,
-            } => {
-                match &**expressions {
-                    [expression] => expression.transpile(fmt)?,
-                    expressions => {
-                        fmt.write_str("ROW(")?;
-                        for (index, expression) in expressions.iter().enumerate() {
-                            if index > 0 {
-                                fmt.write_str(", ")?;
-                            }
-                            expression.transpile(fmt)?;
-                        }
-                        fmt.write_char(')')?;
-                    }
-                }
-
-                fmt.write_str(" = ANY(")?;
-                subquery.transpile(fmt)?;
-                fmt.write_char(')')
-            }
             ExpressionKind::CaseWhen {
                 conditions,
                 else_result,
@@ -1206,6 +1199,7 @@ impl Transpile for Expression {
 
             ExpressionKind::Unary(unary) => unary.transpile(fmt),
             ExpressionKind::Binary(binary) => binary.transpile(fmt),
+            ExpressionKind::Quantified(quantified) => quantified.transpile(fmt),
             ExpressionKind::Variadic(variadic) => variadic.transpile(fmt),
             ExpressionKind::Grouped(inner) => {
                 fmt.write_char('(')?;
@@ -1776,13 +1770,51 @@ mod tests {
         };
 
         assert_eq!(
-            Expression::in_subquery(param!(1), select()).transpile_to_string(),
+            param!(1).r#in(select()).transpile_to_string(),
             "($1::text) = ANY(SELECT ($3::text))"
         );
         assert_eq!(
-            Expression::in_subquery(NonEmptyVec::from_array([param!(1), param!(2)]), select())
+            Expression::row([param!(1), param!(2)])
+                .r#in(select())
                 .transpile_to_string(),
             "ROW(($1::text), ($2::text)) = ANY(SELECT ($3::text))"
+        );
+    }
+
+    #[test]
+    fn transpile_quantified_all() {
+        let quantified = |op, right: QuantifiedOperand| {
+            Expression::new(ExpressionKind::Quantified(QuantifiedExpression::new(
+                op,
+                Quantifier::All,
+                Box::new(param!(1, PostgresType::Int4)),
+                right,
+            )))
+            .transpile_to_string()
+        };
+        let array = || param!(2, PostgresType::Array(Box::new(PostgresType::Int4)));
+        let select = || {
+            SelectStatement::from(
+                SimpleSelect::builder()
+                    .selects(vec![SelectExpression::new(array())])
+                    .build(),
+            )
+        };
+
+        assert_eq!(
+            quantified(BinaryOperator::Less, array().into()),
+            "($1::int4) < ALL(($2::int4[]))"
+        );
+        assert_eq!(
+            quantified(BinaryOperator::NotEqual, select().into()),
+            "($1::int4) != ALL(SELECT ($2::int4[]))"
+        );
+        assert_eq!(
+            quantified(
+                BinaryOperator::NotEqual,
+                Expression::select(select()).into()
+            ),
+            "($1::int4) != ALL((SELECT ($2::int4[]))::anyarray)"
         );
     }
 

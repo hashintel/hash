@@ -8,11 +8,11 @@ use super::{
 use crate::store::postgres::query::{
     Aliased, BinaryOperator, Collation, ColumnName, ColumnReference, CommonTableExpression,
     Constant, Expression, ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType,
-    Fold as _, FromItem, Function, Identifier, NonEmptyVec, OrderByClause, ParameterIndex,
-    PostgresType, SamplePercentage, SamplingMethod, SelectClause, SelectExpression,
-    SelectStatement, SetOperator, SimpleSelect, SortBy, SortDirection, Statement, Table,
-    TableSample, TextFormat, TextLiteral, Transpile as _, UnaryExpression, UnaryOperator,
-    VariadicExpression, VariadicOperator, WindowDefinition, WithClause,
+    Fold as _, FromItem, Function, Identifier, OrderByClause, ParameterIndex, PostgresType,
+    SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectStatement, SetOperator,
+    SimpleSelect, SortBy, SortDirection, Statement, Table, TableSample, TextFormat, TextLiteral,
+    Transpile as _, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
+    WindowDefinition, WithClause,
     table::{EntityEditionCache, EntityEditions, EntityIds, OntologyIds},
 };
 
@@ -235,7 +235,7 @@ fn evaluate(expression: &Expression, environment: &Environment) -> RuntimeValue 
         | ExpressionKind::Row(_)
         | ExpressionKind::Select(_)
         | ExpressionKind::Exists(_)
-        | ExpressionKind::InSubquery { .. }
+        | ExpressionKind::Quantified(_)
         | ExpressionKind::StartsWith(..)
         | ExpressionKind::EndsWith(..)
         | ExpressionKind::ContainsSegment(..) => {
@@ -818,6 +818,14 @@ fn error_free_implicit_conversions() {
     assert!(!is_total(
         &Expression::row([integer()]).equal(Expression::row([integer()]))
     ));
+    let rows = Expression {
+        info: ExpressionInfo::new(
+            ExpressionType::array(ExpressionType::Row(Box::new([ExpressionType::Int4]))),
+            ExpressionNullability::NonNull,
+        ),
+        ..operand(6)
+    };
+    assert!(!is_total(&Expression::row([integer()]).r#in(rows)));
 
     // the comparison stays behind its guard.
     assert_simplified_sql(
@@ -1878,8 +1886,12 @@ fn parenthesize_precedence_and_associativity() {
     let direct_types =
         Aliased::table(Table::EntityEditionCache).column(&EntityEditionCache::DirectTypes);
     assert_parenthesized_sql(
-        first.clone().r#in(direct_types.grouped()),
+        first.clone().r#in(direct_types.clone().grouped()),
         r#""c1" = ANY("entity_edition_cache"."direct_types")"#,
+    );
+    assert_parenthesized_sql(
+        second.clone().equal(first.clone().r#in(direct_types)),
+        r#""c2" = ("c1" = ANY("entity_edition_cache"."direct_types"))"#,
     );
     assert_parenthesized_sql(
         first.ends_with(second.equal(text("x"))),
@@ -1974,17 +1986,13 @@ fn in_subquery_forms() {
         "($1::int4) = ANY((SELECT ARRAY[1]::int4[])::anyarray)",
     );
 
-    let membership = Expression::in_subquery(
-        integer().equal(Constant::U32(1)).grouped(),
-        select(Expression::from(Constant::Boolean(true)).not().not()),
-    );
+    let membership = integer().equal(Constant::U32(1)).grouped().r#in(select(
+        Expression::from(Constant::Boolean(true)).not().not(),
+    ));
     assert!(!is_total(&membership) && !is_deterministic(&membership));
     assert_simplified_sql(membership, "(($1::int4) = 1) = ANY(SELECT TRUE)");
     assert_simplified_sql(
-        Expression::in_subquery(
-            NonEmptyVec::from_array([integer().grouped(), integer().grouped()]),
-            select(integer()),
-        ),
+        Expression::row([integer().grouped(), integer().grouped()]).r#in(select(integer())),
         "ROW(($1::int4), ($1::int4)) = ANY(SELECT ($1::int4))",
     );
 }

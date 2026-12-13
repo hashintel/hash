@@ -3496,6 +3496,42 @@ fn fetch_keys_then_hydrate_asterisk_falls_back() {
 }
 
 #[test]
+fn fetch_keys_then_hydrate_subquery_filter_falls_back() {
+    use type_system::knowledge::entity::{EntityId, id::EntityUuid};
+
+    let temporal_axes = QueryTemporalAxesUnresolved::all().resolve();
+    let mut compiler = SelectCompiler::<Entity>::new(Some(&temporal_axes), true);
+    compiler.add_distinct_selection_with_ordering(
+        &EntityQueryPath::Uuid,
+        Distinctness::Distinct,
+        Some((Ordering::Ascending, None)),
+    );
+
+    // An `Any` of entity identities compiles to a row membership over a subquery, whose tables the
+    // key query cannot see.
+    let entity_id = || EntityId {
+        web_id: WebId::new(Uuid::now_v7()),
+        entity_uuid: EntityUuid::new(Uuid::now_v7()),
+        draft_id: None,
+    };
+    let filter = Filter::Any(vec![
+        Filter::for_entity_by_entity_id(entity_id()),
+        Filter::for_entity_by_entity_id(entity_id()),
+    ]);
+    compiler.add_filter(&filter).expect("Failed to add filter");
+    compiler.set_limit(10);
+    compiler.set_statement_shape(StatementShape::FencedKeysFirst);
+    assert_eq!(
+        compiler.fetch_keys_then_hydrate_statement(None).map(|_| ()),
+        Err(ShapeFallback::OpaqueExpression)
+    );
+    let (opaque, _) = compiler.compile();
+    compiler.set_statement_shape(StatementShape::SinglePass);
+    let (single_pass, _) = compiler.compile();
+    assert_eq!(opaque, single_pass);
+}
+
+#[test]
 fn fetch_keys_then_hydrate_to_many_filter_falls_back() {
     let temporal_axes = QueryTemporalAxesUnresolved::all().resolve();
     let mut compiler = SelectCompiler::<Entity>::new(Some(&temporal_axes), true);

@@ -167,6 +167,25 @@ impl ExpressionType {
         }
     }
 
+    /// Innermost element type of this [`Self::Array`], or `None` for any other type.
+    ///
+    /// Postgres array types do not encode dimensionality (`int4[][]` is identical to `int4[]`).
+    #[inline]
+    #[must_use]
+    pub const fn element(&self) -> Option<&Self> {
+        let Self::Array(element) = self else {
+            return None;
+        };
+
+        let mut element: &Self = element;
+
+        while let Self::Array(inner) = element {
+            element = inner;
+        }
+
+        Some(element)
+    }
+
     /// Reports whether this type is a [`Self::Row`] or [`Self::Continuation`].
     #[inline]
     #[must_use]

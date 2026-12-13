@@ -164,7 +164,6 @@ fn source() -> String {
 /// ```sql
 /// "numeric" = "float8"
 /// "jsonb" -> NULL
-/// "int4" = ANY("int4[]")
 /// ```
 fn expression(name: OperatorName, left: Operand, right: Operand) -> String {
     // bare `NULL` has Postgres type `unknown`, resolving the same way as an uncast string literal
@@ -176,11 +175,7 @@ fn expression(name: OperatorName, left: Operand, right: Operand) -> String {
         )
     });
 
-    if name == OperatorName::In {
-        format!("{left} = ANY({right})")
-    } else {
-        format!("{left} {} {right}", name.as_str())
-    }
+    format!("{left} {} {right}", name.as_str())
 }
 
 /// Checks via `PREPARE` whether Postgres accepts `SELECT <expression> FROM <source>`.
@@ -198,10 +193,6 @@ async fn accepts(client: &Client, source: &str, expression: &str) -> bool {
         SqlState::UNDEFINED_FUNCTION,
         // operator is not unique
         SqlState::AMBIGUOUS_FUNCTION,
-        // op ANY/ALL (array) requires array on right side
-        SqlState::WRONG_OBJECT_TYPE,
-        // could not find array type for data type boolean[]
-        SqlState::UNDEFINED_OBJECT,
     ];
     assert!(
         error.code().is_some_and(|code| refusals.contains(code)),
@@ -341,7 +332,7 @@ impl<'tree> Value<'tree> {
     }
 }
 
-/// Catalog OIDs extracted from a resolved `OPEXPR` or `SCALARARRAYOPEXPR` node.
+/// Catalog OIDs extracted from a resolved `OPEXPR` node.
 struct Resolved {
     function: u32,
     result: u32,
@@ -401,7 +392,6 @@ async fn resolve(client: &Client, source: &str, expressions: &[String]) -> Vec<R
             let expression = entry.field("expr").field("arg");
             let result = match expression.tag() {
                 "OPEXPR" => expression.field("opresulttype").oid(),
-                "SCALARARRAYOPEXPR" => tokio_postgres::types::Type::BOOL.oid(),
                 tag => panic!("`{tag}` is not an operator"),
             };
             let [left, right] = expression.field("args").items() else {

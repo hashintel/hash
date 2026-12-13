@@ -5,9 +5,9 @@ use core::ops::ControlFlow;
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, CatalogType, ColumnReference, Constant, Expression,
     ExpressionKind, ExpressionNullability, ExpressionType, FromItem, Function, FunctionKind,
-    Parameter, PostgresType, ScalarType, SelectClause, SelectStatement, TableSample, TextLiteral,
-    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, Visitor, Volatility,
-    ast::expression::derive::result_type, visit,
+    Parameter, PostgresType, QuantifiedExpression, QuantifiedOperand, ScalarType, SelectClause,
+    SelectStatement, TableSample, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
+    VariadicOperator, Visitor, Volatility, ast::expression::derive::result_type, visit,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
@@ -148,11 +148,6 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-SCALAR-SUBQUERIES
             ExpressionKind::Select(_) => return ControlFlow::Break(()),
 
-            // `= ANY (subquery)` compares against every row, converting either side as a comparison
-            // does; treated conservatively.
-            // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME
-            ExpressionKind::InSubquery { .. } => return ControlFlow::Break(()),
-
             // `EXISTS` always returns `TRUE` or `FALSE`; the walk still checks the inner subquery.
             // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-EXISTS
             ExpressionKind::Exists(_) => {}
@@ -182,8 +177,12 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
                 }
             }
 
-            // handled by `visit_function`, `visit_unary_expression`, and `visit_binary_expression`.
-            ExpressionKind::Function(_) | ExpressionKind::Unary(_) | ExpressionKind::Binary(_) => {}
+            // handled by `visit_function`, `visit_unary_expression`, `visit_binary_expression`, and
+            // `visit_quantified_expression`.
+            ExpressionKind::Function(_)
+            | ExpressionKind::Unary(_)
+            | ExpressionKind::Binary(_)
+            | ExpressionKind::Quantified(_) => {}
 
             // `AND` and `OR` accept any combination of `TRUE`, `FALSE`, and `NULL`.
             // - https://www.postgresql.org/docs/current/functions-logical.html
@@ -305,19 +304,16 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
 
         match binary.op {
             // comparisons accept any two values of a comparable type, returning `NULL` if either is
-            // `NULL`. `= ANY` compares against each element (`FALSE` for empty arrays, `NULL` for a
-            // `NULL` array). operands of unknown type hide the conversion between them, and
-            // `record` comparison errors on fields of dissimilar types.
+            // `NULL`. operands of unknown type hide the conversion between them, and `record`
+            // comparison errors on fields of dissimilar types.
             // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-OP-TABLE
-            // - https://www.postgresql.org/docs/current/functions-comparisons.html#FUNCTIONS-COMPARISONS-ANY-SOME
             // - https://www.postgresql.org/docs/current/functions-comparisons.html#COMPOSITE-TYPE-COMPARISON
             BinaryOperator::Equal
             | BinaryOperator::NotEqual
             | BinaryOperator::Greater
             | BinaryOperator::GreaterOrEqual
             | BinaryOperator::Less
-            | BinaryOperator::LessOrEqual
-            | BinaryOperator::In => {
+            | BinaryOperator::LessOrEqual => {
                 if binary.operator.is_none() || is_row(&binary.left) || is_row(&binary.right) {
                     return ControlFlow::Break(());
                 }
@@ -380,6 +376,80 @@ impl<'ast> Visitor<'ast> for QueryTotalityVisitor {
         }
 
         visit::r#ref::walk_binary_expression(self, binary)
+    }
+
+    fn visit_quantified_expression(
+        &mut self,
+        quantified: &'ast QuantifiedExpression,
+    ) -> Self::Result {
+        let array = match &quantified.right {
+            QuantifiedOperand::Array(array) => array,
+
+            // a subquery is compared row by row, converting either side as a comparison does;
+            // treated conservatively.
+            // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME
+            QuantifiedOperand::Subquery(_) => return ControlFlow::Break(()),
+        };
+
+        // operands of unknown type hide the conversion between them.
+        let Some(operator) = quantified.operator else {
+            return ControlFlow::Break(());
+        };
+
+        // Postgres converts the left operand to the left argument type of the resolved operator
+        // and the array to an array of its right argument type.
+        // - https://www.postgresql.org/docs/current/typeconv-oper.html
+        let elements = CatalogType {
+            scalar: operator.right_argument.scalar,
+            array: true,
+        };
+        if !(is_infallible_argument(&quantified.left, operator.left_argument)
+            && is_infallible_argument(array, elements))
+        {
+            return ControlFlow::Break(());
+        }
+
+        match quantified.op {
+            // comparisons accept any two values of a comparable type. `ANY` and `ALL` compare
+            // against each element, returning `FALSE` or `TRUE` for an empty array and `NULL` for a
+            // `NULL` array. `record` comparison errors on fields of dissimilar types.
+            // - https://www.postgresql.org/docs/current/functions-comparisons.html#FUNCTIONS-COMPARISONS-ANY-SOME
+            // - https://www.postgresql.org/docs/current/functions-comparisons.html#COMPOSITE-TYPE-COMPARISON
+            BinaryOperator::Equal
+            | BinaryOperator::NotEqual
+            | BinaryOperator::Greater
+            | BinaryOperator::GreaterOrEqual
+            | BinaryOperator::Less
+            | BinaryOperator::LessOrEqual => {
+                if quantified.left.info.r#type.is_row()
+                    || array
+                        .info
+                        .r#type
+                        .element()
+                        .is_some_and(ExpressionType::is_row)
+                {
+                    return ControlFlow::Break(());
+                }
+            }
+
+            // every other operator is treated conservatively.
+            BinaryOperator::RegexMatch
+            | BinaryOperator::Add
+            | BinaryOperator::Subtract
+            | BinaryOperator::Multiply
+            | BinaryOperator::Divide
+            | BinaryOperator::Modulo
+            | BinaryOperator::BitwiseAnd
+            | BinaryOperator::BitwiseOr
+            | BinaryOperator::JsonAccess
+            | BinaryOperator::JsonAccessAsText
+            | BinaryOperator::Concatenate
+            | BinaryOperator::Contains
+            | BinaryOperator::Overlap
+            | BinaryOperator::HammingDistance => return ControlFlow::Break(()),
+        }
+
+        visit::r#ref::walk_quantified_expression(self, quantified)
     }
 
     #[expect(
@@ -658,7 +728,11 @@ impl<'ast> Visitor<'ast> for QueryDeterministicVisitor {
             // a subquery with `LIMIT` and no `ORDER BY` can return different rows across
             // evaluations; treated conservatively.
             // - https://www.postgresql.org/docs/current/queries-limit.html
-            ExpressionKind::Select(_) | ExpressionKind::InSubquery { .. } => {
+            ExpressionKind::Select(_)
+            | ExpressionKind::Quantified(QuantifiedExpression {
+                right: QuantifiedOperand::Subquery(_),
+                ..
+            }) => {
                 return ControlFlow::Break(());
             }
 
@@ -674,6 +748,10 @@ impl<'ast> Visitor<'ast> for QueryDeterministicVisitor {
             | ExpressionKind::Function(_)
             | ExpressionKind::Unary(_)
             | ExpressionKind::Binary(_)
+            | ExpressionKind::Quantified(QuantifiedExpression {
+                right: QuantifiedOperand::Array(_),
+                ..
+            })
             | ExpressionKind::Variadic(_)
             | ExpressionKind::CaseWhen { .. }
             | ExpressionKind::Grouped(_)
