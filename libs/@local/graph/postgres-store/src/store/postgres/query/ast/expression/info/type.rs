@@ -88,7 +88,7 @@ impl TextFormat {
 pub enum ExpressionType {
     /// Type could not be determined statically from the expression or its operands.
     ///
-    /// Represents a value of a non-composite type.
+    /// Implementations may assume that the value is a non-composite type.
     Unknown,
     /// Uncast `NULL` literal.
     ///

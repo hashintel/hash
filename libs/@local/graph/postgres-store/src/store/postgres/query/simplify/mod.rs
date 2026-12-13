@@ -723,10 +723,8 @@ impl Simplifier {
             | ExpressionKind::ContainsSegment(..)) => Expression { kind, info },
         }
     }
-}
 
-impl Simplifier {
-    // `ORDER BY` and `DISTINCT ON` look a bare column name up among the output columns first, and
+    // `ORDER BY` and `DISTINCT ON` look up a bare column name among the output columns first, and
     // read every other key over the input columns. a key that collapses to a bare name would bind
     // to an output column of that name.
     // - https://www.postgresql.org/docs/current/sql-select.html#SQL-ORDERBY

@@ -9,11 +9,12 @@ use crate::store::postgres::query::Transpile;
 pub struct BitWidth(NonZero<u32>);
 
 impl BitWidth {
-    // `MaxAttrSize * BITS_PER_BYTE`, the largest length `bit` accepts as its type modifier.
-    // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/varbit.c
+    /// Maximum `bit(n)` width accepted by Postgres (`MaxAttrSize * BITS_PER_BYTE`).
+    ///
+    /// - <https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/varbit.c>
     pub const MAX: Self = Self(NonZero::new(83_886_080).expect("should be non-zero"));
 
-    /// Yields `None` for a width of zero or above [`Self::MAX`].
+    /// Constructs a [`BitWidth`] from `width`, or `None` if it is zero or above [`Self::MAX`].
     #[must_use]
     pub const fn new(width: u32) -> Option<Self> {
         match NonZero::new(width) {
@@ -22,6 +23,7 @@ impl BitWidth {
         }
     }
 
+    /// Non-zero bit count.
     #[must_use]
     pub const fn get(self) -> NonZero<u32> {
         self.0
