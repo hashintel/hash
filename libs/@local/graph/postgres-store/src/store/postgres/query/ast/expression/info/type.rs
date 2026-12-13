@@ -1,10 +1,11 @@
 use core::num::NonZero;
 
-use super::Operand;
+use super::{Operand, output_column};
 use crate::store::postgres::query::{
-    BinaryExpression, CatalogType, Collation, Constant, Expression, Operator, OperatorName,
-    PostgresType, QuantifiedExpression, QuantifiedOperand, QuantifiedOperator, ScalarType,
-    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
+    BinaryExpression, CatalogType, Collation, Constant, Expression, ExpressionKind, Function,
+    Operator, OperatorName, Parameter, PostgresType, QuantifiedExpression, QuantifiedOperator,
+    ScalarType, SelectStatement, UnaryExpression, UnaryOperator, VariadicExpression,
+    VariadicOperator,
 };
 
 // branch free version lowers to vectorized SIMD comparisons here
@@ -152,25 +153,22 @@ impl ExpressionType {
 
     pub(crate) fn of_constant(constant: &Constant) -> Self {
         match constant {
-            Constant::Null => {
-                return ExpressionType::Untyped;
-            }
-            Constant::Boolean(_) => ExpressionType::Bool,
+            Constant::Null => Self::Untyped,
+            Constant::Boolean(_) => Self::Bool,
             &Constant::U32(value) => Self::of_integer(i128::from(value)),
             &Constant::U128(value) => i128::try_from(value).map_or(Self::Numeric, Self::of_integer),
             &Constant::I128(value) => Self::of_integer(value),
-            &Constant::Text(value) => ExpressionType::Text {
+            &Constant::Text(value) => Self::Text {
                 format: TextFormat::classify(value.as_str()),
                 collation: None,
             },
-            Constant::JsonNull => ExpressionType::JsonB,
+            Constant::JsonNull => Self::JsonB,
         }
     }
 
     pub(crate) fn of_unary(UnaryExpression { op, expr }: &UnaryExpression) -> Self {
         match op {
-            UnaryOperator::IsNull | UnaryOperator::IsNotFalse => Self::Bool,
-            UnaryOperator::Not => Self::Bool,
+            UnaryOperator::IsNull | UnaryOperator::IsNotFalse | UnaryOperator::Not => Self::Bool,
             UnaryOperator::Negate | UnaryOperator::BitwiseNot => expr.info.r#type.clone(),
         }
     }
@@ -183,6 +181,8 @@ impl ExpressionType {
             operator,
         }: &BinaryExpression,
     ) -> Self {
+        // if the operator could not be resolved, fall back to its common result type when every
+        // overload returns the same type.
         operator
             .map(|operator| operator.result)
             .or_else(|| Operator::common_result(op.name()))
@@ -199,8 +199,18 @@ impl ExpressionType {
             operator: _,
         }: &QuantifiedExpression,
     ) -> Self {
+        // this match statement may seem silly, but makes sure that we create a compilation error if
+        // the enum changes
         match op {
-            _ => Self::Bool,
+            QuantifiedOperator::Equal
+            | QuantifiedOperator::NotEqual
+            | QuantifiedOperator::Greater
+            | QuantifiedOperator::GreaterOrEqual
+            | QuantifiedOperator::Less
+            | QuantifiedOperator::LessOrEqual
+            | QuantifiedOperator::RegexMatch
+            | QuantifiedOperator::Contains
+            | QuantifiedOperator::Overlap => Self::Bool,
         }
     }
 
@@ -210,46 +220,295 @@ impl ExpressionType {
         match op {
             VariadicOperator::And | VariadicOperator::Or => {
                 match &**exprs {
-                    // without operands `AND` transpiles to `TRUE` and `OR` to `FALSE`.
-                    [] => Self::Bool,
+                    // a single operand transpiles to `(<operand>)` with no operator and keeps its
+                    // own type.
                     [operand] => operand.info.r#type.clone(),
-                    _ => Self::Bool,
+                    // without operands `AND` transpiles to `TRUE` and `OR` to `FALSE`.
+                    [] | [_, _, ..] => Self::Bool,
                 }
             }
         }
+    }
+
+    /// Resolves the common type across `CASE` branches or `COALESCE` arguments.
+    ///
+    /// Arguments for which [`Expression::is_sql_unknown`] holds adopt the type of the remaining
+    /// branches, or default to `text` when every branch is unknown. Remaining branches combine via
+    /// [`Self::join`].
+    pub(crate) fn of_branches<'expression>(
+        branches: impl IntoIterator<Item = &'expression Expression>,
+    ) -> Self {
+        let mut branches = branches.into_iter().peekable();
+
+        if branches.peek().is_none() {
+            return Self::Unknown;
+        }
+
+        branches
+            .filter(|branch| !branch.is_sql_unknown())
+            .map(|branch| branch.info.r#type.clone())
+            .reduce(|left, right| left.join(&right))
+            .unwrap_or(Self::TEXT)
     }
 
     pub(crate) fn of_case(
         conditions: &[(Expression, Expression)],
         else_result: Option<&Expression>,
     ) -> Self {
-        let results = conditions
-            .iter()
-            .map(|(_, result)| result)
-            .chain(else_result);
+        Self::of_branches(
+            conditions
+                .iter()
+                .map(|(_, result)| result)
+                .chain(else_result),
+        )
+    }
 
-        let mut results = results.into_iter().peekable();
+    pub(crate) fn of_cast(inner: &Expression, target: &PostgresType) -> Self {
+        let r#type = match (Self::from(target), &inner.info.r#type) {
+            (Self::Text { .. }, &Self::Uuid) => Self::Text {
+                format: Some(TextFormat::Uuid),
+                collation: None,
+            },
+            (Self::Text { .. }, &Self::Text { format, .. }) => Self::Text {
+                format,
+                collation: None,
+            },
+            (r#type, _) => r#type,
+        };
 
-        if results.peek().is_none() {
-            return Self::Unknown;
+        r#type.apply_collation([&inner.info.r#type])
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Pattern match for all Function variants"
+    )]
+    pub(crate) fn of_function(function: &Function) -> Self {
+        match function {
+            Function::Coalesce(primary, fallback) => Self::of_branches([&**primary, &**fallback]),
+
+            Function::JsonBuildArray(_)
+            | Function::JsonBuildObject(_)
+            | Function::ToJson(_)
+            | Function::JsonAgg(_)
+            | Function::JsonExtractPath(_)
+            | Function::JsonSet { .. }
+            | Function::JsonPathQueryFirst(..)
+            | Function::JsonPathQueryArray(..)
+            | Function::JsonObjectAgg { .. } => Self::JsonB,
+            Function::ArrayLiteral {
+                elements,
+                element_type,
+            } => Self::array(Self::from(element_type))
+                .apply_collation(elements.iter().map(|element| &element.info.r#type)),
+            Function::Count(_) | Function::RowNumber | Function::ExtractEpochMs(_) => Self::Int8,
+            Function::Now => Self::TimestampTz,
+            Function::JsonTypeof(argument)
+            | Function::Md5(argument)
+            | Function::Btrim(argument) => Self::TEXT.apply_collation([&argument.info.r#type]),
+            Function::PgInputIsValid(..)
+            | Function::LowerInc(_)
+            | Function::UpperInc(_)
+            | Function::LowerInf(_)
+            | Function::UpperInf(_)
+            | Function::JsonContains(..) => Self::Bool,
+            Function::CharLength(_) => Self::Int4,
+            // both functions take `float8` and `numeric`, and Postgres converts every other
+            // argument to one of the two.
+            Function::Floor(argument) | Function::Trunc(argument) => {
+                if matches!(argument.info.r#type, Self::Float8 | Self::Numeric) {
+                    argument.info.r#type.clone()
+                } else {
+                    Self::Unknown
+                }
+            }
+            Function::StringToArray(string, delimiter) => Self::array(Self::TEXT)
+                .apply_collation([&string.info.r#type, &delimiter.info.r#type]),
+            Function::Min(argument) | Function::Max(argument) => argument.info.r#type.clone(),
+            Function::JsonExtract(target, _) => {
+                // `->` returns `json` rather than `jsonb` for a `json` target (which we currently
+                // don't support)
+                match target.info.r#type {
+                    Self::JsonB => Self::JsonB,
+                    Self::Unknown
+                    | Self::Untyped
+                    | Self::Array(_)
+                    | Self::Bool
+                    | Self::Int4
+                    | Self::Int8
+                    | Self::Float8
+                    | Self::Numeric
+                    | Self::Text { .. }
+                    | Self::Uuid
+                    | Self::TimestampTz
+                    | Self::TstzRange
+                    | Self::JsonPath
+                    | Self::Vector { .. }
+                    | Self::Bit { .. }
+                    | Self::EntityEdgeKind
+                    | Self::EdgeDirection
+                    | Self::PrincipalType
+                    | Self::PolicyEffect
+                    | Self::Continuation
+                    | Self::Row(_) => Self::Unknown,
+                }
+            }
+            Function::JsonExtractText(_) | Function::JsonExtractAsText(..) => Self::TEXT,
+            Function::ConcatWs {
+                separator,
+                expressions,
+            } => Self::TEXT.apply_collation(
+                core::iter::once(&**separator)
+                    .chain(expressions)
+                    .map(|expression| &expression.info.r#type),
+            ),
+            Function::RegexpReplace {
+                string,
+                pattern,
+                replacement,
+            } => Self::TEXT.apply_collation([
+                &string.info.r#type,
+                &pattern.info.r#type,
+                &replacement.info.r#type,
+            ]),
+            // `substring` returns the input's type for `bit` and `bytea`, not `text`.
+            Function::Substring { string, start } => {
+                if matches!(string.info.r#type, Self::Text { .. }) {
+                    Self::TEXT.apply_collation([&string.info.r#type, &start.info.r#type])
+                } else {
+                    Self::Unknown
+                }
+            }
+            Function::Lower(range) | Function::Upper(range) => {
+                // a match may seem silly here, but makes sure that if a new type is added we
+                // revisit this
+                match range.info.r#type {
+                    Self::TstzRange => Self::TimestampTz,
+                    Self::Unknown
+                    | Self::Untyped
+                    | Self::Array(_)
+                    | Self::Bool
+                    | Self::Int4
+                    | Self::Int8
+                    | Self::Float8
+                    | Self::Numeric
+                    | Self::Text { .. }
+                    | Self::Uuid
+                    | Self::TimestampTz
+                    | Self::JsonB
+                    | Self::JsonPath
+                    | Self::Vector { .. }
+                    | Self::Bit { .. }
+                    | Self::EntityEdgeKind
+                    | Self::EdgeDirection
+                    | Self::PrincipalType
+                    | Self::PolicyEffect
+                    | Self::Continuation
+                    | Self::Row(_) => Self::Unknown,
+                }
+            }
+            Function::JsonScalar(_)
+            | Function::BinaryQuantize(_)
+            | Function::Unnest(_)
+            | Function::ArrayPositions(..)
+            | Function::ArrayAgg { .. }
+            | Function::JsonArrayElements(_)
+            | Function::JsonArrayElementsText(_)
+            | Function::Ln(_)
+            | Function::JsonEach(_)
+            | Function::L2Normalize(_)
+            | Function::Subvector { .. } => Self::Unknown,
         }
+    }
 
-        results
-            .filter(|result| !result.is_sql_unknown())
-            .map(|result| result.info.r#type.clone())
-            .reduce(|left, right| left.join(&right))
-            .unwrap_or(Self::TEXT)
+    /// Type of the single output column of `statement`.
+    ///
+    /// Yields [`Self::Unknown`] for a set operation, a `*` projection, or any other number of
+    /// output columns.
+    pub(crate) fn of_output_column(statement: &SelectStatement) -> Self {
+        match output_column(statement).map(|column| &column.info.r#type) {
+            // Postgres resolves an untyped output column to `text`.
+            // - https://www.postgresql.org/docs/current/typeconv-select.html
+            Some(Self::Untyped) => Self::TEXT,
+            Some(r#type) => r#type.clone(),
+            None => Self::Unknown,
+        }
+    }
+
+    /// Type of an expression of `kind`, read from the types of its operands.
+    ///
+    /// A column reference holds no type and yields [`Self::Unknown`].
+    pub(crate) fn of(kind: &ExpressionKind) -> Self {
+        match kind {
+            ExpressionKind::ColumnReference(_) => Self::Unknown,
+            ExpressionKind::Parameter(Parameter { index: _, r#type }) => Self::from(r#type),
+            ExpressionKind::Constant(constant) => Self::of_constant(constant),
+            ExpressionKind::Function(function) => Self::of_function(function),
+            ExpressionKind::Unary(unary) => Self::of_unary(unary),
+            ExpressionKind::Binary(binary) => Self::of_binary(binary),
+            ExpressionKind::Quantified(quantified) => Self::of_quantified(quantified),
+            ExpressionKind::Variadic(variadic) => Self::of_variadic(variadic),
+            ExpressionKind::CaseWhen {
+                conditions,
+                else_result,
+            } => Self::of_case(conditions, else_result.as_deref()),
+            ExpressionKind::Grouped(inner) | ExpressionKind::Window(inner, _) => {
+                inner.info.r#type.clone()
+            }
+            &ExpressionKind::Collate(ref inner, collation) => {
+                inner.info.r#type.clone().with_collation(collation)
+            }
+            ExpressionKind::Cast(inner, target) => Self::of_cast(inner, target),
+            ExpressionKind::ArrayElement { expr, index: _ } => expr
+                .info
+                .r#type
+                .element()
+                .map_or(Self::Unknown, Self::clone),
+            ExpressionKind::ArraySlice {
+                expr,
+                lower: _,
+                upper: _,
+            } => {
+                if matches!(expr.info.r#type, Self::Array(_)) {
+                    expr.info.r#type.clone()
+                } else {
+                    Self::Unknown
+                }
+            }
+            ExpressionKind::Row(fields) => Self::Row(
+                fields
+                    .iter()
+                    .map(|field| field.info.r#type.clone())
+                    .collect(),
+            ),
+            ExpressionKind::Exists(_)
+            | ExpressionKind::StartsWith(..)
+            | ExpressionKind::EndsWith(..)
+            | ExpressionKind::ContainsSegment(..) => Self::Bool,
+            ExpressionKind::FieldAccess { expr, field } => {
+                // `continuation` is `(filter bool, block int4, locals int4[], values jsonb[])`.
+                match (&expr.info.r#type, field.as_str()) {
+                    (Self::Continuation, "filter") => Self::Bool,
+                    (Self::Continuation, "block") => Self::Int4,
+                    (Self::Continuation, "locals") => Self::array(Self::Int4),
+                    (Self::Continuation, "values") => Self::array(Self::JsonB),
+                    _ => Self::Unknown,
+                }
+            }
+            ExpressionKind::Select(statement) => Self::of_output_column(statement),
+        }
     }
 
     // a collation stated on an argument carries over to a collatable result.
     // - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
     pub(crate) fn apply_collation(self, arguments: impl IntoIterator<Item: AsRef<Self>>) -> Self {
-        if let Some(r#type) = arguments.into_iter().next()
-            && let Some(collation) = r#type.as_ref().collation()
-        {
-            self.with_collation(collation)
-        } else {
-            self
+        let collation = arguments
+            .into_iter()
+            .find_map(|argument| argument.as_ref().collation());
+
+        match collation {
+            Some(collation) => self.with_collation(collation),
+            None => self,
         }
     }
 

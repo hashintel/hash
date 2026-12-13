@@ -1,5 +1,6 @@
-use super::super::{Expression, ExpressionType, derive::result_type};
-use crate::store::postgres::query::{CatalogType, PostgresType, ScalarType};
+use crate::store::postgres::query::{
+    CatalogType, Expression, ExpressionType, PostgresType, ScalarType,
+};
 
 /// Reports whether casting any `source` value to `target` cannot raise an error.
 pub(super) fn is_infallible_conversion(source: &ExpressionType, target: &PostgresType) -> bool {
@@ -87,7 +88,7 @@ pub(super) fn is_infallible_argument(operand: &Expression, argument: CatalogType
 
 /// Reports whether converting every branch to their common type cannot raise an error.
 ///
-/// `CASE` and `COALESCE` convert each result to the type [`result_type`] resolves.
+/// `CASE` and `COALESCE` convert each result to the type [`ExpressionType::of_branches`] resolves.
 pub(super) fn is_infallible_union<'branch>(
     branches: impl IntoIterator<Item = &'branch Expression, IntoIter: Clone>,
 ) -> bool {
@@ -100,7 +101,7 @@ pub(super) fn is_infallible_union<'branch>(
         return true;
     }
 
-    let common = result_type(typed.clone());
+    let common = ExpressionType::of_branches(typed.clone());
 
     // branches of unknown type hide the conversion between them.
     if common == ExpressionType::Unknown {

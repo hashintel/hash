@@ -1,7 +1,10 @@
 use super::{
     Simplifier, analysis::are_complementary, common_type::CommonType, connective::Connective,
 };
-use crate::store::postgres::query::{Constant, Expression, ExpressionKind, ExpressionNullability};
+use crate::store::postgres::query::{
+    Constant, Expression, ExpressionFallibility, ExpressionKind, ExpressionNullability,
+    ExpressionVolatility,
+};
 
 /// Working representation of a `CASE` expression during simplification.
 ///
@@ -214,7 +217,7 @@ impl Case {
             let is_always_taken = condition.as_constant() == Some(&Constant::Boolean(true))
                 || seen.iter().any(|earlier| {
                     earlier.info.nullability == ExpressionNullability::NonNull
-                        && !earlier.info.effects.volatile
+                        && earlier.info.volatility != ExpressionVolatility::Volatile
                         && are_complementary(earlier, &condition)
                 });
 
@@ -224,7 +227,10 @@ impl Case {
             }
 
             // CASE WHEN c THEN x WHEN c THEN y ... => CASE WHEN c THEN x ...
-            if !condition.info.effects.volatile && seen.contains(&condition) && is_droppable {
+            if condition.info.volatility != ExpressionVolatility::Volatile
+                && seen.contains(&condition)
+                && is_droppable
+            {
                 continue;
             }
 
@@ -234,8 +240,8 @@ impl Case {
             // `b` now runs on rows where it was skipped before and must be error-free.
             if let Some((previous_condition, previous_result)) = self.arms.last_mut()
                 && *previous_result == result
-                && !result.info.effects.volatile
-                && !condition.info.effects.fallible
+                && result.info.volatility != ExpressionVolatility::Volatile
+                && condition.info.fallible == ExpressionFallibility::Infallible
             {
                 let either = Connective::Or.reduce([previous_condition.clone(), condition]);
 
@@ -301,7 +307,7 @@ impl Case {
                 .chain(earlier.iter().map(|(_, result)| result));
 
             if !is_else_result
-                || !condition.info.effects.is_removable()
+                || !condition.info.is_removable()
                 || !Self::resolves_without(result_type, earlier, result)
             {
                 break;
@@ -391,7 +397,7 @@ impl Case {
             (second_condition, second_result),
         ] = self.arms.as_slice()
             && self.else_result.is_none()
-            && !first_condition.info.effects.volatile
+            && first_condition.info.volatility != ExpressionVolatility::Volatile
             && are_complementary(first_condition, second_condition)
             && let (Some(&Constant::Boolean(first_value)), Some(&Constant::Boolean(second_value))) =
                 (first_result.as_constant(), second_result.as_constant())
@@ -454,7 +460,7 @@ impl Case {
                 else_result: None,
             } = &outer_result.kind
             && let [(inner_condition, inner_result)] = inner_arms.as_slice()
-            && !inner_condition.info.effects.fallible
+            && inner_condition.info.fallible == ExpressionFallibility::Infallible
         {
             let condition =
                 Connective::And.reduce([outer_condition.clone(), inner_condition.clone()]);

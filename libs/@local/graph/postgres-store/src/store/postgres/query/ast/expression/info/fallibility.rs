@@ -1,31 +1,126 @@
-use super::{
-    super::{
-        BinaryExpression, BinaryOperator, Expression, ExpressionKind, ExpressionType, Function,
-        QuantifiedExpression, QuantifiedOperand, QuantifiedOperator, UnaryExpression,
-        UnaryOperator, VariadicExpression, VariadicOperator,
-    },
-    conversion::{has_dimensions, is_infallible_argument, is_infallible_cast, is_infallible_union},
-};
-use crate::store::postgres::query::{CatalogType, Parameter, PostgresType};
+use core::ops::ControlFlow;
 
-/// Reports whether evaluating the node of `expression` itself can raise an error.
+use super::conversion::{
+    has_dimensions, is_infallible_argument, is_infallible_cast, is_infallible_union,
+};
+use crate::store::postgres::query::{
+    BinaryExpression, BinaryOperator, CatalogType, Expression, ExpressionKind, ExpressionType,
+    Function, Parameter, PostgresType, QuantifiedExpression, QuantifiedOperand, QuantifiedOperator,
+    SelectClause, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, Visitor,
+    ast::visit,
+};
+
+/// Whether evaluating an [`Expression`] can raise an error.
 ///
-/// Leaves functions and operators to the `visit_*` method of [`EffectsVisitor`] that visits them.
+/// Covers the expression and everything inside it, and is conservative:
+/// [`Self::Infallible`] holds only when the syntax and the operand types rule an error out.
 ///
-/// [`EffectsVisitor`]: super::EffectsVisitor
+/// Assumes a well-formed statement. Plan-time errors such as a missing operator for the operand
+/// types do not count.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum ExpressionFallibility {
+    /// Evaluation never raises an error.
+    Infallible,
+    /// Evaluation can raise an error.
+    Fallible,
+}
+
+impl ExpressionFallibility {
+    /// Fallibility of an expression of `kind`, joined with the fallibility of its operands.
+    pub(crate) fn of(kind: &ExpressionKind) -> Self {
+        if is_fallible(kind) {
+            return Self::Fallible;
+        }
+
+        match visit::r#ref::walk_expression_kind(&mut FallibilityVisitor, kind) {
+            ControlFlow::Continue(()) => Self::Infallible,
+            ControlFlow::Break(()) => Self::Fallible,
+        }
+    }
+}
+
+/// Visitor that breaks on the first node or operand that can raise an error.
+///
+/// Stops at every operand instead of walking into it. It does walk the statement of a subquery,
+/// whose clauses carry no fallibility of their own, down to the expressions inside.
+struct FallibilityVisitor;
+
+impl FallibilityVisitor {
+    const fn check(is_fallible: bool) -> ControlFlow<()> {
+        if is_fallible {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    }
+}
+
+impl<'ast> Visitor<'ast> for FallibilityVisitor {
+    type Result = ControlFlow<()>;
+
+    fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
+        // we do not descend further here, on purpose, otherwise we would defeat the point of us
+        // tracking the fallibility of an expression.
+        match expression.info.fallible {
+            ExpressionFallibility::Infallible => ControlFlow::Continue(()),
+            ExpressionFallibility::Fallible => ControlFlow::Break(()),
+        }
+    }
+
+    fn visit_select_clause(&mut self, select_clause: &'ast SelectClause) -> Self::Result {
+        // a set operation converts the columns of both sides to a common type; treated
+        // conservatively.
+        // - https://www.postgresql.org/docs/current/typeconv-union-case.html
+        Self::check(matches!(select_clause, SelectClause::SetOperation { .. }))?;
+
+        visit::r#ref::walk_select_clause(self, select_clause)
+    }
+
+    fn visit_unary_expression(&mut self, unary: &'ast UnaryExpression) -> Self::Result {
+        Self::check(is_fallible_unary(unary))?;
+
+        visit::r#ref::walk_unary_expression(self, unary)
+    }
+
+    fn visit_binary_expression(&mut self, binary: &'ast BinaryExpression) -> Self::Result {
+        Self::check(is_fallible_binary(binary))?;
+
+        visit::r#ref::walk_binary_expression(self, binary)
+    }
+
+    fn visit_quantified_expression(
+        &mut self,
+        quantified: &'ast QuantifiedExpression,
+    ) -> Self::Result {
+        Self::check(is_fallible_quantified(quantified))?;
+
+        visit::r#ref::walk_quantified_expression(self, quantified)
+    }
+
+    fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
+        Self::check(is_fallible_function(function))?;
+
+        visit::r#ref::walk_function(self, function)
+    }
+}
+
+/// Reports whether evaluating the node of `kind` itself can raise an error.
+///
+/// Leaves functions and operators to the `visit_*` method of [`FallibilityVisitor`] that visits
+/// them.
 #[expect(
     clippy::match_same_arms,
     reason = "every arm states the grounds of its own answer"
 )]
-pub(super) fn is_fallible(expression: &Expression) -> bool {
-    match &expression.kind {
+fn is_fallible(kind: &ExpressionKind) -> bool {
+    match kind {
         // scalar subqueries error when returning more than one row; stop conservatively without
         // inspecting the query.
         // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-SCALAR-SUBQUERIES
         ExpressionKind::Select(_) => true,
 
-        // `EXISTS` always returns `TRUE` or `FALSE`; `EffectsVisitor` descends into the subquery to
-        // check its fallibility.
+        // `EXISTS` always returns `TRUE` or `FALSE`; `FallibilityVisitor` descends into the
+        // subquery to check its fallibility.
         // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-EXISTS
         ExpressionKind::Exists(_) => false,
 
@@ -112,7 +207,7 @@ pub(super) fn is_fallible(expression: &Expression) -> bool {
     clippy::match_same_arms,
     reason = "every arm states the grounds of its own answer"
 )]
-pub(super) const fn is_fallible_unary(unary: &UnaryExpression) -> bool {
+const fn is_fallible_unary(unary: &UnaryExpression) -> bool {
     match unary.op {
         // `-x` overflows on `i32::MIN` and `i64::MIN`.
         // - https://www.postgresql.org/docs/current/datatype-numeric.html#DATATYPE-INT
@@ -138,7 +233,7 @@ pub(super) const fn is_fallible_unary(unary: &UnaryExpression) -> bool {
     clippy::match_same_arms,
     reason = "every arm states the grounds of its own answer"
 )]
-pub(super) fn is_fallible_binary(binary: &BinaryExpression) -> bool {
+fn is_fallible_binary(binary: &BinaryExpression) -> bool {
     let is_integer = |operand: &Expression| operand.info.r#type.is_integer();
     let is_row = |operand: &Expression| operand.info.r#type.is_row();
 
@@ -222,7 +317,7 @@ pub(super) fn is_fallible_binary(binary: &BinaryExpression) -> bool {
     clippy::match_same_arms,
     reason = "every arm states the grounds of its own answer"
 )]
-pub(super) fn is_fallible_quantified(quantified: &QuantifiedExpression) -> bool {
+fn is_fallible_quantified(quantified: &QuantifiedExpression) -> bool {
     let array = match &quantified.right {
         QuantifiedOperand::Array(array) => array,
 
@@ -283,7 +378,7 @@ pub(super) fn is_fallible_quantified(quantified: &QuantifiedExpression) -> bool 
     clippy::match_same_arms,
     reason = "every arm states the grounds of its own answer"
 )]
-pub(super) fn is_fallible_function(function: &Function) -> bool {
+fn is_fallible_function(function: &Function) -> bool {
     match function {
         // `#>>`, `->>`, `->`, and `jsonb_extract_path` return `NULL` on missing keys, elements,
         // or paths.

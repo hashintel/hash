@@ -2,22 +2,9 @@ use core::fmt::{self, Write as _};
 
 use hash_graph_store::filter::PathToken;
 
-use crate::store::postgres::query::{Expression, OrderByClause, PostgresType, Transpile};
-
-/// Postgres function volatility category.
-///
-/// Classifies whether a function's result can vary across calls with identical arguments.
-///
-/// See <https://www.postgresql.org/docs/current/xfunc-volatility.html>.
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub enum Volatility {
-    /// Always returns the same result for the same arguments.
-    Immutable,
-    /// Returns the same result for the same arguments within a single statement.
-    Stable,
-    /// May return a different result on every call, even within one statement.
-    Volatile,
-}
+use crate::store::postgres::query::{
+    Expression, ExpressionVolatility, OrderByClause, PostgresType, Transpile,
+};
 
 /// Postgres function kind classifying input scope and output cardinality.
 ///
@@ -280,7 +267,7 @@ impl Function {
         }
     }
 
-    /// Postgres [`Volatility`] category for this call.
+    /// Postgres [`ExpressionVolatility`] category for this call.
     ///
     /// Matches `pg_proc.provolatile` for built-in functions.
     #[must_use]
@@ -288,7 +275,7 @@ impl Function {
         clippy::match_same_arms,
         reason = "the arms with a comment state the grounds of their own answer"
     )]
-    pub const fn volatility(&self) -> Volatility {
+    pub const fn volatility(&self) -> ExpressionVolatility {
         match self {
             Self::Min(_)
             | Self::Max(_)
@@ -327,10 +314,10 @@ impl Function {
             | Self::RegexpReplace { .. }
             | Self::JsonEach(_)
             | Self::L2Normalize(_)
-            | Self::Subvector { .. } => Volatility::Immutable,
+            | Self::Subvector { .. } => ExpressionVolatility::Immutable,
 
             // `ARRAY[...]` and `COALESCE` are SQL syntax rather than function calls.
-            Self::ArrayLiteral { .. } | Self::Coalesce(..) => Volatility::Immutable,
+            Self::ArrayLiteral { .. } | Self::Coalesce(..) => ExpressionVolatility::Immutable,
 
             Self::JsonAgg(_)
             | Self::JsonBuildArray(_)
@@ -338,14 +325,14 @@ impl Function {
             | Self::ToJson(_)
             | Self::PgInputIsValid(..)
             | Self::ConcatWs { .. }
-            | Self::Now => Volatility::Stable,
+            | Self::Now => ExpressionVolatility::Stable,
 
             // `extract` is `STABLE` for a `timestamptz`.
-            Self::ExtractEpochMs(_) => Volatility::Stable,
+            Self::ExtractEpochMs(_) => ExpressionVolatility::Stable,
 
             // `json_scalar` is syntax without a `pg_proc` entry. Postgres accepts it as an index
             // condition, which rules out `VOLATILE`.
-            Self::JsonScalar(_) => Volatility::Stable,
+            Self::JsonScalar(_) => ExpressionVolatility::Stable,
         }
     }
 }

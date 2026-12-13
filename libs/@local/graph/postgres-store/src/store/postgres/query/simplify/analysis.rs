@@ -11,7 +11,7 @@ const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not 
 pub(super) fn is_removable_null(expression: &Expression) -> bool {
     expression.is_null_constant()
         || (expression.info.nullability == ExpressionNullability::Null
-            && expression.info.effects.is_removable())
+            && expression.info.is_removable())
 }
 
 /// Reports whether one operand is `NOT` applied to the other.

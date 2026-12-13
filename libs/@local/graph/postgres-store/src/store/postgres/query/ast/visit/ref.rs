@@ -627,7 +627,17 @@ pub fn walk_expression<'ast, V>(visitor: &mut V, expression: &'ast Expression) -
 where
     V: Visitor<'ast> + ?Sized,
 {
-    match &expression.kind {
+    walk_expression_kind(visitor, &expression.kind)
+}
+
+/// Walks the direct children of `kind` in evaluation order using `visitor`.
+///
+/// Visits the same children as [`walk_expression`] for an expression that is not built yet.
+pub fn walk_expression_kind<'ast, V>(visitor: &mut V, kind: &'ast ExpressionKind) -> V::Result
+where
+    V: Visitor<'ast> + ?Sized,
+{
+    match kind {
         ExpressionKind::ColumnReference(column) => visitor.visit_column_reference(column),
         ExpressionKind::Parameter(Parameter { index, r#type: _ }) => visitor.visit_parameter(index),
         ExpressionKind::Constant(constant) => visitor.visit_constant(constant),

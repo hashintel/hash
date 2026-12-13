@@ -1,15 +1,29 @@
-use crate::store::postgres::query::CatalogType;
+use crate::store::postgres::query::{
+    CatalogType, Expression, ExpressionKind, SelectClause, SelectExpression, SelectStatement,
+};
 
-mod derive;
-mod effects;
+mod cardinality;
+mod conversion;
+mod fallibility;
 mod nullability;
+mod references;
+#[cfg(test)]
+mod tests;
 mod r#type;
+mod volatility;
 
 pub use self::{
-    effects::ExpressionEffects, nullability::ExpressionNullability, r#type::ExpressionType,
+    cardinality::ExpressionCardinality,
+    fallibility::ExpressionFallibility,
+    nullability::ExpressionNullability,
+    references::ExpressionReferences,
+    r#type::{ExpressionType, TextFormat},
+    volatility::ExpressionVolatility,
 };
 
 /// Operand type passed to [`Operator::resolve`].
+///
+/// [`Operator::resolve`]: crate::store::postgres::query::Operator::resolve
 #[derive(Copy, Clone)]
 enum Operand {
     Untyped,
@@ -25,35 +39,66 @@ impl Operand {
     }
 }
 
-/// Static type, nullability, and evaluation effects tracked for an [`Expression`].
+/// Single output column of `statement`.
 ///
-/// A caller that knows more than the derivation states [`Self::type`] and [`Self::nullability`].
-/// [`Self::effects`] are always derived from the syntax of the expression and its operands.
+/// Yields `None` for a set operation, a `*` projection, or any other number of output columns.
+fn output_column(statement: &SelectStatement) -> Option<&Expression> {
+    let SelectClause::Simple(select) = &statement.select_clause else {
+        return None;
+    };
+
+    let [SelectExpression::Expression { expression, .. }] = &*select.selects else {
+        return None;
+    };
+
+    Some(expression)
+}
+
+/// Static facts tracked for an [`Expression`].
 ///
-/// [`Expression`]: super::Expression
+/// [`Expression::new`] and [`Expression::recompute_info`] derive every fact from
+/// [`Expression::kind`] and the info of its operands. The type and nullability of a column
+/// reference or a parameter are stated at construction instead, by [`Expression::column`] and
+/// [`Expression::parameter`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpressionInfo {
     pub r#type: ExpressionType,
     pub nullability: ExpressionNullability,
-    pub effects: ExpressionEffects,
+    pub cardinality: ExpressionCardinality,
+    pub volatility: ExpressionVolatility,
+    pub fallible: ExpressionFallibility,
+    pub references: ExpressionReferences,
 }
 
 impl ExpressionInfo {
-    /// Conservative default (`Unknown`, `Nullable`, every effect set) when nothing is known.
-    pub const UNKNOWN: Self = Self {
-        r#type: ExpressionType::Unknown,
-        nullability: ExpressionNullability::Nullable,
-        effects: ExpressionEffects::UNKNOWN,
-    };
+    /// Derives every fact of an expression of `kind` from the info of its operands.
+    pub(super) fn of(kind: &ExpressionKind) -> Self {
+        Self {
+            r#type: ExpressionType::of(kind),
+            nullability: ExpressionNullability::of(kind),
+            cardinality: ExpressionCardinality::of(kind),
+            volatility: ExpressionVolatility::of(kind),
+            fallible: ExpressionFallibility::of(kind),
+            references: ExpressionReferences::of(kind),
+        }
+    }
 
-    // effects stay at their conservative default until `Expression` derives them.
+    /// Reports whether a rewrite may drop the expression without changing errors or row count.
+    ///
+    /// Holds when [`Self::fallible`] is [`ExpressionFallibility::Infallible`] and
+    /// [`Self::cardinality`] is [`ExpressionCardinality::Unaffected`].
     #[inline]
     #[must_use]
-    pub(super) const fn new(r#type: ExpressionType, nullability: ExpressionNullability) -> Self {
-        Self {
-            r#type,
-            nullability,
-            effects: ExpressionEffects::UNKNOWN,
-        }
+    pub const fn is_removable(&self) -> bool {
+        let is_infallible = match self.fallible {
+            ExpressionFallibility::Infallible => true,
+            ExpressionFallibility::Fallible => false,
+        };
+        let keeps_cardinality = match self.cardinality {
+            ExpressionCardinality::Unaffected => true,
+            ExpressionCardinality::Query | ExpressionCardinality::Enclosing => false,
+        };
+
+        is_infallible && keeps_cardinality
     }
 }

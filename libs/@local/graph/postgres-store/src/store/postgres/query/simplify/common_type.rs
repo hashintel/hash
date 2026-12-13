@@ -1,7 +1,5 @@
 use super::Simplifier;
-use crate::store::postgres::query::{
-    Expression, ExpressionType, ast::expression::derive::result_type,
-};
+use crate::store::postgres::query::{Expression, ExpressionType};
 
 /// Common SQL type resolved across `CASE` branches or `COALESCE` arguments.
 ///
@@ -15,7 +13,7 @@ pub(super) struct CommonType(ExpressionType);
 impl CommonType {
     /// Resolves the common type of `branches`.
     pub(super) fn of<'branch>(branches: impl IntoIterator<Item = &'branch Expression>) -> Self {
-        Self(result_type(branches))
+        Self(ExpressionType::of_branches(branches))
     }
 
     /// Joins this type with `enclosing`, keeping `self` when `enclosing` is unknown.

@@ -2,7 +2,7 @@ use core::fmt::{self, Write as _};
 
 use crate::store::postgres::query::{
     BinaryOperator, Expression, ExpressionKind, ExpressionType, Operator, SelectStatement,
-    Transpile, ast::expression::derive,
+    Transpile,
 };
 
 /// Operator of a [`QuantifiedExpression`].
@@ -220,9 +220,11 @@ impl QuantifiedExpression {
                 } else {
                     left
                 };
-                let column = derive::output_column(subquery)?;
 
-                op.resolve(&field.info.r#type, &column.r#type)
+                op.resolve(
+                    &field.info.r#type,
+                    &ExpressionType::of_output_column(subquery),
+                )
             }
         }
     }

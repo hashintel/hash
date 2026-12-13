@@ -1,3 +1,10 @@
+use super::{ExpressionType, output_column};
+use crate::store::postgres::query::{
+    BinaryExpression, BinaryOperator, Constant, Expression, ExpressionKind, Function, Nullability,
+    Operator, PostgresType, QuantifiedExpression, QuantifiedOperand, SelectStatement,
+    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
+};
+
 /// Static nullability tracked for an [`Expression`].
 ///
 /// Extends column [`Nullability`] with [`Self::Null`] for expressions known to evaluate to `NULL`
@@ -18,6 +25,276 @@ pub enum ExpressionNullability {
 }
 
 impl ExpressionNullability {
+    /// Downgrades `NonNull` to `Nullable` for operations that can return `NULL` on non-null inputs.
+    const fn missing(self) -> Self {
+        match self {
+            Self::Null => Self::Null,
+            Self::NonNull | Self::Nullable => Self::Nullable,
+        }
+    }
+
+    pub(crate) const fn of_constant(constant: &Constant) -> Self {
+        match constant {
+            Constant::Null => Self::Null,
+            Constant::Boolean(_)
+            | Constant::U32(_)
+            | Constant::U128(_)
+            | Constant::I128(_)
+            | Constant::Text(_)
+            | Constant::JsonNull => Self::NonNull,
+        }
+    }
+
+    pub(crate) fn of_unary(UnaryExpression { op, expr }: &UnaryExpression) -> Self {
+        match op {
+            UnaryOperator::IsNull | UnaryOperator::IsNotFalse => Self::NonNull,
+            UnaryOperator::Not | UnaryOperator::Negate | UnaryOperator::BitwiseNot => {
+                expr.info.nullability
+            }
+        }
+    }
+
+    pub(crate) fn of_binary(
+        BinaryExpression {
+            op,
+            left,
+            right,
+            operator,
+        }: &BinaryExpression,
+    ) -> Self {
+        let strict = left.info.nullability.propagate(right.info.nullability);
+
+        match op {
+            BinaryOperator::Equal
+            | BinaryOperator::NotEqual
+            | BinaryOperator::Greater
+            | BinaryOperator::GreaterOrEqual
+            | BinaryOperator::Less
+            | BinaryOperator::LessOrEqual => {
+                if strict != Self::Null
+                    && (left.info.r#type.is_composite() || right.info.r#type.is_composite())
+                {
+                    Self::Nullable
+                } else {
+                    strict
+                }
+            }
+            // missing key yields `NULL`.
+            BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => strict.missing(),
+            BinaryOperator::Concatenate => match operator {
+                // `array_cat` ignores a `NULL` array operand, yielding `NULL` only when both
+                // operands are `NULL`.
+                Some(Operator {
+                    function: "array_cat",
+                    ..
+                }) => left.info.nullability.coalesce(right.info.nullability),
+                // a `NULL` array counts as empty and a `NULL` element is stored in the array.
+                Some(Operator {
+                    function: "array_append" | "array_prepend",
+                    ..
+                }) => Self::NonNull,
+                // every other form of `||` yields `NULL` when either operand is `NULL`.
+                Some(_) => strict,
+                // no form of `||` produces `NULL` when both operands are non-null.
+                None => match strict {
+                    Self::NonNull => Self::NonNull,
+                    Self::Nullable | Self::Null => Self::Nullable,
+                },
+            },
+            BinaryOperator::RegexMatch
+            | BinaryOperator::Contains
+            | BinaryOperator::Overlap
+            | BinaryOperator::Add
+            | BinaryOperator::Subtract
+            | BinaryOperator::Multiply
+            | BinaryOperator::Divide
+            | BinaryOperator::Modulo
+            | BinaryOperator::BitwiseAnd
+            | BinaryOperator::BitwiseOr
+            | BinaryOperator::HammingDistance => strict,
+        }
+    }
+
+    pub(crate) fn of_quantified(
+        QuantifiedExpression {
+            op: _,
+            quantifier: _,
+            left: _,
+            right,
+            operator: _,
+        }: &QuantifiedExpression,
+    ) -> Self {
+        match right {
+            // a `NULL` array yields `NULL`.
+            QuantifiedOperand::Array(array) if array.info.nullability == Self::Null => Self::Null,
+            // a comparison that is `NULL` yields `NULL` unless another one decides the result.
+            // without an element or a row `ANY` yields `FALSE` and `ALL` yields `TRUE`, even when
+            // the left operand is `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-comparisons.html#FUNCTIONS-COMPARISONS-ANY-SOME
+            // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME
+            QuantifiedOperand::Array(_) | QuantifiedOperand::Subquery(_) => Self::Nullable,
+        }
+    }
+
+    pub(crate) fn of_variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Self {
+        match op {
+            VariadicOperator::And | VariadicOperator::Or => exprs
+                .iter()
+                .map(|expression| expression.info.nullability)
+                .reduce(Self::join)
+                // without operands `AND` transpiles to `TRUE` and `OR` to `FALSE`.
+                .unwrap_or(Self::NonNull),
+        }
+    }
+
+    pub(crate) fn of_case(
+        conditions: &[(Expression, Expression)],
+        else_result: Option<&Expression>,
+    ) -> Self {
+        conditions
+            .iter()
+            .map(|(_, result)| result)
+            .chain(else_result)
+            .map(|result| result.info.nullability)
+            .chain(
+                // without `ELSE` the expression is `NULL` when no condition holds.
+                else_result.is_none().then_some(Self::Null),
+            )
+            .reduce(Self::join)
+            .unwrap_or(Self::Null)
+    }
+
+    pub(crate) const fn of_cast(inner: &Expression, target: &PostgresType) -> Self {
+        // casting a `jsonb` value (or an unknown value that might be `jsonb`) to a scalar type
+        // turns JSON `null` into SQL `NULL`.
+        if matches!(
+            inner.info.r#type,
+            ExpressionType::JsonB | ExpressionType::Unknown
+        ) && matches!(
+            target,
+            PostgresType::Bool
+                | PostgresType::Int4
+                | PostgresType::Int8
+                | PostgresType::Float8
+                | PostgresType::Numeric
+        ) {
+            inner.info.nullability.missing()
+        } else {
+            inner.info.nullability
+        }
+    }
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "the arms with a comment state the grounds of their own answer"
+    )]
+    pub(crate) fn of_function(function: &Function) -> Self {
+        match function {
+            Function::Coalesce(primary, fallback) => {
+                primary.info.nullability.coalesce(fallback.info.nullability)
+            }
+
+            Function::JsonBuildArray(_)
+            | Function::JsonBuildObject(_)
+            | Function::ArrayLiteral { .. }
+            | Function::Count(_)
+            | Function::RowNumber
+            | Function::Now => Self::NonNull,
+
+            Function::ToJson(argument)
+            | Function::JsonTypeof(argument)
+            | Function::Md5(argument)
+            | Function::Btrim(argument)
+            | Function::PgInputIsValid(argument, _)
+            | Function::LowerInc(argument)
+            | Function::UpperInc(argument)
+            | Function::LowerInf(argument)
+            | Function::UpperInf(argument)
+            | Function::CharLength(argument)
+            | Function::Floor(argument)
+            | Function::Trunc(argument) => argument.info.nullability,
+            Function::JsonContains(json, value) => {
+                json.info.nullability.propagate(value.info.nullability)
+            }
+            // a `NULL` delimiter splits the string into individual characters rather than
+            // returning `NULL`.
+            Function::StringToArray(string, _) => string.info.nullability,
+            // strict, and an infinite timestamp raises in the `int8` cast.
+            Function::ExtractEpochMs(argument) => argument.info.nullability,
+            // an empty range and an unbounded side both yield `NULL`.
+            Function::Lower(range) | Function::Upper(range) => range.info.nullability.missing(),
+
+            Function::Min(_)
+            | Function::Max(_)
+            | Function::JsonExtract(..)
+            | Function::JsonAgg(_)
+            | Function::JsonExtractPath(_)
+            | Function::JsonSet { .. }
+            | Function::JsonPathQueryFirst(..)
+            | Function::JsonPathQueryArray(..)
+            | Function::JsonObjectAgg { .. }
+            | Function::JsonExtractText(_)
+            | Function::JsonExtractAsText(..)
+            | Function::ConcatWs { .. }
+            | Function::RegexpReplace { .. }
+            | Function::Substring { .. }
+            | Function::JsonScalar(_)
+            | Function::BinaryQuantize(_)
+            | Function::Unnest(_)
+            | Function::ArrayPositions(..)
+            | Function::ArrayAgg { .. }
+            | Function::JsonArrayElements(_)
+            | Function::JsonArrayElementsText(_)
+            | Function::Ln(_)
+            | Function::JsonEach(_)
+            | Function::L2Normalize(_)
+            | Function::Subvector { .. } => Self::Nullable,
+        }
+    }
+
+    /// Nullability of `statement` as a scalar subquery.
+    pub(crate) fn of_scalar_subquery(statement: &SelectStatement) -> Self {
+        // a subquery returning no rows yields `NULL`.
+        // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-SCALAR-SUBQUERIES
+        output_column(statement).map_or(Self::Nullable, |column| column.info.nullability.missing())
+    }
+
+    /// Nullability of an expression of `kind`, read from its operands.
+    ///
+    /// A column reference and a parameter hold no nullability and yield [`Self::Nullable`].
+    pub(crate) fn of(kind: &ExpressionKind) -> Self {
+        match kind {
+            ExpressionKind::Constant(constant) => Self::of_constant(constant),
+            ExpressionKind::Function(function) => Self::of_function(function),
+            ExpressionKind::Unary(unary) => Self::of_unary(unary),
+            ExpressionKind::Binary(binary) => Self::of_binary(binary),
+            ExpressionKind::Quantified(quantified) => Self::of_quantified(quantified),
+            ExpressionKind::Variadic(variadic) => Self::of_variadic(variadic),
+            ExpressionKind::CaseWhen {
+                conditions,
+                else_result,
+            } => Self::of_case(conditions, else_result.as_deref()),
+            ExpressionKind::Grouped(inner) | ExpressionKind::Collate(inner, _) => {
+                inner.info.nullability
+            }
+            ExpressionKind::Cast(inner, target) => Self::of_cast(inner, target),
+            ExpressionKind::ColumnReference(_)
+            | ExpressionKind::Parameter(_)
+            | ExpressionKind::Window(..)
+            | ExpressionKind::ArrayElement { .. }
+            | ExpressionKind::ArraySlice { .. }
+            | ExpressionKind::Row(_) => Self::Nullable,
+            ExpressionKind::Exists(_) => Self::NonNull,
+            ExpressionKind::StartsWith(left, right)
+            | ExpressionKind::EndsWith(left, right)
+            | ExpressionKind::ContainsSegment(left, right) => {
+                left.info.nullability.propagate(right.info.nullability)
+            }
+            ExpressionKind::FieldAccess { expr, field: _ } => expr.info.nullability.missing(),
+            ExpressionKind::Select(statement) => Self::of_scalar_subquery(statement),
+        }
+    }
+
     /// Nullability of a strict operation (`NULL` if either operand is `NULL`).
     #[inline]
     #[must_use]

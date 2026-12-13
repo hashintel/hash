@@ -1,5 +1,6 @@
 use core::{
     fmt::{self, Display, Formatter, Write as _},
+    mem,
     num::NonZero,
     ops::{ControlFlow, Try as _},
 };
@@ -24,9 +25,11 @@ mod window;
 pub use self::{
     binary::{BinaryExpression, BinaryOperator},
     constant::{Constant, TextLiteral},
-    effects::{ExpressionCardinality, ExpressionEffects},
-    function::{Function, FunctionKind, Volatility},
-    info::{ExpressionInfo, ExpressionNullability, ExpressionType, TextFormat},
+    function::{Function, FunctionKind},
+    info::{
+        ExpressionCardinality, ExpressionFallibility, ExpressionInfo, ExpressionNullability,
+        ExpressionReferences, ExpressionType, ExpressionVolatility, TextFormat,
+    },
     quantified::{QuantifiedExpression, QuantifiedOperand, QuantifiedOperator, Quantifier},
     unary::{UnaryExpression, UnaryOperator},
     variadic::{VariadicExpression, VariadicOperator},
@@ -153,11 +156,11 @@ pub enum ExpressionKind {
 /// boolean-valued expressions: there is no fundamental distinction between a "condition" and an
 /// "expression", which allows natural composition such as negating any boolean expression.
 ///
-/// Every expression tracks its static type, nullability, and evaluation effects in [`Self::info`],
-/// derived from its operands at construction. Downstream passes trust [`Self::info`] without
-/// re-checking [`Self::kind`], and stale or overly narrow info can produce wrong SQL. Any in-place
-/// mutation must update [`Self::info`] on the modified node and its ancestors, either directly or
-/// via [`Self::recompute_info`].
+/// Every expression tracks the static facts of [`ExpressionInfo`] in [`Self::info`], derived from
+/// its operands at construction. Downstream passes trust [`Self::info`] without re-checking
+/// [`Self::kind`], and stale or overly narrow info can produce wrong SQL. Any in-place mutation
+/// must update [`Self::info`] on the modified node and its ancestors, either directly or via
+/// [`Self::recompute_info`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expression {
     pub kind: ExpressionKind,
@@ -200,14 +203,6 @@ impl Expression {
         );
     }
 
-    // `info` states the type and nullability, and the effects are derived from `kind`.
-    fn with_info(kind: ExpressionKind, info: ExpressionInfo) -> Self {
-        let mut expression = Self { kind, info };
-        expression.info.effects = effects::derive(&expression);
-
-        expression
-    }
-
     /// Builds an expression of `kind` and derives its [`Self::info`] from its operands.
     ///
     /// Column references carry no operand types, defaulting to [`ExpressionType::Unknown`] and
@@ -215,9 +210,9 @@ impl Expression {
     /// nullability.
     #[must_use]
     pub fn new(kind: ExpressionKind) -> Self {
-        let info = derive::derive(&kind).unwrap_or(ExpressionInfo::UNKNOWN);
+        let info = ExpressionInfo::of(&kind);
 
-        Self::with_info(kind, info)
+        Self { kind, info }
     }
 
     /// Recomputes [`Self::info`] from [`Self::kind`] and its operands' info.
@@ -261,11 +256,38 @@ impl Expression {
             | ExpressionKind::ContainsSegment(..) => {}
         }
 
-        if let Some(info) = derive::derive(&self.kind) {
-            self.info = info;
+        let mut info = ExpressionInfo::of(&self.kind);
+
+        match &self.kind {
+            // a column reference holds neither, and a parameter can have a narrower type stated
+            // than it is declared as, such as a text format.
+            ExpressionKind::ColumnReference(_) | ExpressionKind::Parameter(_) => {
+                mem::swap(&mut info.r#type, &mut self.info.r#type);
+                info.nullability = self.info.nullability;
+            }
+            ExpressionKind::Constant(_)
+            | ExpressionKind::Function(_)
+            | ExpressionKind::Window(..)
+            | ExpressionKind::Cast(..)
+            | ExpressionKind::Collate(..)
+            | ExpressionKind::FieldAccess { .. }
+            | ExpressionKind::ArrayElement { .. }
+            | ExpressionKind::ArraySlice { .. }
+            | ExpressionKind::Row(_)
+            | ExpressionKind::Select(_)
+            | ExpressionKind::Exists(_)
+            | ExpressionKind::CaseWhen { .. }
+            | ExpressionKind::Unary(_)
+            | ExpressionKind::Binary(_)
+            | ExpressionKind::Quantified(_)
+            | ExpressionKind::Variadic(_)
+            | ExpressionKind::Grouped(_)
+            | ExpressionKind::StartsWith(..)
+            | ExpressionKind::EndsWith(..)
+            | ExpressionKind::ContainsSegment(..) => {}
         }
 
-        self.info.effects = effects::derive(self);
+        self.info = info;
     }
 
     /// References column `name` on `correlation` without static type information.
@@ -294,13 +316,17 @@ impl Expression {
         r#type: &PostgresType,
         nullability: ExpressionNullability,
     ) -> Self {
-        Self::with_info(
-            ExpressionKind::ColumnReference(ColumnReference {
-                correlation: Some(correlation),
-                name: name.into(),
-            }),
-            ExpressionInfo::new(ExpressionType::from(r#type), nullability),
-        )
+        let kind = ExpressionKind::ColumnReference(ColumnReference {
+            correlation: Some(correlation),
+            name: name.into(),
+        });
+        let info = ExpressionInfo {
+            r#type: ExpressionType::from(r#type),
+            nullability,
+            ..ExpressionInfo::of(&kind)
+        };
+
+        Self { kind, info }
     }
 
     /// References parameter `index` declared as `type` with known `nullability`.
@@ -314,9 +340,13 @@ impl Expression {
         r#type: PostgresType,
         nullability: ExpressionNullability,
     ) -> Self {
-        let info = ExpressionInfo::new(ExpressionType::from(&r#type), nullability);
+        let kind = ExpressionKind::Parameter(Parameter { index, r#type });
+        let info = ExpressionInfo {
+            nullability,
+            ..ExpressionInfo::of(&kind)
+        };
 
-        Self::with_info(ExpressionKind::Parameter(Parameter { index, r#type }), info)
+        Self { kind, info }
     }
 
     /// Selects the result of the first condition that holds.

@@ -27,14 +27,14 @@
 //! - **Non-null**: [`ExpressionNullability::NonNull`] holds. Complement rewrites such as `x AND NOT
 //!   x` → `FALSE` require a non-null operand because `NULL AND NOT NULL` evaluates to `NULL`.
 //!
-//! [`ExpressionEffects`] tracks the first three for every expression. An error-free operand is not
-//! [`fallible`], a deterministic operand is not [`volatile`], and [`is_removable`] holds for a
-//! removable one.
+//! [`ExpressionInfo`] tracks all four for every expression. An error-free operand is
+//! [`ExpressionFallibility::Infallible`], a deterministic operand is not
+//! [`ExpressionVolatility::Volatile`], and [`ExpressionInfo::is_removable`] holds for a removable
+//! one.
 //!
-//! [`ExpressionEffects`]: crate::store::postgres::query::ExpressionEffects
-//! [`fallible`]: crate::store::postgres::query::ExpressionEffects::fallible
-//! [`volatile`]: crate::store::postgres::query::ExpressionEffects::volatile
-//! [`is_removable`]: crate::store::postgres::query::ExpressionEffects::is_removable
+//! [`ExpressionInfo`]: crate::store::postgres::query::ExpressionInfo
+//! [`ExpressionInfo::is_removable`]: crate::store::postgres::query::ExpressionInfo::is_removable
+//! [`ExpressionFallibility::Infallible`]: crate::store::postgres::query::ExpressionFallibility::Infallible
 //!
 //! # Rewrites
 //!
@@ -181,9 +181,9 @@
 
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, Constant, Expression, ExpressionCardinality, ExpressionKind,
-    ExpressionNullability, ExpressionType, Fold, Function, PostgresType, SelectStatement,
-    SimpleSelect, Statement, TextFormat, TextLiteral, UnaryExpression, UnaryOperator,
-    VariadicExpression, VariadicOperator, fold,
+    ExpressionNullability, ExpressionType, ExpressionVolatility, Fold, Function, PostgresType,
+    SelectStatement, SimpleSelect, Statement, TextFormat, TextLiteral, UnaryExpression,
+    UnaryOperator, VariadicExpression, VariadicOperator, fold,
 };
 
 mod analysis;
@@ -447,7 +447,7 @@ impl Simplifier {
             // x IS NULL => FALSE
             UnaryOperator::IsNull
                 if inner.info.nullability == ExpressionNullability::NonNull
-                    && inner.info.effects.is_removable() =>
+                    && inner.info.is_removable() =>
             {
                 Constant::Boolean(false).into()
             }
@@ -481,8 +481,8 @@ impl Simplifier {
         };
 
         // NULL = x => NULL
-        if (is_removable_null(&left) && right.info.effects.is_removable())
-            || (is_removable_null(&right) && left.info.effects.is_removable())
+        if (is_removable_null(&left) && right.info.is_removable())
+            || (is_removable_null(&right) && left.info.is_removable())
         {
             return Expression::from(Constant::Null).cast(PostgresType::Bool);
         }
@@ -537,7 +537,7 @@ impl Simplifier {
         // COALESCE(x, x) => x
         if (primary.info.nullability == ExpressionNullability::NonNull
             || is_removable_null(&fallback)
-            || (primary == fallback && !primary.info.effects.volatile))
+            || (primary == fallback && primary.info.volatility != ExpressionVolatility::Volatile))
             && keeps_type(&primary, &fallback)
         {
             return common_type.coerce(primary);
@@ -548,7 +548,8 @@ impl Simplifier {
         if let ExpressionKind::Function(Function::Coalesce(inner_primary, inner_fallback)) =
             &primary.kind
             && (inner_fallback.info.nullability == ExpressionNullability::NonNull
-                || (**inner_fallback == fallback && !inner_fallback.info.effects.volatile))
+                || (**inner_fallback == fallback
+                    && inner_fallback.info.volatility != ExpressionVolatility::Volatile))
             && keeps_type(&primary, &fallback)
         {
             let inner =
@@ -643,7 +644,7 @@ impl Simplifier {
 
         if let ExpressionKind::Function(Function::ToJson(argument)) = &inner.kind
             && argument.info.nullability == ExpressionNullability::NonNull
-            && argument.info.effects.is_removable()
+            && argument.info.is_removable()
         {
             // skip `float8` and `numeric`: `to_jsonb` turns `NaN` into the JSON string `"NaN"`.
             let name = match argument.info.r#type {
@@ -744,12 +745,12 @@ impl Fold for Simplifier {
         // a dead `CASE` arm or `COALESCE` argument is dropped without being evaluated, but an
         // aggregate inside it still makes the enclosing query an aggregate query.
         // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
-        let aggregating = (walked.info.effects.cardinality != ExpressionCardinality::Unaffected)
-            .then(|| walked.clone());
+        let aggregating =
+            (walked.info.cardinality != ExpressionCardinality::Unaffected).then(|| walked.clone());
         let mut simplified = Self::simplify_node(walked);
 
         if let Some(original) = aggregating
-            && simplified.info.effects.cardinality == ExpressionCardinality::Unaffected
+            && simplified.info.cardinality == ExpressionCardinality::Unaffected
         {
             simplified = original;
         }
