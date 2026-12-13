@@ -25,6 +25,7 @@ export const timeInstantTemporalAxes = <
   timestampMs: TimestampValue,
 ) => {
   // This is where CSE (common subexpression elimination) would be useful (BE-318)
+  // TODO(BE-1319): use `let` bindings instead of inlining
   const timestamp = Timestamp(timestampMs);
   const bound = InclusiveTemporalBound(timestamp);
 
