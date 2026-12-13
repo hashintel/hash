@@ -1,18 +1,11 @@
 //! Expression analyses that decide which rewrites are sound.
 
 use crate::store::postgres::query::{
-    Constant, Expression, ExpressionCardinality, ExpressionKind, ExpressionNullability,
-    PostgresType, TextLiteral, UnaryExpression, UnaryOperator,
+    Constant, Expression, ExpressionCardinality, ExpressionKind, PostgresType, TextLiteral,
+    UnaryExpression, UnaryOperator,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
-
-/// Reports whether `expression` is removable and evaluates to `NULL` on every row.
-pub(super) fn is_removable_null(expression: &Expression) -> bool {
-    expression.is_null_constant()
-        || (expression.info.nullability == ExpressionNullability::Null
-            && expression.info.is_removable())
-}
 
 /// Reports whether Postgres computes `expression` even where no branch selects it.
 ///

@@ -86,7 +86,7 @@ impl VisitorMut for RenumberParameters<'_> {
 /// ```rust
 /// use hash_graph_postgres_store::store::postgres::query::{
 ///     Constant, Expression, ExpressionNullability, ParameterCompactor, ParameterIndex,
-///     PostgresType, Simplifier, Transpile as _,
+///     PostgresType, Simplifier, SimplifierMode, Transpile as _,
 /// };
 ///
 /// let parameter = |index| {
@@ -104,7 +104,7 @@ impl VisitorMut for RenumberParameters<'_> {
 ///     parameter(2).equal(Constant::U32(2)),
 /// ]);
 ///
-/// let mut simplified = Simplifier::simplify_expression(expression);
+/// let mut simplified = Simplifier::new(SimplifierMode::Strict).simplify_expression(expression);
 /// assert_eq!(simplified.transpile_to_string(), "($2::int4) = 2");
 ///
 /// let retained = ParameterCompactor::compact_expression(&mut simplified);

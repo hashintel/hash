@@ -6,7 +6,7 @@ use super::{
 };
 use crate::store::postgres::query::{
     Constant, Expression, ExpressionFallibility, ExpressionKind, ExpressionNullability,
-    ExpressionVolatility,
+    ExpressionVolatility, SimplifierMode,
 };
 
 /// Working representation of a `CASE` expression during simplification.
@@ -14,16 +14,19 @@ use crate::store::postgres::query::{
 /// An omitted `ELSE` and an untyped `ELSE NULL` are equivalent. Both are stored as `None` in
 /// [`Self::else_result`].
 pub(super) struct Case {
+    simplifier: Simplifier,
     arms: Vec<(Expression, Expression)>,
     else_result: Option<Expression>,
 }
 
 impl Case {
     pub(super) fn new(
+        simplifier: Simplifier,
         arms: Vec<(Expression, Expression)>,
         else_result: Option<Expression>,
     ) -> Self {
         let mut case = Self {
+            simplifier,
             arms,
             else_result: None,
         };
@@ -66,6 +69,7 @@ impl Case {
 
     /// Reports whether dropping `result` preserves the common type given `earlier`.
     fn resolves_without<'this>(
+        &self,
         result_type: &CommonType,
         earlier: impl IntoIterator<Item = &'this Expression, IntoIter: Clone>,
         result: &'this Expression,
@@ -74,7 +78,7 @@ impl Case {
         // at the first typed result and only widens to a type it converts to implicitly, never
         // back. a type already seen on an earlier result cannot move it again.
         // - https://www.postgresql.org/docs/current/typeconv-union-case.html
-        !result_type.is_undetermined() || CommonType::resolves(earlier, [result])
+        !result_type.is_undetermined() || self.simplifier.resolves(earlier, [result])
     }
 
     /// Reports whether replacing `ELSE` and `rest` with `result` preserves the common type.
@@ -106,7 +110,10 @@ impl Case {
             (Some(_), None) => false,
         };
 
-        keeps_first && CommonType::resolves(kept, dropped)
+        match self.simplifier.mode() {
+            SimplifierMode::Strict => keeps_first && CommonType::resolves(kept, dropped),
+            SimplifierMode::Aggressive => CommonType::retains(kept, dropped),
+        }
     }
 
     /// Reports whether flattening a nested `ELSE CASE` preserves the common type.
@@ -117,7 +124,8 @@ impl Case {
     ) -> bool {
         // the nested `CASE` resolves its own type first as the outer `ELSE`; once flattened, its
         // arms resolve after ours instead.
-        self.arms.iter().all(|(_, result)| result.is_sql_unknown())
+        self.simplifier.mode() == SimplifierMode::Aggressive
+            || self.arms.iter().all(|(_, result)| result.is_sql_unknown())
             || else_result.is_some_and(|else_result| {
                 !else_result.is_sql_unknown()
                     && CommonType::resolves([else_result], arms.iter().map(|(_, result)| result))
@@ -210,7 +218,18 @@ impl Case {
 
         while let Some((condition, result)) = arms.next() {
             let (condition, result) = (condition.into_ungrouped(), result.into_ungrouped());
-            let is_droppable = Self::resolves_without(result_type, self.results(), &result);
+            // every typed result counts as kept in `Aggressive` mode, as a later arm is itself
+            // dropped only while another typed result stays.
+            let is_droppable = match self.simplifier.mode() {
+                SimplifierMode::Strict => {
+                    self.resolves_without(result_type, self.results(), &result)
+                }
+                SimplifierMode::Aggressive => {
+                    let later = arms.as_slice().iter().map(|(_, result)| result);
+
+                    self.resolves_without(result_type, self.results().chain(later), &result)
+                }
+            };
 
             // CASE WHEN FALSE THEN x ... => CASE ...
             // CASE WHEN NULL THEN x ... => CASE ...
@@ -259,7 +278,8 @@ impl Case {
                 && result.info.volatility != ExpressionVolatility::Volatile
                 && condition.info.fallible == ExpressionFallibility::Infallible
             {
-                let either = Connective::Or.reduce([previous_condition.clone(), condition]);
+                let either =
+                    Connective::Or.reduce(self.simplifier, [previous_condition.clone(), condition]);
 
                 *previous_condition = either;
 
@@ -325,8 +345,8 @@ impl Case {
                 .chain(earlier.iter().map(|(_, result)| result));
 
             if !is_else_result
-                || !condition.info.is_removable()
-                || !Self::resolves_without(result_type, earlier, result)
+                || !self.simplifier.is_removable(condition)
+                || !self.resolves_without(result_type, earlier, result)
             {
                 break;
             }
@@ -343,9 +363,12 @@ impl Case {
 
             let is_pinned = if result_type.is_undetermined() {
                 // the next typed result becomes the candidate type in its place.
-                results
-                    .find(|result| !result.is_sql_unknown())
-                    .is_some_and(pins_type)
+                let next = results.find(|result| !result.is_sql_unknown());
+
+                match self.simplifier.mode() {
+                    SimplifierMode::Strict => next.is_some_and(pins_type),
+                    SimplifierMode::Aggressive => next.is_some(),
+                }
             } else {
                 results.any(pins_type)
             };
@@ -397,12 +420,12 @@ impl Case {
                 // CASE WHEN c THEN TRUE ELSE FALSE END => c, for a non-null c
                 (true, true) => Some(Simplifier::ensure_bool(condition.clone())),
                 // CASE WHEN c THEN TRUE ELSE FALSE END => COALESCE(c, FALSE)
-                (true, false) => Some(Simplifier::simplify_coalesce(
-                    condition.clone(),
-                    Constant::Boolean(false).into(),
-                )),
+                (true, false) => Some(
+                    self.simplifier
+                        .simplify_coalesce(condition.clone(), Constant::Boolean(false).into()),
+                ),
                 // CASE WHEN c THEN FALSE ELSE TRUE END => NOT c, for a non-null c
-                (false, true) => Some(Simplifier::simplify_not(condition.clone())),
+                (false, true) => Some(self.simplifier.simplify_not(condition.clone())),
                 (false, false) => None,
             };
         }
@@ -424,7 +447,7 @@ impl Case {
             return Some(if first_value {
                 Simplifier::ensure_bool(first_condition.clone())
             } else {
-                Simplifier::simplify_not(first_condition.clone())
+                self.simplifier.simplify_not(first_condition.clone())
             });
         }
 
@@ -480,10 +503,17 @@ impl Case {
             && let [(inner_condition, inner_result)] = inner_arms.as_slice()
             && inner_condition.info.fallible == ExpressionFallibility::Infallible
         {
-            let condition =
-                Connective::And.reduce([outer_condition.clone(), inner_condition.clone()]);
+            let condition = Connective::And.reduce(
+                self.simplifier,
+                [outer_condition.clone(), inner_condition.clone()],
+            );
 
-            return Self::new(vec![(condition, inner_result.clone())], None).simplify(result_type);
+            return Self::new(
+                self.simplifier,
+                vec![(condition, inner_result.clone())],
+                None,
+            )
+            .simplify(result_type);
         }
 
         if let Some(boolean) = self.as_boolean() {

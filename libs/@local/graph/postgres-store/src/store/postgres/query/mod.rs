@@ -54,7 +54,7 @@ pub use self::{
     nullability::Nullability,
     operator::{CatalogType, Operator, OperatorName, ScalarType},
     postgres_type::{BitWidth, PostgresType},
-    simplify::{ParameterCompactor, Parenthesizer, RetainedParameters, Simplifier},
+    simplify::{ParameterCompactor, Parenthesizer, RetainedParameters, Simplifier, SimplifierMode},
     table::{
         Alias, Column, DatabaseColumn, ForeignKeyReference, JsonField, ReferenceTable, Relation,
         Table,

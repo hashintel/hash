@@ -123,7 +123,7 @@ impl Connective {
     /// ```
     ///
     /// The kept operands must be deterministic, and every dropped operand must be removable.
-    fn absorbed(self, terms: &[Expression]) -> Option<usize> {
+    fn absorbed(self, simplifier: Simplifier, terms: &[Expression]) -> Option<usize> {
         let dual = self.dual();
 
         for (absorber_index, absorber) in terms.iter().enumerate() {
@@ -145,7 +145,7 @@ impl Connective {
                         .iter()
                         .all(|operand| operands.contains(operand))
                     && operands.iter().all(|operand| {
-                        absorber_operands.contains(operand) || operand.info.is_removable()
+                        absorber_operands.contains(operand) || simplifier.is_removable(operand)
                     })
                 {
                     return Some(index);
@@ -266,7 +266,11 @@ impl Connective {
     /// x AND (NOT x OR y)    => x AND y           -- resolution (non-null, deterministic x)
     /// (x OR y) AND (x OR z) => x OR (y AND z)    -- factoring (deterministic, error-free x)
     /// ```
-    pub(super) fn reduce(self, operands: impl IntoIterator<Item = Expression>) -> Expression {
+    pub(super) fn reduce(
+        self,
+        simplifier: Simplifier,
+        operands: impl IntoIterator<Item = Expression>,
+    ) -> Expression {
         let dual = self.dual();
 
         // (x AND y) AND z => x AND y AND z
@@ -293,19 +297,19 @@ impl Connective {
                 .any(|term| term.as_constant() == Some(&Constant::Boolean(self.annihilator())));
 
             if (has_annihilator || Self::has_complement(&terms))
-                && terms.iter().all(|term| term.info.is_removable())
+                && terms.iter().all(|term| simplifier.is_removable(term))
             {
                 return Constant::Boolean(self.annihilator()).into();
             }
 
-            if let Some(index) = self.absorbed(&terms) {
+            if let Some(index) = self.absorbed(simplifier, &terms) {
                 terms.remove(index);
                 continue;
             }
 
             if let Some((index, remaining)) = self.resolved(&terms) {
                 terms.remove(index);
-                self.splice(&mut terms, index, dual.reduce(remaining));
+                self.splice(&mut terms, index, dual.reduce(simplifier, remaining));
                 continue;
             }
 
@@ -320,8 +324,14 @@ impl Connective {
                 break;
             };
 
-            let rest = self.reduce([dual.reduce(first_rest), dual.reduce(second_rest)]);
-            let factored = dual.reduce(core::iter::once(rest).chain(common));
+            let rest = self.reduce(
+                simplifier,
+                [
+                    dual.reduce(simplifier, first_rest),
+                    dual.reduce(simplifier, second_rest),
+                ],
+            );
+            let factored = dual.reduce(simplifier, core::iter::once(rest).chain(common));
 
             terms.remove(second_index);
             terms.remove(first_index);

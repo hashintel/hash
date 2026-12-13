@@ -36,6 +36,21 @@
 //! [`ExpressionInfo::is_removable`]: crate::store::postgres::query::ExpressionInfo::is_removable
 //! [`ExpressionFallibility::Infallible`]: crate::store::postgres::query::ExpressionFallibility::Infallible
 //!
+//! # Modes
+//!
+//! [`SimplifierMode::Strict`] applies the conditions above as stated.
+//!
+//! [`SimplifierMode::Aggressive`] is for a caller that does not observe which rows raise an error
+//! and that builds every branch of a `CASE` or `COALESCE` with one type. It relaxes two
+//! conditions:
+//!
+//! - A **removable** operand need not be error-free. Dropping it can drop an error the original
+//!   raises.
+//! - The typed branches of an undetermined common type (see [Types](#types)) are taken to share
+//!   that type. A typed branch is eliminated whenever another typed branch survives.
+//!
+//! An operand evaluated on a row where the original skips it must be error-free in both modes.
+//!
 //! # Rewrites
 //!
 //! ## Connectives
@@ -198,7 +213,7 @@ mod parenthesize;
 mod tests;
 
 use self::{
-    analysis::{is_computed_unselected, is_json_null_literal, is_removable_null},
+    analysis::{is_computed_unselected, is_json_null_literal},
     case_when::Case,
     common_type::CommonType,
     comparison::Comparison,
@@ -213,24 +228,51 @@ const fn text(value: &'static str) -> Constant {
     Constant::Text(TextLiteral::new(value).expect("should not contain NUL"))
 }
 
+/// What a caller requires every [`Simplifier`] rewrite to preserve.
+///
+/// See the [module documentation](self#modes) for the conditions each mode sets.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum SimplifierMode {
+    /// Preserves the value, the type and the errors of every expression.
+    Strict,
+    /// Preserves the value of every expression on the rows where it raises no error.
+    ///
+    /// A rewrite can drop an error the original raises, and takes the branches of a `CASE` or
+    /// `COALESCE` to share one type.
+    Aggressive,
+}
+
 /// Rewrites SQL [`Expression`]s into smaller equivalent forms.
 ///
 /// See the [module documentation](self) for the rewrite rules and soundness conditions.
-pub struct Simplifier;
+#[derive(Debug, Copy, Clone)]
+pub struct Simplifier {
+    mode: SimplifierMode,
+}
 
 impl Simplifier {
+    #[must_use]
+    pub const fn new(mode: SimplifierMode) -> Self {
+        Self { mode }
+    }
+
+    #[must_use]
+    pub const fn mode(self) -> SimplifierMode {
+        self.mode
+    }
+
     /// Simplifies and parenthesizes every expression in `statement`.
     #[must_use]
-    pub fn simplify_statement(statement: Statement) -> Statement {
-        let Ok(simplified) = Self.fold_statement(statement);
+    pub fn simplify_statement(mut self, statement: Statement) -> Statement {
+        let Ok(simplified) = self.fold_statement(statement);
 
         Parenthesizer::parenthesize_statement(simplified)
     }
 
     /// Simplifies and parenthesizes every expression in `statement`.
     #[must_use]
-    pub fn simplify_select_statement(statement: SelectStatement) -> SelectStatement {
-        let Ok(simplified) = Self.fold_select_statement(statement);
+    pub fn simplify_select_statement(mut self, statement: SelectStatement) -> SelectStatement {
+        let Ok(simplified) = self.fold_select_statement(statement);
 
         Parenthesizer::parenthesize_select_statement(simplified)
     }
@@ -241,7 +283,8 @@ impl Simplifier {
     ///
     /// ```rust
     /// use hash_graph_postgres_store::store::postgres::query::{
-    ///     Aliased, Constant, Expression, Simplifier, Table, Transpile as _, table::EntityEditions,
+    ///     Aliased, Constant, Expression, Simplifier, SimplifierMode, Table, Transpile as _,
+    ///     table::EntityEditions,
     /// };
     ///
     /// let archived = Aliased::table(Table::EntityEditions).column(&EntityEditions::Archived);
@@ -251,13 +294,15 @@ impl Simplifier {
     /// );
     ///
     /// assert_eq!(
-    ///     Simplifier::simplify_expression(expression).transpile_to_string(),
+    ///     Simplifier::new(SimplifierMode::Strict)
+    ///         .simplify_expression(expression)
+    ///         .transpile_to_string(),
     ///     r#""entity_editions"."archived""#
     /// );
     /// ```
     #[must_use]
-    pub fn simplify_expression(expression: Expression) -> Expression {
-        let Ok(simplified) = Self.fold_expression(expression);
+    pub fn simplify_expression(mut self, expression: Expression) -> Expression {
+        let Ok(simplified) = self.fold_expression(expression);
 
         Parenthesizer::parenthesize_expression(simplified)
     }
@@ -267,8 +312,8 @@ impl Simplifier {
     /// The result has its [`ExpressionKind::Grouped`] wrappers stripped. Run [`Parenthesizer`] over
     /// the expression that embeds it before transpiling.
     #[must_use]
-    pub fn rewrite_expression(expression: Expression) -> Expression {
-        let Ok(simplified) = Self.fold_expression(expression);
+    pub fn rewrite_expression(mut self, expression: Expression) -> Expression {
+        let Ok(simplified) = self.fold_expression(expression);
 
         simplified
     }
@@ -277,16 +322,43 @@ impl Simplifier {
     ///
     /// Rewrites only top-level connectives. Returns `TRUE` when `operands` is empty.
     #[must_use]
-    pub fn conjunction(operands: impl IntoIterator<Item = Expression>) -> Expression {
-        Connective::And.reduce(operands)
+    pub fn conjunction(self, operands: impl IntoIterator<Item = Expression>) -> Expression {
+        Connective::And.reduce(self, operands)
     }
 
     /// Builds a simplified `OR` of `operands` without parenthesizing.
     ///
     /// Rewrites only top-level connectives. Returns `FALSE` when `operands` is empty.
     #[must_use]
-    pub fn disjunction(operands: impl IntoIterator<Item = Expression>) -> Expression {
-        Connective::Or.reduce(operands)
+    pub fn disjunction(self, operands: impl IntoIterator<Item = Expression>) -> Expression {
+        Connective::Or.reduce(self, operands)
+    }
+
+    /// Reports whether a rewrite may drop `expression` where the original evaluates it.
+    pub(super) const fn is_removable(self, expression: &Expression) -> bool {
+        match self.mode {
+            SimplifierMode::Strict => expression.info.is_removable(),
+            SimplifierMode::Aggressive => !is_computed_unselected(expression),
+        }
+    }
+
+    /// Reports whether `expression` is removable and evaluates to `NULL` on every row.
+    fn is_removable_null(self, expression: &Expression) -> bool {
+        expression.is_null_constant()
+            || (expression.info.nullability == ExpressionNullability::Null
+                && self.is_removable(expression))
+    }
+
+    /// Reports whether `kept` still resolves an undetermined common type without `dropped`.
+    pub(super) fn resolves<'branch>(
+        self,
+        kept: impl IntoIterator<Item = &'branch Expression, IntoIter: Clone>,
+        dropped: impl IntoIterator<Item = &'branch Expression>,
+    ) -> bool {
+        match self.mode {
+            SimplifierMode::Strict => CommonType::resolves(kept, dropped),
+            SimplifierMode::Aggressive => CommonType::retains(kept, dropped),
+        }
     }
 
     fn unary(op: UnaryOperator, expr: Expression) -> Expression {
@@ -378,7 +450,7 @@ impl Simplifier {
     /// NOT NULL   => NULL::bool  -- removable NULL
     /// NOT NOT x  => x           -- preserving `bool` type
     /// ```
-    fn simplify_not(inner: Expression) -> Expression {
+    pub(super) fn simplify_not(self, inner: Expression) -> Expression {
         let inner = inner.into_ungrouped();
 
         // NOT TRUE => FALSE
@@ -387,7 +459,7 @@ impl Simplifier {
         }
 
         // NOT NULL => NULL
-        if is_removable_null(&inner) {
+        if self.is_removable_null(&inner) {
             return Expression::from(Constant::Null).cast(PostgresType::Bool);
         }
 
@@ -411,14 +483,14 @@ impl Simplifier {
     /// NULL IS NOT FALSE   => TRUE   -- removable NULL
     /// x IS NOT FALSE      => x      -- non-null `bool`
     /// ```
-    fn simplify_is_not_false(inner: Expression) -> Expression {
+    fn simplify_is_not_false(self, inner: Expression) -> Expression {
         // TRUE IS NOT FALSE => TRUE
         if let Some(&Constant::Boolean(value)) = inner.as_constant() {
             return Constant::Boolean(value).into();
         }
 
         // NULL IS NOT FALSE => TRUE
-        if is_removable_null(&inner) {
+        if self.is_removable_null(&inner) {
             return Constant::Boolean(true).into();
         }
 
@@ -438,22 +510,24 @@ impl Simplifier {
     /// NULL IS NULL  => TRUE   -- removable NULL
     /// x IS NULL     => FALSE  -- non-null, removable x
     /// ```
-    fn simplify_unary(UnaryExpression { op, expr }: UnaryExpression) -> Expression {
+    fn simplify_unary(self, UnaryExpression { op, expr }: UnaryExpression) -> Expression {
         let inner = expr.into_ungrouped();
 
         match op {
-            UnaryOperator::Not => Self::simplify_not(inner),
+            UnaryOperator::Not => self.simplify_not(inner),
             // NULL IS NULL => TRUE
-            UnaryOperator::IsNull if is_removable_null(&inner) => Constant::Boolean(true).into(),
+            UnaryOperator::IsNull if self.is_removable_null(&inner) => {
+                Constant::Boolean(true).into()
+            }
             // x IS NULL => FALSE
             UnaryOperator::IsNull
                 if inner.info.nullability == ExpressionNullability::NonNull
-                    && inner.info.is_removable() =>
+                    && self.is_removable(&inner) =>
             {
                 Constant::Boolean(false).into()
             }
             UnaryOperator::IsNull => inner.is_null(),
-            UnaryOperator::IsNotFalse => Self::simplify_is_not_false(inner),
+            UnaryOperator::IsNotFalse => self.simplify_is_not_false(inner),
             UnaryOperator::Negate | UnaryOperator::BitwiseNot => Self::unary(op, inner),
         }
     }
@@ -468,6 +542,7 @@ impl Simplifier {
     /// x != FALSE   => x           -- bool x
     /// ```
     fn simplify_binary(
+        self,
         BinaryExpression {
             op,
             left,
@@ -482,8 +557,8 @@ impl Simplifier {
         };
 
         // NULL = x => NULL
-        if (is_removable_null(&left) && right.info.is_removable())
-            || (is_removable_null(&right) && left.info.is_removable())
+        if (self.is_removable_null(&left) && self.is_removable(&right))
+            || (self.is_removable_null(&right) && self.is_removable(&left))
         {
             return Expression::from(Constant::Null).cast(PostgresType::Bool);
         }
@@ -502,7 +577,7 @@ impl Simplifier {
                     return if value == (comparison == Comparison::Equal) {
                         Self::ensure_bool(operand.clone())
                     } else {
-                        Self::simplify_not(operand.clone())
+                        self.simplify_not(operand.clone())
                     };
                 }
             }
@@ -520,16 +595,16 @@ impl Simplifier {
     /// COALESCE(x, x)              => x               -- deterministic x
     /// COALESCE(COALESCE(x, y), z) => COALESCE(x, y)  -- non-null y or deterministic y = z
     /// ```
-    fn simplify_coalesce(primary: Expression, fallback: Expression) -> Expression {
+    pub(super) fn simplify_coalesce(self, primary: Expression, fallback: Expression) -> Expression {
         let (primary, fallback) = (primary.into_ungrouped(), fallback.into_ungrouped());
         let common_type = CommonType::of([&primary, &fallback]);
         // no cast restores an undetermined common type; the kept argument must resolve it.
         let keeps_type = |kept: &Expression, dropped: &Expression| {
-            !common_type.is_undetermined() || CommonType::resolves([kept], [dropped])
+            !common_type.is_undetermined() || self.resolves([kept], [dropped])
         };
 
         // COALESCE(NULL, y) => y
-        if is_removable_null(&primary) && keeps_type(&fallback, &primary) {
+        if self.is_removable_null(&primary) && keeps_type(&fallback, &primary) {
             return common_type.coerce(fallback);
         }
 
@@ -542,7 +617,7 @@ impl Simplifier {
         // COALESCE(x, NULL) => x
         // COALESCE(x, x) => x
         if (skips_fallback
-            || is_removable_null(&fallback)
+            || self.is_removable_null(&fallback)
             || (primary == fallback && primary.info.volatility != ExpressionVolatility::Volatile))
             && keeps_type(&primary, &fallback)
         {
@@ -560,7 +635,7 @@ impl Simplifier {
             && keeps_type(&primary, &fallback)
         {
             let inner =
-                Self::simplify_coalesce((**inner_primary).clone(), (**inner_fallback).clone());
+                self.simplify_coalesce((**inner_primary).clone(), (**inner_fallback).clone());
 
             return common_type.coerce(inner);
         }
@@ -638,7 +713,7 @@ impl Simplifier {
         clippy::wildcard_enum_match_arm,
         reason = "`jsonb_typeof` is known for the listed types alone"
     )]
-    fn simplify_json_typeof(inner: Expression) -> Expression {
+    fn simplify_json_typeof(self, inner: Expression) -> Expression {
         // jsonb_typeof('null'::jsonb) => 'null'
         if is_json_null_literal(&inner) {
             return text("null").into();
@@ -651,7 +726,7 @@ impl Simplifier {
 
         if let ExpressionKind::Function(Function::ToJson(argument)) = &inner.kind
             && argument.info.nullability == ExpressionNullability::NonNull
-            && argument.info.is_removable()
+            && self.is_removable(argument)
         {
             // skip `float8` and `numeric`: `to_jsonb` turns `NaN` into the JSON string `"NaN"`.
             let name = match argument.info.r#type {
@@ -674,37 +749,37 @@ impl Simplifier {
         clippy::wildcard_enum_match_arm,
         reason = "every other function is left as it is"
     )]
-    fn simplify_function(function: Function) -> Expression {
+    fn simplify_function(self, function: Function) -> Expression {
         match function {
             Function::ToJson(inner) => Self::simplify_to_json(inner.into_ungrouped()),
             Function::JsonExtractText(inner) => {
                 Self::simplify_json_extract_text(inner.into_ungrouped())
             }
-            Function::JsonTypeof(inner) => Self::simplify_json_typeof(inner.into_ungrouped()),
-            Function::Coalesce(primary, fallback) => Self::simplify_coalesce(*primary, *fallback),
+            Function::JsonTypeof(inner) => self.simplify_json_typeof(inner.into_ungrouped()),
+            Function::Coalesce(primary, fallback) => self.simplify_coalesce(*primary, *fallback),
             function => function.into(),
         }
     }
 
-    fn simplify_variadic(VariadicExpression { op, exprs }: VariadicExpression) -> Expression {
+    fn simplify_variadic(self, VariadicExpression { op, exprs }: VariadicExpression) -> Expression {
         match op {
-            VariadicOperator::And => Connective::And.reduce(exprs),
-            VariadicOperator::Or => Connective::Or.reduce(exprs),
+            VariadicOperator::And => Connective::And.reduce(self, exprs),
+            VariadicOperator::Or => Connective::Or.reduce(self, exprs),
         }
     }
 
-    fn simplify_node(Expression { kind, info }: Expression) -> Expression {
+    fn simplify_node(self, Expression { kind, info }: Expression) -> Expression {
         match kind {
             ExpressionKind::Grouped(inner) => inner.into_ungrouped(),
             ExpressionKind::Cast(inner, target) => Self::simplify_cast(*inner, target),
-            ExpressionKind::Function(function) => Self::simplify_function(function),
-            ExpressionKind::Unary(unary) => Self::simplify_unary(unary),
-            ExpressionKind::Binary(binary) => Self::simplify_binary(binary),
-            ExpressionKind::Variadic(variadic) => Self::simplify_variadic(variadic),
+            ExpressionKind::Function(function) => self.simplify_function(function),
+            ExpressionKind::Unary(unary) => self.simplify_unary(unary),
+            ExpressionKind::Binary(binary) => self.simplify_binary(binary),
+            ExpressionKind::Variadic(variadic) => self.simplify_variadic(variadic),
             ExpressionKind::CaseWhen {
                 conditions,
                 else_result,
-            } => Case::new(conditions, else_result.map(|boxed| *boxed))
+            } => Case::new(self, conditions, else_result.map(|boxed| *boxed))
                 .simplify(CommonType::undetermined()),
             kind @ (ExpressionKind::ColumnReference(_)
             | ExpressionKind::Parameter(_)
@@ -854,7 +929,7 @@ impl Fold for Simplifier {
         // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
         let aggregating =
             (walked.info.cardinality != ExpressionCardinality::Unaffected).then(|| walked.clone());
-        let mut simplified = Self::simplify_node(walked);
+        let mut simplified = self.simplify_node(walked);
 
         if let Some(original) = aggregating
             && simplified.info.cardinality.join(cardinality) != simplified.info.cardinality

@@ -55,6 +55,18 @@ impl CommonType {
         })
     }
 
+    /// Reports whether `kept` holds a typed branch whenever `dropped` does.
+    ///
+    /// Takes every typed branch to have the same type. An untyped `NULL` adopts the type of the
+    /// others, and any other dropped branch requires a typed branch among `kept`.
+    pub(super) fn retains<'branch>(
+        kept: impl IntoIterator<Item = &'branch Expression>,
+        dropped: impl IntoIterator<Item = &'branch Expression>,
+    ) -> bool {
+        dropped.into_iter().all(Expression::is_sql_unknown)
+            || kept.into_iter().any(|kept| !kept.is_sql_unknown())
+    }
+
     /// Casts `expression` to this type unless it already has it.
     ///
     /// Restates the collation of this type on `expression` when it carries none.

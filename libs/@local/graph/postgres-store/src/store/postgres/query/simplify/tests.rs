@@ -1,7 +1,7 @@
 use core::num::NonZero;
 use std::collections::HashMap;
 
-use super::{ParameterCompactor, Parenthesizer, Simplifier};
+use super::{ParameterCompactor, Parenthesizer, Simplifier, SimplifierMode};
 use crate::store::postgres::query::{
     Aliased, BinaryOperator, BitWidth, Collation, ColumnName, ColumnReference,
     CommonTableExpression, Constant, Expression, ExpressionKind, ExpressionNullability,
@@ -13,6 +13,9 @@ use crate::store::postgres::query::{
 };
 
 const SAMPLE_UUID: &str = "550e8400-e29b-41d4-a716-446655440000";
+
+const STRICT: Simplifier = Simplifier::new(SimplifierMode::Strict);
+const AGGRESSIVE: Simplifier = Simplifier::new(SimplifierMode::Aggressive);
 
 fn parameter_index(index: usize) -> ParameterIndex {
     ParameterIndex::from_usize(NonZero::new(index).expect("test parameter index is non-zero"))
@@ -57,7 +60,17 @@ fn text_parameter(index: usize) -> Expression {
 #[track_caller]
 fn assert_simplified_sql(expression: Expression, expected: &str) {
     assert_eq!(
-        Simplifier::simplify_expression(expression).transpile_to_string(),
+        STRICT.simplify_expression(expression).transpile_to_string(),
+        expected
+    );
+}
+
+#[track_caller]
+fn assert_aggressive_sql(expression: Expression, expected: &str) {
+    assert_eq!(
+        AGGRESSIVE
+            .simplify_expression(expression)
+            .transpile_to_string(),
         expected
     );
 }
@@ -242,7 +255,7 @@ fn evaluate(expression: &Expression, environment: &Environment) -> RuntimeValue 
 
 #[track_caller]
 fn assert_kleene_equivalence(expression: &Expression, non_null_indices: &[usize]) {
-    let simplified = Simplifier::simplify_expression(expression.clone());
+    let simplified = STRICT.simplify_expression(expression.clone());
     let domain = |index: usize| -> &'static [TruthValue] {
         if non_null_indices.contains(&index) {
             &[TruthValue::False, TruthValue::True]
@@ -292,7 +305,7 @@ fn simple_select_vacuous_where() {
     let statement = Statement::from(SelectStatement::from(select));
 
     assert_eq!(
-        Simplifier::simplify_statement(statement).transpile_to_string(),
+        STRICT.simplify_statement(statement).transpile_to_string(),
         "SELECT *\nFROM \"data_types\""
     );
 
@@ -304,7 +317,9 @@ fn simple_select_vacuous_where() {
             .build(),
     );
     assert_eq!(
-        Simplifier::simplify_select_statement(where_false).transpile_to_string(),
+        STRICT
+            .simplify_select_statement(where_false)
+            .transpile_to_string(),
         "SELECT *\nFROM \"data_types\"\nWHERE FALSE"
     );
 
@@ -316,7 +331,9 @@ fn simple_select_vacuous_where() {
             .build(),
     );
     assert_eq!(
-        Simplifier::simplify_select_statement(where_null).transpile_to_string(),
+        STRICT
+            .simplify_select_statement(where_null)
+            .transpile_to_string(),
         "SELECT *\nFROM \"data_types\"\nWHERE (NULL::bool)"
     );
 }
@@ -361,7 +378,9 @@ fn statement_nested_cte() {
         .build();
 
     assert_eq!(
-        Simplifier::simplify_select_statement(outer).transpile_to_string(),
+        STRICT
+            .simplify_select_statement(outer)
+            .transpile_to_string(),
         "WITH \"cte\" AS (SELECT 1\nFROM \"ontology_ids\")\nSELECT \"c1\" - (\"c2\" + 3)\nWHERE \
          ($1::bool)\nORDER BY \"c1\" ASC"
     );
@@ -382,7 +401,9 @@ fn statement_constant_sort_key() {
 
     // a bare `2` would name the second output column.
     assert_eq!(
-        Simplifier::simplify_select_statement(statement).transpile_to_string(),
+        STRICT
+            .simplify_select_statement(statement)
+            .transpile_to_string(),
         "SELECT 10\nORDER BY 2::int4 ASC"
     );
 }
@@ -408,14 +429,16 @@ fn statement_named_sort_key() {
 
     // a bare `"c1"` would name the output column.
     assert_eq!(
-        Simplifier::simplify_select_statement(statement(operand(1).coalesce(operand(1))))
+        STRICT
+            .simplify_select_statement(statement(operand(1).coalesce(operand(1))))
             .transpile_to_string(),
         "SELECT DISTINCT ON(COALESCE(\"c1\", \"c1\")) -(\"c1\") AS \"c1\"\nORDER BY \
          COALESCE(\"c1\", \"c1\") ASC"
     );
     // a qualified column is never the name of an output column.
     assert_eq!(
-        Simplifier::simplify_select_statement(statement(direct_types().coalesce(direct_types())))
+        STRICT
+            .simplify_select_statement(statement(direct_types().coalesce(direct_types())))
             .transpile_to_string(),
         "SELECT DISTINCT ON(\"entity_edition_cache\".\"direct_types\") -(\"c1\") AS \"c1\"\nORDER \
          BY \"entity_edition_cache\".\"direct_types\" ASC"
@@ -438,18 +461,18 @@ fn fold_non_null_override() {
     let mut proven_non_null = equality;
     proven_non_null.info.nullability = ExpressionNullability::NonNull;
 
-    let Ok(after_simplifier) = Simplifier.fold_expression(proven_non_null.clone());
+    let after_simplifier = STRICT.rewrite_expression(proven_non_null.clone());
     assert_eq!(
         after_simplifier.info.nullability,
         ExpressionNullability::NonNull
     );
 
-    let after_both = Simplifier::simplify_expression(proven_non_null.clone());
+    let after_both = STRICT.simplify_expression(proven_non_null.clone());
     assert_eq!(after_both.info.nullability, ExpressionNullability::NonNull);
 
     // Enclosing `COALESCE(..., FALSE)` sees the preserved `NonNull` proof and drops `COALESCE`.
     let wrapped = proven_non_null.coalesce(Constant::Boolean(false));
-    let simplified_wrapped = Simplifier::simplify_expression(wrapped);
+    let simplified_wrapped = STRICT.simplify_expression(wrapped);
     assert_eq!(
         simplified_wrapped.info.nullability,
         ExpressionNullability::NonNull
@@ -464,24 +487,24 @@ fn fold_non_null_override() {
 #[test]
 fn typed_conjunction_and_disjunction_identities() {
     assert_eq!(
-        Simplifier::conjunction(Vec::new()),
+        STRICT.conjunction(Vec::new()),
         Expression::from(Constant::Boolean(true))
     );
     assert_eq!(
-        Simplifier::disjunction(Vec::new()),
+        STRICT.disjunction(Vec::new()),
         Expression::from(Constant::Boolean(false))
     );
 
     assert_simplified_sql(
-        Simplifier::conjunction([Expression::from(Constant::Boolean(true)), cast_bool(1)]),
+        STRICT.conjunction([Expression::from(Constant::Boolean(true)), cast_bool(1)]),
         "($1::bool)",
     );
     assert_simplified_sql(
-        Simplifier::disjunction([Expression::from(Constant::Boolean(false)), cast_bool(1)]),
+        STRICT.disjunction([Expression::from(Constant::Boolean(false)), cast_bool(1)]),
         "($1::bool)",
     );
     assert_simplified_sql(
-        Simplifier::conjunction([
+        STRICT.conjunction([
             Expression::from(Constant::Null),
             Expression::from(Constant::Boolean(true)),
         ]),
@@ -736,7 +759,7 @@ fn case_when_dead_arms_and_type() {
         ],
         Some(uuid_column.clone()),
     );
-    let simplified_truncated = Simplifier::simplify_expression(truncated_null);
+    let simplified_truncated = STRICT.simplify_expression(truncated_null);
     assert_eq!(simplified_truncated.info.r#type, ExpressionType::Uuid);
     assert_eq!(simplified_truncated.transpile_to_string(), "(NULL::uuid)");
 
@@ -744,7 +767,7 @@ fn case_when_dead_arms_and_type() {
         [(Expression::from(Constant::Boolean(false)), uuid_column)],
         None,
     );
-    let simplified_empty = Simplifier::simplify_expression(empty_typed_case);
+    let simplified_empty = STRICT.simplify_expression(empty_typed_case);
     assert_eq!(simplified_empty.info.r#type, ExpressionType::Uuid);
     assert_eq!(simplified_empty.transpile_to_string(), "(NULL::uuid)");
 }
@@ -2229,7 +2252,7 @@ fn compact_dropped_parameters() {
         ])
     };
 
-    let mut expression = Simplifier::simplify_expression(Expression::all(vec![
+    let mut expression = STRICT.simplify_expression(Expression::all(vec![
         dropped(1),
         parameter(4).equal(parameter(2)),
         dropped(3),
@@ -2287,4 +2310,211 @@ fn compact_statement_parameters() {
     let mut constant = Expression::from(Constant::Boolean(true));
     let retained = ParameterCompactor::compact_expression(&mut constant);
     assert_eq!(retained.retain(["a", "b"]).count(), 0);
+}
+
+#[test]
+fn aggressive_drops_fallible_operands() {
+    let first = nullable_bool(1);
+    let non_null = non_null_bool(1);
+    let fallible = || {
+        text_parameter(2)
+            .cast(PostgresType::Int4)
+            .greater(Constant::U32(0))
+    };
+    let fallible_integer = || {
+        typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull).divide(
+            typed_parameter(2, PostgresType::Int4, ExpressionNullability::NonNull),
+        )
+    };
+
+    // annihilator and complement.
+    assert_aggressive_sql(
+        Expression::all(vec![fallible(), Constant::Boolean(false).into()]),
+        "FALSE",
+    );
+    assert_aggressive_sql(
+        Expression::any(vec![fallible(), Constant::Boolean(true).into()]),
+        "TRUE",
+    );
+    assert_aggressive_sql(
+        Expression::all(vec![non_null.clone(), non_null.not(), fallible()]),
+        "FALSE",
+    );
+
+    // absorption.
+    assert_aggressive_sql(
+        Expression::all(vec![
+            first.clone(),
+            Expression::any(vec![first, fallible()]),
+        ]),
+        "($1::bool)",
+    );
+
+    // trailing arm matching `ELSE`.
+    assert_aggressive_sql(
+        Expression::case_when(
+            [(fallible(), Expression::from(Constant::U32(0)))],
+            Some(Expression::from(Constant::U32(0))),
+        ),
+        "0",
+    );
+
+    // `IS NULL`, `NULL` comparison and `jsonb_typeof`.
+    assert_aggressive_sql(fallible_integer().is_null(), "FALSE");
+    assert_aggressive_sql(
+        Expression::from(Constant::Null).equal(fallible_integer()),
+        "(NULL::bool)",
+    );
+    assert_aggressive_sql(
+        Function::JsonTypeof(Box::new(
+            Function::ToJson(Box::new(fallible_integer())).into(),
+        ))
+        .into(),
+        "'number'::text",
+    );
+
+    // an aggregate decides the row count of its query in both modes.
+    assert_aggressive_sql(
+        Expression::from(Function::Count(None)).is_null(),
+        "count(*) IS NULL",
+    );
+}
+
+#[test]
+fn aggressive_keeps_fallible_operands_guarded() {
+    let first = nullable_bool(1);
+    let second = nullable_bool(2);
+    let fallible = || {
+        text_parameter(3)
+            .cast(PostgresType::Uuid)
+            .equal(text_parameter(4).cast(PostgresType::Uuid))
+    };
+
+    // each rewrite would evaluate the fallible operand on rows where the original skips it.
+    let guarded = [
+        Expression::any(vec![
+            Expression::all(vec![first.clone(), fallible()]),
+            Expression::all(vec![second, fallible()]),
+        ]),
+        Expression::case_when(
+            [(
+                first.clone(),
+                Expression::case_when([(fallible(), Expression::from(Constant::U32(1)))], None),
+            )],
+            None,
+        ),
+        Expression::case_when(
+            [
+                (first, Expression::from(Constant::U32(1))),
+                (fallible(), Expression::from(Constant::U32(1))),
+            ],
+            None,
+        ),
+    ];
+    for expression in guarded {
+        let sql = Parenthesizer::parenthesize_expression(expression.clone()).transpile_to_string();
+        assert_aggressive_sql(expression, &sql);
+    }
+}
+
+#[test]
+fn aggressive_shares_undetermined_result_type() {
+    let untyped_column = || Expression::untyped_column(Table::EntityIds.name().into(), "web_id");
+    let uuid = |index| typed_parameter(index, PostgresType::Uuid, ExpressionNullability::Nullable);
+    let null_of = |r#type| Expression::from(Constant::Null).cast(r#type);
+
+    // a typed result is dropped while another typed result stays.
+    assert_aggressive_sql(
+        Expression::case_when(
+            [
+                (Constant::Boolean(false).into(), Constant::U32(1).into()),
+                (nullable_bool(1), untyped_column()),
+                (nullable_bool(2), Constant::U32(1).into()),
+            ],
+            None,
+        ),
+        r#"CASE WHEN ($1::bool) THEN "entity_ids"."web_id" WHEN ($2::bool) THEN 1 END"#,
+    );
+    assert_aggressive_sql(
+        Expression::case_when(
+            [
+                (nullable_bool(1), untyped_column()),
+                (nullable_bool(1), Constant::U32(1).into()),
+            ],
+            None,
+        ),
+        r#"CASE WHEN ($1::bool) THEN "entity_ids"."web_id" END"#,
+    );
+    assert_aggressive_sql(
+        Expression::case_when(
+            [
+                (nullable_bool(1), Constant::U32(1).into()),
+                (Constant::Boolean(true).into(), untyped_column()),
+            ],
+            Some(Constant::U32(1).into()),
+        ),
+        r#"CASE WHEN ($1::bool) THEN 1 ELSE "entity_ids"."web_id" END"#,
+    );
+    assert_aggressive_sql(
+        Expression::case_when(
+            [
+                (Constant::Boolean(true).into(), Constant::U32(1).into()),
+                (nullable_bool(1), untyped_column()),
+            ],
+            None,
+        ),
+        "1",
+    );
+    assert_aggressive_sql(
+        Expression::case_when(
+            [
+                (nullable_bool(1), untyped_column()),
+                (nullable_bool(2), null_of(PostgresType::Int8)),
+            ],
+            None,
+        ),
+        r#"CASE WHEN ($1::bool) THEN "entity_ids"."web_id" END"#,
+    );
+    assert_aggressive_sql(
+        Expression::case_when(
+            [
+                (nullable_bool(1), untyped_column()),
+                (nullable_bool(2), uuid(3)),
+            ],
+            Some(null_of(PostgresType::Uuid)),
+        ),
+        r#"CASE WHEN ($1::bool) THEN "entity_ids"."web_id" WHEN ($2::bool) THEN ($3::uuid) END"#,
+    );
+    assert_aggressive_sql(
+        null_of(PostgresType::Int4).coalesce(untyped_column()),
+        r#""entity_ids"."web_id""#,
+    );
+
+    // a nested `CASE` is flattened.
+    assert_aggressive_sql(
+        Expression::case_when(
+            [(nullable_bool(1), Constant::U32(1).into())],
+            Some(Expression::case_when(
+                [(nullable_bool(2), untyped_column())],
+                Some(Constant::U32(2).into()),
+            )),
+        ),
+        r#"CASE WHEN ($1::bool) THEN 1 WHEN ($2::bool) THEN "entity_ids"."web_id" ELSE 2 END"#,
+    );
+
+    // the last typed result stays, as an untyped `NULL` in its place has no type to adopt.
+    let unchanged = [
+        Expression::case_when([(Constant::Boolean(false).into(), untyped_column())], None),
+        Expression::case_when(
+            [(
+                Constant::Boolean(false).into(),
+                Expression::row([Constant::U32(1).into(), null_of(PostgresType::Int4)]),
+            )],
+            None,
+        ),
+    ];
+    for expression in unchanged {
+        let sql = expression.transpile_to_string();
+        assert_aggressive_sql(expression, &sql);
+    }
 }
