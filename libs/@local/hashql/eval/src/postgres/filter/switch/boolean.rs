@@ -92,7 +92,10 @@ impl<A: Allocator> BooleanSingleSwitch<A> {
     ///   ELSE <reject>
     /// END
     /// ```
-    pub(super) fn lower_in(self, alloc: A) -> ContinuationTree<A> {
+    pub(super) fn lower_in(self, alloc: A) -> ContinuationTree<A>
+    where
+        A: Clone,
+    {
         let Some(branch) = self.else_branch else {
             return ContinuationTree::reject();
         };
@@ -132,12 +135,12 @@ impl<A: Allocator> BooleanSingleSwitch<A> {
                     return ContinuationTree::reject();
                 }
 
-                let mut conditions = Vec::with_capacity_in(1, alloc);
+                let mut conditions = Vec::with_capacity_in(1, alloc.clone());
                 conditions.push((condition.grouped().is_not_null(), other));
 
                 ContinuationTree::Switch {
                     conditions,
-                    else_branch: Some(Box::new(ContinuationTree::reject())),
+                    else_branch: Some(Box::new_in(ContinuationTree::reject(), alloc)),
                 }
             }
         }
@@ -259,7 +262,10 @@ impl<A: Allocator> BooleanSwitch<A> {
     ///   ELSE <reject>
     /// END
     /// ```
-    pub(super) fn lower_in(self, alloc: A) -> ContinuationTree<A> {
+    pub(super) fn lower_in(self, alloc: A) -> ContinuationTree<A>
+    where
+        A: Clone,
+    {
         let condition = fold_boolean(self.discriminant);
 
         if let Some(value) = boolean_constant(&condition) {
@@ -308,46 +314,46 @@ impl<A: Allocator> BooleanSwitch<A> {
                 return then_branch;
             }
 
-            let mut conditions = Vec::with_capacity_in(1, alloc);
+            let mut conditions = Vec::with_capacity_in(1, alloc.clone());
             conditions.push((condition, then_branch));
 
             return ContinuationTree::Switch {
                 conditions,
-                else_branch: Some(Box::new(else_branch)),
+                else_branch: Some(Box::new_in(else_branch, alloc)),
             };
         }
 
         // nullable boolean discriminant with at least one `IslandExit` or `Null` branch: SQL `NULL`
         // rejects rather than entering an `IslandExit` arm.
         if else_branch.is_reject() {
-            let mut conditions = Vec::with_capacity_in(1, alloc);
+            let mut conditions = Vec::with_capacity_in(1, alloc.clone());
             conditions.push((condition, then_branch));
 
             return ContinuationTree::Switch {
                 conditions,
-                else_branch: Some(Box::new(ContinuationTree::reject())),
+                else_branch: Some(Box::new_in(ContinuationTree::reject(), alloc)),
             };
         }
 
         if then_branch.is_reject() {
-            let mut conditions = Vec::with_capacity_in(1, alloc);
+            let mut conditions = Vec::with_capacity_in(1, alloc.clone());
             conditions.push((condition.grouped().not(), else_branch));
 
             return ContinuationTree::Switch {
                 conditions,
-                else_branch: Some(Box::new(ContinuationTree::reject())),
+                else_branch: Some(Box::new_in(ContinuationTree::reject(), alloc)),
             };
         }
 
         let negated = condition.clone().grouped().not();
 
-        let mut conditions = Vec::with_capacity_in(2, alloc);
+        let mut conditions = Vec::with_capacity_in(2, alloc.clone());
         conditions.push((condition, then_branch));
         conditions.push((negated, else_branch));
 
         ContinuationTree::Switch {
             conditions,
-            else_branch: Some(Box::new(ContinuationTree::reject())),
+            else_branch: Some(Box::new_in(ContinuationTree::reject(), alloc)),
         }
     }
 }

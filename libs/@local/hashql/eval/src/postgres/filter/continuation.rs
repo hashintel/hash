@@ -34,7 +34,7 @@ pub(super) enum ContinuationTree<A: Allocator> {
     /// Multi-way branch over continuation subtrees, projected field-by-field into a lifted `ROW`.
     Switch {
         conditions: Vec<(Expression, Self), A>,
-        else_branch: Option<Box<Self>>,
+        else_branch: Option<Box<Self, A>>,
     },
 }
 
@@ -142,7 +142,7 @@ impl<A: Allocator> ContinuationTree<A> {
     ///   CASE WHEN <cond_0> THEN <values_0> ... ELSE <else_values> END
     /// )::continuation
     /// ```
-    pub(crate) fn compile_in(self, alloc: A) -> CompiledFilter
+    pub(super) fn compile_in(self, alloc: A) -> CompiledFilter
     where
         A: Clone,
     {

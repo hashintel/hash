@@ -44,8 +44,8 @@ impl<A: Allocator> IntegerSwitchArms<A> {
         for (value, branch) in &mut iter {
             match branch {
                 ContinuationTree::Return { filter } => return_arms.push((value, filter)),
-                // we cannot specialize into a simple filter and instead must bail and instead
-                // use a general form.
+                // we cannot specialize into a simple filter and must fall back to the general
+                // switch form.
                 other @ (ContinuationTree::IslandExit { .. }
                 | ContinuationTree::Null
                 | ContinuationTree::Switch { .. }) => {
@@ -235,9 +235,10 @@ impl<A: Allocator> IntegerSwitch<'_, A> {
 
                 ContinuationTree::Switch {
                     conditions: hashql_core::iter::chain_exact(null_guard, arms_iter)
-                        .collect_in(alloc),
-                    else_branch: Some(Box::new(
+                        .collect_in(alloc.clone()),
+                    else_branch: Some(Box::new_in(
                         else_branch.unwrap_or_else(ContinuationTree::reject),
+                        alloc,
                     )),
                 }
             }

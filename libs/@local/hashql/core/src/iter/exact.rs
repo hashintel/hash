@@ -2,7 +2,7 @@ use core::{array, iter::FusedIterator, num::NonZero, ops::Try};
 
 /// Iterator adapter that pairs an iterator with a known remaining item count.
 ///
-/// Construct an `ExactSize` with [`ExactSize::new`] when you know how many items the inner
+/// Construct an [`ExactSize`] with [`Self::new`] when you know how many items the inner
 /// iterator will yield. To chain two existing [`ExactSizeIterator`] values while preserving
 /// [`core::iter::TrustedLen`], use [`chain_exact()`].
 ///
@@ -117,7 +117,34 @@ where
     where
         Self: Sized,
     {
-        self.iter.last()
+        #[cfg(debug_assertions)]
+        {
+            let mut this = self;
+            if let Some(skip) = this.len.checked_sub(1) {
+                let advanced = this.advance_by(skip);
+                debug_assert_eq!(
+                    advanced,
+                    Ok(()),
+                    "inner iterator yielded fewer items than declared length"
+                );
+            }
+
+            let last = this.next();
+            if last.is_some() {
+                let trailing = this.next();
+                debug_assert!(
+                    trailing.is_none(),
+                    "inner iterator yielded more items than declared length"
+                );
+            }
+
+            last
+        }
+
+        #[cfg(not(debug_assertions))]
+        {
+            self.iter.last()
+        }
     }
 
     #[inline]
@@ -168,12 +195,23 @@ where
     }
 
     #[inline]
-    fn fold<B, F>(self, init: B, f: F) -> B
+    fn fold<B, F>(self, init: B, mut f: F) -> B
     where
         Self: Sized,
         F: FnMut(B, Self::Item) -> B,
     {
-        self.iter.fold(init, f)
+        let mut count = 0_usize;
+        let output = self.iter.fold(init, |accumulator, item| {
+            count = count.saturating_add(1);
+            f(accumulator, item)
+        });
+
+        debug_assert_eq!(
+            count, self.len,
+            "inner iterator length disagreed with declared length"
+        );
+
+        output
     }
 }
 
@@ -276,12 +314,23 @@ where
     }
 
     #[inline]
-    fn rfold<B, F>(self, init: B, f: F) -> B
+    fn rfold<B, F>(self, init: B, mut f: F) -> B
     where
         Self: Sized,
         F: FnMut(B, Self::Item) -> B,
     {
-        self.iter.rfold(init, f)
+        let mut count = 0_usize;
+        let output = self.iter.rfold(init, |accumulator, item| {
+            count = count.saturating_add(1);
+            f(accumulator, item)
+        });
+
+        debug_assert_eq!(
+            count, self.len,
+            "inner iterator length disagreed with declared length"
+        );
+
+        output
     }
 }
 
@@ -491,5 +540,39 @@ mod tests {
         let mut iter = ExactSize::new([1, 2].into_iter(), 1);
         assert_eq!(iter.next(), Some(1));
         iter.next();
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "inner iterator length disagreed with declared length")]
+    fn exact_size_fold_mismatch_panics() {
+        let _items = ExactSize::new([1].into_iter(), 2).fold(Vec::new(), |mut items, item| {
+            items.push(item);
+            items
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "inner iterator length disagreed with declared length")]
+    fn exact_size_rfold_mismatch_panics() {
+        let _items = ExactSize::new([1, 2].into_iter(), 1).rfold(Vec::new(), |mut items, item| {
+            items.push(item);
+            items
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "inner iterator yielded fewer items than declared length")]
+    fn exact_size_last_under_yield_panics() {
+        let _last = ExactSize::new([1].into_iter(), 2).last();
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "inner iterator yielded more items than declared length")]
+    fn exact_size_last_over_yield_panics() {
+        let _last = ExactSize::new([1, 2].into_iter(), 1).last();
     }
 }

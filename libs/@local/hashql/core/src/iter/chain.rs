@@ -33,18 +33,8 @@ where
     B: Iterator<Item = A::Item>,
 {
     /// Wraps `chain` without verifying its length invariant.
-    ///
-    /// # Safety
-    ///
-    /// `chain`'s [`Iterator::size_hint`] must yield `(len, Some(len))` at construction and after
-    /// every step without overflowing `usize`.
-    // needs to be unsafe because of `TrustedLen`
-    #[expect(
-        unsafe_code,
-        reason = "constructs Chain under the caller-verified exact-size invariant"
-    )]
     #[inline]
-    pub(super) const unsafe fn new_unchecked(chain: iter::Chain<A, B>) -> Self {
+    pub(super) const fn new_unchecked(chain: iter::Chain<A, B>) -> Self {
         Self(chain)
     }
 }

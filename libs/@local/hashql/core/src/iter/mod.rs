@@ -35,10 +35,6 @@ pub use self::{chain::Chain, exact::ExactSize};
 /// assert_eq!(chained.len(), 3);
 /// assert_eq!(chained.collect::<Vec<_>>(), [2, 3, 4]);
 /// ```
-#[expect(
-    unsafe_code,
-    reason = "verifies the combined size_hint before constructing Chain"
-)]
 #[inline]
 pub fn chain_exact<A, B>(first: A, second: B) -> Chain<A::IntoIter, B::IntoIter>
 where
@@ -53,11 +49,7 @@ where
         "chained iterator length must be exact and fit in `usize`"
     );
 
-    // SAFETY: Both `first` and `second` implement `ExactSizeIterator` and report an exact
-    // `size_hint`. The assertion above verifies that their combined `size_hint` equals
-    // `(lower, Some(lower))` without overflowing `usize`, and advancing `chained` only decreases
-    // remaining counts. Therefore `Chain::new_unchecked`'s precondition holds.
-    unsafe { Chain::new_unchecked(chained) }
+    Chain::new_unchecked(chained)
 }
 
 #[cfg(test)]
@@ -73,7 +65,7 @@ mod tests {
 
     use super::{Chain, ExactSize, chain_exact};
 
-    const fn assert_trusted_len<I: TrustedLen>(_: &I) {}
+    const fn assert_trusted_len(_: &impl TrustedLen) {}
 
     struct InconsistentLenIter(array::IntoIter<u8, 3>);
 
