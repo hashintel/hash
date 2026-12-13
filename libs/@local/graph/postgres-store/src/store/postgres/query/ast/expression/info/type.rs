@@ -94,7 +94,12 @@ pub enum ExpressionType {
     ///
     /// Postgres infers a concrete type from the surrounding operator or clause. This differs from
     /// [`Self::Unknown`], where the expression has a concrete SQL type that the AST does not track.
-    Untyped,
+    Untyped {
+        /// Collation stated by a `COLLATE` clause on the literal.
+        ///
+        /// Applies once Postgres infers a collatable type.
+        collation: Option<Collation>,
+    },
     Array(Box<Self>),
     Bool,
     Int4,
@@ -156,7 +161,7 @@ impl ExpressionType {
 
     pub(crate) fn of_constant(constant: &Constant) -> Self {
         match constant {
-            Constant::Null => Self::Untyped,
+            Constant::Null => Self::Untyped { collation: None },
             Constant::Boolean(_) => Self::Bool,
             &Constant::U32(value) => Self::of_integer(i128::from(value)),
             &Constant::U128(value) => i128::try_from(value).map_or(Self::Numeric, Self::of_integer),
@@ -258,14 +263,24 @@ impl ExpressionType {
             return Self::Unknown;
         }
 
+        let mut common = None::<Self>;
+        let mut untyped = Self::TEXT;
+
         // Postgres ignores inputs of type `unknown`, and resolves to `text` when every input is
-        // one.
+        // one. a collation stated on one still applies to a collatable result.
         // - https://www.postgresql.org/docs/current/typeconv-union-case.html
-        branches
-            .filter(|branch| !branch.is_sql_unknown())
-            .map(|branch| branch.info.r#type.clone())
-            .reduce(|left, right| left.join(&right))
-            .unwrap_or(Self::TEXT)
+        // - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
+        for branch in branches {
+            let r#type = &branch.info.r#type;
+
+            if branch.is_sql_unknown() {
+                untyped = untyped.apply_collation([r#type]);
+            } else {
+                common = Some(common.map_or_else(|| r#type.clone(), |common| common.join(r#type)));
+            }
+        }
+
+        common.unwrap_or(Self::TEXT).apply_collation([untyped])
     }
 
     pub(crate) fn of_case(
@@ -378,7 +393,7 @@ impl ExpressionType {
             // - https://www.postgresql.org/docs/current/typeconv-func.html
             Function::Min(argument) | Function::Max(argument) => {
                 if argument.is_sql_unknown() {
-                    Self::TEXT
+                    Self::TEXT.apply_collation([&argument.info.r#type])
                 } else {
                     argument.info.r#type.clone()
                 }
@@ -390,7 +405,7 @@ impl ExpressionType {
                 match target.info.r#type {
                     Self::JsonB => Self::JsonB,
                     Self::Unknown
-                    | Self::Untyped
+                    | Self::Untyped { .. }
                     | Self::Array(_)
                     | Self::Bool
                     | Self::Int4
@@ -456,7 +471,7 @@ impl ExpressionType {
                 match range.info.r#type {
                     Self::TstzRange => Self::TimestampTz,
                     Self::Unknown
-                    | Self::Untyped
+                    | Self::Untyped { .. }
                     | Self::Array(_)
                     | Self::Bool
                     | Self::Int4
@@ -498,7 +513,7 @@ impl ExpressionType {
                 order_by: _,
             } => match expression.info.r#type {
                 // Postgres cannot choose between the two forms for an untyped `NULL`.
-                Self::Unknown | Self::Untyped => Self::Unknown,
+                Self::Unknown | Self::Untyped { .. } => Self::Unknown,
                 Self::Array(_)
                 | Self::Bool
                 | Self::Int4
@@ -556,7 +571,7 @@ impl ExpressionType {
         match output_column(statement).map(|column| &column.info.r#type) {
             // Postgres resolves an untyped output column to `text`.
             // - https://www.postgresql.org/docs/current/typeconv-select.html
-            Some(Self::Untyped) => Self::TEXT,
+            Some(r#type @ Self::Untyped { .. }) => Self::TEXT.apply_collation([r#type]),
             Some(r#type) => r#type.clone(),
             None => Self::Unknown,
         }
@@ -585,9 +600,6 @@ impl ExpressionType {
             ExpressionKind::Grouped(inner) | ExpressionKind::Window(inner, _) => {
                 inner.info.r#type.clone()
             }
-            // an untyped operand stays `unknown` under `COLLATE` and hands the collation to the
-            // type Postgres resolves it to, which `Untyped` cannot state.
-            ExpressionKind::Collate(inner, _) if inner.is_sql_unknown() => Self::Unknown,
             &ExpressionKind::Collate(ref inner, collation) => {
                 inner.info.r#type.clone().with_collation(collation)
             }
@@ -716,6 +728,19 @@ impl ExpressionType {
         matches!(self, Self::Int4 | Self::Int8 | Self::Float8 | Self::Numeric)
     }
 
+    /// Reports whether this type takes a [`Collation`], looking through [`Self::Array`].
+    #[inline]
+    #[must_use]
+    pub const fn is_collatable(&self) -> bool {
+        let mut element = self;
+
+        while let Self::Array(inner) = element {
+            element = inner;
+        }
+
+        matches!(element, Self::Text { .. })
+    }
+
     /// Reports whether this type contains no [`Self::Unknown`].
     #[inline]
     #[must_use]
@@ -724,7 +749,7 @@ impl ExpressionType {
             Self::Unknown => false,
             Self::Array(element) => element.is_known(),
             Self::Row(fields) => fields.iter().all(Self::is_known),
-            Self::Untyped
+            Self::Untyped { .. }
             | Self::Bool
             | Self::Int4
             | Self::Int8
@@ -757,9 +782,8 @@ impl ExpressionType {
         }
 
         match element {
-            &Self::Text { collation, .. } => collation,
+            &Self::Untyped { collation } | &Self::Text { collation, .. } => collation,
             Self::Unknown
-            | Self::Untyped
             | Self::Array(_)
             | Self::Bool
             | Self::Int4
@@ -797,8 +821,10 @@ impl ExpressionType {
                 format,
                 collation: Some(collation),
             },
+            Self::Untyped { collation: _ } => Self::Untyped {
+                collation: Some(collation),
+            },
             Self::Unknown
-            | Self::Untyped
             | Self::Bool
             | Self::Int4
             | Self::Int8
@@ -891,7 +917,7 @@ impl ExpressionType {
     #[must_use]
     pub fn to_postgres_type(&self) -> Option<PostgresType> {
         Some(match *self {
-            Self::Unknown | Self::Untyped | Self::Row(_) => return None,
+            Self::Unknown | Self::Untyped { .. } | Self::Row(_) => return None,
             Self::Array(ref element) => PostgresType::Array(Box::new(element.to_postgres_type()?)),
             Self::Bool => PostgresType::Bool,
             Self::Int4 => PostgresType::Int4,
@@ -933,7 +959,7 @@ impl ExpressionType {
         }
 
         let scalar = match *scalar {
-            Self::Unknown | Self::Untyped | Self::Array(_) => return None,
+            Self::Unknown | Self::Untyped { .. } | Self::Array(_) => return None,
             Self::Bool => ScalarType::Bool,
             Self::Int4 => ScalarType::Int4,
             Self::Int8 => ScalarType::Int8,
@@ -960,7 +986,7 @@ impl ExpressionType {
 
     // `None` means `Unknown` (abort lookup).
     fn to_operand(&self) -> Option<Operand> {
-        if matches!(self, Self::Untyped) {
+        if matches!(self, Self::Untyped { .. }) {
             Some(Operand::Untyped)
         } else {
             self.to_catalog_type().map(Operand::Typed)

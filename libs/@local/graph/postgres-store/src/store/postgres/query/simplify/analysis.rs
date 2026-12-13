@@ -1,8 +1,9 @@
 //! Expression analyses that decide which rewrites are sound.
 
 use crate::store::postgres::query::{
-    Constant, Expression, ExpressionCardinality, ExpressionKind, PostgresType, TextLiteral,
-    UnaryExpression, UnaryOperator,
+    ColumnReference, Constant, Expression, ExpressionCardinality, ExpressionKind,
+    ExpressionReferences, FunctionKind, PostgresType, TextLiteral, UnaryExpression, UnaryOperator,
+    Visitor,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
@@ -17,6 +18,44 @@ pub(super) const fn is_computed_unselected(expression: &Expression) -> bool {
         expression.info.cardinality,
         ExpressionCardinality::Unaffected
     )
+}
+
+/// Reports whether `expression` is an aggregate call over a column.
+pub(super) fn is_column_aggregate(expression: &Expression) -> bool {
+    expression.info.references == ExpressionReferences::Column
+        && matches!(
+            &expression.kind,
+            ExpressionKind::Function(function) if matches!(function.kind(), FunctionKind::Aggregate)
+        )
+}
+
+/// Column references of an expression and of every subquery nested inside it.
+struct ColumnReferences<'ast>(Vec<&'ast ColumnReference<'ast>>);
+
+impl<'ast> Visitor<'ast> for ColumnReferences<'ast> {
+    type Result = Result<(), !>;
+
+    fn visit_column_reference<'id>(&mut self, column: &'ast ColumnReference<'id>) -> Self::Result {
+        self.0.push(column);
+
+        Ok(())
+    }
+}
+
+/// Reports whether `rewritten` holds every column reference of `original`.
+pub(super) fn keeps_column_references(original: &Expression, rewritten: &Expression) -> bool {
+    let references = |expression| {
+        let mut references = ColumnReferences(Vec::new());
+        Ok(()) = references.visit_expression(expression);
+
+        references.0
+    };
+
+    let kept = references(rewritten);
+
+    references(original)
+        .into_iter()
+        .all(|reference| kept.contains(&reference))
 }
 
 /// Reports whether one operand is `NOT` applied to the other.

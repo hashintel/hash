@@ -815,6 +815,24 @@ fn case_when_dead_aggregate() {
         r#"count(CASE WHEN TRUE THEN 1 ELSE "entity_edition_cache"."direct_types" END)"#,
     );
 
+    // without one of the columns in its argument, the aggregate can belong to the query of the
+    // other.
+    let archived = || Aliased::table(Table::EntityEditions).column(&EntityEditions::Archived);
+    assert_simplified_sql(
+        Expression::from(Function::Count(Some(Box::new(
+            direct_types().equal(Constant::Null).coalesce(archived()),
+        )))),
+        r#"count(COALESCE("entity_edition_cache"."direct_types" = NULL, "entity_editions"."archived"))"#,
+    );
+    // every column remains.
+    assert_simplified_sql(
+        Expression::from(Function::Count(Some(Box::new(Expression::all(vec![
+            archived(),
+            archived(),
+        ]))))),
+        r#"count("entity_editions"."archived")"#,
+    );
+
     // Postgres computes an aggregate that no branch selects, and the division with it.
     let maximum = || {
         Expression::from(Function::Max(Box::new(
@@ -1330,13 +1348,6 @@ fn coalesce_type_and_nullability() {
         ),
         r#"(($2::text) COLLATE "C")"#,
     );
-    // an untyped `NULL` keeps the collation stated on it, which only the fallback itself states.
-    assert_simplified_sql(
-        Expression::from(text("a"))
-            .coalesce(Expression::from(Constant::Null).collate(Collation::C))
-            .less(text_parameter(1)),
-        r#"COALESCE('a'::text, (NULL COLLATE "C")) < ($1::text)"#,
-    );
     // a collation stated on the argument of `to_jsonb` ends there.
     assert_simplified_sql(
         text_parameter(1)
@@ -1354,6 +1365,36 @@ fn coalesce_type_and_nullability() {
         outer_joined_archived.coalesce(Constant::Boolean(false)),
         r#"COALESCE("entity_editions"."archived", FALSE)"#,
     );
+}
+
+#[test]
+fn coalesce_untyped_collation() {
+    // the collation stated on an untyped `NULL` applies to the result as well.
+    let collated_null = || Expression::from(Constant::Null).collate(Collation::C);
+    assert_simplified_sql(
+        Expression::from(text("a"))
+            .coalesce(collated_null())
+            .less(text_parameter(1)),
+        r#"('a'::text COLLATE "C") < ($1::text)"#,
+    );
+    assert_simplified_sql(
+        Expression::from(Constant::Null)
+            .cast(PostgresType::Text)
+            .coalesce(collated_null()),
+        r#"((NULL COLLATE "C")::text)"#,
+    );
+    // Postgres drops the clause when the result is not collatable.
+    assert_simplified_sql(collated_null().coalesce(Constant::U32(1)), "1");
+    // an argument whose type the AST does not track may be one that takes no `COLLATE`.
+    let untyped_column = || Expression::untyped_column(Table::EntityIds.name().into(), "web_id");
+    for simplifier in [STRICT, AGGRESSIVE] {
+        assert_eq!(
+            simplifier
+                .simplify_expression(collated_null().coalesce(untyped_column()))
+                .transpile_to_string(),
+            r#"COALESCE((NULL COLLATE "C"), "entity_ids"."web_id")"#
+        );
+    }
 }
 
 #[test]
@@ -2415,6 +2456,32 @@ fn aggressive_keeps_fallible_operands_guarded() {
         let sql = Parenthesizer::parenthesize_expression(expression.clone()).transpile_to_string();
         assert_aggressive_sql(expression, &sql);
     }
+}
+
+#[test]
+fn aggressive_restates_collation() {
+    let untyped_column = || Expression::untyped_column(Table::EntityIds.name().into(), "web_id");
+    let collated = || {
+        Expression::from(Constant::Null)
+            .cast(PostgresType::Text)
+            .collate(Collation::C)
+    };
+
+    // the collation stated on a dropped result is restated on a result of the shared type.
+    assert_aggressive_sql(
+        collated().coalesce(untyped_column()),
+        r#"("entity_ids"."web_id" COLLATE "C")"#,
+    );
+    assert_aggressive_sql(
+        Expression::case_when(
+            [
+                (Constant::Boolean(false).into(), collated()),
+                (nullable_bool(1), untyped_column()),
+            ],
+            Some(untyped_column()),
+        ),
+        r#"("entity_ids"."web_id" COLLATE "C")"#,
+    );
 }
 
 #[test]

@@ -176,7 +176,8 @@
 //! A vacuous `WHERE TRUE` clause is also dropped from `SELECT` statements.
 //!
 //! Postgres names an output column without an alias after its expression (such as `coalesce` or
-//! `case`), and a rewrite of that expression can change the name.
+//! `case`), and a rewrite of that expression can change the name. An `ORDER BY` or `DISTINCT ON`
+//! key that refers to the column by that name then refers to another column, or to none.
 //!
 //! # Types
 //!
@@ -186,7 +187,10 @@
 //! surviving branch is cast to that type if the branch that determined it was eliminated. A
 //! collation stated on an eliminated branch is restated on the surviving one. A branch of
 //! [`ExpressionType::Unknown`] leaves the common type undetermined, and a typed branch is then
-//! eliminated only if a surviving branch has its type.
+//! eliminated only if a surviving branch has its type. A collation is then restated only if a typed
+//! branch is collatable, and a branch that states one stays otherwise. A collation stated on a
+//! branch of [`ExpressionType::Unknown`] is not tracked, and [`SimplifierMode::Aggressive`] loses
+//! it with the branch.
 //!
 //! # Parameters
 //!
@@ -215,7 +219,9 @@ mod parenthesize;
 mod tests;
 
 use self::{
-    analysis::{is_computed_unselected, is_json_null_literal},
+    analysis::{
+        is_column_aggregate, is_computed_unselected, is_json_null_literal, keeps_column_references,
+    },
     case_when::Case,
     common_type::CommonType,
     comparison::Comparison,
@@ -604,7 +610,8 @@ impl Simplifier {
         let common_type = CommonType::of([&primary, &fallback]);
         // no cast restores an undetermined common type; the kept argument must resolve it.
         let keeps_type = |kept: &Expression, dropped: &Expression| {
-            !common_type.is_undetermined() || self.resolves([kept], [dropped])
+            !common_type.is_undetermined()
+                || (common_type.restates(dropped) && self.resolves([kept], [dropped]))
         };
 
         // COALESCE(NULL, y) => y
@@ -914,16 +921,15 @@ impl Fold for Simplifier {
         let stated = expression.info.nullability;
         let cardinality = expression.info.cardinality;
 
-        // an aggregate belongs to the query of the columns in its arguments. a rewrite that
-        // removes the last column from an argument moves the aggregate to the query it is
-        // written in.
+        // an aggregate belongs to the innermost query among the columns in its arguments, and
+        // to the query it is written in without any. columns are not resolved to their query, and
+        // a rewrite that removes one from an argument can move the aggregate to another query.
         // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
-        let enclosing =
-            (cardinality == ExpressionCardinality::Enclosing).then(|| expression.clone());
+        let aggregate = is_column_aggregate(&expression).then(|| expression.clone());
         let Ok(walked) = fold::walk_expression(self, expression);
 
-        if let Some(original) = enclosing
-            && walked.info.cardinality != ExpressionCardinality::Enclosing
+        if let Some(original) = aggregate
+            && !keeps_column_references(&original, &walked)
         {
             return Ok(original);
         }

@@ -78,7 +78,8 @@ impl Case {
         // at the first typed result and only widens to a type it converts to implicitly, never
         // back. a type already seen on an earlier result cannot move it again.
         // - https://www.postgresql.org/docs/current/typeconv-union-case.html
-        !result_type.is_undetermined() || self.simplifier.resolves(earlier, [result])
+        !result_type.is_undetermined()
+            || (result_type.restates(result) && self.simplifier.resolves(earlier, [result]))
     }
 
     /// Reports whether replacing `ELSE` and `rest` with `result` preserves the common type.
@@ -110,10 +111,13 @@ impl Case {
             (Some(_), None) => false,
         };
 
-        match self.simplifier.mode() {
-            SimplifierMode::Strict => keeps_first && CommonType::resolves(kept, dropped),
-            SimplifierMode::Aggressive => CommonType::retains(kept, dropped),
-        }
+        let restates = dropped.clone().all(|dropped| result_type.restates(dropped));
+
+        restates
+            && match self.simplifier.mode() {
+                SimplifierMode::Strict => keeps_first && CommonType::resolves(kept, dropped),
+                SimplifierMode::Aggressive => CommonType::retains(kept, dropped),
+            }
     }
 
     /// Reports whether flattening a nested `ELSE CASE` preserves the common type.

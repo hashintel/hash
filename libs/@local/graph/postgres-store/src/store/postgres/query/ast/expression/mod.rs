@@ -196,7 +196,7 @@ impl Expression {
         debug_assert!(
             matches!(
                 self.info.r#type,
-                ExpressionType::Unknown | ExpressionType::Untyped
+                ExpressionType::Unknown | ExpressionType::Untyped { .. }
             ) || accepts(&self.info.r#type),
             "`{operator}` does not take an operand of type {:?}",
             self.info.r#type
@@ -868,7 +868,7 @@ impl Expression {
     /// [`ExpressionKind::Collate`] wrappers.
     #[must_use]
     pub const fn is_sql_unknown(&self) -> bool {
-        matches!(self.info.r#type, ExpressionType::Untyped)
+        matches!(self.info.r#type, ExpressionType::Untyped { .. })
     }
 
     #[must_use]

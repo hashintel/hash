@@ -763,7 +763,7 @@ fn cast_volatility() {
             ExpressionVolatility::Immutable,
         ),
         (
-            ExpressionType::Untyped,
+            ExpressionType::Untyped { collation: None },
             PostgresType::TimestampTz,
             ExpressionVolatility::Immutable,
         ),
@@ -956,7 +956,10 @@ fn operand(r#type: ExpressionType, nullability: ExpressionNullability) -> Expres
 }
 
 fn untyped() -> Expression {
-    operand(ExpressionType::Untyped, ExpressionNullability::Nullable)
+    operand(
+        ExpressionType::Untyped { collation: None },
+        ExpressionNullability::Nullable,
+    )
 }
 
 fn non_null(r#type: ExpressionType) -> Expression {
@@ -1015,7 +1018,7 @@ fn constant_integer_width() {
 fn constant_null() {
     assert_info(
         &null(),
-        ExpressionType::Untyped,
+        ExpressionType::Untyped { collation: None },
         ExpressionNullability::Null,
     );
     assert_info(
@@ -1291,7 +1294,10 @@ fn arithmetic_type() {
         ExpressionType::Unknown
     );
     assert_eq!(
-        add(ExpressionType::Untyped, ExpressionType::Int8),
+        add(
+            ExpressionType::Untyped { collation: None },
+            ExpressionType::Int8
+        ),
         ExpressionType::Int8
     );
     assert_eq!(
@@ -1669,6 +1675,11 @@ fn scalar_subquery_output() {
         ExpressionNullability::Null,
     );
     assert_info(
+        &scalar(vec![null().collate(Collation::C)]),
+        ExpressionType::TEXT.with_collation(Collation::C),
+        ExpressionNullability::Null,
+    );
+    assert_info(
         &scalar(vec![
             non_null(ExpressionType::Int4),
             non_null(ExpressionType::Int4),
@@ -1770,10 +1781,13 @@ fn result_type_null() {
     );
     // an untyped operand takes the type of the other argument.
     assert_eq!(
-        operand(ExpressionType::Untyped, ExpressionNullability::Null)
-            .coalesce(non_null(ExpressionType::Int4))
-            .info
-            .r#type,
+        operand(
+            ExpressionType::Untyped { collation: None },
+            ExpressionNullability::Null
+        )
+        .coalesce(non_null(ExpressionType::Int4))
+        .info
+        .r#type,
         ExpressionType::Int4
     );
     // other expressions of unknown type remain unknown.
@@ -1846,9 +1860,12 @@ fn concatenate_type() {
         ExpressionType::Unknown
     );
     assert_eq!(
-        concatenate(ExpressionType::Untyped, ExpressionType::Int4)
-            .info
-            .r#type,
+        concatenate(
+            ExpressionType::Untyped { collation: None },
+            ExpressionType::Int4
+        )
+        .info
+        .r#type,
         ExpressionType::TEXT
     );
 }
@@ -1970,9 +1987,25 @@ fn collate_type() {
     // Postgres carries the collation of an untyped operand into the type it resolves to.
     assert_info(
         &untyped().collate(Collation::C),
-        ExpressionType::Unknown,
+        ExpressionType::Untyped {
+            collation: Some(Collation::C),
+        },
         ExpressionNullability::Nullable,
     );
+    for (fallback, common) in [
+        (non_null(ExpressionType::TEXT), stated.clone()),
+        (untyped(), stated.clone()),
+        (non_null(ExpressionType::Int4), ExpressionType::Int4),
+    ] {
+        assert_eq!(
+            untyped()
+                .collate(Collation::C)
+                .coalesce(fallback)
+                .info
+                .r#type,
+            common
+        );
+    }
 
     // a stated collation carries over to a collatable result.
     for expression in [
@@ -2077,7 +2110,16 @@ fn extremum_type() {
         for (argument, result) in [
             (ExpressionType::Int4, ExpressionType::Int4),
             (ExpressionType::Unknown, ExpressionType::Unknown),
-            (ExpressionType::Untyped, ExpressionType::TEXT),
+            (
+                ExpressionType::Untyped { collation: None },
+                ExpressionType::TEXT,
+            ),
+            (
+                ExpressionType::Untyped {
+                    collation: Some(Collation::C),
+                },
+                ExpressionType::TEXT.with_collation(Collation::C),
+            ),
         ] {
             assert_eq!(
                 function_type(extremum(Box::new(non_null(argument)))),
@@ -2113,7 +2155,10 @@ fn array_function_type() {
     assert_eq!(array_agg(int4_array()), int4_array());
     assert_eq!(array_agg(text_c()), ExpressionType::array(text_c()));
     assert_eq!(array_agg(ExpressionType::Unknown), ExpressionType::Unknown);
-    assert_eq!(array_agg(ExpressionType::Untyped), ExpressionType::Unknown);
+    assert_eq!(
+        array_agg(ExpressionType::Untyped { collation: None }),
+        ExpressionType::Unknown
+    );
 
     assert_eq!(unnest(vec![int4_array()]), ExpressionType::Int4);
     assert_eq!(
@@ -2194,7 +2239,7 @@ fn json_function_type() {
 fn boolean_connective_single_operand() {
     assert_info(
         &Expression::all(vec![null()]),
-        ExpressionType::Untyped,
+        ExpressionType::Untyped { collation: None },
         ExpressionNullability::Null,
     );
     assert_info(

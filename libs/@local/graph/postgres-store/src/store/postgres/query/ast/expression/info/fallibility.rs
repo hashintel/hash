@@ -206,7 +206,9 @@ fn is_fallible_binary(binary: &BinaryExpression) -> bool {
             let is_array_or_unknown = |operand: &Expression| {
                 matches!(
                     operand.info.r#type,
-                    ExpressionType::Array(_) | ExpressionType::Unknown | ExpressionType::Untyped
+                    ExpressionType::Array(_)
+                        | ExpressionType::Unknown
+                        | ExpressionType::Untyped { .. }
                 )
             };
 

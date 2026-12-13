@@ -196,7 +196,7 @@ impl QuantifiedExpression {
         match right {
             QuantifiedOperand::Array(array) => {
                 // an untyped array leaves the right operand of the comparison untyped.
-                let element = if array.info.r#type == ExpressionType::Untyped {
+                let element = if array.is_sql_unknown() {
                     &array.info.r#type
                 } else {
                     array.info.r#type.element()?
