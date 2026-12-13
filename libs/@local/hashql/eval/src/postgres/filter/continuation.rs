@@ -1,21 +1,25 @@
-use core::alloc::{Allocator, AllocatorNightly};
-
-use hash_graph_postgres_store::store::postgres::query::{
-    self, Expression, ExpressionNullability, ExpressionType, PostgresType,
-};
+use hash_graph_postgres_store::store::postgres::query::{self, Expression, PostgresType};
 use hashql_core::id::{Id as _, snapshot_vec::Snapshot};
-use hashql_mir::body::{
-    basic_block::BasicBlockId,
-    terminator::{SwitchTargets, Target},
-};
+use hashql_mir::body::{basic_block::BasicBlockId, terminator::Target};
 
+use super::switch::SwitchLowering;
 use crate::postgres::{
-    coerce::{BitwiseNumeric, Bool, Coerce as _, IntegralNumeric},
-    types::IntegerType,
+    SIMPLIFIER,
+    coerce::{Bool, Coerce as _},
+    continuation::ContinuationRow,
 };
 
-/// Continuation value assembled by filter lowering before casting to SQL `continuation`.
-pub(super) enum Continuation {
+/// Output of compiling a Postgres filter island.
+pub(crate) enum CompiledFilter {
+    /// Boolean SQL predicate inlined directly into the outer `WHERE` clause.
+    Predicate(Expression),
+    /// Composite `continuation` SQL expression evaluated in a `CROSS JOIN LATERAL` subquery.
+    Continuation(Expression),
+}
+
+/// Tree of branch outcomes assembled before projecting a predicate or lifted `continuation` row.
+#[derive(PartialEq)]
+pub(super) enum ContinuationTree {
     /// Filter body returned a boolean row-retention decision.
     Return { filter: Expression },
     /// Control left the current Postgres island, transferring live-out locals to the interpreter.
@@ -26,166 +30,130 @@ pub(super) enum Continuation {
     },
     /// All-`NULL` placeholder emitted after unrecoverable lowering diagnostics.
     Null,
+    /// Multi-way branch over continuation subtrees, projected field-by-field into a lifted `ROW`.
+    Switch {
+        conditions: Vec<(Expression, Self)>,
+        else_branch: Option<Box<Self>>,
+    },
 }
 
-impl Continuation {
+impl ContinuationTree {
     pub(super) fn reject() -> Self {
         Self::Return {
             filter: Expression::from(query::Constant::Boolean(false)),
         }
     }
-}
 
-impl From<Continuation> for Expression {
-    /// Packs a `Continuation` into a SQL `continuation` composite value.
-    ///
-    /// ```sql
-    /// -- Return:
-    /// ROW(COALESCE(<bool(filter)>, FALSE), NULL, NULL, NULL)::continuation
-    ///
-    /// -- IslandExit:
-    /// ROW(NULL, <block>, ARRAY[<local>, ...]::int4[], ARRAY[<value>, ...]::jsonb[])::continuation
-    ///
-    /// -- Null:
-    /// ROW(NULL, NULL, NULL, NULL)::continuation
-    /// ```
-    fn from(value: Continuation) -> Self {
-        let null = Self::from(query::Constant::Null);
+    pub(super) const fn is_reject(&self) -> bool {
+        matches!(
+            self,
+            Self::Return { filter }
+                if matches!(filter.as_constant(), Some(&query::Constant::Boolean(false)))
+        )
+    }
 
-        // row fields match the `continuation` composite type: `(filter, block, locals, values)`
-        let fields = match value {
-            Continuation::Return { filter } => [
-                Bool::coerce(filter).or_false(),
-                null.clone(),
-                null.clone(),
-                null,
-            ],
-            Continuation::IslandExit {
+    fn into_row(self) -> ContinuationRow {
+        let null = || Expression::from(query::Constant::Null);
+
+        match self {
+            Self::Return { filter } => ContinuationRow {
+                filter: Bool::coerce(filter).or_false(),
+                block: null(),
+                locals: null(),
+                values: null(),
+            },
+            Self::IslandExit {
                 block,
                 locals,
                 values,
-            } => [
-                null,
-                Self::from(query::Constant::U32(block.as_u32())),
-                Self::array_literal(locals, PostgresType::Int4),
-                Self::array_literal(values, PostgresType::JsonB),
-            ],
-            Continuation::Null => [null.clone(), null.clone(), null.clone(), null],
-        };
+            } => ContinuationRow {
+                filter: null(),
+                block: Expression::from(query::Constant::U32(block.as_u32())),
+                locals: Expression::array_literal(locals, PostgresType::Int4),
+                values: Expression::array_literal(values, PostgresType::JsonB),
+            },
+            Self::Null => ContinuationRow {
+                filter: null(),
+                block: null(),
+                locals: null(),
+                values: null(),
+            },
+            Self::Switch {
+                conditions,
+                else_branch,
+            } => {
+                let count = conditions.len();
+                let mut filters = Vec::with_capacity(count);
+                let mut blocks = Vec::with_capacity(count);
+                let mut locals = Vec::with_capacity(count);
+                let mut values = Vec::with_capacity(count);
 
-        Self::row(fields).cast(PostgresType::Continuation)
+                for (condition, branch) in conditions {
+                    let row = branch.into_row();
+                    filters.push((condition.clone(), row.filter));
+                    blocks.push((condition.clone(), row.block));
+                    locals.push((condition.clone(), row.locals));
+                    values.push((condition, row.values));
+                }
+
+                let else_row = else_branch.map(|branch| (*branch).into_row());
+                let (else_filter, else_block, else_locals, else_values) = match else_row {
+                    Some(row) => (
+                        Some(row.filter),
+                        Some(row.block),
+                        Some(row.locals),
+                        Some(row.values),
+                    ),
+                    None => (None, None, None, None),
+                };
+
+                ContinuationRow {
+                    filter: Expression::case_when(filters, else_filter),
+                    block: Expression::case_when(blocks, else_block),
+                    locals: Expression::case_when(locals, else_locals),
+                    values: Expression::case_when(values, else_values),
+                }
+            }
+        }
     }
 }
 
-/// Deferred [`SwitchInt`] state assembled into a `CASE` expression after branch compilation.
-///
-/// [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
-pub(super) struct SwitchLowering<'targets, 'heap> {
-    pub discriminant: Expression,
-    pub discriminant_kind: Option<IntegerType>,
-    pub targets: &'targets SwitchTargets<'heap>,
-}
-
-impl SwitchLowering<'_, '_> {
-    /// Assembles a `CASE` expression from the compiled branches on `results`.
+impl From<ContinuationTree> for CompiledFilter {
+    /// Lowers a [`ContinuationTree`] into a `WHERE` predicate or a `continuation` composite.
     ///
     /// ```sql
-    /// -- Boolean discriminant (omitting the NULL arm when non-null):
-    /// CASE
-    ///   WHEN <disc> IS NULL THEN <reject>
-    ///   WHEN NOT(<disc>) THEN <branch_0>
-    ///   WHEN <disc> THEN <branch_1>
-    ///   ELSE <otherwise>
-    /// END
+    /// /* Return (pure-filter predicate) */
+    /// <bool(filter)>
     ///
-    /// -- Integer discriminant:
-    /// CASE
-    ///   WHEN <disc> IS NULL THEN <reject>
-    ///   WHEN <disc> = <val_0> THEN <branch_0>
-    ///   ...
-    ///   ELSE <otherwise>
-    /// END
+    /// /* IslandExit */
+    /// ROW(NULL, <block>, ARRAY[<local>, ...]::int4[], ARRAY[<value>, ...]::jsonb[])::continuation
+    ///
+    /// /* Null */
+    /// ROW(NULL, NULL, NULL, NULL)::continuation
+    ///
+    /// /* Switch (lifted per field, with Return leaves using COALESCE(<bool(filter)>, FALSE)) */
+    /// ROW(
+    ///   CASE WHEN <cond_0> THEN <filter_0> ... ELSE <else_filter> END,
+    ///   CASE WHEN <cond_0> THEN <block_0> ... ELSE <else_block> END,
+    ///   CASE WHEN <cond_0> THEN <locals_0> ... ELSE <else_locals> END,
+    ///   CASE WHEN <cond_0> THEN <values_0> ... ELSE <else_values> END
+    /// )::continuation
     /// ```
-    ///
-    /// Branch results sit on top of `results` in `targets.values()` order, followed by an optional
-    /// `otherwise` branch result.
-    pub(super) fn finish<A>(self, results: &mut Vec<Expression, A>)
-    where
-        A: Allocator + AllocatorNightly,
-    {
-        let Self {
-            discriminant,
-            discriminant_kind,
-            targets,
-        } = self;
+    fn from(value: ContinuationTree) -> Self {
+        match value {
+            ContinuationTree::Return { filter } => {
+                let coerced = Bool::coerce(filter).into_expression();
 
-        let else_result = targets
-            .has_otherwise()
-            .then(|| results.pop().unwrap_or_else(|| unreachable!()));
-
-        let start = results.len() - targets.values().len();
-        let branch_results = results.drain(start..);
-
-        debug_assert_eq!(branch_results.len(), targets.values().len());
-
-        let is_boolean_switch = (discriminant_kind == Some(IntegerType::Boolean)
-            || discriminant.info.r#type == ExpressionType::Bool)
-            && targets.values().iter().all(|&value| value <= 1);
-
-        if is_boolean_switch {
-            let discriminant = Bool::coerce(discriminant).into_expression();
-            let is_non_null = discriminant.info.nullability == ExpressionNullability::NonNull;
-            let mut conditions =
-                Vec::with_capacity(targets.values().len() + usize::from(!is_non_null));
-
-            if !is_non_null {
-                conditions.push((
-                    discriminant.clone().grouped().is_null(),
-                    Expression::from(Continuation::reject()),
-                ));
+                Self::Predicate(SIMPLIFIER.rewrite_expression(coerced))
             }
+            tree @ (ContinuationTree::IslandExit { .. }
+            | ContinuationTree::Null
+            | ContinuationTree::Switch { .. }) => {
+                let row = Expression::from(tree.into_row());
 
-            for (&value, then) in targets.values().iter().zip(branch_results) {
-                let condition = if value == 0 {
-                    discriminant.clone().grouped().not()
-                } else {
-                    discriminant.clone()
-                };
-                conditions.push((condition, then));
+                Self::Continuation(SIMPLIFIER.rewrite_expression(row))
             }
-
-            results.push(Expression::case_when(conditions, else_result));
-            return;
         }
-
-        let discriminant = match discriminant.info.r#type.to_postgres_type() {
-            Some(PostgresType::Int4 | PostgresType::Int8) => discriminant,
-            Some(PostgresType::Bool) => BitwiseNumeric::coerce(discriminant).into_expression(),
-            Some(PostgresType::JsonB) if discriminant_kind != Some(IntegerType::Integer) => {
-                BitwiseNumeric::coerce(discriminant).into_expression()
-            }
-            Some(_) | None => IntegralNumeric::coerce(discriminant).into_expression(),
-        };
-
-        let is_non_null = discriminant.info.nullability == ExpressionNullability::NonNull;
-        let mut conditions = Vec::with_capacity(targets.values().len() + usize::from(!is_non_null));
-
-        if !is_non_null {
-            conditions.push((
-                discriminant.clone().grouped().is_null(),
-                Expression::from(Continuation::reject()),
-            ));
-        }
-
-        for (&value, then) in targets.values().iter().zip(branch_results) {
-            let condition = discriminant
-                .clone()
-                .grouped()
-                .equal(Expression::from(query::Constant::I128(value.cast_signed())));
-            conditions.push((condition, then));
-        }
-
-        results.push(Expression::case_when(conditions, else_result));
     }
 }
 

@@ -1,8 +1,10 @@
 //! Naming conventions and expression builders for continuation `LATERAL` subqueries.
 //!
-//! Each Postgres island in a filter body compiles to a `CROSS JOIN LATERAL` subquery that evaluates
-//! its control-flow expression once per row and returns a composite `continuation` value. This
-//! module defines the aliases, column names, and field-access expressions for those subqueries.
+//! Postgres islands with at least one exit back to the host interpreter compile to a
+//! `CROSS JOIN LATERAL` subquery that evaluates their control-flow expression once per row and
+//! returns a composite `continuation` value. Pure-filter islands inline directly into `WHERE`.
+//! This module defines the aliases, column names, composite row builder, and field-access
+//! expressions for continuation subqueries.
 
 use hash_graph_postgres_store::store::postgres::query::{
     ColumnName, Expression, ExpressionCollation, ExpressionNullability, Identifier, PostgresType,
@@ -137,12 +139,36 @@ impl ContinuationAlias {
     }
 }
 
+/// Fields of PostgreSQL's `continuation` composite type.
+///
+/// ```sql
+/// ROW(<filter>, <block>, <locals>, <values>)::continuation
+/// ```
+///
+/// Matches the composite column order `(filter boolean, block int, locals int[], values jsonb[])`
+/// shared between filter lowering and result decomposition.
+pub(crate) struct ContinuationRow {
+    pub filter: Expression,
+    pub block: Expression,
+    pub locals: Expression,
+    pub values: Expression,
+}
+
+impl From<ContinuationRow> for Expression {
+    fn from(value: ContinuationRow) -> Self {
+        Self::row([value.filter, value.block, value.locals, value.values])
+            .cast(PostgresType::Continuation)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use hash_graph_postgres_store::store::postgres::query::{ExpressionType, Transpile as _};
+    use hash_graph_postgres_store::store::postgres::query::{
+        Constant, Expression, ExpressionType, PostgresType, Transpile as _,
+    };
     use hashql_mir::{def::DefId, pass::execution::IslandId};
 
-    use super::{ContinuationAlias, ContinuationColumn};
+    use super::{ContinuationAlias, ContinuationColumn, ContinuationRow};
     use crate::postgres::SIMPLIFIER;
 
     fn alias(body: u32, island: u32) -> ContinuationAlias {
@@ -182,6 +208,22 @@ mod tests {
         assert_eq!(
             condition.transpile_to_string(),
             r#"("continuation_7_0"."row")."filter" IS NOT FALSE"#
+        );
+    }
+
+    #[test]
+    fn continuation_row_composite_cast() {
+        let row = Expression::from(ContinuationRow {
+            filter: Expression::from(Constant::Boolean(true)),
+            block: Expression::from(Constant::Null),
+            locals: Expression::array_literal([], PostgresType::Int4),
+            values: Expression::array_literal([], PostgresType::JsonB),
+        });
+
+        assert_eq!(row.info.r#type, ExpressionType::Continuation);
+        assert_eq!(
+            row.transpile_to_string(),
+            "(ROW(TRUE, NULL, ARRAY[]::int4[], ARRAY[]::jsonb[])::continuation)"
         );
     }
 }

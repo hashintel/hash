@@ -49,7 +49,7 @@ CASE
                             THEN (($1::jsonb)::numeric)
                     END
         END IS NULL
-        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
+        THEN FALSE
     WHEN
         CASE
             WHEN
@@ -62,7 +62,7 @@ CASE
                     END
         END
         = 0
-        THEN (row(TRUE, NULL, NULL, NULL)::continuation)
+        THEN TRUE
     WHEN
         CASE
             WHEN
@@ -73,7 +73,7 @@ CASE
                     END
         END
         = 1
-        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
+        THEN FALSE
     WHEN
         CASE
             WHEN
@@ -82,7 +82,7 @@ CASE
                     CASE WHEN floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric) THEN (($1::jsonb)::numeric) END
         END
         = 2
-        THEN (row(TRUE, NULL, NULL, NULL)::continuation)
+        THEN TRUE
     WHEN
         CASE
             WHEN
@@ -90,6 +90,6 @@ CASE
                 THEN CASE WHEN floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric) THEN (($1::jsonb)::numeric) END
         END
         = 3
-        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
-    ELSE (row(TRUE, NULL, NULL, NULL)::continuation)
+        THEN FALSE
+    ELSE TRUE
 END
