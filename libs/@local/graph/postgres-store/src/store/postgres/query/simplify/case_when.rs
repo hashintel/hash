@@ -218,6 +218,7 @@ impl Case {
 
         while let Some((condition, result)) = arms.next() {
             let (condition, result) = (condition.into_ungrouped(), result.into_ungrouped());
+
             // every typed result counts as kept in `Aggressive` mode, as a later arm is itself
             // dropped only while another typed result stays.
             let is_droppable = match self.simplifier.mode() {

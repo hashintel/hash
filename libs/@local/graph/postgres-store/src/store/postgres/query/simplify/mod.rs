@@ -46,10 +46,12 @@
 //!
 //! - A **removable** operand need not be error-free. Dropping it can drop an error the original
 //!   raises.
-//! - The typed branches of an undetermined common type (see [Types](#types)) are taken to share
-//!   that type. A typed branch is eliminated whenever another typed branch survives.
+//! - The typed branches of an undetermined common type (see [Types]) are taken to share that type.
+//!   A typed branch is eliminated whenever another typed branch survives.
 //!
 //! An operand evaluated on a row where the original skips it must be error-free in both modes.
+//!
+//! [Types]: #types
 //!
 //! # Rewrites
 //!
@@ -233,12 +235,12 @@ const fn text(value: &'static str) -> Constant {
 /// See the [module documentation](self#modes) for the conditions each mode sets.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum SimplifierMode {
-    /// Preserves the value, the type and the errors of every expression.
+    /// Preserves the value, type, and errors of every expression.
     Strict,
     /// Preserves the value of every expression on the rows where it raises no error.
     ///
-    /// A rewrite can drop an error the original raises, and takes the branches of a `CASE` or
-    /// `COALESCE` to share one type.
+    /// A rewrite may drop an error the original raises and assumes the branches of a `CASE` or
+    /// `COALESCE` share one type.
     Aggressive,
 }
 
@@ -251,11 +253,13 @@ pub struct Simplifier {
 }
 
 impl Simplifier {
+    /// Creates a [`Simplifier`] running in `mode`.
     #[must_use]
     pub const fn new(mode: SimplifierMode) -> Self {
         Self { mode }
     }
 
+    /// [`SimplifierMode`] configured for this simplifier.
     #[must_use]
     pub const fn mode(self) -> SimplifierMode {
         self.mode
