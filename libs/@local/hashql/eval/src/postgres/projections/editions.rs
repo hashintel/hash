@@ -5,7 +5,7 @@ const _: () = assert!(table::EntityEditions::ALL.len() <= u8::BITS as usize);
 
 #[derive(Debug, Copy, Clone, hashql_core::id::Id)]
 #[id(const)]
-pub(crate) enum EntityEditionColumn {
+enum EntityEditionColumn {
     EditionId,
     Properties,
     Archived,
@@ -18,13 +18,27 @@ pub(crate) enum EntityEditionColumn {
 const impl From<table::EntityEditions> for EntityEditionColumn {
     fn from(value: table::EntityEditions) -> Self {
         match value {
-            table::EntityEditions::EditionId => EntityEditionColumn::EditionId,
-            table::EntityEditions::Properties => EntityEditionColumn::Properties,
-            table::EntityEditions::Archived => EntityEditionColumn::Archived,
-            table::EntityEditions::Confidence => EntityEditionColumn::Confidence,
-            table::EntityEditions::Provenance => EntityEditionColumn::Provenance,
-            table::EntityEditions::PropertyMetadata => EntityEditionColumn::PropertyMetadata,
-            table::EntityEditions::CreatedById => EntityEditionColumn::CreatedById,
+            table::EntityEditions::EditionId => Self::EditionId,
+            table::EntityEditions::Properties => Self::Properties,
+            table::EntityEditions::Archived => Self::Archived,
+            table::EntityEditions::Confidence => Self::Confidence,
+            table::EntityEditions::Provenance => Self::Provenance,
+            table::EntityEditions::PropertyMetadata => Self::PropertyMetadata,
+            table::EntityEditions::CreatedById => Self::CreatedById,
+        }
+    }
+}
+
+const impl From<EntityEditionColumn> for table::EntityEditions {
+    fn from(value: EntityEditionColumn) -> Self {
+        match value {
+            EntityEditionColumn::EditionId => Self::EditionId,
+            EntityEditionColumn::Properties => Self::Properties,
+            EntityEditionColumn::Archived => Self::Archived,
+            EntityEditionColumn::Confidence => Self::Confidence,
+            EntityEditionColumn::Provenance => Self::Provenance,
+            EntityEditionColumn::PropertyMetadata => Self::PropertyMetadata,
+            EntityEditionColumn::CreatedById => Self::CreatedById,
         }
     }
 }
@@ -75,22 +89,16 @@ impl EntityEditionColumns {
     }
 
     #[cfg(debug_assertions)]
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the length is always bounded to be under u32"
-    )]
     #[must_use]
-    pub(crate) const fn masked_column_count(self) -> u32 {
+    pub(crate) const fn masked_column_count(self) -> usize {
         let mut this = self.0;
         this.intersect(&Self::MASKED.0);
 
-        this.len() as u32
+        this.len()
     }
 
     pub(crate) fn iter(self) -> impl Iterator<Item = table::EntityEditions> {
-        table::EntityEditions::ALL
-            .into_iter()
-            .filter(move |&column| self.contains(column))
+        self.0.iter().map(From::from)
     }
 }
 

@@ -192,7 +192,7 @@ impl EditionMaskGraft {
         let entity_editions_select = self.subquery_select(from);
 
         #[cfg(debug_assertions)]
-        let mut grafted_columns = 0_u32;
+        let mut grafted_columns = 0_usize;
 
         for column in &mut entity_editions_select.selects {
             let SelectExpression::Expression {
