@@ -53,6 +53,66 @@ impl Case {
         CommonType::of(self.results())
     }
 
+    /// Reports whether dropping `result` preserves the common type given `earlier`.
+    fn resolves_without<'this>(
+        result_type: &CommonType,
+        earlier: impl IntoIterator<Item = &'this Expression, IntoIter: Clone>,
+        result: &'this Expression,
+    ) -> bool {
+        // Postgres resolves the type from the results in order, `ELSE` first. the candidate starts
+        // at the first typed result and only widens to a type it converts to implicitly, never
+        // back. a type already seen on an earlier result cannot move it again.
+        // - https://www.postgresql.org/docs/current/typeconv-union-case.html
+        !result_type.is_undetermined() || CommonType::resolves(earlier, [result])
+    }
+
+    /// Reports whether replacing `ELSE` and `rest` with `result` preserves the common type.
+    fn resolves_as_else(
+        &self,
+        result_type: &CommonType,
+        result: &Expression,
+        rest: &[(Expression, Expression)],
+    ) -> bool {
+        if !result_type.is_undetermined() {
+            return true;
+        }
+
+        let arms = self.arms.iter().map(|(_, result)| result);
+        let kept = core::iter::once(result).chain(arms.clone());
+        let dropped = rest
+            .iter()
+            .map(|(_, result)| result)
+            .chain(&self.else_result);
+
+        // `result` moves ahead of every other result, and the first typed result sets the initial
+        // candidate type.
+        let previous = (self.else_result.iter().chain(arms).chain([result]))
+            .find(|result| !result.is_sql_unknown());
+        let first = kept.clone().find(|result| !result.is_sql_unknown());
+        let keeps_first = match (previous, first) {
+            (None, _) => true,
+            (Some(previous), Some(first)) => CommonType::resolves([previous], [first]),
+            (Some(_), None) => false,
+        };
+
+        keeps_first && CommonType::resolves(kept, dropped)
+    }
+
+    /// Reports whether flattening a nested `ELSE CASE` preserves the common type.
+    fn resolves_flattened(
+        &self,
+        arms: &[(Expression, Expression)],
+        else_result: Option<&Expression>,
+    ) -> bool {
+        // the nested `CASE` resolves its own type first as the outer `ELSE`; once flattened, its
+        // arms resolve after ours instead.
+        self.arms.iter().all(|(_, result)| result.is_sql_unknown())
+            || else_result.is_some_and(|else_result| {
+                !else_result.is_sql_unknown()
+                    && CommonType::resolves([else_result], arms.iter().map(|(_, result)| result))
+            })
+    }
+
     /// Flattens nested `CASE` expressions in the `ELSE` branch into this `CASE`.
     ///
     /// ```sql
@@ -71,6 +131,8 @@ impl Case {
     /// END
     /// ```
     fn flatten_else(&mut self) {
+        let is_undetermined = self.result_type().is_undetermined();
+
         while let Some(else_result) = self.else_result.take() {
             match else_result.into_ungrouped() {
                 Expression {
@@ -80,7 +142,9 @@ impl Case {
                             else_result,
                         },
                     ..
-                } => {
+                } if !is_undetermined
+                    || self.resolves_flattened(&conditions, else_result.as_deref()) =>
+                {
                     self.arms.extend(conditions);
                     self.else_result = else_result.map(|boxed| *boxed);
                 }
@@ -129,21 +193,20 @@ impl Case {
     ///   WHEN a OR b THEN x
     /// END
     /// ```
-    ///
-    /// Pushes the result expression of each eliminated arm or `ELSE` branch onto `dropped`.
-    fn prune_arms(&mut self, dropped: &mut Vec<Expression>) {
+    fn prune_arms(&mut self, result_type: &CommonType) {
         let mut arms = core::mem::take(&mut self.arms).into_iter();
         let mut seen: Vec<Expression> = Vec::with_capacity(arms.len());
 
         while let Some((condition, result)) = arms.next() {
             let (condition, result) = (condition.into_ungrouped(), result.into_ungrouped());
+            let is_droppable = Self::resolves_without(result_type, self.results(), &result);
 
             // CASE WHEN FALSE THEN x ... => CASE ...
             // CASE WHEN NULL THEN x ... => CASE ...
-            if condition.as_constant() == Some(&Constant::Boolean(false))
-                || condition.is_null_constant()
+            if (condition.as_constant() == Some(&Constant::Boolean(false))
+                || condition.is_null_constant())
+                && is_droppable
             {
-                dropped.push(result);
                 continue;
             }
 
@@ -158,17 +221,13 @@ impl Case {
                         && are_complementary(earlier, &condition)
                 });
 
-            if is_always_taken {
-                dropped.extend(arms.map(|(_, result)| result));
-                dropped.extend(self.else_result.take());
-
+            if is_always_taken && self.resolves_as_else(result_type, &result, arms.as_slice()) {
                 self.replace_else(result);
                 return;
             }
 
             // CASE WHEN c THEN x WHEN c THEN y ... => CASE WHEN c THEN x ...
-            if is_deterministic(&condition) && seen.contains(&condition) {
-                dropped.push(result);
+            if is_deterministic(&condition) && seen.contains(&condition) && is_droppable {
                 continue;
             }
 
@@ -183,18 +242,20 @@ impl Case {
             {
                 let either = Connective::Or.reduce([previous_condition.clone(), condition]);
 
+                *previous_condition = either;
+
                 // if `either` folds to `TRUE`, this arm always wins and becomes the `ELSE` branch.
-                if either.as_constant() == Some(&Constant::Boolean(true)) {
-                    self.arms.pop();
+                if previous_condition.as_constant() == Some(&Constant::Boolean(true))
+                    && let Some(previous) = self.arms.pop()
+                {
+                    if self.resolves_as_else(result_type, &result, arms.as_slice()) {
+                        self.replace_else(result);
+                        return;
+                    }
 
-                    dropped.extend(arms.map(|(_, result)| result));
-                    dropped.extend(self.else_result.take());
-
-                    self.replace_else(result);
-                    return;
+                    self.arms.push(previous);
                 }
 
-                *previous_condition = either;
                 continue;
             }
 
@@ -228,68 +289,49 @@ impl Case {
     /// END
     /// ```
     ///
-    /// Each dropped condition is no longer evaluated and must be removable. Pushes eliminated
-    /// result expressions onto `dropped`.
-    fn prune_trailing_arms(&mut self, dropped: &mut Vec<Expression>) {
-        while let Some((condition, result)) = self.arms.last() {
+    /// Each dropped condition is no longer evaluated and must be removable.
+    fn prune_trailing_arms(&mut self, result_type: &CommonType) {
+        while let Some(((condition, result), earlier)) = self.arms.split_last() {
             let is_else_result = self.else_result.as_ref() == Some(result)
                 || (result.is_null_constant()
                     && self
                         .else_result
                         .as_ref()
                         .is_none_or(Expression::is_null_constant));
+            let earlier = self
+                .else_result
+                .iter()
+                .chain(earlier.iter().map(|(_, result)| result));
 
-            if !is_else_result || !is_removable(condition) {
+            if !is_else_result
+                || !is_removable(condition)
+                || !Self::resolves_without(result_type, earlier, result)
+            {
                 break;
             }
 
-            dropped.extend(self.arms.pop().map(|(_, result)| result));
+            self.arms.pop();
         }
 
         // `ELSE NULL::<type>` only pins the type; drop it if a remaining arm already has that type.
         if let Some(else_result) = &self.else_result
             && else_result.is_null_constant()
-            && self
-                .arms
-                .iter()
-                .any(|(_, result)| result.info.r#type == else_result.info.r#type)
         {
-            dropped.extend(self.else_result.take());
-        }
-    }
+            let mut results = self.arms.iter().map(|(_, result)| result);
+            let pins_type = |result: &Expression| result.info.r#type == else_result.info.r#type;
 
-    /// Re-inserts each `dropped` result needed to preserve an undetermined common type.
-    ///
-    /// Wraps each unresolved result in a leading `WHEN FALSE` arm so Postgres still includes its
-    /// type when resolving the `CASE` without ever evaluating it:
-    ///
-    /// ```sql
-    /// -- x of unknown type:
-    /// CASE
-    ///   WHEN TRUE THEN x
-    ///   ELSE 1
-    /// END
-    /// -- =>
-    /// CASE
-    ///   WHEN FALSE THEN 1
-    ///   ELSE x
-    /// END
-    /// ```
-    fn keep_unresolved(&mut self, dropped: impl IntoIterator<Item = Expression>) {
-        let mut kept = 0;
+            let is_pinned = if result_type.is_undetermined() {
+                // the next typed result becomes the candidate type in its place.
+                results
+                    .find(|result| !result.is_sql_unknown())
+                    .is_some_and(pins_type)
+            } else {
+                results.any(pins_type)
+            };
 
-        for result in dropped {
-            if CommonType::resolves(self.results(), [&result]) {
-                continue;
+            if is_pinned {
+                self.else_result = None;
             }
-
-            // the result of a `WHEN FALSE` arm takes part in the common type and is never
-            // evaluated.
-            // - https://www.postgresql.org/docs/current/typeconv-union-case.html
-            // - https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-CASE
-            self.arms
-                .insert(kept, (Constant::Boolean(false).into(), result));
-            kept += 1;
         }
     }
 
@@ -394,14 +436,10 @@ impl Case {
 
         let result_type = self.result_type().within(enclosing);
 
-        let mut dropped = Vec::new();
-        self.prune_arms(&mut dropped);
-        self.prune_trailing_arms(&mut dropped);
-
-        // no cast restores an undetermined result type; the remaining results must resolve it.
-        if result_type.is_undetermined() {
-            self.keep_unresolved(dropped);
-        }
+        // no cast restores an undetermined result type; a result is only dropped while the
+        // remaining results still resolve it.
+        self.prune_arms(&result_type);
+        self.prune_trailing_arms(&result_type);
 
         // CASE ELSE x END => x
         if self.arms.is_empty() {

@@ -2335,7 +2335,7 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
             [(Constant::Boolean(true).into(), ln_numeric())],
             Some(Constant::U32(1).into()),
         ),
-        "CASE WHEN FALSE THEN 1 ELSE ln((2::numeric)) END",
+        "CASE WHEN TRUE THEN ln((2::numeric)) ELSE 1 END",
     );
     let non_null_column = || Expression {
         info: ExpressionInfo::new(ExpressionType::Unknown, ExpressionNullability::NonNull),
@@ -2356,20 +2356,6 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
         ),
         r#"CASE WHEN FALSE THEN "entity_ids"."web_id" ELSE ln((2::numeric)) END"#,
     );
-    // the other arms are still pruned.
-    let pruned = Simplifier::simplify_expression(Expression::case_when(
-        [
-            (Constant::Boolean(false).into(), untyped_column()),
-            (nullable_bool(1), Constant::U32(1).into()),
-            (nullable_bool(1), Constant::U32(2).into()),
-        ],
-        Some(Constant::U32(3).into()),
-    ));
-    assert_eq!(
-        pruned.transpile_to_string(),
-        r#"CASE WHEN FALSE THEN "entity_ids"."web_id" WHEN ($1::bool) THEN 1 ELSE 3 END"#
-    );
-    assert_eq!(Simplifier::simplify_expression(pruned.clone()), pruned);
     // the same expression has the same type.
     assert_simplified_sql(
         Expression::case_when(
@@ -2396,7 +2382,162 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
             [(Constant::Boolean(true).into(), untyped_column())],
             Some(Expression::from(Constant::Null).cast(PostgresType::Uuid)),
         ),
-        r#"CASE WHEN FALSE THEN (NULL::uuid) ELSE "entity_ids"."web_id" END"#,
+        r#"CASE WHEN TRUE THEN "entity_ids"."web_id" ELSE (NULL::uuid) END"#,
+    );
+}
+
+#[test]
+fn case_when_undetermined_unresolved_results() {
+    let untyped_column = || Expression::untyped_column(Table::EntityIds.name().into(), "web_id");
+
+    // Postgres resolves the type from the results in order, `ELSE` first.
+    let uuid = |index| typed_parameter(index, PostgresType::Uuid, ExpressionNullability::Nullable);
+    let null_of = |r#type| Expression::from(Constant::Null).cast(r#type);
+    let unchanged = [
+        Expression::case_when([(Constant::Boolean(false).into(), untyped_column())], None),
+        Expression::case_when(
+            [
+                (Constant::Boolean(false).into(), Constant::U32(1).into()),
+                (nullable_bool(1), untyped_column()),
+                (nullable_bool(2), Constant::U32(1).into()),
+            ],
+            None,
+        ),
+        Expression::case_when(
+            [
+                (nullable_bool(1), untyped_column()),
+                (nullable_bool(1), Constant::U32(1).into()),
+            ],
+            None,
+        ),
+        Expression::case_when(
+            [
+                (nullable_bool(1), Constant::U32(1).into()),
+                (Constant::Boolean(true).into(), untyped_column()),
+            ],
+            Some(Constant::U32(1).into()),
+        ),
+        Expression::case_when(
+            [
+                (Constant::Boolean(true).into(), Constant::U32(1).into()),
+                (nullable_bool(1), untyped_column()),
+            ],
+            None,
+        ),
+        Expression::case_when(
+            [
+                (nullable_bool(1), untyped_column()),
+                (nullable_bool(2), null_of(PostgresType::Int8)),
+            ],
+            None,
+        ),
+        Expression::case_when(
+            [
+                (nullable_bool(1), untyped_column()),
+                (nullable_bool(2), uuid(3)),
+            ],
+            Some(null_of(PostgresType::Uuid)),
+        ),
+        // a nested `CASE` resolves a type of its own.
+        Expression::case_when(
+            [(nullable_bool(1), Constant::U32(1).into())],
+            Some(Expression::case_when(
+                [(nullable_bool(2), untyped_column())],
+                None,
+            )),
+        ),
+        Expression::case_when(
+            [(nullable_bool(1), Constant::U32(1).into())],
+            Some(Expression::case_when(
+                [(nullable_bool(2), untyped_column())],
+                Some(Constant::U32(1).into()),
+            )),
+        ),
+    ];
+    for expression in unchanged {
+        let sql = expression.transpile_to_string();
+        assert_simplified_sql(expression, &sql);
+    }
+}
+
+#[test]
+fn case_when_undetermined_resolved_results() {
+    let untyped_column = || Expression::untyped_column(Table::EntityIds.name().into(), "web_id");
+    let uuid = |index| typed_parameter(index, PostgresType::Uuid, ExpressionNullability::Nullable);
+    let null_of = |r#type| Expression::from(Constant::Null).cast(r#type);
+
+    // a result is dropped when an earlier result has its type.
+    assert_simplified_sql(
+        Expression::case_when(
+            [
+                (nullable_bool(1), Constant::U32(1).into()),
+                (nullable_bool(2), untyped_column()),
+                (Constant::Boolean(false).into(), Constant::U32(2).into()),
+            ],
+            None,
+        ),
+        r#"CASE WHEN ($1::bool) THEN 1 WHEN ($2::bool) THEN "entity_ids"."web_id" END"#,
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [
+                (nullable_bool(1), Constant::U32(1).into()),
+                (nullable_bool(2), untyped_column()),
+                (nullable_bool(3), untyped_column()),
+            ],
+            None,
+        ),
+        r#"CASE WHEN ($1::bool) THEN 1 WHEN ((($2::bool)) OR (($3::bool))) THEN "entity_ids"."web_id" END"#,
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [
+                (non_null_bool(1), untyped_column()),
+                (non_null_bool(1).not(), untyped_column()),
+            ],
+            Some(Constant::U32(1).into()),
+        ),
+        r#"CASE WHEN TRUE THEN "entity_ids"."web_id" ELSE 1 END"#,
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [
+                (nullable_bool(1), Constant::U32(1).into()),
+                (Constant::Boolean(true).into(), untyped_column()),
+            ],
+            Some(untyped_column()),
+        ),
+        r#"CASE WHEN ($1::bool) THEN 1 ELSE "entity_ids"."web_id" END"#,
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [(nullable_bool(1), Constant::U32(1).into())],
+            Some(Expression::case_when(
+                [(nullable_bool(2), Constant::Null.into())],
+                Some(untyped_column()),
+            )),
+        ),
+        r#"CASE WHEN ($1::bool) THEN 1 WHEN ($2::bool) THEN NULL ELSE "entity_ids"."web_id" END"#,
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [(nullable_bool(1), Constant::Null.into())],
+            Some(Expression::case_when(
+                [(nullable_bool(2), untyped_column())],
+                None,
+            )),
+        ),
+        r#"CASE WHEN ($1::bool) THEN NULL WHEN ($2::bool) THEN "entity_ids"."web_id" END"#,
+    );
+    assert_simplified_sql(
+        Expression::case_when(
+            [
+                (nullable_bool(1), uuid(3)),
+                (nullable_bool(2), untyped_column()),
+            ],
+            Some(null_of(PostgresType::Uuid)),
+        ),
+        r#"CASE WHEN ($1::bool) THEN ($3::uuid) WHEN ($2::bool) THEN "entity_ids"."web_id" END"#,
     );
 }
 
