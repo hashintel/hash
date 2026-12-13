@@ -1,6 +1,6 @@
 use alloc::{borrow::Cow, collections::BTreeSet, sync::Arc};
 use core::iter;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use error_stack::{Report, ResultExt as _, TryReportIteratorExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
@@ -1604,23 +1604,25 @@ where
             .map(|closed_entity_type| (closed_entity_type.id.clone(), closed_entity_type))
             .collect::<HashMap<_, _>>();
 
+        let missing_entity_type_ids = all_multi_entity_type_ids
+            .iter()
+            .flatten()
+            .filter(|entity_type_id| !closed_types.contains_key(*entity_type_id))
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        if !missing_entity_type_ids.is_empty() {
+            return Err(missing_entity_types_error(&missing_entity_type_ids));
+        }
+
         // Build the nested hierarchical structure for each set of entity types
-        let mut missing_entity_type_ids = BTreeSet::new();
         for entity_multi_type_ids in all_multi_entity_type_ids {
-            let mut entity_type_iter =
-                entity_multi_type_ids
-                    .into_iter()
-                    .filter_map(|entity_type_id| {
-                        let closed_type = closed_types.get(&entity_type_id);
-                        if closed_type.is_none() {
-                            missing_entity_type_ids.insert(entity_type_id);
-                        }
-                        closed_type
-                    });
+            let mut entity_type_iter = entity_multi_type_ids
+                .iter()
+                .filter_map(|entity_type_id| closed_types.get(entity_type_id));
 
             // Get the first entity type to serve as the root of the hierarchy
             let Some(first_closed_type) = entity_type_iter.next() else {
-                continue; // Skip sets without any resolved entity type
+                continue; // Skip empty sets
             };
 
             // Create or retrieve the entry for the first entity type
@@ -1635,25 +1637,21 @@ where
             // Process remaining entity types in the set, creating a nested structure
             for closed_type in entity_type_iter {
                 // For each additional entity type, create a deeper level in the hierarchy
-                let new_map = map_ref
-                    .inner
-                    .entry(closed_type.id.clone())
-                    .or_insert_with(|| {
+                map_ref = match map_ref.inner.entry(closed_type.id.clone()) {
+                    Entry::Occupied(entry) => entry.into_mut(),
+                    Entry::Vacant(entry) => {
                         let mut closed_parent = map_ref.schema.clone();
                         closed_parent
                             .add_closed_entity_type(closed_type.clone())
-                            .expect("The entity type was constructed before so it has to be valid");
-                        ClosedMultiEntityTypeMap {
+                            .change_context(QueryError)
+                            .attach_opaque(StatusCode::InvalidArgument)?;
+                        entry.insert(ClosedMultiEntityTypeMap {
                             schema: closed_parent,
                             inner: HashMap::new(),
-                        }
-                    });
-                map_ref = new_map;
+                        })
+                    }
+                };
             }
-        }
-
-        if !missing_entity_type_ids.is_empty() {
-            return Err(missing_entity_types_error(&missing_entity_type_ids));
         }
 
         if let Some(include_entity_types) = include_resolved {
