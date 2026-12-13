@@ -182,6 +182,8 @@ impl<A: Allocator> PartialPostgresState<A> {
             }
             Optional::Value(values) => values,
         };
+        // the filter compiler builds this row: it pushes every local together with its value, and
+        // takes each local and the target block from `body`.
         debug_assert_eq!(locals.len(), values.len());
 
         let mut evaluated_locals = Vec::with_capacity_in(locals.len(), alloc);
