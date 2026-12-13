@@ -199,6 +199,12 @@ impl BooleanFilterSwitch {
             if else_constant == Some(true) {
                 return SIMPLIFIER.disjunction([null_bool(), then_filter]);
             }
+            if else_constant == Some(false) {
+                return SIMPLIFIER.conjunction([null_bool(), then_filter]);
+            }
+            if then_constant == Some(false) {
+                return SIMPLIFIER.conjunction([null_bool(), else_filter]);
+            }
 
             return null_bool();
         }

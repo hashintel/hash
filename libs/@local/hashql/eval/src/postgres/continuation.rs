@@ -1,6 +1,6 @@
 //! Naming conventions and expression builders for continuation `LATERAL` subqueries.
 //!
-//! Postgres islands with at least one exit back to the host interpreter compile to a
+//! Postgres islands with at least one reachable exit back to the host interpreter compile to a
 //! `CROSS JOIN LATERAL` subquery that evaluates their control-flow expression once per row and
 //! returns a composite `continuation` value. Pure-filter islands inline directly into `WHERE`.
 //! This module defines the aliases, column names, composite row builder, and field-access

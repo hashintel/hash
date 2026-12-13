@@ -262,6 +262,8 @@ where
                     db.conditions.push(predicate);
                 }
                 CompiledFilter::Continuation(expression) => {
+                    // unique within the statement: reify lowers every filter of a `GraphRead`
+                    // from a closure literal into a body of its own.
                     let continuation_alias = continuation::ContinuationAlias {
                         body: def,
                         island: island_id,

@@ -6,8 +6,8 @@
 //! - Pure-filter islands (every reachable path ends in [`TerminatorKind::Return`] or
 //!   [`TerminatorKind::Unreachable`] with zero exits) lower directly to a boolean SQL
 //!   [`Expression`] ([`CompiledFilter::Predicate`]) inlined into the outer `WHERE` clause.
-//! - Islands with at least one exit to the host interpreter (or an unsupported terminator) lower to
-//!   a composite `ROW(filter, block, locals, values)::continuation` expression
+//! - Islands with at least one reachable exit to the host interpreter (or an unsupported
+//!   terminator) lower to a composite `ROW(filter, block, locals, values)::continuation` expression
 //!   ([`CompiledFilter::Continuation`]) evaluated inside a `CROSS JOIN LATERAL` subquery.
 //!
 //! Unsupported constructs record diagnostics and lower to `NULL` placeholders so compilation can

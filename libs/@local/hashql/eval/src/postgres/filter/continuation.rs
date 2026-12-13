@@ -92,6 +92,10 @@ impl<A: Allocator> ContinuationTree<A> {
                 let mut locals = Vec::with_capacity_in(count, alloc.clone());
                 let mut values = Vec::with_capacity_in(count, alloc.clone());
 
+                // every field repeats the condition, and the copies must agree for the row to
+                // describe a single arm. The lowering builds nothing volatile: `query::Function`
+                // has no volatile member and no table is sampled. Its one scalar subquery
+                // (`traverse::provenance::eval_sources`) aggregates in order without a `LIMIT`.
                 for (condition, branch) in conditions {
                     let row = branch.into_row_in(alloc.clone());
 

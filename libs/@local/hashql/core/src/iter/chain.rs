@@ -209,8 +209,9 @@ where
 // TrustedLen<Item = A::Item>`, guaranteeing that `self.0.size_hint()` reports the exact
 // remaining count (or `(usize::MAX, None)` when more than `usize::MAX` items remain) and that
 // `self.0` yields that count or diverges. `Chain<A, B>` delegates `size_hint` and every
-// `Iterator` and `DoubleEndedIterator` method directly to `self.0` without altering the yielded
-// items or bounds. Therefore `Chain<A, B>` upholds `TrustedLen`.
+// `Iterator` and `DoubleEndedIterator` method it overrides directly to `self.0` without altering
+// the yielded items or bounds, and the provided methods are built on those. Therefore
+// `Chain<A, B>` upholds `TrustedLen`.
 unsafe impl<A, B> TrustedLen for Chain<A, B>
 where
     A: TrustedLen,

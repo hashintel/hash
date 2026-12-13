@@ -2141,6 +2141,41 @@ fn switch_int_static_null_disjunction() {
 }
 
 #[test]
+fn switch_int_static_null_conjunction() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let null_literal = Operand::Constant(Constant::Primitive(value::Primitive::Null));
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             condition: Bool, archived: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool;
+
+        bb0() {
+            condition = load null_literal;
+            if condition then bb1() else bb2();
+        },
+        bb1() {
+            archived = load v_archived;
+            return archived;
+        },
+        bb2() {
+            return false;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert_eq!(
+        sql, r#"((NULL::bool)) AND ("entity_editions_0_0_1"."archived")"#,
+        "expected static NULL boolean discriminant with Return(false) arm to preserve Kleene 3VL \
+         AND"
+    );
+}
+
+#[test]
 fn switch_int_static_null_diamond_negation() {
     let heap = Heap::new();
     let interner = Interner::new(&heap);
