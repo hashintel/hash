@@ -262,7 +262,7 @@ pub(crate) fn ordering(
             }
         }
 
-        // After `lift`, any untyped operand evaluates to `NULL`, and other remaining pairs
+        // after `lift`, any untyped operand evaluates to `NULL`, and other remaining pairs
         // have no ordering. Emit `NULL::bool` directly because Postgres cannot resolve an operator
         // for untyped or incompatible operands.
         (None, _) | (_, None) | (Some(_), Some(_)) => null(PostgresType::Bool),

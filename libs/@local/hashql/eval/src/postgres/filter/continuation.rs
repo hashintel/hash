@@ -37,6 +37,18 @@ impl Continuation {
 }
 
 impl From<Continuation> for Expression {
+    /// Packs a `Continuation` into a SQL `continuation` composite value.
+    ///
+    /// ```sql
+    /// -- Return:
+    /// ROW(COALESCE(<bool(filter)>, FALSE), NULL, NULL, NULL)::continuation
+    ///
+    /// -- IslandExit:
+    /// ROW(NULL, <block>, ARRAY[<local>, ...]::int4[], ARRAY[<value>, ...]::jsonb[])::continuation
+    ///
+    /// -- Null:
+    /// ROW(NULL, NULL, NULL, NULL)::continuation
+    /// ```
     fn from(value: Continuation) -> Self {
         let null = Self::from(query::Constant::Null);
 
@@ -76,6 +88,24 @@ pub(super) struct SwitchLowering<'targets, 'heap> {
 
 impl SwitchLowering<'_, '_> {
     /// Assembles a `CASE` expression from the compiled branches on `results`.
+    ///
+    /// ```sql
+    /// -- Boolean discriminant (omitting the NULL arm when non-null):
+    /// CASE
+    ///   WHEN <disc> IS NULL THEN <reject>
+    ///   WHEN NOT(<disc>) THEN <branch_0>
+    ///   WHEN <disc> THEN <branch_1>
+    ///   ELSE <otherwise>
+    /// END
+    ///
+    /// -- Integer discriminant:
+    /// CASE
+    ///   WHEN <disc> IS NULL THEN <reject>
+    ///   WHEN <disc> = <val_0> THEN <branch_0>
+    ///   ...
+    ///   ELSE <otherwise>
+    /// END
+    /// ```
     ///
     /// Branch results sit on top of `results` in `targets.values()` order, followed by an optional
     /// `otherwise` branch result.

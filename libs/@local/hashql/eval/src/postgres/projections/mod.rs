@@ -104,10 +104,6 @@ impl Projections {
         }
     }
 
-    pub(crate) const fn snapshot(&self) -> Self {
-        Self { ..*self }
-    }
-
     const fn next_alias(index: &mut usize) -> Alias {
         let alias = Alias {
             condition_index: 0,
@@ -118,6 +114,10 @@ impl Projections {
         *index += 1;
 
         alias
+    }
+
+    pub(crate) const fn snapshot(&self) -> Self {
+        Self { ..*self }
     }
 
     pub(crate) fn entity_editions(&mut self) -> AliasedCorrelation<table::EntityEditions> {
@@ -175,68 +175,6 @@ impl Projections {
             .nullable()
     }
 
-    /// Builds the `FROM` clause with all joins requested during compilation.
-    ///
-    /// `entity_temporal_metadata` is always the base table. Other tables join conditionally when
-    /// the filter body or required outputs access their paths, and `CROSS JOIN LATERAL`
-    /// continuation subqueries append last.
-    pub(crate) fn build_from(
-        &self,
-        parameters: &mut Parameters<'_, impl Allocator>,
-        laterals: Vec<FromItem<'static>, impl Allocator>,
-    ) -> FromItem<'static> {
-        let base = FromItem::table(Table::EntityTemporalMetadata)
-            .alias(Table::EntityTemporalMetadata.aliased_name(self.base_alias))
-            .build();
-
-        let mut from = base;
-
-        // entity_ids ON (web_id, entity_uuid) (INNER)
-        if let Some(alias) = self.entity_ids {
-            from = self.build_entity_ids(from, alias);
-        }
-
-        // entity_type_ids: self-contained LATERAL over entity_edition_cache that unnests the
-        // parallel arrays into a JSONB array. The cache arrays place direct types before inherited
-        // ones. The ordinality predicate keeps only direct types.
-        //
-        // LEFT JOIN LATERAL (
-        //     SELECT jsonb_agg(jsonb_build_object($base_url, u."b", $version, u."v"))
-        //            AS "entity_type_ids"
-        //     FROM "entity_edition_cache" AS "eec"
-        //       CROSS JOIN LATERAL UNNEST("eec"."base_urls", "eec"."versions"::text[])
-        //            WITH ORDINALITY AS "u"("b", "v", "ordinality")
-        //     WHERE "eec"."entity_edition_id" = "base"."entity_edition_id"
-        //       AND "u"."ordinality" <= "eec"."direct_types"
-        // ) AS <alias> ON TRUE
-        if let Some(alias) = self.entity_type_ids {
-            from = self.build_entity_type_ids(parameters, from, alias);
-        }
-
-        // entity_has_left_entity ON (web_id, entity_uuid) (LEFT OUTER)
-        if let Some(alias) = self.left {
-            from = self.build_entity_has_left_entity(from, alias);
-        }
-
-        // entity_has_right_entity ON (web_id, entity_uuid) (LEFT OUTER)
-        if let Some(alias) = self.right {
-            from = self.build_entity_has_right_entity(from, alias);
-        }
-
-        // CROSS JOIN LATERAL entity_editions ON edition_id (INNER)
-        if let Some(alias) = self.entity_editions {
-            from = self.build_entity_editions(from, alias);
-        }
-
-        // CROSS JOIN LATERALs for continuation subqueries (must come after
-        // all regular joins since they may reference any of the joined tables)
-        for lateral in laterals {
-            from = from.cross_join(lateral);
-        }
-
-        from
-    }
-
     /// Builds `entity_editions` as a `LATERAL` subquery with explicit column projections.
     ///
     /// ```sql
@@ -274,11 +212,6 @@ impl Projections {
             })
             .collect();
 
-        // SELECT
-        //  ee.[property] AS [property],
-        //  ...
-        // FROM entity_editions as ee
-        // WHERE ee.edition_id = base.edition_id
         let select = SimpleSelect::builder()
             .selects(selects)
             .from(FromItem::from(INNER))
@@ -287,7 +220,6 @@ impl Projections {
 
         let subquery = SelectStatement::builder().select_clause(select).build();
 
-        // LATERAL (subquery) AS [alias]
         let lateral = FromItem::Subquery {
             lateral: true,
             statement: Box::new(subquery),
@@ -295,7 +227,6 @@ impl Projections {
             column_aliases: vec![],
         };
 
-        // CROSS JOIN LATERAL (...)
         from.cross_join(lateral)
     }
 
@@ -324,6 +255,22 @@ impl Projections {
         .build()
     }
 
+    /// Builds a self-contained `LATERAL` that aggregates direct type IDs into a `jsonb` array.
+    ///
+    /// ```sql
+    /// LEFT OUTER JOIN LATERAL (
+    ///     SELECT jsonb_agg(jsonb_build_object($base_url, u."b", $version, u."v"))
+    ///            AS "entity_type_ids"
+    ///     FROM "entity_edition_cache" AS "eec"
+    ///       CROSS JOIN LATERAL UNNEST("eec"."base_urls", "eec"."versions"::text[])
+    ///            WITH ORDINALITY AS "u"("b", "v", "ordinality")
+    ///     WHERE "eec"."entity_edition_id" = "base"."entity_edition_id"
+    ///       AND "u"."ordinality" <= "eec"."direct_types"
+    /// ) AS <alias> ON TRUE
+    /// ```
+    ///
+    /// The cache arrays store direct types before inherited ones. The ordinality predicate keeps
+    /// only direct types.
     fn build_entity_type_ids(
         &self,
         parameters: &mut Parameters<'_, impl Allocator>,
@@ -446,5 +393,55 @@ impl Projections {
         )
         .on(fk.conditions(self.base_alias, alias))
         .build()
+    }
+
+    /// Builds the `FROM` clause with all joins requested during compilation.
+    ///
+    /// `entity_temporal_metadata` is always the base table. Other tables join conditionally when
+    /// the filter body or required outputs access their paths, and `CROSS JOIN LATERAL`
+    /// continuation subqueries append last.
+    pub(crate) fn build_from(
+        &self,
+        parameters: &mut Parameters<'_, impl Allocator>,
+        laterals: Vec<FromItem<'static>, impl Allocator>,
+    ) -> FromItem<'static> {
+        let base = FromItem::table(Table::EntityTemporalMetadata)
+            .alias(Table::EntityTemporalMetadata.aliased_name(self.base_alias))
+            .build();
+
+        let mut from = base;
+
+        // entity_ids ON (web_id, entity_uuid) (INNER)
+        if let Some(alias) = self.entity_ids {
+            from = self.build_entity_ids(from, alias);
+        }
+
+        // entity_type_ids LATERAL (LEFT OUTER)
+        if let Some(alias) = self.entity_type_ids {
+            from = self.build_entity_type_ids(parameters, from, alias);
+        }
+
+        // entity_has_left_entity ON (web_id, entity_uuid) (LEFT OUTER)
+        if let Some(alias) = self.left {
+            from = self.build_entity_has_left_entity(from, alias);
+        }
+
+        // entity_has_right_entity ON (web_id, entity_uuid) (LEFT OUTER)
+        if let Some(alias) = self.right {
+            from = self.build_entity_has_right_entity(from, alias);
+        }
+
+        // CROSS JOIN LATERAL entity_editions ON edition_id (INNER)
+        if let Some(alias) = self.entity_editions {
+            from = self.build_entity_editions(from, alias);
+        }
+
+        // CROSS JOIN LATERALs for continuation subqueries (must come after
+        // all regular joins since they may reference any of the joined tables)
+        for lateral in laterals {
+            from = from.cross_join(lateral);
+        }
+
+        from
     }
 }

@@ -101,6 +101,11 @@ impl<'heap, A: Allocator, S: Allocator> OperandLowering<'_, '_, 'heap, '_, A, S>
         }
     }
 
+    /// Walks `projections` over `expression` via `jsonb_extract_path`.
+    ///
+    /// ```sql
+    /// jsonb_extract_path(<jsonb(expression)>, <key_1>, <key_2>, ...)
+    /// ```
     fn project_json_path(
         &mut self,
         expression: Expression,
@@ -132,23 +137,6 @@ impl<'heap, A: Allocator, S: Allocator> OperandLowering<'_, '_, 'heap, '_, A, S>
         }
 
         Expression::from(query::Function::JsonExtractPath(arguments))
-    }
-
-    pub(super) fn operand<'operand>(
-        &mut self,
-        operand: &'operand Operand<'heap>,
-    ) -> CompiledOperand<'operand, 'heap> {
-        CompiledOperand {
-            operand,
-            expression: self.expression(operand),
-        }
-    }
-
-    pub(super) fn expression(&mut self, operand: &Operand<'heap>) -> Expression {
-        match operand {
-            Operand::Place(place) => self.place(place),
-            Operand::Constant(constant) => self.constant(constant),
-        }
     }
 
     pub(super) fn place(&mut self, place: &Place<'heap>) -> Expression {
@@ -191,6 +179,32 @@ impl<'heap, A: Allocator, S: Allocator> OperandLowering<'_, '_, 'heap, '_, A, S>
         }
     }
 
+    pub(super) fn expression(&mut self, operand: &Operand<'heap>) -> Expression {
+        match operand {
+            Operand::Place(place) => self.place(place),
+            Operand::Constant(constant) => self.constant(constant),
+        }
+    }
+
+    pub(super) fn operand<'operand>(
+        &mut self,
+        operand: &'operand Operand<'heap>,
+    ) -> CompiledOperand<'operand, 'heap> {
+        CompiledOperand {
+            operand,
+            expression: self.expression(operand),
+        }
+    }
+
+    /// Lowers a query input load or existence check.
+    ///
+    /// ```sql
+    /// -- Load:
+    /// ($N::jsonb)
+    ///
+    /// -- Exists:
+    /// ($N::jsonb) IS NOT NULL
+    /// ```
     pub(super) fn input(&mut self, Input { op, name }: &Input<'heap>) -> Expression {
         let parameter = self.db.parameters.input(*name).to_expr();
 
@@ -200,6 +214,15 @@ impl<'heap, A: Allocator, S: Allocator> OperandLowering<'_, '_, 'heap, '_, A, S>
         }
     }
 
+    /// Lowers a MIR aggregate into its SQL `jsonb` representation.
+    ///
+    /// ```sql
+    /// -- Tuple / List:
+    /// jsonb_build_array(<elem_1>, ...)
+    ///
+    /// -- Struct / Dict:
+    /// jsonb_build_object(<key_1>, <val_1>, ...)
+    /// ```
     pub(super) fn aggregate(
         &mut self,
         Aggregate { kind, operands }: &Aggregate<'heap>,

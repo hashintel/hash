@@ -57,8 +57,8 @@ mod tests;
 
 /// Compiles a Postgres island of a graph-read filter body into a `continuation` expression.
 ///
-/// Tracks MIR locals as SQL expressions with snapshot and rollback across branches, accumulating
-/// lowering diagnostics for retrieval via [`Self::into_diagnostics`].
+/// Tracks MIR locals as SQL expressions with snapshot and rollback across branches. Lowers
+/// unsupported constructs to `NULL` and collects diagnostics for [`Self::into_diagnostics`].
 pub(crate) struct GraphReadFilterCompiler<'ctx, 'heap, A: Allocator, S: Allocator> {
     context: &'ctx CodeGenerationContext<'ctx, 'heap, A>,
 

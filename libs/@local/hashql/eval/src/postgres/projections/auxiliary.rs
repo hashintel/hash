@@ -9,8 +9,8 @@ use super::Projections;
 
 /// Tracks joins that authorization conditions need.
 ///
-/// Accessors reuse joins from the base [`Projections`] when available, falling
-/// back to fresh joins compiled by [`build_joins`](Self::build_joins).
+/// Accessors reuse joins from the base [`Projections`] when available and fall back to fresh joins
+/// compiled by [`Self::build_joins`].
 #[derive(Debug)]
 pub struct AuxiliaryProjections {
     index: usize,
@@ -90,11 +90,11 @@ impl AuxiliaryProjections {
         Correlation::of(Table::EntityEditionCache).at(alias)
     }
 
-    /// Appends authorization joins before the LATERAL subqueries.
+    /// Appends authorization joins before the `LATERAL` subqueries.
     ///
-    /// The compiled FROM tree ends with a chain of `CROSS JOIN LATERAL` nodes
-    /// (`entity_editions`, then continuations). Authorization joins must appear
-    /// before these so that the LATERAL subqueries can reference them.
+    /// The compiled `FROM` tree ends with a chain of `CROSS JOIN LATERAL` nodes
+    /// (`entity_editions`, then continuations). Authorization joins must appear before these so
+    /// that the `LATERAL` subqueries can reference them.
     pub(crate) fn build_joins(&self, mut from: FromItem<'static>) -> FromItem<'static> {
         // a constant placeholder lets us move the insertion subtree into the join builders without
         // cloning it. The joined subtree replaces it before return.
@@ -120,7 +120,7 @@ impl AuxiliaryProjections {
             inner = left;
         }
 
-        // Temporarily swap the core out so we can append joins to it.
+        // temporarily swap the core out so we can append joins to it.
         let mut core = mem::replace(inner, SENTINEL);
 
         if let Some(alias) = self.entity_ids {

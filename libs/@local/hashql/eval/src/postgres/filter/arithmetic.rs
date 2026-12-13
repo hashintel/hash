@@ -54,6 +54,11 @@ impl<'heap> ArithmeticLowering<'_, 'heap> {
         }
     }
 
+    /// Lowers unary negation into `-(<operand>)` in `float8` or `numeric`.
+    ///
+    /// ```sql
+    /// -(<coerced_operand>)
+    /// ```
     pub(super) fn negate(self, operand: CompiledOperand<'_, 'heap>) -> Expression {
         if self.operand_is_float(&operand) || self.expected_is_float() {
             Float8::coerce(operand.expression)
@@ -68,6 +73,15 @@ impl<'heap> ArithmeticLowering<'_, 'heap> {
         }
     }
 
+    /// Lowers addition or subtraction into `float8` or `numeric` arithmetic.
+    ///
+    /// ```sql
+    /// (<left>) + (<right>)
+    /// (<left>) - (<right>)
+    /// ```
+    ///
+    /// Keeps an integer right operand uncast when the left operand is already `numeric`, since
+    /// Postgres widens `numeric <op> int` to `numeric`.
     pub(super) fn binary(
         self,
         op: ArithmeticOp,

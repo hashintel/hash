@@ -10,66 +10,6 @@ use hash_graph_postgres_store::store::postgres::query::{
 };
 use hashql_mir::{def::DefId, pass::execution::IslandId};
 
-/// Identifies a continuation `LATERAL` subquery by its MIR body and island.
-///
-/// Converts to a [`TableReference`] via [`Self::table_ref`] for use as the `LATERAL` alias (such as
-/// `"continuation_0_1"`).
-#[derive(Copy, Clone)]
-pub(crate) struct ContinuationAlias {
-    pub body: DefId,
-    pub island: IslandId,
-}
-
-impl ContinuationAlias {
-    pub(crate) fn table_ref(self) -> TableReference<'static> {
-        TableReference {
-            schema: None,
-            name: TableName::from(self.identifier()),
-        }
-    }
-
-    /// Base identifier for this continuation (`continuation_{body}_{island}`).
-    pub(crate) fn identifier(self) -> Identifier<'static> {
-        Identifier::from(format!("continuation_{}_{}", self.body, self.island))
-    }
-
-    /// Column alias for a decomposed field (`continuation_{body}_{island}_{field}`).
-    pub(crate) fn field_identifier(self, field: ContinuationColumn) -> Identifier<'static> {
-        Identifier::from(format!(
-            "continuation_{}_{}_{}",
-            self.body,
-            self.island,
-            field.as_str(),
-        ))
-    }
-
-    /// Accesses `field` of the continuation composite through this `LATERAL` alias.
-    ///
-    /// ```sql
-    /// ("continuation_<body>_<island>"."row")."<field>"
-    /// ```
-    pub(crate) fn field_access(self, field: ContinuationColumn) -> Expression {
-        Expression::column(
-            self.table_ref(),
-            ContinuationColumn::Entry.column_name(),
-            &PostgresType::Continuation,
-            ExpressionNullability::Nullable,
-        )
-        .field_access(field.column_name())
-    }
-
-    /// Builds the `WHERE` predicate for this continuation.
-    ///
-    /// ```sql
-    /// ("continuation_<body>_<island>"."row")."filter" IS NOT FALSE
-    /// ```
-    ///
-    /// Keeps rows where `filter` is `TRUE` or `NULL` (passthrough) and rejects only `FALSE`.
-    pub(crate) fn filter_condition(self) -> Expression {
-        self.field_access(ContinuationColumn::Filter).is_not_false()
-    }
-}
-
 /// Continuation fields projected in the top-level `SELECT` list.
 ///
 /// Excludes internal columns (`row` and `filter`) consumed inside the generated SQL. Each variant
@@ -133,6 +73,66 @@ impl From<ContinuationField> for ContinuationColumn {
             ContinuationField::Locals => Self::Locals,
             ContinuationField::Values => Self::Values,
         }
+    }
+}
+
+/// Identifies a continuation `LATERAL` subquery by its MIR body and island.
+///
+/// Converts to a [`TableReference`] via [`Self::table_ref`] for use as the `LATERAL` alias (such as
+/// `"continuation_0_1"`).
+#[derive(Copy, Clone)]
+pub(crate) struct ContinuationAlias {
+    pub body: DefId,
+    pub island: IslandId,
+}
+
+impl ContinuationAlias {
+    /// Base identifier for this continuation (`continuation_{body}_{island}`).
+    pub(crate) fn identifier(self) -> Identifier<'static> {
+        Identifier::from(format!("continuation_{}_{}", self.body, self.island))
+    }
+
+    pub(crate) fn table_ref(self) -> TableReference<'static> {
+        TableReference {
+            schema: None,
+            name: TableName::from(self.identifier()),
+        }
+    }
+
+    /// Column alias for a decomposed field (`continuation_{body}_{island}_{field}`).
+    pub(crate) fn field_identifier(self, field: ContinuationColumn) -> Identifier<'static> {
+        Identifier::from(format!(
+            "continuation_{}_{}_{}",
+            self.body,
+            self.island,
+            field.as_str(),
+        ))
+    }
+
+    /// Accesses `field` of the continuation composite through this `LATERAL` alias.
+    ///
+    /// ```sql
+    /// ("continuation_<body>_<island>"."row")."<field>"
+    /// ```
+    pub(crate) fn field_access(self, field: ContinuationColumn) -> Expression {
+        Expression::column(
+            self.table_ref(),
+            ContinuationColumn::Entry.column_name(),
+            &PostgresType::Continuation,
+            ExpressionNullability::Nullable,
+        )
+        .field_access(field.column_name())
+    }
+
+    /// Builds the `WHERE` predicate for this continuation.
+    ///
+    /// ```sql
+    /// ("continuation_<body>_<island>"."row")."filter" IS NOT FALSE
+    /// ```
+    ///
+    /// Keeps rows where `filter` is `TRUE` or `NULL` (passthrough) and rejects only `FALSE`.
+    pub(crate) fn filter_condition(self) -> Expression {
+        self.field_access(ContinuationColumn::Filter).is_not_false()
     }
 }
 

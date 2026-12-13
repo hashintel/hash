@@ -5,7 +5,10 @@
 
 use core::alloc::Allocator;
 
-use hash_graph_postgres_store::store::postgres::query::{self, Constant, Expression, table};
+use hash_graph_postgres_store::store::postgres::query::{
+    self, Constant, Expression,
+    table::{self, EntityEditions, EntityIds, EntityTemporalMetadata},
+};
 use hashql_core::symbol::{Symbol, sym};
 use hashql_mir::pass::execution::traversal::EntityPath;
 
@@ -22,6 +25,10 @@ mod provenance;
 
 /// Builds a `jsonb` object under HashQL field names.
 ///
+/// ```sql
+/// jsonb_build_object($k1, <v1>, ...)
+/// ```
+///
 /// A SQL `NULL` value becomes JSON `null`, which an optional field decodes as `None`.
 pub(super) fn object<A: Allocator, const N: usize>(
     db: &mut DatabaseContext<'_, A>,
@@ -34,6 +41,11 @@ pub(super) fn object<A: Allocator, const N: usize>(
     )
 }
 
+/// Guards `value` with `NULL` when `stored` is `NULL`.
+///
+/// ```sql
+/// CASE WHEN <stored> IS NULL THEN NULL ELSE <value> END
+/// ```
 pub(super) fn optional(stored: Expression, value: Expression) -> Expression {
     Expression::case_when(
         [(stored.is_null(), Expression::from(Constant::Null))],
@@ -74,18 +86,28 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
         object(self.db, fields)
     }
 
-    fn eval_composite<const N: usize>(
-        &mut self,
-        fields: [(Symbol<'static>, EntityPath); N],
-    ) -> Expression {
-        let entries = fields.map(|(name, path)| {
-            (
-                name,
-                JsonbElement::coerce(self.eval(path)).into_expression(),
-            )
-        });
+    fn temporal_metadata_column(&self, column: table::EntityTemporalMetadata) -> Expression {
+        self.db.projections.temporal_metadata().column(&column)
+    }
 
-        self.object(entries)
+    fn edition_column(&mut self, column: table::EntityEditions) -> Expression {
+        self.db.projections.entity_editions().column(&column)
+    }
+
+    fn entity_ids_column(&mut self, column: table::EntityIds) -> Expression {
+        self.db.projections.entity_ids().column(&column)
+    }
+
+    fn left_entity_column(&mut self, column: table::EntityHasLeftEntity) -> Expression {
+        self.db.projections.left_entity().column(&column)
+    }
+
+    fn right_entity_column(&mut self, column: table::EntityHasRightEntity) -> Expression {
+        self.db.projections.right_entity().column(&column)
+    }
+
+    fn edition_provenance(&mut self) -> Expression {
+        self.edition_column(table::EntityEditions::Provenance)
     }
 
     /// Decomposes a temporal `tstzrange` column into a `LeftClosedTemporalInterval` `jsonb` object.
@@ -120,30 +142,6 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
         eval_jsonb_timestamp_as_epoch_ms(&self.entity_ids_column(table::EntityIds::Provenance), key)
     }
 
-    fn temporal_metadata_column(&self, column: table::EntityTemporalMetadata) -> Expression {
-        self.db.projections.temporal_metadata().column(&column)
-    }
-
-    fn edition_column(&mut self, column: table::EntityEditions) -> Expression {
-        self.db.projections.entity_editions().column(&column)
-    }
-
-    fn entity_ids_column(&mut self, column: table::EntityIds) -> Expression {
-        self.db.projections.entity_ids().column(&column)
-    }
-
-    fn left_entity_column(&mut self, column: table::EntityHasLeftEntity) -> Expression {
-        self.db.projections.left_entity().column(&column)
-    }
-
-    fn right_entity_column(&mut self, column: table::EntityHasRightEntity) -> Expression {
-        self.db.projections.right_entity().column(&column)
-    }
-
-    fn edition_provenance(&mut self) -> Expression {
-        self.edition_column(table::EntityEditions::Provenance)
-    }
-
     fn eval_provenance_deletion(&mut self) -> Expression {
         let entity_ids = self.db.projections.entity_ids();
 
@@ -168,6 +166,49 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
         ]);
 
         optional(entity_ids.column(&table::EntityIds::DeletedById), deletion)
+    }
+
+    fn eval_link_entity(&mut self, path: &LinkEntityPath) -> Expression {
+        use LinkEntityPath as Path;
+
+        match *path {
+            Path::LeftWebId => self.left_entity_column(table::EntityHasLeftEntity::LeftEntityWebId),
+            Path::LeftUuid => self.left_entity_column(table::EntityHasLeftEntity::LeftEntityUuid),
+            Path::RightWebId => {
+                self.right_entity_column(table::EntityHasRightEntity::RightEntityWebId)
+            }
+            Path::RightUuid => {
+                self.right_entity_column(table::EntityHasRightEntity::RightEntityUuid)
+            }
+            Path::LeftConfidence => self.left_entity_column(table::EntityHasLeftEntity::Confidence),
+            Path::RightConfidence => {
+                self.right_entity_column(table::EntityHasRightEntity::Confidence)
+            }
+            Path::LeftProvenance => {
+                let edge = self.eval_link_entity(&Path::LeftUuid);
+                let provenance = self.left_entity_column(table::EntityHasLeftEntity::Provenance);
+                eval_property_provenance(self.db, edge, &provenance)
+            }
+            Path::RightProvenance => {
+                let edge = self.eval_link_entity(&Path::RightUuid);
+                let provenance = self.right_entity_column(table::EntityHasRightEntity::Provenance);
+                eval_property_provenance(self.db, edge, &provenance)
+            }
+        }
+    }
+
+    fn eval_composite<const N: usize>(
+        &mut self,
+        fields: [(Symbol<'static>, EntityPath); N],
+    ) -> Expression {
+        let entries = fields.map(|(name, path)| {
+            (
+                name,
+                JsonbElement::coerce(self.eval(path)).into_expression(),
+            )
+        });
+
+        self.object(entries)
     }
 
     fn eval_edition_provenance(&mut self, path: &EditionProvenancePath) -> Expression {
@@ -220,39 +261,9 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
         }
     }
 
-    fn eval_link_entity(&mut self, path: &LinkEntityPath) -> Expression {
-        use LinkEntityPath as Path;
-
-        match *path {
-            Path::LeftWebId => self.left_entity_column(table::EntityHasLeftEntity::LeftEntityWebId),
-            Path::LeftUuid => self.left_entity_column(table::EntityHasLeftEntity::LeftEntityUuid),
-            Path::RightWebId => {
-                self.right_entity_column(table::EntityHasRightEntity::RightEntityWebId)
-            }
-            Path::RightUuid => {
-                self.right_entity_column(table::EntityHasRightEntity::RightEntityUuid)
-            }
-            Path::LeftConfidence => self.left_entity_column(table::EntityHasLeftEntity::Confidence),
-            Path::RightConfidence => {
-                self.right_entity_column(table::EntityHasRightEntity::Confidence)
-            }
-            Path::LeftProvenance => {
-                let edge = self.eval_link_entity(&Path::LeftUuid);
-                let provenance = self.left_entity_column(table::EntityHasLeftEntity::Provenance);
-                eval_property_provenance(self.db, edge, &provenance)
-            }
-            Path::RightProvenance => {
-                let edge = self.eval_link_entity(&Path::RightUuid);
-                let provenance = self.right_entity_column(table::EntityHasRightEntity::Provenance);
-                eval_property_provenance(self.db, edge, &provenance)
-            }
-        }
-    }
-
     fn eval(&mut self, path: EntityPath) -> Expression {
         use EditionProvenancePath as Edition;
         use LinkEntityPath as Link;
-        use table::{EntityEditions, EntityIds, EntityTemporalMetadata};
 
         match path {
             EntityPath::Properties => self.edition_column(EntityEditions::Properties),

@@ -35,16 +35,16 @@ id::newtype!(
     pub struct ParameterId(u32 is 0..=u32::MAX)
 );
 
-impl Display for ParameterId {
-    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Display::fmt(&ParameterIndex::from(*self), fmt)
-    }
-}
-
 impl From<ParameterId> for ParameterIndex {
     #[inline]
     fn from(value: ParameterId) -> Self {
         Self::new(value.as_usize() + 1).unwrap_or_else(|| unreachable!("provably non-zero"))
+    }
+}
+
+impl Display for ParameterId {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Display::fmt(&ParameterIndex::from(*self), fmt)
     }
 }
 
@@ -240,7 +240,7 @@ impl<'heap> ParameterValue<'heap> {
         }
     }
 
-    /// The [`ParameterKind`] for this parameter's SQL cast and binary encoding.
+    /// [`ParameterKind`] for this parameter's SQL cast and binary encoding.
     #[must_use]
     pub fn kind(&self) -> ParameterKind {
         self.classify().kind()
@@ -395,6 +395,10 @@ impl<A: Allocator> AuxiliaryParameters<A> {
         }
     }
 
+    pub(crate) const fn len(&self) -> usize {
+        self.parameters.len()
+    }
+
     /// Pushes a value and returns its typed parameter expression (`($N::<type>)`).
     pub(crate) fn push(
         &mut self,
@@ -412,10 +416,6 @@ impl<A: Allocator> AuxiliaryParameters<A> {
         self.parameters.push(Box::new_in(value, alloc));
 
         Expression::parameter(index, r#type, ExpressionNullability::Nullable)
-    }
-
-    pub(crate) const fn len(&self) -> usize {
-        self.parameters.len()
     }
 
     pub(crate) fn iter(&self) -> impl ExactSizeIterator<Item = &(dyn ToSql + Sync)> {

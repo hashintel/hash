@@ -38,6 +38,19 @@ impl BitwiseOp {
         }
     }
 
+    /// Dispatches bitwise `&` or `|` on `jsonb` operands at run time by `jsonb_typeof`.
+    ///
+    /// ```sql
+    /// CASE
+    ///   WHEN jsonb_typeof(<left>) = 'boolean' AND jsonb_typeof(<right>) = 'boolean'
+    ///     THEN to_jsonb((<left>)::bool AND (<right>)::bool)
+    ///   WHEN jsonb_typeof(<left>) IN ('boolean', 'number')
+    ///        AND jsonb_typeof(<right>) IN ('boolean', 'number')
+    ///     THEN to_jsonb(<int8(left)> & <int8(right)>)
+    /// END
+    /// ```
+    ///
+    /// [`Self::Or`] substitutes `OR` and `|` in place of `AND` and `&`.
     pub(super) fn dynamic_jsonb(self, left: Expression, right: Expression) -> Expression {
         let left_jsonb = Jsonb::coerce(left).into_expression();
         let right_jsonb = Jsonb::coerce(right).into_expression();
@@ -82,6 +95,14 @@ impl BitwiseOp {
     }
 }
 
+/// Computes two's-complement bitwise NOT on `numeric` as `-x - 1`.
+///
+/// ```sql
+/// -(<numeric>) - 1
+/// ```
+///
+/// Postgres defines `~` only on integer types, whereas `-x - 1` works for arbitrary-width integral
+/// `numeric` values.
 fn numeric_bitwise_not(numeric: Expression) -> Expression {
     numeric
         .grouped()
@@ -137,6 +158,27 @@ impl<'heap> BitwiseLowering<'_, 'heap> {
         }
     }
 
+    /// Lowers unary `~` to boolean `NOT`, integer `~`, or runtime `jsonb` dispatch.
+    ///
+    /// ```sql
+    /// -- Boolean:
+    /// NOT(<bool>)
+    ///
+    /// -- Integer (`int4`/`int8` vs wide `numeric`):
+    /// ~(<int8>)
+    /// -(<numeric>) - 1
+    ///
+    /// -- Runtime `jsonb`:
+    /// CASE
+    ///   WHEN jsonb_typeof(<x>) = 'boolean' THEN to_jsonb(NOT((<x>)::bool))
+    ///   WHEN jsonb_typeof(<x>) = 'number'
+    ///     THEN to_jsonb(
+    ///       CASE
+    ///         WHEN floor((<x>)::numeric) = (<x>)::numeric THEN -((<x>)::numeric) - 1
+    ///       END
+    ///     )
+    /// END
+    /// ```
     pub(super) fn not(self, operand: CompiledOperand<'_, 'heap>) -> Option<Expression> {
         let resolved = IntegerType::of_operand(self.env, self.body, operand.operand)
             .or_else(|| self.expected_integer_type())
@@ -189,6 +231,10 @@ impl<'heap> BitwiseLowering<'_, 'heap> {
         }
     }
 
+    /// Lowers `&` or `|` to boolean `AND`/`OR`, `int8` bitwise `&`/`|`, or runtime `jsonb`.
+    ///
+    /// Yields `None` when neither operand nor the expected type resolves to boolean or integer and
+    /// neither operand is `jsonb`.
     pub(super) fn binary(
         self,
         op: BitwiseOp,

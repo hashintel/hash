@@ -203,13 +203,8 @@ impl IntegerType {
     ) -> Option<Self> {
         match operand {
             Operand::Place(place) => Self::of_type(env, place.type_id(&body.local_decls)),
-            Operand::Constant(Constant::Int(value)) => {
-                if value.is_bool() {
-                    Some(Self::Boolean)
-                } else {
-                    Some(Self::Integer)
-                }
-            }
+            Operand::Constant(Constant::Int(value)) if value.is_bool() => Some(Self::Boolean),
+            Operand::Constant(Constant::Int(_)) => Some(Self::Integer),
             Operand::Constant(Constant::Primitive(Primitive::Boolean(_))) => Some(Self::Boolean),
             Operand::Constant(Constant::Primitive(Primitive::Integer(integer)))
                 if integer.as_i128().is_some() =>
@@ -277,13 +272,8 @@ impl ScalarOrderingDomain {
     ) -> Option<Self> {
         match operand {
             Operand::Place(place) => Self::of_type(env, place.type_id(&body.local_decls)),
-            Operand::Constant(Constant::Int(value)) => {
-                if value.is_bool() {
-                    Some(Self::Bool)
-                } else {
-                    Some(Self::Numeric)
-                }
-            }
+            Operand::Constant(Constant::Int(value)) if value.is_bool() => Some(Self::Bool),
+            Operand::Constant(Constant::Int(_)) => Some(Self::Numeric),
             Operand::Constant(Constant::Primitive(Primitive::Boolean(_))) => Some(Self::Bool),
             Operand::Constant(Constant::Primitive(Primitive::Integer(_) | Primitive::Float(_))) => {
                 Some(Self::Numeric)
