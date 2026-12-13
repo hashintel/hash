@@ -71,7 +71,10 @@ impl<A: Allocator> ContinuationTree<A> {
                 locals,
                 values,
             } => ContinuationRow {
-                filter: null(),
+                // Postgres resolves a `CASE` whose results are all untyped `NULL` to `text`. a
+                // switch whose arms all exit builds one, inside a `CASE` of `bool` results.
+                // - https://www.postgresql.org/docs/current/typeconv-union-case.html
+                filter: null().cast(PostgresType::Bool),
                 block: Expression::from(query::Constant::U32(block.as_u32())),
                 locals: Expression::array_literal(locals, PostgresType::Int4),
                 values: Expression::array_literal(values, PostgresType::JsonB),
@@ -133,7 +136,7 @@ impl<A: Allocator> ContinuationTree<A> {
     /// <bool(filter)>
     ///
     /// /* IslandExit */
-    /// ROW(NULL, <block>, ARRAY[<local>, ...]::int4[], ARRAY[<value>, ...]::jsonb[])::continuation
+    /// ROW(NULL::bool, <block>, ARRAY[<local>, ...]::int4[], ARRAY[<value>, ...]::jsonb[])::continuation
     ///
     /// /* Null */
     /// ROW(NULL, NULL, NULL, NULL)::continuation

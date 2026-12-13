@@ -2353,7 +2353,7 @@ fn switch_int_bool_empty_values_hybrid() {
          with IS NOT NULL rather than unconditional block 1, got: {sql}"
     );
     assert!(
-        sql.contains("IS NOT NULL THEN NULL ELSE FALSE"),
+        sql.contains("IS NOT NULL THEN (NULL::bool) ELSE FALSE"),
         "expected NULL/non-boolean discriminant to reject with ELSE FALSE, got: {sql}"
     );
 }

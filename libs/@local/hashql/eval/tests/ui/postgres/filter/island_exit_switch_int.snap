@@ -55,7 +55,7 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
                             THEN (($10::jsonb)::bool)
                     END
                 )
-                THEN NULL
+                THEN (NULL::bool)
             ELSE FALSE
         END,
         CASE
