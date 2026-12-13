@@ -9324,6 +9324,7 @@ __metadata:
     "@local/hash-graph-authorization": "workspace:*"
     "@local/hash-graph-client": "workspace:*"
     "@local/hash-graph-store": "workspace:*"
+    "@local/hashql": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@temporalio/client": "npm:1.20.2"
     "@tsconfig/bases": "catalog:"

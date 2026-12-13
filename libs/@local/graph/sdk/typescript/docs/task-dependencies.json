@@ -9,6 +9,7 @@
     "@local/hash-graph-authorization",
     "@local/hash-graph-client",
     "@local/hash-graph-store",
+    "@local/hashql",
     "@local/tsconfig"
   ],
   "tasks": {
@@ -21,9 +22,15 @@
         "@local/harpc-client#build",
         "@local/hash-graph-authorization#build",
         "@local/hash-graph-client#build",
-        "@local/hash-graph-store#build"
+        "@local/hash-graph-store#build",
+        "@local/hashql#build"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -37,6 +44,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
@@ -49,9 +59,15 @@
         "@local/harpc-client#build",
         "@local/hash-graph-authorization#build",
         "@local/hash-graph-client#build",
-        "@local/hash-graph-store#build"
+        "@local/hash-graph-store#build",
+        "@local/hashql#build"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -65,6 +81,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
@@ -77,12 +96,18 @@
         "@local/harpc-client#build",
         "@local/hash-graph-authorization#build",
         "@local/hash-graph-client#build",
-        "@local/hash-graph-store#build"
+        "@local/hash-graph-store#build",
+        "@local/hashql#build"
       ],
       "env": [
         "CHECK_TEMPORARILY_DISABLED_RULES"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -96,6 +121,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
@@ -108,9 +136,15 @@
         "@local/harpc-client#build",
         "@local/hash-graph-authorization#build",
         "@local/hash-graph-client#build",
-        "@local/hash-graph-store#build"
+        "@local/hash-graph-store#build",
+        "@local/hashql#build"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -124,6 +158,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
@@ -136,12 +173,18 @@
         "@local/harpc-client#build",
         "@local/hash-graph-authorization#build",
         "@local/hash-graph-client#build",
-        "@local/hash-graph-store#build"
+        "@local/hash-graph-store#build",
+        "@local/hashql#build"
       ],
       "env": [
         "TEST_COVERAGE"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -155,6 +198,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     }

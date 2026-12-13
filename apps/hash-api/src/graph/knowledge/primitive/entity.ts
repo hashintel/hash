@@ -261,14 +261,14 @@ export const getLatestEntityById = async <
 >(
   ...args: Parameters<GetLatestEntityByIdFunction<Properties>>
 ): ReturnType<GetLatestEntityByIdFunction<Properties>> => {
-  const [context, authentication, { entityId }] = args;
+  const [_context, _auth, { entityId }] = args;
 
   const [webId, entityUuid, draftId] = splitEntityId(entityId);
 
   const now = new Date().getTime();
   const {
     value: [entity, ...unexpectedEntities],
-    advisories,
+    advisories, // TODO: what to do with that
   } = await Client.runPromise(latestEntityByIdProgram, {
     webId,
     entityUuid,
@@ -276,70 +276,21 @@ export const getLatestEntityById = async <
     now: BigInt(now),
   });
 
-  if (unexpectedEntities.length > 0 || entity === undefined) {
-    throw new Error("TODO");
-  }
-
-  HashEntity;
-
-  const allFilter: Filter[] = [
-    {
-      equal: [{ path: ["uuid"] }, { parameter: entityUuid }],
-    },
-    {
-      equal: [{ path: ["webId"] }, { parameter: webId }],
-    },
-    { equal: [{ path: ["archived"] }, { parameter: false }] },
-  ];
-
-  if (draftId) {
-    /**
-     * If the requested entityId includes a draftId, we know we're looking for a specific draft
-     */
-    allFilter.push({
-      equal: [{ path: ["draftId"] }, { parameter: draftId }],
-    });
-  } else {
-    /**
-     * If the entityId does NOT contain a draftId, EXCLUDE any draft versions of the entity.
-     * Otherwise, a request for an entityId unqualified by a draftId might return a live version
-     * and one or more draft versions, which is currently an error in the function.
-     *
-     * We could alternatively handle this and prioritise a specific version, e.g.
-     * - the live version
-     * - the latest version by the time the edition was created, whether that is a draft or live
-     * ...whether the prioritisation is fixed behavior or varied by parameter.
-     */
-    allFilter.push({
-      not: { exists: { path: ["draftId"] } },
-    });
-  }
-
-  const {
-    entities: [entity, ...unexpectedEntities],
-  } = await queryEntities<Properties>(context, authentication, {
-    filter: {
-      all: allFilter,
-    },
-    temporalAxes: currentTimeInstantTemporalAxes,
-    includeDrafts: !!draftId,
-    includePermissions: false,
-  });
-
   if (unexpectedEntities.length > 0) {
     const errorMessage = `Latest entity with entityId ${entityId} returned more than one result with ids: ${unexpectedEntities
       .map((unexpectedEntity) => unexpectedEntity.metadata.recordId.entityId)
       .join(", ")}`;
+
     throw new Error(errorMessage);
   }
 
-  if (!entity) {
+  if (entity === undefined) {
     throw new Error(
       `Entity with entityId ${entityId} doesn't exist or cannot be accessed by requesting user.`,
     );
   }
 
-  return entity;
+  return HashEntity.fromHashql(entity);
 };
 
 /**

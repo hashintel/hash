@@ -18,6 +18,11 @@
         "@local/hash-isomorphic-utils#build"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -31,6 +36,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
@@ -44,6 +52,11 @@
         "codegen"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -57,6 +70,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
@@ -73,6 +89,11 @@
         "CHECK_TEMPORARILY_DISABLED_RULES"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -86,6 +107,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
@@ -98,6 +122,11 @@
         "codegen"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -111,6 +140,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
