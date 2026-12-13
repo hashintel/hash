@@ -1881,21 +1881,17 @@ fn collate_coalesce_and_polymorphic_json_text_preservation() {
 
 #[test]
 fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
-    let ln_numeric = || {
-        Expression::from(Function::Ln(Box::new(
-            Expression::from(Constant::U32(2)).cast(PostgresType::Numeric),
-        )))
-    };
     let untyped_column = || Expression::untyped_column(Table::EntityIds.name().into(), "web_id");
+    let ln_unknown = || Expression::from(Function::Ln(Box::new(untyped_column())));
 
     // a typed branch takes part in a result type that a branch of unknown type leaves
     // undetermined, and no cast restores it.
     assert_simplified_sql(
         Expression::case_when(
-            [(Constant::Boolean(true).into(), ln_numeric())],
+            [(Constant::Boolean(true).into(), ln_unknown())],
             Some(Constant::U32(1).into()),
         ),
-        "CASE WHEN TRUE THEN ln((2::numeric)) ELSE 1 END",
+        r#"CASE WHEN TRUE THEN ln("entity_ids"."web_id") ELSE 1 END"#,
     );
     let non_null_column = || {
         let mut column = untyped_column();
@@ -1914,9 +1910,9 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
     assert_simplified_sql(
         Expression::case_when(
             [(Constant::Boolean(false).into(), untyped_column())],
-            Some(ln_numeric()),
+            Some(ln_unknown()),
         ),
-        r#"CASE WHEN FALSE THEN "entity_ids"."web_id" ELSE ln((2::numeric)) END"#,
+        r#"CASE WHEN FALSE THEN "entity_ids"."web_id" ELSE ln("entity_ids"."web_id") END"#,
     );
     // the same expression has the same type.
     assert_simplified_sql(
@@ -1927,13 +1923,16 @@ fn opaque_ast_unknown_expressions_avoid_spurious_casts() {
         r#""entity_ids"."web_id""#,
     );
     assert_simplified_sql(
-        Expression::case_when([(Constant::Boolean(true).into(), ln_numeric())], None),
-        "ln((2::numeric))",
+        Expression::case_when([(Constant::Boolean(true).into(), ln_unknown())], None),
+        r#"ln("entity_ids"."web_id")"#,
     );
-    assert_simplified_sql(ln_numeric().coalesce(Constant::Null), "ln((2::numeric))");
     assert_simplified_sql(
-        Expression::from(Constant::Null).coalesce(ln_numeric()),
-        "ln((2::numeric))",
+        ln_unknown().coalesce(Constant::Null),
+        r#"ln("entity_ids"."web_id")"#,
+    );
+    assert_simplified_sql(
+        Expression::from(Constant::Null).coalesce(ln_unknown()),
+        r#"ln("entity_ids"."web_id")"#,
     );
     assert_simplified_sql(
         untyped_column().coalesce(Constant::Null),

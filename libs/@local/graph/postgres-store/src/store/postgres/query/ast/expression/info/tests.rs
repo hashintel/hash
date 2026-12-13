@@ -981,24 +981,48 @@ fn comparison_nullability() {
 }
 
 #[test]
-fn comparison_composite() {
-    let array = || non_null(ExpressionType::Array(Box::new(ExpressionType::Int4)));
+fn comparison_row() {
+    let row = || non_null(ExpressionType::Row(Box::new([ExpressionType::Int4])));
+
+    // a subquery has the type of its output column, or none with several.
+    for operand in [
+        row(),
+        non_null(ExpressionType::Int4),
+        non_null(ExpressionType::Unknown),
+    ] {
+        assert_eq!(
+            row().equal(operand.clone()).info.nullability,
+            ExpressionNullability::Nullable
+        );
+        assert_eq!(
+            operand.less(row()).info.nullability,
+            ExpressionNullability::Nullable
+        );
+    }
 
     assert_eq!(
-        array().equal(array()).info.nullability,
-        ExpressionNullability::Nullable
-    );
-    assert_eq!(
-        Expression::new(ExpressionKind::Row(vec![non_null(ExpressionType::Int4)]))
-            .not_equal(non_null(ExpressionType::Continuation))
-            .info
-            .nullability,
-        ExpressionNullability::Nullable
-    );
-    assert_eq!(
-        array().equal(null()).info.nullability,
+        row().not_equal(null()).info.nullability,
         ExpressionNullability::Null
     );
+}
+
+#[test]
+fn comparison_composite() {
+    let row = ExpressionType::Row(Box::new([ExpressionType::Int4]));
+
+    for r#type in [
+        ExpressionType::array(ExpressionType::Int4),
+        ExpressionType::array(row),
+        ExpressionType::Continuation,
+    ] {
+        assert_eq!(
+            non_null(r#type.clone())
+                .equal(non_null(r#type))
+                .info
+                .nullability,
+            ExpressionNullability::NonNull
+        );
+    }
 }
 
 #[test]
@@ -1339,6 +1363,151 @@ fn function_argument_nullability() {
         &non_null(ExpressionType::TimestampTz).extract_epoch_ms(),
         ExpressionType::Int8,
         ExpressionNullability::NonNull,
+    );
+}
+
+/// Asserts that `function` yields `NULL` exactly when one of its arguments is `NULL`.
+#[track_caller]
+fn assert_strict<const N: usize>(function: impl Fn([Expression; N]) -> Function) {
+    let nullability = |arguments: [ExpressionNullability; N]| {
+        let arguments = arguments.map(|nullability| operand(ExpressionType::Unknown, nullability));
+
+        Expression::from(function(arguments)).info.nullability
+    };
+
+    assert_eq!(
+        nullability([ExpressionNullability::NonNull; N]),
+        ExpressionNullability::NonNull
+    );
+
+    for index in 0..N {
+        for argument in [ExpressionNullability::Nullable, ExpressionNullability::Null] {
+            let mut arguments = [ExpressionNullability::NonNull; N];
+            arguments[index] = argument;
+
+            assert_eq!(nullability(arguments), argument);
+        }
+    }
+}
+
+#[test]
+fn function_strict_arguments() {
+    assert_strict(|[target, path]| Function::JsonPathQueryArray(Box::new(target), Box::new(path)));
+    assert_strict(|[target, path, value]| Function::JsonSet {
+        target: Box::new(target),
+        path: Box::new(path),
+        value: Box::new(value),
+    });
+    assert_strict(|[string, pattern, replacement]| Function::RegexpReplace {
+        string: Box::new(string),
+        pattern: Box::new(pattern),
+        replacement: Box::new(replacement),
+    });
+    assert_strict(|[argument]| Function::JsonScalar(Box::new(argument)));
+    assert_strict(|[argument]| Function::Ln(Box::new(argument)));
+    assert_strict(|[vector]| Function::BinaryQuantize(Box::new(vector)));
+    assert_strict(|[vector]| Function::L2Normalize(Box::new(vector)));
+    assert_strict(|[vector]| Function::Subvector {
+        vector: Box::new(vector),
+        start: 1,
+        count: 1,
+    });
+}
+
+#[test]
+fn function_skipped_argument() {
+    let concat_ws = |separator, expression| {
+        Expression::from(Function::ConcatWs {
+            separator: Box::new(separator),
+            expressions: vec![expression],
+        })
+        .info
+        .nullability
+    };
+    let array_positions = |array, value| {
+        Expression::from(Function::ArrayPositions(Box::new(array), Box::new(value)))
+            .info
+            .nullability
+    };
+
+    let value = || non_null(ExpressionType::Unknown);
+
+    assert_eq!(concat_ws(value(), null()), ExpressionNullability::NonNull);
+    assert_eq!(concat_ws(null(), value()), ExpressionNullability::Null);
+    assert_eq!(
+        array_positions(value(), null()),
+        ExpressionNullability::NonNull
+    );
+    assert_eq!(
+        array_positions(null(), value()),
+        ExpressionNullability::Null
+    );
+}
+
+#[test]
+fn json_set_returning_nullability() {
+    let json = || Box::new(non_null(ExpressionType::JsonB));
+
+    for function in [
+        Function::JsonArrayElements(json()),
+        Function::JsonEach(json()),
+    ] {
+        assert_eq!(
+            Expression::from(function).info.nullability,
+            ExpressionNullability::Nullable
+        );
+    }
+}
+
+#[test]
+fn array_slice_nullability() {
+    let array = |nullability| {
+        operand(
+            ExpressionType::Array(Box::new(ExpressionType::Int4)),
+            nullability,
+        )
+    };
+    let bound = |nullability| operand(ExpressionType::Int4, nullability);
+    let non_null = ExpressionNullability::NonNull;
+    let nullable = ExpressionNullability::Nullable;
+
+    for (slice, nullability) in [
+        ([non_null, non_null, non_null], non_null),
+        ([nullable, non_null, non_null], nullable),
+        ([non_null, nullable, non_null], nullable),
+        ([non_null, non_null, nullable], nullable),
+        (
+            [non_null, nullable, ExpressionNullability::Null],
+            ExpressionNullability::Null,
+        ),
+    ] {
+        let [expr, lower, upper] = slice;
+
+        assert_info(
+            &array(expr).array_slice(bound(lower), bound(upper)),
+            ExpressionType::Array(Box::new(ExpressionType::Int4)),
+            nullability,
+        );
+    }
+}
+
+#[test]
+fn window_function_nullability() {
+    let window = |function: Expression| {
+        function
+            .window(WindowDefinition::builder().build())
+            .info
+            .nullability
+    };
+
+    assert_eq!(window(count(None)), ExpressionNullability::NonNull);
+    assert_eq!(
+        window(Function::RowNumber.into()),
+        ExpressionNullability::NonNull
+    );
+    assert_eq!(
+        window(Function::Max(Box::new(integer())).into()),
+        ExpressionNullability::Nullable
     );
 }
 
@@ -1764,6 +1933,128 @@ fn substring_type() {
         ExpressionType::Unknown
     );
     assert_eq!(substring(ExpressionType::Unknown), ExpressionType::Unknown);
+}
+
+fn function_type(function: Function) -> ExpressionType {
+    Expression::from(function).info.r#type
+}
+
+#[test]
+fn logarithm_type() {
+    for (argument, result) in [
+        (ExpressionType::Float8, ExpressionType::Float8),
+        (ExpressionType::Numeric, ExpressionType::Numeric),
+        (ExpressionType::Int4, ExpressionType::Unknown),
+        (ExpressionType::Unknown, ExpressionType::Unknown),
+    ] {
+        assert_eq!(
+            function_type(Function::Ln(Box::new(non_null(argument)))),
+            result
+        );
+    }
+}
+
+#[test]
+fn array_function_type() {
+    let int4_array = || ExpressionType::array(ExpressionType::Int4);
+    let text_c = || ExpressionType::TEXT.with_collation(Collation::C);
+    let array_agg = |r#type| {
+        function_type(Function::ArrayAgg {
+            expression: Box::new(non_null(r#type)),
+            order_by: None,
+        })
+    };
+    let unnest = |arrays: Vec<ExpressionType>| {
+        function_type(Function::Unnest(arrays.into_iter().map(non_null).collect()))
+    };
+
+    assert_eq!(
+        function_type(Function::ArrayPositions(
+            Box::new(non_null(ExpressionType::array(ExpressionType::TEXT))),
+            Box::new(non_null(ExpressionType::TEXT)),
+        )),
+        int4_array()
+    );
+
+    assert_eq!(array_agg(ExpressionType::Int4), int4_array());
+    assert_eq!(array_agg(int4_array()), int4_array());
+    assert_eq!(array_agg(text_c()), ExpressionType::array(text_c()));
+    assert_eq!(array_agg(ExpressionType::Unknown), ExpressionType::Unknown);
+    assert_eq!(array_agg(ExpressionType::Untyped), ExpressionType::Unknown);
+
+    assert_eq!(unnest(vec![int4_array()]), ExpressionType::Int4);
+    assert_eq!(
+        unnest(vec![ExpressionType::Array(Box::new(int4_array()))]),
+        ExpressionType::Int4
+    );
+    assert_eq!(unnest(vec![ExpressionType::array(text_c())]), text_c());
+    assert_eq!(unnest(vec![ExpressionType::Int4]), ExpressionType::Unknown);
+    assert_eq!(
+        unnest(vec![int4_array(), int4_array()]),
+        ExpressionType::Unknown
+    );
+    assert_eq!(unnest(Vec::new()), ExpressionType::Unknown);
+}
+
+#[test]
+fn vector_function_type() {
+    let vector = || {
+        Box::new(non_null(ExpressionType::Vector {
+            dimensions: Some(3),
+        }))
+    };
+    let unknown = || Box::new(non_null(ExpressionType::Unknown));
+    let subvector = |vector| Function::Subvector {
+        vector,
+        start: 1,
+        count: 2,
+    };
+
+    assert_eq!(
+        function_type(Function::BinaryQuantize(vector())),
+        ExpressionType::Bit { width: None }
+    );
+    assert_eq!(
+        function_type(Function::BinaryQuantize(unknown())),
+        ExpressionType::Bit { width: None }
+    );
+    assert_eq!(
+        function_type(Function::L2Normalize(vector())),
+        ExpressionType::Vector {
+            dimensions: Some(3)
+        }
+    );
+    assert_eq!(
+        function_type(Function::L2Normalize(unknown())),
+        ExpressionType::Unknown
+    );
+    assert_eq!(
+        function_type(subvector(vector())),
+        ExpressionType::Vector { dimensions: None }
+    );
+    assert_eq!(function_type(subvector(unknown())), ExpressionType::Unknown);
+}
+
+#[test]
+fn json_function_type() {
+    let json = || Box::new(non_null(ExpressionType::JsonB));
+
+    assert_eq!(
+        function_type(Function::JsonArrayElements(json())),
+        ExpressionType::JsonB
+    );
+    assert_eq!(
+        function_type(Function::JsonArrayElementsText(json())),
+        ExpressionType::TEXT
+    );
+    assert_eq!(
+        function_type(Function::JsonEach(json())),
+        ExpressionType::Unknown
+    );
+    assert_eq!(
+        function_type(Function::JsonScalar(Box::new(integer()))),
+        ExpressionType::Unknown
+    );
 }
 
 #[test]

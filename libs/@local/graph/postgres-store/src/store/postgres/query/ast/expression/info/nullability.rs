@@ -77,10 +77,11 @@ impl ExpressionNullability {
         let strict = left.info.nullability.propagate(right.info.nullability);
 
         match op {
-            // a comparison of two row constructors is also `NULL` when a `NULL` field leaves it
-            // undecided. composite values and arrays compare a `NULL` field or element as a value,
-            // and are treated the same conservatively.
+            // a row constructor compared with another one or with a subquery is also `NULL` when a
+            // `NULL` field leaves it undecided. composite values and arrays compare a `NULL` field
+            // or element as a value.
             // - https://www.postgresql.org/docs/current/functions-comparisons.html#ROW-WISE-COMPARISON
+            // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-SINGLE-ROW-COMP
             // - https://www.postgresql.org/docs/current/functions-comparisons.html#COMPOSITE-TYPE-COMPARISON
             // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/arrayfuncs.c
             BinaryOperator::Equal
@@ -90,7 +91,8 @@ impl ExpressionNullability {
             | BinaryOperator::Less
             | BinaryOperator::LessOrEqual => {
                 if strict != Self::Null
-                    && (left.info.r#type.is_composite() || right.info.r#type.is_composite())
+                    && (matches!(left.info.r#type, ExpressionType::Row(_))
+                        || matches!(right.info.r#type, ExpressionType::Row(_)))
                 {
                     Self::Nullable
                 } else {
@@ -255,6 +257,66 @@ impl ExpressionNullability {
             Function::JsonContains(json, value) => {
                 json.info.nullability.propagate(value.info.nullability)
             }
+            // strict in both arguments, and a path without a match yields `[]`.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
+            Function::JsonPathQueryArray(target, path) => {
+                target.info.nullability.propagate(path.info.nullability)
+            }
+            // strict in every argument, and a path with a missing earlier step yields the target
+            // unchanged.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
+            Function::JsonSet {
+                target,
+                path,
+                value,
+            } => target
+                .info
+                .nullability
+                .propagate(path.info.nullability)
+                .propagate(value.info.nullability),
+            // strict in every argument, and a pattern without a match yields the string unchanged.
+            // - https://www.postgresql.org/docs/current/functions-matching.html#FUNCTIONS-POSIX-REGEXP
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
+            Function::RegexpReplace {
+                string,
+                pattern,
+                replacement,
+            } => string
+                .info
+                .nullability
+                .propagate(pattern.info.nullability)
+                .propagate(replacement.info.nullability),
+            // `JSON_SCALAR` yields `NULL` for a `NULL` argument alone.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
+            Function::JsonScalar(argument) => argument.info.nullability,
+            // strict, and zero and negative arguments raise.
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/float.c
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/numeric.c
+            Function::Ln(argument) => argument.info.nullability,
+            // pgvector declares each `STRICT`. a zero vector normalizes to itself, and `subvector`
+            // raises when it selects no component.
+            // - https://github.com/pgvector/pgvector/blob/v0.8.1/sql/vector.sql
+            // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/vector.c
+            Function::BinaryQuantize(vector)
+            | Function::L2Normalize(vector)
+            | Function::Subvector {
+                vector,
+                start: _,
+                count: _,
+            } => vector.info.nullability,
+            // a `NULL` separator yields `NULL`, and `NULL` arguments are skipped.
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-OTHER
+            Function::ConcatWs {
+                separator,
+                expressions: _,
+            } => separator.info.nullability,
+            // `NULL` only if the array is `NULL`. a `NULL` value is searched for, and no match
+            // yields `{}`.
+            // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-FUNCTIONS-TABLE
+            Function::ArrayPositions(array, _) => array.info.nullability,
             // a `NULL` delimiter splits the string into individual characters rather than
             // returning `NULL`.
             // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTION-STRING-TO-ARRAY
@@ -292,19 +354,12 @@ impl ExpressionNullability {
             // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/jsonfuncs.c
             Function::Unnest(_) | Function::JsonArrayElementsText(_) => Self::Nullable,
 
-            // not derived from the arguments, treated conservatively.
-            Function::JsonSet { .. }
-            | Function::JsonPathQueryArray(..)
-            | Function::ConcatWs { .. }
-            | Function::RegexpReplace { .. }
-            | Function::JsonScalar(_)
-            | Function::BinaryQuantize(_)
-            | Function::ArrayPositions(..)
-            | Function::JsonArrayElements(_)
-            | Function::Ln(_)
-            | Function::JsonEach(_)
-            | Function::L2Normalize(_)
-            | Function::Subvector { .. } => Self::Nullable,
+            // yield one row per element or pair, never `NULL`. in a select list beside a
+            // set-returning function that yields more rows, Postgres fills the missing rows with
+            // `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
+            // - https://www.postgresql.org/docs/current/xfunc-sql.html#XFUNC-SQL-FUNCTIONS-RETURNING-SET
+            Function::JsonArrayElements(_) | Function::JsonEach(_) => Self::Nullable,
         }
     }
 
@@ -339,14 +394,21 @@ impl ExpressionNullability {
             }
             ExpressionKind::Cast(inner, target) => Self::of_cast(inner, target),
             ExpressionKind::ColumnReference(_) | ExpressionKind::Parameter(_) => Self::Nullable,
-            // not derived from the function and its frame, treated conservatively.
-            ExpressionKind::Window(..) => Self::Nullable,
+            // an aggregate yields over an empty frame what it yields without input rows.
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS
+            // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
+            ExpressionKind::Window(function, _) => function.info.nullability,
             // a subscript outside the array bounds yields `NULL`.
             // - https://www.postgresql.org/docs/current/arrays.html#ARRAYS-ACCESSING
             ExpressionKind::ArrayElement { .. } => Self::Nullable,
-            // a slice is `NULL` only if the array or a bound is `NULL`, treated conservatively.
+            // a slice is `NULL` only if the array or a bound is `NULL`, and one outside the array
+            // bounds is the empty array.
             // - https://www.postgresql.org/docs/current/arrays.html#ARRAYS-ACCESSING
-            ExpressionKind::ArraySlice { .. } => Self::Nullable,
+            ExpressionKind::ArraySlice { expr, lower, upper } => expr
+                .info
+                .nullability
+                .propagate(lower.info.nullability)
+                .propagate(upper.info.nullability),
             // `IS NULL` holds for a row whose fields are all `NULL`.
             // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-PRED-TABLE
             ExpressionKind::Row(_) => Self::Nullable,

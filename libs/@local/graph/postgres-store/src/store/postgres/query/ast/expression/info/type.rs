@@ -320,7 +320,8 @@ impl ExpressionType {
             | Function::JsonSet { .. }
             | Function::JsonPathQueryFirst(..)
             | Function::JsonPathQueryArray(..)
-            | Function::JsonObjectAgg { .. } => Self::JsonB,
+            | Function::JsonObjectAgg { .. }
+            | Function::JsonArrayElements(_) => Self::JsonB,
             // transpiles as `ARRAY[...]::<element_type>[]`.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-ARRAY-CONSTRUCTORS
             Function::ArrayLiteral {
@@ -357,10 +358,10 @@ impl ExpressionType {
             // `char_length` returns `integer`.
             // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
             Function::CharLength(_) => Self::Int4,
-            // both functions take `float8` and `numeric`, and Postgres converts every other
+            // each function takes `float8` and `numeric`, and Postgres converts every other
             // argument to one of the two.
             // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-FUNC-TABLE
-            Function::Floor(argument) | Function::Trunc(argument) => {
+            Function::Floor(argument) | Function::Trunc(argument) | Function::Ln(argument) => {
                 if matches!(argument.info.r#type, Self::Float8 | Self::Numeric) {
                     argument.info.r#type.clone()
                 } else {
@@ -403,9 +404,12 @@ impl ExpressionType {
                     | Self::Row(_) => Self::Unknown,
                 }
             }
-            // `#>>` and `->>` return `text`.
+            // `#>>`, `->>`, and `jsonb_array_elements_text` return `text`.
             // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
-            Function::JsonExtractText(_) | Function::JsonExtractAsText(..) => Self::TEXT,
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
+            Function::JsonExtractText(_)
+            | Function::JsonExtractAsText(..)
+            | Function::JsonArrayElementsText(_) => Self::TEXT,
             // `concat_ws` and `regexp_replace` return `text`.
             // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-OTHER
             Function::ConcatWs {
@@ -466,18 +470,73 @@ impl ExpressionType {
                     | Self::Row(_) => Self::Unknown,
                 }
             }
-            // not derived from the arguments.
-            Function::JsonScalar(_)
-            | Function::BinaryQuantize(_)
-            | Function::Unnest(_)
-            | Function::ArrayPositions(..)
-            | Function::ArrayAgg { .. }
-            | Function::JsonArrayElements(_)
-            | Function::JsonArrayElementsText(_)
-            | Function::Ln(_)
-            | Function::JsonEach(_)
-            | Function::L2Normalize(_)
-            | Function::Subvector { .. } => Self::Unknown,
+            // `array_positions` returns `integer[]`.
+            // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-FUNCTIONS-TABLE
+            Function::ArrayPositions(..) => Self::array(Self::Int4),
+            // `unnest` yields the elements of its array. several arrays yield one column each.
+            // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-FUNCTIONS-TABLE
+            Function::Unnest(arrays) => match &**arrays {
+                [array] => array
+                    .info
+                    .r#type
+                    .element()
+                    .map_or(Self::Unknown, Self::clone),
+                [] | [_, _, ..] => Self::Unknown,
+            },
+            // `array_agg` returns the array type of its input, and an array input keeps its type.
+            // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
+            Function::ArrayAgg {
+                expression,
+                order_by: _,
+            } => match expression.info.r#type {
+                // Postgres cannot choose between the two forms for an untyped `NULL`.
+                Self::Unknown | Self::Untyped => Self::Unknown,
+                Self::Array(_)
+                | Self::Bool
+                | Self::Int4
+                | Self::Int8
+                | Self::Float8
+                | Self::Numeric
+                | Self::Text { .. }
+                | Self::Uuid
+                | Self::TimestampTz
+                | Self::TstzRange
+                | Self::JsonB
+                | Self::JsonPath
+                | Self::Vector { .. }
+                | Self::Bit { .. }
+                | Self::EntityEdgeKind
+                | Self::EdgeDirection
+                | Self::PrincipalType
+                | Self::PolicyEffect
+                | Self::Continuation
+                | Self::Row(_) => Self::array(expression.info.r#type.clone()),
+            },
+            // `binary_quantize` returns `bit`.
+            // - https://github.com/pgvector/pgvector/blob/v0.8.1/sql/vector.sql
+            Function::BinaryQuantize(_) => Self::Bit { width: None },
+            // `l2_normalize` returns the type of its argument.
+            // - https://github.com/pgvector/pgvector/blob/v0.8.1/sql/vector.sql
+            Function::L2Normalize(vector) => vector.info.r#type.clone(),
+            // `subvector` returns up to `count` components of a `vector`, and also takes `halfvec`.
+            // - https://github.com/pgvector/pgvector/blob/v0.8.1/sql/vector.sql
+            // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/vector.c
+            Function::Subvector {
+                vector,
+                start: _,
+                count: _,
+            } => {
+                if matches!(vector.info.r#type, Self::Vector { .. }) {
+                    Self::Vector { dimensions: None }
+                } else {
+                    Self::Unknown
+                }
+            }
+            // `ExpressionType` has no variant for `json`, which `JSON_SCALAR` returns, or for the
+            // `key` and `value` columns of `jsonb_each`.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
+            Function::JsonScalar(_) | Function::JsonEach(_) => Self::Unknown,
         }
     }
 
@@ -644,16 +703,6 @@ impl ExpressionType {
     #[must_use]
     pub const fn is_numeric(&self) -> bool {
         matches!(self, Self::Int4 | Self::Int8 | Self::Float8 | Self::Numeric)
-    }
-
-    /// Reports whether this type is [`Self::Row`], [`Self::Continuation`], or [`Self::Array`].
-    ///
-    /// Comparing two non-null values of these types can still yield `NULL` when their inner fields
-    /// or elements contain `NULL`.
-    #[inline]
-    #[must_use]
-    pub const fn is_composite(&self) -> bool {
-        matches!(self, Self::Row(_) | Self::Continuation | Self::Array(_))
     }
 
     /// Reports whether this type contains no [`Self::Unknown`].
